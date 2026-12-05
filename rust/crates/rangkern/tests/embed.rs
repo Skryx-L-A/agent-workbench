@@ -18,8 +18,7 @@ use std::panic::Location;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{
-    Arc, Mutex, MutexGuard, Once, OnceLock, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard,
-    mpsc,
+    Arc, Mutex, MutexGuard, Once, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard, mpsc,
 };
 use std::thread::{self, JoinHandle, ThreadId, sleep};
 use std::time::{Duration, Instant};
@@ -27,6 +26,10 @@ use std::time::{Duration, Instant};
 use rangkern::embed::{BODY_MAX, Embedder, HEAD_LINE_MAX, HEAD_LINES_MAX, MAX_CHARS};
 use rusqlite::Connection;
 use serde_json::Value;
+
+#[cfg(unix)]
+use portanspruch::claim;
+use portanspruch::{Claim, bind_free, release_all};
 
 /// The length of the vectors of the stand-in.
 const DIM: usize = 5;
@@ -414,13 +417,24 @@ impl Fake {
     }
 
     /// Waits until the stand-in is through with each of the first `n` calls (it has seen the client
-    /// close the connection, or it closed the connection itself).
+    /// close the connection, or it closed the connection itself). Fails the test when that has not
+    /// happened after five seconds: every caller checks the calls next, and a call that is not through
+    /// would fail there with a message that hides the wait.
+    #[track_caller]
     fn wait_closed(&self, n: usize) {
         let end = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < end {
+        loop {
             let all = self.calls.lock().expect("lock");
             if all.len() >= n && all[..n].iter().all(|call| call.done) {
                 return;
+            }
+            if Instant::now() >= end {
+                let (came, through) = (all.len(), all.iter().filter(|call| call.done).count());
+                // Not under the lock: a panic there would poison it for the threads of the stand-in.
+                drop(all);
+                panic!(
+                    "the stand-in is not through with the first {n} calls after 5 s: {came} calls came, {through} of them through"
+                );
             }
             drop(all);
             sleep(Duration::from_millis(2));
@@ -693,140 +707,6 @@ fn measure(command: &mut std::process::Command) -> Option<String> {
     String::from_utf8(out.stdout).ok()
 }
 
-/// A claim on a port number: a folder in `claims_root`, made with one atomic call, so that of all the
-/// test programs of this file that run at once (other worktrees, other workers, `cargo-mutants`) only
-/// one has the port. It is held from after the `bind` until after the check that the port is closed;
-/// without it another test program may get the port number the system has just taken back, and the
-/// check or a `closed_port` reaches its stand-in. The system picks the port (`bind_free` binds port 0);
-/// the claim keeps the number of a port that is given back from the next `bind` of another program.
-/// A program that holds claims marks them alive every few seconds (`watch`); a folder that nobody has
-/// marked for `CLAIM_STALE` was left by a program that was killed; it is taken over.
-struct Claim(Option<PathBuf>);
-
-/// The folders of the claims this program holds; `watch` marks them alive and removes them when it
-/// ends the program.
-static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
-
-fn held() -> MutexGuard<'static, Vec<PathBuf>> {
-    HELD.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-impl Drop for Claim {
-    fn drop(&mut self) {
-        if let Some(path) = self.0.take() {
-            let mut held = held();
-            held.retain(|other| *other != path);
-            let _ = fs::remove_dir(path);
-        }
-    }
-}
-
-/// How long a claim may go unmarked to be taken over.
-const CLAIM_STALE: Duration = Duration::from_secs(90);
-
-/// The folder that holds the claims: `rangkern-embed-ports` in the temporary folder of the run
-/// (`std::env::temp_dir()`: `TMPDIR` where it is set, otherwise `/tmp`), made with the mode 0700. A
-/// folder that exists already is used only if it is a real folder (no link) of the user who runs this
-/// program and has no right for group or others (a folder of this user with more rights gets the
-/// mode 0700); in `/tmp`, which anyone may write, another user could have made it first. Otherwise
-/// there is no claim and the ports are used without one. `None` also if the temporary folder cannot
-/// be written.
-fn claims_root() -> Option<&'static Path> {
-    static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
-    ROOT.get_or_init(|| {
-        let root = std::env::temp_dir().join("rangkern-embed-ports");
-        private_folder(&root).then_some(root)
-    })
-    .as_deref()
-}
-
-#[cfg(unix)]
-fn private_folder(root: &Path) -> bool {
-    use std::fs::DirBuilder;
-    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
-    match DirBuilder::new().mode(0o700).create(root) {
-        Ok(()) => {}
-        Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-        Err(_) => return false,
-    }
-    // The user of this program is the owner of a folder it makes itself.
-    let probe = root.with_file_name(format!("rangkern-embed-user-{}", std::process::id()));
-    let own = match fs::create_dir(&probe) {
-        Ok(()) => {
-            let uid = fs::metadata(&probe).map(|meta| meta.uid());
-            let _ = fs::remove_dir(&probe);
-            uid.ok()
-        }
-        Err(_) => None,
-    };
-    let Ok(meta) = fs::symlink_metadata(root) else {
-        return false;
-    };
-    if !meta.is_dir() || own != Some(meta.uid()) {
-        return false;
-    }
-    // No right for group or others: the six lowest bits of the mode are 0. A folder of this user that
-    // an earlier version of this file made with the mode 0755 gets the mode 0700: only this user could
-    // have changed it, so nothing that someone else made is trusted.
-    if meta.mode().trailing_zeros() < 6 {
-        let _ = fs::set_permissions(root, fs::Permissions::from_mode(0o700));
-    }
-    fs::symlink_metadata(root).is_ok_and(|meta| meta.mode().trailing_zeros() >= 6)
-}
-
-#[cfg(not(unix))]
-fn private_folder(root: &Path) -> bool {
-    fs::create_dir_all(root).is_ok()
-}
-
-/// The claim on this port; `None` if another test program holds it. Where there is no folder for the
-/// claims (see `claims_root`) the claim is empty and the port is used without one.
-fn claim(port: u16) -> Option<Claim> {
-    let Some(root) = claims_root() else {
-        return Some(Claim(None));
-    };
-    let path = root.join(port.to_string());
-    for _ in 0..2 {
-        let mut held = held();
-        match fs::create_dir(&path) {
-            Ok(()) => {
-                held.push(path.clone());
-                return Some(Claim(Some(path)));
-            }
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {
-                let stale = fs::metadata(&path)
-                    .and_then(|meta| meta.modified())
-                    .ok()
-                    .and_then(|made| made.elapsed().ok())
-                    .is_some_and(|age| age > CLAIM_STALE);
-                if !stale || fs::remove_dir(&path).is_err() {
-                    return None;
-                }
-            }
-            Err(_) => return Some(Claim(None)),
-        }
-    }
-    None
-}
-
-/// A listener on a free port of this address that the system picks (port 0), with the claim on its
-/// port number. A number that another test program has claimed (it gave the port back and checks
-/// that it is closed) is not used: the listener is kept until a number is found, so that the system
-/// does not offer the same one again, and then closed with the others. `None` if the address cannot
-/// be bound at all (no IPv6 loopback). The caller holds `no_program_starts`.
-fn bind_free(ip: IpAddr) -> Option<(TcpListener, Claim)> {
-    let mut refused = Vec::new();
-    for _ in 0..200 {
-        let listener = TcpListener::bind((ip, 0)).ok()?;
-        let port = listener.local_addr().ok()?.port();
-        if let Some(claim) = claim(port) {
-            return Some((listener, claim));
-        }
-        refused.push(listener);
-    }
-    None
-}
-
 /// A bound TCP socket that does not listen. A connect to its address is refused at once (the system
 /// answers with a reset; where the stealth mode of the firewall of macOS hides closed ports, also on
 /// the loopback of macOS 27.2.1, it gets no answer instead), and no other program can listen on that
@@ -1055,10 +935,10 @@ fn watchdog() {
     }
 }
 
-/// The thread of the watchdog: looks twice a second for a test that is stuck, and marks the claims of
-/// this program alive.
+/// The thread of the watchdog: looks twice a second for a test that is stuck. The claims of this
+/// program are marked alive by `portanspruch`.
 fn watch() {
-    for round in 0_u64.. {
+    loop {
         sleep(Duration::from_millis(500));
         let stuck = seen()
             .iter()
@@ -1076,18 +956,8 @@ fn watch() {
         if let Some(line) = stuck {
             // Not `eprintln!`: the thread of a test captures that, and this thread inherited its capture.
             let _ = writeln!(std::io::stderr(), "{line}");
-            for path in held().drain(..) {
-                let _ = fs::remove_dir(path);
-            }
+            release_all();
             std::process::exit(1);
-        }
-        if round % 10 == 0 {
-            // A file made and removed in the folder of a claim sets its time of change.
-            for path in held().iter() {
-                let mark = path.join("alive");
-                let _ = fs::write(&mark, b"");
-                let _ = fs::remove_file(&mark);
-            }
         }
     }
 }

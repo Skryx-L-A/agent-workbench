@@ -1477,6 +1477,7 @@ version = "0.1.0"
 dependencies = [
  "dllsuche",
  "einstellungen",
+ "portanspruch",
  "rustix 1.1.6",
  "winpfad",
 ]
@@ -2110,6 +2111,7 @@ dependencies = [
  "kernabbild",
  "native-tls",
  "peerkanal",
+ "portanspruch",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -2635,6 +2637,7 @@ dependencies = [
  "modellweg",
  "native-tls",
  "peerkanal",
+ "portanspruch",
  "rustix 1.1.6",
  "winsys",
 ]
@@ -2652,6 +2655,7 @@ dependencies = [
  "native-tls",
  "openssl",
  "peerkanal",
+ "portanspruch",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -3525,6 +3529,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "portanspruch"
+version = "0.1.0"
+dependencies = [
+ "rustix 1.1.6",
+]
+
+[[package]]
 name = "ppv-lite86"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3665,6 +3676,7 @@ dependencies = [
  "nix",
  "notiz-kern",
  "peerkanal",
+ "portanspruch",
  "regex",
  "rusqlite",
  "rustix 1.1.6",

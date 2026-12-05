@@ -1,0 +1,18 @@
+[package]
+name = "portanspruch"
+version = "0.1.0"
+description = "Test help: the claim on a loopback port number, so that test programs that run side by side never take a port that another one has given back and still uses, as a closed port or for a program that binds it. No product code; every crate takes it as a dev-dependency only."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# rustix with `net` under Unix: a bound TCP socket that does not listen, for `closed_port` (already in the lock through
+# other crates; no new package).
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "net"] }
+
+[lints]
+workspace = true

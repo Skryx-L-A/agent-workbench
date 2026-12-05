@@ -2557,9 +2557,10 @@ fn liste_fail_closed_mit_journalzeile() {
 /// `quelle_nicht_erreichbar`, a leak hit in the body `antwort_ungueltig`; the held secret stands in no file.
 #[test]
 fn liste_ohne_ziel_und_mit_leck() {
-    let frei = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = frei.local_addr().expect("addr").port();
-    drop(frei);
+    // held by a socket that does not listen, so that no stand-in of another test program gets the port while the
+    // service asks it
+    let zu = portanspruch::closed_port();
+    let port = zu.port;
     let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
     let d = dienst_erststart(port, &heim, &ERSTSTART, None);
     let mut c = verbinden(&d);
@@ -3453,9 +3454,10 @@ fn eigenabfrage_fehler_mit_rueckzug() {
     assert_eq!(eins(&d), None, "valid list after the success");
     ohne_werte(&heim, &d);
     // a closed port
-    let frei = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = frei.local_addr().expect("addr").port();
-    drop(frei);
+    // held by a socket that does not listen, so that no stand-in of another test program gets the port while the
+    // service asks it
+    let zu = portanspruch::closed_port();
+    let port = zu.port;
     let (_, uhr) = eigene_uhr!();
     let heim = heim_mit(&[("anmeldung.copilot", MARKE)]);
     let d = dienst_modellhost(&heim, port, uhr);

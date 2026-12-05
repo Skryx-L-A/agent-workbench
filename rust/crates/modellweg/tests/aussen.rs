@@ -608,14 +608,12 @@ fn vorbereitet(
 }
 
 /// Under Windows a port of the loopback on which nobody listens, taken from a listener that is dropped again: std has no
-/// bound socket without `listen`. The port is free for a moment, and a stand-in of a test that runs at the same time could
-/// take it (the allocation of the system makes that unlikely; it does not rule it out).
+/// bound socket without `listen`. The port is free, but its number is claimed (`portanspruch`): no stand-in of a test
+/// program that claims its ports gets it while the claim lives. A program that does not claim could still take it.
 #[cfg(windows)]
-fn gehaltener_port() -> ((), u16) {
-    let horcher = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = horcher.local_addr().expect("address").port();
-    drop(horcher);
-    ((), port)
+fn gehaltener_port() -> (portanspruch::Claim, u16) {
+    let (port, anspruch) = portanspruch::free_port();
+    (anspruch, port)
 }
 
 /// A port of the loopback that the test holds and on which nobody listens: a socket bound to it without `listen`.

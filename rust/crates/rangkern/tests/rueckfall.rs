@@ -9,7 +9,7 @@
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -20,6 +20,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+
+use portanspruch::{ClosedPort, bind_free, claim, closed_port};
 
 const BIN: &str = env!("CARGO_BIN_EXE_rangkern");
 const SITZUNG: &str = "s-rueck-1";
@@ -71,19 +73,22 @@ fn einstellungen() -> Value {
 
 /// A stand-in for Ollama on a free loopback port: every request gets the vector `[1.0, 0.0]`. `aus` closes the port, so
 /// that a connect is refused.
+///
+/// The stand-in of `an` holds the claim on its port number (`portanspruch::bind_free`) until its listener is closed. The
+/// closed port of `aus` is held by a socket that does not listen (`portanspruch::closed_port`) as long as the value lives:
+/// no program can listen there, so the session never asks the stand-in of another test program instead of a closed port.
 struct Ollama {
     url: String,
+    port: u16,
     stopp: Arc<AtomicBool>,
     aufrufe: Arc<AtomicUsize>,
+    _zu: Option<ClosedPort>,
 }
 
 impl Ollama {
     fn an() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        let url = format!(
-            "http://127.0.0.1:{}",
-            listener.local_addr().expect("addr").port()
-        );
+        let (listener, claim) = bind_free(IpAddr::V4(Ipv4Addr::LOCALHOST)).expect("a free port");
+        let port = listener.local_addr().expect("addr").port();
         listener.set_nonblocking(true).expect("nonblocking");
         let stopp = Arc::new(AtomicBool::new(false));
         let aufrufe = Arc::new(AtomicUsize::new(0));
@@ -98,26 +103,29 @@ impl Ollama {
                     Err(_) => thread::sleep(Duration::from_millis(5)),
                 }
             }
+            // The port number is given free only after the port is closed.
+            drop(listener);
+            drop(claim);
         });
         Self {
-            url,
+            url: format!("http://127.0.0.1:{port}"),
+            port,
             stopp,
             aufrufe,
+            _zu: None,
         }
     }
 
-    /// A closed port: bound and dropped at once.
+    /// A closed port, held while the value lives.
     fn aus() -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-        let url = format!(
-            "http://127.0.0.1:{}",
-            listener.local_addr().expect("addr").port()
-        );
-        drop(listener);
+        let zu = closed_port();
+        let port = zu.port;
         Self {
-            url,
+            url: format!("http://127.0.0.1:{port}"),
+            port,
             stopp: Arc::new(AtomicBool::new(true)),
             aufrufe: Arc::new(AtomicUsize::new(0)),
+            _zu: Some(zu),
         }
     }
 }
@@ -563,6 +571,29 @@ fn a_log_folder_that_cannot_be_written_after_the_start_leaves_the_answer_as_it_i
     let (code, fehler) = lauf.beenden();
     assert_eq!(code, Some(0));
     assert_eq!(fehler, "", "nothing on the error output");
+}
+
+#[test]
+fn the_closed_port_is_held_and_the_port_of_the_stand_in_is_claimed_while_they_are_used() {
+    // The collisions of 05.12.2026: the stand-in of another test program got the number of a closed port of this file and
+    // took the calls of its session. No program can listen on the closed port; a claimed number is not given out by
+    // `bind_free`.
+    let aus = Ollama::aus();
+    assert!(
+        std::net::TcpListener::bind(("127.0.0.1", aus.port)).is_err(),
+        "nobody can listen on the closed port {}",
+        aus.port
+    );
+    assert!(
+        portanspruch::claims_root().is_some(),
+        "the folder of the claims can be made below the temporary folder"
+    );
+    let an = Ollama::an();
+    assert!(
+        claim(an.port).is_none(),
+        "port {} is claimed while it is used",
+        an.port
+    );
 }
 
 #[test]

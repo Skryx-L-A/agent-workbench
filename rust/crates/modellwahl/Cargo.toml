@@ -42,6 +42,8 @@ modellweg = { path = "../modellweg" }
 [dev-dependencies]
 peerkanal = { path = "../peerkanal" }
 modellweg = { path = "../modellweg" }
+# portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
+portanspruch = { path = "../portanspruch" }
 
 [lints]
 workspace = true

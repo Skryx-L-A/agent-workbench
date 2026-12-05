@@ -355,11 +355,9 @@ mod tests {
 
     #[test]
     fn a_closed_port_is_not_reachable_within_the_limit() {
-        // a port that was free a moment ago: bound, read and closed again
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|l| l.local_addr())
-            .map(|a| a.port())
-            .expect("port");
+        // a port nobody listens on, held by a socket that does not listen while it is asked
+        let zu = portanspruch::closed_port();
+        let port = zu.port;
         let t = Instant::now();
         assert_eq!(
             holen(

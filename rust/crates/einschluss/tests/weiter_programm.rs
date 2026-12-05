@@ -25,12 +25,10 @@ fn lauf(args: &[&str]) -> (Option<i32>, String) {
     )
 }
 
-fn freier_port() -> u16 {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-        .expect("port")
-        .local_addr()
-        .expect("addr")
-        .port()
+/// A free port for the forwarder, with the claim on its number (`portanspruch`): no stand-in of a test program that claims
+/// its ports takes it in the gap before the bind of the forwarder. The caller holds the claim while the forwarder runs.
+fn freier_port() -> (u16, portanspruch::Claim) {
+    portanspruch::free_port()
 }
 
 #[test]
@@ -51,7 +49,8 @@ const PORT_VERSUCHE: usize = 5;
 fn lauf_auf_freiem_port(rest: &[&str]) -> (Option<i32>, String) {
     let mut letzte = (None, String::new());
     for _ in 0..PORT_VERSUCHE {
-        let port = freier_port().to_string();
+        let (port, _anspruch) = freier_port();
+        let port = port.to_string();
         let mut args = vec![port.as_str()];
         args.extend_from_slice(rest);
         letzte = lauf(&args);
@@ -128,7 +127,7 @@ fn the_program_passes_the_bytes_while_the_child_runs() {
         }
     });
     for versuch in 0..PORT_VERSUCHE {
-        let port = freier_port();
+        let (port, _anspruch) = freier_port();
         let marke = ordner.join(format!("bereit-{versuch}"));
         let fehlerdatei = ordner.join(format!("stderr-{versuch}"));
         let mut kind = Command::new(WEITER)

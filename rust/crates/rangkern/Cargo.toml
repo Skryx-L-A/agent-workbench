@@ -75,6 +75,8 @@ rustix = { version = "1", default-features = false, features = ["std", "net"] }
 # frist with its test help: the lock of the tests with children and the stop and go on of the process (deterministic EINTR).
 [dev-dependencies]
 frist = { path = "../frist", features = ["testhilfe"] }
+# portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
+portanspruch = { path = "../portanspruch" }
 
 [lints]
 workspace = true

@@ -1121,17 +1121,35 @@ mutants_diff_namen() {
 # not only brackets or punctuation. Prints the number (0 when the crate cannot be found: the caller then treats it as changed).
 mutants_code_zeilen() {
   cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c '
-import fnmatch, json, os, re, sys
+import fnmatch, json, os, re, subprocess, sys
 crate, patch = sys.argv[1], sys.argv[2]
+gabel = sys.argv[3] if len(sys.argv) > 3 else ""
+modus = sys.argv[4] if len(sys.argv) > 4 else ""
+# Prints the number on the first line. When it is not 0, a second line names the first three counted lines (file:line)
+# and, for a file whose lines under #[cfg(test)] could not be told apart, why each of its lines counted as code.
+# With the fourth argument `riegel` it prints only the bar against weakened tests: the line `removed<TAB>added<TAB>doubts`
+# when the diff removes more check lines than it adds in the areas that do not count as code (tests/, benches/ and examples/
+# of the crate, lines under #[cfg(test)], see riegel_zaehlen below), else nothing; the gate then runs the crate in full.
+# Lines under #[cfg(test)] are no code here, because cargo-mutants makes no mutant the gate must catch there: the lines of
+# a module `#[cfg(test)] mod x { ... }` (from the module line to its closing brace) and every line of a file that is only
+# reached through declarations `#[cfg(test)] mod x;`. Everything else counts, also in doubt (fail closed): a file that
+# cannot be read as Rust source, a diff line that is not the line of the file, a declaration inside an inline module.
 try:
     meta = json.load(sys.stdin)
 except Exception:
     print(-1); sys.exit(0)
 wurzel = os.getcwd()
 ordner = None
+wurzeln = set()
+mut_wurzeln = set()
 for p in meta.get("packages", []):
     if p.get("name") == crate:
         ordner = os.path.relpath(os.path.dirname(p["manifest_path"]), wurzel)
+        wurzeln = set(os.path.relpath(t["src_path"], wurzel) for t in p.get("targets", []) if t.get("src_path"))
+        # The targets cargo-mutants 27.1.0 mutates (src/package.rs, should_mutate_target): lib, bin, proc-macro and the
+        # library kinds; not test, bench, example or custom-build.
+        mut_wurzeln = set(os.path.relpath(t["src_path"], wurzel) for t in p.get("targets", []) if t.get("src_path")
+                          and set(t.get("kind", [])) & {"lib", "bin", "proc-macro", "cdylib", "dylib", "rlib", "staticlib"})
 if ordner is None:
     print(-1); sys.exit(0)
 globs = []
@@ -1141,29 +1159,429 @@ try:
         globs = tomllib.load(f).get("exclude_globs", [])
 except Exception:
     pass
+CFG_TEST = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
+zerlegt = {}
+rein = {}
+def zerlegen(pfad, text=None):
+    # The text of the file (or, with text, of that text under the key "alt:" + pfad) with every comment blanked and every
+    # bracket inside a literal blanked (offsets and lines stay), the pairs of brackets, the depth before each offset and the
+    # offset of each line; None when that fails. rein[key] is the same text with the whole content of every literal
+    # blanked as well.
+    key = pfad if text is None else "alt:" + pfad
+    if key in zerlegt:
+        return zerlegt[key]
+    zerlegt[key] = None
+    if text is None:
+        try:
+            s = open(pfad, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            return None
+    else:
+        s = text
+    c, n = list(s), len(s)
+    r = list(s)
+    def leer(a, b, nur_struktur):
+        for k in range(a, min(b, n)):
+            if r[k] != "\n":
+                r[k] = " "
+            if c[k] != "\n" and (not nur_struktur or c[k] in "{}[]();#"):
+                c[k] = " "
+    ident = re.compile(r"[A-Za-z0-9_]")
+    roh = re.compile(r"r(#*)\x22")
+    i = 0
+    while i < n:
+        ch = s[i]
+        if s.startswith("//", i):
+            j = s.find("\n", i)
+            j = n if j < 0 else j
+            leer(i, j, False)
+            i = j
+        elif s.startswith("/*", i):
+            tiefe, j = 1, i + 2
+            while j < n and tiefe:
+                if s.startswith("/*", j):
+                    tiefe, j = tiefe + 1, j + 2
+                elif s.startswith("*/", j):
+                    tiefe, j = tiefe - 1, j + 2
+                else:
+                    j += 1
+            if tiefe:
+                return None
+            leer(i, j, False)
+            i = j
+        elif ch == "r" and roh.match(s, i) and (i == 0 or not ident.match(s[i - 1])
+                or (s[i - 1] in "bc" and (i < 2 or not ident.match(s[i - 2])))):
+            m = roh.match(s, i)
+            ende = s.find("\x22" + m.group(1), m.end())
+            if ende < 0:
+                return None
+            leer(m.end(), ende, True)
+            i = ende + 1 + len(m.group(1))
+        elif ch == "\x22":
+            j = i + 1
+            while j < n and s[j] != "\x22":
+                j += 2 if s[j] == "\\" else 1
+            if j >= n:
+                return None
+            leer(i + 1, j, True)
+            i = j + 1
+        elif ch == "\x27":
+            if i + 1 < n and s[i + 1] == "\\":
+                j = s.find("\x27", i + 3)
+            elif i + 2 < n and s[i + 2] == "\x27":
+                j = i + 2
+            else:
+                j = -1
+            if j < 0:
+                i += 1  # a lifetime or a label
+            else:
+                leer(i + 1, j, True)
+                i = j + 1
+        else:
+            i += 1
+    code = "".join(c)
+    tiefe, vor, paar, offen = 0, [0] * (n + 1), {}, []
+    for k, ch in enumerate(code):
+        vor[k] = tiefe
+        if ch in "{[(":
+            offen.append(k)
+            tiefe += 1
+        elif ch in "}])":
+            if not offen:
+                return None
+            paar[offen.pop()] = k
+            tiefe -= 1
+    if offen:
+        return None
+    zeilen = [0] + [k + 1 for k, ch in enumerate(s) if ch == "\n"]
+    zerlegt[key] = (s, code, vor, paar, zeilen)
+    rein[key] = "".join(r)
+    return zerlegt[key]
+def kopf(z, k):
+    # The attributes and the visibility of the item at offset k: from after the last semicolon of the same depth, the
+    # closing brace of the item before it or the opening bracket around it.
+    s, code, vor, paar, zeilen = z
+    d, j = vor[k], k - 1
+    while j >= 0:
+        ch = code[j]
+        if (ch == ";" and vor[j] == d) or (ch == "}" and vor[j] == d + 1) or (ch in "{[(" and vor[j] == d - 1):
+            break
+        j -= 1
+    return code[j + 1:k]
+def zeile(z, k):
+    return z[1].count("\n", 0, k) + 1
+MODUL = re.compile(r"\bmod\s+(?:r#)?([A-Za-z_][A-Za-z0-9_]*)\s*([{;])")
+def testbereiche(z):
+    # The lines (first, last) of each module behind #[cfg(test)] with its body in the file.
+    s, code, vor, paar, zeilen = z
+    aus = []
+    for m in MODUL.finditer(code):
+        if m.group(2) == "{" and CFG_TEST.search(kopf(z, m.start())) and (m.end() - 1) in paar:
+            aus.append((zeile(z, m.start()), zeile(z, paar[m.end() - 1])))
+    return aus
+nur_test_cache = {}
+def nur_test(pfad, tiefe=0):
+    # None when every declaration that reaches the file is behind #[cfg(test)] (directly, in a module behind it, or in a
+    # file that is itself test only); otherwise (doubt, reason): doubt is True when it could not be decided.
+    if pfad in nur_test_cache:
+        return nur_test_cache[pfad]
+    if pfad in wurzeln:
+        grund = (False, "a root of the crate")
+    elif tiefe > 20:
+        grund = (True, "the chain of modules is too deep")
+    else:
+        name = os.path.splitext(os.path.basename(pfad))[0]
+        if name == "mod":
+            name = os.path.basename(os.path.dirname(pfad))
+        grund, gefunden = None, False
+        for o, unter, dateien in os.walk(ordner):
+            unter[:] = sorted(u for u in unter if u != "target")
+            for datei in sorted(dateien):
+                if grund or not datei.endswith(".rs"):
+                    continue
+                d = os.path.normpath(os.path.join(o, datei))
+                z = zerlegen(d)
+                if z is None:
+                    if ("mod " + name) in open(d, encoding="utf-8", errors="replace").read():
+                        grund = (True, d + " cannot be read as Rust source")
+                    continue
+                s, code, vor, paar, zeilen = z
+                for m in MODUL.finditer(code):
+                    if m.group(1) != name or m.group(2) != ";":
+                        continue
+                    h = kopf(z, m.start())
+                    pa = re.search(r"#\s*\[\s*path\s*=\s*\x22", h)
+                    if any(code[a] == "{" and a < m.start() < e for a, e in paar.items()):
+                        grund = (True, "the module " + name + " is declared inside an inline module (" + d + ":" + str(zeile(z, m.start())) + ")")
+                        break
+                    basis = os.path.dirname(d)
+                    if pa:
+                        b = s.find("\x22", pa.end())
+                        ziele = [os.path.normpath(os.path.join(basis, s[pa.end():b]))]
+                    else:
+                        if not (d in wurzeln or os.path.basename(d) == "mod.rs"):
+                            basis = os.path.join(basis, os.path.splitext(os.path.basename(d))[0])
+                        ziele = [os.path.normpath(os.path.join(basis, name + ".rs")), os.path.normpath(os.path.join(basis, name, "mod.rs"))]
+                    if pfad not in ziele:
+                        continue
+                    gefunden = True
+                    if CFG_TEST.search(h):
+                        continue
+                    nr = zeile(z, m.start())
+                    if any(a <= nr <= e for a, e in testbereiche(z)):
+                        continue
+                    oben = nur_test(d, tiefe + 1)
+                    if oben is not None:
+                        grund = (oben[0], "declared without #[cfg(test)] at " + d + ":" + str(nr) + (" (" + oben[1] + ")" if oben[0] else ""))
+                        break
+        if grund is None and not gefunden:
+            grund = (True, "no declaration of the module found")
+    nur_test_cache[pfad] = grund
+    return grund
+TESTORDNER = ("tests", "benches", "examples")
+def im_testordner(pfad):
+    rel = os.path.relpath(pfad, ordner).split(os.sep)
+    return len(rel) > 1 and rel[0] in TESTORDNER
+# The bar against weakened tests: the areas that do not count as code here (tests/, benches/ and examples/ of the crate, the
+# modules `#[cfg(test)] mod x { ... }` and the files reached only through `#[cfg(test)] mod x;`, see info below) are
+# compared for the check lines the diff removes and adds there. A check line has assert!, assert_eq!, assert_ne!,
+# debug_assert!, debug_assert_eq!, debug_assert_ne!, assert_matches!, panic! or unreachable! (a line with assert!(matches!
+# counts once, as every line counts once); .expect( and .unwrap( do not count. Comments and the content of literals do not
+# count: the added lines are read in the file of the diff, the removed ones in the file at the merge base (the same
+# breakdown, with the content of literals blanked). A removed line whose area or kind cannot be told counts as a check
+# line in doubt (fail closed); an added line in doubt counts as none.
+PRUEF = re.compile(r"(?<![A-Za-z0-9_])(?:assert|assert_eq|assert_ne|panic|unreachable|debug_assert|debug_assert_eq|debug_assert_ne|assert_matches)!")
+alt_zeilen = {}
+def alt_laden(pfad):
+    # The file at the merge base as (its lines, its lines with the content of literals blanked); None when that fails.
+    if pfad not in alt_zeilen:
+        alt_zeilen[pfad] = None
+        if gabel:
+            try:
+                g = subprocess.run(["git", "show", gabel + ":./" + pfad], capture_output=True)
+                if g.returncode == 0:
+                    text = g.stdout.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+                    if zerlegen(pfad, text) is not None:
+                        alt_zeilen[pfad] = (zerlegt["alt:" + pfad][0].split("\n"), rein["alt:" + pfad].split("\n"))
+            except (OSError, UnicodeDecodeError):
+                pass
+    return alt_zeilen[pfad]
+def zweifel_melden(zweifel_r, pfad, grund):
+    if len(zweifel_r) < 2 and not any(x.startswith(pfad + ": ") for x in zweifel_r):
+        zweifel_r.append(pfad + ": " + grund)
+def pruefzeile(pfad, nr, roh, alt, zweifel_r):
+    # Whether the line nr of pfad (the file of the diff, or at the merge base when alt) is a check line.
+    if alt:
+        z = alt_laden(pfad)
+        grund = "the file at the merge base cannot be read as Rust source" if gabel else "no merge base"
+    else:
+        z = zerlegen(pfad)
+        z = (z[0].split("\n"), rein[pfad].split("\n")) if z else None
+        grund = "the file cannot be read as Rust source"
+    if z is not None and 0 < nr <= len(z[0]) and z[0][nr - 1] == roh:
+        return bool(PRUEF.search(z[1][nr - 1]))
+    if not alt:
+        return False
+    if z is not None:
+        grund = "the diff line does not fit the file at the merge base"
+    if PRUEF.search(roh):
+        zweifel_melden(zweifel_r, pfad, grund)
+        return True
+    return False
+def im_crate(pfad):
+    return (pfad + "/").startswith(ordner.rstrip("/") + "/")
+def diff_zeilen():
+    # Each line below a hunk as (sign, path at the merge base, line there, path in the diff, line there, the text without the
+    # sign); the sign is "-", "+" or " ".
+    kopfteil, alt, neu, anr, nnr = False, None, None, -1, -1
+    for z in open(patch, encoding="utf-8", errors="replace"):
+        z = z.rstrip("\n")
+        if z.startswith("diff --git "):
+            kopfteil, alt, neu = True, None, None
+        elif kopfteil and z.startswith("--- "):
+            alt = z[6:] if z.startswith("--- a/") else None
+        elif kopfteil and z.startswith("+++ "):
+            neu = z[6:] if z.startswith("+++ b/") else None
+        elif z.startswith("@@"):
+            kopfteil = False
+            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", z)
+            anr, nnr = (int(m.group(1)), int(m.group(2))) if m else (-1, -1)
+        elif kopfteil:
+            pass
+        elif z.startswith("-") or z.startswith("+") or z.startswith(" "):
+            yield (z[0], os.path.normpath(alt) if alt else None, anr, os.path.normpath(neu) if neu else None, nnr, z[1:])
+            if z[0] in "- ":
+                anr += 1
+            if z[0] in "+ ":
+                nnr += 1
+cfg_entfernt_cache = []
+def cfg_entfernt():
+    # The first place `path:line` where the diff removes a #[cfg(test)] attribute from a Rust file of the crate (a comment
+    # counts too: fail closed), else "". Then the declarations in the file tree do not tell whether a file was reached only
+    # through #[cfg(test)] at the merge base.
+    if not cfg_entfernt_cache:
+        erste = ""
+        for art, p, anr, q, nnr, text in diff_zeilen():
+            if art == "-" and p and p.endswith(".rs") and im_crate(p) and CFG_TEST.search(text):
+                erste = p + ":" + str(anr)
+                break
+        cfg_entfernt_cache.append(erste)
+    return cfg_entfernt_cache[0]
+def riegel_bereich(pfad, nr, alt):
+    # Whether the line nr of pfad (at the merge base when alt) lies in an area that does not count as code here, as
+    # (certain, reason): a reason is set when the area cannot be told (the line then counts as removed, never as added).
+    # The same analysis as mutants_code_zeilen: tests/, benches/ and examples/, lines under #[cfg(test)], files reached only
+    # through #[cfg(test)].
+    if im_testordner(pfad):
+        return True, ""
+    if not im_crate(pfad):
+        return False, ""
+    if not alt:
+        bereiche, ganz, grund, zweifel_datei = info(pfad)
+        return grund is None and (ganz or any(a <= nr <= e for a, e in bereiche)), ""
+    if alt_laden(pfad) is None:
+        return True, "the file at the merge base cannot be read as Rust source" if gabel else "no merge base"
+    if any(a <= nr <= e for a, e in testbereiche(zerlegt["alt:" + pfad])):
+        return True, ""
+    if pfad in wurzeln:
+        return False, ""
+    r = nur_test(pfad)
+    if r is None:
+        return True, ""
+    if r[0]:
+        return True, r[1]
+    gestrichen = cfg_entfernt()
+    if gestrichen:
+        return True, "the diff removes a #[cfg(test)] attribute (" + gestrichen + "), so the file may have been test only at the merge base"
+    return False, ""
+def riegel_zaehlen():
+    # (removed check lines, added check lines, doubts) of the diff in the areas of riegel_bereich.
+    entfernt, hinzu, zweifel_r = 0, 0, []
+    gesehen = set()  # a section added under another name of the same file (src/../tests/x.rs) counts once
+    for art, p, anr, q, nnr, text in diff_zeilen():
+        if art == "-" and p and p.endswith(".rs") and ("-", p, anr) not in gesehen and PRUEF.search(text):
+            gesehen.add(("-", p, anr))
+            ja, grund = riegel_bereich(p, anr, True)
+            if not ja:
+                continue
+            if grund:
+                zweifel_melden(zweifel_r, p, grund)
+                entfernt += 1
+            elif pruefzeile(p, anr, text, True, zweifel_r):
+                entfernt += 1
+        elif art == "+" and q and q.endswith(".rs") and ("+", q, nnr) not in gesehen and PRUEF.search(text):
+            gesehen.add(("+", q, nnr))
+            if riegel_bereich(q, nnr, False)[0] and pruefzeile(q, nnr, text, False, zweifel_r):
+                hinzu += 1
+    return entfernt, hinzu, zweifel_r
+testordner_zweifel = []
+def testordner_pruefen():
+    # cargo-mutants walks from the roots in mut_wurzeln along their mod declarations (src/visit.rs, walk_package and
+    # find_mod_source); a file below tests/, benches/ or examples/ of the crate is reached only when a root lies at the
+    # top of the crate folder or in such a folder, or through #[path]. Then every file in these folders counts as code
+    # (fail closed); the reason goes into testordner_zweifel. Also a file that cannot be read and names a path.
+    if testordner_zweifel:
+        return testordner_zweifel[0]
+    grund = ""
+    for w in sorted(mut_wurzeln):
+        if os.path.dirname(w) == ordner.rstrip("/") or im_testordner(w):
+            grund = "the target root " + w + " can reach tests/, benches/ or examples/"
+    for o, unter, dateien in os.walk(ordner):
+        unter[:] = sorted(u for u in unter if u != "target")
+        for datei in sorted(dateien):
+            d = os.path.normpath(os.path.join(o, datei))
+            if grund or not datei.endswith(".rs") or im_testordner(d):
+                continue
+            z = zerlegen(d)
+            if z is None:
+                if re.search(r"\bpath\s*=", open(d, encoding="utf-8", errors="replace").read()):
+                    grund = d + " cannot be read as Rust source and names a path"
+                continue
+            s, code = z[0], z[1]
+            for m in re.finditer(r"\bpath\s*=\s*\x22", code):
+                b = s.find("\x22", m.end())
+                basis = os.path.dirname(d)
+                for ziel in (os.path.join(basis, s[m.end():b]), os.path.join(basis, os.path.splitext(datei)[0], s[m.end():b])):
+                    if im_testordner(os.path.normpath(ziel)):
+                        grund = d + ":" + str(zeile(z, m.start())) + " includes " + os.path.normpath(ziel) + " by #[path]"
+    testordner_zweifel.append(grund)
+    return grund
+datei_info = {}
+def info(pfad):
+    # (lines under #[cfg(test)] as ranges, whole file test only, doubt about every line, doubt about the whole file) of one
+    # file of the diff.
+    if pfad not in datei_info:
+        z = zerlegen(pfad)
+        if z is None:
+            datei_info[pfad] = ([], False, "cannot be read as Rust source", None)
+        else:
+            r = nur_test(pfad)
+            if im_testordner(pfad) and pfad not in mut_wurzeln:
+                # Not mutated by cargo-mutants, unless a root or a #[path] can reach the folder.
+                g = testordner_pruefen()
+                r = None if not g else (True, g)
+            datei_info[pfad] = (testbereiche(z), r is None, None, r[1] if r and r[0] else None)
+    return datei_info[pfad]
 leer = re.compile(r"^\s*$|^\s*(//|/\*|\*|#!?\[)|^\s*(pub(\([^)]*\))?\s+)?(use|mod)\s|^[\s{}()\[\];,]*$")
-n, datei, kopf = 0, None, False
-for zeile in open(patch, encoding="utf-8", errors="replace"):
-    if zeile.startswith("diff --git "):
-        kopf, datei = True, None
+if modus == "riegel":
+    entfernt, hinzu, zweifel_r = riegel_zaehlen()
+    if entfernt > hinzu:
+        print(str(entfernt) + "\t" + str(hinzu) + "\t" + "; ".join(zweifel_r))
+    sys.exit(0)
+n, datei, kopfteil, nr, stellen, zweifel = 0, None, False, 0, [], []
+gezaehlt = set()
+for z in open(patch, encoding="utf-8", errors="replace"):
+    if z.startswith("diff --git "):
+        kopfteil, datei = True, None
         continue
-    if kopf and zeile.startswith("+++ "):
-        pfad = zeile[4:].rstrip("\n")
+    if kopfteil and z.startswith("+++ "):
+        pfad = z[4:].rstrip("\n")
         datei = pfad[2:] if pfad.startswith("b/") else None
         continue
-    if zeile.startswith("@@"):
-        kopf = False
+    if z.startswith("@@"):
+        kopfteil = False
+        m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", z)
+        nr = int(m.group(1)) if m else -1
         continue
-    if kopf or datei is None or not datei.endswith(".rs"):
+    if kopfteil or datei is None or not datei.endswith(".rs"):
         continue
     if not (datei + "/").startswith(ordner.rstrip("/") + "/"):
         continue
     if any(fnmatch.fnmatch(datei, g) for g in globs):
         continue
-    if zeile.startswith("+") and not leer.match(zeile[1:]):
-        n += 1
+    if not (z.startswith("+") or z.startswith(" ")):
+        continue
+    hier = nr if nr > 0 else -1
+    if nr > 0:
+        nr += 1
+    if not z.startswith("+") or leer.match(z[1:]):
+        continue
+    pfad = os.path.normpath(datei)
+    if (pfad, hier) in gezaehlt:
+        continue  # a section added under another name of the same file (src/../tests/x.rs): the line counts once
+    gezaehlt.add((pfad, hier))
+    bereiche, ganz, grund, zweifel_datei = info(pfad)
+    if grund is None:
+        if hier < 1:
+            grund = "the diff has no line number here"
+        else:
+            zz = zerlegen(pfad)
+            text = zz[0].split("\n")
+            if hier > len(text) or text[hier - 1] != z[1:].rstrip("\n"):
+                grund = "the diff does not fit the file (line " + str(hier) + ")"
+    if grund is None and (ganz or any(a <= hier <= e for a, e in bereiche)):
+        continue
+    if grund is None:
+        grund = zweifel_datei
+    n += 1
+    if len(stellen) < 3:
+        stellen.append(datei + ":" + str(hier))
+    if grund is not None and len(zweifel) < 3 and not any(x.startswith(datei + ": ") for x in zweifel):
+        zweifel.append(datei + ": " + grund)
 print(n)
-' "$1" "$2"
+if n:
+    print(", ".join(stellen) + ("; counted as code in doubt: " + "; ".join(zweifel) if zweifel else ""))
+' "$1" "$2" "${MUTANTS_GABEL:-}" "${3:-}"
 }
 
 # Keeps the first non-zero exit code in rc of gate_mutants.
@@ -1558,10 +1976,14 @@ mutants_pflicht_result() {
       # No mutant although the crate has changed lines of code: the diff did not reach cargo-mutants, or every mutant was
       # unviable. Either way the run proved nothing about the change (fail closed); a full run (without WB_MUTANTS_BASIS)
       # decides. A crate without changed code (it only uses a changed crate, or only comments changed) ends green.
-      local zeilen
+      # Lines under #[cfg(test)] do not count (mutants_code_zeilen); the message names the first counted lines.
+      # A crate whose tests (the areas that do not count as code) lost check lines is not run in the diff (the plan, see
+      # mutants_riegel).
+      local zeilen wo=""
       zeilen="$(mutants_code_zeilen "$crate" "$diff_datei")" || zeilen=-1
+      case "$zeilen" in *$'\n'*) wo=" (${zeilen#*$'\n'})"; zeilen="${zeilen%%$'\n'*}" ;; esac
       if [ "$zeilen" != 0 ]; then
-        echo "gates.sh: mutants: security crate $crate$label red: no mutant tested in the diff, but ${zeilen/#-1/an unknown number of} changed lines of code; run it in full (without WB_MUTANTS_BASIS)" >&2
+        echo "gates.sh: mutants: security crate $crate$label red: no mutant tested in the diff, but ${zeilen/#-1/an unknown number of} changed lines of code$wo; run it in full (without WB_MUTANTS_BASIS)" >&2
         return 1
       fi
       echo "gates.sh: mutants: security crate $crate$label: no mutant caught in the diff, none missed (no changed line of code)"
@@ -1591,6 +2013,20 @@ mutants_bericht_result() {
     done < "$datei"
   done
   echo "gates.sh: mutants: report crate $crate: $n missed or timed out (not blocking)"
+}
+
+# The bar against weakened tests for crate $1 and the diff $2: prints `<n> check lines removed, <m> added` (and the doubts)
+# when the diff removes more check lines than it adds in the areas that do not count as code of the crate (tests/, benches/,
+# examples/, lines under #[cfg(test)]; check lines: see mutants_code_zeilen), else nothing. Returns 1 when that cannot be told (fail closed: the caller runs the crate in full).
+mutants_riegel() {
+  local aus r a z
+  aus="$(mutants_code_zeilen "$1" "$2" riegel)" || aus="?"
+  [ -n "$aus" ] || return 0
+  case "$aus" in
+    *$'\t'*$'\t'*) IFS=$'\t' read -r r a z <<< "$aus"
+      echo "tests weakened: $r check lines removed, $a added${z:+; counted in doubt: $z}" ;;
+    *) echo "the check lines of the tests cannot be counted"; return 1 ;;
+  esac
 }
 
 # Sets DARGS (an array of gate_mutants' scope, read by name) to the arguments that limit a run of crate $1 to the diff:
@@ -1675,6 +2111,15 @@ gate_mutants() {
     case "$tmp" in */gates-mutants.??????) rm -rf -- "$tmp" ;; esac
     return "$code"
   fi
+  local riegel
+  if [ -n "$MUTANTS_GABEL" ]; then
+    # Written here, before the choice, because the bar against weakened tests needs it; the plan alone writes it into tmp.
+    mutants_diff "$tmp/riegel.patch" || {
+      echo "gates.sh: mutants: the diff against the merge base cannot be written" >&2
+      case "$tmp" in */gates-mutants.??????) rm -rf -- "$tmp" ;; esac
+      return 1
+    }
+  fi
   while IFS=$'\t' read -r art crate grund; do
     case "$art" in
       FEHLT)
@@ -1686,8 +2131,15 @@ gate_mutants() {
         # file runs in full (a diff of such a file holds no mutant).
         art_diff=""
         if [ -n "$MUTANTS_GABEL" ]; then
+          # A full reason stays; a reason for the diff gives way to the bar against weakened tests (security crates only).
           case "$grund" in
-            "shared file changed"* | "exclusion list changed"*) voll_wahl="$voll_wahl $crate"; art_diff=" [full]" ;;
+            "shared file changed"* | "exclusion list changed"*) ;;
+            *) riegel=""
+               if mutants_is_pflicht "$crate"; then riegel="$(mutants_riegel "$crate" "$tmp/riegel.patch")" || :; fi
+               [ -z "$riegel" ] || grund="$riegel" ;;
+          esac
+          case "$grund" in
+            "shared file changed"* | "exclusion list changed"* | "tests weakened"* | "the check lines"*) voll_wahl="$voll_wahl $crate"; art_diff=" [full]" ;;
             *) art_diff=" [in diff]" ;;
           esac
         fi

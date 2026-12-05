@@ -378,10 +378,9 @@ fn weitergegebene_koepfe() {
 
 #[test]
 fn verbinden_scheitert_sauber() {
-    // a port nobody listens on (bound and closed again)
-    let l = TcpListener::bind("127.0.0.1:0").expect("bind");
-    let port = l.local_addr().expect("addr").port();
-    drop(l);
+    // a port nobody listens on, held by a socket that does not listen while it is asked
+    let zu = portanspruch::closed_port();
+    let port = zu.port;
     assert!(matches!(
         ziel::verbinden(&adresse("127.0.0.1", port, false)),
         Err(Code::ZielFehler)

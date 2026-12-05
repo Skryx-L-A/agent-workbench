@@ -11,7 +11,6 @@
 use std::ffi::OsString;
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
-use std::net::TcpListener;
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -21,6 +20,8 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+
+use portanspruch::{ClosedPort, closed_port};
 
 const BIN: &str = env!("CARGO_BIN_EXE_rangkern");
 /// Rounds of the test, each with two fresh processes and an empty log folder.
@@ -218,21 +219,18 @@ fn suchen(sock: &Path) -> Vec<Value> {
     fehler
 }
 
-/// A loopback address with no listener: every connect is refused, so every search falls back.
-fn ollama_aus() -> String {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
-    let url = format!(
-        "http://127.0.0.1:{}",
-        listener.local_addr().expect("addr").port()
-    );
-    drop(listener);
-    url
+/// A loopback address with no listener: every connect is refused, so every search falls back. The port is held by a
+/// socket that does not listen (`portanspruch::closed_port`), so no stand-in of another test program gets it; the caller
+/// holds it as long as the address is used.
+fn ollama_aus() -> (String, ClosedPort) {
+    let zu = closed_port();
+    (format!("http://127.0.0.1:{zu}"), zu)
 }
 
 /// One round: two processes, their searches at the same time, then the whole chain is checked.
 fn runde(nr: usize) {
     let welt = Welt::new();
-    let ollama = ollama_aus();
+    let (ollama, _zu) = ollama_aus();
     let laeufe = [welt.starten(1, &ollama), welt.starten(2, &ollama)];
     let faeden: Vec<_> = laeufe
         .iter()

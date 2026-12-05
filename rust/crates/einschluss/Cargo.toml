@@ -40,6 +40,10 @@ attrappe = []
 einstellungen = { path = "../einstellungen" }
 winpfad = { path = "../winpfad" }
 
+[dev-dependencies]
+# portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
+portanspruch = { path = "../portanspruch" }
+
 [lints]
 workspace = true
 

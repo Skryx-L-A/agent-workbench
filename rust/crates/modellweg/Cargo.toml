@@ -69,6 +69,8 @@ features = ["vendored"]
 # own process and let it go on (Linux only).
 [dev-dependencies]
 frist = { path = "../frist", features = ["testhilfe"] }
+# portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
+portanspruch = { path = "../portanspruch" }
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { version = "1", features = ["fs", "process", "std"] }

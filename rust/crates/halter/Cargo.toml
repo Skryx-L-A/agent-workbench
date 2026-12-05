@@ -59,6 +59,8 @@ signal-hook = "0.4"
 # `tests/eintr.rs` stop the own process and let it go on (Linux only).
 [dev-dependencies]
 frist = { path = "../frist", features = ["testhilfe"] }
+# portanspruch: the claim on a loopback port that a test gives back and still uses (test help, no package).
+portanspruch = { path = "../portanspruch" }
 
 [lints]
 workspace = true

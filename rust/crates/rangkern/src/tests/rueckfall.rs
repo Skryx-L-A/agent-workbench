@@ -2,12 +2,15 @@
 //! `keine_verbindung`, `frist` and `antwort_ungueltig`, and `einbetten` gives the reason of the last try. Small servers on
 //! loopback stand in for Ollama; nothing leaves the machine.
 
+use std::any::Any;
 use std::io::{self, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
+
+use portanspruch::{bind_free, closed_port};
 
 use super::guarded;
 use crate::embed::{Embedder, Grund, grund_des_fehlers};
@@ -24,20 +27,23 @@ enum Art {
 }
 
 /// A stand-in that serves one behaviour per connection, in order. After the last one it closes its port, so that a further
-/// connect is refused. Returns the address and the number of connections it has taken.
-fn attrappe(plan: Vec<Art>) -> (String, Arc<AtomicUsize>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+/// connect is refused. Returns the address, the number of connections it has taken and what holds its port: the claim on
+/// its number (`portanspruch::bind_free`), or, with an empty plan, a socket that does not listen
+/// (`portanspruch::closed_port`), so that no program can listen there at all. The caller holds it as long as it uses the
+/// address: a port that is closed at once or after the plan must not go to the stand-in of another test program.
+fn attrappe(plan: Vec<Art>) -> (String, Arc<AtomicUsize>, Box<dyn Any + Send>) {
+    let gezaehlt = Arc::new(AtomicUsize::new(0));
+    if plan.is_empty() {
+        // Closed before the first connect, not in a thread that may come too late.
+        let zu = closed_port();
+        return (format!("http://127.0.0.1:{zu}"), gezaehlt, Box::new(zu));
+    }
+    let (listener, claim) = bind_free(IpAddr::V4(Ipv4Addr::LOCALHOST)).expect("a free port");
     let url = format!(
         "http://127.0.0.1:{}",
         listener.local_addr().expect("addr").port()
     );
-    let gezaehlt = Arc::new(AtomicUsize::new(0));
     let zaehler = Arc::clone(&gezaehlt);
-    if plan.is_empty() {
-        // Closed before the first connect, not in a thread that may come too late.
-        drop(listener);
-        return (url, gezaehlt);
-    }
     thread::spawn(move || {
         let mut offen = Vec::new();
         for art in plan {
@@ -53,7 +59,7 @@ fn attrappe(plan: Vec<Art>) -> (String, Arc<AtomicUsize>) {
             let _ = faden.join();
         }
     });
-    (url, gezaehlt)
+    (url, gezaehlt, Box::new(claim))
 }
 
 /// Reads the head and the body of one request.
@@ -109,7 +115,7 @@ fn einbetter(url: &str, frist_ms: u64) -> Embedder {
 /// The reason of a question asked of the stand-in with `plan`, and the number of connections it took.
 fn grund(plan: Vec<Art>, frist_ms: u64) -> (Result<Vec<f64>, Grund>, usize) {
     guarded(move || {
-        let (url, gezaehlt) = attrappe(plan);
+        let (url, gezaehlt, _halt) = attrappe(plan);
         let ergebnis = einbetter(&url, frist_ms).einbetten("q");
         (ergebnis, gezaehlt.load(Ordering::SeqCst))
     })
@@ -209,12 +215,12 @@ fn a_second_try_with_a_vector_is_no_failure() {
 #[test]
 fn embed_gives_the_same_vector_and_none_where_einbetten_fails() {
     let ok = guarded(|| {
-        let (url, _) = attrappe(vec![Art::Antwort(200, VEKTOR)]);
+        let (url, _, _halt) = attrappe(vec![Art::Antwort(200, VEKTOR)]);
         einbetter(&url, 2000).embed("q")
     });
     assert_eq!(ok, Some(vec![0.5, 0.25]));
     let aus = guarded(|| {
-        let (url, _) = attrappe(Vec::new());
+        let (url, _, _halt) = attrappe(Vec::new());
         einbetter(&url, 2000).embed("q")
     });
     assert_eq!(aus, None);
