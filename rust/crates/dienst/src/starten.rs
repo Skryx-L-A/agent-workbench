@@ -1612,13 +1612,25 @@ mod tests {
         let _ = std::fs::remove_dir_all(&o);
     }
 
-    /// A socket folder `<l>/<name>` as `werkbank-lauf` makes it (0700) with the dead sockets `socks` (bound, then closed: the file stays).
+    /// A dead socket at `pfad`: bound, never listening, closed; the file stays and `connect` gives `ECONNREFUSED`.
+    ///
+    /// Not `UnixListener::bind` and `drop`: on macOS `std` sets close-on-exec only after `socket()`, so a child that a test running in
+    /// parallel spawns in that gap inherits the listener (`setsid /bin/sleep 30` in `aufraeumen` keeps it 30 s) and the socket still
+    /// listens after the `drop`. A socket that never called `listen` refuses every `connect`, whoever holds a copy of it.
+    fn toter_socket(pfad: &Path) {
+        use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, bind, socket};
+        let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("socket");
+        bind(&fd, &SocketAddrUnix::new(pfad).expect("address")).expect("bind");
+        drop(fd);
+    }
+
+    /// A socket folder `<l>/<name>` as `werkbank-lauf` makes it (0700) with the dead sockets `socks` ([`toter_socket`]: the file stays).
     fn socketordner(l: &Path, name: &str, socks: &[&str]) -> PathBuf {
         let d = l.join(name);
         std::fs::create_dir(&d).expect("dir");
         std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).expect("mode");
         for s in socks {
-            drop(std::os::unix::net::UnixListener::bind(d.join(s)).expect("bind"));
+            toter_socket(&d.join(s));
         }
         d
     }
@@ -1676,7 +1688,11 @@ mod tests {
         let hoerer = std::os::unix::net::UnixListener::bind(lebt.join("such.sock")).expect("bind");
         assert!(!alter_socketordner_raeumen(&lauf, 11));
         assert!(lebt.join("such.sock").exists() && lebt.join("modell.sock").exists());
+        // the listener ends and its file stays dead. A copy a parallel spawn inherited (see `toter_socket`) would keep listening
+        // after the `drop`, so the dead file comes from `toter_socket` under the same name, as a watcher killed with SIGKILL leaves it.
         drop(hoerer);
+        std::fs::remove_file(lebt.join("such.sock")).expect("rm");
+        toter_socket(&lebt.join("such.sock"));
         assert!(alter_socketordner_raeumen(&lauf, 11), "dead now");
         // another entry of the number lies (a session may still run): the folder stays
         for (d, name) in [

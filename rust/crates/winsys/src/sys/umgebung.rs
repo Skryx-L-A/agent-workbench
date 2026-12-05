@@ -7,11 +7,12 @@ use crate::Fehler;
 
 /// Removes the variable `name` from the environment of this process (`SetEnvironmentVariableW(name, NULL)`). The caller reads
 /// the environment again afterwards to see that the name is gone. Call it before a second thread of the process starts: the
-/// call does not take the lock of `std::env`.
+/// call does not take the lock of `std::env`. A name that is not set is no error: the removal succeeds (measured under
+/// Windows, 05.12.2026), so a second removal of the same name succeeds too.
 ///
 /// # Errors
 /// [`Fehler::Form`] for an empty name and a name with `=` or NUL, on every system; [`Fehler::System`] outside Windows;
-/// [`Fehler::Os`] with the Win32 error of the call (such as 203, `ERROR_ENVVAR_NOT_FOUND`, for a name that is not set).
+/// [`Fehler::Os`] with the Win32 error of a failed call.
 pub fn umgebung_entfernen(name: &str) -> Result<(), Fehler> {
     if name.is_empty() || name.contains(['=', '\0']) {
         return Err(Fehler::Form);
@@ -64,7 +65,7 @@ mod tests {
     }
 
     /// Under Windows (a case of the VM): a variable set in this process is gone afterwards, and a second removal of the same
-    /// name fails with the error of the system.
+    /// name, which is no longer set, succeeds as well and leaves it gone (measured under Windows, 05.12.2026).
     #[cfg(windows)]
     #[test]
     fn a_variable_is_gone_after_the_removal() {
@@ -77,6 +78,7 @@ mod tests {
         );
         assert_eq!(umgebung_entfernen(name), Ok(()));
         assert_eq!(std::env::var_os(name), None);
-        assert!(umgebung_entfernen(name).is_err());
+        assert_eq!(umgebung_entfernen(name), Ok(()));
+        assert_eq!(std::env::var_os(name), None);
     }
 }

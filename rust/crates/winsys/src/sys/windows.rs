@@ -646,7 +646,7 @@ pub(crate) fn protokoll_datei_anlegen(
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .security_qos_flags(SECURITY_IDENTIFICATION)
         .open(&pfad)
-        .map_err(|e| io(&e))?;
+        .map_err(|e| besteht_einordnen(&pfad, &e))?;
     if let Err(e) = protokoll_datei_pruefen(&pfad, &datei, &person) {
         loeschen(&datei);
         return Err(e);
@@ -691,6 +691,21 @@ fn abgelehnt_einordnen(pfad: &Path, e: &std::io::Error) -> Fehler {
         Ok(a) if a & FILE_ATTRIBUTE_DIRECTORY != 0 => Fehler::Art,
         _ => fehler,
     }
+}
+
+/// The error of a refused `CREATE_NEW` of a file of the chain. A junction (or a folder) at the name is refused with 5, not with
+/// "exists" (measured in the VM, 05.12.2026, for a junction), while the contract names [`Fehler::Besteht`] for every entry that is
+/// there. Only for that answer the name is looked at once more without following it (`symlink_metadata`): if an entry is there, the
+/// refusal is [`Fehler::Besteht`]. Every other answer, and 5 without an entry, stays as the system gave it. No handle comes out of
+/// this.
+fn besteht_einordnen(pfad: &Path, e: &std::io::Error) -> Fehler {
+    let fehler = io(e);
+    if fehler == Fehler::Os(ERROR_ACCESS_DENIED.cast_signed())
+        && std::fs::symlink_metadata(pfad).is_ok()
+    {
+        return Fehler::Besteht;
+    }
+    fehler
 }
 
 // `KF_FLAG_DEFAULT` is the 0 of the usual call.
@@ -6697,6 +6712,10 @@ mod tests_protokoll {
         assert_eq!(
             protokoll_datei_oeffnen(&o, unterordner, crate::Zugriff::Anhaengen).err(),
             Some(Fehler::Art)
+        );
+        assert_eq!(
+            protokoll_datei_anlegen(&ordner, &o, unterordner, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Besteht)
         );
         std::fs::remove_dir(o.join(unterordner)).expect("remove the folder");
 
