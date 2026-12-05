@@ -200,7 +200,7 @@ case "$(uname -s)" in
 esac
 
 # --- Registry-Aufloesung -----------------------------------------------------
-RES_ID=""; RES_REF=""; RES_LADE=""; RES_GEW=""; RES_CTX=""; RES_SERVEARGS=()
+RES_ID=""; RES_REF=""; RES_LADE=""; RES_GEW=""; RES_CTX=""; RES_SERVEARGS=(); RES_STUFEN_MAX=""
 # Zusaetzliche `splash serve`-Schalter je Modell aus dem Registry-Feld splashServeArgs
 # (JSON-Liste). Nur Speicher-, Cache- und Effort-Schalter sind erlaubt; Port, Modell,
 # Kontext, Host und Schluessel setzt allein dieses Werkzeug.
@@ -268,6 +268,18 @@ resolve() {
   lies_feld "$id" splashKvSchluessel || return 1; RES_KVKEY="$LIES_WERT"
   lies_feld "$id" splashServeArgs || return 1
   serve_args_lesen "$LIES_WERT" || return 1
+  # Kontextstufen nach Aufgabe (Ziel 4, qwen4-fern, 05.12.2026): {"normal": N, "gross": M}. Hat ein Modell sie,
+  # startet sein Server mit der hoechsten Stufe als Obergrenze (siehe cmd_ensure); jeder Strom bekommt seine
+  # Stufe ueber das Fenster, das pi-worker ihm in die pi-Konfiguration schreibt.
+  RES_STUFEN_MAX=""
+  lies_feld "$id" kontextStufen || return 1
+  if [ -n "$LIES_WERT" ]; then
+    RES_STUFEN_MAX="$(printf '%s' "$LIES_WERT" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+v=[x for x in d.values() if isinstance(x,int) and not isinstance(x,bool) and x>0]
+print(max(v) if v else "")' 2>/dev/null)"
+    [ -n "$RES_STUFEN_MAX" ] || { err "kontextStufen von '$id' ist kein Objekt mit positiven Tokenzahlen: $LIES_WERT"; return 1; }
+  fi
   case "$RES_GRUND" in ''|[0-9]*) ;; *) err "splashGrundsatzGib '$RES_GRUND' ist keine Zahl."; return 1 ;; esac
   # modelRef ist hier eine Hugging-Face-Kennung (owner/repo), KEIN Pfad: Splash
   # laedt und verwaltet das Paket selbst.
@@ -368,7 +380,7 @@ PY
   # darf derselbe Registry-Eintrag beim Wiederanlauf aber nicht von 256K auf die
   # Vorgabe schrumpfen. Bei einem anderen Modell ist sein alter Wert dagegen
   # bedeutungslos und die Vorgabe gilt wie bisher.
-  if [ -z "$kontext" ] && [ "$RES_ID" = "$stand_id" ] && [ -n "$stand_kontext" ]; then
+  if [ -z "$kontext" ] && [ "$RES_ID" = "$stand_id" ] && [ -n "$stand_kontext" ] && [ -z "$RES_STUFEN_MAX" ]; then
     kontext="$stand_kontext"
     err "wb-splash-server: fuer '$RES_ID' — uebernehme die zuletzt verlangte Obergrenze $kontext."
   fi
@@ -401,6 +413,18 @@ PY
   local KONTEXT_VORGABE=131072
   [ -n "$kontext" ] || kontext="$KONTEXT_VORGABE"
   if [ "$kontext" -gt "$RES_CTX" ] 2>/dev/null; then kontext="$RES_CTX"; fi
+  # KONTEXTSTUFEN NACH AUFGABE (Ziel 4, decision 2026-12-05.). Hat das
+  # Modell Stufen, startet der Server mit der HOECHSTEN als Obergrenze (server_kontext); $kontext bleibt der
+  # Anspruch dieses Stromes und entscheidet allein, ob ein laufender Server genuegt. Grund: Die Buchung nach
+  # Kontext (SPLASH_BUCHUNG_NACH_KONTEXT=1) waechst nur um den KV-Anteil. Fuer qwen4 gemessen/gerechnet
+  # (wb-belegung darf, Grundsatz 27,5 GiB, 0,0117 MiB je Token): 131072 Token 29,0 GiB, 262144 Token 30,5 GiB,
+  # also 1,5 GiB mehr. Das ist nicht "deutlich mehr": der Server bucht einmal nach der Obergrenze, und ein
+  # grosser Strom braucht weder Neustart noch Exit 3.
+  local server_kontext="$kontext"
+  if [ -n "$RES_STUFEN_MAX" ]; then
+    [ "$RES_STUFEN_MAX" -gt "$server_kontext" ] && server_kontext="$RES_STUFEN_MAX"
+    if [ "$server_kontext" -gt "$RES_CTX" ] 2>/dev/null; then server_kontext="$RES_CTX"; fi
+  fi
 
   local pid; pid="$(laeuft_pid)"
   if [ -n "$pid" ]; then
@@ -426,6 +450,7 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
         if [ -n "$stroeme" ]; then
           err "wb-splash-server: Obergrenze $laufktx von ${stand_setzer:-unbekannt}; $kontext verlangt, aber lebende Stroeme blockieren den Neustart:"
           err "$stroeme"
+          [ -n "$RES_STUFEN_MAX" ] && err "wb-splash-server: Dieser Server ist noch mit der alten Obergrenze gestartet; ein neu gestarteter '$RES_ID' bekommt $RES_STUFEN_MAX (hoechste Stufe) und braucht diesen Neustart nicht mehr."
           # Exit 3 bedeutet nur: derselbe Server antwortet weiter, aber mit
           # kleinerer Grenze. stdout liefert seine Kante fuer einen gemessenen
           # Menschen-Start; ein Agent muss auch diesen Exit als Fehler behandeln.
@@ -446,6 +471,8 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
       cmd_stop || return 1
     fi
   fi
+  # Ab hier startet der Server: mit der Obergrenze, nicht mit dem Anspruch des ersten Stromes.
+  kontext="$server_kontext"
 
   # Eine GGUF-Fassung heisst owner/repo:VARIANTE; der Cache-Ordner kennt nur owner/repo.
   if [ ! -d "$HFCACHE/models--$(printf '%s' "${RES_LADE%%:*}" | sed 's#/#--#g')" ]; then
@@ -829,8 +856,11 @@ case "${1:-}" in
   arbeitssatz) printf '%s\n' "$SPLASH_ARBEITSSATZ_GIB" ;;
   # `buchung [<alias|id>]`: mit Modell dessen Registry-Werte, ohne die qwen3.8-Vorgabe.
   buchung) if [ -n "${2:-}" ]; then resolve "$2" || exit 1; fi
-           printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s"}\n' \
+           # serverKontext: die Obergrenze, mit der ein neuer Server dieses Modells startet (hoechste Stufe aus
+           # kontextStufen), sonst null; wb-qwen4-fern wahl fragt wb-belegung damit.
+           printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s", "serverKontext": %s}\n' \
              "$([ "$SPLASH_BUCHUNG_NACH_KONTEXT" = 1 ] && echo true || echo false)" \
-             "$SPLASH_ARBEITSSATZ_GIB" "${RES_GRUND:-$SPLASH_GRUNDSATZ_GIB}" "${RES_KVKEY:-$SPLASH_KV_SCHLUESSEL}" ;;
+             "$SPLASH_ARBEITSSATZ_GIB" "${RES_GRUND:-$SPLASH_GRUNDSATZ_GIB}" "${RES_KVKEY:-$SPLASH_KV_SCHLUESSEL}" \
+             "${RES_STUFEN_MAX:-null}" ;;
   *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
 esac

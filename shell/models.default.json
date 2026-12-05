@@ -183,6 +183,17 @@
       "notes": "Bedarfsweiser Splash-Server (Port 8000) über wb-splash-server ensure/stop. Eigener Motor von Inco AI für Apple Silicon, spekulatives Dekodieren (DFlash 2) fest eingebaut. Seit Splash 1.3 (10.10.2026) laedt Splash das MLX-Modell der Familie aus dem Hugging-Face-Cache (Feld splashModel, z.B. mlx-community/Qwen3.8-27B-4bit) statt eines eigenen Pakets; modelRef bleibt der API-Name. NUR Mac. Seit 2026-09-20 der Vorgabeweg für qwen38; gemessen auf dem M5 Pro: 1,3-2,8x mehr Token je Sekunde als der MLX-Weg, vier Stroeme 108 statt 39 Tok/s, gecachter 12K-Kontext 0,22 s statt 54,6 s bis zum ersten Token (30-topics/lokale-modelle/2026-09-20-splash-gemessen.md)."
     },
     {
+      "id": "qwen4-lokal",
+      "label": "Qwen4 auf peer (llama.cpp, wb-qwen4-server)",
+      "kind": "local",
+      "baseUrl": "http://127.0.0.1:8085/v1",
+      "defaultRunner": "pi",
+      "machines": [
+        "peer"
+      ],
+      "notes": "Bedarfsweiser llama.cpp-Server (Port 8085) über wb-qwen4-server ensure/stop bzw. die User-Unit qwen4-llama.service. Experten im Hauptspeicher (mmap), Engram/PLE von der SSD (--lazy-mode on), eingebauter MTP-Kopf als Entwurf, beendet sich nach idleMin Minuten Leerlauf. Der Server laeuft NUR auf peer; am Mac erreicht ihn wb-qwen4-fern ueber eine SSH-Weiterleitung (127.0.0.1:<freier Port>, den die Sitzungskonfiguration von pi statt 8085 nennt)."
+    },
+    {
       "id": "openai",
       "label": "OpenAI",
       "kind": "cloud",
@@ -4191,6 +4202,10 @@
       "defaultEffort": "high",
       "contextWindow": 262144,
       "nativeContextWindow": 1048576,
+      "kontextStufen": {
+        "normal": 131072,
+        "gross": 262144
+      },
       "machines": [
         "mac"
       ],
@@ -4202,7 +4217,52 @@
       "supportsEffort": true,
       "goodFor": "Gemessen 05.12.2026 (Auftrag qwen4-0412, ~/AI/_recherche/qwen4-2026-12/ERGEBNIS.md): lokale Vorgabe auf dem Mac. Splash mit gestreamter Engram-Tabelle: Decode 80-87 Tok/s, Code 210 Tok/s, vier Stroeme zusammen 186 Tok/s, Prefill 2.140-2.570 Tok/s, Arbeitssatz 27,5 GiB (262K: 30,7 GiB), Swap 0. Fuenf pi-Werkbank-Aufgaben alle bestanden: high 104 s, low 76 s (qwen38 xhigh 512 s, haiku:high 161 s). MoE mit 3B aktiven Parametern, Bild und Video, natives Fenster 1.048.576 Token. Quantisierung UD-Q4_K_XL (Unsloth-KLD 0,0375, Top-1 93,20 %).",
       "notFor": "Nie neben einem zweiten grossen Modell starten: 48 GB gemeinsamer Speicher. Engram-Tabelle nicht in den Speicher holen (--ple-memory off): bei vier Stroemen halber Durchsatz und Swap beim Laden (gemessen 05.12.). Qualitaetsvorsprung gegen haiku:high ist nicht belegt (die C-Aufgaben bestanden alle).",
-      "notes": "Server bedarfsweise ueber 'wb-splash-server ensure qwen4' (Port 8000). Splash laedt die GGUF-Fassung aus dem HF-Cache, streamt die Engram-Tabelle (--ple-memory auto) und bei Speichermangel Experten (--expert-memory auto) von der SSD und nimmt den DFlash2-Entwerfer RadixArk/Qwen4-35B-A3B-Dflash2; den MTP-Kopf im GGUF ueberspringt Splash. Rueckfall: qwen38 (qwen38-27b). NUR MAC -- peer-Felder siehe Ergebnis des Auftrags qwen4-0412."
+      "notes": "KONTEXT NACH AUFGABE (Ziel 4, decision 2026-12-05): kontextStufen normal 131072 (Vorgabe) und gross 262144; 'pi-worker --kontext gross' waehlt gross. Der Server startet mit der hoechsten Stufe als Obergrenze (gemessene Buchung nach Kontext: 29,0 GiB bei 131072, 30,5 GiB bei 262144, also 1,5 GiB mehr), sodass ein grosser Strom keinen Neustart und keinen Exit 3 mehr braucht. Server bedarfsweise ueber 'wb-splash-server ensure qwen4' (Port 8000). Splash laedt die GGUF-Fassung aus dem HF-Cache, streamt die Engram-Tabelle (--ple-memory auto) und bei Speichermangel Experten (--expert-memory auto) von der SSD und nimmt den DFlash2-Entwerfer RadixArk/Qwen4-35B-A3B-Dflash2; den MTP-Kopf im GGUF ueberspringt Splash. Rueckfall: qwen38 (qwen38-27b). NUR MAC -- peer-Felder siehe Ergebnis des Auftrags qwen4-0412."
+    },
+    {
+      "id": "qwen4-35b-a3b-peer",
+      "label": "Qwen4-35B-A3B auf peer (llama.cpp, UD-IQ4_XS, MTP)",
+      "alias": "qwen4-peer",
+      "harness": "pi",
+      "provider": "qwen4-lokal",
+      "modelRef": "qwen4",
+      "quelle": "unsloth/Qwen4-35B-A3B-GGUF, UD-IQ4_XS (Unsloth Dynamic v3.1 mit imatrix; mittlere KLD 0,0532 ueber 11 Saetze, Genauigkeit 95,2 % gegen 95,3 % BF16, laut unsloth.ai/docs/models/qwen4)",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "efforts": [
+        "low",
+        "high",
+        "xhigh"
+      ],
+      "maxEffort": "xhigh",
+      "defaultEffort": "high",
+      "contextWindow": 65536,
+      "kontextStufen": {
+        "normal": 65536
+      },
+      "machines": [
+        "peer",
+        "mac"
+      ],
+      "workerClass": [
+        {
+          "class": "bulk",
+          "effort": "low",
+          "goodFor": "Token-frei auf peer; Bulk, Inventur, DSGVO, Overnight."
+        },
+        {
+          "class": "coding-kurz",
+          "effort": "high",
+          "goodFor": "Lokaler Standard auf peer seit 2026-12-04 (der Nutzer: Qwen4 ersetzt qwen3.8)."
+        }
+      ],
+      "goodFor": "Lokaler Standard-Worker auf peer (decision 2026-12-04). Kurzaliase auf peer: qwen4, qwen38 (beide fuehren hierher). Kontext 65536 je Strom bei 2 Stroemen als Vorgabe; mehr ueber --kontext (gemessen: 131K mit KV q8_0 6,7 GB VRAM, 262K mit KV q4_0 6,5 GB). Messwerte: ~/qwen4-peer/ERGEBNIS.md.",
+      "notFor": "Wenn jemand oder eine Kette auf das Ergebnis wartet und der Mac darf: dann 'qwen4' am Mac (Decode dort 80-87 Tok/s, auf peer 39-48). Laeuft nicht neben einem zweiten grossen GPU-Modell; wb-qwen4-server bucht den GPU-Anteil in wb-belegung auf peer.",
+      "enabled": true,
+      "supportsEffort": true,
+      "notes": "Server bedarfsweise über 'wb-qwen4-server ensure' (Port 8085). Rueckfall: pi-qwen3-8-27b (Ollama qwen3.8:27b). AM MAC (Auftrag qwen4-fern, 05.12.2026) ueber den Kurznamen qwen4-peer: pi-worker und wb-pi rufen 'wb-qwen4-fern ensure' (ssh peer wb-qwen4-server ensure, dann ssh -N -L 127.0.0.1:<Port>:127.0.0.1:8085 peer); der Server bleibt auf 127.0.0.1 von peer, kein offener Port im Tailnet. Der Mac bleibt erste Wahl: 'qwen4' am Mac geht nur dann nach peer, wenn 'wb-qwen4-fern wahl' einen Grund nennt (Mac-Server hat 4 Stroeme, mac-suite oder mac-gpu belegt, kein Netzteil, wb-belegung lehnt ab); die Zeile 'qwen4 laeuft auf peer: <Grund>' steht dann im Start. Stroeme: Mac hoechstens 4, peer hoechstens 2, getrennt gezaehlt (Pane-Marke qwen4-fern). KONTEXT NACH AUFGABE (Ziel 4, decision 2026-12-05): kontextStufen nennt je Maschine die benannten Stufen fuer 'pi-worker --kontext normal|gross'; peer traegt vorlaeufig nur normal (65536), bis der Worker qwen4-peer-tempo mit unified KV gemessen hat. Ein Strom 'gross' (oder ueber 65536) geht daher nie nach peer: der Start endet mit einer sichtbaren Zeile und Grund."
     },
     {
       "id": "qwen38-27b",

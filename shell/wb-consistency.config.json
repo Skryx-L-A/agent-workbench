@@ -130,7 +130,8 @@
         "mlx-dspark",
         "mtplx",
         "mlx_vlm.server",
-        "code"
+        "code",
+        "wb-qwen4-fern"
       ],
       "peer": [
         "peer-shot",
@@ -138,7 +139,8 @@
         "orch-bare",
         "msync-handoff",
         "msync-arrive",
-        "nvidia-smi"
+        "nvidia-smi",
+        "wb-qwen4-server"
       ]
     },
     "_comment_non_tool_identifiers": "Befund 2026-08-04: diese Backtick-Bezeichner sehen wie Werkzeugnamen aus, sind aber keine aufzurufenden Programme -- Tippfehler beim 'Reparieren' drohen (fast passiert). name wird lowercased mit dem Backtick-Inhalt verglichen, exakt wie known_non_commands oben; kind ist reine Dokumentation fuer den naechsten Leser.",

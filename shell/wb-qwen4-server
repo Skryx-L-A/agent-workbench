@@ -1,0 +1,483 @@
+#!/usr/bin/env -S /usr/bin/python3 -I
+# wb-qwen4-server — Qwen4-35B-A3B als lokaler llama.cpp-Server auf peer.
+#
+#   wb-qwen4-server ensure [--kontext <token>] [--parallel <n>] [--kontext-ausgabe]
+#                                  laeuft der Server? Sonst starten (systemd-User-Dienst
+#                                  qwen4-llama.service, wenn installiert, sonst abgeloest),
+#                                  auf /health warten. --kontext-ausgabe druckt die
+#                                  tatsaechliche Kontextgrenze je Strom.
+#   wb-qwen4-server serve          Vordergrund (fuer die Unit): planen, buchen, llama-server
+#                                  starten, im Leerlauf beenden, Buchung zurueckgeben.
+#   wb-qwen4-server plan [--json]  zeigt, welche Einstellung der freie Speicher JETZT ergibt.
+#   wb-qwen4-server stop | status
+#   wb-qwen4-server pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>
+#                                  sitzungseigenes pi-Agentenverzeichnis; die globale
+#                                  ~/.pi/agent/models.json bleibt unveraendert.
+#
+# WARUM EIN EIGENES WERKZEUG (2026-12-04, Auftrag qwen4-peer): wb-llama-server legt jedes
+# Modell ganz auf die Karte (-ngl 999), verlangt 20 GB freien Hauptspeicher und kennt MTP nur
+# als zweite Datei (-md). Qwen4 auf 12 GB VRAM braucht das Gegenteil: Experten im Hauptspeicher
+# (per mmap, also verdraengbarer Seitencache statt fester Belegung), die n-gram-Tabelle
+# (Engram/PLE) von der SSD, den eingebauten MTP-Kopf und eine Einstellung, die sich nach dem
+# richtet, was beim Start frei ist. Messwerte und Herleitung: ~/qwen4-peer/ERGEBNIS.md.
+#
+# SPEICHER: Gebucht wird in wb-belegung nur, was fest belegt wird: der GPU-Anteil (Gewichte auf
+# der Karte, KV, Rechenpuffer). Die Experten im Hauptspeicher sind eingeblendete Dateiseiten; der
+# Kernel raeumt sie bei Druck weg und liest sie bei Bedarf neu. Sie fallen deshalb nie in den
+# Swap, kosten bei Druck aber Geschwindigkeit.
+#
+# LEERLAUF: Nach idleMin Minuten ohne Anfrage beendet `serve` den Motor; damit sind VRAM, RAM
+# und die Buchung frei. Der naechste `ensure` startet neu (Laden aus dem Seitencache).
+import json, os, pathlib, shutil, signal, socket, subprocess, sys, tempfile, time, urllib.request
+
+# PLATTFORM (GL70-1, 05.12.2026): Der Motor laeuft nur auf peer (Linux: nvidia-smi, /proc, systemd-User-Dienst).
+# Am Mac bricht jeder Befehl sofort ab, statt auf einen Port zu warten (die Suite hing dort 300 s). Einzige
+# Ausnahme ist `pi-agent-kontext`: eine reine Dateiarbeit, die der Mac fuer die Sitzungskonfiguration eines Stromes
+# nach peer braucht (wb-qwen4-fern, Auftrag qwen4-fern). Wie bei wb-splash-server, nur in die andere Richtung.
+if not sys.platform.startswith("linux") and sys.argv[1:2] != ["pi-agent-kontext"]:
+    print("wb-qwen4-server: Qwen4 mit llama.cpp laeuft nur auf peer (Linux) — auf dieser Maschine "
+          f"({sys.platform}) gibt es keinen Server. Vom Mac aus: wb-qwen4-fern (SSH-Weiterleitung zum Server auf peer).",
+          file=sys.stderr)
+    sys.exit(2)
+
+HOME = pathlib.Path(os.environ.get("HOME", "/"))
+UNIT = "qwen4-llama.service"
+
+VORGABE = {
+    "llamaServer": str(HOME / "qwen4-peer/llama/current/llama-server"),
+    "gguf": str(HOME / "qwen4-peer/models/unsloth/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"),
+    "ple": "",                 # andere Engram-Tabelle (--ple), leer = die des GGUF-Satzes
+    "mmproj": "",              # Bildprojektor (mmproj-F16.gguf); leer = ohne Bilder. Gemessen +0,9 GB VRAM
+    "mmprojVramMib": 950,
+    "port": 8085,
+    "alias": "qwen4",
+    "kontext": 65536,          # Token je Strom
+    "parallel": 2,             # gemessen 05.12.: 2 Stroeme zusammen 41-53 tok/s, einer 41 tok/s
+    "kvTyp": "q8_0",           # Hausregel: KV immer 8 Bit; q4_0 nur auf ausdrueckliche Einstellung
+    "mtpTiefe": 1,             # --spec-draft-n-max; 0 = MTP aus. Gemessen 05.12.: Tiefe 1 45,3, Tiefe 2 42,0 tok/s
+    "idleMin": 20,
+    "reserveVramMib": 1024,    # bleibt auf der Karte frei (Desktop, andere Prozesse)
+    "minVramMib": 3500,        # darunter startet nichts
+    "minRamMib": 4096,         # MemAvailable darunter: kein Start
+    "expertLagen": 40,         # Lagen mit Experten (Qwen4-35B-A3B: 40)
+    # Speichermodell, gemessen 05.12. auf peer (llama.cpp b12995, UD-IQ4_XS, MTP an, KV q8_0, -lv 4):
+    # Prozess-VRAM = Sockel(ub) + je1K(ub) * Gesamtkontext/1024 + GPU-Expertenlagen * expertMibJeLage.
+    # --fit ist nicht nutzbar: es bricht ab, sobald -ngl oder -ot gesetzt ist (common/fit.cpp:551, :572).
+    "expertMibJeLage": 416,
+    "gpuLagenMax": 4,          # gemessen: -ncmoe 36 (4 Lagen) 48,0 tok/s gegen 42,0 mit 2 Lagen; mehr bucht VRAM, das andere brauchen
+    "sockelVramMibJeUb": {"2048": 3548, "1024": 3309, "512": 3190},
+    "vramMibJeKTokenJeUb": {"2048": 31.0, "1024": 23.5, "512": 19.8},
+    "kvQ4ErsparnisMibJeKToken": 6.3,
+    "belegungZuschlagMib": 256,
+    "moeCacheMib": 0,          # --moe-cache-mib; 0 = aus (unter Last nicht tunbar, siehe ERGEBNIS)
+    "threads": 0,              # 0 = llama.cpp-Vorgabe
+    "extraArgs": [],
+}
+
+
+def err(*a):
+    print("wb-qwen4-server:", *a, file=sys.stderr, flush=True)
+
+
+def config_pfad():
+    return pathlib.Path(os.environ.get("WB_QWEN4_CONFIG", HOME / ".config/wb-qwen4-server/config.json"))
+
+
+def lade_config():
+    cfg = dict(VORGABE)
+    p = config_pfad()
+    if p.is_file():
+        try:
+            cfg.update(json.loads(p.read_text()))
+        except Exception as e:
+            err(f"Konfiguration {p} nicht lesbar ({e}) — Vorgaben gelten.")
+    if os.environ.get("WB_QWEN4_PORT"):
+        cfg["port"] = int(os.environ["WB_QWEN4_PORT"])
+    for k in ("llamaServer", "gguf", "ple"):
+        if cfg.get(k):
+            cfg[k] = os.path.expanduser(cfg[k])
+    return cfg
+
+
+def state_dir():
+    d = pathlib.Path(os.environ.get("WB_QWEN4_STATE") or HOME / ".local/state/wb-qwen4-server")
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ── Messung ────────────────────────────────────────────────────────────────
+def freier_speicher():
+    """(vram_free_mib, ram_avail_mib). Testweise ueber Umgebung festsetzbar."""
+    v = os.environ.get("WB_QWEN4_FREI_VRAM_MIB")
+    r = os.environ.get("WB_QWEN4_FREI_RAM_MIB")
+    if v is None:
+        try:
+            out = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                                 capture_output=True, text=True, timeout=20).stdout
+            v = out.split()[0]
+        except Exception:
+            v = "0"
+    if r is None:
+        r = "0"
+        try:
+            for z in open("/proc/meminfo"):
+                if z.startswith("MemAvailable:"):
+                    r = str(int(z.split()[1]) // 1024)
+        except Exception:
+            pass
+    return int(float(v)), int(float(r))
+
+
+# ── Plan ───────────────────────────────────────────────────────────────────
+class NichtGenug(Exception):
+    pass
+
+
+def plan(cfg, vram_free, ram_free, kontext=None, parallel=None):
+    """Rein rechnende Funktion: freier Speicher -> llama-server-Argumente und Buchung."""
+    kontext = int(kontext or cfg["kontext"])
+    parallel = int(parallel or cfg["parallel"])
+    if vram_free < cfg["minVramMib"]:
+        raise NichtGenug(f"nur {vram_free} MiB VRAM frei, mindestens {cfg['minVramMib']} noetig")
+    if ram_free < cfg["minRamMib"]:
+        raise NichtGenug(f"nur {ram_free} MiB Hauptspeicher verfuegbar, mindestens {cfg['minRamMib']} noetig")
+    budget = vram_free - cfg["reserveVramMib"]
+    args = [cfg["llamaServer"], "-m", cfg["gguf"], "--host", "127.0.0.1", "--port", str(cfg["port"]),
+            "--alias", cfg["alias"], "--jinja", "--no-webui",
+            "-np", str(parallel), "-c", str(kontext * parallel),
+            "-fa", "on", "-ctk", cfg["kvTyp"], "-ctv", cfg["kvTyp"],
+            "-ngl", "999",
+            # Engram/PLE bleibt auf der SSD und wird zeilenweise gelesen
+            "-ot", "per_layer_token_embd=CPU", "--lazy-mode", "on",
+            "--temp", "1.0", "--top-p", "0.95", "--top-k", "20", "--min-p", "0.0"]
+    if cfg.get("ple"):
+        args += ["--ple", cfg["ple"]]
+    if cfg.get("mmproj"):
+        args += ["--mmproj", cfg["mmproj"]]
+    if cfg.get("threads"):
+        args += ["-t", str(cfg["threads"])]
+    # Groesster Mikrobatch, dessen Sockel und Kontext ins Budget passen (Prefill: -ub 2048 rund
+    # 1100 tok/s, -ub 512 rund 470 tok/s); der Rest des Budgets traegt Expertenlagen (Decode).
+    k_token = kontext * parallel / 1024.0
+    q4 = cfg["kvTyp"] == "q4_0"
+    wahl = None
+    for ub in sorted((int(u) for u in cfg["sockelVramMibJeUb"]), reverse=True):
+        je_k = cfg["vramMibJeKTokenJeUb"][str(ub)] - (cfg["kvQ4ErsparnisMibJeKToken"] if q4 else 0.0)
+        bedarf = (cfg["sockelVramMibJeUb"][str(ub)] + je_k * k_token + cfg["moeCacheMib"]
+                  + (cfg["mmprojVramMib"] if cfg.get("mmproj") else 0))
+        if bedarf <= budget:
+            wahl = (ub, bedarf)
+            break
+    if wahl is None:
+        raise NichtGenug(f"{kontext * parallel} Token Gesamtkontext passen nicht in {budget} MiB VRAM "
+                         f"(auch nicht mit -ub {min(int(u) for u in cfg['sockelVramMibJeUb'])}); "
+                         "kleineren Kontext, weniger Stroeme oder kvTyp q4_0 waehlen")
+    ub, bedarf = wahl
+    gpu_lagen = max(0, min(cfg["expertLagen"], cfg["gpuLagenMax"], int((budget - bedarf) // cfg["expertMibJeLage"])))
+    args += ["-b", "2048", "-ub", str(ub), "-ncmoe", str(cfg["expertLagen"] - gpu_lagen), "--fit", "off"]
+    belegung_mib = min(budget, bedarf + gpu_lagen * cfg["expertMibJeLage"] + cfg["belegungZuschlagMib"])
+    if cfg["moeCacheMib"]:
+        args += ["--moe-cache-mib", str(cfg["moeCacheMib"])]
+    if cfg["mtpTiefe"]:
+        args += ["--spec-type", "draft-mtp", "--spec-draft-n-max", str(cfg["mtpTiefe"])]
+    args += list(cfg.get("extraArgs") or [])
+    return {"args": args, "kontextJeStrom": kontext, "parallel": parallel,
+            "vramFrei": vram_free, "ramFrei": ram_free, "gpuExpertLagen": gpu_lagen, "ub": ub,
+            "vramPrognoseMib": round(bedarf + gpu_lagen * cfg["expertMibJeLage"]),
+            "belegungGb": round(belegung_mib / 1024.0, 2)}
+
+
+# ── Hilfen ─────────────────────────────────────────────────────────────────
+def health(port, timeout=2):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=timeout) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def port_pid(port):
+    try:
+        out = subprocess.run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                             capture_output=True, text=True, timeout=10).stdout.split()
+        return int(out[0]) if out else None
+    except Exception:
+        return None
+
+
+def ist_motor(pid):
+    try:
+        return b"llama-server" in pathlib.Path(f"/proc/{pid}/cmdline").read_bytes()
+    except Exception:
+        return False
+
+
+def unit_installiert():
+    if os.environ.get("WB_QWEN4_OHNE_SYSTEMD") == "1":
+        return False
+    r = subprocess.run(["systemctl", "--user", "cat", UNIT], capture_output=True, text=True)
+    return r.returncode == 0
+
+
+def belegung(*args):
+    wbb = shutil.which("wb-belegung") or str(HOME / ".local/bin/wb-belegung")
+    if not os.access(wbb, os.X_OK):
+        return 127, "wb-belegung fehlt"
+    r = subprocess.run([wbb, *args], capture_output=True, text=True)
+    return r.returncode, (r.stdout + r.stderr)
+
+
+def aktiv_seit(port):
+    """True, wenn gerade ein Strom arbeitet (llama-server /slots)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/slots", timeout=5) as r:
+            slots = json.load(r)
+        return any(s.get("is_processing") for s in slots)
+    except Exception:
+        return True  # unklar: nicht als Leerlauf werten
+
+
+# ── Befehle ────────────────────────────────────────────────────────────────
+def cmd_plan(argv):
+    cfg = lade_config()
+    v, r = freier_speicher()
+    try:
+        p = plan(cfg, v, r)
+    except NichtGenug as e:
+        err(f"kein Start moeglich: {e}")
+        return 1
+    if "--json" in argv:
+        print(json.dumps(p, ensure_ascii=False))
+    else:
+        print(f"VRAM frei {v} MiB, RAM verfuegbar {r} MiB, Buchung {p['belegungGb']} GiB")
+        print(" ".join(p["args"]))
+    return 0
+
+
+def cmd_serve(argv):
+    cfg = lade_config()
+    port = cfg["port"]
+    if port_pid(port):
+        err(f"Port {port} ist schon belegt — kein zweiter Motor.")
+        return 1
+    if not os.access(cfg["llamaServer"], os.X_OK):
+        err(f"llama-server fehlt: {cfg['llamaServer']}")
+        return 1
+    if not os.path.isfile(cfg["gguf"]):
+        err(f"Modell fehlt: {cfg['gguf']}")
+        return 1
+    st = state_dir()
+    wunsch = {}
+    wf = st / "wunsch.json"
+    if wf.is_file():
+        try:
+            wunsch = json.loads(wf.read_text())
+        except Exception:
+            wunsch = {}
+    v, r = freier_speicher()
+    try:
+        p = plan(cfg, v, r, wunsch.get("kontext"), wunsch.get("parallel"))
+    except NichtGenug as e:
+        err(f"kein Start: {e}")
+        return 3
+    kennung = ""
+    if os.environ.get("WB_QWEN4_OHNE_BELEGUNG") != "1":
+        rc, out = belegung("nimm", "--gb", str(p["belegungGb"]), "--modell", "qwen4-35b-a3b-peer",
+                           "--zweck", f"wb-qwen4-server: Qwen4 llama-server Port {port}, {p['parallel']} Stroeme",
+                           "--frist", str(24 * 60))
+        sys.stderr.write(out)
+        if rc != 0:
+            err("wb-belegung lehnt ab — kein Start.")
+            return 3
+        import re
+        m = re.search(r"unter der Kennung ([0-9a-f]+)", out)
+        kennung = m.group(1) if m else ""
+    (st / "aktuell.json").write_text(json.dumps({**p, "kennung": kennung, "start": time.strftime("%Y-%m-%dT%H:%M:%S%z")},
+                                                 ensure_ascii=False, indent=1))
+    log = open(st / "server.log", "ab")
+    proc = subprocess.Popen(p["args"], stdout=log, stderr=subprocess.STDOUT)
+
+    def ende(signum=None, frame=None):
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(30)
+            except subprocess.TimeoutExpired:
+                proc.kill(); proc.wait()
+    signal.signal(signal.SIGTERM, lambda s, f: (ende(), None))
+    signal.signal(signal.SIGINT, lambda s, f: (ende(), None))
+    try:
+        frist = time.time() + 600
+        while proc.poll() is None and not health(port) and time.time() < frist:
+            time.sleep(1)
+        if proc.poll() is None and health(port):
+            err(f"bereit (PID {proc.pid}, Port {port}, {p['kontextJeStrom']} Token je Strom).")
+            if kennung:
+                belegung("geladen", kennung, "--pid", str(proc.pid), "--prozess-haelt")
+        idle_s = float(cfg["idleMin"]) * 60
+        zuletzt = time.time()
+        while proc.poll() is None:
+            time.sleep(float(os.environ.get("WB_QWEN4_TAKT_S", "30")))
+            if aktiv_seit(port):
+                zuletzt = time.time()
+            elif idle_s > 0 and time.time() - zuletzt >= idle_s:
+                err(f"{cfg['idleMin']} min ohne Anfrage — beende den Motor und gebe Speicher frei.")
+                ende()
+                break
+    finally:
+        ende()
+        if kennung:
+            belegung("gib", kennung)
+        try:
+            (st / "aktuell.json").unlink()
+        except FileNotFoundError:
+            pass
+    return 0
+
+
+def kontext_je_strom(port):
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/props", timeout=5) as r:
+            d = json.load(r)
+        n = d.get("default_generation_settings", {}).get("n_ctx") or 0
+        return int(n)
+    except Exception:
+        return 0
+
+
+def cmd_ensure(argv):
+    cfg = lade_config()
+    port = cfg["port"]
+    wunsch = {}
+    i = 0
+    ausgabe = False
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--kontext", "--parallel") and i + 1 < len(argv) and argv[i + 1].isdigit():
+            wunsch[a[2:]] = int(argv[i + 1]); i += 2; continue
+        if a == "--kontext-ausgabe":
+            ausgabe = True; i += 1; continue
+        err(f"unbekannte Option '{a}'"); return 2
+    pid = port_pid(port)
+    if pid and not ist_motor(pid):
+        err(f"Port {port} gehoert einem fremden Prozess (PID {pid}) — kein Start.")
+        return 1
+    if not (pid and health(port)):
+        (state_dir() / "wunsch.json").write_text(json.dumps(wunsch))
+        if unit_installiert():
+            r = subprocess.run(["systemctl", "--user", "start", UNIT], capture_output=True, text=True)
+            if r.returncode != 0:
+                err(f"systemctl --user start {UNIT} scheiterte: {r.stderr.strip()}")
+                return 1
+        elif not pid:
+            log = open(state_dir() / "serve.log", "ab")
+            subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "serve"],
+                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        frist = time.time() + float(os.environ.get("WB_QWEN4_START_FRIST_S", "600"))
+        while time.time() < frist and not health(port):
+            time.sleep(1)
+        if not health(port):
+            err(f"Server antwortet nicht auf /health (Port {port}) — siehe {state_dir()}/server.log")
+            return 1
+    if ausgabe:
+        n = kontext_je_strom(port)
+        if n <= 0:
+            err("Kontextgrenze des laufenden Servers nicht lesbar.")
+            return 1
+        print(n)
+    else:
+        err(f"bereit auf Port {port}.")
+    return 0
+
+
+def cmd_stop(argv):
+    cfg = lade_config()
+    if unit_installiert():
+        subprocess.run(["systemctl", "--user", "stop", UNIT])
+    pid = port_pid(cfg["port"])
+    if pid and ist_motor(pid):
+        os.kill(pid, signal.SIGTERM)
+        for _ in range(60):
+            if not port_pid(cfg["port"]):
+                break
+            time.sleep(0.5)
+    if port_pid(cfg["port"]):
+        err(f"Port {cfg['port']} ist weiterhin belegt.")
+        return 1
+    err("gestoppt, Port frei.")
+    return 0
+
+
+def cmd_status(argv):
+    cfg = lade_config()
+    pid = port_pid(cfg["port"])
+    if not pid:
+        print(f"wb-qwen4-server: laeuft nicht (Port {cfg['port']} frei).")
+        return 1
+    print(f"wb-qwen4-server: PID {pid}, Port {cfg['port']}, /health {'ok' if health(cfg['port']) else 'nein'}, "
+          f"Kontext je Strom {kontext_je_strom(cfg['port'])}")
+    a = state_dir() / "aktuell.json"
+    if a.is_file():
+        print(a.read_text())
+    return 0
+
+
+def cmd_pi_agent_kontext(argv):
+    if len(argv) != 5:
+        err("Usage: wb-qwen4-server pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>")
+        return 2
+    src, dst, provider, model, ctx = argv
+    if not ctx.isdecimal() or int(ctx) < 1:
+        err("ungueltige pi-Kontextgrenze"); return 2
+    cfg = lade_config()
+    src, dst = pathlib.Path(src), pathlib.Path(dst)
+    if dst.is_symlink() or (dst.exists() and src.resolve() == dst.resolve()):
+        err("Sitzungs-Agent-Verzeichnis ist kein eigener Pfad"); return 1
+    try:
+        data = json.loads((src / "models.json").read_text())
+    except FileNotFoundError:
+        data = {"providers": {}}
+    prov = data.setdefault("providers", {}).setdefault(provider, {})
+    prov.update({"baseUrl": f"http://127.0.0.1:{cfg['port']}/v1", "api": "openai-completions",
+                 "apiKey": prov.get("apiKey") or "wb-lokal-ohne-schluessel"})
+    prov.setdefault("compat", {"supportsDeveloperRole": False})
+    models = prov.setdefault("models", [])
+    eintrag = next((m for m in models if m.get("id") == model), None)
+    if eintrag is None:
+        eintrag = {"id": model, "name": f"{model} (Qwen4-35B-A3B, llama.cpp auf peer)", "reasoning": True}
+        models.append(eintrag)
+    eintrag["contextWindow"] = int(ctx)
+    # Die Qwen4-Vorlage kennt nur xhigh, high, low und off; jede andere Stufe bricht mit einer Ausnahme ab
+    # (chat_template im GGUF). pi sendet xhigh nur, wenn die Karte es nennt, sonst stuft es still auf high
+    # herab (pi-ai dist/models.js getSupportedThinkingLevels). minimal und medium werden abgebildet.
+    eintrag["thinkingLevelMap"] = {"minimal": "low", "medium": "high", "xhigh": "xhigh", "max": None}
+    dst.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dst.chmod(0o700)
+    if src.is_dir():
+        for child in src.iterdir():
+            if child.name == "models.json":
+                continue
+            link = dst / child.name
+            if link.is_symlink() and link.resolve() == child.resolve():
+                continue
+            if link.exists() or link.is_symlink():
+                err("Sitzungs-Agent-Eintrag kollidiert: " + child.name); return 1
+            link.symlink_to(child, target_is_directory=child.is_dir())
+    fd, tmp = tempfile.mkstemp(prefix=".models-", dir=dst)
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, dst / "models.json")
+    return 0
+
+
+BEFEHLE = {"ensure": cmd_ensure, "serve": cmd_serve, "plan": cmd_plan, "stop": cmd_stop,
+           "status": cmd_status, "pi-agent-kontext": cmd_pi_agent_kontext}
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2 or sys.argv[1] not in BEFEHLE:
+        print(__doc__ if __doc__ else "", end="")
+        print("Usage: wb-qwen4-server {ensure [--kontext N] [--parallel N] [--kontext-ausgabe]|serve|plan [--json]|stop|status|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>}",
+              file=sys.stderr)
+        sys.exit(2)
+    sys.exit(BEFEHLE[sys.argv[1]](sys.argv[2:]))

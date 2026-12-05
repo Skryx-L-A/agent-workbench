@@ -785,7 +785,30 @@ pruefe_festen_claude_alias() {
   return 1
 }
 
+# QWEN4 AUF PEER-RECHNER (2026-12-04, der Nutzer,
+# "Qwen 3.8 bei allem durch Qwen 4 ersetzen"). Auf peer gibt es weder Splash noch MLX: der
+# Kurzalias 'qwen38' und die Registry-Kennung 'qwen38-27b' endeten dort im Splash-Zweig, der auf
+# Linux sofort abbricht. Auf peer fuehren deshalb qwen4, qwen38 und qwen38-27b zum
+# llama.cpp-Server von wb-qwen4-server (Port 8085, Experten im Hauptspeicher, MTP an).
+# Rueckfall bleibt die Ollama-Kennung 'qwen3.8:27b' (unveraendert startbar). Am Mac aendert
+# sich nichts: dort bleibt jeder dieser Namen bei seinem bisherigen Weg.
+if [ "${WB_PI_MASCHINE:-$(uname -s)}" != Darwin ]; then
+  case "$MODEL" in
+    qwen38|qwen38-27b)
+      echo "pi-worker: auf peer ersetzt Qwen4 das Modell qwen3.8 ('$MODEL' -> qwen4-35b-a3b-peer); Rueckfall: 'qwen3.8:27b' (Ollama)." >&2
+      MODEL=qwen4-35b-a3b-peer ;;
+    # qwen4-35b-a3b ist die Mac-Kennung (Splash); auf peer fuehrt sie zum selben Modell ueber llama.cpp.
+    qwen4|qwen4-35b-a3b) MODEL=qwen4-35b-a3b-peer ;;
+  esac
+fi
 case "$MODEL" in
+  qwen4-35b-a3b-peer)
+    # Qwen4-35B-A3B (Unsloth UD-IQ4_XS) ueber wb-qwen4-server. Der ensure-Aufruf steht wie bei
+    # Splash im Provider-Zweig weiter unten, nachdem Kontext und Stufe feststehen.
+    PIPROVIDER=qwen4-lokal
+    EFFORT_ID="qwen4-35b-a3b-peer"
+    MODEL="qwen4"
+    ;;
   qwen)    EFFORT_ID="qwen3.6:35b-a3b-coding-nvfp4"; MODEL="qwen3.6:35b-a3b-coding-nvfp4" ;;
   ornith9) EFFORT_ID="ornith-9b"; MODEL="ornith:9b" ;;
   qwen38)
@@ -914,7 +937,7 @@ case "$MODEL" in
     PI_FERN=""
     if [ "$RHARNESS_PI" = pi ]; then
       case "$($HOME/.local/bin/wb-state models get "$MODEL" --field provider 2>/dev/null || true)" in
-        ""|ollama|mlx-lokal*|splash-lokal|omlx-lokal) ;;
+        ""|ollama|mlx-lokal*|splash-lokal|omlx-lokal|qwen4-lokal) ;;
         *) PI_FERN=1 ;;
       esac
     fi
@@ -955,6 +978,92 @@ case "$MODEL" in
       exit 1
     fi ;;
 esac
+
+# QWEN4 VOM MAC AUS AUF PEER-RECHNER (05.12.2026, Auftrag qwen4-fern; der Nutzer). Zwei Wege am Mac:
+#   qwen4-peer  ausdruecklich: Kennung qwen4-35b-a3b-peer, der Server auf peer ueber eine SSH-Weiterleitung.
+#   qwen4       der Mac (Splash) bleibt erste Wahl; `wb-qwen4-fern wahl` sagt "peer: <Grund>", wenn er nicht darf
+#               (Mac-Server hat schon 4 Stroeme, Tafelplatz des Gesamtlaufs oder der Mac-GPU belegt, kein Netzteil,
+#               wb-belegung lehnt ab; die Namen der Plaetze stehen in wb-qwen4-fern, nicht hier: ein Spawner nennt keinen
+#               Platz, der wartet, test-wb-tafel-nicht-neben.sh N10g).
+#               Dann geht der Start mit einer sichtbaren Zeile nach peer. Fehlt das Werkzeug, bleibt es beim Mac.
+# QWEN4_FERN=1 schaltet den Provider-Zweig qwen4-lokal auf die Weiterleitung, die Stromsperre auf "peer hoechstens
+# 2" und die Markierung des Panes auf @wb_lokal_provider=qwen4-fern (getrennt von den Mac-Stroemen).
+QWEN4_FERN=""
+# KONTEXT NACH AUFGABE (Ziel 4, decision 2026-12-05.). `--kontext normal|gross` (oder 128k, 256k, eine Tokenzahl wie
+# bei wb-kontext) waehlt die Stufe dieses Stromes. Die Zahlen stehen je Maschine in der Registry
+# (kontextStufen am Eintrag qwen4-35b-a3b fuer den Mac, qwen4-35b-a3b-peer fuer peer), nicht hier. Ohne Angabe
+# gilt die Vorgabe des Servers (Mac 131072 = normal, peer 65536).
+qwen4_stufen() {  # <registry-id> normal|gross|max -> Tokenzahl oder leer
+  "$HOME/.local/bin/wb-state" models get "$1" --field kontextStufen 2>/dev/null \
+    | python3 -I -c 'import json,sys
+try:
+    d = json.load(sys.stdin)
+    v = max(x for x in d.values() if isinstance(x, int)) if sys.argv[1] == "max" else d.get(sys.argv[1])
+    print(v if isinstance(v, int) and v > 0 else "")
+except Exception:
+    print("")' "$2" 2>/dev/null
+}
+if [ "$ENGINE" = pi ]; then
+  case "${EFFORT_ID:-}" in
+    qwen4-35b-a3b|qwen4-35b-a3b-peer)
+      case "${KONTEXT_ARG:-}" in
+        normal|gross)
+          QWEN4_STUFE="$KONTEXT_ARG"
+          KONTEXT_ARG="$(qwen4_stufen "$EFFORT_ID" "$QWEN4_STUFE")"
+          if [ -z "$KONTEXT_ARG" ]; then
+            echo "FEHLER: die Kontextstufe '$QWEN4_STUFE' kennt '$EFFORT_ID' nicht (Registry kontextStufen: $("$HOME/.local/bin/wb-state" models get "$EFFORT_ID" --field kontextStufen 2>/dev/null)). Kein Start. Eine kleinere Stufe oder eine Tokenzahl waehlen; fuer 'gross' am Mac 'qwen4' (Splash)." >&2
+            exit 1
+          fi
+          echo "pi-worker: Kontextstufe '$QWEN4_STUFE' fuer $EFFORT_ID = $KONTEXT_ARG Token." >&2 ;;
+        [0-9]*[kKmM])
+          KONTEXT_ARG="$(python3 -I -c 'import re,sys
+m = re.match(r"^(\d+)([kKmM])$", sys.argv[1])
+print(int(m.group(1)) * (1048576 if m.group(2).lower() == "m" else 1024) if m else "")' "$KONTEXT_ARG")"
+          [ -n "$KONTEXT_ARG" ] || { echo "FEHLER: Kontext nicht verstanden." >&2; exit 1; } ;;
+      esac ;;
+  esac
+fi
+# Eine Stufe, die peer nicht traegt, geht nie nach peer (ausdruecklich oder als Rueckfall): sichtbare Zeile, kein Start.
+fern_stufe_pruefen() {  # <Anlass fuer die Meldung>
+  local peer_max peer_stufe
+  # Eine benannte Stufe wird fuer peer neu aufgeloest: 'normal' ist dort 65536, 'gross' gibt es dort nicht.
+  if [ -n "${QWEN4_STUFE:-}" ]; then
+    peer_stufe="$(qwen4_stufen qwen4-35b-a3b-peer "$QWEN4_STUFE")"
+    if [ -z "$peer_stufe" ]; then
+      echo "FEHLER: $1: die Stufe '$QWEN4_STUFE' traegt peer nicht (Registry kontextStufen von qwen4-35b-a3b-peer: $("$HOME/.local/bin/wb-state" models get qwen4-35b-a3b-peer --field kontextStufen 2>/dev/null)). Kein Start. Weg: 'normal' waehlen, oder den Grund am Mac beheben und neu starten." >&2
+      exit 1
+    fi
+    [ "$peer_stufe" = "$KONTEXT_ARG" ] || echo "pi-worker: Stufe '$QWEN4_STUFE' ist auf peer $peer_stufe Token (am Mac $KONTEXT_ARG)." >&2
+    KONTEXT_ARG="$peer_stufe"
+    return 0
+  fi
+  case "${KONTEXT_ARG:-}" in ''|auto|*[!0-9]*) return 0 ;; esac
+  peer_max="$(qwen4_stufen qwen4-35b-a3b-peer max)"
+  if [ -n "$peer_max" ] && [ "$KONTEXT_ARG" -gt "$peer_max" ]; then
+    echo "FEHLER: $1: die verlangte Stufe ($KONTEXT_ARG Token je Strom) traegt peer nicht (hoechstens $peer_max, Registry kontextStufen von qwen4-35b-a3b-peer). Kein Start. Weg: 'normal' waehlen, oder den Grund am Mac beheben und neu starten." >&2
+    exit 1
+  fi
+}
+if [ "$ENGINE" = pi ] && [ "${WB_PI_MASCHINE:-$(uname -s)}" = Darwin ]; then
+  case "${EFFORT_ID:-}" in
+    qwen4-35b-a3b-peer)
+      fern_stufe_pruefen "qwen4-peer"
+      QWEN4_FERN=1
+      echo "pi-worker: qwen4-peer laeuft ausdruecklich auf peer (SSH-Weiterleitung, wb-qwen4-fern)." >&2 ;;
+    qwen4-35b-a3b)
+      if [ -x "$HOME/.local/bin/wb-qwen4-fern" ]; then
+        FERN_WAHL_ARGS=()
+        case "${KONTEXT_ARG:-}" in ""|auto|*[!0-9]*) ;; *) FERN_WAHL_ARGS=(--kontext "$KONTEXT_ARG") ;; esac
+        FERN_WAHL="$("$HOME/.local/bin/wb-qwen4-fern" wahl "${FERN_WAHL_ARGS[@]+"${FERN_WAHL_ARGS[@]}"}" 2>/dev/null | tail -1)"
+        case "$FERN_WAHL" in
+          "peer: "*)
+            fern_stufe_pruefen "qwen4 darf am Mac nicht (${FERN_WAHL#peer: })"
+            echo "qwen4 laeuft auf peer: ${FERN_WAHL#peer: }" >&2
+            QWEN4_FERN=1; PIPROVIDER=qwen4-lokal; EFFORT_ID=qwen4-35b-a3b-peer; MODEL=qwen4 ;;
+        esac
+      fi ;;
+  esac
+fi
 
 # Auch die Familienaliase landen nach ihrer datengetriebenen Aufloesung hier:
 # bei einer vorhandenen, abgeschalteten Zielkennung gilt dieselbe Startsperre
@@ -1186,6 +1295,74 @@ if [ "$ENGINE" = pi ] && [ "$PIPROVIDER" = splash-lokal ]; then
       EFFORT="$EFFORT_VORGABE"
       echo "pi-worker: Denkstufe '$EFFORT' aus der Registry-Vorgabe des Modells — Qwen laeuft immer auf der hoechsten Stufe." >&2
     fi
+  fi
+  case "${EFFORT:-}" in off|minimal)
+    echo "pi-worker: Denkstufe '$EFFORT' auf 'low' angehoben — ein Worker startet nie ohne Denken." >&2
+    EFFORT=low ;;
+  esac
+  EFF_OUT="$($HOME/.local/bin/wb-state models effort "${EFFORT_ID:-$MODEL}" --harness pi \
+              ${EFFORT:+--effort "$EFFORT"} ${MENSCH:+--mensch} 2>&1)" || {
+    printf '%s\n' "$EFF_OUT" >&2; exit 1; }
+  THINKING="$(printf '%s\n' "$EFF_OUT" | tail -1)"
+  case "$THINKING" in off|minimal)
+    echo "pi-worker: Denkstufe '$THINKING' auf 'low' angehoben — ein Worker startet nie ohne Denken." >&2
+    THINKING=low ;;
+  esac
+  KONTEXT_STUFE=""
+elif [ "$ENGINE" = pi ] && [ "$PIPROVIDER" = qwen4-lokal ]; then
+  # ── Qwen4 auf peer (Provider qwen4-lokal, wb-qwen4-server, Port 8085) ─────────
+  # Eigener Server wie bei Splash: wb-qwen4-server waehlt die Verteilung GPU/RAM nach dem
+  # freien Speicher, haelt MTP an und beendet sich im Leerlauf selbst. Kontext: Vorgabe des
+  # Servers (131072 je Strom); --kontext am Aufruf wird durchgereicht. Die pi-Kante wird wie
+  # bei Splash in ein sitzungseigenes Agentenverzeichnis geschrieben, die globale
+  # ~/.pi/agent/models.json bleibt unveraendert.
+  # Am Mac (QWEN4_FERN=1, Auftrag qwen4-fern 05.12.2026) gibt es keinen lokalen Server: wb-qwen4-fern ruft auf
+  # peer `wb-qwen4-server ensure` (bucht dort selbst), baut die SSH-Weiterleitung auf und schreibt die pi-Kante
+  # mit dem Port der Weiterleitung. Auf peer selbst bleibt der Weg unveraendert.
+  QWEN4_WERKZEUG="$HOME/.local/bin/wb-qwen4-server"
+  [ -n "$QWEN4_FERN" ] && QWEN4_WERKZEUG="$HOME/.local/bin/wb-qwen4-fern"
+  if [ ! -x "$QWEN4_WERKZEUG" ]; then
+    if [ -n "$QWEN4_FERN" ]; then
+      echo "FEHLER: wb-qwen4-fern fehlt — Qwen4 von peer am Mac laeuft ueber dieses Werkzeug. Rueckfall: 'qwen4' (Mac, Splash) oder 'qwen38'." >&2
+    else
+      echo "FEHLER: wb-qwen4-server fehlt — Qwen4 auf peer laeuft ueber dieses Werkzeug. Rueckfall ausdruecklich: 'pi-qwen3-8-27b' (Ollama)." >&2
+    fi
+    exit 1
+  fi
+  QWEN4_KTX_ARGS=()
+  case "${KONTEXT_ARG:-}" in
+    ""|auto) ;;
+    *) QWEN4_KTX_ARGS=(--kontext "$KONTEXT_ARG") ;;
+  esac
+  if [ -n "$QWEN4_FERN" ]; then
+    QWEN4_ENSURE_AUS="$("$QWEN4_WERKZEUG" ensure "${QWEN4_KTX_ARGS[@]+"${QWEN4_KTX_ARGS[@]}"}" --ausgabe)" || {
+      echo "FEHLER: 'wb-qwen4-fern ensure${KONTEXT_ARG:+ --kontext $KONTEXT_ARG}' fehlgeschlagen (Server auf peer oder Weiterleitung) — kein Spawn." >&2
+      exit 1
+    }
+    QWEN4_KANTE="${QWEN4_ENSURE_AUS%% *}"
+  else
+    QWEN4_KANTE="$("$QWEN4_WERKZEUG" ensure "${QWEN4_KTX_ARGS[@]+"${QWEN4_KTX_ARGS[@]}"}" --kontext-ausgabe)" || {
+      echo "FEHLER: 'wb-qwen4-server ensure${KONTEXT_ARG:+ --kontext $KONTEXT_ARG}' fehlgeschlagen — kein Spawn." >&2
+      exit 1
+    }
+  fi
+  case "$QWEN4_KANTE" in
+    ''|*[!0-9]*) echo "FEHLER: Kontextgrenze des Qwen4-Servers nicht lesbar — kein sicherer pi-Start." >&2; exit 1 ;;
+  esac
+  [ "$QWEN4_KANTE" -gt 0 ] || { echo "FEHLER: ungueltige Kontextgrenze des Qwen4-Servers." >&2; exit 1; }
+  QWEN4_PI_AGENT_DIR="$SESSDIR/agent"
+  if "$QWEN4_WERKZEUG" pi-agent-kontext \
+      "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}" "$QWEN4_PI_AGENT_DIR" "$PIPROVIDER" "$MODEL" "$QWEN4_KANTE"; then
+    # Dieselbe Variable wie bei Splash: die pi-Startzeile setzt sie unveraendert vor 'exec pi'.
+    SPLASH_PI_AGENT_PREFIX="export PI_CODING_AGENT_DIR=$(printf %q "$QWEN4_PI_AGENT_DIR") && "
+  else
+    echo "FEHLER: sitzungseigene pi-Konfiguration fuer Qwen4 konnte nicht angelegt werden — kein Spawn." >&2
+    exit 1
+  fi
+  # Denkstufe: ohne ':stufe' am Aufruf die Registry-Vorgabe des Modells (wie bei Splash).
+  if [ -z "${EFFORT:-}" ]; then
+    EFFORT_VORGABE="$($HOME/.local/bin/wb-state models get "${EFFORT_ID:-$MODEL}" --field defaultEffort 2>/dev/null || true)"
+    [ -n "$EFFORT_VORGABE" ] && EFFORT="$EFFORT_VORGABE"
   fi
   case "${EFFORT:-}" in off|minimal)
     echo "pi-worker: Denkstufe '$EFFORT' auf 'low' angehoben — ein Worker startet nie ohne Denken." >&2
@@ -2711,12 +2888,17 @@ if [ -z "$pane" ]; then
   # maschinenweit ist: zwei Spawns in verschiedene Sitzungen saehen sonst beide
   # denselben veralteten Stand. Reihenfolge immer erst Sitzungssperre, dann
   # diese -- nur hier werden beide gehalten, also kann sich nichts verklemmen.
+  # Qwen4 von peer am Mac (QWEN4_FERN, Auftrag qwen4-fern 05.12.2026): dieselbe Sperre mit eigener Sperrdatei und
+  # eigener Zahl. Die Stroeme am Mac (hoechstens 4) und am Server auf peer (hoechstens 2, regeln/vergabe.md 3c)
+  # werden getrennt gezaehlt: ein Strom nach peer belegt keinen Platz am Mac und umgekehrt.
   SPLASH_LOCK=""
-  if [ "${PIPROVIDER:-}" = splash-lokal ]; then
+  if [ "${PIPROVIDER:-}" = splash-lokal ] || [ -n "${QWEN4_FERN:-}" ]; then
     SPLASH_MAX_STROEME=4
+    SPLASH_LOCKNAME=splash-stroeme.lock
+    if [ -n "${QWEN4_FERN:-}" ]; then SPLASH_MAX_STROEME=2; SPLASH_LOCKNAME=qwen4-fern-stroeme.lock; fi
     SPLASH_LOCKDIR="$HOME/.local/state/wb-worker-maxw"
     mkdir -p "$SPLASH_LOCKDIR" 2>/dev/null || true
-    SPLASH_LOCK="$SPLASH_LOCKDIR/splash-stroeme.lock"
+    SPLASH_LOCK="$SPLASH_LOCKDIR/$SPLASH_LOCKNAME"
     SPLASH_WAITED=0
     while ! mkdir "$SPLASH_LOCK" 2>/dev/null; do
       # Selbstheilung wie bei der Sitzungssperre: getrennte stat-Aufrufe, weil
@@ -2734,10 +2916,28 @@ if [ -z "$pane" ]; then
     done
     # Schlafende Panes (wb-schlaf) halten keinen Strom und zaehlen nicht mit; ein Pane, der
     # gerade geweckt wird (@wb_schlaf_weckt), zaehlt schon mit (task, 02.12.2026).
-    SPLASH_STROEME=$(tmux list-panes -a -F '#{@wb_lokal_provider}:#{pane_dead}:#{?#{@wb_schlaf_weckt},,#{@wb_schlaeft}}' 2>/dev/null \
-      | awk -F: '$1=="splash-lokal" && $2=="0" && $3==""' | wc -l | tr -d ' ')
+    if [ -n "${QWEN4_FERN:-}" ]; then
+      # peer: die Stroeme dieses Macs (qwen4-fern) plus die Panes auf peer selbst (wb-qwen4-fern strome peer).
+      SPLASH_STROEME="$("$HOME/.local/bin/wb-qwen4-fern" strome peer 2>/dev/null)"
+    else
+      SPLASH_STROEME=$(tmux list-panes -a -F '#{@wb_lokal_provider}:#{pane_dead}:#{?#{@wb_schlaf_weckt},,#{@wb_schlaeft}}' 2>/dev/null \
+        | awk -F: '$1=="splash-lokal" && $2=="0" && $3==""' | wc -l | tr -d ' ')
+    fi
     case "$SPLASH_STROEME" in ''|*[!0-9]*) SPLASH_STROEME=0 ;; esac
-    if [ "$SPLASH_STROEME" -ge "$SPLASH_MAX_STROEME" ]; then
+    if [ "$SPLASH_STROEME" -ge "$SPLASH_MAX_STROEME" ] && [ -n "${QWEN4_FERN:-}" ]; then
+      if mensch_gemessen; then
+        echo "WARNUNG: $SPLASH_STROEME Stroeme laufen bereits am Qwen4-Server auf peer (hoechstens $SPLASH_MAX_STROEME, regeln/vergabe.md 3c). Als Mensch startest Du trotzdem." >&2
+      else
+        {
+          echo "FEHLER: am Qwen4-Server auf peer laufen bereits $SPLASH_STROEME von $SPLASH_MAX_STROEME Stroemen — kein Spawn."
+          echo "  Gezaehlt werden die Stroeme dieses Macs (qwen4-fern) und die Panes auf peer selbst; die Stroeme am Mac zaehlen getrennt."
+          echo "  Wer laeuft: tmux list-panes -a -F '#{@wb_worker} #{@wb_role} #{@wb_lokal_provider}'"
+          echo "  Naechster Schritt: einen fertigen Worker schliessen (wb-close <name>), 'qwen4' am Mac nehmen (wenn er darf) oder den Auftrag"
+          echo "  einer anderen Spur geben (regeln/vergabe.md)."
+        } >&2
+        exit 1
+      fi
+    elif [ "$SPLASH_STROEME" -ge "$SPLASH_MAX_STROEME" ]; then
       if mensch_gemessen; then
         echo "WARNUNG: $SPLASH_STROEME Stroeme laufen bereits am Splash-Server. Gemessen bringt der fuenfte keinen Durchsatz mehr (vier 108 Tok/s, sechs 102, acht 101) und macht die anderen langsamer. Als Mensch startest Du trotzdem." >&2
       else
@@ -2861,6 +3061,15 @@ if [ -z "$pane" ]; then
   # Splash-Worker werden genauso markiert -- daran zaehlt der Hinweis unten, wie viele
   # lokale Stroeme schon auf demselben Server liegen.
   [ "${PIPROVIDER:-}" = splash-lokal ] && tmux set -p -t "$pane" @wb_lokal_provider splash-lokal
+  [ "${PIPROVIDER:-}" = qwen4-lokal ] && tmux set -p -t "$pane" @wb_lokal_provider qwen4-lokal
+  # Qwen4 von peer am Mac: eigene Markierung. Sie zaehlt die Stroeme nach peer getrennt von den Mac-Stroemen und
+  # haelt die SSH-Weiterleitung am Leben (sie endet, wenn kein Pane qwen4-fern mehr lebt). Der Pane wird dazu als
+  # Benutzer der Weiterleitung in wb-nohup eingetragen, damit wb-waisen sie nicht verwaist nennt, wenn der
+  # Starter-Pane schon weg ist.
+  if [ -n "${QWEN4_FERN:-}" ]; then
+    tmux set -p -t "$pane" @wb_lokal_provider qwen4-fern
+    "$HOME/.local/bin/wb-qwen4-fern" benutzer "$pane" >/dev/null 2>&1 || true
+  fi
   tmux select-pane -t "$pane" -T "$TITLE"
   $HOME/.local/bin/wb-grid "$pane"
   # The new pane is tagged @wb_role=worker now, so the next spawn's count
