@@ -320,11 +320,17 @@ def natives_maximum(res):
 SPLASH_PROVIDER = "splash-lokal"
 
 
-def splash_buchung():
-    """Wie wb-splash-server bucht ('wb-splash-server buchung'): fester Arbeitssatz
-    oder Grundsatz plus KV je Token. Dieselbe Quelle wie die Buchung beim Start."""
+def splash_buchung(modell=None):
+    """Wie wb-splash-server bucht ('wb-splash-server buchung [<id>]'): fester Arbeitssatz
+    oder Grundsatz plus KV je Token. Dieselbe Quelle wie die Buchung beim Start. Mit
+    Modell gelten dessen Registry-Werte (splashGrundsatzGib, splashKvSchluessel; seit
+    Qwen4, 04.12.2026); kennt wb-splash-server das Modell nicht, bricht das laut ab
+    statt still mit den qwen3.8-Werten zu rechnen."""
     _, pfad = splash_arbeitssatz_gib()
-    p = run([pfad, "buchung"], timeout=15)
+    p = run([pfad, "buchung"] + ([modell] if modell else []), timeout=15)
+    if modell and p.returncode != 0:
+        fail("Splash-Buchung fuer '%s' nicht zu ermitteln: '%s buchung %s' lieferte %s (%s)."
+             % (modell, pfad, modell, p.returncode, p.stderr.strip()[:200]))
     try:
         d = json.loads(p.stdout)
     except (ValueError, TypeError):
@@ -395,7 +401,7 @@ def gewichte_gb(res):
     # "gewichteGb" bleibt (Auftrag C baut die Oberflaeche gegen genau dieses
     # Feld), der WERT ist ab jetzt echtes GiB wie der Rest der Rechnung.
     if res["provider"] == SPLASH_PROVIDER:
-        buchung, bpfad = splash_buchung()
+        buchung, bpfad = splash_buchung(res.get("id"))
         if buchung.get("nachKontext"):
             return float(buchung["grundsatzGib"]), (
                 "Grundsatz des Splash-Motors, geladen und untaetig (gemessen 2026-10-10; Quelle "
@@ -686,7 +692,7 @@ def kv_ollama_kunstname(reg, modelref):
 
 def kv_mib_pro_token(res):
     if res["provider"] == SPLASH_PROVIDER:
-        buchung, _ = splash_buchung()
+        buchung, _ = splash_buchung(res.get("id"))
         if buchung.get("nachKontext"):
             eintrag = splash_kv_eintrag(buchung.get("kvSchluessel"))
             if eintrag and isinstance(eintrag.get("mib_je_token"), (int, float)):

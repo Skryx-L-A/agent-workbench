@@ -530,12 +530,25 @@ fi
 #                ohne Projektweg. Hier kann es kollidieren, deshalb die Sperre unten.
 #
 # Eine fremde Datei wird NIE ueberschrieben: unser Text steht zwischen zwei Marken,
-# alles andere bleibt stehen. Traegt die Datei die Marke einer ANDEREN Rolle, wird
-# der Start abgelehnt statt sie dem anderen unter den Fuessen wegzuziehen.
+# alles andere bleibt stehen. Traegt die Datei die Marke einer ANDEREN Rolle, die noch einen
+# LEBENDEN Worker hat, wird der Start abgelehnt statt sie dem anderen unter den Fuessen
+# wegzuziehen; die Marke eines toten Workers ist ein Rest und wird ersetzt.
+#
+# DAS ENDE (2026-12-04, Audit A1 Nr. 1-3): Geschrieben und wieder entfernt wird der Block von
+# wb-rollenblock, mit einem Besitzregister (Anspruch je Start: PID, Startzeit, Pane). Der Start
+# endet in `exec`, hier kann also nichts aufraeumen; wb-close, wb-doctor und der naechste Start
+# im selben Ordner entfernen den Block, sobald kein lebender Anspruch mehr auf ihm steht. Ein
+# Block ist nur dort noetig, wo die Rolle sonst nirgends ankommt: Harnesses mit style file. Alle
+# anderen (claude, pi, aider, codex) bekommen die Rolle ueber Flag oder Konfiguration und nie
+# einen Block; die Stilregel steht nur dann im Block, wenn die Router-Datei sie nicht traegt
+# (siehe unten), ein SessionStart-Hook liefert sie nur fuer Claude.
 if [ -n "$HARNESS" ]; then
   HJSON2="$("$HOME/.local/bin/wb-state" harness get "$HARNESS" 2>/dev/null || true)"
   if [ -n "$HJSON2" ] && [ "${HJSON2:0:1}" = "{" ]; then
-    ROLLENZIEL="$(/usr/bin/python3 - "$HJSON2" "$ROLE" "${DIR:-$PWD}" <<'PY'
+    # $$ ist die PID, die per `exec` zum Harness wird; sie ist der Anspruch auf den Rollenblock
+    # (wb-rollenblock). Pane und Socket dienen wb-close zum Zuordnen.
+    WB_RB_SOCK="${TMUX:-}"; WB_RB_SOCK="${WB_RB_SOCK%%,*}"
+    ROLLENZIEL="$(/usr/bin/python3 - "$HJSON2" "$ROLE" "${DIR:-$PWD}" "$$" "${TMUX_PANE:-}" "$WB_RB_SOCK" <<'PY'
 # KEINE Apostrophe in diesem Rumpf (siehe oben, bash 3.2).
 import json, os, re, sys
 hjson, role, workdir = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -588,77 +601,40 @@ if anw:
 projekt = sp.get("projectPath")
 if projekt:
     ziel = os.path.join(workdir, projekt)
-    geteilt = False
 else:
     ziel = os.path.expanduser(sp.get("path") or "")
-    geteilt = True
 if not ziel:
     sys.exit(1)
 
-ANFANG = "<!-- wb-rolle %s anfang -->" % role
-ENDE = "<!-- wb-rolle %s ende -->" % role
-block = "%s\n%s\n%s\n" % (ANFANG, text.rstrip("\n"), ENDE)
-alt = ""
-if os.path.exists(ziel):
-    alt = open(ziel, encoding="utf-8", errors="replace").read()
-
-# Die Marke einer ANDEREN Rolle in derselben Datei: zwei Worker verschiedener Rolle
-# im selben Ziel. Der zweite wird abgelehnt, sichtbar, statt lautlos zu gewinnen.
-fremd = re.search(r"<!-- wb-rolle (\w+) anfang -->", alt)
-if fremd and fremd.group(1) != role:
-    sys.stderr.write(
-        "wb-harness-run: %s traegt bereits die Rolle %s -- dieser Start (%s) wuerde sie "
-        "ueberschreiben und wird abgelehnt. Beide Rollen im selben Ziel gehen nicht; der "
-        "Projektweg (systemPrompt.projectPath) gibt jedem Worker sein eigenes.\n"
-        % (ziel, fremd.group(1), role))
+# Geschrieben und wieder entfernt wird der Block von wb-rollenblock (2026-12-04, Audit A1 Nr. 1-3).
+# Grund: dieser Start endet in `exec <harness>`, dahinter laeuft hier nichts mehr, das den Block wieder
+# wegnehmen koennte; frueher blieb er deshalb in der AGENTS.md liegen (~/AI/AGENTS.md trug seit dem 09.10.
+# eine veraltete Worker-Rolle, die jede Sitzung dort las). Das Werkzeug fuehrt ein Besitzregister:
+# der Anspruch dieses Prozesses (PID dieser Shell, die per exec zum Harness wird, dazu Pane und Socket)
+# haelt den Block; wb-close, wb-doctor --fix und der naechste Start im selben Ordner nehmen ihn weg,
+# sobald kein lebender Anspruch mehr darauf steht. Mehrere Worker im selben Ordner teilen sich EINEN
+# Block; er geht erst mit dem letzten. Fremder Text in der Datei bleibt stehen.
+pid = sys.argv[4] if len(sys.argv) > 4 else ""
+pane = sys.argv[5] if len(sys.argv) > 5 else ""
+sock = sys.argv[6] if len(sys.argv) > 6 else ""
+werkzeug = os.path.join(os.environ.get("HOME", ""), ".local", "bin", "wb-rollenblock")
+if not os.access(werkzeug, os.X_OK):
+    sys.stderr.write("wb-harness-run: %s fehlt -- ohne das Besitzregister bliebe der Rollenblock nach dem "
+                     "Worker-Ende in %s liegen. Kein Start (wb-ausrollen liefert es mit).\n" % (werkzeug, ziel))
     sys.exit(2)
-
-neu_angelegt = not os.path.exists(ziel)
-if ANFANG in alt:
-    kopf, rest = alt.split(ANFANG, 1)
-    _, schwanz = rest.split(ENDE, 1) if ENDE in rest else ("", "")
-    inhalt = kopf + block + schwanz.lstrip("\n")
-else:
-    inhalt = (alt.rstrip("\n") + "\n\n" if alt.strip() else "") + block
-os.makedirs(os.path.dirname(ziel) or ".", exist_ok=True)
-with open(ziel, "w", encoding="utf-8") as f:
-    f.write(inhalt)
-
-# Der Rollenblock gehoert NIE in einen Commit (decision 2026-09-25: im Worktree
-# von ~/Knowledge landete er in der versionierten Vault-Anleitung und musste von Hand
-# verworfen werden). Seit AGENTS.md die eine Anweisungsdatei jedes Projekts ist, trifft
-# das jedes Repo. Deshalb, nur im Projektweg und nur in DIESEM Arbeitsbaum:
-#   versionierte Datei   -> git update-index --skip-worktree (Aenderung unsichtbar fuer add/commit)
-#   unversionierte Datei -> Eintrag in info/exclude des Repos
-if not geteilt:
-    import subprocess
-    def git(*args):
-        return subprocess.run(["git", "-C", os.path.dirname(ziel) or "."] + list(args),
-                              capture_output=True, text=True)
-    if git("rev-parse", "--is-inside-work-tree").stdout.strip() == "true":
-        name = os.path.basename(ziel)
-        if git("ls-files", "--error-unmatch", "--", name).returncode == 0:
-            r = git("update-index", "--skip-worktree", "--", name)
-            if r.returncode != 0:
-                sys.stderr.write("wb-harness-run: WARNUNG -- %s liess sich nicht von Commits "
-                                 "ausnehmen: %s\n" % (ziel, r.stderr.strip()))
-        else:
-            ex = git("rev-parse", "--git-path", "info/exclude").stdout.strip()
-            if ex:
-                ex = os.path.join(os.path.dirname(ziel) or ".", ex) if not os.path.isabs(ex) else ex
-                rel = git("ls-files", "--full-name", "--others", "--", name).stdout.strip() or name
-                muster = "/" + rel
-                vorhanden = open(ex, encoding="utf-8").read().splitlines() if os.path.exists(ex) else []
-                if muster not in vorhanden:
-                    os.makedirs(os.path.dirname(ex), exist_ok=True)
-                    with open(ex, "a", encoding="utf-8") as f:
-                        # info/exclude gilt fuer ALLE Arbeitsbaeume des Repos, auch den
-                        # Hauptbaum. Die Kommentarzeile sagt, woher die Zeile kommt.
-                        f.write("# wb-harness-run: Rollenblock eines Workers -- entfernen, "
-                                "sobald das Projekt %s selbst versioniert\n" % rel)
-                        f.write(muster + "\n")
-print("%s\t%s\t%s" % (ziel, "neu" if neu_angelegt else "ergaenzt",
-                      "geteilt" if geteilt else "projekt"))
+cmd = [werkzeug, "schreiben", "--ziel", ziel, "--rolle", role, "--text-datei", "-",
+       "--projekt" if projekt else "--geteilt"]
+if pid:
+    cmd += ["--pid", pid]
+if pane:
+    cmd += ["--pane", pane]
+if sock:
+    cmd += ["--socket", sock]
+r = subprocess.run(cmd, input=text.rstrip("\n") + "\n", capture_output=True, text=True)
+sys.stderr.write(r.stderr)
+if r.returncode != 0:
+    sys.exit(2 if r.returncode == 2 else 3)
+sys.stdout.write(r.stdout)
 PY
 )"; RSTAT=$?
     # NICHT mit `|| ROLLENZIEL=""` abfangen: dann waere $? immer 0 und die Ablehnung

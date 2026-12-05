@@ -4023,6 +4023,56 @@ def cmd_remove():
     write_registry(mutate)
     print("wb-state: %s '%s' entfernt." % (kind, mid))
 
+BEZAHLT_SPERRE_GRUND = "OpenRouter bezahlt gesperrt (vergabe.md), Audit 04.12."
+
+def cmd_bezahlt_sperre():
+    """wb-state models bezahlt-sperre <anbieter> an|aus  (Audit 2026-12-04, Nr. 8)
+
+    an:  setzt providers[<anbieter>].bezahltGesperrt und schaltet jedes Modell dieses
+         Anbieters ohne ':free' ab (enabled=false, disabledReason = Sperrtext).
+    aus: entfernt das Feld und schaltet nur die Modelle wieder ein, deren disabledReason
+         genau dieser Sperrtext ist; von Hand oder aus anderem Grund Abgeschaltetes bleibt aus."""
+    vals, _, pos = opts(ARGV, [])
+    if len(pos) != 2 or pos[1] not in ("an", "aus"):
+        die("FEHLER: wb-state models bezahlt-sperre <anbieter> an|aus")
+    pid, modus = pos
+
+    def mutate(cfg):
+        if byid(PROVIDERS, pid) is None and not any(
+                isinstance(p, dict) and p.get("id") == pid for p in (cfg.get("providers") or [])):
+            die("FEHLER: Anbieter '%s' gibt es nicht." % pid)
+        models = cfg.get("models") or []
+        log = []
+        if modus == "an":
+            reason = BEZAHLT_SPERRE_GRUND
+            upsert_provider_field(cfg, pid, "bezahltGesperrt", reason)
+            log.append(("provider:%s.bezahltGesperrt" % pid, None, reason))
+            for m in models:
+                if (isinstance(m, dict) and m.get("provider") == pid and m.get("enabled") is not False
+                        and not is_free_ref(m.get("modelRef"))):
+                    old = dict(m)
+                    m["enabled"] = False
+                    m["disabledReason"] = reason
+                    log.append(("model:%s" % m.get("id"), old, dict(m)))
+        else:
+            prov = next((p for p in (cfg.get("providers") or [])
+                         if isinstance(p, dict) and p.get("id") == pid), None)
+            reason = (prov or {}).get("bezahltGesperrt")
+            if not isinstance(reason, str) or not reason.strip():
+                die("FEHLER: Anbieter '%s' hat keine bezahltGesperrt-Sperre; nichts zu tun." % pid)
+            del prov["bezahltGesperrt"]
+            log.append(("provider:%s.bezahltGesperrt" % pid, reason, None))
+            for m in models:
+                if (isinstance(m, dict) and m.get("provider") == pid
+                        and m.get("enabled") is False and m.get("disabledReason") == reason):
+                    old = dict(m)
+                    m["enabled"] = True
+                    del m["disabledReason"]
+                    log.append(("model:%s" % m.get("id"), old, dict(m)))
+        return log
+    write_registry(mutate)
+    print("wb-state: bezahlt-sperre %s %s." % (pid, modus))
+
 # ── migrate-session (2026-08-11, SPEC-V4 6.3 Punkt 2) ───────────────────────────
 # Die AUSLIEFERUNG (shell/models.default.json) hat seit dem 11.08. je Harness einen
 # session-Block, und contextSession gibt es dort nicht mehr. Die GEPFLEGTE Registry
@@ -4765,6 +4815,40 @@ def nearest_sibling(hid, model_ref, provider, models_list):
         difflib.SequenceMatcher(None, model_ref, m.get("modelRef") or "").ratio(),
         1 if m.get("source") != "auto" else 0))
 
+# Audit 2026-12-04 (Nr. 7): Embedding- und Musikmodelle sind keine Chat-Worker. Discover
+# nahm sie sonst fuer jeden Harness als Worker auf (25 aktive Eintraege). Sie werden
+# trotzdem eingetragen, aber abgeschaltet: ein Eintrag bleibt, damit ein spaeterer Lauf
+# ihn nicht als neu wieder freischaltet.
+NON_CHAT_RE = re.compile(r"embed|lyria", re.I)
+NON_CHAT_REASON = "kein Chatmodell (Embedding/Musik), Audit 04.12."
+
+def non_chat_reason(model_ref):
+    return NON_CHAT_REASON if NON_CHAT_RE.search(model_ref or "") else None
+
+# Audit 2026-12-04 (Nr. 8): regeln/vergabe.md sperrt bezahlte OpenRouter-Modelle, bis
+# der Nutzer auflaedt. Die Sperre steht am ANBIETER als Text im Feld `bezahltGesperrt`
+# (leer/fehlend = keine Sperre); Discover traegt neue Eintraege ohne ':free' dann
+# abgeschaltet ein. Aufheben und Setzen: `wb-state models bezahlt-sperre <anbieter> an|aus`.
+def is_free_ref(model_ref):
+    return (model_ref or "").endswith(":free")
+
+def paid_block_reason(pid, model_ref):
+    prov = byid(PROVIDERS, pid) or {}
+    reason = prov.get("bezahltGesperrt")
+    if isinstance(reason, str) and reason.strip() and not is_free_ref(model_ref):
+        return reason
+    return None
+
+def new_entry_lock(hid, mid, model_ref, pid, models_list, template_models, entry, now_iso):
+    """Reason a NEW discovered entry starts disabled; sets the fields, or starts the probe."""
+    reason = (family_lock_reason(hid, mid, model_ref, models_list, template_models)
+              or non_chat_reason(model_ref) or paid_block_reason(pid, model_ref))
+    if reason:
+        entry["enabled"] = False
+        entry["disabledReason"] = reason
+    else:
+        mark_probe_pending(hid, entry, now_iso)
+
 def family_lock_reason(hid, mid, model_ref, models_list, template_models,
                        existing_probe=False):
     """Carry Discover's family ban to new models using declared id patterns."""
@@ -4954,12 +5038,8 @@ def plan_for(hid, dc, refs, models_list, now_iso, effort_map, effort_style,
             entry["discoveredVersion"] = installed_version
         fill_from_template(entry, mid, template_models)
         if cur is None:
-            reason = family_lock_reason(hid, mid, model_ref, models_list, template_models)
-            if reason:
-                entry["enabled"] = False
-                entry["disabledReason"] = reason
-            else:
-                mark_probe_pending(hid, entry, now_iso)
+            new_entry_lock(hid, mid, model_ref, entry.get("provider"), models_list,
+                           template_models, entry, now_iso)
         new_entries[mid] = entry
         if cur is None:
             added.append(mid)
@@ -5028,12 +5108,7 @@ def plan_for_catalog(hid, pid, refs, models_list, now_iso, effort_map, effort_st
             keep_custom_label(cur, entry)
         fill_from_template(entry, mid, template_models)
         if cur is None:
-            reason = family_lock_reason(hid, mid, ref, models_list, template_models)
-            if reason:
-                entry["enabled"] = False
-                entry["disabledReason"] = reason
-            else:
-                mark_probe_pending(hid, entry, now_iso)
+            new_entry_lock(hid, mid, ref, pid, models_list, template_models, entry, now_iso)
         new_entries[mid] = entry
         if cur is None:
             added.append(mid)
@@ -5913,7 +5988,7 @@ DISPATCH = {"list": cmd_list, "get": cmd_get, "resolve": cmd_resolve, "table": c
             "effort": cmd_effort, "cap": cmd_cap_get, "caps": cmd_cap_list,
             "migrate-session": cmd_migrate_session, "probe": cmd_probe,
             "families": cmd_families, "kosten": cmd_kosten,
-            "claude-settings": cmd_claude_settings}
+            "claude-settings": cmd_claude_settings, "bezahlt-sperre": cmd_bezahlt_sperre}
 if SUB not in DISPATCH:
     die("FEHLER: unbekanntes Registry-Kommando '%s'." % SUB,
         "Gueltig: " + " ".join(sorted(DISPATCH)))

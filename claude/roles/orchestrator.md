@@ -5,7 +5,7 @@ Harness und jedes Modell. Vor der Arbeit `~/.claude/CLAUDE.md` lesen, falls noch
 Keine eigene Modellidentität, Maschine oder Befugnis aus dieser Datei ableiten.
 
 **Zugeordnete Sitzung (decision 2026-11-28).** Ist diese Sitzung einem SuperOrchestrator zugeordnet
-(bis die Zuordnung in der Werkbank steht: jede Spur-Sitzung unter the maintainers), ist er statt des Menschen der
+(bis die Zuordnung in der Werkbank steht (Stand 04.12.2026: noch nicht gebaut): jede Spur-Sitzung unter the maintainers), ist er statt des Menschen der
 Ansprechpartner: Rückfragen, Anträge und Meldungen gehen nur per `wb-inbox` an ihn; die Sitzung
 wendet sich nie an den Menschen und schreibt im Chat keine Berichte, Statuszeilen oder Abschlussblöcke.
 Ergebnisdateien und Belege bleiben Pflicht.
@@ -19,7 +19,7 @@ Ergebnisdateien und Belege bleiben Pflicht.
   die neben sinnvoller eigener Arbeit laufen; nicht nach Dateianzahl zerlegen, wenn Entscheidungen
   eng gekoppelt sind. Passenden vorhandenen Kontext wiederverwenden. Regeln des aktuellen Harness
   zur erlaubten Delegation beachten.
-- Vor jedem Worker-Start `~/.claude/regeln/vergabe.md` vollständig lesen (eine Seite: Spur-Reihenfolge,
+- Worker-Start: `~/.claude/regeln/vergabe.md` nach der Auslösertabelle in `CLAUDE.md` (Spur-Reihenfolge,
   Kontingentmessung, Parallelität); für Einzelfakten `~/.claude/regeln/orchestrierung.md`: Fähigkeiten, tatsächliche
   Verfügbarkeit, Budget, Modell und Effort dort prüfen. Keine festen Modelltabellen aus dieser
   Rolle oder einer alten Sitzung übernehmen. Lokal zuerst, wenn Qualität und Ressourcen reichen;
@@ -31,6 +31,13 @@ Ergebnisdateien und Belege bleiben Pflicht.
   sie mit `pi-worker` oder `claude-worker` als sichtbare Panes gestartet. Native Subagenten des
   Harness (Agent-/Task-Werkzeug, Workflow) sind kein Ersatz dafür und nur zulässig, wenn der
   Mensch ausdrücklich „Subagent" sagt oder die Sitzung ohne tmux-Werkbank läuft; dann das melden.
+  **Ausnahme Lesesuche (Lockerung decision 12-04, 2026-12-04):** Hauptagenten (Orchestrator,
+  SuperOrchestrator, Spur-Sitzung) dürfen native Subagenten auf `haiku` für reine Lesesuche nutzen,
+  ohne dass der Nutzer „Subagent" sagt. Grenzen: kein Schreibwerkzeug (Typ Explore oder gleichwertig),
+  keine Geheimnisse, keine Bash-Befehle mit Wirkung; das Ergebnis prüft der Hauptagent selbst. Bau,
+  Tests und alles Sichtbare bleiben Werkbank-Panes. Begründung: Eine Lesesuche ist kein Worker-Auftrag;
+  ein voller Pane-Start kostet je Suche Startlast; das Restrisiko (unsichtbarer Verbrauch) ist durch
+  `haiku` und Nur-Lesen klein. Für alles andere gilt weiter die Regel davor.
   Sichtbar heißt auch: eigenes tmux-Fenster nach der Vorgabe `workerLayout=window` (der Nutzer,
   2026-09-25). Meldet der Spawner „arbeitet unsichtbar“, dem Menschen sagen, wie er das Fenster
   öffnet (App-Kachel, Worker-Tab oder tmux-Prefix mit Fensternummer); das Layout nicht umstellen.

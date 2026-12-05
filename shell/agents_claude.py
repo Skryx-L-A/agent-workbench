@@ -49,6 +49,8 @@ ZUG_UMGEBUNG = frozenset({"ENABLE_TOOL_SEARCH", "MAX_THINKING_TOKENS", "WB_WELT"
                           "WB_SKILL_BIBLIOTHEK", "WB_SKRIPT_PFADE", "WB_SKRIPT_BIBLIOTHEK", "WB_AGENT_ZUG",
                           "WB_RPC_CLIENT", "WB_PROFIL_BIN"})
 EFFORT_STUFEN = ("low", "medium", "high", "xhigh", "max")
+# Berater des server-seitigen Advisor-Werkzeugs (`claude --advisor`, gemessen an 2.1.337); Rangregel steht in claude-worker.
+ADVISOR_MODELLE = ("opus", "sonnet", "fable")
 _MODEL = re.compile(r"[A-Za-z0-9._:-]{1,128}\Z")
 _ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
 
@@ -226,6 +228,7 @@ class ClaudeZug:
     effort: Optional[str] = None
     append_system_prompt_file: Optional[str] = None
     settings_file: Optional[str] = None
+    advisor: Optional[str] = None
     runner = RUNNER
 
     def __post_init__(self) -> None:
@@ -259,6 +262,8 @@ class ClaudeZug:
         if self.settings_file is not None and (not isinstance(self.settings_file, str)
                                                or not Path(self.settings_file).is_absolute()):
             raise ClaudeAdapterFehler("Einstellungsdatei des Zuges braucht einen absoluten Pfad")
+        if self.advisor is not None and self.advisor not in ADVISOR_MODELLE:
+            raise ClaudeAdapterFehler("Berater muss opus, sonnet oder fable sein")
         if self.append_system_prompt_file is not None and (
                 not isinstance(self.append_system_prompt_file, str) or not Path(self.append_system_prompt_file).is_absolute()):
             raise ClaudeAdapterFehler("Anweisungsdatei des Zuges braucht einen absoluten Pfad")
@@ -270,6 +275,7 @@ class ClaudeZug:
             "tools": list(self.tools), "append_system_prompt": self.append_system_prompt,
             "extra_env": [list(pair) for pair in self.extra_env], "effort": self.effort,
             "append_system_prompt_file": self.append_system_prompt_file, "settings_file": self.settings_file,
+            "advisor": self.advisor,
         }
 
     def lese_pfade(self) -> tuple[Path, ...]:

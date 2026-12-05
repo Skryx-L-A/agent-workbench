@@ -319,17 +319,19 @@ case "$HARNESS" in
     # A claude model id in the settings simply does not exist locally — fall back
     # to the default local coder instead of failing the start.
     case "$MODEL" in
-      ""|claude*) [ -n "$MODEL" ] && echo "wb-code: '$MODEL' ist kein lokales Modell — starte pi mit 'qwen38'." >&2
-                  MODEL="qwen38" ;;
+      # Lokale Vorgabe seit Qwen4 (Auftrag qwen4-0412, 04.12.2026): qwen4 ueber Splash;
+      # qwen38 bleibt als benannter Rueckfall waehlbar.
+      ""|claude*) [ -n "$MODEL" ] && echo "wb-code: '$MODEL' ist kein lokales Modell — starte pi mit 'qwen4'." >&2
+                  MODEL="qwen4" ;;
     esac
-    # Deleted Mac aliases reuse qwen38's complete Splash and pi-agent context path.
+    # Deleted Mac aliases reuse the local default's complete Splash and pi-agent context path.
     case "$MODEL" in
       ornith|ornith-35b|ornith-35b-*|ornith:35b|ornith:35b-*|ollama/ornith:35b|ollama/ornith:35b-*)
-        echo "ornith:35b ist gelöscht, qwen3.8 übernimmt" >&2
-        MODEL="qwen38" ;;
+        echo "ornith:35b ist gelöscht, qwen4 übernimmt" >&2
+        MODEL="qwen4" ;;
       grug|grug-27b|grug-27b-mlx-q4|grug-27b-mlx-*|*/grug-27b-mlx-q4)
-        echo "grug ist gelöscht, qwen3.8 übernimmt" >&2
-        MODEL="qwen38" ;;
+        echo "grug ist gelöscht, qwen4 übernimmt" >&2
+        MODEL="qwen4" ;;
     esac
     ;;
   *)
@@ -730,8 +732,18 @@ if [ "$HARNESS" = "pi" ] && [ -z "$PI_FERN" ]; then
       echo "wb-code: wb-splash-server fehlt — qwen3.8 laeuft seit 2026-09-20 ueber Splash. Kein stiller Rueckfall auf den MLX-Weg; der heisst ausdruecklich 'qwen38mlx'." >&2
       exit 1
     fi
-    SPLASH_ID="$($HOME/.local/bin/wb-state models get "$PIMODEL" --field id 2>/dev/null || true)"
-    [ -n "$SPLASH_ID" ] || SPLASH_ID="qwen38-27b"
+    # Die Kennung kommt aus dem gewaehlten Namen (Kennung oder Alias). wb-state sucht
+    # nicht nach modelRef; der fruehere Weg ueber $PIMODEL fand deshalb nie etwas und
+    # fiel immer auf qwen38-27b zurueck -- fuer qwen4 (04.12.2026) waere das still das
+    # falsche Modell gewesen.
+    SPLASH_ID="$($HOME/.local/bin/wb-state models get "$MODEL" --field id 2>/dev/null || true)"
+    [ -n "$SPLASH_ID" ] || SPLASH_ID="$($HOME/.local/bin/wb-state models get "$PIMODEL" --field id 2>/dev/null || true)"
+    if [ -z "$SPLASH_ID" ]; then
+      case "$PIMODEL" in
+        incoai/Qwen3.8-27B-Splash) SPLASH_ID="qwen38-27b" ;;
+        *) echo "wb-code: zu '$MODEL' ($PIMODEL) fehlt die Registry-Kennung — kein Splash-Start." >&2; exit 1 ;;
+      esac
+    fi
     SPLASH_MAX="$($HOME/.local/bin/wb-state models get "$SPLASH_ID" --field contextWindow 2>/dev/null || true)"
     # Der Orchestrator braucht das volle pi-Fenster. Sein Ensure nennt die
     # Forderung ausdruecklich; ein kleiner laufender Server darf nur ohne

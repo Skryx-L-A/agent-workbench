@@ -2444,6 +2444,23 @@ liste_ohne() {  # <liste> <element> -> Liste ohne genau dieses Element
     printf '%s' "$aus"
 }
 
+# EIN GESCHLOSSENER PANE IST NICHT BLIND (rs-wache-zu, 04.12.2026). Die Pane-Liste wird einmal je Poll gelesen
+# (_cg_pane_liste_aktualisieren); schliesst wb-close einen Pane danach und vor read_load(), fragt die Wache einen Pane,
+# den es nicht mehr gibt, und meldete ihn als BLIND ("tmux nannte fuer %78 keine pane_pid"). Gemessen am 04.12.
+# an %77, %78 und %97, alle mit wb-close geschlossen. Die Frage "fuehrt tmux diesen Pane noch?" wird deshalb vor dem
+# Befund frisch gestellt, und zwar mit `display -p -t <pane> '#{pane_id}'` statt mit einer zweiten Vollauflistung
+# (test-context-guard-panes-einmal.sh: hoechstens ein `list-panes -a` je Zyklus). Gemessen mit tmux 3.8: fuer einen
+# Pane, den es nicht gibt, antwortet tmux mit Exit 0 und LEERER Ausgabe; fuer einen vorhandenen mit seiner Kennung;
+# ohne Server mit Exit 1. Nur die erste Form ist ein Urteil. Keine Antwort (Exit != 0: Server haengt, Socketfehler,
+# kein Server) ist KEIN Urteil -- dann bleibt es beim BLIND, damit ein lebender Pane nie still aus der Ueberwachung
+# faellt. pty-Panes kennt tmux nicht.
+pane_geschlossen() {   # <pane> -> Exit 0 nur, wenn tmux antwortet und den Pane nicht fuehrt
+    case "$1" in %[0-9]*) ;; *) return 1 ;; esac
+    local antwort
+    antwort="$(tmux display -p -t "$1" '#{pane_id}' 2>/dev/null)" || return 1
+    [[ -z "$antwort" ]]
+}
+
 announce_blind() {   # say it ONCE per pane instead of silently never warning
     local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund schlaf
     # EIN SCHLAFENDER PANE IST NICHT BLIND (task, 02.12.2026). wb-schlaf setzt
@@ -2491,6 +2508,14 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
     schlaeft="$(liste_ohne "$schlaeft" "$pane")"
     liste_hat "$blind" "$pane" && return
     liste_hat "$kein_agent" "$pane" && return
+    # Vor jedem NEUEN Befund, nicht bei jedem Poll: ein schon gemeldeter Pane kostet die Frage nicht erneut.
+    if pane_geschlossen "$pane"; then
+        # Aus allen Merklisten nehmen: tmux vergibt Pane-IDs je Server nie neu, der Eintrag haette keinen Nutzen mehr.
+        echo "$(date +%H:%M) $label ($pane): Pane geschlossen — tmux fuehrt ihn nicht mehr, aus der Ueberwachung genommen, kein BLIND."
+        blind="$(liste_ohne "$blind" "$pane")"; blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
+        schlaeft="$(liste_ohne "$schlaeft" "$pane")"; kein_agent="$(liste_ohne "$kein_agent" "$pane")"
+        return
+    fi
     # KEIN AGENT, KEINE FRAGE (2026-08-26). Zwei Bedingungen zusammen, nicht eine:
     # der Vordergrundprozess ist eine nackte Schale UND der Startbefehl gehoert zu
     # keinem bekannten Harness. Die zweite haelt den Fall offen, in dem eine CLI

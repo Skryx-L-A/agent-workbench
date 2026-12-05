@@ -142,19 +142,44 @@ export function resetKlartext(roh: unknown): string {
 }
 
 /**
+ * Der lokale Kalendertag (JJJJ-MM-TT) und die Stunden seit dessen Mitternacht zum Zeitpunkt
+ * `erzeugt` (Millisekunden). Bevorzugt das Feld `heute` des Berichts; sonst aus `erzeugt` in
+ * der Ortszeit dieses Prozesses. Die lokale Mitternacht wird als Datum gebaut, nicht als
+ * Vielfaches von 86400 s -- an Tagen der Zeitumstellung dauert der Tag 23 oder 25 Stunden.
+ */
+export function heuteAusBericht(feld: unknown, erzeugt: number): { tag: string; stunden: number } {
+  const f = feld && typeof feld === 'object' ? (feld as Record<string, unknown>) : null;
+  const stunden = Number(f?.stunden);
+  if (f && typeof f.tag === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(f.tag) && Number.isFinite(stunden) && stunden >= 0) {
+    return { tag: f.tag, stunden };
+  }
+  const d = new Date(erzeugt);
+  const beginn = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    tag: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    stunden: (erzeugt - beginn) / 3600000,
+  };
+}
+
+/**
  * Liest die Ausgabe von `wb-budget --json` (Argumente: BUDGET_JSON_ARGV).
  *
  * DIESELBEN Zahlen wie `parseBudget` aus dem Textbericht, nur aus Feldern statt
  * aus Saetzen:
  *
  *   heuteTokens      Summe `ohne_cache_read` aller `je_tag`-Zeilen des heutigen
- *                    UTC-Tages -- genau die Groesse, die der Bericht "bisher
+ *                    Kalendertags der Maschine (Ortszeit, seit 2026-12-04; vorher
+ *                    UTC) -- genau die Groesse, die der Bericht "bisher
  *                    heute (input+output+cache_write)" nennt. Cache-LESEN
  *                    bleibt draussen, aus demselben Grund wie dort.
- *   heuteStunden     Wie weit der UTC-Tag zum Zeitpunkt `erzeugt` gelaufen ist
- *                    -- die Uhr des Berichts, nicht unsere.
+ *   heuteStunden     Wie weit der lokale Tag zum Zeitpunkt `erzeugt` gelaufen ist
+ *                    -- die Uhr des Berichts, nicht unsere. Tag und Stunden stehen
+ *                    im Feld `heute` der Ausgabe ({tag, stunden}); fehlt es (aeltere
+ *                    Ausgabe), rechnet die Funktion beides aus `erzeugt` in der
+ *                    Ortszeit dieses Prozesses, die auf einer Maschine dieselbe ist.
  *   hochrechnung24h  Dieselbe lineare Fortschreibung wie im Bericht. Frueher
- *                    als eine Viertelstunde nach Mitternacht UTC rechnet der
+ *                    als eine Viertelstunde nach Mitternacht (lokal) rechnet der
  *                    Bericht nicht (zu wenig Tag fuer eine Steigung); dann
  *                    steht hier 0, und der Satz sagt es.
  *   fiveHourPct/…    Der letzte Punkt aus `limits` (aus limits.jsonl, das die
@@ -178,7 +203,7 @@ export function parseBudgetJson(raw: string): BudgetStand {
   if (!Array.isArray(o.je_tag) || !Number.isFinite(erzeugt)) {
     return leererStand('Ausgabe von wb-budget --json nicht im erwarteten Format');
   }
-  const heuteTag = new Date(erzeugt).toISOString().slice(0, 10);
+  const { tag: heuteTag, stunden: heuteStunden } = heuteAusBericht(o.heute, erzeugt);
   let heuteTokens = 0;
   for (const z of o.je_tag as Record<string, unknown>[]) {
     if (!z || z.tag !== heuteTag) continue;
@@ -187,8 +212,7 @@ export function parseBudgetJson(raw: string): BudgetStand {
       ? fertig
       : (Number(z.input) || 0) + (Number(z.output) || 0) + (Number(z.cache_write) || 0);
   }
-  const heuteStunden = (erzeugt / 1000 % 86400) / 3600;
-  // Dieselbe Schranke wie im Bericht (wb-budget: "zu frueh am UTC-Tag").
+  // Dieselbe Schranke wie im Bericht (wb-budget: "zu frueh am Tag").
   const hochrechnung24h = heuteStunden >= 0.25 ? Math.round(heuteTokens / heuteStunden * 24) : 0;
 
   const limits = Array.isArray(o.limits) ? (o.limits as Record<string, unknown>[]) : [];
@@ -202,7 +226,7 @@ export function parseBudgetJson(raw: string): BudgetStand {
 
   const text = hochrechnung24h > 0
     ? `Budget heute: ${heuteTokens.toLocaleString('de-DE')} Tokens in ${heuteStunden.toFixed(1)} h -- Hochrechnung auf 24h: ~${hochrechnung24h.toLocaleString('de-DE')}`
-    : `Budget heute: ${heuteTokens.toLocaleString('de-DE')} Tokens in ${heuteStunden.toFixed(1)} h -- zu frueh am UTC-Tag fuer eine Hochrechnung`;
+    : `Budget heute: ${heuteTokens.toLocaleString('de-DE')} Tokens in ${heuteStunden.toFixed(1)} h -- zu frueh am Tag fuer eine Hochrechnung`;
   return {
     ok: true, fetchedAt: Date.now(), error: '', heuteTokens, heuteStunden, hochrechnung24h, text,
     fiveHourPct, sevenDayPct, resetText,

@@ -1,0 +1,536 @@
+#!/usr/bin/env python3
+"""wb-rollenblock -- schreibt und entfernt den Rollenblock eines Datei-Harness-Workers.
+
+Anlass (2026-12-04, Audit A1 Nr. 1-3): wb-harness-run schrieb fuer Harnesses, die ihre Rolle nur aus
+einer Datei lesen (systemPrompt.style=file: opencode, agy, goose, ...), einen Block zwischen
+`<!-- wb-rolle <rolle> anfang -->` und `... ende -->` in die AGENTS.md des Arbeitsordners und entfernte
+ihn nie. Der Start endet in `exec <harness>`; dahinter gibt es keine Stelle mehr, an der wb-harness-run
+aufraeumen koennte. So trug ~/AI/AGENTS.md seit dem 09.10. eine veraltete Worker-Rolle, die jede Sitzung
+unter ~/AI las, auch ein Hauptagent, und sechs Rechercheordner trugen weitere Reste.
+
+Die Loesung ist ein Besitzregister. Wer einen Block schreibt, traegt einen Anspruch ein (Prozess, Pane,
+Startzeit). Der Block verschwindet, sobald kein lebender Anspruch auf dieselbe Datei mehr steht:
+
+  wb-rollenblock schreiben  --ziel <datei> --rolle <rolle> --text-datei <datei>|- --pid <pid>
+                            [--pane <%id>] [--socket <pfad>] [--projekt|--geteilt]
+        Legt den Block an oder ersetzt den eigenen und traegt den Anspruch ein. Ausgabe (eine Zeile,
+        Tab-getrennt): <ziel> <neu|ergaenzt> <projekt|geteilt>. Exit 2: die Datei traegt die Rolle eines
+        anderen lebenden Workers (der Start wird abgelehnt, nichts wird geschrieben).
+  wb-rollenblock freigeben  --pane <%id> [--socket <pfad>] | --pid <pid>
+        Nimmt die Ansprueche dieses Besitzers zurueck und entfernt jeden Block, auf den danach kein
+        lebender Anspruch mehr steht. wb-close ruft es nach dem Schliessen eines Worker-Panes.
+  wb-rollenblock aufraeumen [--fix] [--wurzel <ordner>]...
+        Bericht ueber verwaiste Bloecke; mit --fix werden sie entfernt. Verwaist ist
+          1. ein Anspruch, dessen Prozess nicht mehr laeuft (oder dessen Startzeit nicht mehr stimmt),
+          2. ein Block ohne Anspruch (Rest aus der Zeit vor dem Register) in einer AGENTS.md-artigen Datei
+             unter einer Wurzel (Vorgabe ~/AI), in dessen Ordner kein lebender Worker-Pane arbeitet.
+        Exit 1, wenn Verwaiste gefunden wurden, sonst 0.
+
+Was entfernt wird, ist genau der Text zwischen den Marken (samt Marken) und nie fremder Text. Eine Datei,
+die der Block selbst angelegt hat und danach leer ist, wird geloescht. Hat der Block ein --skip-worktree
+gesetzt, wird es wieder aufgehoben. Zeilen in .git/info/exclude bleiben stehen: die Datei gilt fuer alle
+Arbeitsbaeume des Repos, und ein zweiter Worker koennte sich darauf verlassen.
+
+Register: $HOME/.local/state/wb-rollenbloecke/<hash des Ziels>/{ziel.json, anspruch-<pid>.json, .lock}.
+Sperre je Ziel (flock), damit zwei Starts im selben Ordner nicht ineinander schreiben.
+"""
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+REGISTER = os.path.join(HOME, ".local", "state", "wb-rollenbloecke")
+# Die Marken, nach denen auch pi-worker und wb-harness-run den Block erkennen (gleiche Form, nicht aendern).
+MARKE_RE = re.compile(r"<!-- wb-rolle (\w+) anfang -->")
+# Dateinamen der Projektwege aus der Registry (systemPrompt.projectPath), nach denen aufraeumen sucht.
+ZIELNAMEN = ("AGENTS.md", "CRUSH.md", "QWEN.md", ".goosehints")
+TMUX_L = os.environ.get("WB_ROLLENBLOCK_TMUX_L", "")   # Testnaht: tmux -L <name>
+
+
+def anfang(rolle):
+    return "<!-- wb-rolle %s anfang -->" % rolle
+
+
+def ende(rolle):
+    return "<!-- wb-rolle %s ende -->" % rolle
+
+
+def fehler(text):
+    sys.stderr.write("wb-rollenblock: %s\n" % text)
+
+
+def echt(pfad):
+    return os.path.realpath(os.path.expanduser(pfad))
+
+
+# --- Register ------------------------------------------------------------------------------------
+
+def zielordner(ziel):
+    h = hashlib.sha256(echt(ziel).encode("utf-8")).hexdigest()[:20]
+    return os.path.join(REGISTER, h)
+
+
+class Sperre:
+    """flock je Ziel. Haelt nur kurz (Datei lesen, schreiben); ein haengender Halter blockiert nicht ewig,
+    weil flock beim Prozessende fällt."""
+
+    def __init__(self, ordner, frist=10.0):
+        os.makedirs(ordner, mode=0o700, exist_ok=True)
+        self.pfad = os.path.join(ordner, ".lock")
+        self.frist = frist
+        self.fd = None
+
+    def __enter__(self):
+        self.fd = os.open(self.pfad, os.O_CREAT | os.O_RDWR, 0o600)
+        ende_t = time.time() + self.frist
+        while True:
+            try:
+                fcntl.flock(self.fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except OSError:
+                if time.time() >= ende_t:
+                    os.close(self.fd)
+                    raise SystemExit("wb-rollenblock: Sperre %s nach %ds nicht frei." % (self.pfad, self.frist))
+                time.sleep(0.05)
+
+    def __exit__(self, *a):
+        try:
+            fcntl.flock(self.fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self.fd)
+
+
+def prozess_start(pid):
+    """Startzeit als Text (ps lstart) oder None, wenn der Prozess nicht laeuft."""
+    try:
+        r = subprocess.run(["/bin/ps", "-o", "lstart=", "-p", str(int(pid))],
+                           capture_output=True, text=True, timeout=10)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    s = r.stdout.strip()
+    return s or None
+
+
+def anspruch_lebt(a):
+    """Ein Anspruch lebt, solange sein Prozess laeuft und die Startzeit zur eingetragenen passt
+    (gegen wiederverwendete PIDs). Fehlt die eingetragene Startzeit, zaehlt allein der Prozess."""
+    start = prozess_start(a.get("pid"))
+    if start is None:
+        return False
+    soll = a.get("start")
+    return not soll or soll == start
+
+
+def lies_json(pfad):
+    try:
+        with open(pfad, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def schreibe_json(pfad, d):
+    tmp = "%s.%d.tmp" % (pfad, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, pfad)
+
+
+def ansprueche(ordner):
+    """-> Liste (dateipfad, inhalt) der Anspruchsdateien dieses Ziels."""
+    out = []
+    try:
+        namen = sorted(os.listdir(ordner))
+    except OSError:
+        return out
+    for n in namen:
+        if n.startswith("anspruch-") and n.endswith(".json"):
+            p = os.path.join(ordner, n)
+            d = lies_json(p)
+            if d is None:
+                try:
+                    os.unlink(p)      # unlesbar: kein Besitzer erkennbar, kein Anspruch
+                except OSError:
+                    pass
+                continue
+            out.append((p, d))
+    return out
+
+
+# --- Datei und git -------------------------------------------------------------------------------
+
+def lies_text(pfad):
+    try:
+        with open(pfad, encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except OSError:
+        return ""
+
+
+def git(ordner, *args):
+    return subprocess.run(["git", "-C", ordner or "."] + list(args), capture_output=True, text=True, timeout=30)
+
+
+def git_ausnehmen(ziel, meta):
+    """Block nie in einen Commit (decision 2026-09-25). Versionierte Datei: skip-worktree, sonst
+    Eintrag in info/exclude. Vermerkt in meta, was DIESER Lauf gesetzt hat, damit freigeben es rueckgaengig
+    machen kann."""
+    ordner = os.path.dirname(ziel) or "."
+    name = os.path.basename(ziel)
+    try:
+        if git(ordner, "rev-parse", "--is-inside-work-tree").stdout.strip() != "true":
+            return
+        if git(ordner, "ls-files", "--error-unmatch", "--", name).returncode == 0:
+            schon = git(ordner, "ls-files", "-v", "--", name).stdout.startswith("S")
+            if schon:
+                return                      # nicht von uns gesetzt, nicht von uns aufzuheben
+            r = git(ordner, "update-index", "--skip-worktree", "--", name)
+            if r.returncode == 0:
+                meta["skip_worktree"] = True
+            else:
+                fehler("WARNUNG -- %s liess sich nicht von Commits ausnehmen: %s" % (ziel, r.stderr.strip()))
+            return
+        ex = git(ordner, "rev-parse", "--git-path", "info/exclude").stdout.strip()
+        if not ex:
+            return
+        ex = ex if os.path.isabs(ex) else os.path.join(ordner, ex)
+        rel = git(ordner, "ls-files", "--full-name", "--others", "--", name).stdout.strip() or name
+        muster = "/" + rel
+        vorhanden = lies_text(ex).splitlines() if os.path.exists(ex) else []
+        if muster not in vorhanden:
+            os.makedirs(os.path.dirname(ex), exist_ok=True)
+            with open(ex, "a", encoding="utf-8") as f:
+                f.write("# wb-harness-run: Rollenblock eines Workers -- entfernen, sobald das Projekt %s selbst versioniert\n" % rel)
+                f.write(muster + "\n")
+    except (OSError, subprocess.SubprocessError) as ex:
+        fehler("WARNUNG -- git-Ausnahme fuer %s nicht gesetzt: %s" % (ziel, ex))
+
+
+def git_ausnahme_aufheben(ziel):
+    ordner = os.path.dirname(ziel) or "."
+    name = os.path.basename(ziel)
+    try:
+        r = git(ordner, "update-index", "--no-skip-worktree", "--", name)
+        if r.returncode != 0:
+            fehler("WARNUNG -- skip-worktree an %s liess sich nicht aufheben: %s" % (ziel, r.stderr.strip()))
+    except (OSError, subprocess.SubprocessError) as ex:
+        fehler("WARNUNG -- skip-worktree an %s liess sich nicht aufheben: %s" % (ziel, ex))
+
+
+def block_entfernen(text, rolle=None):
+    """-> (neuer Text, entfernt?). Entfernt jeden Block (oder nur den der genannten Rolle) mit Marken
+    und nur diesen. Der Rest bleibt Byte fuer Byte; die Leerzeile, die der Schreiber vor dem Block
+    einfuegte, geht mit."""
+    entfernt = False
+    while True:
+        m = MARKE_RE.search(text)
+        while m and rolle and m.group(1) != rolle:
+            m = MARKE_RE.search(text, m.end())
+        if not m:
+            break
+        r = m.group(1)
+        j = text.find(ende(r), m.end())
+        if j < 0:
+            # Anfang ohne Ende: nichts raten, nichts abschneiden.
+            break
+        kopf = text[:m.start()]
+        schwanz = text[j + len(ende(r)):]
+        if schwanz.startswith("\n"):
+            schwanz = schwanz[1:]
+        if kopf.strip() and schwanz.strip():
+            text = kopf.rstrip("\n") + "\n\n" + schwanz.lstrip("\n")
+        elif kopf.strip():
+            text = kopf.rstrip("\n") + "\n"
+        else:
+            text = schwanz.lstrip("\n") if schwanz.strip() else ""
+        entfernt = True
+    return text, entfernt
+
+
+def ziel_freigeben(ziel, meta):
+    """Block aus dem Ziel nehmen (Sperre liegt). -> kurze Beschreibung fuer die Ausgabe."""
+    text = lies_text(ziel) if os.path.exists(ziel) else None
+    if text is None:
+        return "Datei fehlt schon"
+    neu, entfernt = block_entfernen(text)
+    if not entfernt:
+        beschr = "kein Block mehr in der Datei"
+    elif meta.get("neu") and not neu.strip():
+        os.unlink(ziel)
+        beschr = "Block entfernt, von uns angelegte Datei geloescht"
+    else:
+        with open(ziel, "w", encoding="utf-8") as f:
+            f.write(neu)
+        beschr = "Block entfernt"
+    if meta.get("skip_worktree") and os.path.exists(ziel):
+        git_ausnahme_aufheben(ziel)
+    return beschr
+
+
+def register_abbauen(ordner):
+    try:
+        for n in os.listdir(ordner):
+            if n.startswith("anspruch-") or n in ("ziel.json",):
+                try:
+                    os.unlink(os.path.join(ordner, n))
+                except OSError:
+                    pass
+        # Die Sperre bleibt als Datei liegen, solange sie gehalten wird; das Verzeichnis raeumt der
+        # naechste Lauf ab, wenn es leer ist. Kein rmdir unter fremdem flock.
+    except OSError:
+        pass
+
+
+# --- schreiben -----------------------------------------------------------------------------------
+
+def cmd_schreiben(a):
+    ziel = os.path.abspath(os.path.expanduser(a.ziel))
+    rolle = a.rolle
+    if not re.fullmatch(r"\w+", rolle or ""):
+        fehler("ungueltige Rolle %r" % rolle)
+        return 1
+    text = sys.stdin.read() if a.text_datei == "-" else lies_text(os.path.expanduser(a.text_datei))
+    block = "%s\n%s\n%s\n" % (anfang(rolle), text.rstrip("\n"), ende(rolle))
+    geteilt = bool(a.geteilt)
+    ordner = zielordner(ziel)
+    start = prozess_start(a.pid) if a.pid else None
+    with Sperre(ordner):
+        # Tote Ansprueche dieses Ziels zuerst weg: ein wiederbelebter Worker (wb-revive) bringt einen
+        # neuen Prozess mit und soll nicht hinter dem eigenen Vorgaenger zaehlen.
+        lebend = []
+        for p, d in ansprueche(ordner):
+            if anspruch_lebt(d):
+                lebend.append(d)
+            else:
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+        alt = lies_text(ziel) if os.path.exists(ziel) else ""
+        # Marke einer ANDEREN Rolle: zwei Worker verschiedener Rolle im selben Ziel. Der zweite wird
+        # abgelehnt, sichtbar -- aber nur, solange die Marke einen lebenden Besitzer hat. Ein Rest ohne
+        # lebenden Anspruch (Altlast oder toter Worker) wird ersetzt, sonst blockierte genau der Rest den
+        # Start, den dieses Werkzeug beseitigen soll.
+        fremd = MARKE_RE.search(alt)
+        fremde_rolle_lebt = any(d.get("rolle") != rolle for d in lebend)
+        if fremd and fremd.group(1) != rolle and fremde_rolle_lebt:
+            fehler("%s traegt bereits die Rolle %s -- dieser Start (%s) wuerde sie ueberschreiben und wird "
+                   "abgelehnt. Beide Rollen im selben Ziel gehen nicht; der Projektweg "
+                   "(systemPrompt.projectPath) gibt jedem Worker sein eigenes." % (ziel, fremd.group(1), rolle))
+            return 2
+        # Was der erste Schreiber vorfand und setzte, gilt weiter, solange sein Block in der Datei steht
+        # (auch wenn er selbst tot ist und nie freigab). Sonst frische Angaben.
+        meta = lies_json(os.path.join(ordner, "ziel.json")) or {}
+        if not (meta and MARKE_RE.search(alt)):
+            meta = {"ziel": ziel, "rolle": rolle, "neu": not os.path.exists(ziel), "skip_worktree": False,
+                    "geteilt": geteilt, "seit": int(time.time())}
+        neu_angelegt = not os.path.exists(ziel)
+        if fremd and fremd.group(1) != rolle:
+            alt, _ = block_entfernen(alt, fremd.group(1))
+        if anfang(rolle) in alt:
+            kopf, rest = alt.split(anfang(rolle), 1)
+            _, schwanz = rest.split(ende(rolle), 1) if ende(rolle) in rest else ("", "")
+            inhalt = kopf + block + schwanz.lstrip("\n")
+        else:
+            inhalt = (alt.rstrip("\n") + "\n\n" if alt.strip() else "") + block
+        os.makedirs(os.path.dirname(ziel) or ".", exist_ok=True)
+        with open(ziel, "w", encoding="utf-8") as f:
+            f.write(inhalt)
+        if not geteilt and not meta.get("git_gesetzt"):
+            git_ausnehmen(ziel, meta)
+            meta["git_gesetzt"] = True
+        schreibe_json(os.path.join(ordner, "ziel.json"), meta)
+        if a.pid:
+            schreibe_json(os.path.join(ordner, "anspruch-%d.json" % int(a.pid)), {
+                "pid": int(a.pid), "start": start, "pane": a.pane or "", "socket": a.socket or "",
+                "rolle": rolle, "zeit": int(time.time())})
+    print("%s\t%s\t%s" % (ziel, "neu" if neu_angelegt else "ergaenzt", "geteilt" if geteilt else "projekt"))
+    return 0
+
+
+# --- freigeben -----------------------------------------------------------------------------------
+
+def alle_zielordner():
+    try:
+        return [os.path.join(REGISTER, n) for n in sorted(os.listdir(REGISTER))
+                if os.path.isdir(os.path.join(REGISTER, n))]
+    except OSError:
+        return []
+
+
+def passt_besitzer(d, a):
+    if a.pid and d.get("pid") == int(a.pid):
+        return True
+    if a.pane and d.get("pane") == a.pane and (not a.socket or not d.get("socket") or echt(d["socket"]) == echt(a.socket)):
+        return True
+    return False
+
+
+def ordner_abarbeiten(ordner, auswahl):
+    """Gibt in einem Zielordner frei, was `auswahl(anspruch)` waehlt, plus alle Toten. Entfernt den Block,
+    wenn kein lebender Anspruch bleibt. -> Zeile fuer die Ausgabe oder None."""
+    with Sperre(ordner):
+        meta = lies_json(os.path.join(ordner, "ziel.json")) or {}
+        ziel = meta.get("ziel")
+        if not ziel:
+            return None
+        behalten, weg = [], 0
+        for p, d in ansprueche(ordner):
+            if auswahl(d) or not anspruch_lebt(d):
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+                weg += 1
+            else:
+                behalten.append(d)
+        if behalten:
+            return "%s: %d Anspruch(e) zurueckgenommen, %d lebende bleiben -- Block bleibt" % (ziel, weg, len(behalten)) if weg else None
+        beschr = ziel_freigeben(ziel, meta)
+        register_abbauen(ordner)
+        return "%s: %s" % (ziel, beschr)
+
+
+def cmd_freigeben(a):
+    if not (a.pane or a.pid):
+        fehler("freigeben braucht --pane oder --pid")
+        return 1
+    for ordner in alle_zielordner():
+        # Wer zum Besitzer passt, geht; dazu jeder Anspruch mit totem Prozess. Lebende Fremde bleiben.
+        zeile = ordner_abarbeiten(ordner, lambda d: passt_besitzer(d, a))
+        if zeile:
+            print("wb-rollenblock: " + zeile)
+    return 0
+
+
+# --- aufraeumen ----------------------------------------------------------------------------------
+
+def lebende_worker_ordner():
+    """Arbeitsordner (realpath) aller lebenden Worker-Panes. Fehlt tmux oder liefert es nichts, ist die
+    Menge leer."""
+    cmd = ["tmux"] + (["-L", TMUX_L] if TMUX_L else []) + [
+        "list-panes", "-a", "-F", "#{@wb_role}|#{pane_dead}|#{pane_current_path}"]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    out = set()
+    for z in r.stdout.splitlines():
+        teile = z.split("|", 2)
+        if len(teile) == 3 and teile[0] == "worker" and teile[1] != "1" and teile[2]:
+            out.add(echt(teile[2]))
+    return out
+
+
+def blockdateien(wurzeln, tiefe=4):
+    """Dateien mit Block unter den Wurzeln (Namen aus ZIELNAMEN, Tiefe begrenzt, keine .git/node_modules)."""
+    gefunden = []
+    for w in wurzeln:
+        w = echt(w)
+        if not os.path.isdir(w):
+            continue
+        basis = w.count(os.sep)
+        for d, unter, dateien in os.walk(w):
+            if d.count(os.sep) - basis >= tiefe:
+                unter[:] = []
+            unter[:] = [u for u in unter if u not in (".git", "node_modules", ".venv", "__pycache__")]
+            for n in dateien:
+                if n in ZIELNAMEN:
+                    p = os.path.join(d, n)
+                    if MARKE_RE.search(lies_text(p)):
+                        gefunden.append(p)
+    return gefunden
+
+
+def cmd_aufraeumen(a):
+    wurzeln = a.wurzel or [os.path.join(HOME, "AI")]
+    verwaist = 0
+    # 1. Register: tote Ansprueche. Ohne --fix nur zaehlen.
+    bekannt = set()
+    for ordner in alle_zielordner():
+        meta = lies_json(os.path.join(ordner, "ziel.json")) or {}
+        ziel = meta.get("ziel")
+        if ziel:
+            bekannt.add(echt(ziel))
+        a_liste = ansprueche(ordner)
+        lebend = [d for _, d in a_liste if anspruch_lebt(d)]
+        if lebend:
+            continue
+        if not ziel:
+            if a.fix:
+                register_abbauen(ordner)
+            continue
+        hat_block = os.path.exists(ziel) and MARKE_RE.search(lies_text(ziel))
+        if not hat_block and not a_liste:
+            if a.fix:
+                register_abbauen(ordner)     # Rest eines laengst freigegebenen Ziels
+            continue
+        verwaist += 1
+        print("  VERWAIST  %s -- Besitzer %s" % (ziel, ("tot (%s)" % ", ".join(str(d.get("pid")) for _, d in a_liste)) if a_liste else "keiner"))
+        if a.fix:
+            zeile = ordner_abarbeiten(ordner, lambda d: True)
+            if zeile:
+                print("  ENTFERNT  " + zeile)
+    # 2. Bloecke ohne Anspruch (Altlast vor dem Register): nur ohne lebenden Worker im Ordner.
+    lebende = lebende_worker_ordner()
+    for p in blockdateien(wurzeln):
+        if echt(p) in bekannt:
+            continue
+        ordner = echt(os.path.dirname(p))
+        if ordner in lebende:
+            print("  lebt      %s -- ein Worker-Pane arbeitet in %s, Block bleibt" % (p, ordner))
+            continue
+        verwaist += 1
+        marken = ",".join(sorted(set(MARKE_RE.findall(lies_text(p)))))
+        print("  VERWAIST  %s -- Block (%s) ohne Anspruch und ohne lebenden Worker im Ordner" % (p, marken))
+        if a.fix:
+            neu, entfernt = block_entfernen(lies_text(p))
+            if entfernt:
+                if neu.strip():
+                    with open(p, "w", encoding="utf-8") as f:
+                        f.write(neu)
+                    print("  ENTFERNT  %s: Block entfernt, Rest der Datei unveraendert" % p)
+                else:
+                    # Bestand die Datei NUR aus dem Block, ist sie von einem Start angelegt worden (ein
+                    # Mensch schreibt keine AGENTS.md, die nur eine generierte Worker-Rolle enthaelt) und
+                    # ohne ihn leer: dann geht sie mit. Ein Rest ohne Inhalt wuerde nur weiter herumliegen.
+                    os.unlink(p)
+                    print("  ENTFERNT  %s: Block entfernt, die Datei bestand nur aus ihm und ist geloescht" % p)
+    if verwaist == 0:
+        print("  ok        keine verwaisten Rollenbloecke unter %s" % ", ".join(wurzeln))
+    return 1 if verwaist else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="wb-rollenblock", add_help=True,
+                                 description="Rollenblock eines Datei-Harness-Workers schreiben und entfernen.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("schreiben")
+    s.add_argument("--ziel", required=True)
+    s.add_argument("--rolle", required=True)
+    s.add_argument("--text-datei", required=True, dest="text_datei")
+    s.add_argument("--pid", type=int)
+    s.add_argument("--pane", default="")
+    s.add_argument("--socket", default="")
+    s.add_argument("--projekt", action="store_true")
+    s.add_argument("--geteilt", action="store_true")
+    f = sub.add_parser("freigeben")
+    f.add_argument("--pane", default="")
+    f.add_argument("--socket", default="")
+    f.add_argument("--pid", type=int)
+    r = sub.add_parser("aufraeumen")
+    r.add_argument("--fix", action="store_true")
+    r.add_argument("--wurzel", action="append")
+    a = ap.parse_args()
+    return {"schreiben": cmd_schreiben, "freigeben": cmd_freigeben, "aufraeumen": cmd_aufraeumen}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

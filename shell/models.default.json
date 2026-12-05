@@ -87,7 +87,8 @@
     "wb-harness-run liest ihn einmal aus einer privaten Datei, bevor codex queue nutzbar ist.",
     "initialPrompt 'flag:<option>' (agy: 'flag:-i', belegt an agy --help, --prompt-interactive): der erste",
     "Auftrag folgt der Option als ein Argument. Hat ein Harness weder Inbox-weg noch initialPrompt, startet",
-    "pi-worker ihn nicht mit Auftrag (seit 29.10.2026 wird in Agenten-Panes nie getippt)."
+    "pi-worker ihn nicht mit Auftrag (seit 29.10.2026 wird in Agenten-Panes nie getippt).",
+    "faehigkeiten (2026-12-04, Quelle A199-Tabelle): je Harness und bei OpenRouter fuenf Felder advisor, subagentModell, effort, schnellModus, jsonTokens. wert = Flag/Einstellung oder 'nicht belegt', beleg = URL oder lokaler Befehl, stand = Pruefdatum, version = geprueft. Rein beschreibend; kein Code liest das Feld."
   ],
   "providers": [
     {
@@ -235,6 +236,38 @@
     },
     {
       "id": "openrouter",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "nicht belegt",
+          "beleg": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens ; https://openrouter.ai/docs/use-cases/usage-accounting ; https://openrouter.ai/docs/guides/routing/model-variants/nitro.md",
+          "stand": "2026-12-04",
+          "version": "keine Version (Abruf 2026-12-04)"
+        },
+        "subagentModell": {
+          "wert": "nicht zutreffend: OpenRouter kennt keine Subagenten; das Modell wird je Anfrage gesetzt",
+          "beleg": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
+          "stand": "2026-12-04",
+          "version": "keine Version (Abruf 2026-12-04)"
+        },
+        "effort": {
+          "wert": "reasoning.effort: max, xhigh, high, medium, low, minimal, none; alternativ reasoning.max_tokens",
+          "beleg": "https://openrouter.ai/docs/guides/best-practices/reasoning-tokens",
+          "stand": "2026-12-04",
+          "version": "keine Version (Abruf 2026-12-04)"
+        },
+        "schnellModus": {
+          "wert": "nur Routing: Suffix :nitro sortiert Anbieter nach Durchsatz und laesst Priority-Tier-Endpunkte zu; keine Harness-Option",
+          "beleg": "https://openrouter.ai/docs/guides/routing/model-variants/nitro.md",
+          "stand": "2026-12-04",
+          "version": "keine Version (Abruf 2026-12-04)"
+        },
+        "jsonTokens": {
+          "wert": "usage in jeder Antwort: Eingabe- und Ausgabe-Tokens, Kosten in Credits, Reasoning- und Cache-Tokens; usage: {include: true} ist veraltet und wirkungslos",
+          "beleg": "https://openrouter.ai/docs/use-cases/usage-accounting",
+          "stand": "2026-12-04",
+          "version": "keine Version (Abruf 2026-12-04)"
+        }
+      },
       "label": "OpenRouter",
       "kind": "cloud",
       "baseUrl": "https://openrouter.ai/api/v1",
@@ -268,6 +301,7 @@
         "opencode"
       ],
       "defaultRunner": "aider",
+      "bezahltGesperrt": "OpenRouter bezahlt gesperrt (vergabe.md), Audit 04.12.",
       "notes": "Katalog ist OEFFENTLICH (auth.required=false, gemessen 2026-07-29: 367 Eintraege ohne Key, davon 17 kostenlos) -- er wird deshalb IMMER geholt und im Suchfeld angezeigt, aber ohne Key nichts registriert (Vertrag 1)."
     },
     {
@@ -386,7 +420,7 @@
         "warnungEur": 75.0,
         "sperreEur": 95.0
       },
-      "notes": "Werkbank-Deckel als EINSTELLUNG hier (providers[].kontingent: deckelEur, warnungEur, sperreEur), nicht fest im Code; die Werte oben sind eine Beispielvorgabe. Anpassen ohne Codeaenderung: wb-state models set --kind provider anthropic-api kontingent '{\"deckelEur\": ..., \"warnungEur\": ..., \"sperreEur\": ...}'. Verbrauch und Sperre: 'wb-kontingent pruefen anthropic-api'.",
+      "notes": "decision 2026-11-11 (Nachtrag 8, 23:49, ersetzt eine fruehere Fassung): 'erstmal nur die Haelfte vom Guthaben verbrauchen und den Rest da lassen, ich will damit selber noch ein bisschen rumprobieren' -- Werkbank-Deckel 100 EUR/Monat (Warnung 75, Sperre 95) von den tatsaechlich 200 EUR Kontoguthaben, als EINSTELLUNG hier (providers[].kontingent), nicht fest im Code; der Nutzer kann die Zahlen selbst anheben. Getrennt vom Claude-Wochenlimit, fuer alle Projekte und Sitzungen -- geht dem Abo VOR, solange der Zaehler nicht sperrt (\"dem normalen limit auch gerne vorziehen da ich eher das normale limit sparen will als das api guthaben\"). Harness claude (anthropic-api-sonnet-5-5/haiku-5-5/opus-5-5): ANTHROPIC_API_KEY ersetzt dort NUR fuer diesen einen Kindprozess die Abo-Anmeldung (shell/wb-harness-run), settings.json/Schluesselbund der Abo-Anmeldung bleiben unberuehrt. pi-worker lenkt einen Claude-Alias automatisch auf diese Spur um, solange 'wb-kontingent pruefen anthropic-api' 0 gibt, sonst Abo (shell/pi-worker, nach dem festen-Alias-Block). Katalog-Discover (aider/opencode) unveraendert. Zaehler sieht nur Werkbank-Verbrauch (lokale Transkripte); eigene des Nutzers Aufrufe ausserhalb der Werkbank bleiben unsichtbar.",
       "discover": {
         "source": "http-json",
         "url": "https://api.anthropic.com/v1/models",
@@ -464,6 +498,38 @@
   "harnesses": [
     {
       "id": "claude",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "/advisor <modell>; Setting advisorModel; Flag --advisor (steht nicht in claude --help). Experimentell; nur Anthropic API, Claude Platform on AWS, Google Cloud. Advisor mindestens so hoch wie das Hauptmodell.",
+          "beleg": "https://code.claude.com/docs/en/advisor.md ; claude --help",
+          "stand": "2026-12-04",
+          "version": "2.1.337"
+        },
+        "subagentModell": {
+          "wert": "Feld model der Subagent-Definition: sonnet, opus, haiku, fable, volle Modell-ID oder inherit; Erzwingung ueber CLAUDE_CODE_SUBAGENT_MODEL",
+          "beleg": "https://code.claude.com/docs/en/sub-agents.md",
+          "stand": "2026-12-04",
+          "version": "2.1.337"
+        },
+        "effort": {
+          "wert": "--effort low|medium|high|xhigh|max|ultracode; /effort; Setting effortLevel. Standard Haiku 5.5: medium",
+          "beleg": "https://code.claude.com/docs/en/model-config.md ; claude --help",
+          "stand": "2026-12-04",
+          "version": "2.1.337"
+        },
+        "schnellModus": {
+          "wert": "/fast; in -p nur --settings '{\"fastMode\": true}'. Belegt fuer Fable 5.2, Opus 5.5, Opus 5; Haiku 5.5 nicht in der Liste",
+          "beleg": "https://code.claude.com/docs/en/fast-mode.md",
+          "stand": "2026-12-04",
+          "version": "2.1.337"
+        },
+        "jsonTokens": {
+          "wert": "claude -p --output-format json (total_cost_usd, Modell-Aufschluesselung, Nutzungsangaben); stream-json mit --verbose",
+          "beleg": "https://code.claude.com/docs/en/headless.md ; https://code.claude.com/docs/en/cli-reference.md ; claude --help",
+          "stand": "2026-12-04",
+          "version": "2.1.337"
+        }
+      },
       "label": "Claude Code",
       "orchestratorDefaultModel": "opus",
       "builtin": true,
@@ -687,6 +753,38 @@
     },
     {
       "id": "pi",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "nicht belegt",
+          "beleg": "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md ; https://unpkg.com/@earendil-works/pi-coding-agent/docs/usage.md ; https://unpkg.com/@earendil-works/pi-coding-agent/README.md ; pi --help",
+          "stand": "2026-12-04",
+          "version": "1.8.0"
+        },
+        "subagentModell": {
+          "wert": "nein (Projekt-README: Pi skips features like sub-agents; README-Version nicht gleich lokaler 1.8.0, Abgleich offen)",
+          "beleg": "https://unpkg.com/@earendil-works/pi-coding-agent/README.md",
+          "stand": "2026-12-04",
+          "version": "1.8.0"
+        },
+        "effort": {
+          "wert": "--thinking <stufe>: off, minimal, low, medium, high, xhigh, max; Suffix --model <id>:<stufe>; /thinking und Shift+Tab",
+          "beleg": "pi --help ; https://unpkg.com/@earendil-works/pi-coding-agent/docs/usage.md",
+          "stand": "2026-12-04",
+          "version": "1.8.0"
+        },
+        "schnellModus": {
+          "wert": "nicht belegt",
+          "beleg": "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md ; https://unpkg.com/@earendil-works/pi-coding-agent/docs/usage.md ; https://unpkg.com/@earendil-works/pi-coding-agent/README.md ; pi --help",
+          "stand": "2026-12-04",
+          "version": "1.8.0"
+        },
+        "jsonTokens": {
+          "wert": "pi -p und --mode json; jede Zeile ein JSON-Ereignis; usage mit input, output, cacheRead, cacheWrite, totalTokens, cost",
+          "beleg": "https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/json.md ; pi --help",
+          "stand": "2026-12-04",
+          "version": "1.8.0"
+        }
+      },
       "label": "pi (lokale Modelle)",
       "builtin": true,
       "command": "pi",
@@ -907,6 +1005,38 @@
     },
     {
       "id": "codex",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "nicht belegt",
+          "beleg": "https://developers.openai.com/codex/config-reference.md ; https://developers.openai.com/codex/subagents.md ; https://developers.openai.com/codex/noninteractive.md ; codex exec --help",
+          "stand": "2026-12-04",
+          "version": "0.174.0"
+        },
+        "subagentModell": {
+          "wert": "agents.default_subagent_model als Vorgabe; model in der Agentendatei; ohne Angabe erbt der Subagent Modell und Stufe des Hauptagenten",
+          "beleg": "https://developers.openai.com/codex/config-reference.md ; https://developers.openai.com/codex/subagents.md",
+          "stand": "2026-12-04",
+          "version": "0.174.0"
+        },
+        "effort": {
+          "wert": "model_reasoning_effort: low, medium, high, xhigh, max, ultra (je nach Modell); plan_mode_reasoning_effort; agents.default_subagent_reasoning_effort",
+          "beleg": "https://developers.openai.com/codex/config-reference.md ; https://developers.openai.com/codex/subagents.md",
+          "stand": "2026-12-04",
+          "version": "0.174.0"
+        },
+        "schnellModus": {
+          "wert": "features.fast_mode (stable, an); Konfiguration service_tier = \"fast\", Anfragewert priority",
+          "beleg": "codex features list ; https://developers.openai.com/codex/config-reference.md",
+          "stand": "2026-12-04",
+          "version": "0.174.0"
+        },
+        "jsonTokens": {
+          "wert": "codex exec --json (JSONL); Ereignis turn.completed mit usage (Eingabe-, Cache-, Ausgabe-, Reasoning-Tokens)",
+          "beleg": "https://developers.openai.com/codex/noninteractive.md ; codex exec --help",
+          "stand": "2026-12-04",
+          "version": "0.174.0"
+        }
+      },
       "label": "OpenAI Codex CLI",
       "initialPrompt": "positional",
       "orchestratorDefaultModel": "codex-sol",
@@ -1271,6 +1401,38 @@
     },
     {
       "id": "opencode",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "nicht belegt",
+          "beleg": "https://opencode.ai/docs/agents/ ; https://opencode.ai/docs/models/ ; https://opencode.ai/docs/cli/",
+          "stand": "2026-12-04",
+          "version": "v2.3.2"
+        },
+        "subagentModell": {
+          "wert": "Agent-Feld model: provider/model#variant; ein Subagent ohne Angabe nutzt das Modell des Hauptagenten",
+          "beleg": "https://opencode.ai/docs/agents/",
+          "stand": "2026-12-04",
+          "version": "v2.3.2"
+        },
+        "effort": {
+          "wert": "--model provider/model#variant (Varianten wie low, high, max nur, wo der Modellkatalog sie fuehrt)",
+          "beleg": "https://opencode.ai/docs/models/ ; opencode run --help",
+          "stand": "2026-12-04",
+          "version": "v2.3.2"
+        },
+        "schnellModus": {
+          "wert": "nicht belegt",
+          "beleg": "https://opencode.ai/docs/agents/ ; https://opencode.ai/docs/models/ ; https://opencode.ai/docs/cli/",
+          "stand": "2026-12-04",
+          "version": "v2.3.2"
+        },
+        "jsonTokens": {
+          "wert": "teilweise: opencode run --format json (Auswahl default, json); Token-Felder im JSON nicht belegt; opencode stats --cost zeigt Kosten- und Tokendetails",
+          "beleg": "https://opencode.ai/docs/cli/ ; opencode run --help ; opencode stats --help",
+          "stand": "2026-12-04",
+          "version": "v2.3.2"
+        }
+      },
       "label": "opencode",
       "command": "opencode",
       "modelSwitch": null,
@@ -2351,6 +2513,38 @@
     },
     {
       "id": "copilot",
+      "faehigkeiten": {
+        "advisor": {
+          "wert": "nicht belegt",
+          "beleg": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference ; copilot --help",
+          "stand": "2026-12-04",
+          "version": "1.0.120"
+        },
+        "subagentModell": {
+          "wert": "Custom Agent mit model; ohne Angabe erbt der Subagent das Modell des aeusseren Agenten; Picker /subagents; subagents.agents.<name> mit model, effortLevel, contextTier",
+          "beleg": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference ; copilot help config",
+          "stand": "2026-12-04",
+          "version": "1.0.120"
+        },
+        "effort": {
+          "wert": "--reasoning-effort none|minimal|low|medium|high|xhigh|max (je nach Modell); Subagent-Stufe ueber effortLevel",
+          "beleg": "copilot --help ; copilot help config",
+          "stand": "2026-12-04",
+          "version": "1.0.120"
+        },
+        "schnellModus": {
+          "wert": "nicht belegt",
+          "beleg": "copilot help config (Katalogname claude-opus-4.8-fast nur im Beispiel, kein Schalter)",
+          "stand": "2026-12-04",
+          "version": "1.0.120"
+        },
+        "jsonTokens": {
+          "wert": "-p mit --output-format json (JSONL); --usage-output-file <datei> schreibt Eingabe-, Ausgabe-, Cache- und Reasoning-Tokens je Modell und Agent",
+          "beleg": "copilot --help ; copilot help config",
+          "stand": "2026-12-04",
+          "version": "1.0.120"
+        }
+      },
       "label": "GitHub Copilot CLI (eigener Anbieter, lokal)",
       "command": "copilot",
       "modelSwitch": null,
@@ -3869,7 +4063,7 @@
         "mac"
       ],
       "enabled": false,
-      "goodFor": "Anthropic-API-Guthaben geht dem Claude-Abo VOR, solange 'wb-kontingent pruefen anthropic-api' 0 gibt (regeln/vergabe.md Rang 3b; pi-worker lenkt einen Claude-Alias automatisch hierher um). Traegt alles, was Rang 3 (Claude-Abo) traegt: kurze gut spezifizierte Arbeit bis lang/mehrstufig je nach Effort.",
+      "goodFor": "decision 2026-11-11 (Nachtrag 22:15): Anthropic-API-Guthaben (Werkbank-Deckel 100 EUR/Monat von 200 EUR Kontoguthaben, Nachtrag 8 23:49) geht dem Claude-Abo VOR, solange 'wb-kontingent pruefen anthropic-api' 0 gibt (regeln/vergabe.md Rang 3b; pi-worker lenkt einen Claude-Alias automatisch hierher um). Traegt alles, was Rang 3 (Claude-Abo) traegt: kurze gut spezifizierte Arbeit bis lang/mehrstufig je nach Effort.",
       "notFor": "Mechanische Arbeit, solange lokal, kostenlose Kontingente oder Cline Pass Luft haben (die gehen zuerst). Vor jeder Vergabe: wb-kontingent pruefen anthropic-api."
     },
     {
@@ -3893,7 +4087,7 @@
         "mac"
       ],
       "enabled": false,
-      "goodFor": "Anthropic-API-Guthaben geht dem Claude-Abo VOR, solange 'wb-kontingent pruefen anthropic-api' 0 gibt (regeln/vergabe.md Rang 3b). Mechanische und kurze gut spezifizierte Arbeit.",
+      "goodFor": "decision 2026-11-11 (Nachtrag 22:15): Anthropic-API-Guthaben (Werkbank-Deckel 100 EUR/Monat von 200 EUR Kontoguthaben, Nachtrag 8 23:49) geht dem Claude-Abo VOR, solange 'wb-kontingent pruefen anthropic-api' 0 gibt (regeln/vergabe.md Rang 3b). Mechanische und kurze gut spezifizierte Arbeit.",
       "notFor": "Lang/mehrstufig, Debugging, Architektur -- dafuer anthropic-api-sonnet-5-5. Vor jeder Vergabe: wb-kontingent pruefen anthropic-api."
     },
     {
@@ -3915,7 +4109,7 @@
       ],
       "enabled": false,
       "goodFor": "NUR SICHERHEITSZUEGE (regeln/vergabe.md Rang 3b, decision 2026-11-11): Opus ueber das Anthropic-API-Guthaben, wenn ein Sicherheitsbefund dringend eine zweite, unabhaengige Spur neben dem Abo braucht. Kein workerClass-Eintrag -- taucht deshalb in keiner automatischen Routing-Zeile auf.",
-      "notFor": "Normale Arbeit jeder Art -- dafuer anthropic-api-sonnet-5-5 oder anthropic-api-haiku-5-5 (guenstiger, gleiche Spur) bzw. das Claude-Abo (Rang 3). Deckel: das Guthaben der Spur je Monat (Einstellung providers[].kontingent), geteilt mit sonnet/haiku auf derselben Spur -- wb-kontingent pruefen anthropic-api."
+      "notFor": "Normale Arbeit jeder Art -- dafuer anthropic-api-sonnet-5-5 oder anthropic-api-haiku-5-5 (guenstiger, gleiche Spur) bzw. das Claude-Abo (Rang 3). Deckel: Werkbank 100 EUR je Monat (Warnung 75, Sperre 95) von 200 EUR Kontoguthaben, geteilt mit sonnet/haiku auf derselben Spur -- wb-kontingent pruefen anthropic-api."
     },
     {
       "id": "ornith-35b",
@@ -3982,6 +4176,35 @@
       "gewichteGb": 14.09
     },
     {
+      "id": "qwen4-35b-a3b",
+      "label": "Qwen4-35B-A3B (lokal, Splash, UD-Q4_K_XL, DFlash-2-Entwerfer)",
+      "alias": "qwen4",
+      "harness": "pi",
+      "provider": "splash-lokal",
+      "modelRef": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL",
+      "splashModel": "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "maxEffort": "xhigh",
+      "defaultEffort": "high",
+      "contextWindow": 262144,
+      "nativeContextWindow": 1048576,
+      "machines": [
+        "mac"
+      ],
+      "gewichteGb": 33.75,
+      "splashGrundsatzGib": 27.5,
+      "splashKvSchluessel": "qwen4-35b-a3b-splash",
+      "splashServeArgs": [],
+      "enabled": true,
+      "supportsEffort": true,
+      "goodFor": "Gemessen 05.12.2026 (Auftrag qwen4-0412, ~/AI/_recherche/qwen4-2026-12/ERGEBNIS.md): lokale Vorgabe auf dem Mac. Splash mit gestreamter Engram-Tabelle: Decode 80-87 Tok/s, Code 210 Tok/s, vier Stroeme zusammen 186 Tok/s, Prefill 2.140-2.570 Tok/s, Arbeitssatz 27,5 GiB (262K: 30,7 GiB), Swap 0. Fuenf pi-Werkbank-Aufgaben alle bestanden: high 104 s, low 76 s (qwen38 xhigh 512 s, haiku:high 161 s). MoE mit 3B aktiven Parametern, Bild und Video, natives Fenster 1.048.576 Token. Quantisierung UD-Q4_K_XL (Unsloth-KLD 0,0375, Top-1 93,20 %).",
+      "notFor": "Nie neben einem zweiten grossen Modell starten: 48 GB gemeinsamer Speicher. Engram-Tabelle nicht in den Speicher holen (--ple-memory off): bei vier Stroemen halber Durchsatz und Swap beim Laden (gemessen 05.12.). Qualitaetsvorsprung gegen haiku:high ist nicht belegt (die C-Aufgaben bestanden alle).",
+      "notes": "Server bedarfsweise ueber 'wb-splash-server ensure qwen4' (Port 8000). Splash laedt die GGUF-Fassung aus dem HF-Cache, streamt die Engram-Tabelle (--ple-memory auto) und bei Speichermangel Experten (--expert-memory auto) von der SSD und nimmt den DFlash2-Entwerfer RadixArk/Qwen4-35B-A3B-Dflash2; den MTP-Kopf im GGUF ueberspringt Splash. Rueckfall: qwen38 (qwen38-27b). NUR MAC -- peer-Felder siehe Ergebnis des Auftrags qwen4-0412."
+    },
+    {
       "id": "qwen38-27b",
       "label": "qwen3.8-27b Basis (lokal, Splash, DFlash-2-Entwerfer)",
       "alias": "qwen38",
@@ -4017,7 +4240,7 @@
         {
           "class": "coding-kurz",
           "effort": "high",
-          "goodFor": "ERSTE WAHL fuer kurze, klar umrissene Coding-Auftraege (Regel vom 2026-08-27: Qwen3.8 lokal hat Vorrang, wenn es fuer eine Aufgabe gut genug ist; erst sonst ein Cloud-Modell). Einordnung: Artificial Analysis gibt dem Modell Intelligence-Index 52,0 gegenueber 63,1 fuer Claude Opus 5 und 57,5 fuer glm-5.3-flash -- fremde Messung, von uns nicht nachgemessen."
+          "goodFor": "ERSTE WAHL fuer kurze, klar umrissene Coding-Auftraege (decision 2026-08-27: 'immer wenn moeglich Qwen3.8 lokal nehmen, wenn es fuer eine Aufgabe gut genug ist, und sonst erst auf ein Cloud-Modell zugreifen'). Einordnung: Artificial Analysis gibt dem Modell Intelligence-Index 52,0 gegenueber 63,1 fuer Claude Opus 5 und 57,5 fuer glm-5.3-flash -- fremde Messung, von uns nicht nachgemessen."
         },
         {
           "class": "recherche",
@@ -4124,7 +4347,7 @@
         {
           "class": "coding-kurz",
           "effort": "high",
-          "goodFor": "ERSTE WAHL fuer kurze, klar umrissene Coding-Auftraege (Regel vom 2026-08-27: Qwen3.8 lokal hat Vorrang, wenn es fuer eine Aufgabe gut genug ist; erst sonst ein Cloud-Modell). Einordnung: Artificial Analysis gibt dem Modell Intelligence-Index 52,0 gegenueber 63,1 fuer Claude Opus 5 und 57,5 fuer glm-5.3-flash -- fremde Messung, von uns nicht nachgemessen."
+          "goodFor": "ERSTE WAHL fuer kurze, klar umrissene Coding-Auftraege (decision 2026-08-27: 'immer wenn moeglich Qwen3.8 lokal nehmen, wenn es fuer eine Aufgabe gut genug ist, und sonst erst auf ein Cloud-Modell zugreifen'). Einordnung: Artificial Analysis gibt dem Modell Intelligence-Index 52,0 gegenueber 63,1 fuer Claude Opus 5 und 57,5 fuer glm-5.3-flash -- fremde Messung, von uns nicht nachgemessen."
         },
         {
           "class": "recherche",
@@ -4194,7 +4417,7 @@
       "machines": [
         "mac"
       ],
-      "goodFor": "Noch nicht gemessen; Eintrag fuer die Speicherbuchung, bis das Modell gemessen ist.",
+      "goodFor": "Noch nicht gemessen; Eintrag fuer die Speicherbuchung, bis the maintainers das Modell misst.",
       "enabled": false,
       "disabledReason": "Noch nicht gemessen (29.10.2026): Gewichte und KV-Wert sind hergeleitet, nicht gemessen.",
       "supportsEffort": false,
@@ -4262,7 +4485,7 @@
       "goodFor": "Lange Coding-Tasks mit klarer Spez; Terminal-Automatisierung.",
       "notFor": "Design-Entscheidungen mit viel Ambiguitaet.",
       "enabled": false,
-      "notes": "GESPERRT 2026-09-10 (Regel: nur ausgewaehlte Codex-Modelle sind als Worker erlaubt): kein Worker-Modell, auch nicht als Fallback. Eintrag bleibt, damit die Erkennung ihn nicht als neu wieder freischaltet. Regel: regeln/orchestrierung.md, Abschnitt zu Codex-Workern. modelRef ungeprueft — vor dem ersten Start gegen 'codex --help' / die Modellliste pruefen.",
+      "notes": "GESPERRT 2026-09-10 (the maintainers: 'ChatGPT Plus jetzt verfuegbar, du kannst codex worker benutzen, aber nur luna und terra worker erlaubt'): kein Worker-Modell, auch nicht als Fallback. Eintrag bleibt, damit die Erkennung ihn nicht als neu wieder freischaltet. Regel: regeln/orchestrierung.md, Abschnitt 'Codex-Worker ueber ChatGPT Plus'. modelRef ungeprueft — vor dem ersten Start gegen 'codex --help' / die Modellliste pruefen.",
       "updated": "2026-09-10T22:55:00Z"
     },
     {
@@ -4535,7 +4758,8 @@
       ],
       "goodFor": "⚠ 2026-08-08 GEMESSEN: ohne hinterlegte openai-Anmeldung startet dieser Eintrag STILL ein anderes Modell — bestellt 'openai/gpt-5', gelaufen ist 'Big Pickle · OpenCode Zen', ohne Fehlermeldung. Also vor dem ersten Zug die unterste Kastenzeile im Pane lesen, sie nennt Modell und Provider. Absendung eines Auftrags bleibt unbelegt (kein promptPattern moeglich, siehe harness.probe). Cloud-Spur mit freier Providerwahl (75+ Anbieter) — nuetzlich, wenn ein bestimmtes Fremdmodell gebraucht wird, das sonst nirgends haengt.",
       "notFor": "Ohne hinterlegten Key startet es nicht; Ready-Muster gemessen, Provider noetig.",
-      "enabled": true,
+      "enabled": false,
+      "disabledReason": "openai/gpt-5 wird am 11.12.2026 abgeschaltet (developers.openai.com/api/docs/deprecations, Nachfolger gpt-6.2-sol); Nachfolger nicht im Konto gefuehrt, Audit 04.12.",
       "notes": "modelRef in opencode-Schreibweise (provider/model), ungeprueft."
     },
     {

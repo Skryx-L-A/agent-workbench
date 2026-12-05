@@ -297,8 +297,15 @@ export function tagesreihe(zeilen: TagZeile[], vonISO: string, bisISO: string): 
     return [...proTag.values()].sort((a, b) => a.tag.localeCompare(b.tag));
   }
   const raus: TagesSumme[] = [];
-  for (let t = Date.UTC(new Date(von).getUTCFullYear(), new Date(von).getUTCMonth(), new Date(von).getUTCDate()); t <= bis; t += 86400000) {
-    const tag = new Date(t).toISOString().slice(0, 10);
+  // Kalendertage der Ortszeit, wie wb-budget sie in `je_tag` ausweist (seit 2026-12-04; vorher
+  // UTC). Der naechste Tag wird als Datum gebildet, nicht als +86400000 ms: ein Tag der
+  // Zeitumstellung hat 23 oder 25 Stunden und wuerde sonst uebersprungen oder doppelt gefuehrt.
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const anfang = new Date(von);
+  for (let tagNr = 0; ; tagNr++) {
+    const d = new Date(anfang.getFullYear(), anfang.getMonth(), anfang.getDate() + tagNr);
+    if (d.getTime() > bis) break;
+    const tag = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     raus.push(proTag.get(tag) ?? { tag, ohne_cache_read: 0, cache_read: 0, input: 0, output: 0, cache_write: 0 });
   }
   return raus;

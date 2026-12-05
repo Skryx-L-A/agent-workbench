@@ -1,5 +1,5 @@
 #!/bin/bash
-# claude-worker [--mensch] [--konto gross|klein|auto] <name> <haiku45|sonnet5|opus5|opus48|fable51>[:effort] <dir> <task...>
+# claude-worker [--mensch] [--konto gross|klein|auto] [--advisor opus|sonnet|fable] <name> <haiku|sonnet|opus>[:effort] <dir> <task...>
 # Permanent Claude chat agent pane (pi-worker mechanics). Model is REQUIRED.
 #
 # `--konto gross|klein|auto` (12.11./14.11.2026): das Anthropic-Abo des Workers, als
@@ -11,9 +11,16 @@
 # ebenfalls kein Start -- kein stiller Rueckfall auf die Browser-Anmeldung.
 # Gleichwertig: WB_CLAUDE_KONTO=<konto> in der Umgebung.
 #
+# `--advisor opus|sonnet|fable` (4.12.2026, auch `--advisor=<m>`, vor dem Namen): der Worker startet claude mit
+# `--advisor <m>` (server-seitiges Advisor-Werkzeug; der Berater sieht den ganzen Verlauf, sein Verbrauch steht
+# getrennt in modelUsage und laeuft ueber dasselbe Abo). Der Berater muss mindestens so faehig sein wie der
+# Ausfuehrer (haiku < sonnet < opus < fable), sonst startet nichts. fable als Berater lehnt pi-worker
+# ohne gemessenes --mensch ab (Wort des Nutzers, decision 2026-12-04). Nicht mit --on (wb-ssh-worker gibt es nicht weiter). Ohne die Option
+# ist alles wie bisher. Die Option geht als `--advisor <m>` an pi-worker, das sie an die Startzeile haengt.
+#
 # `--basis <ref>` (27.10.2026, vor dem Namen, beliebig zwischen --mensch/--on): der
 # Worktree wb/<name> entsteht auf <ref> statt auf dem HEAD von <dir>, z. B.
-#   claude-worker --basis development w1 opus5:high ~/AI/claude-workbench "<auftrag>"
+#   claude-worker --basis development w1 opus:high ~/AI/claude-workbench "<auftrag>"
 # Fehlt <ref> oder steht ein vorhandener Baum auf anderer Basis, startet KEIN Worker
 # (Meldung von wb-worktree, Exit 2). Mit --on oder einer anderen defaultWorkerMachine
 # wird --basis laut abgelehnt (Exit 1): wb-ssh-worker kann es nicht weitergeben.
@@ -24,23 +31,23 @@
 # beiden `exec`-Wege unten (andere Maschine, Settings-Vorgabe) unveraendert
 # mitnehmen.
 #
-# Routing (freigegeben 2026-07-25) — pick by TOTAL expected work:
-#   haiku45:low    mechanical (rename, config tweak, format, one obvious fix; 200K ctx only)
-#   sonnet5:high   short, well-specified coding, few files
-#   sonnet5:xhigh  larger but clear spec (cross-file refactor, test suite, doc sweep)
-#   opus5:xhigh    long/multi-step, debugging, design decisions, ambiguity
-#   opus5:high     independent reviewer pass
-#   opus48:xhigh   second opinion / A-B against known-good 4.8 behaviour
-#   opus5:xhigh    customer-facing VISUAL deliverables (landing page, customer
-#                  presentation, visual asset for a client) — since 2026-07-29 this
-#                  replaces fable5 there: higher design-arena website Elo at half the
-#                  price. The former fable self-service exception is REVOKED.
-#   fable51        (Fable 5.1; ersetzt Fable 5 am 2026-09-02) NEVER without the user's explicit word, for any task. Effort cap
-#                  `high` (raised from medium 2026-07-30). Enforced in pi-worker,
-#                  which reads the cap from the model registry — not from this comment.
+# Routing (freigegeben 2026-07-25, Aliase seit 2026-12-04 auf die heutigen Familien) — pick by TOTAL
+# expected work. `haiku|sonnet|opus` loesen auf das NEUESTE aktive Modell der Familie auf (der Nutzer,
+# 2026-09-23); die Rangfolge der Spuren steht in ~/.claude/regeln/vergabe.md (Abschnitte 3 und 3a).
+#   haiku:low      mechanical (rename, config tweak, format, one obvious fix; 200K ctx only)
+#   sonnet:high    short, well-specified coding, few files
+#   sonnet:xhigh   larger but clear spec (cross-file refactor, test suite, doc sweep)
+#   opus:xhigh     long/multi-step, debugging, design decisions, ambiguity
+#   opus:high      independent reviewer pass
+#   opus:xhigh     customer-facing VISUAL deliverables (landing page, customer
+#                  presentation, visual asset for a client)
+# Fable wird nicht mehr eingesetzt (decision 2026-09-23: Opus ist laut Tests besser, der Aufpreis lohnt
+# keine Aufgabe); der Alias fable bleibt nur als gesperrter Eintrag in der Registry. Ein Effort-Deckel je
+# Modell steht in der Registry und wird in pi-worker durchgesetzt, nicht in diesem Kommentar.
 # Effort cap is xhigh everywhere (never `max`). The family aliases
-# haiku|sonnet|opus|fable resolve through registry data to the newest enabled
-# registered generation; versioned aliases such as opus5/opus48/opus55 stay fixed.
+# haiku|sonnet|opus resolve through registry data to the newest enabled registered generation;
+# fixed aliases (haiku45, sonnet5, opus5, opus48, opus55 ...) pin one generation and are meant for
+# A/B comparisons or reproductions, not as a routing recommendation.
 #
 # V3: any model REGISTERED in ~/.claude/workbench/models.json can be typed here too
 # (`claude-worker w1 gpt-5-codex <dir> <task>`), whatever harness it runs on. The
@@ -76,9 +83,27 @@ fi
 # Schluessel oder Token. 'export' reicht: pi-worker und wb-harness-run erben die
 # Variable ueber jeden weiteren exec, kein eigenes Flag noetig. Ohne --konto gilt eine
 # schon gesetzte Angabe der aufrufenden Umgebung, sonst 'auto' (unten).
-BASIS=""; BASIS_GESETZT=""; VOR=()
+# Berater des Claude-Advisor-Werkzeugs (`claude --advisor <modell>`, gemessen an 2.1.337, Auftrag rs-f7-advisor
+# 4.12.2026). Regel aus dem Paket: der Berater ist mindestens so faehig wie der Ausfuehrer, Rang haiku < sonnet <
+# opus < fable. advisor_pruefen <berater> <ausfuehrer>: 0 passt, 1 abgelehnt (Meldung nach stderr), 2 Rang des
+# Ausfuehrers unbekannt. Wortgleich in claude-worker und pi-worker (test-claude-worker-advisor.sh vergleicht).
+advisor_rang() { case "$1" in *haiku*) echo 1 ;; *sonnet*) echo 2 ;; *opus*) echo 3 ;; *fable*) echo 4 ;; *) echo 0 ;; esac; }
+advisor_pruefen() {
+  case "$1" in opus|sonnet|fable) ;; *) echo "FEHLER: --advisor '$1' ist kein Berater -- erlaubt sind nur opus, sonnet oder fable. Kein Worker gestartet." >&2; return 1 ;; esac
+  local re; re="$(advisor_rang "$2")"
+  [ "$re" -eq 0 ] && return 2
+  if [ "$(advisor_rang "$1")" -lt "$re" ]; then
+    echo "FEHLER: --advisor '$1' ist schwaecher als der Ausfuehrer '$2' -- der Berater muss mindestens so faehig sein (Rang haiku < sonnet < opus < fable). Kein Worker gestartet." >&2
+    return 1
+  fi
+  return 0
+}
+BASIS=""; BASIS_GESETZT=""; ADVISOR=""; ADVISOR_GESETZT=""; VOR=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --advisor) [ $# -ge 2 ] || { echo "claude-worker: --advisor braucht einen Wert (opus, sonnet oder fable)." >&2; exit 1; }
+               ADVISOR="$2"; ADVISOR_GESETZT=1; shift 2 ;;
+    --advisor=*) ADVISOR="${1#--advisor=}"; ADVISOR_GESETZT=1; shift ;;
     --basis)   [ -n "${2:-}" ] || { echo "claude-worker: --basis braucht einen Ref." >&2; exit 1; }
                BASIS="$2"; BASIS_GESETZT=1; shift 2 ;;
     --basis=*) BASIS="${1#--basis=}"; BASIS_GESETZT=1; shift
@@ -91,7 +116,14 @@ while [ $# -gt 0 ]; do
   esac
 done
 set -- ${VOR[@]+"${VOR[@]}"} "$@"
-# Vorgabe 'auto' (task, 14.11.2026): ohne --konto und ohne geerbte Angabe
+# Ungueltiger Berater: laut abbrechen, bevor irgendein Worktree oder Pane entsteht. Die Rangpruefung gegen den
+# Ausfuehrer folgt unten, sobald das Modell gelesen ist (hier steht es noch nicht fest).
+ADVFLAG=()
+if [ -n "$ADVISOR_GESETZT" ]; then
+  advisor_pruefen "$ADVISOR" "" || { [ "$?" -eq 2 ] || exit 1; }
+  ADVFLAG=(--advisor "$ADVISOR")
+fi
+# Vorgabe 'auto'(task, 14.11.2026): ohne --konto und ohne geerbte Angabe
 # waehlt wb-konto beim Start das Konto mit Luft; die Browser-Anmeldung bleibt aussen vor.
 # Unter der Testnaht (WB_TESTUMGEBUNG=1) gilt die Vorgabe nicht (Begruendung in pi-worker).
 case "${WB_CLAUDE_KONTO:-}" in
@@ -118,6 +150,12 @@ basis_remote_ablehnen() {
   exit 1
 }
 
+advisor_remote_ablehnen() {
+  [ -n "$ADVISOR_GESETZT" ] || return 0
+  echo "claude-worker: --advisor '$ADVISOR' gilt nur fuer einen Worker auf DIESER Maschine — wb-ssh-worker gibt --advisor nicht weiter. Kein Worker gestartet. Ohne --advisor starten oder lokal (ohne --on)." >&2
+  exit 1
+}
+
 MENSCHFLAG=""
 if [ "${1:-}" = "--mensch" ]; then MENSCHFLAG="--mensch"; shift; fi
 
@@ -126,6 +164,7 @@ if [ "${1:-}" = "--on" ]; then
   case "$(uname -s)" in Darwin) SELF=mac ;; *) SELF=peer ;; esac
   [ "$ONMACHINE" = "$SELF" ] && { echo "claude-worker: --on gilt nur fuer eine ANDERE Maschine — '$ONMACHINE' ist diese hier. Ohne --on starten." >&2; exit 1; }
   basis_remote_ablehnen "$ONMACHINE"
+  advisor_remote_ablehnen
   # --konto klein braucht den Schluesselbund-Eintrag wb-claude-abo-2 DIESER Maschine
   # und wird nicht an wb-ssh-worker weitergegeben (task, Nachtrag 3,
   # 12.11.2026) -- sonst liefe der Worker auf der anderen Maschine still am grossen
@@ -139,7 +178,13 @@ if [ "${1:-}" = "--on" ]; then
   exec "$HOME/.local/bin/wb-ssh-worker" "$ONMACHINE" claude "$@"
 fi
 
-NAME="${1:?name}"; MODEL="${2:?model (haiku45|sonnet5|opus5|opus48|fable51[:effort]|default)}"; DIR="${3:?dir}"
+NAME="${1:?name}"; MODEL="${2:?model (haiku|sonnet|opus[:effort] (Familien-Aliase, neuestes Modell), ein registriertes Modell oder default)}"; DIR="${3:?dir}"
+
+# Rang des Beraters gegen den Ausfuehrer, VOR dem Worktree. Bei `default` und Registry-Modellen ist der Rang hier
+# nicht bekannt (Rueckgabe 2); dann entscheidet pi-worker mit dem aufgeloesten Modell.
+if [ -n "$ADVISOR_GESETZT" ]; then
+  advisor_pruefen "$ADVISOR" "${MODEL%%:*}" || { [ "$?" -eq 2 ] || exit 1; }
+fi
 
 # defaultWorkerMachine (SPEC-V2 A): applies ONLY when no machine was given explicitly
 # (no --on — handled above and already returned) AND the name is not already an SSH
@@ -153,7 +198,7 @@ case "$NAME" in
     if [ "$DEFMACH" != local ]; then
       case "$(uname -s)" in Darwin) SELF=mac ;; *) SELF=peer ;; esac
       # Already on the configured default machine: nothing to redirect.
-      [ "$DEFMACH" = "$SELF" ] || { basis_remote_ablehnen "$DEFMACH (defaultWorkerMachine)"; konto_remote_ablehnen; exec "$HOME/.local/bin/wb-ssh-worker" "$DEFMACH" claude "$@"; }
+      [ "$DEFMACH" = "$SELF" ] || { basis_remote_ablehnen "$DEFMACH (defaultWorkerMachine)"; advisor_remote_ablehnen; konto_remote_ablehnen; exec "$HOME/.local/bin/wb-ssh-worker" "$DEFMACH" claude "$@"; }
     fi
     ;;
 esac
@@ -220,7 +265,7 @@ fi
 # `default` takes workerModel/workerEffort from the settings menu (resolved in
 # pi-worker, which owns the model table); it must NOT be prefixed with claude-.
 case "$MODEL" in
-  default|-) exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} "$NAME" default "$DIR" "${@:4}" ;;
+  default|-) exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} ${ADVFLAG[@]+"${ADVFLAG[@]}"} "$NAME" default "$DIR" "${@:4}" ;;
 esac
 # V3 (SPEC-V3 A.3): a REGISTRY model is typed exactly as it is registered
 # (`claude-worker w1 gpt-5-codex …`) and must NOT be prefixed either — `claude-`
@@ -230,6 +275,6 @@ esac
 BASE="${MODEL%%:*}"
 case "$BASE" in
   haiku45|sonnet5|opus5|opus48|fable5|fable51|haiku|sonnet|opus|fable)
-    exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} "$NAME" "claude-$MODEL" "$DIR" "${@:4}" ;;
+    exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} ${ADVFLAG[@]+"${ADVFLAG[@]}"} "$NAME" "claude-$MODEL" "$DIR" "${@:4}" ;;
 esac
-exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} "$NAME" "$MODEL" "$DIR" "${@:4}"
+exec "$HOME/.local/bin/pi-worker" ${MENSCHFLAG:+"$MENSCHFLAG"} ${ADVFLAG[@]+"${ADVFLAG[@]}"} "$NAME" "$MODEL" "$DIR" "${@:4}"

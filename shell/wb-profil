@@ -79,10 +79,9 @@ STUFEN = ["mitglied", "teamleiter", "hauptagent"]
 POSITIVLISTE_TEAM = ["name", "description", "leiter", "mitglieder", "absender", "stand", "begruendung"]
 PFLICHTFELDER_TEAM = ["name", "leiter", "mitglieder", "absender", "stand"]
 
-# Wie in shell/wb-aufgabe (dieselbe Begruendung dort): "ohne Eintrag [in den
-# Agent-Einstellungen] mit der Spur ohne Claude-Kontingent, die der Plan
-# vorschlaegt" (docs/AGENTS-PLAN.md, "Das Fallback-Modell").
-FALLBACK_VORGABE = "opencode-openrouter-z-ai-glm-5-3-flash:medium"
+# Wie in shell/wb-aufgabe (dieselbe Vorgabe dort): haiku:medium seit 04.12.
+# (Auftrag rs-f6-fallback). Der bisherige Wert war bezahlt und gesperrt.
+FALLBACK_VORGABE = "haiku:medium"
 
 # Grobe Zuordnung: welches Stichwort in tools/bash braucht welche Freigabe
 # der Aufgabe (Abschnitt 2 der Tabelle: fenster, vollbild, ton, kamera,

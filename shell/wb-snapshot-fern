@@ -1,0 +1,977 @@
+#!/usr/bin/env python3
+"""wb-snapshot-fern -- Snapshot auf peer statt auf die lokale Platte (decision 2026-12-04).
+
+Die Snapshot-Pflicht (CLAUDE.md: nicht-triviale Daten vor dem Loeschen nach
+~/.local/trash-snapshots/<datum>-<name>/ kopieren) bleibt bestehen. Dieses Werkzeug erfuellt sie, wenn
+die Daten so gross sind, dass eine lokale Kopie dieselben GB auf dieselbe Platte legen wuerde.
+
+Aufruf:
+  wb-snapshot-fern [--loeschen] <pfad>... [--name <name>] [--trocken]
+  wb-snapshot-fern --archiv [--loeschen] <pfad>... [--name <name>] [--trocken]
+  wb-snapshot-fern --zurueck <manifest|datum-name> <ziel>
+  wb-snapshot-fern --raeumen [--loeschen] [--ort <snapshot-ordner>]
+
+Ablauf (jeder Fehler: Exit 1, kein Manifest, die eigene Teilkopie auf peer wird entfernt;
+SIGTERM, SIGINT, SIGHUP: ebenso, Exit 128+Signal):
+  1. Quelle lokal durchgehen: je Datei Groesse, mtime_ns, sha256; Symlinks mit Ziel. Sonderdateien
+     und Namen mit Zeilenumbruch, Tabulator oder Backslash verweigert das Werkzeug.
+  2. peer: Erreichbarkeit, $HOME, freier Platz. Freier Platz muss die Quelle plus 5 GiB Reserve fassen.
+  3. rsync -a --checksum nach peer:~/.local/trash-snapshots/<JJJJ-MM-TT>-<name>/<slug>/.
+  4. sha256 je Datei auf peer (python3 per ssh) und Vergleich mit dem lokalen Stand: dieselben
+     Dateien, dieselben Pruefsummen, dieselben Symlink-Ziele, nichts zu viel, nichts zu wenig.
+  5. Die Quelle wird erneut nur mit stat gelesen: hat sich waehrend der Kopie eine Datei geaendert,
+     gilt der Snapshot nicht.
+  6. Erst jetzt das Manifest, atomar: ~/.local/trash-snapshots/fern/<JJJJ-MM-TT>-<name>.manifest.json
+     (zwei JSON-Zeilen: Kopf mit Quelle, Art, Zeit, Fernpfad; dann Dateien und Links).
+
+--loeschen: loescht die Quelle erst NACH dem geschriebenen Manifest und nur, was darin steht und noch
+unveraendert ist (Groesse, mtime_ns, Symlink-Ziel); ein Eintrag mehr oder eine geaenderte Datei:
+nichts wird geloescht. Das ist der Weg, um viel Platz freizumachen: Kopie nach peer, Beleg, dann weg.
+Mehrere Pfade werden nacheinander und unabhaengig behandelt; Exit 1, wenn einer scheitert.
+Ohne --name heisst der Snapshot <datum>-<elternordner>-<ordner>.
+
+Der Waechter (hooks/lib/snapshot_classify.py) liest nur dieses lokale Manifest, ohne ssh: gleicher
+Quellpfad, Manifest juenger als das Zeitfenster, und jede Datei des Loeschziels stimmt in Name, Groesse
+und mtime_ns mit dem Manifest ueberein. Sonst gilt die Snapshot-Pflicht.
+
+--archiv: ein tar je Pfad statt Einzeldateien (viele kleine Dateien; das Anlegen auf peer ist dort der Engpass).
+Die Datei <datum>-<name>.tar liegt im Fernordner <datum>-<name>/. Das tar entsteht als Strom (PAX, sortiert,
+uid/gid 0, ohne Kompression: der Platz auf peer reicht, und die Pruefung liest das tar ohne Entpacken), lokal
+werden sha256 des Stroms und jeder Datei aus den gesendeten Bytes gerechnet. Auf peer liest python3 das tar
+als Strom und meldet sha256 des ganzen tar, je Datei Groesse, mtime und sha256, Symlinks und Ordner; das
+muss der lokalen Liste gleichen, erst dann (und nach erneutem stat der Quelle) folgt das Manifest mit
+art "archiv". Platzbedarf: berechnete tar-Groesse plus 5 GiB. Manifest zusaetzlich: quelle_art, fern_tar,
+tar_sha256, tar_bytes; im Koerper ordner (rel -> mtime_ns).
+--zurueck: holt den Archiv-Snapshot nach <ziel> (nicht vorhanden oder leerer Ordner), prueft tar-sha256 und
+Laenge, je Datei Groesse und sha256, Symlinks und Ordner gegen das Manifest, setzt mtime_ns und Modus und liest
+das Ergebnis zur Gegenprobe neu ein. Jede Abweichung: Exit 1, das selbst angelegte Ziel wird entfernt.
+
+--raeumen: loescht Fern-Snapshots nach derselben 30-Tage-Regel wie `wb-worktree snapshots-raeumen`
+(Namensdatum aelter als heute minus 30 Tage): erst das Verzeichnis auf peer, dann das Manifest. Ohne
+--loeschen nur Bericht. Ist peer nicht erreichbar, bleibt alles stehen.
+
+Auf peer laufen nur python3, mkdir, test, rm und (nur --zurueck) cat. Testnaht (nur Tests): WB_FERN_SSH (Befehl statt "ssh",
+wird per shlex zerlegt), WB_FERN_HOST (Vorgabe peer), WB_FERN_HEUTE (JJJJ-MM-TT statt heute),
+WB_FERN_RESERVE_BYTES (Platzreserve statt 5 GiB).
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import re
+import shlex
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+MANIFEST_VERSION = 1
+RESERVE_BYTES = 5 * 1024 ** 3
+MAX_DATEIEN = 2_000_000
+CHUNK = 8 * 1024 * 1024
+SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=4']
+NAME_RE = re.compile(r'^[A-Za-z0-9._-]+$')
+STEM_RE = re.compile(r'^(\d{4})-(\d{2})-(\d{2})-[A-Za-z0-9._-]+$')
+FERN_UNTER = '.local/trash-snapshots'
+
+
+class Abbruch(Exception):
+    pass
+
+
+class Signalabbruch(BaseException):
+    """Von aussen abgebrochen (SIGTERM, SIGINT, SIGHUP). BaseException, damit kein `except Abbruch`
+    weitermacht; die Aufraeumzweige (`except BaseException`) laufen trotzdem."""
+    def __init__(self, nr):
+        super().__init__(nr)
+        self.nr = nr
+
+
+ABBRUCH_SIGNALE = (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)
+
+
+def bei_signal(nr, _rahmen):
+    # weitere Signale ignorieren, damit das Aufraeumen auf peer nicht selbst abgebrochen wird
+    for s in ABBRUCH_SIGNALE:
+        signal.signal(s, signal.SIG_IGN)
+    raise Signalabbruch(nr)
+
+
+def sag(text):
+    sys.stderr.write('wb-snapshot-fern: %s\n' % text)
+
+
+def heute():
+    ov = os.environ.get('WB_FERN_HEUTE')
+    if ov:
+        return datetime.date.fromisoformat(ov)
+    return datetime.date.today()
+
+
+def snap_ort():
+    return os.path.expanduser('~/.local/trash-snapshots')
+
+
+def host():
+    return os.environ.get('WB_FERN_HOST', 'peer')
+
+
+def ssh_basis():
+    return shlex.split(os.environ.get('WB_FERN_SSH', 'ssh')) + SSH_OPTS
+
+
+def ssh_lauf(befehl, timeout):
+    """Fuehrt BEFEHL (ein Shelltext) auf peer aus. Rueckgabe (rc, stdout, stderr)."""
+    try:
+        r = subprocess.run(ssh_basis() + [host(), befehl], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise Abbruch('ssh %s: Zeitueberschreitung nach %d s' % (host(), timeout))
+    except OSError as e:
+        raise Abbruch('ssh nicht startbar: %s' % e)
+    return r.returncode, r.stdout.decode('utf-8', 'replace'), r.stderr.decode('utf-8', 'replace')
+
+
+# --------------------------------------------------------------------------
+# Quelle einlesen
+# --------------------------------------------------------------------------
+
+def sha256_datei(pfad):
+    h = hashlib.sha256()
+    with open(pfad, 'rb') as f:
+        while True:
+            b = f.read(CHUNK)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def name_ok(rel):
+    return not any(c in rel for c in '\n\r\t\\') and '\0' not in rel
+
+
+def scan(quelle, mit_hash):
+    """Liest QUELLE (realpath einer Datei oder eines Ordners). Rueckgabe (art, dateien, links, bytes, ordner).
+    dateien: rel -> [groesse, mtime_ns, sha256 oder None]; links: rel -> Ziel; ordner: rel -> mtime_ns
+    (der Wurzelordner als '.'). Einzeldatei: rel '.', keine Ordner."""
+    dateien, links, ordner, gesamt = {}, {}, {}, 0
+    st = os.lstat(quelle)
+    if stat.S_ISREG(st.st_mode):
+        dateien['.'] = [st.st_size, st.st_mtime_ns, sha256_datei(quelle) if mit_hash else None]
+        return 'datei', dateien, links, st.st_size, ordner
+    if not stat.S_ISDIR(st.st_mode):
+        raise Abbruch('Quelle ist weder Datei noch Ordner: %s' % quelle)
+    ordner['.'] = st.st_mtime_ns
+    for wurzel, unter, namen in os.walk(quelle, followlinks=False):
+        for n in sorted(unter + namen):
+            p = os.path.join(wurzel, n)
+            rel = os.path.relpath(p, quelle)
+            s = os.lstat(p)
+            if not name_ok(rel):
+                raise Abbruch('Name mit Zeilenumbruch, Tabulator oder Backslash: %r' % rel)
+            if stat.S_ISDIR(s.st_mode):
+                ordner[rel] = s.st_mtime_ns
+                continue
+            if len(dateien) + len(links) >= MAX_DATEIEN:
+                raise Abbruch('mehr als %d Eintraege' % MAX_DATEIEN)
+            if stat.S_ISLNK(s.st_mode):
+                ziel = os.readlink(p)
+                if not name_ok(ziel):
+                    raise Abbruch('Symlink-Ziel mit Sonderzeichen: %r' % rel)
+                links[rel] = ziel
+            elif stat.S_ISREG(s.st_mode):
+                dateien[rel] = [s.st_size, s.st_mtime_ns, sha256_datei(p) if mit_hash else None]
+                gesamt += s.st_size
+            else:
+                raise Abbruch('Sonderdatei (Socket, FIFO, Geraet) in der Quelle: %r' % rel)
+    return 'ordner', dateien, links, gesamt, ordner
+
+
+def stand_gleich(quelle, art, dateien, links, ordner=None):
+    """Nur stat: sind Dateien, Groessen, mtime_ns und Links unveraendert? Mit ORDNER auch die Ordnernamen."""
+    art2, d2, l2, _, o2 = scan(quelle, False)
+    if art2 != art or set(d2) != set(dateien) or l2 != links:
+        return False
+    if ordner is not None and set(o2) != set(ordner):
+        return False
+    return all(d2[k][0] == v[0] and d2[k][1] == v[1] for k, v in dateien.items())
+
+
+# --------------------------------------------------------------------------
+# Fernseite
+# --------------------------------------------------------------------------
+
+PY_VORBEREITEN = (
+    'import os,shutil\n'
+    'h=os.path.expanduser("~")\n'
+    'd=h+"/%s"\n'
+    'os.makedirs(d,exist_ok=True)\n'
+    'print(h)\n'
+    'print(shutil.disk_usage(d).free)\n' % FERN_UNTER)
+
+PY_HASHES = (
+    'import hashlib,json,os,stat,sys\n'
+    'wurzel=sys.argv[1]\n'
+    'os.chdir(sys.argv[2])\n'
+    'out={"dateien":{},"links":{},"sonst":[]}\n'
+    'def h(p):\n'
+    '    x=hashlib.sha256()\n'
+    '    with open(p,"rb") as f:\n'
+    '        for b in iter(lambda:f.read(8<<20),b""): x.update(b)\n'
+    '    return x.hexdigest()\n'
+    'def rel(p): return "." if p==wurzel else p[len(wurzel)+1:]\n'
+    'def eintrag(p):\n'
+    '    s=os.lstat(p)\n'
+    '    if stat.S_ISLNK(s.st_mode): out["links"][rel(p)]=os.readlink(p)\n'
+    '    elif stat.S_ISREG(s.st_mode): out["dateien"][rel(p)]=h(p)\n'
+    '    elif not stat.S_ISDIR(s.st_mode): out["sonst"].append(rel(p))\n'
+    'eintrag(wurzel)\n'
+    'if os.path.isdir(wurzel) and not os.path.islink(wurzel):\n'
+    '    for r,d,f in os.walk(wurzel):\n'
+    '        for n in d+f: eintrag(os.path.join(r,n))\n'
+    'print(json.dumps(out))\n')
+
+
+def fern_vorbereiten(bytes_noetig):
+    """Erreichbarkeit, $HOME und freier Platz. Rueckgabe: absoluter Pfad ~/.local/trash-snapshots."""
+    rc, aus, err = ssh_lauf('python3 -c %s' % shlex.quote(PY_VORBEREITEN), 60)
+    if rc != 0:
+        raise Abbruch('peer nicht erreichbar oder Zielordner nicht anlegbar (ssh Exit %d): %s'
+                      % (rc, err.strip()[:300]))
+    zeilen = aus.strip().split('\n')
+    if len(zeilen) != 2 or not zeilen[0].startswith('/'):
+        raise Abbruch('unerwartete Antwort von peer: %r' % aus[:200])
+    home = zeilen[0]
+    try:
+        frei = int(zeilen[1])
+    except ValueError:
+        raise Abbruch('freier Platz auf peer nicht lesbar: %r' % zeilen[1])
+    reserve = int(os.environ.get('WB_FERN_RESERVE_BYTES', RESERVE_BYTES))
+    if frei < bytes_noetig + reserve:
+        raise Abbruch('zu wenig Platz auf peer: frei %d MiB, noetig %d MiB (Quelle %d MiB + %d MiB Reserve)'
+                      % (frei // 2 ** 20, (bytes_noetig + reserve) // 2 ** 20, bytes_noetig // 2 ** 20,
+                         reserve // 2 ** 20))
+    return '%s/%s' % (home.rstrip('/'), FERN_UNTER)
+
+
+def fern_hashes(fern_dir, slug, timeout):
+    """sha256 und Symlinks unter fern_dir/slug. Rueckgabe (dateien rel->sha, links rel->ziel)."""
+    rc, aus, err = ssh_lauf('python3 -c %s %s %s' % (shlex.quote(PY_HASHES), shlex.quote(slug),
+                                                     shlex.quote(fern_dir)), timeout)
+    if rc != 0:
+        raise Abbruch('sha256 auf peer fehlgeschlagen (Exit %d): %s' % (rc, err.strip()[:300]))
+    try:
+        d = json.loads(aus)
+        dateien, links, sonst = d['dateien'], d['links'], d['sonst']
+    except (ValueError, KeyError, TypeError):
+        raise Abbruch('unlesbare Pruefsummen-Antwort von peer')
+    if sonst:
+        raise Abbruch('Sonderdateien in der Kopie auf peer: %s' % ', '.join(sonst[:5]))
+    return dateien, links
+
+
+def fern_loeschen(pfad):
+    """rm -rf eines selbst angelegten Verzeichnisses unter ~/.local/trash-snapshots/. Prueft den Pfad."""
+    if not re.match(r'^/[^\0]*/%s/\d{4}-\d{2}-\d{2}-[A-Za-z0-9._-]+$' % re.escape(FERN_UNTER), pfad) \
+            or '/../' in pfad:
+        raise Abbruch('Fernpfad sieht nicht nach einem Snapshot aus, nicht geloescht: %r' % pfad)
+    rc, _, err = ssh_lauf('rm -rf -- %s' % shlex.quote(pfad), 600)
+    if rc != 0:
+        raise Abbruch('rm auf peer fehlgeschlagen (Exit %d): %s' % (rc, err.strip()[:200]))
+
+
+# --- Archivmodus: ein tar je Ordner ---------------------------------------------------------------
+# Empfang: schreibt stdin in eine neue Datei (O_EXCL), fsync, gibt die Byte-Zahl aus. Bewusst ohne
+# Pruefsumme: die Pruefung liest das fertige tar von der Platte (PY_TAR_PRUEFEN).
+PY_EMPFANG = (
+    'import os,sys\n'
+    'def wb_empfang(p):\n'
+    '    fd=os.open(p,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)\n'
+    '    n=0\n'
+    '    with os.fdopen(fd,"wb") as f:\n'
+    '        while True:\n'
+    '            b=sys.stdin.buffer.read(1<<20)\n'
+    '            if not b: break\n'
+    '            f.write(b); n+=len(b)\n'
+    '        f.flush(); os.fsync(f.fileno())\n'
+    '    print(n)\n'
+    'wb_empfang(sys.argv[1])\n')
+
+# Pruefung: liest das tar von der Platte als Strom (kein Auspacken), rechnet sha256 des ganzen tar und je
+# Datei und meldet Pfade, Groessen, mtime (Sekunden), Symlink-Ziele und Ordner.
+PY_TAR_PRUEFEN = (
+    'import hashlib,json,sys,tarfile\n'
+    'p,sl=sys.argv[1],sys.argv[2]\n'
+    'class L:\n'
+    '    def __init__(s,f): s.f=f; s.h=hashlib.sha256(); s.n=0\n'
+    '    def read(s,n=-1):\n'
+    '        b=s.f.read(n); s.h.update(b); s.n+=len(b); return b\n'
+    'out={"dateien":{},"links":{},"ordner":{},"sonst":[],"doppelt":[],"fremd":[]}\n'
+    'def rel(n):\n'
+    '    if n==sl: return "."\n'
+    '    if n.startswith(sl+"/"): return n[len(sl)+1:]\n'
+    '    return None\n'
+    'seen=set()\n'
+    'with open(p,"rb") as f:\n'
+    '    l=L(f)\n'
+    '    t=tarfile.open(fileobj=l,mode="r|")\n'
+    '    for m in t:\n'
+    '        r=rel(m.name)\n'
+    '        if r is None:\n'
+    '            out["fremd"].append(m.name); continue\n'
+    '        if r in seen: out["doppelt"].append(r)\n'
+    '        seen.add(r)\n'
+    '        if m.isreg():\n'
+    '            x=hashlib.sha256(); e=t.extractfile(m); k=0\n'
+    '            while True:\n'
+    '                b=e.read(8<<20)\n'
+    '                if not b: break\n'
+    '                x.update(b); k+=len(b)\n'
+    '            if k!=m.size: out["sonst"].append(r)\n'
+    '            out["dateien"][r]=[m.size,m.mtime,x.hexdigest()]\n'
+    '        elif m.issym(): out["links"][r]=m.linkname\n'
+    '        elif m.isdir(): out["ordner"][r]=m.mtime\n'
+    '        else: out["sonst"].append(r)\n'
+    '    while l.read(8<<20): pass\n'
+    'out["sha256"]=l.h.hexdigest(); out["bytes"]=l.n\n'
+    'print(json.dumps(out))\n')
+
+
+class HashStrom:
+    """Reicht einen Datenstrom durch und rechnet dabei sha256 und Laenge (Lesen: read, Schreiben: write)."""
+
+    def __init__(self, f):
+        self.f = f
+        self.h = hashlib.sha256()
+        self.n = 0
+
+    def read(self, n=-1):
+        b = self.f.read(n)
+        self.h.update(b)
+        self.n += len(b)
+        return b
+
+    def write(self, b):
+        self.f.write(b)
+        self.h.update(b)
+        self.n += len(b)
+
+
+def tar_name(sl, rel):
+    return sl if rel == '.' else sl + '/' + rel
+
+
+def rel_aus_tar(name, sl):
+    if name == sl:
+        return '.'
+    if name.startswith(sl + '/'):
+        return name[len(sl) + 1:]
+    return None
+
+
+def tar_schaetzung(sl, dateien, links, ordner):
+    """Obere Naeherung der tar-Groesse in Bytes: 512 Byte Kopf je Eintrag, Daten auf 512 gerundet, ein
+    PAX-Kopf (512 + Daten) bei langem oder nicht-ASCII-Namen, dazu Archivende und Auffuellung."""
+    summe = 2 * 10240
+    namen = [(tar_name(sl, r), d[0]) for r, d in dateien.items()]
+    namen += [(tar_name(sl, r), 0) for r in list(links) + list(ordner)]
+    for n, groesse in namen:
+        b = n.encode('utf-8', 'surrogateescape')
+        summe += 512 + (groesse + 511) // 512 * 512
+        if len(b) > 99 or not n.isascii():
+            summe += 512 + (len(b) + 60 + 511) // 512 * 512
+    return summe
+
+
+def tar_hochladen(quelle, art, sl, dateien, links, ordner, fern_tar):
+    """Schreibt die Quelle als deterministisches tar (PAX, sortiert, uid/gid 0, ohne Kompression) als Strom per ssh
+    nach FERN_TAR. Rechnet sha256 des Stroms mit und traegt die sha256 jeder Datei in DATEIEN ein (aus
+    genau den Bytes, die ins tar gingen). Rueckgabe (tar_sha256, tar_bytes)."""
+    eintraege = [(r, 'd') for r in ordner] + [(r, 'f') for r in dateien] + [(r, 'l') for r in links]
+    eintraege.sort(key=lambda e: (e[0] != '.', e[0]))
+    errf = tempfile.TemporaryFile()
+    p = subprocess.Popen(ssh_basis() + [host(), 'python3 -c %s %s' % (shlex.quote(PY_EMPFANG), shlex.quote(fern_tar))],
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errf)
+    fehler = None
+    try:
+        w = HashStrom(p.stdin)
+        t = tarfile.open(fileobj=w, mode='w|', format=tarfile.PAX_FORMAT, encoding='utf-8')
+        t.copybufsize = 1 << 20
+        for rel, kind in eintraege:
+            pfad = quelle if (art == 'datei' or rel == '.') else os.path.join(quelle, rel)
+            ti = tarfile.TarInfo(tar_name(sl, rel))
+            ti.uid = ti.gid = 0
+            ti.uname = ti.gname = ''
+            if kind == 'd':
+                ti.type = tarfile.DIRTYPE
+                ti.mode = stat.S_IMODE(os.lstat(pfad).st_mode)
+                ti.mtime = ordner[rel] // 10 ** 9
+                t.addfile(ti)
+            elif kind == 'l':
+                s = os.lstat(pfad)
+                ti.type = tarfile.SYMTYPE
+                ti.linkname = links[rel]
+                ti.mode = 0o777
+                ti.mtime = s.st_mtime_ns // 10 ** 9
+                t.addfile(ti)
+            else:
+                with open(pfad, 'rb') as f:
+                    s = os.fstat(f.fileno())
+                    if s.st_size != dateien[rel][0] or s.st_mtime_ns != dateien[rel][1]:
+                        raise Abbruch('die Quelle hat sich waehrend der Kopie geaendert: %s' % rel)
+                    ti.size = s.st_size
+                    ti.mode = stat.S_IMODE(s.st_mode)
+                    ti.mtime = s.st_mtime_ns // 10 ** 9
+                    leser = HashStrom(f)
+                    t.addfile(ti, leser)
+                    dateien[rel][2] = leser.h.hexdigest()
+        t.close()
+        p.stdin.flush()
+        p.stdin.close()
+    except (OSError, ValueError, tarfile.TarError) as e:
+        fehler = e
+    except BaseException:
+        p.kill()
+        p.wait()
+        errf.close()
+        raise
+    if fehler is not None:
+        try:
+            p.stdin.close()
+        except OSError:
+            pass
+    try:
+        aus = p.stdout.read().decode('utf-8', 'replace')
+        rc = p.wait(timeout=1800)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        raise Abbruch('Hochladen: Zeitueberschreitung beim Abschluss auf peer')
+    errf.seek(0)
+    err = errf.read().decode('utf-8', 'replace').strip()[:300]
+    errf.close()
+    if fehler is not None or rc != 0:
+        raise Abbruch('Hochladen des tar nach peer fehlgeschlagen (ssh Exit %s%s): %s'
+                      % (rc, ', ' + str(fehler) if fehler is not None else '', err))
+    if aus.strip() != str(w.n):
+        raise Abbruch('peer meldet %r Bytes, gesendet %d' % (aus.strip()[:40], w.n))
+    return w.h.hexdigest(), w.n
+
+
+def tar_pruefen(fern_tar, sl, timeout):
+    """Liest das tar auf peer (Strom, ohne Auspacken). Rueckgabe: das JSON der Fernseite."""
+    rc, aus, err = ssh_lauf('python3 -c %s %s %s' % (shlex.quote(PY_TAR_PRUEFEN), shlex.quote(fern_tar),
+                                                     shlex.quote(sl)), timeout)
+    if rc != 0:
+        raise Abbruch('Pruefung des tar auf peer fehlgeschlagen (Exit %d): %s' % (rc, err.strip()[:300]))
+    try:
+        d = json.loads(aus)
+        for k in ('dateien', 'links', 'ordner', 'sonst', 'doppelt', 'fremd', 'sha256', 'bytes'):
+            d[k]
+    except (ValueError, KeyError, TypeError):
+        raise Abbruch('unlesbare Pruefantwort von peer')
+    return d
+
+
+def tar_vergleichen(r, dateien, links, ordner, tar_sha, tar_bytes):
+    """Lokale Liste gegen das, was auf peer im tar steht. Rueckgabe: Liste der Abweichungen (leer = gleich)."""
+    fehl = []
+    if r['sha256'] != tar_sha or r['bytes'] != tar_bytes:
+        fehl.append('sha256 des tar weicht ab (peer %s/%d Bytes, lokal %s/%d Bytes)'
+                    % (str(r['sha256'])[:12], r['bytes'], tar_sha[:12], tar_bytes))
+    for rel, d in dateien.items():
+        e = r['dateien'].get(rel)
+        if e is None:
+            fehl.append('fehlt im tar: %s' % rel)
+        elif e[0] != d[0] or e[1] != d[1] // 10 ** 9:
+            fehl.append('Groesse oder mtime weicht ab im tar: %s' % rel)
+        elif e[2] != d[2]:
+            fehl.append('sha256 weicht ab im tar: %s' % rel)
+    for rel in r['dateien']:
+        if rel not in dateien:
+            fehl.append('zu viel im tar: %s' % rel)
+    if r['links'] != links:
+        fehl.append('Symlinks im tar weichen ab')
+    if set(r['ordner']) != set(ordner):
+        fehl.append('Ordner im tar weichen ab')
+    elif any(r['ordner'][k] != ordner[k] // 10 ** 9 for k in ordner):
+        fehl.append('Ordner-mtime im tar weicht ab')
+    for rel in r['sonst']:
+        fehl.append('Sonderdatei oder unvollstaendiger Eintrag im tar: %s' % rel)
+    for rel in r['doppelt']:
+        fehl.append('doppelter Eintrag im tar: %s' % rel)
+    for n in r['fremd']:
+        fehl.append('fremder Pfad im tar: %s' % n)
+    return fehl
+
+
+# --------------------------------------------------------------------------
+# Snapshot
+# --------------------------------------------------------------------------
+
+def slug(text):
+    return re.sub(r'[^A-Za-z0-9._-]+', '-', text).strip('-') or 'ziel'
+
+
+def manifest_ordner():
+    return os.path.join(snap_ort(), 'fern')
+
+
+def snapshot(pfad, name, trocken, archiv=False):
+    if not os.path.lexists(pfad):
+        raise Abbruch('Pfad existiert nicht: %s' % pfad)
+    if os.path.islink(pfad):
+        raise Abbruch('Pfad ist ein Symlink; den Zielordner selbst angeben: %s' % pfad)
+    quelle = os.path.realpath(pfad)
+    if quelle in ('/', os.path.realpath(os.path.expanduser('~'))):
+        raise Abbruch('Wurzel und Heimverzeichnis werden nicht als Ganzes gesichert')
+    if os.path.realpath(snap_ort()) == quelle or quelle.startswith(os.path.realpath(snap_ort()) + '/'):
+        raise Abbruch('die Quelle liegt im Snapshot-Ordner selbst')
+    name = slug(name or '%s-%s' % (os.path.basename(os.path.dirname(quelle)), os.path.basename(quelle)))
+    if not NAME_RE.match(name):
+        raise Abbruch('ungueltiger Name')
+
+    t0 = time.time()
+    # Archivmodus: die sha256 entstehen beim Schreiben des tar aus genau den Bytes, die hineingehen (ein Lesen)
+    art, dateien, links, gesamt, ordner = scan(quelle, not archiv)
+    sag('Quelle: %d Dateien, %d Symlinks, %d MiB, lokal gelesen in %.1f s'
+        % (len(dateien), len(links), gesamt // 2 ** 20, time.time() - t0))
+    if not dateien and not links:
+        raise Abbruch('Quelle ohne Dateien: nichts zu sichern')
+
+    sl = slug(os.path.basename(quelle))
+    noetig = tar_schaetzung(sl, dateien, links, ordner) if archiv else gesamt
+    basis = fern_vorbereiten(noetig)
+    tag = heute().isoformat()
+    mdir = manifest_ordner()
+    os.makedirs(mdir, exist_ok=True)
+    # Kollision: lokales Manifest oder Fernordner gleichen Namens -> -2, -3 ...
+    stamm = '%s-%s' % (tag, name)
+    n = 1
+    while True:
+        kand = stamm if n == 1 else '%s-%d' % (stamm, n)
+        rc, _, _ = ssh_lauf('test -e %s' % shlex.quote('%s/%s' % (basis, kand)), 60)
+        if rc not in (0, 1):
+            raise Abbruch('ssh-Fehler bei der Namenspruefung auf peer (Exit %d)' % rc)
+        if rc == 1 and not os.path.exists(os.path.join(mdir, kand + '.manifest.json')):
+            stamm = kand
+            break
+        n += 1
+        if n > 9999:
+            raise Abbruch('zu viele gleichnamige Snapshots')
+    fern_dir = '%s/%s' % (basis, stamm)
+    fern_tar = '%s/%s.tar' % (fern_dir, stamm)
+    if trocken:
+        sag('Trockenlauf: ginge nach %s:%s' % (host(), fern_tar if archiv else '%s/%s' % (fern_dir, sl)))
+        return None
+
+    angelegt = False
+    try:
+        rc, _, err = ssh_lauf('mkdir -p -- %s' % shlex.quote(fern_dir), 60)
+        if rc != 0:
+            raise Abbruch('mkdir auf peer fehlgeschlagen: %s' % err.strip()[:200])
+        angelegt = True
+        extra_kopf, extra_koerper = {}, {}
+        if archiv:
+            t1 = time.time()
+            tar_sha, tar_bytes = tar_hochladen(quelle, art, sl, dateien, links, ordner, fern_tar)
+            sag('tar hochgeladen: %d MiB in %.1f s' % (tar_bytes // 2 ** 20, time.time() - t1))
+            t2 = time.time()
+            r = tar_pruefen(fern_tar, sl, max(600, tar_bytes // (30 * 2 ** 20)))
+            sag('tar auf peer geprueft in %.1f s' % (time.time() - t2))
+            fehl = tar_vergleichen(r, dateien, links, ordner, tar_sha, tar_bytes)
+            if fehl:
+                raise Abbruch('Vergleich mit peer nicht gleich (%d Abweichungen), erste: %s'
+                              % (len(fehl), '; '.join(fehl[:5])))
+            if not stand_gleich(quelle, art, dateien, links, ordner):
+                raise Abbruch('die Quelle hat sich waehrend der Kopie geaendert; kein Snapshot')
+            extra_kopf = {'fern_tar': fern_tar, 'tar_sha256': tar_sha, 'tar_bytes': tar_bytes,
+                          'compression': 'keine'}
+            extra_koerper = {'ordner': ordner}
+        else:
+            ziel = '%s:%s/%s' % (host(), fern_dir, sl)
+            quelle_arg = quelle + '/' if art == 'ordner' else quelle
+            e_arg = ' '.join(shlex.quote(t) for t in ssh_basis())
+            cmd = ['rsync', '-a', '--no-owner', '--no-group', '--checksum', '--timeout=300',
+                   '-e', e_arg, '--', quelle_arg, ziel + ('/' if art == 'ordner' else '')]
+            t1 = time.time()
+            r = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if r.returncode != 0:
+                raise Abbruch('rsync fehlgeschlagen (Exit %d): %s'
+                              % (r.returncode, r.stderr.decode('utf-8', 'replace').strip()[:300]))
+            sag('rsync fertig in %.1f s' % (time.time() - t1))
+
+            fd, fl = fern_hashes(fern_dir, sl, max(600, gesamt // (30 * 2 ** 20)))
+            fehl = []
+            for rel, d in dateien.items():
+                if rel not in fd:
+                    fehl.append('fehlt auf peer: %s' % rel)
+                elif fd[rel] != d[2]:
+                    fehl.append('sha256 weicht ab: %s' % rel)
+            for rel in fd:
+                if rel not in dateien:
+                    fehl.append('zu viel auf peer: %s' % rel)
+            if fl != links:
+                fehl.append('Symlinks auf peer weichen ab')
+            if fehl:
+                raise Abbruch('Vergleich mit peer nicht gleich (%d Abweichungen), erste: %s'
+                              % (len(fehl), '; '.join(fehl[:5])))
+            if not stand_gleich(quelle, art, dateien, links):
+                raise Abbruch('die Quelle hat sich waehrend der Kopie geaendert; kein Snapshot')
+
+        jetzt = time.time()
+        kopf = {
+            'version': MANIFEST_VERSION, 'quelle': quelle, 'art': 'archiv' if archiv else art,
+            'quelle_art': art, 'name': stamm,
+            'host': host(), 'fern_dir': fern_dir, 'fern_slug': sl,
+            'zeit': datetime.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
+            'zeit_epoch': jetzt, 'bytes': gesamt, 'anzahl': len(dateien) + len(links),
+        }
+        kopf.update(extra_kopf)
+        koerper = {'dateien': dateien, 'links': links}
+        koerper.update(extra_koerper)
+        ziel_m = os.path.join(mdir, stamm + '.manifest.json')
+        tmp = ziel_m + '.tmp.%d' % os.getpid()
+        fdm = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fdm, 'w', encoding='utf-8') as f:
+            # zwei JSON-Zeilen: Kopf zuerst, damit der Waechter ein fremdes Manifest nach einer Zeile verwerfen kann
+            f.write(json.dumps(kopf, ensure_ascii=False) + '\n')
+            f.write(json.dumps(koerper, ensure_ascii=False) + '\n')
+        os.replace(tmp, ziel_m)
+        return ziel_m, stamm, len(dateien), len(links), gesamt, fern_dir, quelle, art, dateien, links, ordner
+    except BaseException:
+        if angelegt:
+            try:
+                fern_loeschen(fern_dir)
+            except Abbruch as e:
+                sag('Teilkopie auf peer bleibt stehen: %s' % e)
+        raise
+
+
+def quelle_entfernen(quelle, art, dateien, links):
+    """Loescht die gesicherte Quelle, aber nur, was im Manifest steht und noch genau so aussieht
+    (Groesse, mtime_ns, Symlink-Ziel). Ein Eintrag mehr oder eine geaenderte Datei: nichts wird geloescht."""
+    if not stand_gleich(quelle, art, dateien, links):
+        raise Abbruch('die Quelle hat sich nach dem Snapshot geaendert; nichts geloescht (Snapshot besteht)')
+    if art == 'datei':
+        os.unlink(quelle)
+        return 0
+    for rel in list(dateien) + list(links):
+        os.unlink(os.path.join(quelle, rel))
+    uebrig = 0
+    for wurzel, ordner, _namen in os.walk(quelle, topdown=False):
+        for d in ordner:
+            try:
+                os.rmdir(os.path.join(wurzel, d))
+            except OSError:
+                uebrig += 1
+    try:
+        os.rmdir(quelle)
+    except OSError:
+        uebrig += 1
+    return uebrig
+
+
+# --------------------------------------------------------------------------
+# Wiederherstellung (Archivmodus)
+# --------------------------------------------------------------------------
+
+FERN_DIR_RE = re.compile(r'^/[^\0]*/%s/\d{4}-\d{2}-\d{2}-[A-Za-z0-9._-]+$' % re.escape(FERN_UNTER))
+
+
+def manifest_lesen(arg):
+    pfad = arg
+    if not os.path.isfile(pfad) and '/' not in arg:
+        alt = os.path.join(manifest_ordner(), arg if arg.endswith('.manifest.json') else arg + '.manifest.json')
+        if os.path.isfile(alt):
+            pfad = alt
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            kopf = json.loads(f.readline())
+            koerper = json.loads(f.readline())
+    except (OSError, ValueError) as e:
+        raise Abbruch('Manifest nicht lesbar: %s (%s)' % (arg, e))
+    if not isinstance(kopf, dict) or not isinstance(koerper, dict):
+        raise Abbruch('Manifest hat nicht das erwartete Format: %s' % arg)
+    return kopf, koerper
+
+
+def ziel_aufraeumen(ziel, angelegt, war_leer_ordner):
+    """Entfernt, was diese Rueckholung selbst angelegt hat."""
+    try:
+        if angelegt:
+            if os.path.isdir(ziel) and not os.path.islink(ziel):
+                shutil.rmtree(ziel)
+            elif os.path.lexists(ziel):
+                os.unlink(ziel)
+        elif war_leer_ordner:
+            for n in os.listdir(ziel):
+                p = os.path.join(ziel, n)
+                if os.path.isdir(p) and not os.path.islink(p):
+                    shutil.rmtree(p)
+                else:
+                    os.unlink(p)
+    except OSError as e:
+        sag('Rueckholung teilweise entfernt, Rest bleibt in %s: %s' % (ziel, e))
+
+
+def zurueck(arg, ziel):
+    """Holt den Ordner (oder die Datei) aus dem tar auf peer nach ZIEL und prueft ihn gegen das Manifest:
+    sha256 und Laenge des tar, je Datei Groesse und sha256, Symlink-Ziele, Ordner; danach mtime_ns und Modus."""
+    kopf, koerper = manifest_lesen(arg)
+    if kopf.get('art') != 'archiv':
+        raise Abbruch('das Manifest ist kein Archiv-Snapshot (art=%r); nur --archiv-Snapshots lassen sich '
+                      'so zurueckholen, rsync-Snapshots liegen als Dateien unter fern_dir' % kopf.get('art'))
+    try:
+        stamm, fern_dir, fern_tar = kopf['name'], kopf['fern_dir'], kopf['fern_tar']
+        sl, tar_sha, tar_bytes, qart = kopf['fern_slug'], kopf['tar_sha256'], kopf['tar_bytes'], kopf['quelle_art']
+        dateien, links, ordner = koerper['dateien'], koerper['links'], koerper.get('ordner', {})
+    except KeyError as e:
+        raise Abbruch('Manifest unvollstaendig, es fehlt %s' % e)
+    if not (isinstance(stamm, str) and isinstance(fern_dir, str) and isinstance(fern_tar, str)
+            and isinstance(sl, str) and isinstance(dateien, dict) and isinstance(links, dict)
+            and isinstance(ordner, dict) and qart in ('datei', 'ordner')):
+        raise Abbruch('Manifest hat nicht das erwartete Format')
+    if not FERN_DIR_RE.match(fern_dir) or '/../' in fern_dir or os.path.basename(fern_dir) != stamm \
+            or fern_tar != '%s/%s.tar' % (fern_dir, stamm) or not NAME_RE.match(sl):
+        raise Abbruch('Fernpfad im Manifest sieht nicht nach einem Snapshot aus: %r' % fern_tar)
+    if kopf.get('host') != host():
+        raise Abbruch('das Manifest gehoert zu Host %r, aktuell eingestellt ist %r' % (kopf.get('host'), host()))
+
+    ziel = os.path.abspath(ziel)
+    if os.path.lexists(ziel) and not (os.path.isdir(ziel) and not os.path.islink(ziel) and not os.listdir(ziel)):
+        raise Abbruch('Ziel existiert und ist nicht leer: %s' % ziel)
+    if not os.path.isdir(os.path.dirname(ziel)):
+        raise Abbruch('Elternordner des Ziels fehlt: %s' % os.path.dirname(ziel))
+    war_leer_ordner = os.path.isdir(ziel)
+    angelegt = False
+
+    errf = tempfile.TemporaryFile()
+    p = subprocess.Popen(ssh_basis() + [host(), 'cat -- %s' % shlex.quote(fern_tar)], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=errf)
+    erzeugt, modi = set(), {}
+    t0 = time.time()
+    try:
+        if qart == 'ordner':
+            if not war_leer_ordner:
+                os.mkdir(ziel, 0o700)
+            angelegt = not war_leer_ordner
+        leser = HashStrom(p.stdout)
+        t = tarfile.open(fileobj=leser, mode='r|', encoding='utf-8')
+        gesehen = set()
+        for m in t:
+            rel = rel_aus_tar(m.name, sl)
+            if rel is None:
+                raise Abbruch('fremder Pfad im tar: %r' % m.name)
+            if rel in gesehen:
+                raise Abbruch('doppelter Eintrag im tar: %r' % rel)
+            gesehen.add(rel)
+            teile = [] if rel == '.' else rel.split('/')
+            if any(x in ('', '.', '..') for x in teile):
+                raise Abbruch('unzulaessiger Pfad im tar: %r' % rel)
+            if rel == '.' and qart == 'ordner' and not m.isdir():
+                raise Abbruch('Wurzel des tar ist kein Ordner')
+            pfad = ziel if rel == '.' else os.path.join(ziel, *teile)
+            if qart == 'ordner' and rel != '.':
+                eltern = '/'.join(teile[:-1]) if len(teile) > 1 else '.'
+                if eltern not in erzeugt:
+                    raise Abbruch('Elternordner vor dem Eintrag nicht im tar: %r' % rel)
+            if m.isdir():
+                if qart != 'ordner' or rel not in ordner:
+                    raise Abbruch('zu viel im tar (Ordner): %r' % rel)
+                if rel != '.':
+                    os.mkdir(pfad, 0o700)
+                else:
+                    os.chmod(ziel, 0o700)
+                erzeugt.add(rel)
+                modi[rel] = m.mode & 0o777
+            elif m.isreg():
+                soll = dateien.get(rel)
+                if soll is None:
+                    raise Abbruch('zu viel im tar: %r' % rel)
+                if m.size != soll[0]:
+                    raise Abbruch('Groesse im tar weicht vom Manifest ab: %r' % rel)
+                h = hashlib.sha256()
+                fd = os.open(pfad, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                if qart == 'datei':
+                    angelegt = True
+                with os.fdopen(fd, 'wb') as out:
+                    e = t.extractfile(m)
+                    while True:
+                        b = e.read(CHUNK)
+                        if not b:
+                            break
+                        h.update(b)
+                        out.write(b)
+                if h.hexdigest() != soll[2]:
+                    raise Abbruch('sha256 im tar weicht vom Manifest ab: %r' % rel)
+                os.chmod(pfad, m.mode & 0o777)
+                os.utime(pfad, ns=(soll[1], soll[1]))
+            elif m.issym():
+                if links.get(rel) != m.linkname:
+                    raise Abbruch('Symlink im tar weicht vom Manifest ab: %r' % rel)
+                os.symlink(m.linkname, pfad)
+            else:
+                raise Abbruch('Sonderdatei im tar: %r' % rel)
+        while leser.read(CHUNK):
+            pass
+        try:
+            rc = p.wait(timeout=600)
+        except subprocess.TimeoutExpired:
+            raise Abbruch('cat auf peer endet nicht')
+        errf.seek(0)
+        err = errf.read().decode('utf-8', 'replace').strip()[:300]
+        if rc != 0:
+            raise Abbruch('cat des tar auf peer fehlgeschlagen (ssh Exit %d): %s' % (rc, err))
+        if leser.n != tar_bytes or leser.h.hexdigest() != tar_sha:
+            raise Abbruch('sha256 oder Laenge des tar weicht vom Manifest ab')
+        fehlt = [r for r in list(dateien) + list(links) + list(ordner) if r not in gesehen]
+        if fehlt:
+            raise Abbruch('im tar fehlt: %s' % ', '.join(sorted(fehlt)[:5]))
+        # Gegenprobe am Ergebnis: dieselbe Liste wie im Manifest, Bytes neu gelesen
+        art2, d2, l2, _, o2 = scan(ziel, True)
+        if art2 != qart or l2 != links or set(d2) != set(dateien) or (qart == 'ordner' and set(o2) != set(ordner)):
+            raise Abbruch('das Ergebnis weicht in Namen oder Symlinks vom Manifest ab')
+        for rel, d in dateien.items():
+            if d2[rel][0] != d[0] or d2[rel][1] != d[1] or d2[rel][2] != d[2]:
+                raise Abbruch('das Ergebnis weicht vom Manifest ab: %r' % rel)
+        if qart == 'ordner':
+            # tiefste zuerst: mtime_ns aus dem Manifest, Modus aus dem tar (erst nach allem Schreiben)
+            for rel in sorted(ordner, key=lambda r: r.count('/'), reverse=True):
+                pfad = ziel if rel == '.' else os.path.join(ziel, *rel.split('/'))
+                os.utime(pfad, ns=(ordner[rel], ordner[rel]))
+                os.chmod(pfad, modi[rel])
+    except BaseException:
+        if p.poll() is None:
+            p.kill()
+        p.wait()
+        errf.close()
+        ziel_aufraeumen(ziel, angelegt, war_leer_ordner)
+        raise
+    errf.close()
+    return ziel, len(dateien), len(links), sum(d[0] for d in dateien.values()), time.time() - t0
+
+
+# --------------------------------------------------------------------------
+# Raeumen (30-Tage-Regel)
+# --------------------------------------------------------------------------
+
+def raeumen(ort, loeschen):
+    mdir = os.path.join(ort, 'fern')
+    if not os.path.isdir(mdir):
+        return 0
+    grenze = heute() - datetime.timedelta(days=30)
+    namen = sorted(n for n in os.listdir(mdir) if n.endswith('.manifest.json'))
+    zu_loeschen = []
+    for n in namen:
+        stamm = n[:-len('.manifest.json')]
+        m = STEM_RE.match(stamm)
+        try:
+            datum = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+        except ValueError:
+            datum = None
+        p = os.path.join(mdir, n)
+        if datum is None or os.path.islink(p) or not os.path.isfile(p):
+            print('fern/%s\tBLEIBT\tkein lesbares Namensdatum oder keine Datei' % n)
+        elif datum < grenze:
+            print('fern/%s\tLOESCHEN\tALTER: Namensdatum %s liegt mehr als 30 Tage zurueck (Grenze %s)'
+                  % (n, datum, grenze))
+            zu_loeschen.append((n, stamm, p))
+        else:
+            print('fern/%s\tBLEIBT\tjuenger als 30 Tage nach Namensdatum' % n)
+    if not loeschen or not zu_loeschen:
+        return 0
+    weg = 0
+    for n, stamm, p in zu_loeschen:
+        try:
+            with open(p, encoding='utf-8') as f:
+                m = json.loads(f.readline())
+            fern_dir = m['fern_dir']
+            if os.path.basename(fern_dir) != stamm:
+                raise Abbruch('Manifest nennt einen anderen Fernordner')
+            fern_loeschen(fern_dir)
+        except (OSError, ValueError, KeyError, Abbruch) as e:
+            print('fern/%s\tBLEIBT\tnicht geloescht: %s' % (n, e))
+            continue
+        os.unlink(p)
+        weg += 1
+    print('fern: %d Fern-Snapshot(s) samt Manifest geloescht.' % weg)
+    return 0
+
+
+def main():
+    for s in ABBRUCH_SIGNALE:
+        signal.signal(s, bei_signal)
+    try:
+        return haupt()
+    except Signalabbruch as e:
+        sag('ABBRUCH durch Signal %d, kein Manifest' % e.nr)
+        return 128 + e.nr
+
+
+def haupt():
+    ap = argparse.ArgumentParser(prog='wb-snapshot-fern', add_help=True)
+    ap.add_argument('pfade', nargs='*')
+    ap.add_argument('--name')
+    ap.add_argument('--trocken', action='store_true')
+    ap.add_argument('--loeschen', action='store_true',
+                    help='mit einem Snapshot: die Quelle nach erfolgreichem Snapshot loeschen; mit --raeumen: wirklich raeumen')
+    ap.add_argument('--raeumen', action='store_true')
+    ap.add_argument('--archiv', action='store_true',
+                    help='ein tar je Pfad statt Einzeldateien (viele kleine Dateien)')
+    ap.add_argument('--zurueck', action='store_true',
+                    help='--zurueck <manifest> <ziel>: Archiv-Snapshot nach <ziel> zurueckholen und pruefen')
+    ap.add_argument('--ort')
+    a = ap.parse_args()
+    if a.zurueck:
+        if a.archiv or a.raeumen or a.loeschen or a.trocken or a.name or a.ort:
+            ap.error('--zurueck steht allein: --zurueck <manifest> <ziel>')
+        if len(a.pfade) != 2:
+            ap.error('--zurueck braucht <manifest> und <ziel>')
+        try:
+            ziel, nd, nl, nb, dauer = zurueck(a.pfade[0], a.pfade[1])
+        except (Abbruch, OSError, tarfile.TarError, ValueError) as e:
+            sag('ABBRUCH, nichts zurueckgeholt: %s' % e)
+            return 1
+        print('Zurueckgeholt und gegen das Manifest geprueft: %d Dateien, %d Symlinks, %d MiB nach %s (%.1f s)'
+              % (nd, nl, nb // 2 ** 20, ziel, dauer))
+        return 0
+    try:
+        if a.raeumen:
+            if a.pfade or a.archiv:
+                ap.error('--raeumen nimmt keinen Pfad und kein --archiv')
+            return raeumen(a.ort or snap_ort(), a.loeschen)
+    except Abbruch as e:
+        sag('ABBRUCH: %s' % e)
+        return 1
+    if not a.pfade:
+        ap.error('Pfad fehlt')
+    if a.loeschen and a.trocken:
+        ap.error('--loeschen und --trocken passen nicht zusammen')
+    fehler = 0
+    for pfad in a.pfade:
+        try:
+            res = snapshot(pfad, a.name, a.trocken, a.archiv)
+            if not res:
+                continue
+            ziel_m, stamm, nd, nl, gesamt, fern_dir, quelle, art, dateien, links, ordner = res
+            print('Fern-Snapshot fertig%s: %d Dateien, %d Symlinks, %d MiB nach %s:%s' % (' (tar)' if a.archiv else '', nd, nl, gesamt // 2 ** 20, host(), fern_dir))
+            print('Manifest: %s' % ziel_m)
+            if a.loeschen:
+                rest = quelle_entfernen(quelle, art, dateien, links)
+                print('Quelle geloescht: %s%s' % (quelle, '' if not rest else ' (%d Ordner nicht leer, bleiben)' % rest))
+        except (Abbruch, OSError, tarfile.TarError, ValueError) as e:
+            sag('ABBRUCH bei %s, kein Manifest oder nichts geloescht: %s' % (pfad, e))
+            fehler += 1
+    return 1 if fehler else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

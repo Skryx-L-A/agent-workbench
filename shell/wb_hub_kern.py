@@ -866,6 +866,14 @@ class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     faeden = threading.BoundedSemaphore(FAEDEN_GRENZE)
     hub = None
 
+    def server_bind(self):
+        # Homebrew-Python 3.14/3.15: getfqdn("127.0.0.1") braucht ~35 s (gemessen 04.12.2026);
+        # server_bind ueberspringt die Ruecksuche. Kein eigenes Geschwistermodul: wb_hub_kern.py
+        # wird an mehreren Stellen (install_map, wb-sync-setup, Testkopien) als festes Dateiset
+        # kopiert, ein neuer Import wuerde dort ueberall fehlen.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[0], self.server_address[1]
+
     @classmethod
     def aus_socket(cls, sock, handler):
         """Server auf einem schon lauschenden Socket (von launchd/systemd, H2); bindet nichts selbst."""

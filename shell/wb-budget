@@ -101,6 +101,12 @@
 #                                          einem dieser Filter gilt weiterhin dieser volle
 #                                          Verbrauchsbericht; der Filteraufruf aendert sich nicht.
 #
+# TAGE SIND LOKAL (seit 2026-12-04, Auftrag P5c): "heute", der Trend je Tag, die Hochrechnung
+#   und `je_tag` im Bericht zaehlen den Kalendertag der Maschine nach Ortszeit (an Tagen der
+#   Zeitumstellung 23 oder 25 Stunden lang), nicht den UTC-Tag. `--json` traegt dazu das Feld
+#   `heute` {tag, stunden} zum Zeitpunkt `erzeugt`. Zeitspannen (letzte 5 Stunden, 7 Tage,
+#   --tage, Fenster von/bis), `--limit`, die Tageslinie und das Wochenfenster sind unveraendert.
+#
 # MEHR ALS CLAUDE (Stand 2026-08-11, Messung ~/.pi-workers/results/verbrauchdaten/):
 #   Der Standardbericht oben liest ausschliesslich ~/.claude/projects/**/*.jsonl und ist damit
 #   strukturell nur Claude. `--json` liest daneben die sechs weiteren Quellen, die auf dieser
@@ -1109,6 +1115,7 @@ def segments(field):
 
 def load_usage(start_epoch, end_epoch):
     usage = {}
+    gesehen = set()  # (message.id, requestId) schon gezaehlter Antworten -- DIESELBE API-Antwort steht mehrfach im Transkript
     for path in glob.glob(os.path.join(PROJECTS_DIR, "*", "*.jsonl")):
         try:
             if os.path.getmtime(path) < start_epoch:
@@ -1137,12 +1144,31 @@ def load_usage(start_epoch, end_epoch):
                         continue
                     if te < start_epoch or te > end_epoch:
                         continue
+                    # Claude Code schreibt dieselbe API-Antwort mehrfach (Probe 5, 2026-12-04: 269.868
+                    # Zeilen, 142.325 eindeutig). Fehlt id oder requestId, zaehlt die Zeile wie bisher.
+                    mid, rid = msg.get("id"), d.get("requestId")
+                    if mid and rid:
+                        if (mid, rid) in gesehen:
+                            continue
+                        gesehen.add((mid, rid))
                     model = msg.get("model") or "?"
                     m = usage.setdefault(model, {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0})
                     m["input"] += u.get("input_tokens") or 0
                     m["output"] += u.get("output_tokens") or 0
                     m["cache_write"] += u.get("cache_creation_input_tokens") or 0
                     m["cache_read"] += u.get("cache_read_input_tokens") or 0
+                    # `claude --advisor <modell>`: die Berater-Token stehen NUR hier, die
+                    # Ausfuehrer-usage oben ist die Summe der `message`-Iterationen und enthaelt
+                    # sie nicht. Sie gehoeren dem Modell der Iteration, einmal je Antwort (die
+                    # Dedup oben hat die Wiederholungen schon verworfen).
+                    for it in (u.get("iterations") or []):
+                        if (isinstance(it, dict) and it.get("type") == "advisor_message"
+                                and it.get("model")):
+                            a = usage.setdefault(it["model"], {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0})
+                            a["input"] += it.get("input_tokens") or 0
+                            a["output"] += it.get("output_tokens") or 0
+                            a["cache_write"] += it.get("cache_creation_input_tokens") or 0
+                            a["cache_read"] += it.get("cache_read_input_tokens") or 0
         except OSError:
             continue
     return usage
@@ -1458,6 +1484,7 @@ def segments(field):
 
 def load_usage(start_epoch, end_epoch):
     usage = {}
+    gesehen = set()  # (message.id, requestId) schon gezaehlter Antworten -- DIESELBE API-Antwort steht mehrfach im Transkript
     for path in glob.glob(os.path.join(PROJECTS_DIR, "*", "*.jsonl")):
         try:
             if os.path.getmtime(path) < start_epoch:
@@ -1486,12 +1513,31 @@ def load_usage(start_epoch, end_epoch):
                         continue
                     if te < start_epoch or te > end_epoch:
                         continue
+                    # Claude Code schreibt dieselbe API-Antwort mehrfach (Probe 5, 2026-12-04: 269.868
+                    # Zeilen, 142.325 eindeutig). Fehlt id oder requestId, zaehlt die Zeile wie bisher.
+                    mid, rid = msg.get("id"), d.get("requestId")
+                    if mid and rid:
+                        if (mid, rid) in gesehen:
+                            continue
+                        gesehen.add((mid, rid))
                     model = msg.get("model") or "?"
                     m = usage.setdefault(model, {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0})
                     m["input"] += u.get("input_tokens") or 0
                     m["output"] += u.get("output_tokens") or 0
                     m["cache_write"] += u.get("cache_creation_input_tokens") or 0
                     m["cache_read"] += u.get("cache_read_input_tokens") or 0
+                    # `claude --advisor <modell>`: die Berater-Token stehen NUR hier, die
+                    # Ausfuehrer-usage oben ist die Summe der `message`-Iterationen und enthaelt
+                    # sie nicht. Sie gehoeren dem Modell der Iteration, einmal je Antwort (die
+                    # Dedup oben hat die Wiederholungen schon verworfen).
+                    for it in (u.get("iterations") or []):
+                        if (isinstance(it, dict) and it.get("type") == "advisor_message"
+                                and it.get("model")):
+                            a = usage.setdefault(it["model"], {"input": 0, "output": 0, "cache_write": 0, "cache_read": 0})
+                            a["input"] += it.get("input_tokens") or 0
+                            a["output"] += it.get("output_tokens") or 0
+                            a["cache_write"] += it.get("cache_creation_input_tokens") or 0
+                            a["cache_read"] += it.get("cache_read_input_tokens") or 0
         except OSError:
             continue
     return usage
@@ -1765,10 +1811,21 @@ def iso(e):
 
 
 def tag(e):
-    return datetime.fromtimestamp(e, timezone.utc).strftime("%Y-%m-%d")
+    # Kalendertag in LOKALER Zeit der Maschine (seit 2026-12-04; vorher UTC). Ein naives
+    # fromtimestamp nimmt die Ortszeit samt Sommerzeit des jeweiligen Datums -- derselbe Weg
+    # wie bei --limit und tageslinie(), die Tage schon immer lokal zaehlen.
+    return datetime.fromtimestamp(e).strftime("%Y-%m-%d")
 
 
-JETZT = datetime.now(timezone.utc).timestamp()
+def lokaler_tagesbeginn(e):
+    """Epoche der lokalen Mitternacht des Tages, in den `e` faellt (naive Ortszeit, DST-fest)."""
+    d = datetime.fromtimestamp(e)
+    return datetime(d.year, d.month, d.day).timestamp()
+
+
+# WB_BUDGET_JETZT (Epoch-Sekunden) gibt Tests eine feste Uhr, wie beim Standardbericht unten;
+# im Betrieb nie gesetzt.
+JETZT = float(os.environ.get("WB_BUDGET_JETZT") or datetime.now(timezone.utc).timestamp())
 BIS = parse_iso(BIS_S) or JETZT
 VON = parse_iso(VON_S)
 if VON is None:
@@ -1828,10 +1885,11 @@ eigen_aiu = {}
 quellen = []
 
 
-def _add(ziel, tok):
+def _add(ziel, tok, zaehlt=True):
     for a in ARTEN:
         ziel[a] += tok.get(a, 0)
-    ziel["nachrichten"] += 1
+    if zaehlt:
+        ziel["nachrichten"] += 1
 
 
 def passt(harness, modell, sitzung):
@@ -1844,21 +1902,22 @@ def passt(harness, modell, sitzung):
     return True
 
 
-def buche(harness, modell, sitzung, worker, ts, tok, ordner=""):
-    """Eine Nachricht in alle Sichten einsortieren. Der Fensterschnitt sitzt hier, EINMAL."""
+def buche(harness, modell, sitzung, worker, ts, tok, ordner="", zaehlt=True):
+    """Eine Nachricht in alle Sichten einsortieren. Der Fensterschnitt sitzt hier, EINMAL.
+    zaehlt=False bucht nur Token (Berater-Iteration: keine eigene Nachricht)."""
     if ts is None or ts < VON or ts > BIS:
         return False
     modell = modell or "?"
     sitzung = sitzung or "?"
     if not passt(harness, modell, sitzung):
         return False
-    _add(gesamt, tok)
-    _add(je_harness.setdefault(harness, neu()), tok)
-    _add(je_modell.setdefault((harness, modell), neu()), tok)
+    _add(gesamt, tok, zaehlt)
+    _add(je_harness.setdefault(harness, neu()), tok, zaehlt)
+    _add(je_modell.setdefault((harness, modell), neu()), tok, zaehlt)
     s = je_sitzung.setdefault((harness, sitzung), {"werte": neu(), "worker": worker or "",
                                                    "ordner": ordner or "", "modelle": set(),
                                                    "von": ts, "bis": ts})
-    _add(s["werte"], tok)
+    _add(s["werte"], tok, zaehlt)
     s["modelle"].add(modell)
     s["von"] = min(s["von"], ts)
     s["bis"] = max(s["bis"], ts)
@@ -1866,7 +1925,7 @@ def buche(harness, modell, sitzung, worker, ts, tok, ordner=""):
         s["worker"] = worker
     if ordner and not s["ordner"]:
         s["ordner"] = ordner
-    _add(je_tag.setdefault((tag(ts), harness, modell), neu()), tok)
+    _add(je_tag.setdefault((tag(ts), harness, modell), neu()), tok, zaehlt)
     return True
 
 
@@ -1907,6 +1966,11 @@ def lies_claude():
         return
     n = 0
     letzte = {}
+    # Eine API-Antwort steht in den Transkripten mehrfach (Probe 5, 2026-12-04: im Fenster
+    # 20.11.-03.12. 269.868 Zeilen, 142.325 eindeutig). Je (message.id, requestId) zaehlt nur die
+    # erste, die in das Fenster faellt -- ueber alle Dateien. Fehlt eines der Felder, zaehlt die
+    # Zeile wie bisher.
+    gesehen = set()
     # AUCH DIE SUBAGENTEN (16.08.2026). Hier stand nur `*/*.jsonl`, und damit fehlte alles unter
     # <projekt>/<sitzung>/subagents/agent-*.jsonl -- auf dieser Maschine 48 von 913 Dateien und
     # gemessen 3,4 % der Tokens des laufenden Tages. Der Textbericht oben zaehlt sie seit jeher
@@ -1953,12 +2017,38 @@ def lies_claude():
                 if not u or ts is None:
                     continue
                 modell = msg.get("model") or "?"
+                schluessel = (msg.get("id"), d.get("requestId"))
+                if schluessel[0] and schluessel[1] and schluessel in gesehen:
+                    continue
                 tok = {"input": u.get("input_tokens") or 0,
                        "output": u.get("output_tokens") or 0,
                        "cache_write": u.get("cache_creation_input_tokens") or 0,
                        "cache_read": u.get("cache_read_input_tokens") or 0,
                        "reasoning": 0}
-                if buche("claude", modell, sitzung, worker, ts, tok, ordner):
+                gesehen_neu = False
+                gebucht = buche("claude", modell, sitzung, worker, ts, tok, ordner)
+                # `claude --advisor <modell>`: die Berater-Token stehen nur in
+                # message.usage.iterations[] (type "advisor_message"), nicht in der usage des
+                # Ausfuehrers (die ist die Summe der `message`-Iterationen). Sie werden dem
+                # Modell der Iteration gebucht, UNABHAENGIG vom Filter auf den Ausfuehrer (bei
+                # --modell opus soll der Berater zaehlen, auch wenn haiku ausgefiltert ist), im
+                # selben Fensterschnitt und hinter derselben Dedup. Eine Nachricht zaehlt der
+                # Berater nicht, und die Tempo-Rechnung (Abstand zwischen Nachrichten) bleibt
+                # beim Ausfuehrer.
+                for it in (u.get("iterations") or []):
+                    if (isinstance(it, dict) and it.get("type") == "advisor_message"
+                            and it.get("model")):
+                        if buche("claude", it["model"], sitzung, worker, ts,
+                                 {"input": it.get("input_tokens") or 0,
+                                  "output": it.get("output_tokens") or 0,
+                                  "cache_write": it.get("cache_creation_input_tokens") or 0,
+                                  "cache_read": it.get("cache_read_input_tokens") or 0,
+                                  "reasoning": 0}, ordner, zaehlt=False):
+                            gesehen_neu = True
+                if gebucht or gesehen_neu:
+                    if schluessel[0] and schluessel[1]:
+                        gesehen.add(schluessel)
+                if gebucht:
                     n += 1
                     vor = letzte.get(sitzung)
                     if vor is not None:
@@ -2450,6 +2540,11 @@ def reihe_modell(schluessel, w):
 
 raus = {
     "erzeugt": iso(JETZT),
+    # Der lokale Kalendertag der Maschine zum Zeitpunkt `erzeugt` und die Stunden seit dessen
+    # Mitternacht (an Tagen der Zeitumstellung 23 oder 25 Stunden lang gemessen, nicht 24
+    # angenommen). Die App rechnet "heute" daraus, statt die Zeitzone nachzubauen.
+    "heute": {"tag": tag(JETZT),
+              "stunden": round((JETZT - lokaler_tagesbeginn(JETZT)) / 3600.0, 6)},
     "fenster": {"von": iso(VON), "bis": iso(BIS), "tage": round((BIS - VON) / 86400.0, 3)},
     "filter": {"harness": sorted(NUR_HARNESS), "modell": sorted(NUR_MODELL),
                "sitzung": sorted(NUR_SITZUNG)},
@@ -2518,6 +2613,19 @@ echo
 #     davor stehen -- sonst faellt genau die Nachricht heraus, die gerade geschrieben wird.
 #   * Eine unlesbare oder unerwartete Cache-Datei ist kein Fehler, sondern ein kalter Start.
 #
+# DEDUP (2026-12-04, Probe 5): Claude Code schreibt dieselbe API-Antwort mehrfach ins Transkript
+# (im Fenster 20.11.-03.12. 269.868 Zeilen, 142.325 eindeutig nach (message.id, requestId)).
+# Der Zwischenspeicher haelt deshalb je Datensatz den Schluessel "<message.id>|<requestId>" (oder
+# null, wenn eines der Felder fehlt: dann zaehlt die Zeile wie bisher). Gezaehlt wird beim
+# Zusammenfuehren, ueber ALLE Dateien: je Schluessel der Datensatz mit dem fruehesten Zeitstempel.
+# Das haelt ueber Lesegrenzen (Wiederholung wird angehaengt, Original steht schon im Speicher)
+# und ueber einen Neuaufbau. Die Speicherversion ist 3 (s.u.); ein Speicher der Version 1 kennt die
+# Schluessel nicht und wird verworfen (kalter Start, nie eine falsche Zahl).
+#
+# BERATER (2026-12-04): Version 3. Eine Zeile traegt seitdem auch die Token der advisor_message-
+# Iterationen (`claude --advisor <modell>`), die nur in message.usage.iterations[] stehen. Ein
+# Speicher der Version 2 hat sie nicht mitgelesen und wird verworfen (kalter Start).
+#
 # GEZAEHLT WIRD DASSELBE WIE VORHER: assistant-Zeilen mit message.usage; Zeilen ohne
 # verwertbaren Zeitstempel werden gezaehlt und auf stderr gemeldet, nie stillschweigend
 # weggelassen. cache_read (Cache-TREFFER) faellt weiterhin bewusst NICHT in die Tages-/
@@ -2533,8 +2641,9 @@ CACHE = sys.argv[1]
 HOME = os.path.expanduser("~")
 WURZEL = os.path.join(HOME, ".claude", "projects")
 # WB_BUDGET_JETZT (Epoch-Sekunden) gibt Tests eine feste Uhr: in den ersten 15 Minuten
-# des UTC-Tags faellt die Zeile "bisher heute" weg, und ein Test um 02:00 Sommerzeit
-# fand sie nicht (Gesamtlauf, 2026-10-13). Ohne die Variable gilt die echte Uhr.
+# des Tages faellt die Zeile "bisher heute" weg (seit 2026-12-04 am LOKALEN Tag, vorher am
+# UTC-Tag; ein Test um 02:00 Sommerzeit fand sie nicht, Gesamtlauf, 2026-10-13). Ohne die Variable
+# gilt die echte Uhr.
 JETZT = float(os.environ.get("WB_BUDGET_JETZT") or time.time())
 FENSTER_TAGE = 8
 # Etwas mehr als das Fenster: der Bericht schaut hoechstens 7 Tage zurueck, der
@@ -2546,7 +2655,7 @@ def lade_cache():
     try:
         with open(CACHE) as fh:
             d = json.load(fh)
-        if not isinstance(d, dict) or d.get("version") != 1:
+        if not isinstance(d, dict) or d.get("version") != 3:
             return {}
         dateien = d.get("dateien")
         return dateien if isinstance(dateien, dict) else {}
@@ -2568,7 +2677,7 @@ def sichere_cache(dateien):
         os.makedirs(os.path.dirname(CACHE), exist_ok=True)
         tmp = "%s.%d.tmp" % (CACHE, os.getpid())
         with open(tmp, "w") as fh:
-            json.dump({"version": 1, "dateien": schlank}, fh)
+            json.dump({"version": 3, "dateien": schlank}, fh)
         os.replace(tmp, CACHE)
     except Exception:
         # Ein nicht schreibbarer Zwischenspeicher macht den naechsten Lauf langsam, nicht falsch.
@@ -2637,11 +2746,21 @@ def lies_neu(pfad, ab):
             if ts is None:
                 ohne_ts += 1
                 continue
-            saetze.append([ts,
-                           u.get("input_tokens") or 0,
-                           u.get("output_tokens") or 0,
-                           u.get("cache_creation_input_tokens") or 0,
-                           u.get("cache_read_input_tokens") or 0])
+            mid, rid = msg.get("id"), d.get("requestId")
+            ein, aus = u.get("input_tokens") or 0, u.get("output_tokens") or 0
+            cw, cr = u.get("cache_creation_input_tokens") or 0, u.get("cache_read_input_tokens") or 0
+            # `claude --advisor <modell>`: die Berater-Token stehen nur in iterations[] (type
+            # "advisor_message"); die Ausfuehrer-usage ist die Summe der `message`-Iterationen
+            # und enthaelt sie nicht. Der Standardbericht kennt kein Modell, also gehen sie in
+            # dieselbe Zeile (eine Nachricht, ein Schluessel: die Dedup zaehlt sie mit).
+            for it in (u.get("iterations") or []):
+                if isinstance(it, dict) and it.get("type") == "advisor_message":
+                    ein += it.get("input_tokens") or 0
+                    aus += it.get("output_tokens") or 0
+                    cw += it.get("cache_creation_input_tokens") or 0
+                    cr += it.get("cache_read_input_tokens") or 0
+            saetze.append([ts, ein, aus, cw, cr,
+                           "%s|%s" % (mid, rid) if mid and rid else None])
     return saetze, ohne_ts, usage, versatz
 
 
@@ -2664,7 +2783,7 @@ if not pfade:
     sys.exit(0)
 
 cache = lade_cache()
-saetze, ohne_ts_gesamt, usage_gesamt = [], 0, 0
+alle_saetze, ohne_ts_gesamt, usage_gesamt = [], 0, 0
 for pfad, st in pfade:
     e = cache.get(pfad)
     # Geschrumpft heisst: neu geschrieben, gedreht oder abgeschnitten -- der gemerkte Versatz
@@ -2685,11 +2804,22 @@ for pfad, st in pfade:
         e["size"] = st.st_size
         e["mtime"] = st.st_mtime
     cache[pfad] = e
-    saetze.extend(e["s"])
+    alle_saetze.extend(e["s"])
     ohne_ts_gesamt += e.get("ohne_ts", 0)
     usage_gesamt += e.get("usage", 0)
 
 sichere_cache(cache)
+
+# Dedup ueber alle Dateien: je Schluessel der fruehste Datensatz, Datensaetze ohne Schluessel
+# zaehlen alle. Der Zwischenspeicher selbst bleibt unberuehrt (er haelt alle Zeilen).
+saetze, nach_schluessel = [], {}
+for r in alle_saetze:
+    k = r[5] if len(r) > 5 else None
+    if k is None:
+        saetze.append(r)
+    elif k not in nach_schluessel or r[0] < nach_schluessel[k][0]:
+        nach_schluessel[k] = r
+saetze.extend(nach_schluessel.values())
 
 if ohne_ts_gesamt > 0:
     sys.stderr.write("Hinweis: %d von %d Nachrichten ohne verwertbaren Zeitstempel uebersprungen "
@@ -2698,7 +2828,11 @@ if ohne_ts_gesamt > 0:
 # --- Die vier Sichten, aus denselben Datensaetzen wie vorher ---------------------------------
 T5 = JETZT - 5 * 3600
 T7 = JETZT - 7 * 86400
-TAGESBEGINN = JETZT - (JETZT % 86400)
+# Tagesgrenzen der Anzeige: lokaler Kalendertag der Maschine (seit 2026-12-04; vorher UTC).
+# Mitternacht und Stunden kommen aus der Ortszeit samt Sommerzeit des Tages, nie aus
+# "JETZT % 86400". T5, T7 und die Fenster oben sind Zeitspannen und bleiben davon unberuehrt.
+_lt = time.localtime(JETZT)
+TAGESBEGINN = time.mktime((_lt.tm_year, _lt.tm_mon, _lt.tm_mday, 0, 0, 0, 0, 0, -1))
 
 
 def fenster(ab):
@@ -2723,12 +2857,12 @@ print()
 print("== letzte 7 Tage ==")
 print(zeile(fenster(T7)))
 print()
-print("== Trend, Tokens/Tag (input+output+cache_write, OHNE cache_read, UTC-Tagesgrenzen) ==")
+print("== Trend, Tokens/Tag (input+output+cache_write, OHNE cache_read, lokale Tagesgrenzen) ==")
 tage = {}
 for r in saetze:
     if r[0] < T7:
         continue
-    t = time.strftime("%Y-%m-%d", time.gmtime(r[0]))
+    t = time.strftime("%Y-%m-%d", time.localtime(r[0]))
     w = tage.setdefault(t, [0, 0])
     w[0] += r[1] + r[2] + r[3]
     w[1] += r[4]
@@ -2742,10 +2876,10 @@ for r in saetze:
         continue
     heute_total += r[1] + r[2] + r[3]
     heute_cache_read += r[4]
-stunden = (JETZT % 86400) / 3600
-print("== Hochrechnung (heute, UTC) ==")
+stunden = (JETZT - TAGESBEGINN) / 3600
+print("== Hochrechnung (heute, lokal) ==")
 if stunden < 0.25:
-    print("  zu frueh am UTC-Tag (%sh) fuer eine sinnvolle Hochrechnung." % stunden)
+    print("  zu frueh am Tag (%sh) fuer eine sinnvolle Hochrechnung." % stunden)
 else:
     print("  bisher heute: %d Tokens (input+output+cache_write) in %sh ->" % (heute_total, stunden))
     print("  Hochrechnung auf 24h: ~%.0f Tokens" % (heute_total / stunden * 24))

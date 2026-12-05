@@ -664,6 +664,18 @@ EINGEBAUTE_KV = {
                   "Token haelt (KV, Seitentabellen), nicht nur den reinen KV-Cache (theoretisch "
                   "0,0332 in q8). Grundsatz 19,6 GiB als --gewichte-gb."),
     },
+    # Splash 1.7.6 mit Qwen4-35B-A3B UD-Q4_K_XL, Engram-Tabelle gestreamt (--ple-memory auto).
+    "qwen4-35b-a3b-splash": {
+        "mib_je_token": 0.0117,
+        "herkunft": "gemessen",
+        "wann": "2026-12-05",
+        "kv_quant": "q8",
+        "notiz": ("Splash 1.7.6 (KV int8, Vorgabe), Lauf s-stream-131k im Auftrag qwen4-0412, Mac "
+                  "allein: wired vor der langen Anfrage 30.021 MiB, nach 119.484 Token 31.416 MiB, "
+                  "also 1.395 MiB = 0,0117 MiB/Token. Splash nennt KV-Seiten von 352 KiB je 32 "
+                  "Token (0,0107 MiB/Token). Geladen und untaetig fielen 27,5 GiB vom freien "
+                  "Speicher (check-resources), bei 32K und 131K gleich; das ist der Grundsatz."),
+    },
     # Gemma 4 31B (mlx-community/gemma-4-31B-it-qat-4bit). Schluessel = Verzeichnisname, wie
     # wb-mlx-server ihn uebergibt. Hergeleitet wie kv_aus_config() es rechnet, nicht gemessen.
     "gemma-4-31b-it-qat-4bit": {

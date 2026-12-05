@@ -1712,24 +1712,42 @@ def _im_rollout(pfad, ab, text):
 def _codex_zugstand(pfad):
     """Stand des letzten Zuges laut Rollout: 'laeuft' (task_started ohne Abschluss),
     'fertig' (task_complete), 'abgebrochen' (turn_aborted) oder None (nicht lesbar).
-    Gemessen 09.10.2026: nach Escape im Zug steht dort turn_aborted/interrupted."""
+    Gemessen 09.10.2026: nach Escape im Zug steht dort turn_aborted/interrupted.
+
+    Gelesen wird vom Ende her in wachsenden Fenstern, bis eine dieser Marken auftaucht, notfalls
+    die ganze Datei. Befund 05.12.2026 (codex-cli 0.174.0): ein Zug mit vielen Werkzeugaufrufen
+    schrieb nach task_started (Byte 19046) ueber 1 MB ohne weitere Marke; das feste Fenster von
+    512 KiB sah keinen Zug, und `sende` meldete "NICHT aufgenommen" statt Exit 6."""
+    marken = {"task_started": "laeuft", "task_complete": "fertig", "turn_aborted": "abgebrochen"}
     try:
-        with open(pfad, "rb") as f:
-            f.seek(max(0, os.path.getsize(pfad) - 512 * 1024))
-            rest = f.read().decode("utf-8", "replace")
+        groesse = os.path.getsize(pfad)
+        f = open(pfad, "rb")
     except (OSError, TypeError):
         return None
-    stand = None
-    for z in rest.splitlines():
-        if '"event_msg"' not in z:
-            continue
-        try:
-            t = (json.loads(z).get("payload") or {}).get("type")
-        except ValueError:
-            continue
-        stand = {"task_started": "laeuft", "task_complete": "fertig",
-                 "turn_aborted": "abgebrochen"}.get(t, stand)
-    return stand
+    with f:
+        fenster = 512 * 1024
+        while True:
+            ab = max(0, groesse - fenster)
+            try:
+                f.seek(ab)
+                rest = f.read(groesse - ab).decode("utf-8", "replace")
+            except OSError:
+                return None
+            zeilen = rest.splitlines()
+            if ab > 0 and zeilen:
+                zeilen = zeilen[1:]     # die erste Zeile ist angeschnitten
+            for z in reversed(zeilen):
+                if '"event_msg"' not in z:
+                    continue
+                try:
+                    t = (json.loads(z).get("payload") or {}).get("type")
+                except ValueError:
+                    continue
+                if t in marken:
+                    return marken[t]
+            if ab == 0:
+                return None
+            fenster *= 4
 
 
 def _appserver_rpc(sockpfad, methode, params, frist=10):

@@ -207,6 +207,23 @@ remove_worker_entry(){   # $1 = worker name, $2 = base session
   return 0
 }
 
+# Rollenblock (2026-12-04, Audit A1 Nr. 1): Harnesses ohne Rollen-Flag lesen ihre Rolle aus einem Block in
+# der AGENTS.md des Arbeitsordners, den wb-harness-run schreibt. Er steht dort, bis kein lebender Worker
+# mehr darauf Anspruch hat; hinter dem `exec` des Starts gibt es keine Stelle, die ihn wegnimmt. Hier, nach
+# dem Schliessen, nimmt wb-rollenblock den Anspruch dieses Panes zurueck und entfernt den Block, wenn kein
+# anderer lebender Worker im selben Ordner ihn noch braucht. VOR dem Worktree-Abbau, damit dessen
+# Pruefung auf unbeachtete Aenderungen die Datei ohne unseren Block sieht. Best effort wie die uebrigen
+# Aufraeumschritte: Fehlt das Werkzeug oder scheitert es, bleibt Schliessen, Exit-Code und Ablauf
+# unveraendert, es gibt nur einen Hinweis. $WB_ROLLENBLOCK zeigt fuer Tests auf eine Kopie.
+rollenblock_freigeben(){   # pane-id socket-path
+  local pane="$1" sp="$2" werk="${WB_ROLLENBLOCK:-$HOME/.local/bin/wb-rollenblock}" out rc=0
+  [ -x "$werk" ] || return 0
+  out="$("$werk" freigeben --pane "$pane" ${sp:+--socket "$sp"} 2>&1)" || rc=$?
+  [ -n "$out" ] && printf '%s\n' "$out"
+  [ "$rc" -eq 0 ] || echo "wb-close: HINWEIS -- Rollenblock von $pane liess sich nicht freigeben (wb-rollenblock Exit $rc); wb-rollenblock aufraeumen --fix raeumt nach." >&2
+  return 0
+}
+
 cleanup_worktree(){ # $1 = worker name
   local wname="$1" wt="$HOME/.local/bin/wb-worktree" out rc=0
   [ -n "$wname" ] || return 0
@@ -229,33 +246,100 @@ cleanup_worktree(){ # $1 = worker name
 # Schliessen kommt der Worker aus der Team-Gruppe (`wb-gruppe team weg`). Beides ist best
 # effort: fehlt ein Werkzeug oder scheitert es, bleibt Schliessen, Exit-Code und Ablauf
 # unveraendert, es gibt nur einen Hinweis. $WB_TAFEL/$WB_GRUPPE zeigen fuer Tests auf Kopien.
-tafel_austragen(){   # pane-id socket-path worker-name
-  local pane="$1" sp="$2" wname="$3" tafel="${WB_TAFEL:-$HOME/.local/bin/wb-tafel}" ids id platz out
+#
+# Codex-Worker und abgeloeste Wartende (05.12.2026, task; Anlass: ein
+# wartendes `wb-tafel nimm` eines Codex-Workers, PID 68204, lief nach wb-close mit ppid 1 weiter):
+#   * Eine Codex-Shell traegt kein $TMUX_PANE. Ihr Eintrag hat keinen halter.pane, nur halter.vorfahr
+#     (der Pane in der Elternkette beim Eintragen, mit pane_pid). Er gehoert zum Worker, wenn
+#     vorfahr.pane, Socket UND vorfahr.pane_pid zum Pane passen, der gerade geschlossen wird.
+#   * Ein wartendes `nimm --warte` steht mit PID und Startzeit in halter.warte_prozess. Nach dem
+#     Austragen endet es normalerweise selbst (zurueckgezogen). Lebt genau dieser Prozess (PID UND
+#     Startzeit, Befehl wb-tafel) nach WB_CLOSE_NIMM_FRIST Sekunden (Vorgabe 3) noch, bekommt er
+#     SIGTERM, nach weiteren 3 s SIGKILL. Gewaehlt wird nur ueber den Tafel-Eintrag des Panes, nie ueber
+#     ein Namensmuster.
+tafel_austragen(){   # pane-id socket-path worker-name pane-pid
+  local pane="$1" sp="$2" wname="$3" ppid_pane="${4:-}" tafel="${WB_TAFEL:-$HOME/.local/bin/wb-tafel}"
+  local ids id platz wpid wls out wartende=""
   [ -x "$tafel" ] || return 0
   ids="$("$tafel" --json 2>/dev/null | /usr/bin/python3 -c '
 import json, os, sys
-pane, sp = sys.argv[1], sys.argv[2]
+pane, sp, pane_pid = sys.argv[1], sys.argv[2], sys.argv[3]
 try:
     d = json.load(sys.stdin)
 except ValueError:
     sys.exit(0)
 def gleich(a, b):
     return bool(a) and bool(b) and (a == b or os.path.realpath(a) == os.path.realpath(b))
+def vom_pane(h):
+    if h.get("pane"):
+        return h.get("pane") == pane and gleich(h.get("socket", ""), sp)
+    v = h.get("vorfahr") or {}
+    return (v.get("pane") == pane and gleich(v.get("socket", ""), sp)
+            and bool(pane_pid) and str(v.get("pane_pid", "")) == pane_pid)
 for p in d.get("plaetze") or []:
     for e in (p.get("eintraege") or []) + (p.get("schlange") or []):
         h = e.get("halter") or {}
-        if h.get("pane") == pane and gleich(h.get("socket", ""), sp):
-            print("%s\t%s" % (e.get("id", ""), p.get("name", "")))
-' "$pane" "$sp" 2>/dev/null)" || true
+        if vom_pane(h):
+            wp = h.get("warte_prozess") or {}
+            print("%s\t%s\t%s\t%s" % (e.get("id", ""), p.get("name", ""), wp.get("pid") or "",
+                                      " ".join(str(wp.get("lstart") or "").split())))
+' "$pane" "$sp" "$ppid_pane" 2>/dev/null)" || true
   [ -n "$ids" ] || return 0
-  while IFS=$'\t' read -r id platz; do
+  while IFS=$'\t' read -r id platz wpid wls; do
     [ -n "$id" ] || continue
     if out="$("$tafel" gib "$id" 2>&1 </dev/null)"; then
       echo "wb-close: Tafel -- $id ($platz) von ${wname:-$pane} ausgetragen."
     else
       echo "wb-close: HINWEIS -- Tafel-Eintrag $id ($platz) von ${wname:-$pane} liess sich nicht austragen: $(printf '%s\n' "$out" | tail -1)" >&2
     fi
+    if [[ "$wpid" =~ ^[0-9]+$ ]] && [ -n "$wls" ]; then wartende="${wartende}${wpid}|${wls}|${id}"$'\n'; fi
   done <<< "$ids"
+  if [ -n "$wartende" ]; then wartende_nimm_beenden "$wartende" "${wname:-$pane}"; fi
+  return 0
+}
+
+# Lebt <pid> noch als genau der eingetragene `wb-tafel`-Prozess (Startzeit gleich, Befehl wb-tafel)?
+nimm_lebt(){   # pid lstart
+  local ls cmd
+  ls="$(LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null | xargs)" || return 1
+  [ -n "$ls" ] && [ "$ls" = "$2" ] || return 1
+  cmd="$(ps -o command= -p "$1" 2>/dev/null)" || return 1
+  case "$cmd" in *wb-tafel*) return 0 ;; esac
+  return 1
+}
+
+wartende_nimm_beenden(){   # "pid|lstart|id\n…" wer
+  local liste="$1" wer="$2" frist="${WB_CLOSE_NIMM_FRIST:-3}" pid ls id ende rest
+  [[ "$frist" =~ ^[0-9]+$ ]] || frist=3
+  ende=$((SECONDS + frist))
+  while :; do
+    rest=""
+    while IFS='|' read -r pid ls id; do
+      if [ -n "$pid" ] && nimm_lebt "$pid" "$ls"; then rest="${rest}${pid}|${ls}|${id}"$'\n'; fi
+    done <<< "$liste"
+    [ -n "$rest" ] && [ $SECONDS -lt $ende ] || break
+    sleep 0.2
+  done
+  [ -n "$rest" ] || return 0
+  while IFS='|' read -r pid ls id; do
+    [ -n "$pid" ] || continue
+    kill -TERM "$pid" 2>/dev/null || true
+    echo "wb-close: Tafel -- wartendes wb-tafel nimm PID $pid ($id) von $wer beendet (SIGTERM)."
+  done <<< "$rest"
+  ende=$((SECONDS + 3))
+  while :; do
+    liste="$rest"; rest=""
+    while IFS='|' read -r pid ls id; do
+      if [ -n "$pid" ] && nimm_lebt "$pid" "$ls"; then rest="${rest}${pid}|${ls}|${id}"$'\n'; fi
+    done <<< "$liste"
+    [ -n "$rest" ] && [ $SECONDS -lt $ende ] || break
+    sleep 0.2
+  done
+  while IFS='|' read -r pid ls id; do
+    [ -n "$pid" ] || continue
+    kill -KILL "$pid" 2>/dev/null || true
+    echo "wb-close: HINWEIS -- wb-tafel nimm PID $pid ($id) ueberstand SIGTERM, SIGKILL gesendet." >&2
+  done <<< "$rest"
   return 0
 }
 
@@ -463,7 +547,8 @@ close_one(){ # $1 = pane-id or worker-name ; echoes result, returns 0/2
   if [[ "$role" == "orchestrator" ]]; then
     if super_darf_steuern "$pid"; then
       sess="$(base_session_of "$pid")"
-      $T kill-pane -t "$pid" && { echo "wb-close: geschlossen $pid (Orchestrator der Sitzung $sess) — $SUPER_GRUND"; closed_count=$((closed_count+1)); }
+      sp="$($T display -p -t "$pid" '#{socket_path}' 2>/dev/null)"
+      $T kill-pane -t "$pid" && { echo "wb-close: geschlossen $pid (Orchestrator der Sitzung $sess) — $SUPER_GRUND"; rollenblock_freigeben "$pid" "$sp"; closed_count=$((closed_count+1)); }
       return 0
     fi
     echo "wb-close: VERWEIGERT — $pid ist ein ORCHESTRATOR-Pane. Nur der Nutzer beendet Orchestratoren (oder ihr SuperOrchestrator, wenn ein Mensch sie ihm zugeordnet hat: ${SUPER_GRUND:-nicht zugeordnet})."; return 2
@@ -482,8 +567,8 @@ close_one(){ # $1 = pane-id or worker-name ; echoes result, returns 0/2
   capture_worker_context "$pid" "$wname"
   sp="$($T display -p -t "$pid" '#{socket_path}' 2>/dev/null)"
   sess="$(base_session_of "$pid")"
-  tafel_austragen "$pid" "$sp" "$wname"
-  $T kill-pane -t "$pid" && { echo "wb-close: geschlossen $pid (worker=$wname arg=$arg)"; mark_worker_done "$sp" "$sess" "$wname"; cleanup_worktree "$wname"; remove_worker_entry "$wname" "$sess"; gruppe_austragen "$wname"; closed_count=$((closed_count+1)); }
+  tafel_austragen "$pid" "$sp" "$wname" "$($T display -p -t "$pid" '#{pane_pid}' 2>/dev/null || true)"
+  $T kill-pane -t "$pid" && { echo "wb-close: geschlossen $pid (worker=$wname arg=$arg)"; mark_worker_done "$sp" "$sess" "$wname"; rollenblock_freigeben "$pid" "$sp"; cleanup_worktree "$wname"; remove_worker_entry "$wname" "$sess"; gruppe_austragen "$wname"; closed_count=$((closed_count+1)); }
   return 0
 }
 

@@ -22,8 +22,9 @@ PLACEHOLDER_TOKEN = "wb-agents-placeholder"
 ALLOWED_TOOLS = frozenset({"Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebFetch", "WebSearch"})
 KEYS = frozenset({"claude_binary", "model", "prompt", "session_id", "config_dir", "resume",
                   "tools", "append_system_prompt", "extra_env", "effort", "append_system_prompt_file",
-                  "settings_file"})
+                  "settings_file", "advisor"})
 EFFORT_STUFEN = ("low", "medium", "high", "xhigh", "max")
+ADVISOR_MODELLE = ("opus", "sonnet", "fable")
 
 
 def _fail(message: str) -> int:
@@ -75,6 +76,9 @@ def command(config: dict) -> tuple[list[str], dict[str, str]]:
     if config.get("effort"):
         # Gemessen an 2.1.241: erscheint bei Sonnet 5 und Opus 5 als output_config.effort.
         argv += ["--effort", config["effort"]]
+    if config.get("advisor"):
+        # Server-seitiges Advisor-Werkzeug, gemessen an 2.1.337 (Abo, kein API-Schluessel noetig).
+        argv += ["--advisor", config["advisor"]]
     return argv, env
 
 
@@ -89,7 +93,8 @@ def main(argv: list[str]) -> int:
         return _fail("Zugbeschreibung hat unerwartete Felder")
     if (not isinstance(config["tools"], list) or not config["tools"]
             or set(config["tools"]) - ALLOWED_TOOLS or not Path(config["claude_binary"]).is_absolute()
-            or config["effort"] not in (None,) + EFFORT_STUFEN):
+            or config["effort"] not in (None,) + EFFORT_STUFEN
+            or config["advisor"] not in (None,) + ADVISOR_MODELLE):
         return _fail("Zugbeschreibung ist ungueltig")
     Path(config["config_dir"]).mkdir(mode=0o700, parents=True, exist_ok=True)
     child = None

@@ -61,7 +61,7 @@ export const DE: Record<string, string> = {
 
   // --- Tagesverlauf ---------------------------------------------------------
   'tage.titel': 'Verlauf je Tag',
-  'tage.hinweis': 'UTC-Tagesgrenzen, dieselben wie im Bericht von wb-budget.',
+  'tage.hinweis': 'Tagesgrenzen nach Ortszeit dieser Maschine, dieselben wie im Bericht von wb-budget.',
   'tage.leer': 'Für diesen Zeitraum liegen keine Tageswerte vor.',
 
   // --- Harnesses ------------------------------------------------------------
@@ -232,7 +232,7 @@ export const EN: Record<string, string> = {
 
   // --- Daily trend ---------------------------------------------------------
   'tage.titel': 'Trend by day',
-  'tage.hinweis': 'UTC day boundaries, the same ones wb-budget\'s report uses.',
+  'tage.hinweis': 'Day boundaries in this machine\'s local time, the same ones wb-budget\'s report uses.',
   'tage.leer': 'No daily figures are available for this range.',
 
   // --- Harnesses ------------------------------------------------------------

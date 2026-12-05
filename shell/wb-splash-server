@@ -95,10 +95,15 @@ SPLASH_KV_SCHLUESSEL=qwen3.8-27b-splash
 SPLASH_BUCHUNG_NACH_KONTEXT=1
 # Die Argumente fuer `wb-belegung nimm|darf`, eines je Zeile. <kontext> ist die
 # Obergrenze, mit der der Server startet.
+# Je Modell (Qwen4, 04.12.2026): Ein MoE-Modell wie Qwen4-35B-A3B hat einen anderen
+# Grundsatz und einen anderen KV-Wert je Token als qwen3.8. resolve() liest dafuer die
+# Registry-Felder splashGrundsatzGib und splashKvSchluessel; fehlen sie, gelten die
+# qwen3.8-Werte oben unveraendert.
+RES_GRUND=""; RES_KVKEY=""
 splash_buchung_args() {  # <kontext> <modell-id>
   if [ "$SPLASH_BUCHUNG_NACH_KONTEXT" = 1 ]; then
-    printf '%s\n' --gewichte-gb "$SPLASH_GRUNDSATZ_GIB" --kontext "$1" --parallel 1 \
-      --modell "$SPLASH_KV_SCHLUESSEL" --kv-quant q8
+    printf '%s\n' --gewichte-gb "${RES_GRUND:-$SPLASH_GRUNDSATZ_GIB}" --kontext "$1" --parallel 1 \
+      --modell "${RES_KVKEY:-$SPLASH_KV_SCHLUESSEL}" --kv-quant q8
   else
     printf '%s\n' --gewichte-gb "$SPLASH_ARBEITSSATZ_GIB" --nur-gewichte --modell "$2" \
       --parallel 1 --kv-quant off
@@ -157,8 +162,14 @@ with (src / 'models.json').open() as f:
     data = json.load(f)
 models = data['providers'][provider]['models']
 matches = [entry for entry in models if entry.get('id') == model]
-if len(matches) != 1:
+if len(matches) > 1:
     raise SystemExit('Splash-Modell im pi-Eintrag nicht eindeutig gefunden')
+if not matches:
+    # Ein neues Registry-Modell (Qwen4, 04.12.2026) steht noch nicht in der globalen
+    # pi-models.json. Es wird nur in dieser Sitzungskopie ergaenzt; die globale Datei
+    # bleibt unveraendert. Der Provider muss schon da sein (sonst KeyError oben).
+    matches = [{'id': model, 'name': model}]
+    models.append(matches[0])
 matches[0]['contextWindow'] = int(ctx)
 dst.mkdir(mode=0o700, parents=True, exist_ok=True)
 dst.chmod(0o700)
@@ -189,7 +200,28 @@ case "$(uname -s)" in
 esac
 
 # --- Registry-Aufloesung -----------------------------------------------------
-RES_ID=""; RES_REF=""; RES_LADE=""; RES_GEW=""; RES_CTX=""
+RES_ID=""; RES_REF=""; RES_LADE=""; RES_GEW=""; RES_CTX=""; RES_SERVEARGS=()
+# Zusaetzliche `splash serve`-Schalter je Modell aus dem Registry-Feld splashServeArgs
+# (JSON-Liste). Nur Speicher-, Cache- und Effort-Schalter sind erlaubt; Port, Modell,
+# Kontext, Host und Schluessel setzt allein dieses Werkzeug.
+SPLASH_ERLAUBTE_ARGS=" --max-memory --ple-memory --expert-memory --sparse-kv-memory --kv-format --state-format --cached-states --idle-release --max-cache-disk --max-cache-disk-writes --max-concurrent-requests --default-reasoning-effort --weights --language-only "
+serve_args_lesen() {  # <json-liste>: setzt RES_SERVEARGS, Rueckgabe 1 bei unerlaubtem Schalter
+  RES_SERVEARGS=()
+  [ -n "$1" ] || return 0
+  local zeilen zeile
+  zeilen="$(printf '%s' "$1" | python3 -I -c 'import json,sys
+d=json.load(sys.stdin)
+if not isinstance(d,list) or not all(isinstance(x,str) and "\n" not in x for x in d): sys.exit(1)
+print("\n".join(d))' 2>/dev/null)" || { err "splashServeArgs ist keine JSON-Liste aus Zeichenketten."; return 1; }
+  while IFS= read -r zeile; do
+    [ -n "$zeile" ] || continue
+    case "$zeile" in
+      --*) case "$SPLASH_ERLAUBTE_ARGS" in *" ${zeile%%=*} "*) ;; *) err "splashServeArgs: Schalter '$zeile' ist nicht erlaubt."; return 1 ;; esac ;;
+    esac
+    RES_SERVEARGS+=("$zeile")
+  done <<<"$zeilen"
+  return 0
+}
 # Welches Modell `splash serve --model` laedt. Splash 1.3 laedt Pakete wie
 # incoai/Qwen3.8-27B-Splash nicht mehr und nennt selbst den Ersatz: das
 # MLX-Modell der Familie. Die Zuordnung hier gilt nur fuer Registries ohne
@@ -232,6 +264,11 @@ resolve() {
   RES_LADE="$(splash_lademodell "$RES_REF" "$splash_modell")"
   lies_feld "$id" gewichteGb || return 1;    RES_GEW="$LIES_WERT"
   lies_feld "$id" contextWindow || return 1; RES_CTX="$LIES_WERT"
+  lies_feld "$id" splashGrundsatzGib || return 1; RES_GRUND="$LIES_WERT"
+  lies_feld "$id" splashKvSchluessel || return 1; RES_KVKEY="$LIES_WERT"
+  lies_feld "$id" splashServeArgs || return 1
+  serve_args_lesen "$LIES_WERT" || return 1
+  case "$RES_GRUND" in ''|[0-9]*) ;; *) err "splashGrundsatzGib '$RES_GRUND' ist keine Zahl."; return 1 ;; esac
   # modelRef ist hier eine Hugging-Face-Kennung (owner/repo), KEIN Pfad: Splash
   # laedt und verwaltet das Paket selbst.
   case "$RES_REF" in
@@ -410,7 +447,8 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
     fi
   fi
 
-  if [ ! -d "$HFCACHE/models--$(printf '%s' "$RES_LADE" | sed 's#/#--#g')" ]; then
+  # Eine GGUF-Fassung heisst owner/repo:VARIANTE; der Cache-Ordner kennt nur owner/repo.
+  if [ ! -d "$HFCACHE/models--$(printf '%s' "${RES_LADE%%:*}" | sed 's#/#--#g')" ]; then
     err "wb-splash-server: '$RES_LADE' liegt noch nicht im Hugging-Face-Cache — der erste Start laedt Modell und Entwerfer (rund 20 GB) und dauert entsprechend."
   fi
 
@@ -501,7 +539,8 @@ except Exception: print("")' "$AKTUELL" 2>/dev/null)"
     NAMENSARGS=(--served-model-name "$RES_REF" --announce-served-name)
   fi
   newpid="$("$WBN" "$NAME" -- env -u SPLASH_API_KEY "$SPLASH" serve --model "$RES_LADE" \
-    ${NAMENSARGS[@]+"${NAMENSARGS[@]}"} --port "$PORT" --max-context "$kontext" --no-webui)" || {
+    ${NAMENSARGS[@]+"${NAMENSARGS[@]}"} ${RES_SERVEARGS[@]+"${RES_SERVEARGS[@]}"} \
+    --port "$PORT" --max-context "$kontext" --no-webui)" || {
     err "wb-nohup konnte 'splash serve' nicht starten — siehe ~/.local/state/wb-nohup/logs/$NAME.log"
     [ -n "$kennung" ] && "$WBB" gib "$kennung" --fremd >/dev/null 2>&1
     return 1
@@ -746,7 +785,7 @@ cmd_probe() {
   local log="$STATEDIR/probe.log" NAMENSARGS=() pid rc=1 i probe=""
   [ "$RES_LADE" != "$RES_REF" ] && NAMENSARGS=(--served-model-name "$RES_REF" --announce-served-name)
   env -u SPLASH_API_KEY "$SPLASH" serve --model "$RES_LADE" ${NAMENSARGS[@]+"${NAMENSARGS[@]}"} \
-    --port "$PROBE_PORT" --max-context 8192 --no-webui >"$log" 2>&1 &
+    ${RES_SERVEARGS[@]+"${RES_SERVEARGS[@]}"} --port "$PROBE_PORT" --max-context 8192 --no-webui >"$log" 2>&1 &
   pid=$!
   for i in $(seq 1 600); do
     curl -s -m 4 "http://$HOSTB:$PROBE_PORT/v1/models" >/dev/null 2>&1 && { rc=0; break; }
@@ -788,8 +827,10 @@ case "${1:-}" in
   stop)   cmd_stop ;;
   status) cmd_status ;;
   arbeitssatz) printf '%s\n' "$SPLASH_ARBEITSSATZ_GIB" ;;
-  buchung) printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s"}\n' \
+  # `buchung [<alias|id>]`: mit Modell dessen Registry-Werte, ohne die qwen3.8-Vorgabe.
+  buchung) if [ -n "${2:-}" ]; then resolve "$2" || exit 1; fi
+           printf '{"nachKontext": %s, "arbeitssatzGib": %s, "grundsatzGib": %s, "kvSchluessel": "%s"}\n' \
              "$([ "$SPLASH_BUCHUNG_NACH_KONTEXT" = 1 ] && echo true || echo false)" \
-             "$SPLASH_ARBEITSSATZ_GIB" "$SPLASH_GRUNDSATZ_GIB" "$SPLASH_KV_SCHLUESSEL" ;;
-  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung}"; exit 2 ;;
+             "$SPLASH_ARBEITSSATZ_GIB" "${RES_GRUND:-$SPLASH_GRUNDSATZ_GIB}" "${RES_KVKEY:-$SPLASH_KV_SCHLUESSEL}" ;;
+  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
 esac

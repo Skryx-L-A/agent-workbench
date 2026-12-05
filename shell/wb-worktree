@@ -994,6 +994,8 @@ snap_einordnen() {
   if [ -L "$p" ]; then SNAP_GRUND="Symlink, wird nie verfolgt"; return 0; fi
   if [ ! -e "$p" ]; then SNAP_GRUND="verschwunden"; return 0; fi
   if [ ! -d "$p" ] && [ ! -f "$p" ]; then SNAP_GRUND="weder Ordner noch Datei"; return 0; fi
+  # Manifest-Ordner der Fern-Snapshots (wb-snapshot-fern): bleibt, seine Eintraege raeumt fern_raeumen.
+  if [ "$name" = fern ] && [ -d "$p" ]; then SNAP_GRUND="Fern-Manifeste, geraeumt von wb-snapshot-fern --raeumen"; return 0; fi
   if ! { [[ "$name" =~ $SNAP_DATUM_RE ]] || [[ "$name" =~ $SNAP_KOMPAKT_RE ]]; } \
      || ! snap_datum_gueltig "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}"; then
     SNAP_GRUND="kein lesbares Namensdatum"; return 0
@@ -1057,6 +1059,22 @@ snap_einordnen() {
   return 0
 }
 
+# fern_raeumen <loeschen 0|1>: Fern-Snapshots (wb-snapshot-fern, Manifeste in $SNAP_ORT/fern) nach derselben
+# 30-Tage-Regel. Das Werkzeug liegt neben diesem Skript oder im PATH; fehlt es, gibt es nichts zu raeumen
+# (kein Manifest ohne das Werkzeug), ausser der Ordner fern existiert -- dann ein lauter Hinweis.
+fern_raeumen() {
+  [ -d "$SNAP_ORT/fern" ] || return 0
+  local werkzeug opt=()
+  werkzeug="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" 2>/dev/null && pwd)/wb-snapshot-fern"
+  [ -x "$werkzeug" ] || werkzeug="$(command -v wb-snapshot-fern 2>/dev/null)"
+  if [ -z "$werkzeug" ] || [ ! -x "$werkzeug" ]; then
+    say "wb-snapshot-fern nicht gefunden: Fern-Snapshots in $SNAP_ORT/fern bleiben."
+    return 1
+  fi
+  [ "$1" = 1 ] && opt=(--loeschen)
+  "$werkzeug" --raeumen --ort "$SNAP_ORT" ${opt[@]+"${opt[@]}"}
+}
+
 cmd_snapshots_raeumen() {
   local loeschen=0
   shopt -s nullglob
@@ -1090,6 +1108,7 @@ cmd_snapshots_raeumen() {
     if [ "$SNAP_ENT" = LOESCHEN ]; then zu_loeschen+=("$name"); n_l=$((n_l + 1)); else n_b=$((n_b + 1)); fi
   done
   printf '%s' "$zeilen"
+  fern_raeumen "$loeschen" || say "Fern-Snapshots: Raeumung nicht moeglich (siehe oben); lokal bleibt alles wie berichtet."
 
   if [ "$loeschen" -eq 0 ]; then
     say "Trockenlauf: $n_l LOESCHEN, $n_b BLEIBT in $SNAP_ORT. Nichts geloescht (loeschen mit --loeschen)."

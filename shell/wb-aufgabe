@@ -135,11 +135,10 @@ STAENDE_ENDGUELTIG = {"abgenommen", "verworfen"}
 FREIGABE_ARTEN = ["fenster", "vollbild", "ton", "kamera", "fable"]
 NACHTMODUS_WERTE = ["weiter-lokal", "pausieren"]
 
-# docs/AGENTS-PLAN.md, "Das Fallback-Modell": "ohne Eintrag [in den
-# Agent-Einstellungen] mit der Spur ohne Claude-Kontingent, die der Plan
-# vorschlaegt" -- gemessen am 27.08., ein Vorschlag des Plans, keine
-# Entscheidung des Betreibers; AUFTRAG-agents1-nr3.md nennt die Denkstufe dazu.
-FALLBACK_VORGABE = "opencode-openrouter-z-ai-glm-5-3-flash:medium"
+# Fallback-Vorgabe ohne Eintrag in den Agent-Einstellungen (Auftrag
+# rs-f6-fallback, 04.12.): haiku:medium. Der bisherige Wert
+# opencode-openrouter-z-ai-glm-5-3-flash:medium war bezahlt und gesperrt.
+FALLBACK_VORGABE = "haiku:medium"
 
 PFLICHTFELDER_AUFTRAG = [
     "schema_version", "id", "project", "goal", "done_criterion", "loop_type",

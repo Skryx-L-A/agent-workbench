@@ -2649,6 +2649,7 @@ def befehl_tokensicht(k, rest):
     abgefangen (die CLI nennt `ssh` ohne Pfad); ein absoluter Pfad ginge daran vorbei."""
     import http.server
     import secrets
+    import socketserver
     import threading
     prog = os.environ.get("WB_KONTO_TOKENSICHT_CLAUDE") or _claude_bin(False)
     if not prog:
@@ -2727,7 +2728,13 @@ def befehl_tokensicht(k, rest):
                     self.end_headers()
                     self.wfile.write(body)
 
-        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Attrappe)
+        class ServerOhneGetfqdn(http.server.ThreadingHTTPServer):
+            # Homebrew-Python 3.14/3.15: getfqdn("127.0.0.1") braucht ~35 s (gemessen 04.12.2026).
+            def server_bind(self):
+                socketserver.TCPServer.server_bind(self)
+                self.server_name, self.server_port = self.server_address[0], self.server_address[1]
+
+        srv = ServerOhneGetfqdn(("127.0.0.1", 0), Attrappe)
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
         tmp = tempfile.mkdtemp(prefix="wb-konto-sicht.")

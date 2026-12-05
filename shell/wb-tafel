@@ -23,6 +23,7 @@ Anspruch wie ein Pfad, der Hauptbaum, ein Push-Fenster oder das Fragerecht an de
   wb-tafel verlauf [--seit <zeit>] [--platz <p>] [--json]
   wb-tafel aufraeumen [--json]                    Fristen pruefen, Verfallenes austragen, mahnen
   wb-tafel melde-start <platz> --pid <n> [--menge n]   Einbindungsstellen: ein Start ohne/mit Eintrag?
+  wb-tafel selbsttest-anmelden [--frist s]        Aufrufer+Elternprozess als Selbsttest anmelden
   wb-tafel pruefe-commit <repo-pfad>              Commit-Hook: 0 frei, 1 abbrechen, 6 nur warnen
   wb-tafel trotzdem hauptbaum:<repo> --grund "<satz>"  Einmal-Erlaubnis (Orchestrator, Mensch)
   wb-tafel --maschine peer <befehl …>             dieselbe Frage an die Tafel der anderen Maschine (ssh)
@@ -404,6 +405,9 @@ SPERRDATEI = TAFEL + ".lock"
 # ABSCHALTER (2026-10-11): solange diese Datei besteht, stellt die Tafel nichts an Panes zu; jede
 # Meldung steht als nicht-zugestellt im Verlauf, die Gruppe tafel bekommt sie unveraendert.
 ZUSTELLUNG_AUS = os.path.join(STATE_DIR, "zustellung-aus")
+# Selbstanmeldung eines Selbsttests (Werkbank-Regel 04.12.2026: Agenten-Shells lesen keine
+# Prozessumgebungen, siehe selbsttest_angemeldet()/cmd_selbsttest_anmelden unten).
+SELBSTTEST_DATEI = os.path.join(STATE_DIR, "selbsttest.json")
 PLAETZE_LIVE = (os.environ.get("WB_TAFEL_PLAETZE", "")
                 or os.path.join(HOME, ".claude", "workbench", "tafel-plaetze.json"))
 VORLAGE = os.path.join(HIER, "tafel-plaetze.default.json")
@@ -3178,6 +3182,19 @@ def ausgefuehrtes_programm(befehl):
     return None
 
 
+# Huellen, die das Programm als KIND starten und selbst stehen bleiben (env, nice, nohup ... ersetzen sich per
+# exec). Befund 05.12.2026 (t8917c9, t334358): `timeout 900 bash shell/tests/run-all.sh … --tafel-eintrag t…` gab
+# seinen Eintrag am Ende ab (exec in eine sh, tafel_abgeben); die stehende timeout-Huelle loeste der Abgleich zu
+# run-all.sh auf und erfasste sie 0,4 bis 0,6 s danach als unangemeldet. Hat eine solche Huelle ein Kind, bewertet
+# der Abgleich nur das Kind: fuehrt es das Programm noch aus, trifft das Muster dort; ist es die Abgabe-sh, nicht.
+FORKENDE_HUELLEN = frozenset(("timeout", "time", "caffeinate"))
+
+
+def forkende_huelle(befehl):
+    t = (befehl or "").split()
+    return bool(t) and os.path.basename(t[0]) in FORKENDE_HUELLEN
+
+
 def muster_programm(befehl):
     """Was ein 'muster' sieht: nur das ausgefuehrte Programm bzw. die Skriptdatei (bei python -m das
     Modul), nie die Argumente danach. Leer, wenn die Befehlszeile kein Programm ausfuehrt."""
@@ -3469,73 +3486,98 @@ def nachtragen(e, zweck, art, verweis, frist_s, herkunft):
     return e
 
 
-# Selbsttest-Kennzeichen (task, 14.10.): der Selbsttest von run-all.sh (test-wb-tafel-deckung,
-# Block D6) startet run-all.sh selbst mit RUN_ALL_TAFEL_SELFTEST=1 bzw. mit WB_RUN_ALL_TAFEL auf eine
-# andere wb-tafel. Ein solcher Prozess ist kein Gesamtlauf der Live-Tafel und zaehlt im Musterabgleich
-# nicht. GRENZE: die Variablen setzt jeder Prozess selbst; das ist eine Buchung fuer Testlaeufe, keine
-# Zugriffssperre. Jede Ausnahme steht im Verlauf (Ereignis 'selbsttest'), damit ein Missbrauch sichtbar ist.
-# macOS zeigt `ps -E` die Umgebung nur fuer Nicht-Plattformprogramme (gemessen 14.10.: timeout ja, /bin/bash
-# nein), daher gilt die Kennung fuer den Prozess selbst oder seinen direkten Elternprozess.
-LAUFENDE_TAFEL = os.path.realpath(__file__)
-SELBSTTEST_NAMEN = (b"RUN_ALL_TAFEL_SELFTEST", b"WB_RUN_ALL_TAFEL")
+# Selbsttest-Kennzeichen (seit 14.10.2026; seit 04.12.2026 meldet sich der Selbsttest selbst an,
+# statt dass die Tafel seine Umgebung liest): der Selbsttest von run-all.sh (test-wb-tafel-deckung, Block D6, und
+# test-wb-tafel-selbsttest.sh) startet run-all.sh selbst mit RUN_ALL_TAFEL_SELFTEST=1. Ein
+# solcher Prozess ist kein Gesamtlauf der Live-Tafel und zaehlt im Musterabgleich nicht.
+#
+# BIS 04.12.2026 las dieser Code die UMGEBUNG des fremden Prozesses (`ps -E`/sysctl
+# KERN_PROCARGS2/proc/environ). Das ist jetzt verboten (Werkbank-Regel: Agenten-Shells lesen
+# keine Prozessumgebungen -- dort koennen z.B. OAuth-Token von Konto-Sitzungen stehen) und war
+# auf macOS 27.2.1 ohnehin zerbrochen: `sysctl(KERN_PROCARGS2)` liefert dort fuer keinen Prozess
+# mehr eine Umgebung (gemessen 04.12.2026).
+#
+# NEU: der Selbsttest meldet sich SELBST an (`wb-tafel selbsttest-anmelden`, siehe
+# cmd_selbsttest_anmelden), statt dass die Tafel seine Umgebung liest. Vertrauensgrundlage ist
+# os.getppid() in cmd_selbsttest_anmelden -- die vom Kernel gelieferte PID des direkten
+# Aufrufers, die niemand faelschen kann, indem er eine andere PID behauptet. GRENZE (unveraendert
+# gegenueber der alten Umgebungsvariable): jeder lokale Prozess kann sich selbst anmelden, das ist
+# eine Buchung fuer Testlaeufe, keine Zugriffssperre. Jede Anmeldung UND jede gewaehrte Ausnahme
+# stehen im Verlauf ('selbsttest-anmeldung' bzw. 'selbsttest'), damit Missbrauch sichtbar bleibt.
+# Fail-closed: fehlt die Anmeldedatei, ist sie abgelaufen oder unlesbar, gilt der Prozess wie
+# jeder andere unangemeldete Lauf -- genau wie zuvor bei fehlender Umgebungsvariable.
+#
+# WB_RUN_ALL_TAFEL (Zeigt auf eine andere Tafel): entfaellt als EIGENES Kennzeichen. Es gab dafuer
+# nie ein Umgebungsaequivalent ueber Exec hinaus, und es braucht auch keins mehr: zeigt
+# WB_RUN_ALL_TAFEL anderswo, registriert sich run-all.sh (siehe shell/tests/run-all.sh,
+# TAFEL_BIN) ohnehin nur bei JENER Tafel, nie bei dieser -- diese Tafel sieht dann gar keinen
+# Aufruf, weder angemeldet noch unangemeldet (test-wb-tafel-selbsttest.sh Fall W ist entsprechend
+# angepasst, siehe dessen Kopf).
 
 
-def prozess_umgebung(pid):
-    """Die Umgebung von <pid> als Liste der Eintraege NAME=WERT (bytes), [] wenn nicht lesbar. Gelesen wird der NUL-getrennte
-    Block, nicht `ps -E`: dort stehen die Eintraege ohne Trennung hintereinander, und ein Wert, der den Text NAME=1 enthaelt,
-    sieht aus wie eine Variable (30.10.2026: eine exportierte Shell-Funktion machte einen echten Lauf zum Selbsttest)."""
-    pid = int(pid)
+def _selbsttest_anmeldungen():
+    """{pid:int -> bis:float} aus SELBSTTEST_DATEI, leer wenn fehlend/unlesbar/kaputt (fail-closed)."""
     try:
-        if os.path.isdir("/proc/self"):
-            with open("/proc/%d/environ" % pid, "rb") as f:
-                return [t for t in f.read().split(b"\0") if t]
-        import ctypes
-        import struct
-        libc = ctypes.CDLL(None, use_errno=True)
-        mib = (ctypes.c_int * 3)(1, 49, pid)        # CTL_KERN, KERN_PROCARGS2
-        groesse = ctypes.c_size_t(0)
-        if libc.sysctl(mib, 3, None, ctypes.byref(groesse), None, 0) != 0:
-            return []
-        puffer = ctypes.create_string_buffer(groesse.value)
-        if libc.sysctl(mib, 3, puffer, ctypes.byref(groesse), None, 0) != 0:
-            return []
-        # Aufbau: argc (int), Programmpfad, NUL-Fuellung, argv[argc], Umgebung
-        roh = puffer.raw[:groesse.value]
-        if len(roh) < 8:
-            return []
-        argc = struct.unpack("i", roh[:4])[0]
-        rest = roh[4:]
-        i = rest.index(b"\0")
-        while i < len(rest) and rest[i] == 0:
-            i += 1
-        return [t for t in rest[i:].split(b"\0")[argc:] if t]
-    except (OSError, ValueError, ArithmeticError, IndexError):
-        return []
+        with open(SELBSTTEST_DATEI, encoding="utf-8") as f:
+            daten = json.load(f)
+        return {int(k): float(v.get("bis", 0)) for k, v in daten.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
 
 
 def selbsttest_kennzeichen_eins(pid):
-    """Kennzeichen aus der Umgebung von <pid> (nur lesen), sonst ''. Ausgewertet werden allein die
-    Variablen RUN_ALL_TAFEL_SELFTEST (= 1) und WB_RUN_ALL_TAFEL (andere Tafel als die laufende). Die Argumente
-    zaehlen nicht, und der Wert einer anderen Variable auch nicht, selbst wenn er die Namen als Text enthaelt;
-    Werte anderer Variablen werden nicht ausgegeben."""
-    for eintrag in prozess_umgebung(pid):
-        name, _, wert = eintrag.partition(b"=")
-        if name not in SELBSTTEST_NAMEN:
-            continue
-        if name == b"RUN_ALL_TAFEL_SELFTEST" and wert == b"1":
-            return name.decode()
-        if name == b"WB_RUN_ALL_TAFEL" and wert and os.path.realpath(wert.decode("utf-8", "replace")) != LAUFENDE_TAFEL:
-            return name.decode()
-    return ""
+    """'selbsttest-anmeldung', wenn <pid> sich selbst angemeldet hat und die Anmeldung noch nicht
+    abgelaufen ist, sonst ''. Liest nur die eigene Anmeldedatei dieser Tafel, nie einen fremden
+    Prozess."""
+    bis = _selbsttest_anmeldungen().get(int(pid))
+    return "selbsttest-anmeldung" if bis and bis > time.time() else ""
 
 
 def selbsttest_kennzeichen(pid, kette):
-    """Selbsttest-Kennzeichen am Prozess oder seinem direkten Elternprozess (kette[0])."""
+    """Selbsttest-Kennzeichen am Prozess oder seinem direkten Elternprozess (kette[0]) -- dieselbe
+    Reichweite wie frueher bei der Umgebungsvariable (dort wegen macOS' Plattform-Grenze bei
+    `ps -E`, hier weil cmd_selbsttest_anmelden aus demselben Grund BEIDE PIDs eintraegt)."""
     for q in ([pid] + list(kette[:1])):
         k = selbsttest_kennzeichen_eins(q)
         if k:
             return k
     return ""
+
+
+def cmd_selbsttest_anmelden(a, cfg, maschine):
+    """`wb-tafel selbsttest-anmelden [--frist s]`: der AUFRUFENDE Prozess (os.getppid(), vom Kernel
+    geliefert, nicht erfragt) meldet sich und seinen direkten Elternprozess als Selbsttest an --
+    der Musterabgleich zaehlt beide fuer <frist> Sekunden (Vorgabe 120 s) nicht als unangemeldeten
+    Gesamtlauf. Ersetzt die fruehere Umgebungsvariable RUN_ALL_TAFEL_SELFTEST=1 (siehe Kommentar
+    oben bei selbsttest_kennzeichen). WER SICH ANMELDEN KANN: jeder lokale Prozess sich selbst --
+    das ist absichtlich keine staerkere Schranke als vorher (die Umgebungsvariable konnte jeder
+    Prozess genauso frei setzen); die Anmeldung kann NIE eine andere PID als den eigenen
+    Aufrufer/dessen Elternprozess betreffen (os.getppid() ist nicht faelschbar), und jede
+    Anmeldung steht im Verlauf. Kein Freigabewert: die Datei traegt nur PID und Verfallszeit,
+    keinen Text, der anderswo als Berechtigung durchginge."""
+    aufrufer = os.getppid()
+    tab = prozesstabelle()
+    eltern = tab.get(aufrufer, (0, ""))[0] or None
+    jetzt = time.time()
+    bis = jetzt + max(1.0, float(a.frist))
+    os.makedirs(STATE_DIR, exist_ok=True)
+    try:
+        with open(SELBSTTEST_DATEI, encoding="utf-8") as f:
+            daten = json.load(f)
+    except (OSError, ValueError):
+        daten = {}
+    daten = {k: v for k, v in daten.items() if isinstance(v, dict) and float(v.get("bis", 0)) > jetzt}
+    daten[str(aufrufer)] = {"bis": bis}
+    if eltern:
+        daten[str(eltern)] = {"bis": bis}
+    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix=".selbsttest-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(daten, f)
+    os.replace(tmp, SELBSTTEST_DATEI)
+    verlauf_schreiben("selbsttest-anmeldung", pid=aufrufer, eltern=eltern, bis=bis)
+    gib_aus("ANGEMELDET: Selbsttest fuer PID %d%s bis %.0f" % (
+        aufrufer, (" und PID %d" % eltern) if eltern else "", bis))
+    return EXIT_OK
 
 
 def muster_plaetze(cfg, maschine):
@@ -3579,6 +3621,8 @@ def muster_messung(tab, p, regs):
         # Muster (Fehlalarm 11.10.:55, PID 81771). Bei `python -m` ist es das Modul.
         ausgefuehrt = muster_programm(cmd)
         if ausgefuehrt and any(r.search(ausgefuehrt) for r in regs) and not nur_auskunft(cmd):
+            if forkende_huelle(cmd) and kinder.get(pid):
+                continue        # das Kind fuehrt das Programm aus und wird selbst bewertet
             treffer.append((len(ahnenkette(tab, pid)), pid))
     recs = []
     # Obere zuerst: ein neuer Zwangseintrag am oberen Treffer deckt seine Treffer darunter
@@ -6442,6 +6486,10 @@ def main(argv):
     s.add_argument("--pid", type=int, required=True, help="der gestartete Prozess")
     s.add_argument("--menge", type=float, default=None)
 
+    s = sub.add_parser("selbsttest-anmelden", help="Aufrufer (os.getppid()) und dessen Elternprozess "
+                                                    "fuer --frist Sekunden als Selbsttest anmelden")
+    s.add_argument("--frist", type=float, default=120.0)
+
     # argparse's REMAINDER positional would consume valid nimm options such as
     # --frist. Split only at the explicit separator, then parse the options
     # normally and attach the remaining argv to the nimm namespace.
@@ -6482,7 +6530,8 @@ def main(argv):
     rc = {"ueberblick": cmd_ueberblick, "frei": cmd_frei, "nimm": cmd_nimm, "anstellen": cmd_anstellen,
           "gib": cmd_gib, "verlaengern": cmd_verlaengern, "binden": cmd_binden, "vorrang": cmd_vorrang,
           "plaetze": cmd_plaetze, "verlauf": cmd_verlauf, "aufraeumen": cmd_aufraeumen,
-          "melde-start": cmd_melde_start, "waechter": cmd_waechter, "pruefe-commit": cmd_pruefe_commit,
+          "melde-start": cmd_melde_start, "selbsttest-anmelden": cmd_selbsttest_anmelden,
+          "waechter": cmd_waechter, "pruefe-commit": cmd_pruefe_commit,
           "trotzdem": cmd_trotzdem}[befehl](a, cfg, maschine)
     # Was ein Befehl ohne eigenes zustellen() gesammelt hat. Bei fehler() (sys.exit) wird
     # nichts gesendet: der Zustand dieses Aufrufs wurde dann auch nicht geschrieben.

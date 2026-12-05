@@ -14,13 +14,13 @@ import type { MobileDialogSession } from './opencode';
  *   - AskUserQuestion, one single-select question, 2..4 options
  *   - AskUserQuestion, two single-select questions with 2 options each, answered
  *     one visible step at a time (each step is its own atomic key sequence); in 2.1.296, 2.1.300,
- *     2.1.302, 2.1.303, 2.1.306, 2.1.307, 2.1.308, 2.1.309, 2.1.310, 2.1.311, 2.1.312, 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334 and 2.1.335 also 2 tabs with 2..4 options per tab, 3 tabs with 2 options each, 3 tabs with 3 or 4 options
+ *     2.1.302, 2.1.303, 2.1.306, 2.1.307, 2.1.308, 2.1.309, 2.1.310, 2.1.311, 2.1.312, 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 also 2 tabs with 2..4 options per tab, 3 tabs with 2 options each, 3 tabs with 3 or 4 options
  *     each and 4 tabs with 2 options each (MEASURED_TAB_FORMS)
  *   - Bash and Edit permission dialogs with exactly Yes / <persistent> / No, and (measured
  *     2.1.296) Bash with Yes / <persistent> / Yes, and switch to auto mode / No
  * 2.1.296 was measured in the fullscreen renderer (`"tui": "fullscreen"`) and inline.
- * 2.1.299, 2.1.300, 2.1.302, 2.1.303, 2.1.306, 2.1.307, 2.1.308, 2.1.309, 2.1.310, 2.1.311, 2.1.312, 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334 and 2.1.335 were measured in the fullscreen renderer; every dialog drew as in 2.1.296.
- * 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334 and 2.1.335 (each measured): a chat message sent while a question is open is taken as the answer
+ * 2.1.299, 2.1.300, 2.1.302, 2.1.303, 2.1.306, 2.1.307, 2.1.308, 2.1.309, 2.1.310, 2.1.311, 2.1.312, 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 were measured in the fullscreen renderer; every dialog drew as in 2.1.296.
+ * 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 (each measured): a chat message sent while a question is open is taken as the answer
  * (free text, not option 1). The kern refuses `POST /sessions/:id/messages` while any Claude dialog
  * is open (kern.ts, `eingabeGesperrt`), so the phone route sends no such message.
  * Not offered although measurable: the free-text row "Type something.", "Chat about
@@ -29,7 +29,7 @@ import type { MobileDialogSession } from './opencode';
  * the permission mode of the whole session).
  */
 
-export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'] as const);
+export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'] as const);
 type ClaudeMeasuredVersion = (typeof CLAUDE_MEASURED_VERSIONS)[number];
 const ACCEPTED_VERSION_STRINGS = new Map<string, ClaudeMeasuredVersion>(
   CLAUDE_MEASURED_VERSIONS.flatMap((version) => [[version, version], [`${version} (Claude Code)`, version]]),
@@ -86,6 +86,8 @@ interface ParsedDialog {
   readonly selectedIndex: number;
   // Review page only: true when "Ready to submit your answers?" is missing (measured from 2.1.327 on).
   readonly reviewWithoutPrompt?: boolean;
+  // Permission dialogs only: true when the footer ends with " · ctrl+x r to report unwanted prompt" (measured in 2.1.336 and 2.1.337).
+  readonly permissionReportHint?: boolean;
 }
 
 type Parsed =
@@ -132,21 +134,21 @@ export const CLAUDE_MEASURED_KEY_TABLE = MEASURED_KEYS;
  */
 const MEASURED_TAB_FORMS: Readonly<Record<string, readonly ClaudeMeasuredVersion[]>> = Object.freeze({
   'step:2x2': CLAUDE_MEASURED_VERSIONS,
-  'step:2x3': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'step:2x4': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'step:3x2': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'step:3x3': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'step:3x4': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'step:4x2': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
+  'step:2x3': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'step:2x4': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'step:3x2': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'step:3x3': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'step:3x4': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'step:4x2': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
   'review:2': CLAUDE_MEASURED_VERSIONS,
-  'review:3': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
-  'review:4': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'],
+  'review:3': ['2.1.296', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
+  'review:4': ['2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'],
 });
 
 export const CLAUDE_MEASURED_TAB_FORMS = MEASURED_TAB_FORMS;
 
 // Versions whose review page has no "Ready to submit your answers?" line (measured 18.11.2026); every other version has it.
-const REVIEW_WITHOUT_PROMPT_VERSIONS: readonly string[] = ['2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335'];
+const REVIEW_WITHOUT_PROMPT_VERSIONS: readonly string[] = ['2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'];
 
 function fail(code: 'bad_request' | 'stale_target' | 'capability_unavailable' | 'prompt_changed', message: string): never {
   throw new MobileAuthError(code, message);
@@ -168,7 +170,9 @@ const NAMED_RULE = /^─{20,} [^─\s](?:[^─]*[^─\s])? ─{1,4}$/;
 const RULE = { test: (line: string): boolean => PLAIN_RULE.test(line) || NAMED_RULE.test(line) };
 const DASHED_RULE = /^╌{20,}$/;
 const ASK_FOOTER = /^Enter to select · (?:↑\/↓|Tab\/Arrow keys) to navigate · Esc to cancel$/;
-const PERMISSION_FOOTER = /^ Esc to cancel · Tab to amend$/;
+const PERMISSION_FOOTER = /^ Esc to cancel · Tab to amend(?: · ctrl\+x r to report unwanted prompt)?$/;
+// Versions whose permission footer carries the report hint (measured 03.12.2026, confirmed 04.12.2026 for 2.1.337); every other version prints the plain footer.
+const PERMISSION_REPORT_HINT_VERSIONS: readonly string[] = ['2.1.336', '2.1.337'];
 const ASK_OPTION = /^(❯ |  )([1-9])\. (\S.*)$/;
 const PERMISSION_OPTION = /^ (?:❯| ) ([1-9])\. (\S.*)$/;
 const TAB_BAR = /^←  (.+)  ✔ Submit  →$/;
@@ -314,7 +318,7 @@ function parseAskReview(lines: readonly string[]): Parsed {
     return unsupported('the review rows are not in the measured layout');
   }
   // Until 2.1.326 a line "Ready to submit your answers?" stands between the answers and the two rows;
-  // 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334 and 2.1.335 print the answers directly above them. tableFor allows each version only its measured form.
+  // 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 print the answers directly above them. tableFor allows each version only its measured form.
   const withoutPrompt = region[count - 3] !== 'Ready to submit your answers?';
   const itemsEnd = withoutPrompt ? count - 2 : count - 3;
   const reviewIndex = region.lastIndexOf('Review your answers', itemsEnd - 1);
@@ -348,7 +352,7 @@ function parseAskReview(lines: readonly string[]): Parsed {
   };
 }
 
-function parsePermission(lines: readonly string[], footerIndex: number): Parsed {
+function parsePermission(lines: readonly string[], footerIndex: number, reportHint: boolean): Parsed {
   const above = lines.slice(0, footerIndex);
   const clean = withoutBlank(above);
   let questionIndex = -1;
@@ -394,6 +398,7 @@ function parsePermission(lines: readonly string[], footerIndex: number): Parsed 
       text,
       options: rows.groups.map((option) => ({ index: option.number, label: option.label })),
       selectedIndex: rows.cursor,
+      permissionReportHint: reportHint,
     },
   };
 }
@@ -431,7 +436,7 @@ export function parseClaudeDialog(text: string): Parsed {
   const footerIndex = lines.length - 1;
 
   if (ASK_FOOTER.test(last)) return parseAskQuestion(lines, footerIndex);
-  if (PERMISSION_FOOTER.test(last)) return parsePermission(lines, footerIndex);
+  if (PERMISSION_FOOTER.test(last)) return parsePermission(lines, footerIndex, last.includes('report unwanted prompt'));
   if (/^(?:❯ |  )2\. Cancel$/.test(last)) return parseAskReview(lines);
   // A dialog-looking bottom line in an unmeasured shape must not be mistaken for an idle pane.
   if (/(?:^| )Esc to cancel(?: ·|$)/.test(last) || /^ ?Enter to (?:select|confirm) ·/.test(last)) {
@@ -487,6 +492,7 @@ function tableFor(dialog: ParsedDialog, version: ClaudeMeasuredVersion): Readonl
     if ((dialog.reviewWithoutPrompt === true) !== REVIEW_WITHOUT_PROMPT_VERSIONS.includes(version)) return null;
     return tabFormMeasured(`review:${dialog.tabs.length}`, version) ? MEASURED_KEYS['ask_review:2'] : null;
   }
+  if ((dialog.kind === 'permission_bash' || dialog.kind === 'permission_edit') && (dialog.permissionReportHint === true) !== PERMISSION_REPORT_HINT_VERSIONS.includes(version)) return null;
   return MEASURED_KEYS[`${dialog.kind}:${dialog.options.length}`] ?? null;
 }
 

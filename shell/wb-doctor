@@ -17,7 +17,7 @@
 #   wb-doctor --fix      repariert, was sicher reparierbar ist
 #   wb-doctor --fix --closed-views   schliesst zusaetzlich ueberzaehlige Sichten
 #
-# Vierzehn Pruefungen, von 0 bis 13. Pruefung 8 vergleicht die Zustandsdateien der Startseite mit den
+# Fuenfzehn Pruefungen, von 0 bis 14 (14 meldet verwaiste Rollenbloecke, siehe unten). Pruefung 8 vergleicht die Zustandsdateien der Startseite mit den
 # laufenden tmux-Sessions und nennt fuer jede fortsetzbare, aber nicht mehr
 # laufende Session den fertigen `wb-session-delete`-Aufruf — Loeschen bleibt
 # Handarbeit, --fix fasst dort nichts an.
@@ -138,6 +138,40 @@ if [ -x "$BIN/wb-harness-config" ]; then
   fi
 else
   hinweis "wb-harness-config ist nicht installiert — Konfigurationsdateien ungeprueft"
+fi
+
+echo
+# == 14. Verwaiste Rollenbloecke ================================================
+# Auch VOR dem tmux-Gate: ohne tmux-Server gibt es keine lebenden Worker, und genau dann stehen die
+# Reste am deutlichsten da. Anlass (2026-12-04, Audit A1 Nr. 1/2): wb-harness-run schrieb den Rollenblock
+# eines Datei-Harness-Workers (`<!-- wb-rolle worker anfang -->`) in die AGENTS.md des Arbeitsordners und
+# nahm ihn nach dem Worker-Ende nie weg; ~/AI/AGENTS.md trug ihn seit dem 09.10. und jede Sitzung dort las
+# eine veraltete Worker-Rolle, auch ein Hauptagent. Neue Bloecke haben ein Besitzregister und gehen mit
+# dem letzten lebenden Worker (wb-close, naechster Start); hier stehen die Reste davor und die eines
+# abgestuerzten Workers. Vorgabe: nur Bericht. `--fix` entfernt GENAU den Text zwischen den Marken, nie
+# fremden Text; ein Ordner mit lebendem Worker-Pane bleibt unangetastet.
+echo "== 14. Verwaiste Rollenbloecke in AGENTS.md-Dateien unter ~/AI =="
+if [ -x "$BIN/wb-rollenblock" ]; then
+  rb_args=(aufraeumen); [ -n "$FIX" ] && rb_args+=(--fix)
+  rb_aus="$("$BIN/wb-rollenblock" "${rb_args[@]}" 2>&1)"; rb_rc=$?
+  if [ "$rb_rc" -eq 0 ]; then
+    printf '%s\n' "$rb_aus" | sed 's/^  ok  */  ok       /'
+  else
+    while IFS= read -r rb_z; do
+      case "$rb_z" in
+        "  VERWAIST  "*) melde "${rb_z#  VERWAIST  }" ;;
+        "  ENTFERNT  "*) tat "${rb_z#  ENTFERNT  }" ;;
+        "  lebt "*)      hinweis "${rb_z#  lebt      }" ;;
+        "") ;;
+        *) hinweis "$rb_z" ;;
+      esac
+    done <<EOF
+$rb_aus
+EOF
+    [ -n "$FIX" ] || hinweis "entfernen: wb-doctor --fix   (oder: wb-rollenblock aufraeumen --fix)"
+  fi
+else
+  hinweis "wb-rollenblock ist nicht installiert — Rollenbloecke ungeprueft"
 fi
 
 echo

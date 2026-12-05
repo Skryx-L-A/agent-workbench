@@ -1,7 +1,7 @@
 #!/bin/bash
 # pi-worker — prompt a PERMANENT local pi chat agent (always-visible pane).
 #
-#   pi-worker [--mensch] [--kontext <stufe|auto>] [--basis <ref>] [--konto gross|klein|auto] <name> <qwen|qwen38|ornith|ornith9|grug|model-id> <workdir> <task...>
+#   pi-worker [--mensch] [--kontext <stufe|auto>] [--basis <ref>] [--konto gross|klein|auto] [--advisor opus|sonnet|fable] <name> <qwen4|qwen38|qwen|ornith|ornith9|grug|model-id> <workdir> <task...>
 #
 # `--konto gross|klein|auto` (task 12.11., task 14.11.2026):
 # fuer einen Claude-Worker das Anthropic-Abo (CLAUDE_CODE_OAUTH_TOKEN aus dem
@@ -14,7 +14,7 @@
 #
 # `--basis <ref>` (27.10.2026, an beliebiger Stelle vor dem Namen): der Worktree
 # wb/<name> entsteht auf <ref> statt auf dem HEAD von <workdir>, z. B.
-#   pi-worker --basis development w1 qwen38 ~/AI/claude-workbench "<auftrag>"
+#   pi-worker --basis development w1 qwen4 ~/AI/claude-workbench "<auftrag>"
 # Fehlt <ref> oder steht ein vorhandener Baum auf anderer Basis, startet KEIN Worker
 # (Meldung von wb-worktree, Exit 2). Mit --on wird --basis laut abgelehnt (Exit 1).
 #
@@ -77,9 +77,27 @@ PI_WORKER_MIN_ZEILEN=12
 # --konto gross|klein|auto (task 12.11., task 14.11.2026):
 # wie bei claude-worker nur die Angabe WB_CLAUDE_KONTO, nie ein Schluessel/Token. In den
 # Pane gelangt sie woertlich ueber WORKER_ENV (siehe dort).
-BASIS=""; BASIS_GESETZT=""; VOR=()
+# --advisor opus|sonnet|fable (Auftrag rs-f7-advisor, 4.12.2026): nur fuer einen Claude-Worker; die Startzeile
+# bekommt `--advisor <m>`. Berater des server-seitigen Advisor-Werkzeugs von Claude Code (gemessen an 2.1.337).
+# Der Berater muss mindestens so faehig sein wie der Ausfuehrer (haiku < sonnet < opus < fable); geprueft wird
+# nach der Modellwahl (advisor_pruefen unten), VOR dem Pane. Wortgleich in claude-worker.
+advisor_rang() { case "$1" in *haiku*) echo 1 ;; *sonnet*) echo 2 ;; *opus*) echo 3 ;; *fable*) echo 4 ;; *) echo 0 ;; esac; }
+advisor_pruefen() {
+  case "$1" in opus|sonnet|fable) ;; *) echo "FEHLER: --advisor '$1' ist kein Berater -- erlaubt sind nur opus, sonnet oder fable. Kein Worker gestartet." >&2; return 1 ;; esac
+  local re; re="$(advisor_rang "$2")"
+  [ "$re" -eq 0 ] && return 2
+  if [ "$(advisor_rang "$1")" -lt "$re" ]; then
+    echo "FEHLER: --advisor '$1' ist schwaecher als der Ausfuehrer '$2' -- der Berater muss mindestens so faehig sein (Rang haiku < sonnet < opus < fable). Kein Worker gestartet." >&2
+    return 1
+  fi
+  return 0
+}
+BASIS=""; BASIS_GESETZT=""; ADVISOR=""; ADVISOR_GESETZT=""; VOR=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --advisor) [ $# -ge 2 ] || { echo "pi-worker: --advisor braucht einen Wert (opus, sonnet oder fable)." >&2; exit 1; }
+               ADVISOR="$2"; ADVISOR_GESETZT=1; shift 2 ;;
+    --advisor=*) ADVISOR="${1#--advisor=}"; ADVISOR_GESETZT=1; shift ;;
     --basis)   [ -n "${2:-}" ] || { echo "pi-worker: --basis braucht einen Ref." >&2; exit 1; }
                BASIS="$2"; BASIS_GESETZT=1; shift 2 ;;
     --basis=*) BASIS="${1#--basis=}"; BASIS_GESETZT=1; shift
@@ -110,6 +128,7 @@ if [ "${1:-}" = "--on" ]; then
   ONMACHINE="${2:?Maschine (mac|peer)}"; shift 2
   case "$(uname -s)" in Darwin) SELF=mac ;; *) SELF=peer ;; esac
   [ "$ONMACHINE" = "$SELF" ] && { echo "pi-worker: --on gilt nur fuer eine ANDERE Maschine — '$ONMACHINE' ist diese hier. Ohne --on starten." >&2; exit 1; }
+  [ -n "$ADVISOR_GESETZT" ] && { echo "pi-worker: --advisor '$ADVISOR' gilt nur fuer einen Worker auf DIESER Maschine — wb-ssh-worker gibt --advisor nicht weiter. Kein Worker gestartet. Ohne --advisor starten oder lokal (ohne --on)." >&2; exit 1; }
   [ -n "$BASIS_GESETZT" ] && { echo "pi-worker: --basis '$BASIS' gilt nur fuer einen Worker auf DIESER Maschine — der Worktree auf $ONMACHINE entsteht dort, und wb-ssh-worker gibt --basis nicht weiter. Kein Worker gestartet. Ohne --basis starten oder lokal (ohne --on)." >&2; exit 1; }
   # Ein genanntes Konto braucht den Schluesselbund-Eintrag DIESER Maschine (12.11.2026)
   # -- sonst liefe der Worker auf der anderen
@@ -557,16 +576,17 @@ if [ "${1:-}" = "--interrupt" ]; then
 fi
 
 MODEL="${1:?model}"; WORKDIR="${2:?workdir}"; shift 2
-# Redirect deleted Mac aliases before helpers touch state. qwen38 below provides
-# the established Splash ensure and pi-agent context path.
+# Redirect deleted Mac aliases before helpers touch state. Since 04.12.2026 they land on
+# the local default qwen4 (registry alias, Splash ensure and pi-agent context path below);
+# qwen38 stays the named fallback.
 redirect_deleted_mac_model() {
   case "$MODEL" in
     ornith|ornith-35b|ornith-35b-*|ornith:35b|ornith:35b-*|ollama/ornith:35b|ollama/ornith:35b-*)
-      echo "ornith:35b ist gelöscht, qwen3.8 übernimmt" >&2
-      MODEL=qwen38 ;;
+      echo "ornith:35b ist gelöscht, qwen4 übernimmt" >&2
+      MODEL=qwen4 ;;
     grug|grug:*|grug-27b|grug-27b-mlx-q4|grug-27b-mlx-*|*/grug-27b-mlx-*)
-      echo "grug ist gelöscht, qwen3.8 übernimmt" >&2
-      MODEL=qwen38 ;;
+      echo "grug ist gelöscht, qwen4 übernimmt" >&2
+      MODEL=qwen4 ;;
   esac
 }
 redirect_deleted_mac_model
@@ -692,7 +712,7 @@ TASK="$*"
 ENGINE=pi; TITLE="pi:$NAME"
 # Provider fuer den schnellen pi-Pfad (case-Block unten). Ollama ist der
 # Normalfall; qwen38 schaltet unten auf Splash bzw. den ausdruecklichen MLX-Weg.
-# Aliasnamen geloeschter Mac-Modelle sind oben bereits auf qwen38 umgelenkt.
+# Aliasnamen geloeschter Mac-Modelle sind oben bereits auf qwen4 umgelenkt.
 PIPROVIDER=ollama
 # The rendered-pane pattern the ready-wait below looks for. The two built-in
 # harnesses share it (measured in production since V1); a REGISTRY harness brings
@@ -905,7 +925,10 @@ case "$MODEL" in
         echo "FEHLER: Registry-Eintrag '$MODEL' hat harness=pi, aber kein provider/modelRef — kein Spawn." >&2
         exit 1
       fi
-      EFFORT_ID="$MODEL"
+      # Die Registry-Kennung, nicht der Alias (04.12.2026, qwen4): wb-splash-server fuehrt
+      # seinen Stand nach Kennung; ein Alias haette denselben Server als anderes Modell gesehen.
+      EFFORT_ID="$($HOME/.local/bin/wb-state models get "$MODEL" --field id 2>/dev/null || true)"
+      [ -n "$EFFORT_ID" ] || EFFORT_ID="$MODEL"
       PIPROVIDER="$RPROVIDER_PI"
       MODEL="$RMODELREF_PI"
       # mlx-lokal laeuft ueber den umschaltbaren MLX-Server, wie der 'qwen38'-
@@ -926,7 +949,7 @@ case "$MODEL" in
       EFFORT_ID="$MODEL"   # roh, unregistriert -- der Harness-Deckel greift trotzdem (siehe unten)
     else
       echo "FEHLER: unbekanntes Modell '$MODEL'." >&2
-      echo "  Lokal: qwen qwen38 ornith ornith9 grug — oder eine installierte Ollama-ID ('ollama list')." >&2
+      echo "  Lokal: qwen4 (Vorgabe) qwen38 qwen ornith ornith9 grug — oder eine installierte Ollama-ID ('ollama list')." >&2
       echo "  Claude: haiku45 sonnet5 opus5 opus48 fable5 (ueber claude-worker)." >&2
       echo "  Registriert: $($HOME/.local/bin/wb-state models list 2>/dev/null | tr '\n' ' ')" >&2
       exit 1
@@ -938,6 +961,29 @@ esac
 # wie fuer die festen Versionsaliase.
 if [ "$ENGINE" = claude ]; then
   pruefe_festen_claude_alias "$CMODEL" || exit 1
+fi
+
+# --advisor: nur fuer eine Claude-Engine mit bekanntem Rang, und der Berater ist mindestens so faehig wie das
+# Ausfuehrermodell. Vor Speicherbuchung und Pane, damit ein Fehlstart nichts belegt. (claude-worker prueft dasselbe
+# schon vor dem Worktree, soweit das Modell dort bekannt ist.)
+if [ -n "$ADVISOR_GESETZT" ]; then
+  if [ "$ENGINE" != claude ]; then
+    echo "FEHLER: --advisor gilt nur fuer einen Claude-Worker -- '$MODEL' laeuft nicht ueber den Claude-Harness. Kein Worker gestartet." >&2
+    exit 1
+  fi
+  advisor_pruefen "$ADVISOR" "$CMODEL"; ADV_RC=$?
+  if [ "$ADV_RC" -eq 2 ]; then
+    echo "FEHLER: --advisor: das Modell '$CMODEL' hat keinen bekannten Rang (haiku, sonnet, opus, fable) -- claude gibt ihm keinen Berater. Kein Worker gestartet." >&2
+    exit 1
+  fi
+  [ "$ADV_RC" -eq 0 ] || exit 1
+  # fable als Berater: dieselbe Sperre wie fable als Ausfuehrer, nie ohne Wort des Nutzers (decision 2026-12-04; der Nutzer
+  # setzt Fable seit 23.09. nicht mehr ein, ein Berater verbraucht dasselbe Kontingent). Wort des Nutzers heisst hier:
+  # ein von wb-mensch gemessener menschlicher Start (--mensch, MENSCH=1 oben).
+  if [ "$ADVISOR" = fable ] && [ -z "$MENSCH" ]; then
+    echo "FEHLER: --advisor fable nur auf ausdrueckliches des Nutzers Wort (menschlicher Start mit --mensch). Kein Worker gestartet." >&2
+    exit 1
+  fi
 fi
 
 # ANTHROPIC-API-GUTHABEN VOR DEM ABO (Nachtrag task, 11.11.2026,
@@ -1762,7 +1808,9 @@ if [ "$ENGINE" = claude ]; then
   # genau dann, wenn die Kennung KEIN Registry-Treffer ist, also fuer beliebigen
   # Text. Die Registry- und pi-Zweige weiter unten quoten laengst so (Befund
   # aus dem Sicherheits-Review vom 2026-09-21).
-  CFLAGS="--model $(printf %q "$CMODEL") --effort $(printf %q "${EFFORT:-medium}")$SKIPFLAG$RC_SETTINGS$MCPFLAGS"
+  # Berater (rs-f7-advisor): gequotet wie die Modellkennung, aus demselben Grund (Skripttext und @wb_cmd).
+  ADVFLAG=""; [ -n "$ADVISOR" ] && ADVFLAG=" --advisor $(printf %q "$ADVISOR")"
+  CFLAGS="--model $(printf %q "$CMODEL") --effort $(printf %q "${EFFORT:-medium}")$SKIPFLAG$RC_SETTINGS$MCPFLAGS$ADVFLAG"
   # Die Chat-Zuordnung (SPEC-V4 6.3 Punkt 4) installiert sich sonst NIE fuer
   # diesen Zweig: er baut seine Startzeile selbst und laeuft nie durch
   # wb-harness-run, dem einzigen anderen Ort, der den Hook eintraegt. 'claude'
