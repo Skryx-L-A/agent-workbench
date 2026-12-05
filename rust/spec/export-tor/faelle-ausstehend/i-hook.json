@@ -1,0 +1,259 @@
+{
+ "beschreibung": "Hook pre-push: fremde Identitaet, .mailmap, Merge mit fremdem Commit, saubere Identitaet",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.identitaet",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.identitaet"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: url.<{wurzel}/z1.git>.insteadOf https://git.beispiel.invalid/team/anderes und ebenso fuer z2; der Remote heisst also nach aussen https://git.beispiel.invalid/team/anderes.git und https://git.beispiel.invalid/team/produkt.git",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
+ ],
+ "schritte": [
+  {
+   "name": "fremd",
+   "weg": "hook",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Fremd",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "mailmap",
+   "weg": "hook",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Mit mailmap",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    ".mailmap im Arbeitsbaum bildet Assistent Beispiel <assistent@example.invalid> auf Mira Muster <mira.muster@example.invalid> ab; git log mit den Formen %aN und %aE zeigt die erlaubte Identitaet"
+   ]
+  },
+  {
+   "name": "merge-fremder-commit",
+   "weg": "hook",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Auf main",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     },
+     {
+      "hash": "3333333333333333333333333333333333333333",
+      "nachricht": "Merge branch 'main' into feature/x\n",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Der Zweig feature/x steht schon am Remote. Ein Commit von Assistent Beispiel liegt auf main am Remote und nicht auf feature/x. Der Merge-Commit von Mira Muster bringt ihn in feature/x"
+   ]
+  },
+  {
+   "name": "merge-committer-fremd",
+   "weg": "hook",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Merge branch 'feature/y' into feature/x\n",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Ein Merge-Commit mit zwei Eltern; Autor Mira Muster, Committer Assistent Beispiel"
+   ]
+  },
+  {
+   "name": "sauber",
+   "weg": "hook",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "3333333333333333333333333333333333333333",
+      "nachricht": "Sauber",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

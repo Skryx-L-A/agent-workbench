@@ -1,0 +1,58 @@
+{
+ "beschreibung": "Gegenprobe: Befehle, die das Gate durchlaesst",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": null,
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "gate.push_no_verify",
+  "gate.push_hookpfad",
+  "gate.push_git_config_env",
+  "gate.push_unklar"
+ ],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "git push"
+  },
+  {
+   "name": "b02",
+   "befehl": "git push origin feature/x"
+  },
+  {
+   "name": "b03",
+   "befehl": "git push --force-with-lease origin feature/x"
+  },
+  {
+   "name": "b04",
+   "befehl": "git commit -m \"no-verify erklaert\""
+  },
+  {
+   "name": "b05",
+   "befehl": "git log --grep push"
+  },
+  {
+   "name": "b06",
+   "befehl": "git config user.name Beispiel"
+  },
+  {
+   "name": "b07",
+   "befehl": "HOME=/tmp/beispiel git push origin main"
+  },
+  {
+   "name": "b08",
+   "befehl": "ls -la"
+  },
+  {
+   "name": "b09",
+   "befehl": "cat .gitignore"
+  }
+ ]
+}

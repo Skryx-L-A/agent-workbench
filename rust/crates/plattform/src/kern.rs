@@ -8,18 +8,28 @@
 //! takes the lock again for the change. A change that no longer fits then (a session or a port taken meanwhile) is refused, and
 //! the job made for it is dropped, which ends the agent.
 //!
+//! The network limit per `AppContainer` SID (contract, addendum "Netzgrenze je AppContainer-SID (Schritt N1)") follows the same
+//! rule (point 9): the filter engine and the admin helper are called without the lock of the state. The project operations
+//! (`projekt_neu`, `projekt_loeschen` and the check at the start of the service) run one after the other under a lock of their
+//! own ([`Kern::projektsperre`]), which is taken before the lock of the state and never inside it; `peer` and `lauf_zustand`
+//! never take it. Order of the objects: the block of a SID stands before the helper sets its exception, and the exception is
+//! gone, read back by the service itself, before its block goes; never an exception without a block.
+//!
 //! Threat model of rule 4 (Nachtrag 30.11.2026 in the contract): the opponents of the enclosure are the agent and other users.
 //! A process of the person outside the container counts on the level of the person; it can name "Lauf starten" as its parent
 //! (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`) and is not told apart from a child of it.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::antwort::{Antwort, Code, Zustand};
 use crate::form::{Anfrage, Ordner, Peer, Sitzung};
 use crate::steuerpipe::{Aufrufer, Bediener};
 use crate::tabelle::{Schluessel, Tabelle};
+use crate::wfp;
+
+pub mod helfer;
 
 /// How long `lauf_zustand` waits for the confirmation of `leer` while the run is `offen` (contract `dienst`, 21a point 13 (k)).
 pub const ZUSTAND_WARTEN: Duration = Duration::from_secs(1);
@@ -186,6 +196,38 @@ pub trait System {
     /// again; the end of the process closes every job, and `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ends every agent. Under Windows
     /// it never returns; a dummy of a test returns, and the caller then answers `dienst.intern` as before (fail closed).
     fn vergiftet(&self);
+    /// Lays what is missing of the lasting block of the SID `sid` over handle A of the filter engine: provider, sublayer and the
+    /// pair V4 and V6, in one transaction with its read back ([`wfp::sperre_anlegen`], one attempt). Nothing of a failed run
+    /// stands afterwards.
+    ///
+    /// # Errors
+    /// [`wfp::Fehler`], also for a text that is no SID.
+    fn sperre(&self, sid: &str) -> Result<(), wfp::Fehler>;
+    /// Deletes both lasting blocks of `sid` over handle A in one transaction ([`wfp::sperre_loeschen`], one attempt); a block that
+    /// is gone already is success. The sublayer and the provider stay.
+    ///
+    /// # Errors
+    /// [`wfp::Fehler`], also for a text that is no SID.
+    fn sperre_weg(&self, sid: &str) -> Result<(), wfp::Fehler>;
+    /// Lays the permissions of one run over handle B, the dynamic session, per port the pair V4 and V6 in one transaction
+    /// ([`wfp::erlaubnis_anlegen`], one attempt), and gives their keys. Handle B lives as long as the process of the service, so
+    /// every permission falls with it.
+    ///
+    /// # Errors
+    /// [`wfp::Fehler`], also for a text that is no SID.
+    fn erlaubnis(&self, sid: &str, ports: &[u16]) -> Result<Vec<wfp::Kennung>, wfp::Fehler>;
+    /// Deletes the permissions `schluessel` over handle B in one transaction ([`wfp::erlaubnis_loeschen`], one attempt).
+    ///
+    /// # Errors
+    /// [`wfp::Fehler`].
+    fn erlaubnis_weg(&self, schluessel: &[wfp::Kennung]) -> Result<(), wfp::Fehler>;
+    /// One request at the admin helper ([`helfer::PIPE`]): sends `zeile` with an LF and gives the answer line without its LF,
+    /// all within [`helfer::FRIST`]. `None` when there is no answer: the pipe is missing, the limit passed, or the server of the
+    /// pipe fails the check of the system part. The service never holds the lock of its state during this call.
+    fn helfer(&self, zeile: &str) -> Option<Vec<u8>>;
+    /// The SIDs of the list of the loopback exceptions, read by the service itself (`NetworkIsolationGetAppContainerConfig`);
+    /// `None` when the list cannot be read whole.
+    fn ausnahmen(&self) -> Option<Vec<String>>;
 }
 
 /// The exit code of the process when the lock of the state is poisoned (`EX_SOFTWARE`, decision of the orchestrator, 02.12.2026).
@@ -205,19 +247,38 @@ pub fn vergiftungssitzung(sitzung: &Sitzung) -> bool {
     sitzung.as_str() == VERGIFTUNG_SITZUNG
 }
 
+/// The permissions of one run in the filter engine (point 5 of the addendum): its key in the table, its folder and the keys of its
+/// filters (two per port).
+struct Erlaubnis {
+    lauf: Schluessel,
+    ordner: Ordner,
+    schluessel: Vec<wfp::Kennung>,
+}
+
 /// The state behind the lock.
 struct Stand<J> {
     /// The projects: the person and the folder key, with the `AppContainer` SID.
     projekte: BTreeMap<(String, Ordner), String>,
     tabelle: Tabelle<J>,
     naechste: u64,
+    /// The permissions of the runs whose job has not ended yet, by the id of the run.
+    erlaubnisse: BTreeMap<u64, Erlaubnis>,
+    /// Permissions whose delete failed, by person and folder: `projekt_loeschen` of the project tries them again, and the end of
+    /// the process of the service takes them in any case (point 5 of the addendum).
+    reste: Vec<((String, Ordner), Vec<wfp::Kennung>)>,
+    /// The check at the start of the service was green once (point 17 of the addendum).
+    start_gruen: bool,
 }
 
 /// The core of the service: the system and the state.
 pub struct Kern<S: System> {
     system: S,
     stand: Mutex<Stand<S::Job>>,
-    /// Decision EP3: only the test build (feature `ohne_filter`) answers `projekt_neu` with success without the network limit.
+    /// The project operations one after the other ([`Kern::projektsperre`]).
+    projekte: Mutex<()>,
+    /// Decision EP3: the delivered build refuses `projekt_neu` and `projekt_loeschen` with `dienst.intern` until the network
+    /// limit is measured in the Windows VM; only the test build (feature `ohne_filter`) runs them, with the filter engine and the
+    /// helper.
     ohne_filter: bool,
 }
 
@@ -350,7 +411,11 @@ impl<S: System> Kern<S> {
                 projekte: BTreeMap::new(),
                 tabelle: Tabelle::neu(),
                 naechste: 1,
+                erlaubnisse: BTreeMap::new(),
+                reste: Vec::new(),
+                start_gruen: false,
             }),
+            projekte: Mutex::new(()),
             ohne_filter,
         }
     }
@@ -400,9 +465,36 @@ impl<S: System> Kern<S> {
         self.stand.is_poisoned()
     }
 
+    /// The lock of the project operations: `projekt_neu`, `projekt_loeschen` and the check at the start of the service run one
+    /// after the other, so the order block, exception, read back of one SID is never mixed with another operation on it. It is
+    /// taken before the lock of the state, never while that is held. It guards no data, so a panic under it leaves nothing torn,
+    /// and a poisoned lock is taken all the same.
+    fn projektsperre(&self) -> MutexGuard<'_, ()> {
+        self.projekte.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// One call of the filter engine with the one repetition of a busy lock (point 8 of the addendum): fails the start of the
+    /// transaction with `FWP_E_TIMEOUT`, the service waits [`wfp::WIEDERHOLUNG`] and tries once more. Every error is
+    /// `dienst.intern`, also a stop of the service during the wait.
+    fn engine<T>(&self, mut lauf: impl FnMut() -> Result<T, wfp::Fehler>) -> Result<T, Code> {
+        match lauf() {
+            Err(f) if f.schritt == wfp::Schritt::Beginn && wfp::wiederholen(f.code) => {
+                if !self.system.schlafen(wfp::WIEDERHOLUNG) {
+                    return Err(Code::Intern);
+                }
+                lauf().map_err(wfp::Fehler::antwort)
+            }
+            ende => ende.map_err(wfp::Fehler::antwort),
+        }
+    }
+
+    /// `projekt_neu` (point 3 of the addendum): the lasting block of the SID first, read back in its transaction, then the
+    /// helper with `SETZE`; only then the project enters the table. A block that stands already is no error (a second call, or a
+    /// project from the time before a restart of the service). Without an answer of the helper the block stands and the
+    /// exception not: stage 16. Neither call holds the lock of the state.
     fn projekt_neu(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         if !self.ohne_filter {
-            // EP3: without the lasting block of the SID (step N1) the delivered build makes no project (fail closed)
+            // EP3: the delivered build makes no project until the network limit is measured (fail closed)
             return Err(Code::Intern);
         }
         let sid = self
@@ -410,30 +502,126 @@ impl<S: System> Kern<S> {
             .projekt_sid(&aufrufer.sid, ordner)
             .ok_or(Code::Intern)?;
         let schluessel = (aufrufer.sid.clone(), ordner.clone());
-        let mut st = self.stand()?;
-        // K2: a project the person has already is no new one; a new one only below the limit of the person
-        if !st.projekte.contains_key(&schluessel)
-            && projekte_der_person(&st.projekte, &aufrufer.sid) >= PROJEKTE_JE_PERSON
+        let _projekte = self.projektsperre();
         {
-            return Err(Code::Grenze);
+            let st = self.stand()?;
+            // K2: a project the person has already is no new one; a new one only below the limit of the person
+            if !st.projekte.contains_key(&schluessel)
+                && projekte_der_person(&st.projekte, &aufrufer.sid) >= PROJEKTE_JE_PERSON
+            {
+                return Err(Code::Grenze);
+            }
         }
-        st.projekte.insert(schluessel, sid.clone());
+        self.engine(|| self.system.sperre(&sid))?;
+        let antwort = self
+            .system
+            .helfer(&helfer::zeile(helfer::Befehl::Setze, &sid));
+        helfer::gesetzt(antwort.as_deref())?;
+        self.stand()?.projekte.insert(schluessel, sid.clone());
         Ok(Antwort::Projekt { sid })
     }
 
-    /// `projekt_loeschen` (finding K2): only the project of the caller under its own user SID, found by the raw folder key; a
-    /// key of another person, or a project that is gone, changes nothing and is success (repeatable). Stage 14 while a run of
-    /// this person in this folder is `offen`. The delivered build has no helper yet (step N2) and stays fail closed.
+    /// `projekt_loeschen` (finding K2, point 6 of the addendum): only the project of the caller under its own user SID, found by
+    /// the raw folder key; the SID is formed anew, so a project from the time before a restart of the service goes as well, and a
+    /// key of another person reaches only the SID of that key under the caller. Stage 14 while a run of this person in this
+    /// folder is `offen`. Order: the rest of the permissions, the helper with `ENTFERNE`, the list read by the service itself
+    /// (security bearing: the answer of the helper alone is never trusted), then both blocks in one transaction. A step that
+    /// fails leaves the project in the table: stage 17 when the exception stays, `dienst.intern` for the engine; the block
+    /// stands in both. Repeatable: a SID without exception and block is success.
     fn projekt_loeschen(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         if !self.ohne_filter {
             return Err(Code::Intern);
         }
-        let mut st = self.stand()?;
-        if st.tabelle.lauf_lebt(&aufrufer.sid, ordner) {
-            return Err(Code::LaufLebt);
+        let sid = self
+            .system
+            .projekt_sid(&aufrufer.sid, ordner)
+            .ok_or(Code::Intern)?;
+        let schluessel = (aufrufer.sid.clone(), ordner.clone());
+        let _projekte = self.projektsperre();
+        // the project leaves the table at once, so no run of it starts meanwhile; it comes back on a failure
+        let (alt, reste) = {
+            let mut st = self.stand()?;
+            if st.tabelle.lauf_lebt(&aufrufer.sid, ordner) {
+                return Err(Code::LaufLebt);
+            }
+            let alt = st.projekte.remove(&schluessel);
+            let (meine, andere): (Vec<_>, Vec<_>) = std::mem::take(&mut st.reste)
+                .into_iter()
+                .partition(|(k, _)| *k == schluessel);
+            st.reste = andere;
+            let reste: Vec<wfp::Kennung> = meine.into_iter().flat_map(|(_, k)| k).collect();
+            (alt, reste)
+        };
+        if !reste.is_empty()
+            && let Err(code) = self.engine(|| self.system.erlaubnis_weg(&reste))
+        {
+            self.zuruecklegen(schluessel, alt, reste);
+            return Err(code);
         }
-        st.projekte.remove(&(aufrufer.sid.clone(), ordner.clone()));
+        let antwort = self
+            .system
+            .helfer(&helfer::zeile(helfer::Befehl::Entferne, &sid));
+        // review H-5: the service reads the list itself; this read is security bearing and must not go
+        let liste = self.system.ausnahmen();
+        let ende = helfer::entfernt(antwort.as_deref(), liste.as_deref(), &sid)
+            .and_then(|()| self.engine(|| self.system.sperre_weg(&sid)));
+        if let Err(code) = ende {
+            self.zuruecklegen(schluessel, alt, Vec::new());
+            return Err(code);
+        }
         Ok(Antwort::Ok)
+    }
+
+    /// A failed `projekt_loeschen` puts the project back into the table, with the rest of its permissions. A poisoned lock
+    /// cannot, and never grants (U1).
+    fn zuruecklegen(
+        &self,
+        schluessel: (String, Ordner),
+        alt: Option<String>,
+        reste: Vec<wfp::Kennung>,
+    ) {
+        let Ok(mut st) = self.stand() else {
+            return;
+        };
+        if !reste.is_empty() {
+            st.reste.push((schluessel.clone(), reste));
+        }
+        if let Some(sid) = alt {
+            st.projekte.insert(schluessel, sid);
+        }
+    }
+
+    /// The check at the start of the service (point 17 of the addendum, O-2): before the first `lauf_start` is answered, every
+    /// project in the table whose SID stands in the list of the loopback exceptions gets its block, laid as by `projekt_neu`
+    /// (idempotent: a block that stands is left). Green once, it never runs again; red, `lauf_start` answers `dienst.intern`,
+    /// and the next one checks again (fail closed). It removes nothing.
+    fn start_pruefen(&self) -> Result<(), Code> {
+        if self.stand()?.start_gruen {
+            return Ok(());
+        }
+        let _projekte = self.projektsperre();
+        let sids: Vec<String> = self.stand()?.projekte.values().cloned().collect();
+        let liste = self.system.ausnahmen().ok_or(Code::Intern)?;
+        for sid in sids.iter().filter(|s| liste.contains(s)) {
+            self.engine(|| self.system.sperre(sid))?;
+        }
+        self.stand()?.start_gruen = true;
+        Ok(())
+    }
+
+    /// Takes the permissions `erlaubnis` of an ended run out of the engine (point 5 of the addendum). A failed delete does not
+    /// stop the end of the run; its keys stay as a rest for `projekt_loeschen`, and the end of the process takes them.
+    fn erlaubnis_weg(&self, erlaubnis: Option<Erlaubnis>) {
+        let Some(e) = erlaubnis else {
+            return;
+        };
+        if self
+            .engine(|| self.system.erlaubnis_weg(&e.schluessel))
+            .is_err()
+            && let Ok(mut st) = self.stand()
+        {
+            st.reste.push(((e.lauf.nutzer, e.ordner), e.schluessel));
+        }
     }
 
     fn lauf_start(
@@ -461,6 +649,8 @@ impl<S: System> Kern<S> {
             }
             (projekt, st.tabelle.offene_jobs())
         };
+        // point 17 of the addendum: no run before the check at the start of the service was green once
+        self.start_pruefen()?;
         // stage 12, without the lock
         let liste = self.liste_fuer(pid)?;
         let finde = |p: u32| liste.iter().find(|e| e.pid == p);
@@ -526,31 +716,81 @@ impl<S: System> Kern<S> {
             }
         }
         drop(jobs);
-        let id = {
-            let mut st = self.stand()?;
-            // stage 13: a port allowed for another run (checked again when the run is entered)
-            if ports.iter().any(|p| st.tabelle.port_vergeben(*p)) {
-                return Err(fremd);
-            }
-            let id = st.naechste;
-            st.naechste += 1;
-            id
+        let id = self.reservieren(aufrufer, ordner, ports)?;
+        // point 4 of the addendum: the permissions of the run, without the lock; nothing of a failed transaction stands
+        let erlaubnis = Erlaubnis {
+            lauf: schluessel,
+            ordner: ordner.clone(),
+            schluessel: self.engine(|| self.system.erlaubnis(&projekt, ports))?,
         };
-        let job = Arc::new(self.system.job(g_griff, id).ok_or(Code::Intern)?);
-        // the change: a session or a port taken meanwhile refuses it, and the job ends with the agent
-        self.stand()?.tabelle.eintragen(
-            schluessel,
-            ordner.clone(),
-            ports.to_vec(),
-            id,
-            (pid, agent.start),
-            Arc::clone(&job),
-        )?;
+        let job = self.eintragen(erlaubnis, g_griff, id, ports, (pid, agent.start))?;
         // the watch of the caller starts after the entry (finding W-1): a caller that ended before it ends the run at once
         if !self.system.wachen(&job, a_griff, id) {
             self.aufrufer_beendet(id);
         }
         Ok(Antwort::Ok)
+    }
+
+    /// The id of a new run of `lauf_start`, under the lock: the project still stands (a project deleted meanwhile starts no run),
+    /// and no port is allowed for another run (stage 13, checked again when the run is entered).
+    fn reservieren(
+        &self,
+        aufrufer: &Aufrufer,
+        ordner: &Ordner,
+        ports: &[u16],
+    ) -> Result<u64, Code> {
+        let mut st = self.stand()?;
+        if !st
+            .projekte
+            .contains_key(&(aufrufer.sid.clone(), ordner.clone()))
+        {
+            return Err(Code::ProjektUnbekannt);
+        }
+        if ports.iter().any(|p| st.tabelle.port_vergeben(*p)) {
+            return Err(Code::PortFremd);
+        }
+        let id = st.naechste;
+        st.naechste += 1;
+        Ok(id)
+    }
+
+    /// The end of `lauf_start` after the permissions stand: the job of the run `id` with the agent, then the entry in the table
+    /// together with the permissions. A job that cannot be made, or a session or a port taken meanwhile, takes the permissions
+    /// again; the job then ends with the agent.
+    fn eintragen(
+        &self,
+        erlaubnis: Erlaubnis,
+        agent: S::Griff,
+        id: u64,
+        ports: &[u16],
+        prozess: (u32, u64),
+    ) -> Result<Arc<S::Job>, Code> {
+        let Some(job) = self.system.job(agent, id) else {
+            self.erlaubnis_weg(Some(erlaubnis));
+            return Err(Code::Intern);
+        };
+        let job = Arc::new(job);
+        let eingetragen = self.stand().and_then(|mut st| {
+            st.tabelle.eintragen(
+                erlaubnis.lauf.clone(),
+                erlaubnis.ordner.clone(),
+                ports.to_vec(),
+                id,
+                prozess,
+                Arc::clone(&job),
+            )?;
+            Ok(st)
+        });
+        match eingetragen {
+            Ok(mut st) => {
+                st.erlaubnisse.insert(id, erlaubnis);
+                Ok(job)
+            }
+            Err(code) => {
+                self.erlaubnis_weg(Some(erlaubnis));
+                Err(code)
+            }
+        }
     }
 
     fn lauf_zustand(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
@@ -585,9 +825,15 @@ impl<S: System> Kern<S> {
             Some(n) => {
                 // a count above 0 leaves the run `offen`; it is counted again at the next request. A poisoned lock cannot
                 // clean up here, but it never grants (U1, fail closed): the next request of this run ends as `dienst.intern`.
-                if let Ok(mut st) = self.stand() {
-                    st.tabelle.geleert(id, n);
-                }
+                let erlaubnis = self.stand().ok().and_then(|mut st| {
+                    // the job emptied: its permissions go (point 5 of the addendum)
+                    if st.tabelle.geleert(id, n) {
+                        st.erlaubnisse.remove(&id)
+                    } else {
+                        None
+                    }
+                });
+                self.erlaubnis_weg(erlaubnis);
             }
             None => self.schliessen(id),
         }
@@ -595,25 +841,37 @@ impl<S: System> Kern<S> {
 
     /// The service ends the run `id` itself (fail closed): `offen` becomes `geschlossen`, and every process of its job ends.
     fn schliessen(&self, id: u64) {
-        let job = {
+        let (job, erlaubnis) = {
             // a poisoned lock stops the cleanup, never a grant (U1, fail closed)
             let Ok(mut st) = self.stand() else {
                 return;
             };
             let job = st.tabelle.job_offen(id);
             st.tabelle.geschlossen(id);
-            job
+            (job, st.erlaubnisse.remove(&id))
         };
         if let Some(job) = job {
             self.system.beenden(&job);
         }
+        self.erlaubnis_weg(erlaubnis);
     }
 
     fn lauf_ende(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         let schluessel = schluessel(aufrufer, sitzung);
-        let (_, job) = self.stand()?.tabelle.beenden(&schluessel)?;
-        // outside the lock: every process of the job ends, and the job closes when its last clone goes
+        let (job, erlaubnis) = {
+            let mut st = self.stand()?;
+            let (_, job) = st.tabelle.beenden(&schluessel)?;
+            // the permissions of this run only: a session has at most one entry with permissions at a time
+            let id = st
+                .erlaubnisse
+                .iter()
+                .find(|(_, e)| e.lauf == schluessel)
+                .map(|(id, _)| *id);
+            (job, id.and_then(|id| st.erlaubnisse.remove(&id)))
+        };
+        // outside the lock: every process of the job ends, and the job closes when its last clone goes; then its permissions go
         self.system.beenden(&job);
+        self.erlaubnis_weg(erlaubnis);
         Ok(Antwort::Ok)
     }
 
@@ -713,11 +971,13 @@ impl<S: System> Kern<S> {
             return;
         };
         let weg = st.tabelle.aufrufer_weg(id);
+        let erlaubnis = st.erlaubnisse.remove(&id);
         drop(st);
         if let Some((Zustand::Offen, job)) = weg {
             // outside the lock: every process of the job ends, and the job closes with its last clone
             self.system.beenden(&job);
         }
+        self.erlaubnis_weg(erlaubnis);
     }
 }
 
@@ -820,6 +1080,24 @@ mod vergiftung {
         }
         fn vergiftet(&self) {
             self.vergiftet.fetch_add(1, Ordering::SeqCst);
+        }
+        fn sperre(&self, _sid: &str) -> Result<(), wfp::Fehler> {
+            unreachable!()
+        }
+        fn sperre_weg(&self, _sid: &str) -> Result<(), wfp::Fehler> {
+            unreachable!()
+        }
+        fn erlaubnis(&self, _sid: &str, _ports: &[u16]) -> Result<Vec<wfp::Kennung>, wfp::Fehler> {
+            unreachable!()
+        }
+        fn erlaubnis_weg(&self, _schluessel: &[wfp::Kennung]) -> Result<(), wfp::Fehler> {
+            unreachable!()
+        }
+        fn helfer(&self, _zeile: &str) -> Option<Vec<u8>> {
+            unreachable!()
+        }
+        fn ausnahmen(&self) -> Option<Vec<String>> {
+            unreachable!()
         }
     }
 

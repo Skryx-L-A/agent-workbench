@@ -1,0 +1,199 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "gross",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 5,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "klein",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 5,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "leerzeichen-vor-doppelpunkt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "eingerueckt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 5,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "eine-zeile",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 1,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "zeilenende-crlf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "zwei-treffer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 1
+    },
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 4,
+     "art": "trailer",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "zweiter-commit",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 1,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "erster-commit",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "im-text",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "absatz-davor",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "aehnlicher-name",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "anderer-trailer",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Der Trailer-Block ist der letzte Absatz der Nachricht; eine Zeile darin beginnt mit dem Namen, optionalem Leerraum und einem Doppelpunkt",
+  "Kein Fund nennt den Wert des Trailers oder den Namen aus der Liste; eintrag ist der Index in trailer_verboten"
+ ]
+}

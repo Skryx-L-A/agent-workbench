@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Leeres Muster",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "projekte": {
+    "p1": {
+     "branchmodell": null,
+     "ticket": {
+      "muster": ""
+     }
+    }
+   }
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

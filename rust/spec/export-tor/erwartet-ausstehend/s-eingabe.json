@@ -1,0 +1,111 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "pfad-punktpunkt",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "pfad-absolut",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "pfad-rueckstrich",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "pfad-doppelt",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "art-unbekannt",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "ohne-hauptzweig",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "ohne-commit",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "commit-ohne-autor",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "commit-ohne-committer",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "autor-ohne-mail",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "mail-mit-spitzklammer",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "name-mit-zeilenende",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "doppelter-schluessel",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "kein-utf8",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "gueltig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

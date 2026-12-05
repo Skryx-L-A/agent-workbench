@@ -1,0 +1,66 @@
+{
+ "beschreibung": "Ungueltige Aufrufe",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.aufruf",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "leer",
+   "aufruf": []
+  },
+  {
+   "name": "seite-unbekannt",
+   "aufruf": [
+    "pruefe",
+    "--seite",
+    "zug",
+    "--optionen",
+    "{optionen}"
+   ]
+  },
+  {
+   "name": "seite-doppelt",
+   "aufruf": [
+    "pruefe",
+    "--seite",
+    "push",
+    "--seite",
+    "push",
+    "--optionen",
+    "{optionen}"
+   ]
+  },
+  {
+   "name": "ohne-optionen",
+   "aufruf": [
+    "pruefe",
+    "--seite",
+    "push"
+   ]
+  },
+  {
+   "name": "version-mit-wert",
+   "aufruf": [
+    "--version",
+    "x"
+   ]
+  }
+ ]
+}

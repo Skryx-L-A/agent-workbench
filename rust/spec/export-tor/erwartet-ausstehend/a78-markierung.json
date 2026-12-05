@@ -1,0 +1,26 @@
+{
+ "seite": "markierung",
+ "schritte": [
+  {
+   "name": "vorgabe",
+   "rc": null,
+   "text": "Ergebnis des Laufs.\n"
+  },
+  {
+   "name": "an-offen",
+   "rc": null,
+   "text": "Entwurf, KI-unterstützt\nErgebnis des Laufs.\n"
+  },
+  {
+   "name": "an-schon-markiert",
+   "rc": null,
+   "text": "Entwurf, KI-unterstützt\nErgebnis des Laufs.\n"
+  },
+  {
+   "name": "an-abgenommen",
+   "rc": null,
+   "text": "Ergebnis des Laufs.\n"
+  }
+ ],
+ "gemessen": []
+}

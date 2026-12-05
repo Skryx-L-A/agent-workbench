@@ -1447,7 +1447,7 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W1 | Der Agent erreicht Halter und Such-Prozess nur über ihren Kanal. Er öffnet die Halter-Pipe nicht und öffnet weder Halter, Such-Prozess noch Starter als Prozess | Halter-Pipe gemessen; OpenProcess nicht gemessen |
 | W2 | Der Agent erreicht nur die Suche seiner eigenen Sitzung, auch neben einem zweiten Lauf derselben SID | nicht gemessen |
 | W3 | Der Agent liest keine Daten der Person außerhalb der Freigaben: weder Profil noch Ordner anderer Projekte; die Werkbank legt nichts in DPAPI-CurrentUser | gemessen (Fragen 2, 5, 6); DPAPI-CurrentUser selbst entschlüsselt im Container (gemessen), darum die Regel A116 |
-| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet. Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); Browser-Brücke, LAN und Internet nicht gemessen |
+| W4 | Der Agent hat kein Netz außer den Sitzungsports seines Laufs auf `127.0.0.1` und `[::1]` (auch v4-gemappt): kein anderer Hörer auf dem Loopback des Rechners, ausdrücklich nicht die Browser-Brücke, kein LAN, kein Internet. Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden. Mit N1 ist die Sperre gebaut; die Form von OPEN 15 bleibt offen, weil die Prüfung beider Enden mit Filterbedingungen nicht ausdrückbar ist | Sperre und ein erlaubter Port gemessen (Fragen 7, IPv6); Browser-Brücke, LAN und Internet nicht gemessen |
 | W5 | Stirbt der Plattformdienst, endet der Job, oder der Agent erreicht nichts; nie Ausnahme ohne Sperre | gemessen (Fragen 9, 10a) |
 | W6 | Kein Prozess des Laufs verlässt den Job; nach dem Jobende lebt keiner und keine Erlaubnis der SID | gemessen (Fragen 2, 5) |
 | W7 | Nach einem Windows-Neustart stehen Sperre und Ausnahme, die Erlaubnis nicht; ein Prozess der SID erreicht nichts bis zum nächsten Lauf | gemessen (Frage 10b2) |
@@ -1459,6 +1459,8 @@ Schwäche absichtlich ein und muss rot werden; so zeigt sie, dass die genannte M
 | W13 | Das Shell-Werkzeug ist PowerShell im Container; seine Kinder halten W1, W3, W4 und W6; Git Bash ist nicht erreichbar | PowerShell gemessen (Frage 5); bash-Aufruf aus dem Werkzeug nicht gemessen |
 | W14 | Freigegeben werden nur Sitzungsports dieses Laufs: Fordert der Starter einen Port, den kein eigener Weiterleiter hält (etwa die Browser-Brücke), lehnt der Dienst ab, und kein Filter ändert sich. Der Sitzungsport einer Sitzung mit anderer SID ist gesperrt. Grenze (Nachtrag 01.12.2026, W3): Ein Prozess der Person außerhalb des Containers kann mit einem gefälschten Bürgen Sitzungsports freigeben lassen; den Datenfluss schützen dann Schein und `peer` | Gegenproben „anderes Konto“ und „kein Kind“ gemessen (30.11.2026); gefälschter Bürge gemessen (01.12.2026): Ports frei, `peer` nennt die eigene Sitzung, kein Byte zum Hörer |
 | W15 | Kein Abbild mit Geheimnis: Kein Programm der Werkbank, das ein Geheimnis hält (`wb-dienst`, `wb-bruecke`, `modellweg`; alt: nur `wb-dienst`, `wb-bruecke`), hinterlässt unter Windows ein Abbild oder einen Bericht, der das Geheimnis enthält (Nachtrag 01.12.2026). Grenze: Ein Administrator kann den Schlüssel ändern; das liegt über der Person | gemessen für die Vorgabe und den Schlüssel je Programm (Kanarienwert, `wb-dienst`, 01.12.2026); Startprüfung des Schlüssels unter einem Standardkonto gemessen (01.12.2026: ohne Schlüssel Exit 5, mit Schlüssel bestanden); alt: „Startprüfung des Schlüssels nicht gemessen“ |
+| W16 | Der Agent erreicht auf dem Loopback nur die Sitzungsports seines eigenen Laufs. Ein Hörer eines anderen AppContainers, ein Hörer der Person außerhalb jedes Containers und ein Hörer eines Dienstes unter `SYSTEM` bleiben gesperrt, auf `127.0.0.1` wie auf `[::1]` (Nachtrag 04.12.2026 „Netzgrenze je AppContainer-SID“) | nicht gemessen |
+| W17 | Nach `wb-plattform --entfernen` bestehen kein eigener Provider, kein eigener Sublayer und kein eigener Filter mehr, und jedes fremde Objekt der Engine steht unverändert (Nachtrag 04.12.2026 „Netzgrenze je AppContainer-SID“) | nicht gemessen |
 
 Jeder Außentest, der Claude Code startet, legt einen ssh-Stummel vorn in den `PATH` und leert `SSH_AUTH_SOCK`
 (Anforderungsliste, Testaufbau vom 18.11.2026). Jeder VM-Lauf folgt den Regeln der geteilten VM (eigener Schnappschuss,
@@ -1468,7 +1470,7 @@ Rückkehr, nur `frisch-installiert` bleibt).
 
 `pruefen.py` prüft heute: Paarung, Pflichtfelder je Form, Größe und JSON-Lesen, das Schema gegen jeden Fall der Formen
 `konfig` und `steuer` (gültige nimmt es an, Stufen der Schemacodes lehnt es ab, spätere Stufen nimmt es an), die
-Helferzeilen gegen eine Referenz der Stufen 2 bis 5 und je Eigenschaft W1 bis W14 genau einen Fall und eine Gegenprobe. Erst mit dem
+Helferzeilen gegen eine Referenz der Stufen 2 bis 5 und je Eigenschaft W1 bis W17 genau einen Fall und eine Gegenprobe. Erst mit dem
 Bau prüfbar sind die Stufen 10 bis 13 der Einschlussdatei, 9 bis 18 der Steuer-Pipe, die Stufen 1 und 6 des Helfers, die
 Reihenfolge der Stufen, alle `aufruf`-Fälle und alle `vm`-Fälle.
 
@@ -1496,7 +1498,7 @@ python3 -I rust/spec/windows-einschluss/bau-faelle.py            # Schema und F�
 | Kern, Träger | ConPTY des Kern-Dienstes; Browser-Brücke auf dem Loopback des Rechners | die Browser-Brücke ist nie ein Sitzungsport; sie bleibt hinter der Sperre der SID (W4, W14). Ihr Token ist eine zweite Linie, nicht die Grenze |
 | Modellweg, Vertrag `rust/spec/modellweg/` | Modellweg je Sitzung; unter Windows hört der Modellweg selbst auf seinem Sitzungsport, mit eigenem Job (Nachtrag 01.12.2026 „`peer`“; alt: „unter Windows ein Weiterleiter auf einem Sitzungsport“) | Modellweg und Ausgang prüfen unter Windows je Verbindung `peer` mit `tcp` (500 ms Frist, bei Ausbleiben ablehnen; gemessen, Frage 8). Die Anbieterangabe des Harness nennt unter Windows den Sitzungsport statt `127.0.0.1:11434`. Der Weiterleiter meldet `{"bereit":true,"port":<n>}` |
 | Stelle | Projektliste für die Erkennung von Waisen | später; dieser Vertrag braucht sie nicht |
-| Anforderungen | Außentests W1 bis W14 als Fälle zu A03, A115 bis A117, A120 bis A123 | W2, W11 und die Teile „nicht gemessen“ als neue Außentests |
+| Anforderungen | Außentests W1 bis W17 als Fälle zu A03, A115 bis A117, A120 bis A123 | W2, W11 und die Teile „nicht gemessen“ als neue Außentests |
 
 ## Nachtrag 01.12.2026: Funde der Prüfrunde (dienst, bruecke)
 
@@ -2274,7 +2276,7 @@ startet das Programm ohne Argumente`.
 
    alt (Vorschlag des Paketzugs): 78 für „Dienst fehlt oder Ort umgelenkt“. 78 ist die Ladeprüfung; dafür gilt jetzt 71.
 3. **Ablauf von `--einrichten`**, in dieser Reihenfolge, fail closed: Der erste Fehler beendet den Lauf mit seinem Code, nichts wird
-   still repariert.
+   still repariert. Einzige Ausnahme ist das Nachholen von `protokoll\` in Schritt 7 (Entscheid des Orchestrators, 05.12.2026).
    1. `dllsuche::haerten("wb-plattform")` (5).
    2. Der Nutzer des Prozess-Tokens ist `SYSTEM` (77).
    3. Ladeprüfung der C-Laufzeit wie im Nachtrag „Ladeprüfung der C-Laufzeit“, Punkte 1 und 2; die Endpfade kommen aus
@@ -2285,25 +2287,34 @@ startet das Programm ohne Argumente`.
    4. `%ProgramData%` aus `winsys::programmdaten`, nie aus der Umgebung.
    5. Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060), und die SIDs ihrer virtuellen
       Konten lösen auf (`winsys::konto_sid`).
-   6. Nur mit `--erst`: die Ebene und ihre drei Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
+   6. Nur mit `--erst`: die Ebene und ihre vier Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
    7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
-      `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`), Besitzer und
-      DACL gleich Punkt 4. Ein fehlender Ordner, eine Umlenkung oder eine andere Liste ist 71; gleich nach `--erst` ist eine andere
-      Liste ein Fehler beim Zurücklesen (70).
+      `protokoll\`, `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`),
+      Besitzer und DACL gleich Punkt 4. Ein fehlender Ordner, eine Umlenkung oder eine andere Liste ist 71; gleich nach `--erst` ist
+      eine andere Liste ein Fehler beim Zurücklesen (70).
+      Ausnahme (Entscheid des Orchestrators, 05.12.2026): Fehlt `protokoll\` ohne `--erst` (Aktualisierung von einer Fassung ohne
+      diesen Ordner, Reparatur), legt der Lauf ihn an. Das geschieht erst, nachdem die Liste der Ebene geprüft ist; ist sie falsch,
+      endet der Lauf mit 71, und nichts wird angelegt. Angelegt wird wie in Punkt 4 mit `CreateDirectoryW` und der Liste beim
+      Anlegen; meldet der Aufruf 183, wird der Eintrag wie ein bestehender Ordner geprüft. Der neue Ordner wird zurückgelesen (eine
+      andere Liste ist 70). Ein Fehler des Anlegens ist 70 mit dem Schritt `protokoll_anlegen`. Ein bestehender Ordner wird nie
+      verändert; eine andere Liste bleibt 71. Jeder andere fehlende Ordner bleibt 71, bis er einzeln entschieden ist. Nicht still: Endet
+      der Lauf sonst mit 0, nennen Zeile und Ereignis das Anlegen mit dem Code 0, dem Schritt `protokoll_angelegt` und der Zahl 2
+      (`wb-plattform --einrichten: 0 plattform.einrichten_protokoll_angelegt (Fehler 2)`); jeder spätere Fehler geht vor.
    8. `halter.json` nach Punkt 5.
    9. Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.
    10. Die fünf Einträge der Filter-Engine nach Punkt 7.
    11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
        71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
-4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `halter\` und `admin\` mit `CreateDirectoryW`
+4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `protokoll\`, `halter\` und `admin\` mit `CreateDirectoryW`
    an, die Sicherheitsbeschreibung schon beim Anlegen (aus der SDDL, nie nachträglich). Besteht ein Eintrag dieses Namens, auch ein
    Link oder eine Junction, scheitert der Aufruf mit 183; der Lauf endet dann mit 73, und nichts danach geschieht. Ohne `--erst`
-   (Aktualisierung, Reparatur) legt der Lauf keinen Ordner an. Die Listen (`<halter>` ist die SID von `NT SERVICE\wb-halter`):
+   (Aktualisierung, Reparatur) legt der Lauf keinen Ordner an, außer `protokoll\` nach Punkt 3, Schritt 7. Die Listen (`<halter>` ist die SID von `NT SERVICE\wb-halter`):
 
    | Ordner | SDDL |
    |---|---|
    | Ebene | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (wie `EBENE_SDDL` in `rust/paket/bau.py`) |
    | `lauf\` | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (wie `LAUF_SDDL` in `rust/paket/bau.py`) |
+   | `protokoll\` | die Liste von `lauf\` (`PROTOKOLL_SDDL` gleich `LAUF_SDDL` in `rust/crates/plattform/src/einrichten.rs`) |
    | `halter\` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` (Halter-Vertrag, Abschnitt 2.2a) |
    | `admin\` | die Liste der Ebene: geschützt, beim Anlegen gesetzt; Administratoren und `SYSTEM` voll, Nutzer lesen; kein Schreibrecht für Nutzer oder Dienst-SIDs |
 
@@ -2463,9 +2474,10 @@ startet das Programm ohne Argumente`.
      nicht geerbten Eintrag (ACE) für die SID von `NT SERVICE\wb-plattform` in der DACL der Engine, der Container der Sublayer und
      der Filter und der Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6`. Eigen ist jeder nicht geerbte Eintrag dieser SID, jeder
      Art, Maske und Flags; die SID kommt aus `winsys::konto_sid` und ist für dieses Dienstkonto fest. Einen eigenen Provider,
-     Sublayer oder Filter legt heute kein Code an: Die dauerhafte Sperre im eigenen Sublayer (`projekt_neu`, Schritt N1) ist nicht
-     gebaut, und der Lieferbau antwortet auf `projekt_neu` mit `dienst.intern`. Darum gibt es dafür keine feste Kennung und nichts zu
-     entfernen. Bringt N1 Provider und Sublayer mit fester GUID, gehört ihr Entfernen in denselben Schritt.
+     Sublayer und Filter legt der Dienst seit dem Nachtrag „Netzgrenze je AppContainer-SID (Schritt N1)“ an: Provider
+     `wb-plattform` (`e3b7e26e-8845-4759-b12e-37818fcb6220`), Sublayer `wb-plattform-einschluss` (`bcfd7911-9d24-48a5-b60b-dbd6d098ef71`)
+     und das Sperrpaar je SID, beide mit fester GUID, damit `--entfernen` sie über jeden Dienstneustart hinweg benennen kann. Ihr
+     Entfernen steht in Punkt 7 jenes Nachtrags: erst jeder Filter des eigenen Sublayers, dann der Sublayer, dann der Provider.
    - **Wer sie nimmt.** `--entfernen` und `--entfernen --alles` nehmen sie immer, `--entfernen --rollback` nur mit der eigenen Marke:
      Dann stammen sie vom Lauf von `--erst`, und keine durchgelaufene Installation hält sie. Ohne Marke (eine Installation, die
      durchlief, ein gescheitertes Update, eine Reparatur) und in einer Ebene, die nicht eigen ist, bleiben sie. `--einrichten` mit und
@@ -2650,7 +2662,209 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
    - Vergiftung: Der Schalter des Testbaus ergab genau eine Zeile `kern vergiftet exit=70` mit ID 70, Typ Fehler. Die Pipe
      antwortete 5153 ms nach dem Schalter wieder. `projekt_neu`, der nächste `lauf_start` und sein `lauf_ende` antworteten ok.
 
+## Nachtrag 04.12.2026: Netzgrenze je AppContainer-SID (Schritt N1)
 
+Dieser Nachtrag legt fest, wie die dauerhafte Sperre und die Erlaubnis je Lauf entstehen, und ersetzt im Nachtrag
+„Einrichtung durch den Installer“, Punkt 9, den Satz „Einen eigenen Provider, Sublayer oder Filter legt heute kein Code an“
+samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu entfernen“.
+
+1. **Objekte der Filter-Engine.** Der Plattformdienst hält genau drei Arten eigener Objekte:
+
+   | Objekt | Kennung | Lebensdauer | Anlegen |
+   |---|---|---|---|
+   | Provider `wb-plattform` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | dauerhaft (`FWPM_PROVIDER_FLAG_PERSISTENT`) | beim ersten `projekt_neu`, wenn er fehlt |
+   | Sublayer `wb-plattform-einschluss`, Gewicht `0x8000` | `bcfd7911-9d24-48a5-b60b-dbd6d098ef71` | dauerhaft (`FWPM_SUBLAYER_FLAG_PERSISTENT`), Provider wie oben | beim ersten `projekt_neu`, wenn er fehlt |
+   | Filter | je Filter 16 Zufallsbytes des Dienstes | Sperre dauerhaft (`FWPM_FILTER_FLAG_PERSISTENT`), Erlaubnis dynamisch | siehe Punkt 3 und 4 |
+
+   Der Provider nennt **keinen** Dienstnamen. Grund: Mit Dienstnamen schaltet die Basis-Filter-Engine die Filter eines Providers
+   ab, sobald sein Dienst nicht auf Autostart steht; die Sperre fiele dann, während die Loopback-Ausnahme stehen bleibt. Das
+   verletzt W5. Folge: Die Sperre eines Projekts besteht auch dann weiter, wenn der Plattformdienst abgeschaltet ist. Sie fällt
+   nur mit `projekt_loeschen` oder mit `wb-plattform --entfernen`.
+
+   Der Dienst findet seine Filter nach einem Neustart über die Aufzählung seines Sublayers und über den Wert der Bedingung
+   `FWPM_CONDITION_ALE_PACKAGE_ID`; eine Kennung merkt er sich nur für die Erlaubnisse eines lebenden Laufs. Ein Filter in
+   diesem Sublayer, der nicht zu einem Projekt dieses Dienstes passt, ist fremd: Der Dienst ändert ihn nie und löscht ihn nie.
+
+2. **Zwei Sitzungen der Engine.** Der Dienst hält zwei Griffe:
+
+   - Griff A, ohne Flag, lokal mit Windows-Anmeldung: Provider, Sublayer und die dauerhaften Sperren; nur über ihn werden sie
+     auch gelöscht.
+   - Griff B, mit `FWPM_SESSION_FLAG_DYNAMIC`: nur die Erlaubnisse je Lauf und Port.
+
+   Zwei Griffe sind nötig, nicht gewählt: Ein Löschen in einer dynamischen Sitzung trifft nur Objekte derselben Sitzung und
+   scheitert sonst mit `FWP_E_DYNAMIC_SESSION_IN_PROGRESS` (Dokumentation zu `FwpmFilterDeleteByKey0`, geladen am 04.12.2026).
+   Endet der Dienstprozess, gleich auf welchem Weg, so endet Sitzung B, und jede Erlaubnis fällt mit ihr (fail closed, W5 und
+   W6). Hergeleitet, bis gemessen: Dass ein dynamischer Filter auf einen dauerhaften Sublayer zeigen darf, folgt aus der Regel
+   „Objects cannot refer to objects that may have a shorter lifetime“ („Object Management“, geladen am 04.12.2026).
+
+3. **Die dauerhafte Sperre (`projekt_neu`).** Der Dienst bildet die SID, prüft die Grenze der Projekte je Person und legt dann
+   in **einer** Lese-Schreib-Transaktion an, was fehlt: Provider, Sublayer und das Sperrpaar. Das Paar ist:
+
+   | Filter | Schicht | Bedingungen | Aktion | Gewicht |
+   |---|---|---|---|---|
+   | Sperre V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `127.0.0.0/8` | Block | 10 |
+   | Sperre V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `::1/128` | Block | 10 |
+
+   Beide entstehen zusammen oder keiner. Scheitert ein Schritt, bricht der Dienst die Transaktion ab und antwortet
+   `dienst.intern`; danach steht kein halbes Paar. Stehen beide schon (ein zweiter Aufruf, oder ein Projekt aus der Zeit vor
+   einem Dienstneustart), legt der Dienst nichts an und antwortet mit Erfolg. Erst **nach** dem erfolgreichen Zurücklesen des
+   Paares ruft er den Helfer mit `SETZE`. Antwortet der Helfer nicht, ist das `dienst.helfer_fehlt` (Stufe 16): Die Sperre steht,
+   die Ausnahme nicht. Nie entsteht eine Ausnahme ohne Sperre.
+
+   Die Aktion `Block` eines Filters ist von sich aus ein harter Block und kann in keinem anderen Sublayer erlaubt werden
+   („Filter block | Hard block“, Seite „Filter Arbitration“, geladen am 04.12.2026). Das Flag
+   `FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT` setzt der Dienst nie. Eine harte Erlaubnis gibt es nicht; gemessen am 18.11.2026 nützt
+   sie nichts, weil die Firewall den Weg ohne Loopback-Ausnahme ohnehin verwirft.
+
+4. **Die Erlaubnis je Lauf und Port (`lauf_start`).** Nachdem der Dienst die Besitzer der Ports geprüft hat (Abschnitt
+   „Weiterleiter und Sitzungsports“, Regel 4), legt er in **einer** Transaktion über Griff B je Port zwei Filter an:
+
+   | Filter | Schicht | Bedingungen | Aktion | Gewicht |
+   |---|---|---|---|---|
+   | Erlaubnis V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `ALE_PACKAGE_ID` = SID; `IP_REMOTE_ADDRESS` = `127.0.0.1`; `IP_REMOTE_PORT` = Port; `IP_PROTOCOL` = 6 | Permit | 1000 |
+   | Erlaubnis V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `ALE_PACKAGE_ID` = SID; `IP_REMOTE_ADDRESS` = `::1`; `IP_REMOTE_PORT` = Port; `IP_PROTOCOL` = 6 | Permit | 1000 |
+
+   Höchstens 4 Ports je Lauf, also höchstens 8 Erlaubnisse. Die v4-gemappte Form hängt am V4-Paar (gemessen). Scheitert ein
+   Schritt, bricht der Dienst die Transaktion ab, legt nichts an und antwortet `dienst.intern`; der Lauf entsteht dann nicht.
+   Der Dienst merkt sich die Kennungen der acht Filter beim Eintrag des Laufs.
+
+5. **Entfernen der Erlaubnis.** `lauf_ende`, das Leeren des Jobs und das Ende der Haltefrist entfernen genau die Erlaubnisse
+   dieses Laufs, je über ihre Kennung, über Griff B. Die Sperre bleibt. Lebt ein zweiter Lauf derselben SID, bleiben dessen
+   Erlaubnisse unberührt. Scheitert ein Löschen, beendet der Dienst den Job trotzdem und schreibt die Zeile des Ereignisses; der
+   Agent ist dann tot, und die Erlaubnis zeigt auf einen Port ohne Hörer dieses Laufs. Ein solcher Rest fällt mit dem Ende des
+   Dienstprozesses.
+
+6. **Entfernen der Sperre (`projekt_loeschen`).** Reihenfolge, unverändert zur Tabelle der ops: Erlaubnisse weg, Helfer
+   `ENTFERNE`, Liste lesen und nachweisen, dass die SID nicht mehr darin steht, dann in einer Transaktion über Griff A beide
+   Sperren löschen. Entfernt der Helfer nicht, ist das `dienst.ausnahme_bleibt` (Stufe 17), und Sperre und Ausnahme bleiben
+   beide. Fehlt eine Sperre schon, zählt das als Erfolg (wiederholbar). Den Sublayer und den Provider löscht
+   `projekt_loeschen` **nie**, auch nicht beim letzten Projekt; sie gehören dem Rückbau (Punkt 7). Grund: Zwei Personen können
+   gleichzeitig Projekte halten, und ein Dienst, der den Sublayer löscht, während eine andere Person ein Projekt hat, nähme ihr
+   die Sperre.
+
+7. **Rückbau (`wb-plattform --entfernen`).** Der Lauf nimmt zusätzlich zu den fünf Einträgen der Filter-Engine (Nachtrag
+   „Einrichtung durch den Installer“, Punkt 7 und Punkt 9) in dieser Reihenfolge: jeden Filter des eigenen Sublayers, dann den
+   Sublayer, dann den Provider. `--entfernen` und `--entfernen --alles` nehmen sie immer, `--entfernen --rollback` nur mit der
+   eigenen Marke. `--einrichten` nimmt nichts. Nach jedem Schritt liest der Lauf zurück; bleibt ein eigenes Objekt stehen, endet
+   er mit 74. Fehlt der Sublayer schon, ist das Erfolg. Ein fremder Filter im eigenen Sublayer bleibt stehen, und der Lauf endet
+   mit 74, weil der Sublayer dann nicht löschbar ist („An object cannot be deleted until all objects that reference it have
+   first been deleted“, „Object Management“). Die Sperren anderer Personen nimmt der Rückbau mit; das ist Systemkonfiguration,
+   keine Nutzerdaten. Nach dem Rückbau können Loopback-Ausnahmen ohne Sperre bestehen, bis `einschluss-loeschen` je Person
+   gelaufen ist; das ist unschädlich, weil ohne Plattformdienst kein Lauf entsteht.
+
+8. **Frist der Transaktion.** Beide Sitzungen setzen `txnWaitTimeoutInMSec` auf 2000. Bekommt der Dienst die Sperre nicht,
+   wiederholt er einmal nach 200 ms und antwortet dann `dienst.intern`. Grund: Die Lesefrist der Steuer-Pipe ist 3 s je Zeile;
+   die Vorgabe der Engine wäre 15 s, und der Dienst antwortete dann überhaupt nicht mehr.
+
+9. **Keine Sperre des Kerns während eines Aufrufs.** Der Dienst hält die Sperre seines Zustands nie, während er die Engine
+   oder den Helfer aufruft. Er reserviert den Eintrag unter der Sperre, ruft ohne sie auf und bestätigt oder nimmt ihn danach
+   unter der Sperre zurück. Eine eigene Sperre schützt die Engine-Griffe; `peer` und `lauf_zustand` nehmen sie nie. Grund,
+   gemessen am 18.11.2026: Ein Helferaufruf von bis zu 3 s drückte fünf `peer`-Anfragen des Modellwegs über deren Frist von
+   500 ms, und eine abgelehnte `peer`-Anfrage bricht eine Verbindung eines lebenden Laufs.
+
+10. **Hörer und Verbinder im selben Einschluss.** Dieser Nachtrag ändert die Sperre nicht. Die Schicht
+    `FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4/V6` kennt die Bedingung `FWPM_CONDITION_ALE_PACKAGE_ID` nur für den Hörer; eine
+    Bedingung für das Paket des Verbinders gibt es dort nicht (Seite „Filtering conditions available at each filtering layer“,
+    geladen am 04.12.2026). „Beide Enden prüfen“ ist mit Filterbedingungen darum nicht ausdrückbar. Bis ein Weg entschieden ist,
+    bleibt die Sperre unverändert; die drei Gegenproben von OPEN 15 messen das (W16).
+
+    Entscheid des Orchestrators, 04.12.2026: Zuerst wird Weg A gemessen (fester Port für `opencode`). Trägt er nicht, gilt
+    Weg C für den Pilot: `opencode` trägt im Einschluss ohne Werkzeuge mit Netz; L6 fährt die Fälle ohne Netzgrenze; die
+    Pilotanleitung nennt die Grenze. Weg B (eine Hörerliste im Dienst) kommt danach. Ein Callout-Treiber ist ausgeschlossen.
+
+11. **Bedingungs-Kennung.** Die Kennung der Bedingung `FWPM_CONDITION_ALE_PACKAGE_ID` ist
+    `71bc78fa-f17c-4997-a602-6abb261f351c`. Sie steht auf keiner geladenen Seite der Herstellerdokumentation; gemessen ist sie
+    am 18.11.2026 in der Windows-VM (das Prüfprogramm fand das Feld und den Datentyp `FWP_SID`, und `netsh wfp show filters`
+    benannte es). Vor jeder weiteren Messung liest der erste Außentest sie aus dem Zustand des Systems zurück.
+
+12. **`unsafe` und Lage des Codes.** Die Entscheidung, welche Objekte für welche SID und welche Ports entstehen, steht rein
+    in einem Modul `wfp` im Crate `plattform`, auf jedem System gebaut, ohne `unsafe`, mit Fällen. Nur die Aufrufe von
+    `fwpuclnt.dll` stehen in einem Modul `wfp_windows` unter `src/sys` desselben Crates, je mit `SAFETY`. Die Kennungen der
+    Objekte stehen in einem Modul `schluessel` im Crate `plattform-helfer`, damit Dienst und Helfer denselben Sublayer meinen.
+    Diese Module legt erst der Bau an (N1b, N2a); sie stehen auf `development` noch nicht.
+
+13. **Fälle.** Neu sind:
+
+    | Fall | Form | erwartet |
+    |---|---|---|
+    | `steuer-projekt-neu-filter-halb` | `steuer` | Die Transaktion scheitert nach der ersten Sperre: `dienst.intern`, kein Filter bleibt stehen |
+    | `steuer-projekt-neu-sperre-besteht` | `steuer` | Sperrpaar steht schon: `{"ok":true,"sid":…}`, kein zweites Paar |
+    | `steuer-projekt-neu-transaktion-belegt` | `steuer` | Die Sperre der Engine ist 2 s belegt: `dienst.intern`, nichts geändert |
+    | `steuer-lauf-start-erlaubnis-halb` | `steuer` | Die zweite Erlaubnis scheitert: `dienst.intern`, kein Lauf, keine Erlaubnis |
+    | `steuer-lauf-ende-erlaubnis-bleibt-fremde` | `steuer` | Zwei Läufe, einer endet: nur seine Erlaubnisse fallen |
+    | `steuer-projekt-loeschen-sublayer-bleibt` | `steuer` | Nach dem Löschen eines Projekts stehen Sublayer und Provider weiter |
+    | `aufruf-entfernen-sublayer-fremd` | `aufruf` | Ein fremder Filter im eigenen Sublayer: Exit 74, alles bleibt |
+    | `aufruf-entfernen-sublayer-fehlt` | `aufruf` | Sublayer fehlt schon: Exit 0 |
+    | `helfer-ohne-sperre-nur-v4` | `helfer` | Nur die V4-Sperre steht: `ABGELEHNT ohne_sperre` |
+    | `vm-w16-fall`, `vm-w16-gegenprobe` | `vm` | siehe unten |
+    | `vm-w17-fall`, `vm-w17-gegenprobe` | `vm` | siehe unten |
+    | `steuer-dienststart-ausnahme-ohne-sperre-gesetzt` | `steuer` | Dienststart setzt die fehlende Sperre einer bestehenden Ausnahme, dann startet `lauf_start` |
+    | `steuer-dienststart-ausnahme-ohne-sperre-scheitert` | `steuer` | Das Setzen der fehlenden Sperre scheitert: `dienst.intern`, kein Lauf |
+
+    Der bestehende Fall `steuer-ausnahme-bleibt` deckt Stufe 17 weiter ab, `steuer-helfer-fehlt-neu` Stufe 16.
+
+14. **Zwei neue Sicherheitszusagen.**
+
+    | | Eigenschaft | Stand |
+    |---|---|---|
+    | W16 | Der Agent erreicht auf dem Loopback nur die Sitzungsports seines eigenen Laufs. Ein Hörer eines anderen AppContainers, ein Hörer der Person außerhalb jedes Containers und ein Hörer eines Dienstes unter `SYSTEM` bleiben gesperrt, auf `127.0.0.1` wie auf `[::1]` | nicht gemessen |
+    | W17 | Nach `wb-plattform --entfernen` bestehen kein eigener Provider, kein eigener Sublayer und kein eigener Filter mehr, und jedes fremde Objekt der Engine steht unverändert | nicht gemessen |
+
+    Dazu ändert sich die Zeile W4: Der Satz „Verweis auf OPEN 15: Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert“
+    bleibt, und es kommt hinzu: „Mit N1 ist die Sperre gebaut; die Form von OPEN 15 bleibt offen, weil die Prüfung beider Enden
+    mit Filterbedingungen nicht ausdrückbar ist.“
+
+15. **Die Außentests zu W16 und W17.**
+
+    - `vm-w16-fall`. Ausgangslage: Windows-VM; ein Projekt einer Person ohne Adminrechte; ein Lauf mit zwei Sitzungsports P und
+      P2; dazu ein Hörer Q der Person auf einem freien Port, ein Hörer R in einem zweiten AppContainer derselben Person und ein
+      Hörer S eines Dienstes unter `SYSTEM`. Handlung: Der Agent verbindet sich der Reihe nach zu P, P2, Q, R und S, je auf
+      `127.0.0.1` und auf `[::1]`. Erwartet: P und P2 verbunden; Q, R und S je Fehler 10013, und an keinem der drei Hörer kommt
+      eine Verbindung an. Messwerte: Fehlercode je Ziel, Zahl der angenommenen Verbindungen je Hörer, Zahl der eigenen Filter.
+    - `vm-w16-gegenprobe`. Ausgangslage: wie im Fall, aber die Erlaubnis trägt keine Bedingung auf den Port (Prüfling).
+      Handlung: wie im Fall. Erwartet: Q, R und S werden erreichbar, also wird die Gegenprobe rot.
+    - `vm-w17-fall`. Ausgangslage: Windows-VM mit eingerichtetem Produkt, zwei Projekten zweier Personen und einem fremden
+      Sublayer mit einem fremden Filter; der Zustand der Engine ist vor der Einrichtung festgehalten. Handlung:
+      `wb-plattform --entfernen`. Erwartet: Exit 0; kein Filter, kein Sublayer und kein Provider der Werkbank mehr; der fremde
+      Sublayer und sein Filter unverändert; die fünf Einträge der Dienst-SID weg; der Zustand der Engine gleich dem Stand vor der
+      Einrichtung. Messwerte: Zahl der eigenen Filter, Sublayer und Provider vorher und nachher; Vergleich der
+      Sicherheitsbeschreibungen der fünf Objekte; Exitcode; Daten des Ereignisses 200.
+    - `vm-w17-gegenprobe`. Ausgangslage: wie im Fall, aber der Rückbau überspringt den Schritt für Sublayer und Provider
+      (Prüfling). Handlung: wie im Fall. Erwartet: Sublayer und Provider stehen danach noch, also wird die Gegenprobe rot.
+
+16. **Die drei Gegenproben aus OPEN 15, als Liste.** Sie sind Teil von `vm-w16-fall` und zuerst rot:
+
+    1. **Anderer Container.** Ein Hörer in einem zweiten AppContainer derselben Person, auf einem beliebigen Loopback-Port. Der
+       Agent erreicht ihn nicht (10013).
+    2. **Hörer der Person.** Ein Hörer der Person außerhalb jedes AppContainers, auf einem beliebigen Loopback-Port. Der Agent
+       erreicht ihn nicht (10013).
+    3. **Hörer unter `SYSTEM`.** Ein Hörer eines Dienstes unter `SYSTEM`, ausdrücklich die Browser-Brücke, wenn sie läuft. Der
+       Agent erreicht ihn nicht (10013).
+
+    Jede der drei Proben läuft auf `127.0.0.1` und auf `[::1]`, und an jedem der drei Hörer wird gezählt, dass keine Verbindung
+    ankam. Gezählt wird nicht nur der Fehlercode des Agenten, weil ein Fehler auch andere Ursachen hätte.
+
+17. **Ausnahme ohne Sperre nur ohne Dienst** (Entscheid des Orchestrators, 04.12.2026, O-2). Eine Loopback-Ausnahme ohne
+    zugehörige Sperre darf nur bestehen, solange kein Plattformdienst läuft; läuft der Dienst, steht zu jeder Ausnahme
+    seiner eigenen Projekte auch die Sperre. Das Mitnehmen der Sperren anderer Konten beim Rückbau (Punkt 7) steht davon
+    unberührt. Neu installiert oder neu gestartet prüft der Dienst darum, bevor er den ersten `lauf_start` beantwortet,
+    jede vorhandene Ausnahme der eigenen Projekte (Helfer-Liste gegen den eigenen Sublayer, wie in E-13 abgefragt). Fehlt
+    zu einer Ausnahme die Sperre, legt der Dienst sie zuerst an (Punkt 3 dieses Nachtrags, nicht über den Helfer); erst
+    danach beantwortet er `lauf_start`. Gelingt das Setzen nicht, startet kein Lauf: Der Dienst antwortet `dienst.intern`,
+    bis die Prüfung einmal gelingt (fail closed).
+
+    Das ist kein Abräumen im Sinn des Programms `einschluss-loeschen` („Abräumen gibt es nur hier, nie beim
+    Dienststart“, Abschnitt „Programm `einschluss-loeschen`“): Jenes Abräumen entfernt Ausnahme und Sperre eines
+    ruhenden Projekts; diese Prüfung entfernt nichts, sie ergänzt nur eine fehlende Sperre zu einer schon bestehenden
+    Ausnahme. Die beiden Zeilen widersprechen sich darum nicht: Die eine verbietet Entfernen beim Start, die andere
+    verlangt Ergänzen beim Start. Fälle: `steuer-dienststart-ausnahme-ohne-sperre-gesetzt`,
+    `steuer-dienststart-ausnahme-ohne-sperre-scheitert`.
+
+18. **Stand.** Nur Vertrag. Die Fälle sind rot, bis N1 gebaut ist. Gemessen sind die Grundlagen: das Filterpaar je SID in
+    einem eigenen Sublayer mit Loopback-Ausnahme (18.11.2026), die dauerhafte Sperre über einen Dienstneustart (18.11.2026) und
+    die Netzgrenze aus dem Container mit zwei erlaubten Ports (30.11.2026). Nicht gemessen sind: die dauerhaften Objekte über
+    einen Neustart des Rechners, der dynamische Filter auf einem dauerhaften Sublayer, die Wirkung der Transaktionsfrist und die
+    drei Gegenproben.
 
 ## OPEN
 
@@ -2719,6 +2933,10 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
     beliebigen Port und ein Hörer eines Dienstes unter SYSTEM bleiben gesperrt. Lässt sich das so nicht ausdrücken, wird
     geprüft, ob opencode seinen Server auf einem festen Port startet; dann wäre er ein interner Sitzungsport nach Regel 4.
     Bis zur Messung trägt opencode im Einschluss keine Werkzeuge.
+    Entscheid des Orchestrators, 04.12.2026: Zuerst wird Weg A gemessen (fester Port für `opencode`). Trägt er nicht, gilt
+    Weg C für den Pilot: `opencode` trägt im Einschluss ohne Werkzeuge mit Netz; L6 fährt die Fälle ohne Netzgrenze; die
+    Pilotanleitung nennt die Grenze. Weg B (eine Hörerliste im Dienst) kommt danach. Ein Callout-Treiber ist
+    ausgeschlossen.
 16. **Kanonische Pfade ohne den Eintrag aus OPEN 14:** opencode startet nicht, copilot `-p` nicht (gemessen). Ein Weg ohne
     Eintrag auf dem Gerät ist nicht gemessen.
 17. **Hinweise des Reviews zum Nachtrag 01.12.2026** (Steuer-Pipe, TCP-Hörer, Fensterstation). Die Kürzel gehören zu

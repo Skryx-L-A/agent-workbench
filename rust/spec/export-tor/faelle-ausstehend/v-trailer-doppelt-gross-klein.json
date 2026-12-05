@@ -1,0 +1,27 @@
+{
+ "beschreibung": "Trailer-Name doppelt ohne Gross- und Kleinschreibung (prueft erst der Bau)",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "export_tor": {
+   "trailer_verboten": [
+    "Co-authored-by",
+    "CO-AUTHORED-BY"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": true
+}

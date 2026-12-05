@@ -1,0 +1,54 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "markiert",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "the previous implementation",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "kommentar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/a.py",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "nicht-erste-zeile",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "schalter-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

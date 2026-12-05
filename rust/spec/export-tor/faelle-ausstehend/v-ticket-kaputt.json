@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Muster, das kein regulaerer Ausdruck ist (prueft erst der Bau)",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "projekte": {
+    "p1": {
+     "branchmodell": null,
+     "ticket": {
+      "muster": "[A-"
+     }
+    }
+   }
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": true
+}

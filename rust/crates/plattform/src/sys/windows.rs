@@ -29,13 +29,16 @@ use dienstrahmen::ereignis::Ereignistyp;
 use dienstrahmen::sys::{Dienst, Stop, WinVerbindung, token_nutzer};
 use dienstrahmen::{Startfehler, pipe::UNENDLICH};
 
-use crate::antwort::Antwort;
+use crate::antwort::{Antwort, Code};
 use crate::ereignis;
 use crate::form::Ordner;
-use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token};
+use crate::kern::{self, Eintrag, Hoerer, Kern, Prozessdaten, System, Token, helfer};
 use crate::ladepfad;
 use crate::steuerpipe::{self, Bediener};
 use crate::systemdaten;
+use crate::wfp::{self, Kennung, Lebensdauer};
+
+use super::wfp_windows::Filterengine;
 
 type Handle = *mut c_void;
 
@@ -66,7 +69,28 @@ unsafe extern "system" {
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
     fn QueryProcessCycleTime(prozess: Handle, zyklen: *mut u64) -> i32;
     fn GetProcessIoCounters(prozess: Handle, zaehler: *mut [u64; 6]) -> i32;
+    fn GetProcessHeap() -> Handle;
+    fn HeapFree(heap: Handle, flaggen: u32, speicher: *mut c_void) -> i32;
 }
+
+#[link(name = "firewallapi", kind = "raw-dylib")]
+unsafe extern "system" {
+    fn NetworkIsolationGetAppContainerConfig(anzahl: *mut u32, sids: *mut *mut SidUndFlags) -> u32;
+}
+
+/// `SID_AND_ATTRIBUTES`, one entry of the list of the loopback exceptions.
+#[repr(C)]
+struct SidUndFlags {
+    sid: *mut c_void,
+    flags: u32,
+}
+
+/// `SecurityIdentification << 16` for `CreateFileW` on a pipe: the server may identify the service, never act as it. `std`
+/// adds `SECURITY_SQOS_PRESENT` to these flags itself.
+const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
+/// The most bytes of an answer line of the helper, with its LF (contract: the request has at most 512 bytes; the answers are
+/// shorter).
+const HELFER_ZEILE: usize = 512;
 
 /// `NO_ERROR`.
 const NO_ERROR: u32 = 0;
@@ -542,7 +566,18 @@ static KERN: OnceLock<&'static Kern<WinSystem>> = OnceLock::new();
 /// The system part under Windows; it holds the completion port of all security jobs.
 struct WinSystem {
     port: OwnedHandle,
+    /// Handle B of the filter engine, the dynamic session of the permissions (point 2 of the addendum "Netzgrenze je
+    /// AppContainer-SID"): opened at the first `lauf_start` and kept until the end of the process, since every permission falls
+    /// with it. The mutex keeps one transaction at a time on it.
+    dynamisch: Mutex<Option<GriffB>>,
 }
+
+/// Handle B in the mutex of [`WinSystem`].
+struct GriffB(Filterengine);
+
+// SAFETY: a handle of `FwpmEngineOpen0` names a session of the base filtering engine, not an object of one thread; the service
+// uses it only behind the mutex of `WinSystem::dynamisch`, so never from two threads at a time.
+unsafe impl Send for GriffB {}
 
 /// A security job and the end event of the watch of its caller; dropping it closes the job, and
 /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` ends every process in it, and it signals the event, so the watch ends with the job
@@ -567,7 +602,28 @@ impl WinSystem {
         let p = unsafe { CreateIoCompletionPort(-1_isize as Handle, std::ptr::null_mut(), 0, 1) };
         Ok(Self {
             port: besitzen(p).ok_or_else(io::Error::last_os_error)?,
+            dynamisch: Mutex::new(None),
         })
+    }
+
+    /// Runs `lauf` on handle B, opened at the first use. A poisoned mutex is taken all the same: the state of the session lies in
+    /// the engine, and a transaction left open makes the next start fail (fail closed).
+    fn mit_griff_b<T>(
+        &self,
+        lauf: impl FnOnce(&mut Filterengine) -> Result<T, wfp::Fehler>,
+    ) -> Result<T, wfp::Fehler> {
+        let mut b = self
+            .dynamisch
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if b.is_none() {
+            let griff = Filterengine::oeffnen(Lebensdauer::Dynamisch).map_err(engine_fehler)?;
+            *b = Some(GriffB(griff));
+        }
+        match b.as_mut() {
+            Some(griff) => lauf(&mut griff.0),
+            None => Err(engine_fehler(0)),
+        }
     }
 
     /// One table of `familie` and `klasse` (`GetExtendedTcpTable`), the buffer grown until it fits.
@@ -1048,6 +1104,150 @@ impl System for WinSystem {
             u32::try_from(dauer.as_millis()).unwrap_or(UNENDLICH - 1),
         )
     }
+
+    fn sperre(&self, sid: &str) -> Result<(), wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        // handle A for this call only: nothing of it stays in the idle service
+        let mut a = Filterengine::oeffnen(Lebensdauer::Dauerhaft).map_err(engine_fehler)?;
+        wfp::sperre_anlegen(&mut a, &sid).map(|_| ())
+    }
+
+    fn sperre_weg(&self, sid: &str) -> Result<(), wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        let mut a = Filterengine::oeffnen(Lebensdauer::Dauerhaft).map_err(engine_fehler)?;
+        wfp::sperre_loeschen(&mut a, &sid).map(|_| ())
+    }
+
+    fn erlaubnis(&self, sid: &str, ports: &[u16]) -> Result<Vec<Kennung>, wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        self.mit_griff_b(|b| wfp::erlaubnis_anlegen(b, &sid, ports))
+    }
+
+    fn erlaubnis_weg(&self, schluessel: &[Kennung]) -> Result<(), wfp::Fehler> {
+        self.mit_griff_b(|b| wfp::erlaubnis_loeschen(b, schluessel))
+    }
+
+    fn helfer(&self, zeile: &str) -> Option<Vec<u8>> {
+        helfer_anfrage(zeile)
+    }
+
+    fn ausnahmen(&self) -> Option<Vec<String>> {
+        ausnahmen_lesen()
+    }
+}
+
+/// The error of a step of the engine without a call of it: the handle cannot be opened, or a text is no SID.
+fn engine_fehler(code: u32) -> wfp::Fehler {
+    wfp::Fehler {
+        schritt: wfp::Schritt::Engine,
+        code,
+    }
+}
+
+/// The SID of the text `sid`, as the conditions of the engine need it.
+fn sid_von(sid: &str) -> Result<winsys::Sid, wfp::Fehler> {
+    winsys::Sid::aus_text(sid).map_err(|_| engine_fehler(0))
+}
+
+/// The check that the server of the helper pipe is the helper (review H-5, point 19 of the addendum "Netzgrenze je
+/// AppContainer-SID"): the user SID of the process that serves `pipe` must be `LocalSystem`. The measurement and its decision
+/// come with their own step (`sys::helfer_windows::server_pruefen` over `helfer_pruefen::server_pruefen`); until it is merged,
+/// this place answers fail closed, so every request at the helper is stage 16 and nothing is written to an unchecked server.
+/// The merge replaces the body by `super::helfer_windows::server_pruefen(pipe)`.
+fn helfer_server_pruefen(_pipe: &OwnedHandle) -> Result<(), Code> {
+    Err(Code::HelferFehlt)
+}
+
+/// One request at the admin helper: opens `\\.\pipe\wb-helfer` with `SECURITY_IDENTIFICATION`, checks its server
+/// ([`helfer_server_pruefen`]) before the first byte goes out, sends `zeile` with an LF and reads the answer line, all within
+/// [`helfer::FRIST`]. `None` for every failure: no pipe, a server that fails the check, no line within the limit, a line too long,
+/// or bytes after its LF.
+///
+/// The exchange runs in a thread of its own, so the limit holds for a blocking read; after the limit the service answers at
+/// once, and the thread ends when the helper closes the connection (it does so after its own read limit of 3 s). Only a
+/// checked helper ever gets a line, so no other process can keep the thread.
+fn helfer_anfrage(zeile: &str) -> Option<Vec<u8>> {
+    use std::os::windows::fs::OpenOptionsExt as _;
+    let datei = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(helfer::PIPE)
+        .ok()?;
+    let griff = OwnedHandle::from(datei);
+    helfer_server_pruefen(&griff).ok()?;
+    let mut datei = std::fs::File::from(griff);
+    let mut anfrage = zeile.as_bytes().to_vec();
+    anfrage.push(b'\n');
+    let (sender, empfaenger) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .spawn(move || {
+            let _ = sender.send(austausch(&mut datei, &anfrage));
+        })
+        .ok()?;
+    empfaenger.recv_timeout(helfer::FRIST).ok().flatten()
+}
+
+/// Writes `anfrage` and reads one line: the bytes before the LF, `None` without an LF within [`HELFER_ZEILE`] bytes or with
+/// bytes after it.
+fn austausch(datei: &mut std::fs::File, anfrage: &[u8]) -> Option<Vec<u8>> {
+    use std::io::{Read as _, Write as _};
+    datei.write_all(anfrage).ok()?;
+    let mut zeile = Vec::new();
+    let mut stueck = [0_u8; HELFER_ZEILE];
+    loop {
+        let n = datei.read(&mut stueck).ok()?;
+        if n == 0 {
+            return None;
+        }
+        zeile.extend_from_slice(stueck.get(..n)?);
+        if let Some(ende) = zeile.iter().position(|b| *b == b'\n') {
+            if ende + 1 != zeile.len() {
+                return None;
+            }
+            zeile.truncate(ende);
+            return Some(zeile);
+        }
+        if zeile.len() >= HELFER_ZEILE {
+            return None;
+        }
+    }
+}
+
+/// The SIDs of the list of the loopback exceptions (`NetworkIsolationGetAppContainerConfig`), read by the service itself; `None`
+/// when the call fails or a SID of the list cannot be read (the list is then not whole). The memory of the call comes from the
+/// process heap and is freed with `HeapFree`, SID by SID and then the array (measured with the prototype of the helper on
+/// 18.11.2026; the helper frees it the same way).
+fn ausnahmen_lesen() -> Option<Vec<String>> {
+    let mut anzahl = 0_u32;
+    let mut liste: *mut SidUndFlags = std::ptr::null_mut();
+    // SAFETY: both out parameters live for the call; the memory it gives is freed below.
+    let rc = unsafe { NetworkIsolationGetAppContainerConfig(&raw mut anzahl, &raw mut liste) };
+    if rc != 0 {
+        return None;
+    }
+    if liste.is_null() {
+        return Some(Vec::new());
+    }
+    let n = usize::try_from(anzahl).unwrap_or(0);
+    let mut sids = Vec::with_capacity(n);
+    // SAFETY: the heap of this process, the one the call allocated from.
+    let heap = unsafe { GetProcessHeap() };
+    for i in 0..n {
+        // SAFETY: the call wrote `anzahl` entries to `liste`; they stay valid until the array is freed below.
+        let eintrag = unsafe { &*liste.add(i) };
+        if eintrag.sid.is_null() {
+            continue;
+        }
+        if let Ok(text) = sid_text(eintrag.sid) {
+            sids.push(text);
+        }
+        // SAFETY: the SID of the entry came from the heap of this process and is freed once, here.
+        unsafe { HeapFree(heap, 0, eintrag.sid) };
+    }
+    // SAFETY: the array came from the heap of this process and is freed once, here, after its last entry was read.
+    unsafe { HeapFree(heap, 0, liste.cast()) };
+    (sids.len() == n).then_some(sids)
 }
 
 /// Test build only (feature `ohne_filter`): waits `WB_PRUEF_NAHT_MS` milliseconds between the job and the entry of the run, so

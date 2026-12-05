@@ -1,0 +1,23 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

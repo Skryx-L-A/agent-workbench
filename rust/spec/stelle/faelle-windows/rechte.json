@@ -1,0 +1,1146 @@
+{
+ "beschreibung": "Fälle der Hülle unter Windows (Vertrag 6, Abschnitt 16.9). Erwartungen von Hand; pruefen.py rechnet sie mit eigenem Modell nach. Alle SIDs außer der eigenen sind erfunden. Prüfung der Zugriffslisten (16.5); ok, fremd (Besitzer) oder offen (Liste).",
+ "eigen_dienst": "wb-stelle",
+ "eigen_sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+ "faelle": [
+  {
+   "name": "r-schluessel-gut",
+   "beschreibung": "Schlüssel h1: eigen, geschützt, ein Eintrag Vollzugriff des Dienstkontos (winsys::eigen_anlegen)",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-schluessel-mit-system",
+   "beschreibung": "dazu SYSTEM mit Vollzugriff",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-schluessel-person-liest",
+   "beschreibung": "die Person darf lesen: abgelehnt",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-administratoren-lesen",
+   "beschreibung": "die Administratoren dürfen lesen: abgelehnt",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-appcontainer",
+   "beschreibung": "ein Paket darf lesen: abgelehnt",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-15-2-1-2-3-4-5-6-7",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-besitzer-administratoren",
+   "beschreibung": "Besitzer sind die Administratoren",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-schluessel-besitzer-person",
+   "beschreibung": "Besitzer ist die Person",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-21-1000-1000-1000-1001",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-schluessel-geerbt",
+   "beschreibung": "der Eintrag des Dienstkontos ist geerbt",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-ungeschuetzt",
+   "beschreibung": "die Liste ist nicht geschützt",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-ohne-liste",
+   "beschreibung": "keine Liste (jeder hat Zugriff)",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": null
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-nur-lesen",
+   "beschreibung": "das Dienstkonto darf nur lesen",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-schluessel-verbot-person",
+   "beschreibung": "ein verweigernder Eintrag der Person nimmt nur etwas weg",
+   "regel": "eigen_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "verboten",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-protokoll-gut",
+   "beschreibung": "Ordner der Kette: eigen, geschützt, Vollzugriff vererbt (OI)(CI)",
+   "regel": "eigen_ordner",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "oi",
+       "ci"
+      ]
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-protokoll-nur-rw",
+   "beschreibung": "das Dienstkonto hat am Ordner nur Lesen und Schreiben",
+   "regel": "eigen_ordner",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x12019f",
+      "flags": [
+       "oi",
+       "ci"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-protokoll-person-schreibt",
+   "beschreibung": "die Person darf im Ordner schreiben",
+   "regel": "eigen_ordner",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "oi",
+       "ci"
+      ]
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x12019f",
+      "flags": [
+       "oi",
+       "ci"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-protokoll-nur-vererbt",
+   "beschreibung": "der Eintrag des Dienstkontos gilt nur für Kinder",
+   "regel": "eigen_ordner",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "oi",
+       "ci",
+       "nur_vererben"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-personen-besitzer-person",
+   "beschreibung": "Ordner des Personenbezugs gehört der Person",
+   "regel": "eigen_ordner",
+   "sd": {
+    "besitzer": "S-1-5-21-1000-1000-1000-1001",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "oi",
+       "ci"
+      ]
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-kette-geerbt-gut",
+   "beschreibung": "Monatsdatei: Liste vom eigenen Ordner geerbt",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-kette-mit-system",
+   "beschreibung": "geerbt mit SYSTEM",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-kette-person-schreibt",
+   "beschreibung": "die Person darf die Monatsdatei schreiben (geerbt)",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x12019f",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-kette-users-lesen",
+   "beschreibung": "die Benutzer dürfen lesen",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x120089",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-kette-besitzer-person",
+   "beschreibung": "die Person ist Besitzer",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-21-1000-1000-1000-1001",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-kette-ohne-schreiben",
+   "beschreibung": "das Dienstkonto darf nur lesen",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-kette-ohne-liste",
+   "beschreibung": "keine Liste",
+   "regel": "kette_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": false,
+    "liste": null
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-gut",
+   "beschreibung": "stelle.json: Administratoren und SYSTEM, das Dienstkonto liest (O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<stelle>))",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-konfig-besitzer-system",
+   "beschreibung": "Besitzer SYSTEM",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-18",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-konfig-besitzer-person",
+   "beschreibung": "die Person ist Besitzer",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-21-1000-1000-1000-1001",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-konfig-besitzer-dienst",
+   "beschreibung": "die Stelle selbst ist Besitzer",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-konfig-users-schreiben",
+   "beschreibung": "die Benutzer dürfen schreiben",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x12019f",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-person-lesen",
+   "beschreibung": "die Person darf lesen",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-leser-schreibt",
+   "beschreibung": "das Dienstkonto darf schreiben",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x12019f",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-leser-anhaengen",
+   "beschreibung": "das Dienstkonto darf anhängen (0x4 an einer Datei)",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x12008d",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-geerbt",
+   "beschreibung": "ein geerbter Eintrag",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": [
+       "geerbt"
+      ]
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-ungeschuetzt",
+   "beschreibung": "die Liste ist nicht geschützt",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-konfig-verbot-person",
+   "beschreibung": "ein verweigernder Eintrag der Person",
+   "regel": "verwaltet_datei",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "verboten",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x120089",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-stelle-ordner-gut",
+   "beschreibung": "Ordner stelle: das Dienstkonto liest, durchquert und legt Unterordner an (0x1200ad)",
+   "regel": "verwaltet_ordner",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1200ad",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-stelle-ordner-loeschen-kind",
+   "beschreibung": "das Dienstkonto darf Kinder löschen (0x40)",
+   "regel": "verwaltet_ordner",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1200ed",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-stelle-ordner-person-anlegen",
+   "beschreibung": "die Person darf im Ordner anlegen",
+   "regel": "verwaltet_ordner",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+      "maske": "0x1200ad",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x1200ad",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-ebene-gut",
+   "beschreibung": "agent-workbench: Administratoren und SYSTEM, die Benutzer lesen geerbt",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-18",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x1200a9",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-ebene-users-anlegen",
+   "beschreibung": "die Benutzer dürfen Ordner anlegen (kein Recht zum Löschen oder Umbenennen)",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x1200af",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-ebene-nur-vererbt",
+   "beschreibung": "ein Vollzugriff der Benutzer, der nur für Kinder gilt, zählt nicht",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x1f01ff",
+      "flags": [
+       "oi",
+       "ci",
+       "nur_vererben"
+      ]
+     }
+    ]
+   },
+   "erwartet": "ok"
+  },
+  {
+   "name": "r-ebene-besitzer-person",
+   "beschreibung": "die Person ist Besitzer (vor der Installation angelegt)",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-21-1000-1000-1000-1001",
+    "geschuetzt": true,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "fremd"
+  },
+  {
+   "name": "r-ebene-users-loeschen",
+   "beschreibung": "die Benutzer dürfen löschen",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-545",
+      "maske": "0x10000",
+      "flags": []
+     }
+    ]
+   },
+   "erwartet": "offen"
+  },
+  {
+   "name": "r-ebene-person-liste",
+   "beschreibung": "die Person darf die Liste ändern (geerbt zählt)",
+   "regel": "eltern",
+   "sd": {
+    "besitzer": "S-1-5-32-544",
+    "geschuetzt": false,
+    "liste": [
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-32-544",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-18",
+      "maske": "0x1f01ff",
+      "flags": []
+     },
+     {
+      "typ": "erlaubt",
+      "sid": "S-1-5-21-1000-1000-1000-1001",
+      "maske": "0x40000",
+      "flags": [
+       "geerbt"
+      ]
+     }
+    ]
+   },
+   "erwartet": "offen"
+  }
+ ]
+}

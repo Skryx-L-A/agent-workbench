@@ -1,0 +1,253 @@
+{
+ "beschreibung": "Autor erlaubt und Committer fremd (und umgekehrt); jeder Commit des Pushs wird geprueft",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.identitaet",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.identitaet"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "committer-fremd",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "autor-fremd",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "zweiter-commit",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Zweiter",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "erster-commit",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Erster",
+      "autor": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Zweiter",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "beide-erlaubt-verschieden",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Team Alpha",
+       "mail": "team.alpha@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

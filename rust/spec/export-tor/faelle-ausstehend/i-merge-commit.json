@@ -1,0 +1,158 @@
+{
+ "beschreibung": "Ein Merge-Commit ist ein neuer Commit wie jeder andere: Identitaet und Trailer werden geprueft",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.identitaet",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.identitaet",
+  "et.trailer"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ],
+   "trailer_verboten": [
+    "Co-authored-by",
+    "Generated-by"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "erlaubt",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Merge branch 'feature/y' into feature/x\n",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "committer-fremd",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Merge branch 'feature/y' into feature/x\n",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Assistent Beispiel",
+       "mail": "assistent@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "trailer-im-merge",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Merge branch 'feature/y' into feature/x\n\nCo-authored-by: Assistent Beispiel <assistent@example.invalid>\n",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+ "beschreibung": "wb-plattform --entfernen mit einem fremden Filter im eigenen Sublayer",
+ "form": "aufruf",
+ "lage": {
+  "argv": [
+   "wb-plattform",
+   "--entfernen"
+  ],
+  "filter_engine": "fremder Filter im eigenen Sublayer"
+ }
+}

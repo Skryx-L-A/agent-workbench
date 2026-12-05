@@ -1,0 +1,50 @@
+{
+ "seite": "einrichtung",
+ "schritte": [
+  {
+   "name": "richtig",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "funde": []
+  },
+  {
+   "name": "hook-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hook_fehlt",
+   "funde": []
+  },
+  {
+   "name": "pfad-leer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": []
+  },
+  {
+   "name": "pfad-git-hooks",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": []
+  },
+  {
+   "name": "pfad-ueber-link",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Ist die Pruefung rot, startet der Lauf nicht und meldet den Code (Vertrag start)"
+ ]
+}

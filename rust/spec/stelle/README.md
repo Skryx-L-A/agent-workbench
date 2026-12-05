@@ -5,7 +5,7 @@ Anforderungen: A89 bis A93 (MCP-Schreibaufruf), A105 (Freigabe nur für genau di
 Grundlage der Freigabe ist der Entwurf zur Freigabe von MCP-Servern (am 18.11.2026 angenommen), Abschnitt 3 (Ops) und Abschnitt 4 (Audit-Zeile). Wo dieser Vertrag davon abweicht, steht es in Abschnitt 11.
 Die Nummer 6 ist vorläufig.
 
-Der Vertrag legt Entscheidungen, Rückgaben und Protokollbytes fest, bevor Code entsteht. Es gibt noch keinen Rust-Code. Die sichtbaren Fälle stehen in `faelle/`; verdeckte Fälle und der Mutationslauf folgen mit dem Bau.
+Der Vertrag legt Entscheidungen, Rückgaben und Protokollbytes fest, bevor Code entsteht. Gebaut sind der Kern und die Hülle unter Unix (Crate `stelle`, `rust/crates/stelle/src/huelle.rs`); die Hülle unter Windows ist nicht gebaut (Abschnitt 16). alt: „Es gibt noch keinen Rust-Code.“ Die sichtbaren Fälle stehen in `faelle/`, die Fälle der Hülle unter Windows in `faelle-windows/` (Abschnitt 16.9); verdeckte Fälle und der Mutationslauf folgen mit dem Bau.
 „(V)“ heißt: in diesem Vertrag festgelegt. Alle Namen, Schlüssel und Zahlen in Fällen sind erfunden.
 
 Die Stelle entscheidet nur. Sie führt nichts aus, öffnet keinen Socket, liest keine Datei und keine Uhr. Ihre Schnittstellen zu Start (Vertrag 1), Einstellungen (Vertrag 2) und Protokollkette (Vertrag 5) sind unten festgelegt.
@@ -303,6 +303,7 @@ Codes und Gründe sind feste Texte; die Fälle prüfen beide. Eine Ablehnung nen
 Es enthält ein eigenes kleines Referenzmodell der Stelle und einen eigenen Zeilenprüfer. Jeder Fall trägt die Absicht von Hand: die Antwort, die Zeilenarten je Schritt und den Zustand am Ende. Das Modell rechnet jeden Schritt nach;
 weicht es von der Absicht ab, bricht das Skript ab. Es prüft außerdem, dass `entscheide` den übergebenen Zustand nicht ändert, dass jede Zeile kanonisch, geschlossen und verkettet ist, dass kein Argument- und kein Vorschaumarker, kein Namensmarker und kein Pfad in einer Zeile steht, und eine von Hand geschriebene Zeile Byte für Byte.
 Der zweite Lauf ergibt dieselben Bytes. Das Modell rechnet Vertrag 1 nur für die Stufen nach, die die Fälle brauchen, und Vertrag 2 nur für Routen ohne Klasse und den Block `mcp`; die vollständige Codematrix liegt in den Fällen jener Verträge.
+Die Fälle der Hülle unter Windows (`faelle-windows/`) erzeugt dieses Skript nicht; sie prüft `pruefen.py` dieses Ordners (Abschnitt 16.9).
 Grenze des Modells: Es liest JSON mit `JSON.parse` und unterscheidet darum `1.0` nicht von `1`; es nennt eine Route, die kein Objekt ist, oder eine Klasse als Zahl `route_ohne_klasse`. Kein sichtbarer Fall berührt das. Maßgeblich ist der Vertragstext: `1.0` ist keine Ganzzahl, und eine solche Route ist `einst.typ_falsch` (Vertrag 2). Der Bau prüft `1.0` in eigenen Tests (rust/crates/stelle/tests/kern.rs, einstellungen.rs); die Route, die kein Objekt ist, und die Klasse als Zahl folgen als verdeckte Fälle.
 
 **Ein Fall** (`faelle/<name>.json`):
@@ -346,7 +347,7 @@ Jeder Fall beginnt mit einer neuen Datei ohne Zeile (`vorher` der ersten Zeile s
 | | Im Durchstich | Später |
 |---|---|---|
 | Kern `entscheide` mit den sieben Vorgängen | echt, Rust | – |
-| Messung des Aufrufers | Schnittstelle (Arten); Messung durch die Plattformschicht | Messung unter Linux und Windows (Plan 5.3) |
+| Messung des Aufrufers | Schnittstelle (Arten); Messung durch `peerkanal` in der Hülle unter Unix gebaut | Messung unter Windows: festgelegt in Abschnitt 16.3, nicht gebaut; VM-Fälle SW-V1 bis SW-V16 (alt: „Messung unter Linux und Windows (Plan 5.3)“) |
 | Nachweis des Menschen | Herausforderung und Prüfer `h1` mit gemeinsamem Schlüssel echt; Brücke vertraut | Gerätesignatur, Anmeldung, Zuordnung zu mehreren Menschen |
 | Einlösen | online bei der Stelle, durch den Hub, genau einmal | Schein mit Signatur für den Halter (Abschnitt 11, Punkt 3); Ausführung und `mcp.ausgefuehrt` |
 | Schnittstelle Hub zu Halter (Ausführung mit dem Token, A93) | **ausdrücklich offen**, Halter-Vertrag | Halter-Vertrag |
@@ -395,12 +396,13 @@ Der Vertrag trifft diese Annahmen. Jede lässt sich ändern, ohne einen Fall abz
    (c) Der Agent erreicht 127.0.0.1 des Rechners nicht und damit auch die Brücke nicht (Abschnitt 6, Voraussetzung; Gegenprobe S2 im Drehbuch).
    Was bleibt: Ein Prozess der Person außerhalb des Einschlusses kann sich als `hub` ausgeben. Er kann dann anfragen, einlösen und den Stand lesen, aber nie freigeben. Ein Einlösen gelingt nur für eine Anfrage, die ein Mensch mit gültigem Nachweis erteilt hat, für genau diesen `digest` und nur einmal. Ein Agent im Einschluss erreicht keinen der Sockets.
    Das gilt in der ersten Fassung als tragbar, weil dort auf einem Rechner nur eine Person arbeitet und die Prozesse der Person ohnehin der Person gehören. Vor Schritt II misst die Plattformschicht `hub` gegen `agent`; erst dann trägt A92 auch die Unterscheidung der Prozesse und nicht nur den Nachweis.
+   **Unter Windows (Nachtrag 04.12.2026, Abschnitt 16.3):** `hub` ist dort ein eigenes Dienstkonto (`S-1-5-80-…`), nicht die Kennung der Person; die DACL von `stelle-hub` lässt die Person und jeden AppContainer nicht zu. Die Trennung `hub` gegen `agent` hängt dort an der SID, nicht an pid oder Cgroup (hergeleitet; gemessen wird sie im VM-Fall SW-V7). Solange es keinen Hub als Dienst gibt, hat `stelle-hub` unter Windows keine Pipe. Unter Linux und macOS bleibt dieser Punkt offen.
 6. **Vault:** Die Zeile des Starts und die Sperrzeile der Suche (Vertrag 5) teilen `sitzung` und `route`; so lässt sich eine Sperre dem Start zuordnen. Keine Frage an Vault bleibt offen; die Zuordnung von `such-mcp` ist übernommen.
 7. **Weitere Vorgänge** folgen, sobald Halter und Oberfläche sie brauchen (`mcp.ausgefuehrt`).
 
 ## 13. Hülle um den Kern
 
-Gebaut wird die Hülle später. Dieser Abschnitt legt ihre Regeln fest; sie sind kein Fall des Kerns und stehen nicht in `faelle/`.
+Die Hülle ist unter Linux und macOS gebaut (`rust/crates/stelle/src/huelle.rs`), unter Windows nicht; dort endet `werkbank-stelle` mit Exit 78 `plattform_gesperrt` bis zum Bau nach Abschnitt 16. alt: „Gebaut wird die Hülle später.“ Dieser Abschnitt legt ihre Regeln fest; sie sind kein Fall des Kerns und stehen nicht in `faelle/`.
 
 ### 13.1 Reihenfolge: erst die Zeilen, dann Zustand und Antwort (E2)
 
@@ -418,7 +420,7 @@ Folge: Hat jemand anderes die Kette verändert, scheitert jedes Ereignis mit Zei
 - Die Stelle bietet **je Aufruferart einen eigenen Unix-Socket** (`kern`, `hub`, `mensch`) in einem Ordner mit Modus 0700, außerhalb des Einschlusses. `takt` ist intern und hat keinen Socket; `agent` und `unbekannt` haben keinen.
 - **Die Art folgt aus dem Socket und aus der gemessenen Kennung des Gegenübers.** Die Kennung muss zu der für diese Art eingetragenen passen (Installationskonfiguration). Passt sie nicht, übergibt die Hülle dem Kern die Art `unbekannt`, und der Kern lehnt ab und protokolliert (`stelle.aufrufer_nicht_erlaubt`). Ein Gegenüber mit der Kennung eines Agenten gilt als `agent`.
 - Die Art folgt nie aus einem Feld des Rahmens. Wie die Kennung gemessen wird (pidfd, Cgroup), gehört zur Plattformschicht (Abschnitt 12, Punkt 5).
-- **Unter Windows** bietet die Stelle je Art eine Named Pipe mit einer DACL nur für die SID dieser Art. Die Messung des Gegenübers folgt der Plattformschicht.
+- **Unter Windows** bietet die Stelle je Art eine Named Pipe mit einer DACL nur für die eigene SID und die SIDs dieser Art. Die Messung des Gegenübers macht `peerkanal` aus dem impersonierten Token; Konto, DACL und Regeln stehen in Abschnitt 16.3. alt: „Die Messung des Gegenübers folgt der Plattformschicht.“
 - **Die Brücke ist Client am Socket `mensch`.** Sie hält den Schlüssel von `h1`, stellt den Nachweis nur nach einem Klick des angemeldeten Menschen aus und ruft `mcp.offene` und `mcp.entscheiden`.
 
 ### 13.3 Rahmen
@@ -436,9 +438,9 @@ Grundlage: Abschnitt 1 („Transportschicht“), Abschnitt 3, Abschnitt 13, Vert
 ### 14.1 Kanäle
 
 1. **Je Aufruferart ein Kanal nach `peerkanal`** (Abschnitt 13.2 bleibt). Die Kanalnamen sind `stelle-kern`, `stelle-hub` und `stelle-mensch`. Unter Linux und macOS ist das der Unix-Socket `<ordner>/<name>.sock`, unter Windows die Named Pipe `\\.\pipe\<name>`. `takt` ist intern, `agent` und `unbekannt` haben keinen Kanal.
-2. **Installationskonfiguration der Stelle** (eine Datei der Stelle, nicht die Einstellungsdatei von Vertrag 2): `{"fassung": 1, "ordner": "/abs/pfad", "erlaubt": {"kern": [<Erlaubnis>], "hub": [<Erlaubnis>], "mensch": [<Erlaubnis>]}, "einstellungen": "/abs/pfad", "schluessel_h1": "/abs/pfad", "protokoll": "/abs/pfad", "personenbezug": "/abs/pfad", "vorgabe": "/abs/pfad"}`. Eine Erlaubnis hat die Form von `peerkanal` (`{"uid": <Zahl>}` unter Unix ohne `gid`, `{"sid": "<SID>", "appcontainer_sid": null}` unter Windows). `ordner` gibt es nur unter Unix. Die Form ist geschlossen; jede Abweichung, ein fehlender Schlüssel oder eine leere Liste beendet den Start (Exitcode 78). Eine Erlaubnis mit einem AppContainer gibt es für keine Art.
-3. **Server.** Je Art `Server::anlegen` mit `erlaubt` dieser Art, `instanzen` 8, `hallo_frist` 2 s, `prozess_pflicht` true, unter Unix Modus 0600 im Ordner aus Punkt 2 (0700, Besitzer das Konto der Stelle, kein Link; `peerkanal`, Abschnitt „Server anlegen“). `pk.name_belegt` und `pk.ordner_rechte` beenden den Start mit Exitcode 74. Ein Kanal, der sich nicht anlegen lässt, lässt die Stelle nicht mit den anderen Kanälen laufen: Sie startet gar nicht.
-4. **Die Art misst die Hülle, nie der Rahmen (V).** Die Art einer Verbindung ist die Art des Kanals, an dem sie angenommen wurde, und nur, wenn `peerkanal` die Kennung der Gegenseite gegen `erlaubt` dieser Art geprüft hat. Lässt `peerkanal` die Verbindung nicht durch, gibt es keine Verbindung und keinen Aufruf des Kerns. Die Hülle meldet die Ablehnung im Betriebsprotokoll (stderr) mit Art des Kanals, Code und Grund von `peerkanal`, nie mit einer Kennung, einem Namen oder einer pid. Eine Zeile `kanal.abgewiesen` in der Kette (Vertrag 5) folgt, wenn Vertrag 5 sie für die Quelle `stelle` zulässt (Frage). Im Haken (peerkanal Stufe 7) bestätigt die Stelle sofort; die Unterscheidung `hub` gegen `agent` bei gleicher Kennung bleibt Abschnitt 12 Punkt 5 (Restrisiko B23).
+2. **Installationskonfiguration der Stelle** (eine Datei der Stelle, nicht die Einstellungsdatei von Vertrag 2): `{"fassung": 1, "ordner": "/abs/pfad", "erlaubt": {"kern": [<Erlaubnis>], "hub": [<Erlaubnis>], "mensch": [<Erlaubnis>]}, "einstellungen": "/abs/pfad", "schluessel_h1": "/abs/pfad", "protokoll": "/abs/pfad", "personenbezug": "/abs/pfad", "vorgabe": "/abs/pfad"}`. Eine Erlaubnis hat die Form von `peerkanal` (`{"uid": <Zahl>}` unter Unix ohne `gid`, `{"sid": "<SID>", "appcontainer_sid": null}` unter Windows). `ordner` gibt es nur unter Unix. Die Form ist geschlossen; jede Abweichung, ein fehlender Schlüssel oder eine leere Liste beendet den Start (Exitcode 78). Eine Erlaubnis mit einem AppContainer gibt es für keine Art. Unter Windows gilt die Form aus Abschnitt 16.4: fester Ort, kein `ordner`, eine leere Liste `hub` ist erlaubt, drei leere Listen sind die Startform.
+3. **Server.** Je Art `Server::anlegen` mit `erlaubt` dieser Art, `instanzen` 8, `hallo_frist` 2 s, `prozess_pflicht` true, unter Unix Modus 0600 im Ordner aus Punkt 2 (0700, Besitzer das Konto der Stelle, kein Link; `peerkanal`, Abschnitt „Server anlegen“). `pk.name_belegt` und `pk.ordner_rechte` beenden den Start mit Exitcode 74. Ein Kanal, der sich nicht anlegen lässt, lässt die Stelle nicht mit den anderen Kanälen laufen: Sie startet gar nicht. Unter Windows ist `prozess_pflicht` false (Abschnitt 16.3 Punkt 5).
+4. **Die Art misst die Hülle, nie der Rahmen (V).** Die Art einer Verbindung ist die Art des Kanals, an dem sie angenommen wurde, und nur, wenn `peerkanal` die Kennung der Gegenseite gegen `erlaubt` dieser Art geprüft hat. Lässt `peerkanal` die Verbindung nicht durch, gibt es keine Verbindung und keinen Aufruf des Kerns. Die Hülle meldet die Ablehnung im Betriebsprotokoll (stderr) mit Art des Kanals, Code und Grund von `peerkanal`, nie mit einer Kennung, einem Namen oder einer pid. Vertrag 5 lässt `kanal.abgewiesen` mit `kanal` `stelle` in der Quelle `stelle` zu (Vertrag 5, Abschnitt 6.1); unter Windows schreibt die Hülle die Zeile (Abschnitt 16.3 Punkt 8), unter Unix bleibt es beim Betriebsprotokoll. alt: „Eine Zeile `kanal.abgewiesen` in der Kette (Vertrag 5) folgt, wenn Vertrag 5 sie für die Quelle `stelle` zulässt (Frage).“ Im Haken (peerkanal Stufe 7) bestätigt die Stelle sofort; die Unterscheidung `hub` gegen `agent` bei gleicher Kennung bleibt Abschnitt 12 Punkt 5 (Restrisiko B23).
 5. **Der Rahmen** ist der von Abschnitt 13.3, unverändert: eine JSON-Zeile `{"vorgang", "eingabe"}`, streng gelesen, höchstens 2 097 152 Byte; eine Antwort je Anfrage in RFC 8785; Zeilenende LF. Eine Verbindung trägt beliebig viele Anfragen nacheinander. Liest die Hülle binnen 30 s kein ganzes LF-Zeilenende, schließt sie die Verbindung ohne Antwort und ohne Zeile.
 6. **Reihenfolge.** Die Hülle verarbeitet die Ereignisse aller Kanäle über einen Zustand streng nacheinander (Abschnitt 13.3). Für jedes Ereignis gilt Abschnitt 13.1: erst die Zeilen mit `sync`, dann der Zustand, dann die Antwort. Scheitert das Schreiben, antwortet sie `stelle.protokoll_fehler`, und es gibt keine Freigabe.
 7. **Takt.** Die Hülle ruft `ablauf.pruefen` als Art `takt` einmal je Sekunde und ohne Kanal.
@@ -600,8 +602,227 @@ Gegenproben für den Mutationslauf: `klasse_nicht_geprueft`, `kunde_nicht_geprue
 - Befund aus dem Bau (27.11.2026): `effort` von `worker.anfordern` ist eine Kennung, nie `null`, und ein fehlendes `effort` gleicht nach 15.2 nie. Ein Worker startet darum nur mit einer Startdatei der Fassung 2 (Vertrag 1) mit genau diesem `effort`, und nur mit Einstellungen, deren Block `effort` (Vertrag 2) den Wert für Harness, Klasse und Modell erlaubt. Die Fälle von 15.5 haben dafür Einstellungen mit einem Block `effort` und einer dritten Route `cloud-offen` der Klasse `oeffentlich`. Beide Vergleichsmodelle rechnen eine Startdatei der Fassung 2 nur für gültige Starts mit Effort nach (`name` und `fortsetzung_von` `null`); jede andere bricht das Skript ab, statt eine Erwartung zu raten. Die Prüfung im Bau macht das Crate `start`.
 - Befund aus dem Bau (27.11.2026): `bau-faelle.mjs` hat jetzt den Schalter `--pruefen` wie `fassung2/bau-faelle.mjs` (im Speicher erzeugen, nichts schreiben, Byte für Byte mit `faelle/` vergleichen).
 
+## 16. Nachtrag 04.12.2026: Stelle unter Windows (S-W1)
+
+Herkunft: Entscheid des Orchestrators, 04.12.2026. Die Stelle läuft unter Windows als eigener Prozess; sie ist Pilotpfad, weil Abschnitt 15 („Worker startet nur der Orchestrator“) vor dem Pilot stehen muss. Dieser Nachtrag ist Vertragstext und Bauvorlage für die Hülle unter Windows (S-W2) und den Client im Dienst (S-W3). Gebaut ist nichts davon. Wo dieser Abschnitt nichts sagt, gelten die Abschnitte 1 bis 15 unverändert; der Kern ändert sich nicht, kein Fall in `faelle/` und `fassung2/faelle/` ändert sich.
+Kleine und mittlere Fragen entscheidet dieser Nachtrag als „Entscheid des Vertragsinhabers, 04.12.2026“, je mit Grund. Fragen mit verschieden großer Wirkung stehen in 16.13 als Fragen an den Orchestrator, je mit Empfehlung.
+
+**Bedrohung, an der jede Wahl gemessen wird.** Ein Agent im Einschluss (AppContainer mit Job) und ein Prozess der Person außerhalb des Einschlusses dürfen (a) nichts freigeben, (b) die Kette der Quelle `stelle` nicht verändern und (c) den Schlüssel von `h1` nicht lesen. Dazu darf (d) ein Agent keinen Vorgang der Stelle aufrufen (Abschnitt 3: `agent` darf nichts).
+
+### 16.1 Bestand (gelesen am Quelltext, 04.12.2026)
+
+- **Programm.** `werkbank-stelle` endet unter Windows sofort mit Exit 78 und dem Grund `plattform_gesperrt` (`rust/crates/stelle/src/bin/werkbank-stelle.rs`, `main` unter `cfg(not(unix))`). Das Paket nennt den Baustein als fehlend: `wb stelle einrichten` endet mit rc 69 `wb.baustein_fehlt` (`rust/spec/paket/README.md`, Abschnitt „Das Programm wb unter Windows“), und `rust/paket/windows-x64/lieferumfang.txt` führt `werkbank-stelle` nur im Kommentar.
+- **Kern.** `kern`, `form`, `worker`, `zeile`, `pruefer`, `code`, `einstellungen` und `start` des Crates `stelle` haben kein `cfg(unix)`. Sie bauen für Windows mit, weil `wb-dienst` das Crate nutzt (`herausforderung`, `nachweis_h1`, `PrueferH1`). Das ist aus den Abhängigkeiten hergeleitet; ein eigener Kreuzbau des Crates ist nicht gemessen.
+- **Hülle.** `huelle` mit `personen` und `vorgabe` steht ganz unter `cfg(unix)` (`rust/crates/stelle/src/lib.rs`). Gründe im Code: `rustix` (`openat` mit `O_NOFOLLOW`, `fstat`, `geteuid`, `fsync`, `renameat`, `unlinkat`), die Modusregeln 0600, 0700 und `& 0o077`, `peerkanal::UnixOrt` mit dem Ordner der Sockets, der Abstieg von `/` für die Vorgabe, `/dev/urandom` für den Zufall des Speichers von Vertrag 9. `schluessel_h1` gibt unter Windows immer `None` (`rust/crates/stelle/src/lib.rs`), darum endet im Dienst jede Freigabe unter Windows mit `schluessel_fehlt` (Vertrag `dienst`, Nachtrag „Kanal zur Stelle“, Punkt 17).
+- **Kette.** `formate::kette` baut unter Windows: Die Sperre ist `std::fs::File::lock` (`LockFileEx`), `sync_data` ist unter Windows `FlushFileBuffers` (gelesen in der Standardbibliothek von Rust 1.99.1, `sys/fs/windows.rs`: `datasync` ruft `fsync`, `fsync` ruft `FlushFileBuffers`). Nur das Löschen einer eben angelegten Datei nach einem Schreibfehler hat unter Windows keine Form über den Griff; dort ruft `formate` `fs::remove_file` mit dem Namen (`rust/crates/formate/src/kette/monate.rs`). Eine neue Datei bekommt unter Windows keine eigene Liste; Vertrag 5 nennt „Rechte der neuen Datei unter Windows“ als offen (`rust/spec/protokollzeile/README.md`, Abschnitt 7).
+- **Test des Dienstes.** Die Tests des Kanals zur Stelle im Dienst stehen unter `cfg(unix)` (`rust/crates/dienst/src/stelle/tests.rs`, Zeile 1).
+
+### 16.2 Prozess, Konto und Lebensdauer
+
+**Festlegung (Entscheid des Vertragsinhabers, 04.12.2026).** Unter Windows ist die Stelle der Windows-Dienst `wb-stelle` unter dem virtuellen Konto `NT SERVICE\wb-stelle` auf dem Rahmen `dienstrahmen`, mit dem Einstieg ohne Pipe des Rahmens (`dienstrahmen::sys::starten_frei`), wie der Halter (Halter-Vertrag, Abschnitt 2.2a, „Dienstlauf“). Ihre Pipes kommen aus `peerkanal` (16.3).
+
+- **Wer startet.** Nur der Dienststeuerungs-Manager. Start automatisch, ohne Abhängigkeit. Startet etwas anderes das Programm, endet es mit 69 (16.8).
+- **Lebensdauer.** Der Dienst läuft, solange der Rechner läuft, für alle Sitzungen aller Anmeldungen. Ein Neustart des Dienstes ist ein Neustart der Stelle: Alle Sitzungen, Anfragen und Zusagen werden ungültig (E1, Abschnitt 1). Wiederanlauf nur nach einem Absturz, nach 5 s, höchstens dreimal am Tag; ein Exit 74 oder 78 ist ein Fehler der Lage und startet nicht neu (Rahmenwerte wie beim Halter).
+- **Rechte.** `RequiredPrivileges` nur `SeChangeNotifyPrivilege`. Grund: Die Messung der Gegenseite impersoniert erst nach dem ersten Lesen und nur auf der Stufe Identifikation; das gelang dem Halter mit genau diesem Recht in 100 von 100 Verbindungen (Vertrag `peerkanal`, Abschnitt „Messung durch einen Dienst unter `NT SERVICE`“, gemessen 03.12.2026).
+- **Speicherabbild.** Die Stelle hält ein Geheimnis (Schlüssel `h1`, Schlüssel des Speichers von Vertrag 9). Darum gilt `winsys::kernabbild_abschirmen` mit `DumpCount` 0 unter `LocalDumps\werkbank-stelle.exe` (Zusage W15 des Vertrags `windows-einschluss`); eine Ablehnung endet mit Exit 5.
+
+**Grund aus der Bedrohung.** Ein Prozess unter dem Konto der Person, etwa ein Kind von `wb-dienst`, verfehlt (a) bis (c): Jeder Prozess der Person außerhalb des Einschlusses öffnet einen anderen Prozess derselben Person mit vollen Rechten (hergeleitet, Halter-Vertrag, Abschnitt 2.2), liest also den Schlüssel aus dem Speicher, ändert den Zustand und schreibt jede Datei der Person, auch die Kette. Ein Dienst unter eigenem virtuellem Konto ist für die Person nicht zu öffnen (gemessen 18.11.2026: `OpenProcess` der Person gegen einen Dienst unter `NT SERVICE` scheitert mit Fehler 5), und seine Ordner gehören ihm (16.5). `LocalSystem` ist verworfen, weil die Stelle kein Recht über ihr eigenes Konto hinaus braucht. Ein Kind des Plattformdienstes ist verworfen, weil es Lebensdauer und Rechte zweier Dienste koppelte.
+
+### 16.3 Kanäle, Arten und Erlaubnisse
+
+1. **Pipes.** Je Art mit Erlaubnis eine Named Pipe `\\.\pipe\stelle-kern`, `\\.\pipe\stelle-hub`, `\\.\pipe\stelle-mensch` (Abschnitt 14.1 Punkt 1). Ohne Erlaubnis einer Art entsteht ihre Pipe nicht; das gilt unter Windows nur für `hub` (Punkt 3) und für die Startform (16.4).
+2. **Wer welche Art ist (Entscheid des Vertragsinhabers, 04.12.2026).**
+
+   | Art | Konto unter Windows | Form der SID | Grund |
+   |---|---|---|---|
+   | `kern` | die Person, unter deren Konto `wb-dienst` läuft | `S-1-5-21-…` oder `S-1-12-1-…` (Halter-Vertrag 2.2a, `konten`) | `wb-dienst` läuft unter Windows als die Person, nicht als Systemdienst (Vertrag `dienst`, Abschnitt 16 Punkt 10) |
+   | `mensch` | dieselbe Person | wie `kern`, genau dieselbe SID | Brücke der Freigabe ist der Dienst der Oberfläche (Abschnitt 14.9), also wieder `wb-dienst` |
+   | `hub` | das Dienstkonto des MCP-Hubs, wenn es eines gibt | `S-1-5-80-` und fünf Zahlen | der Hub läuft als eigener Dienst (Halter-Vertrag 2.2a, Rolle `hub`) |
+   | `agent`, `unbekannt`, `takt` | keine Pipe | – | Abschnitt 14.1 Punkt 1 |
+
+   Eine Fassung der Stelle bedient unter Windows **genau eine Person**: `kern` und `mensch` nennen je genau eine SID, und es ist dieselbe. Grund: Die Stelle bindet eine Sitzung nicht an das Konto, das sie gestartet hat. Bei zwei Personen sähe jede über `mcp.offene` die offenen Anfragen der anderen und könnte über `stelle-kern` Worker für deren Sitzungen anfordern. Mehrere Personen je Rechner sind Frage F2 (16.13).
+3. **Der Hub unter Windows.** Einen MCP-Hub als Dienst gibt es noch nicht. Darum darf unter Windows `erlaubt.hub` leer sein; dann legt die Stelle `stelle-hub` nicht an, und `mcp.anfragen`, `mcp.einloesen` und `mcp.stand` erreicht niemand (fail closed). alt (Abschnitt 14.1 Punkt 2, gilt unter Unix weiter): „eine leere Liste beendet den Start“.
+4. **Server.** Je Pipe `Server::anlegen` mit `erlaubt` dieser Art, `instanzen` 8, `hallo_frist` 2 s, `job` keiner, `unix` keiner (Abschnitt 14.1 Punkt 3). Die Sicherheitsbeschreibung setzt `peerkanal` (Abschnitt „Server anlegen“): Besitzer die SID von `NT SERVICE\wb-stelle`, `D:P`, eine ACE `0x0012019F` für die eigene SID und je erlaubter SID eine ACE `0x0012019B`, keine Package-SID, also kein Label. Beispiel `stelle-kern`: `O:<stelle>D:P(A;;0x12019F;;;<stelle>)(A;;0x12019B;;;<person>)`. `PIPE_REJECT_REMOTE_CLIENTS` und `FILE_FLAG_FIRST_PIPE_INSTANCE` gelten wie in `peerkanal`.
+5. **`prozess_pflicht` ist unter Windows `false` (Entscheid des Vertragsinhabers, 04.12.2026).** alt (Abschnitt 14.1 Punkt 3, gilt unter Unix weiter): `prozess_pflicht` true. Grund: Ein Dienst unter `NT SERVICE` darf den Prozess der Person nicht öffnen (Vertrag `peerkanal`, gemessen 18.11.2026); mit `true` wiese `peerkanal` darum jede Verbindung von `wb-dienst` mit `pk.prozess_nicht_offen` ab. Die Stelle nutzt pid und Startzeit nicht. Was `peerkanal` unter Windows dann misst und prüft: die SID aus dem impersonierten Token (`TokenUser`, gemessen 100 von 100), die Package-SID (`TokenAppContainerSid`) und Restricting SIDs (`IsTokenRestricted`), in der Reihenfolge `pk.eingeschraenkt`, `pk.sid_nicht_erlaubt`, `pk.appcontainer_falsch`. `startzeit` ist `null`, die Prüfung auf einen gewechselten Prozess entfällt.
+6. **AppContainer.** Ein Agent kommt an zwei Sperren nicht vorbei. Erstens die DACL: Sie hat keine ACE für eine Package-SID und keine für `S-1-15-2-1`; ein AppContainer bekommt an dieser Pipe Fehler 5, also `pk.zugriff_verweigert` beim Client, und `peerkanal` sieht keine Verbindung (hergeleitet aus der DACL und Vertrag `peerkanal`, „Was der Server nicht sieht“; gemessen wird es in SW-V4). Zweitens die Liste: Jede Erlaubnis hat `appcontainer_sid` `null` (Abschnitt 14.1 Punkt 2), ein Token mit Package-SID ist also `pk.appcontainer_falsch`, auch wenn die DACL ihn durchließe.
+7. **Die Art misst die Hülle (Abschnitt 14.1 Punkt 4, unverändert).** Die Art einer Verbindung ist die Art der Pipe, an der `peerkanal` sie nach der Prüfung gegen `erlaubt` angenommen hat. Ein Feld des Rahmens, der Name, den der Client nennt, oder eine pid zählen nie.
+8. **Abweisungen.** Die Frage aus Abschnitt 14.1 Punkt 4 ist beantwortet: Vertrag 5, Abschnitt 6.1 lässt `kanal.abgewiesen` mit `kanal` `stelle` in der Quelle `stelle` zu. Unter Windows schreibt die Hülle für jedes Ereignis aus `bei_abweisung` eine Zeile `kanal.abgewiesen` mit `kanal` `stelle`, `route` `null` und `sitzung` `null` (Entscheid des Vertragsinhabers, 04.12.2026). Sie geht als Ereignis durch die Schleife und folgt Abschnitt 13.1; scheitert das Schreiben, bleibt nur das Ereignis im Protokoll des Systems (16.8). Was die DACL schon abweist, erreicht die Stelle nicht und steht nirgends (Vertrag `peerkanal`, „Was der Server nicht sieht“). Unter Unix bleibt es bis zu einem eigenen Auftrag beim Betriebsprotokoll.
+9. **Restgrenze (hergeleitet).** Ein Prozess der Person außerhalb des Einschlusses hat dieselbe SID wie `wb-dienst` und erreicht `stelle-kern` und `stelle-mensch` wie der Dienst. Er kann also `sitzung.starten`, `worker.anfordern` und `person.pseudonym` rufen und `mcp.offene` lesen, wie unter Unix ein Prozess mit der uid der Person (Abschnitt 12 Punkt 5). Er kann nie freigeben: Dazu fehlt ihm der Schlüssel (16.5), und unter Windows stellt niemand `h1` aus (Frage F1). Er kann nie einlösen, weil `stelle-hub` nur das Dienstkonto des Hubs annimmt. Er erreicht die Kette nicht. Ein Agent im Einschluss erreicht keine Pipe (Punkt 6).
+
+### 16.4 Installationskonfiguration unter Windows
+
+Abschnitt 14.1 Punkt 2 nennt die Form; unter Windows gilt sie mit diesen Regeln (Entscheid des Vertragsinhabers, 04.12.2026). Jede Verletzung beendet den Start mit Exit 78 und dem Grund `konfig_ungueltig`, wie unter Unix.
+
+- **Ort.** Die Datei ist `%ProgramData%\agent-workbench\stelle\stelle.json`, mit `winsys::programmdaten` bestimmt. Das Programm nimmt unter Windows kein Argument und keinen anderen Pfad an. alt (Unix, gilt dort weiter): `werkbank-stelle --konfig <pfad>`. Grund: Der Dienst hat eine Datei; ein Pfad im Aufruf wäre eine zweite Quelle, und eine feste Stelle unter der Ebene der Administratoren prüft `winsys` am Griff (16.5).
+- **Lesen.** Streng wie jeder Rahmen (Abschnitt 13.3: ein Objekt, UTF-8 ohne BOM, kein Schlüssel doppelt, kein Rest), höchstens 65 536 Byte.
+- **Schlüssel.** Genau `fassung`, `erlaubt`, `einstellungen`, `schluessel_h1`, `protokoll`, `personenbezug`, `vorgabe`. `ordner` gibt es unter Windows nicht; steht er da, ist die Datei ungültig. `fassung` ist die Ganzzahl 1 (`1.0` ist keine).
+- **`erlaubt`.** Genau `kern`, `hub` und `mensch`, je eine Liste von Erlaubnissen in der Form von `peerkanal`, `{"sid": <SID>, "appcontainer_sid": null}`, genau diese zwei Schlüssel. `appcontainer_sid` ist immer `null`. Eine Erlaubnis `{"uid": …}` ist ungültig. Die SIDs von `kern` und `mensch` sind SIDs einer Person (`^S-1-5-21-` oder `^S-1-12-1-` mit genau vier Teilzahlen); die von `hub` sind virtuelle Dienstkonten (`^S-1-5-80-` mit genau fünf Teilzahlen). Jede Teilzahl hat 1 bis 10 Ziffern ohne führende Null außer `0` und ist höchstens 4294967295. Keine SID steht zweimal in einer Liste; `hub` nennt nie die eigene SID (`peerkanal::Sid::dienst("wb-stelle")`). `kern` und `mensch` haben je genau einen Eintrag mit derselben SID (16.3 Punkt 2); `hub` hat 0 bis 64 Einträge.
+- **Startform.** Sind alle drei Listen leer, ist das die Startform: gültig, die Stelle lädt alles, legt aber keine Pipe an, schreibt einmal die Warnung `stelle.unkonfiguriert: Startkonfiguration, bedient niemanden` (16.8) und wartet bis zum Stopp. Jede andere leere Liste außer `hub` ist ungültig. Grund: Der Installer legt die Datei an, bevor eine Person eingetragen ist; das Muster ist die Startform des Halters (Halter-Vertrag 2.2a, „Startform“).
+- **Pfade.** Jeder der fünf Pfade hat die Form von `winsys::windows_pfad` (Laufwerksbuchstabe, Doppelpunkt, Rückstrich, mindestens ein Segment; kein UNC, kein Gerätepfad, kein Datenstrom, kein Gerätename, kein Segment `.` oder `..`, höchstens 1024 Byte). Keine zwei Pfade nennen denselben Ort (`winpfad::pfad_gleich`). Die Lage der Pfade (unter welchem Ordner) prüft nicht das Lesen, sondern der Start am Griff (16.5).
+- **Ergebnis des Lesens.** Die Listen je Art und die Pipes, die entstehen: `stelle-kern`, `stelle-hub` (nur mit Eintrag) und `stelle-mensch`, in dieser Reihenfolge; in der Startform keine.
+
+Beispiel (eine Person, kein Hub; die Person-SID ist ein Beispielwert):
+
+```json
+{"fassung": 1,
+ "erlaubt": {"kern": [{"sid": "S-1-5-21-1000-1000-1000-1001", "appcontainer_sid": null}], "hub": [],
+             "mensch": [{"sid": "S-1-5-21-1000-1000-1000-1001", "appcontainer_sid": null}]},
+ "einstellungen": "C:\\ProgramData\\agent-workbench\\stelle\\einstellungen.json",
+ "schluessel_h1": "C:\\ProgramData\\agent-workbench\\stelle\\geheim\\h1",
+ "protokoll": "C:\\ProgramData\\agent-workbench\\stelle\\protokoll",
+ "personenbezug": "C:\\ProgramData\\agent-workbench\\stelle\\personen",
+ "vorgabe": "C:\\ProgramData\\agent-workbench\\stelle\\vorgabe.json"}
+```
+
+Die Fälle stehen in `faelle-windows/konfig.json` (16.9).
+
+### 16.5 Ordner, Dateien und ihre Zugriffslisten
+
+Unter Windows tritt die Prüfung der Zugriffsliste am offenen Griff an die Stelle von Modus und uid, wie für die Schlüsseldatei des Modellwegs (Vertrag `modellweg`, 17a.7) und für `halter.json` (Halter-Vertrag 2.2a). Jeder Eintrag wird ohne Folgen eines Reparse-Punkts geöffnet und mit `winsys::nicht_umgelenkt` am selben Griff geprüft; erst dann liest die Stelle ein Byte. Kein Schritt prüft einen Pfadtext und öffnet danach. Die Regeln heißen wie die Funktionen von `winsys` (`rust/crates/winsys/src/liste.rs`); `kette_datei` ist neu.
+
+| Eintrag | Regel | legt an | Fehler beim Start |
+|---|---|---|---|
+| `%ProgramData%\agent-workbench` | `eltern` (`winsys::eltern_oeffnen`: Besitzer Administratoren oder `SYSTEM`, kein anderes Konto darf löschen, umbenennen, Liste oder Besitzer ändern) | MSI | 78 `konfig_unsicher` |
+| `…\stelle` (Ordner) | `verwaltet_ordner`, Leser die eigene SID; SDDL `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<stelle>)` | Custom Action der MSI | 78 `konfig_unsicher` |
+| `…\stelle\stelle.json` | `verwaltet_datei`, Leser die eigene SID; SDDL `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<stelle>)` | Custom Action (Startform, 16.4) und Befehl der Administratoren | 78 `konfig_unsicher` |
+| `einstellungen` | `verwaltet_datei` | Administratoren | 78 `datei_unsicher` |
+| `vorgabe` | `verwaltet_datei` | Administratoren | keiner: ohne sichere Vorgabe gibt es keine Regeln, jedes `worker.anfordern` ist `stelle.vorgabe_fehlt` (Abschnitt 14.5) |
+| `protokoll`, `personenbezug` und der Ordner von `schluessel_h1` (Ordner) | `eigen_ordner` (`winsys::eigen_oeffnen`, Art Ordner: Besitzer die eigene SID, geschützt, nichts geerbt, erlaubt nur eigene SID und `SYSTEM`, eigene SID Vollzugriff) | die Stelle selbst mit `winsys::eigen_anlegen`, wenn er fehlt | 78 `ordner_unsicher` |
+| `schluessel_h1` (Datei) | `eigen_datei` (Art Datei: eigene SID Lesen und Schreiben) | die Stelle selbst, wenn sie fehlt (unten) | 78 `schluessel_ungueltig` |
+| `schluessel.json`, `zuordnung.json`, `zuordnung.sperre` im Personenbezug | `eigen_datei` | die Stelle (`.neu` mit `winsys::eigen_anlegen`, Inhalt, `FlushFileBuffers`, Umbenennen über den alten Namen) | 78 mit dem Code des Speichers (`speicher_unsicher` …, Abschnitt 14.4) |
+| `stelle-<JJJJ-MM>.jsonl`, `stelle.anker.jsonl` | `kette_datei` (neu: Besitzer die eigene SID; jeder erlaubende Eintrag nennt die eigene SID oder `SYSTEM`, auch geerbt; die eigene SID hat Lesen und Schreiben; geschützt muss die Liste nicht sein, weil sie vom eigenen Ordner erbt) | `formate` beim Schreiben | 78 `protokoll_gebrochen` |
+
+- **Die eigenen Ordner legt die Stelle selbst an**, nie der Installer, damit ihr Besitzer ohne Ausnahme die Dienst-SID ist (wie der Halter, 2.2a, „Ablage, Kette und Modellliste“). Die Lage ist fest: `protokoll`, `personenbezug` und der Ordner von `schluessel_h1` müssen Kinder von `…\stelle` sein; sonst `konfig_ungueltig`. Grund: Nur dort kann die Stelle Ordner anlegen, und nur dort prüft der Start die Ebene darüber.
+- **`einstellungen` ist eine Datei der Administratoren, nicht der Person (Entscheid des Vertragsinhabers, 04.12.2026).** alt (Unix, gilt dort weiter): eine Datei des eigenen Kontos der Stelle (`eigene_datei`). Grund: Die Einstellungen setzen Grenzen, die eine Person nicht für sich selbst setzen darf: welches Werkzeug als lesend gilt (A89) und welche Klasse eine Route hat (Abschnitt 15.3). Folge: Eine Einstellung, die die Person in der Oberfläche ändert, erreicht die Stelle unter Windows erst über den Lader, der die Datei der Stelle schreibt (Vertrag `dienst`, Nachricht `Fristen`, „Was sie nicht sagt“). Bis dahin gilt die Datei der Administratoren.
+- **Schlüssel `h1` (Entscheid des Vertragsinhabers, 04.12.2026).** Fehlt die Datei beim Start, legt die Stelle sie mit `winsys::eigen_anlegen` an und schreibt 32 Byte aus dem Zufall des Systems (`ProcessPrng` oder `BCryptGenRandom`); besteht sie, öffnet die Stelle sie mit `winsys::eigen_oeffnen` (Datei, lesen) und verlangt genau 32 Byte. Den Schlüssel kennt damit nur die Stelle. alt (Abschnitt 6): Den Schlüssel kennen die Stelle und die Brücke; unter Windows gilt das nicht, solange F1 offen ist. Folge: Unter Windows besteht kein Nachweis `h1` den Prüfer, also gibt es dort keine Freigabe eines MCP-Schreibaufrufs (fail closed). Für Abschnitt 15 braucht es keine: `worker.anfordern` und `sitzung.starten` gehen über `stelle-kern`.
+- **Zufall des Speichers von Vertrag 9.** `ProcessPrng` (oder `BCryptGenRandom`) statt `/dev/urandom`; scheitert er, ist das `speicher_io` wie unter Unix.
+- **Sperre des Speichers.** `zuordnung.sperre` mit `std::fs::File::lock` (`LockFileEx`), wie die Kette.
+- **Prüfung „außerhalb eines Repos“.** Unverändert: Kein Ordner auf dem aufgelösten Weg des Personenbezugs enthält `.git` (Abschnitt 14.4); aufgelöst wird über den Griff (`GetFinalPathNameByHandleW`), nicht über den Pfadtext.
+- Die Fälle der Regeln stehen in `faelle-windows/rechte.json` (16.9). Die Masken sind festgelegt, nicht gemessen.
+
+### 16.6 Kette und Sperre
+
+Abschnitt 13.1 gilt unter Windows Wort für Wort; nur die Mittel heißen anders.
+
+| Schritt von 13.1 | unter Windows | Stand |
+|---|---|---|
+| Zeilen in einem Schreibaufruf | `formate::kette::anhaengen_zeilen`, ein `WriteFile` | gebaut in `formate`, plattformfrei |
+| unter der Sperre | Sperre auf der Ankerdatei mit `File::lock`, also `LockFileEx` exklusiv (Vertrag 5, Abschnitt 2 und 5.3) | gebaut |
+| Hash der letzten Zeile unter der Sperre gegen den gemerkten Wert | `vorher_erwartet` von `anhaengen_zeilen`, sonst `vorher_abweichend` und nichts geschrieben | gebaut |
+| `sync` | `sync_data`, unter Windows `FlushFileBuffers` | gebaut (Standardbibliothek) |
+| Fehler: Datei unverändert | Kürzen auf die alte Länge mit `set_len`; eine eben angelegte Datei löscht `fs::remove_file` mit dem Namen | gebaut |
+
+- **Vertrag 5 hat dafür schon eine Windows-Form** (Abschnitt 2: `LockFileEx`; Abschnitt 5.3). Es fehlt nur die Liste einer neuen Datei. **Annahme an Vertrag 5:** Unter Windows erbt eine neue Datei der Kette die geschützte Liste ihres Ordners, und der Ordner gehört dem Schreiber (für die Stelle: 16.5, `eigen_ordner` mit `(OI)(CI)`); der Leser prüft jede Datei mit `kette_datei`. Frage an den Eigentümer von Vertrag 5: Gilt diese Annahme als Windows-Form von „0600“ für alle Quellen? Bis zur Antwort gilt sie für die Quelle `stelle`.
+- **Das Löschen mit dem Namen** (letzte Zeile der Tabelle) ist in einem Ordner, in dem nur die Stelle anlegt, ohne fremden Eintrag; ein Austausch der Datei zwischen Anlegen und Löschen setzt das Dienstkonto oder einen Administrator voraus (hergeleitet).
+- **Zweiter Schreiber.** Ein Prozess der Person erreicht den Ordner nicht (16.5). Ein Administrator kann den Besitz übernehmen und anhängen; dann scheitert jedes weitere Ereignis mit Zeilen an `vorher_abweichend` mit `stelle.protokoll_fehler`, bis die Stelle neu startet (Abschnitt 13.1, Folge). Beim Neustart prüft `pruefe_quelle` die ganze Quelle; eine gebrochene Kette endet mit 78 `protokoll_gebrochen`.
+
+### 16.7 Takt und Zeit
+
+- **`zeit` und `jetzt_ms`** kommen aus `SystemTime::now()`, unter Windows `GetSystemTimePreciseAsFileTime` (UTC, ohne Zeitzone). Eine zurückgestellte Uhr fängt der Kern ab (Abschnitt 5, „Die Zeit geht nie zurück“); dafür braucht es unter Windows nichts Eigenes.
+- **Der Takt** von `ablauf.pruefen` (einmal je Sekunde, Abschnitt 14.1 Punkt 7) misst mit `Instant`, unter Windows `QueryPerformanceCounter`, also monoton. Ob dieser Zähler während des Ruhezustands weiterläuft, ist nicht gemessen und ändert keine Entscheidung: Fristen rechnen mit `jetzt_ms`, und Stufe 1 lässt bei jedem Ereignis ablaufen, was abgelaufen ist (Abschnitt 5). Nach dem Aufwachen kommt der nächste Takt spätestens eine Sekunde Wachzeit später.
+
+### 16.8 Start, Exitcodes, Ereignisse und `wb pruefen`
+
+**Schritte des Starts**, in dieser Reihenfolge; der erste Fehler beendet den Start. Der Code ist `dwServiceSpecificExitCode` mit `ERROR_SERVICE_SPECIFIC_ERROR`, die Zeile `werkbank-stelle: <grund>` steht auf der Fehlerausgabe und als Ereignis (unten). Vor dem Ende eines Schritts meldet der Dienst kein `SERVICE_RUNNING`.
+
+| Nr. | Schritt | Exit, Grund |
+|---|---|---|
+| 0 | `dllsuche::haerten("werkbank-stelle")` als erste Anweisung | 5 (Zeile von `dllsuche`) |
+| 1 | Aufruf ohne Argument | 64 `aufruf` |
+| 2 | Start durch den Dienststeuerungs-Manager (`dienstrahmen::sys::starten_frei`) | 69, Zeile `werkbank-stelle: nur als Windows-Dienst startbar; der Dienststeuerungs-Manager hat das Programm nicht gestartet (Fehler <n>)` |
+| 3 | Speicherabbild (`winsys::kernabbild_abschirmen`) | 5 `kernabbild.wer_ausschluss`, `kernabbild.localdumps_fehlt`, `kernabbild.localdumps_typ`, `kernabbild.localdumps_wert` |
+| 4 | Ebene, Ordner `stelle` und `stelle.json` nach 16.5 | 78 `konfig_unsicher` |
+| 5 | `stelle.json` lesen nach 16.4 | 78 `konfig_ungueltig` |
+| 6 | eigene Ordner anlegen oder öffnen (16.5) | 78 `ordner_unsicher` |
+| 7 | Einstellungen lesen (16.5) und `laden` (Abschnitt 1) | 78 `datei_unsicher` oder der Code von `laden` |
+| 8 | Schlüssel `h1` (16.5) | 78 `schluessel_ungueltig` |
+| 9 | Speicher von Vertrag 9 öffnen | 78 mit dem Code des Speichers |
+| 10 | Vorgabe lesen (16.5); ohne sichere Vorgabe keine Regeln | – |
+| 11 | Kette prüfen (`pruefe_quelle`) | 78 `protokoll_gebrochen` |
+| 12 | Startform: `SERVICE_RUNNING`, Warnung `stelle.unkonfiguriert`, warten bis zum Stopp | – |
+| 13 | Pipes anlegen (16.3); jeder Fehler von `peerkanal` | 74 mit dem Code von `peerkanal` (`pk.name_belegt`, …) |
+| 14 | `SERVICE_RUNNING`, Schleife (Abschnitt 14.1 Punkt 6) | endet die Schleife: 70 `schleife_beendet` |
+
+- Die Codes 78, 74, 70 und 64 sind die von Unix (`rust/crates/stelle/src/bin/werkbank-stelle.rs`); 5 und 69 kommen dazu, wie beim Halter. `plattform_gesperrt` entfällt mit dem Bau.
+- **Stopp und Herunterfahren.** `SERVICE_STOP_PENDING` mit dem Wartehinweis des Rahmens (`dienstrahmen::zustand::STOP_WARTEN_MS`, 9000 ms), keine neue Verbindung, das laufende Ereignis endet nach 13.1, dann `SERVICE_STOPPED` mit 0. Offene Anfragen und Zusagen verfallen (E1).
+- **Panik.** Wie beim Halter: Jeder Faden der Annahme und die Schleife fangen eine Panik, schreiben das Ereignis ID 2 und enden mit 70 (`dienstrahmen::PANIK`) ohne `SERVICE_STOPPED`; der Dienststeuerungs-Manager startet nach den Rahmenwerten neu.
+- **Ereignisprotokoll.** Quelle `wb-stelle` im Protokoll „Application“; die MSI trägt sie ein. ID 1, Typ Fehler für den Abbruch des Starts, Typ Warnung für `stelle.unkonfiguriert`, jede Abweisung (Zeile wie unter Unix: `werkbank-stelle: <kanal> abgewiesen: <code> <grund>`, ohne SID, pid und Namen) und jeden Rahmenfehler (`werkbank-stelle: rahmen abgewiesen`); ID 2, Typ Fehler, für eine Panik. Text ist die Zeile ohne LF. Ein gescheitertes Schreiben ins Protokoll ändert keine Entscheidung.
+- **`wb pruefen` (Vorgabe an den Paketvertrag, hier nicht geändert).** Eine siebte Prüfung `stelle` nach dem Muster von `halter`, mit den Zuständen `ok`, `fehlt`, `konto` (läuft nicht unter `NT SERVICE\wb-stelle`), `gestoppt`, `unkonfiguriert` (Startform; rot, nie grün) und `nicht_pruefbar`. Die Eingabe `stelle` des Prüfbefehls (Paketvertrag, Annahme 3) ist dann `ok`, wenn die Prüfung `stelle` `ok` ist. `wb stelle einrichten` endet bis zum Bau weiter mit rc 69 `wb.baustein_fehlt`.
+
+### 16.9 Fälle
+
+**Fälle der Hülle auf jedem System.** `faelle-windows/konfig.json` (42 Fälle: Form, Erlaubnisse, SIDs, Startform, Pfade, strenges Lesen) und `faelle-windows/rechte.json` (44 Fälle: die sechs Regeln aus 16.5 mit Besitzer, Schutz, geerbten, verweigernden und fremden Einträgen und den Rechten der eigenen SID). Jeder Fall trägt seine Erwartung von Hand. `pruefen.py` rechnet jeden Fall mit eigenem Modell nach (Regeln von `winpfad` und `winsys`, Abschnitt 16.4 und 16.5) und verlangt, dass jede Gegenprobe des Modells mindestens einen Fall rot macht (16.10). Aufruf wie das Tor `vertraege`: `pruefen.py` dieses Ordners mit `python -I -B`. Für den Bau sind alle Fälle rot, bis ein Rust-Test des Crates `stelle` sie liest; dieser Test läuft ohne Windows, weil die Regeln von `winsys` und `winpfad` reine Funktionen sind und die Liste als Beschreibung im Fall steht.
+
+Form eines Falls von `rechte.json`: `regel` (`eigen_datei`, `eigen_ordner`, `kette_datei`, `verwaltet_datei`, `verwaltet_ordner`, `eltern`), `sd` mit `besitzer` (SID), `geschuetzt` (Wahrheitswert) und `liste` (`null` oder Einträge mit `typ` `erlaubt` oder `verboten`, `sid`, `maske` als Hex-Text und `flags` aus `oi`, `ci`, `nur_vererben`, `geerbt`), `erwartet` `ok`, `fremd` (Besitzer) oder `offen` (Liste). Ein Fall von `konfig.json` hat `text` und `erwartet`: `{"fehler": "konfig_ungueltig"}` oder `{"startform", "kern", "hub", "mensch", "kanaele"}`.
+
+**Außentests in der VM (Windows 11, MSI mit Dienst, zwei Personen P1 und P2, P1 eingetragen).** Erwartet ist jeweils genau das Genannte; keine Zeile nennt eine SID, eine pid oder einen Namen.
+
+| Nr. | Fall | Erwartet |
+|---|---|---|
+| SW-V1 | Dienst eingetragen | `sc qc wb-stelle`: Konto `NT SERVICE\wb-stelle`, Start automatisch, keine Abhängigkeit; `sc qprivs wb-stelle`: nur `SeChangeNotifyPrivilege`; der Prozess läuft mit der SID von `Sid::dienst("wb-stelle")` |
+| SW-V2 | Liste der Pipes | SDDL von `stelle-kern` und `stelle-mensch` genau wie 16.3 Punkt 4; `stelle-hub` besteht nicht, solange `hub` leer ist |
+| SW-V3 | Weg des Dienstes | `wb-dienst` von P1: `sitzung.starten` gelingt, `worker.anfordern` gibt `frei` mit Zusage, der Worker startet mit der Zusage (Abschnitt 15); in der Kette `sitzung.gestartet` zweimal |
+| SW-V4 | Agent im AppContainer von P1 | Öffnen von `stelle-kern`, `stelle-mensch`: Fehler 5 (`pk.zugriff_verweigert`); keine Zeile, keine Antwort, kein Ereignis |
+| SW-V5 | andere Person P2 | Fehler 5 an beiden Pipes |
+| SW-V6 | eingeschränktes Token von P1 | Ereignis `stelle-kern abgewiesen: pk.kennung_nicht_erlaubt pk.eingeschraenkt`, eine Zeile `kanal.abgewiesen` mit diesem Grund in der Kette, kein Aufruf des Kerns |
+| SW-V7 | `hub` gegen `agent` (Abschnitt 12 Punkt 5) | Ein Probedienst `wb-hub-probe` steht in `hub`. (a) Der Probedienst ruft `mcp.stand` an `stelle-hub`: `stelle.anfrage_unbekannt`, also Art `hub`. (b) P1 außerhalb des Einschlusses an `stelle-hub`: Fehler 5. (c) Agent im AppContainer von P1 an `stelle-hub`: Fehler 5. (d) P1 ruft `mcp.anfragen` an `stelle-kern`: `stelle.aufrufer_nicht_erlaubt`, Zeile `vorgang.abgelehnt` mit `aufrufer` `kern`. Je 100 Läufe, 100 von 100 wie erwartet |
+| SW-V8 | Kette | P1 öffnet eine Datei der Kette zum Schreiben, benennt sie um, löscht sie, legt eine Datei im Ordner an: je Fehler 5; ein Administrator ohne Besitzübernahme ebenso |
+| SW-V9 | Schlüssel | nach dem ersten Start besteht `geheim\h1` mit 32 Byte und `O:<stelle>D:P(A;;FA;;;<stelle>)`; P1 und ein Administrator ohne Besitzübernahme lesen nicht (Fehler 5) |
+| SW-V10 | fremder Schreiber | Ein Administrator übernimmt den Besitz der Monatsdatei und hängt eine Zeile an. Das nächste Ereignis mit Zeilen ergibt `stelle.protokoll_fehler`, keine Zeile; ein Neustart endet mit 78 `protokoll_gebrochen` |
+| SW-V11 | Vorbeleger | P1 legt `\\.\pipe\stelle-kern` vor dem Start des Dienstes an: der Dienst endet mit 74 `pk.name_belegt`, Ereignis Fehler, kein Wiederanlauf; `wb-dienst` mit `erwartet` der Stelle bekommt `pk.falscher_server` und sendet 0 Byte |
+| SW-V12 | Konfiguration unsicher | je ein Start mit (a) einer ACE `Users` mit Schreibrecht an `stelle.json`, (b) P1 als Besitzer, (c) einer geerbten Liste, (d) einer Junction an Stelle des Ordners `stelle`: je 78 `konfig_unsicher` |
+| SW-V13 | ohne Dienststeuerungs-Manager | `werkbank-stelle.exe` aus einer Konsole eines Administrators: 69 mit der Zeile aus 16.8 |
+| SW-V14 | Speicherabbild | ohne `LocalDumps\werkbank-stelle.exe`: 5 `kernabbild.localdumps_fehlt` |
+| SW-V15 | Stopp und Neustart | `sc stop`: `SERVICE_STOPPED` binnen 9000 ms, Exit 0; danach ist eine alte Zusage `stelle.zusage_ungueltig` und eine alte Anfrage `stelle.anfrage_unbekannt` (E1) |
+| SW-V16 | Startform | `SERVICE_RUNNING`, Warnung `stelle.unkonfiguriert`, keine Pipe; `wb pruefen` rot mit Zustand `unkonfiguriert` der Prüfung `stelle` |
+
+### 16.10 Gegenproben für den Bau
+
+Jede muss mindestens einen Fall rot machen. Die mit „Modell“ markierten prüft schon `pruefen.py` gegen das eigene Modell; im Bau gelten sie für den Rust-Code ebenso.
+
+| Mutant | Änderung | rot in |
+|---|---|---|
+| `art_aus_rahmen` | die Art kommt aus einem Feld des Rahmens oder dem Namen, den der Client nennt, statt aus der Pipe | Einheitstest der Hülle (ein Rahmen mit `aufrufer`), SW-V7 (d) |
+| `appcontainer_angenommen` | eine Erlaubnis mit `appcontainer_sid` oder ein Token mit Package-SID gilt | Modell, `k-appcontainer-kern`; SW-V4 |
+| `kette_ohne_hashpruefung` | Schreiben ohne Vergleich des Hashs der letzten Zeile unter der Sperre | Einheitstest der Hülle (fremde Zeile vor dem Schreiben), SW-V10 |
+| `schluessel_fuer_person_lesbar` | die Schlüsseldatei trägt einen Eintrag der Person oder die Prüfung nimmt ihn hin | Modell, `r-schluessel-person-liest`; SW-V9 |
+| `hub_person` | eine SID einer Person gilt als Hub | Modell, `k-hub-person` |
+| `eigene_sid_im_hub` | die eigene SID gilt als Hub | Modell, `k-hub-eigene-sid` |
+| `zwei_personen` | mehr als eine Person je Art | Modell, `k-zwei-personen` |
+| `startform_teilweise` | eine leere Liste außer `hub` gilt | Modell, `k-kern-leer` |
+| `ordner_erlaubt` | `ordner` gilt unter Windows | Modell, `k-ordner-unix` |
+| `pfad_ohne_form` | ein Pfad gilt ohne die Form von `winsys::windows_pfad` | Modell, `k-pfad-strom` |
+| `geerbt_erlaubt` | ein geerbter Eintrag an einer eigenen Datei gilt | Modell, `r-schluessel-geerbt` |
+| `kette_fremder_schreiber` | ein Eintrag eines fremden Kontos an einer Datei der Kette gilt | Modell, `r-kette-person-schreibt`; SW-V8 |
+| `leser_schreibt` | das Dienstkonto darf eine Datei der Administratoren schreiben | Modell, `r-konfig-leser-schreibt` |
+| `besitzer_ungeprueft` | der Besitzer einer Datei der Administratoren zählt nicht | Modell, `r-konfig-besitzer-person` |
+| `prozess_pflicht_windows` | `prozess_pflicht` true unter Windows | SW-V3 (jede Verbindung von `wb-dienst` wird `pk.prozess_nicht_offen`) |
+
+### 16.11 Client im Dienst (S-W3)
+
+- `wb-dienst` verbindet als Client von `peerkanal` (`verbinden` mit Hallo) an `stelle-kern` und `stelle-mensch`, eine Verbindung je Vorgang (Vertrag `dienst`, Nachtrag „Kanal zur Stelle“, Punkte 3 und 4; Punkt 12 für Windows).
+- **Erwartete Kennung.** `lauf.stelle.erwartet.sid` ist genau `peerkanal::Sid::dienst("wb-stelle")`. `peerkanal` prüft den Besitzer der Pipe-Instanz (`GetSecurityInfo` am eigenen Griff), nicht den Prozess des Servers; das gelingt der Person gegen einen Dienst unter `NT SERVICE` (Vertrag `peerkanal`, S12, gemessen 18.11.2026). Vorgabe an den Vertrag `dienst`: Unter Windows nimmt der Dienst in `erwartet.sid` nur eine SID der Form `S-1-5-80-` mit fünf Teilzahlen an; sonst `lauf_stelle_ungueltig`. Grund: Eine SID der Person als Besitzer bewiese nur „ein Prozess der Person“ (Vertrag `peerkanal`, „Grenze“), also auch einen Vorbeleger.
+- **Was der Dienst von der Stelle erwartet:** die Antwortformen aus Vertrag `dienst`, Punkt 6, unverändert; `person.pseudonym` mit `sid-<SID klein>` (Abschnitt 14.4).
+- **Nachweis.** Unter Windows liest der Dienst weiter keinen Schlüssel; jede `Freigabe` endet mit `schluessel_fehlt`, bis F1 entschieden ist.
+- **Fälle des Dienstes.** Die reinen Teile von `rust/crates/dienst/src/stelle/tests.rs` (Formen, Antwortformen, Meldezeile) laufen ohne `cfg(unix)`; die Verbindung zur Attrappe der Stelle bekommt eine Windows-Form mit einer Named Pipe. Ende zu Ende in der VM: SW-V3 und SW-V11.
+
+### 16.12 Paket (Vorgabe; die Zeilen schreibt der Bau)
+
+- **`lieferumfang.txt` (`rust/paket/windows-x64/lieferumfang.txt`):** `dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle`. Ziel unter `lib/`, weil die Person das Programm nie startet (Paketvertrag, Nachtrag W10, wie `lib/wb-halter.exe`); Art `dienst`, weil die MSI einen Windows-Dienst einträgt. Der Kommentar „stelle (werkbank-stelle) … not built for Windows“ entfällt.
+- **`localdumps.txt`:** `werkbank-stelle.exe`.
+- **Dienst:** Name `wb-stelle`, Konto `NT SERVICE\wb-stelle`, Start automatisch, keine Abhängigkeit, `RequiredPrivileges` nur `SeChangeNotifyPrivilege` (gesetzt und zurückgelesen von `wb-plattform --einrichten`, wie `RECHTE_HALTER`), Wiederanlauf wie 16.2, Ereignisquelle `wb-stelle` mit `EventMessageFile` auf das Programm.
+- **Ordner und Datei:** `%ProgramData%\agent-workbench\stelle` und `stelle.json` in der Startform mit den Beschreibungen aus 16.5, angelegt von der Custom Action `wb-plattform.exe --einrichten`, je mit der Beschreibung beim Anlegen, nie nachträglich, und eine vorhandene Datei bleibt.
+- **Befehl der Administratoren:** `wb stelle einrichten` trägt die SID der Person in `kern` und `mensch` ein, schreibt `stelle.json` atomar mit der Beschreibung aus 16.5 und startet den Dienst neu. Seine Form und Codes legt der Paketvertrag fest.
+- **Abhängigkeit im Dienst:** keine Dienstabhängigkeit; `wb-dienst` ist kein Dienst und findet eine fehlende Stelle als `stelle_nicht_erreichbar` (fail closed).
+
+### 16.13 Fragen an den Orchestrator
+
+- **F1, wer `h1` unter Windows ausstellt.** Heute niemand (16.5): Unter Windows gibt es keine Freigabe von MCP-Schreibaufrufen. Optionen: (a) so lassen, bis die Gerätesignatur `h1` ersetzt (Abschnitt 6); (b) `wb-dienst` bekommt Leserecht am Schlüssel. Das wäre die Lage von Unix (Restrisiko B23), aber jeder Prozess der Person könnte dann freigeben, gegen (a) und (c) der Bedrohung; (c) ein eigener Dienst unter `NT SERVICE` stellt `h1` nach einem gemessenen Klick aus und bekommt einen Leser-Eintrag (`winsys::eigen_anlegen_mit_leser`). **Empfehlung: (a) für den Pilot.** Grund: Abschnitt 15 braucht keine Freigabe, der Hub fehlt unter Windows ohnehin (16.3 Punkt 3), und (b) nähme die Sperre weg, für die die Stelle ein eigenes Konto bekommt.
+- **F2, mehrere Personen an einer Stelle.** Heute genau eine (16.3 Punkt 2). Für mehrere bräuchte der Kern eine Bindung von Sitzung und Anfrage an das gemessene Konto (die Art trüge dann eine Kennung) und `mcp.offene` je Konto. Das ändert die Schnittstelle des Kerns und Fälle. **Empfehlung: nach dem Pilot**, weil die Plätze des Teams je eine Person haben; bis dahin lehnt `wb stelle einrichten` eine zweite Person ab.
+- **F3, Annahme an Vertrag 5** (16.6): Liste einer neuen Datei der Kette unter Windows. **Empfehlung:** als Windows-Form von „0600“ für alle Quellen übernehmen, Prüfung mit `kette_datei`.
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `wb-stelle`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

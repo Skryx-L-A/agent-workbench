@@ -1,0 +1,9 @@
+{
+ "erwartet": "Exit 0; kein Filter, kein Sublayer und kein Provider der Werkbank mehr; der fremde Sublayer und sein Filter unverändert; die fünf Einträge der Dienst-SID weg; der Zustand der Engine gleich dem Stand vor der Einrichtung",
+ "messwerte": [
+  "Zahl der eigenen Filter, Sublayer und Provider vorher und nachher",
+  "Vergleich der Sicherheitsbeschreibungen der fünf Objekte",
+  "Exitcode",
+  "Daten des Ereignisses 200"
+ ]
+}

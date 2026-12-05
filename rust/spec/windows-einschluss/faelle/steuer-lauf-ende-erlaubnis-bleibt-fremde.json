@@ -1,0 +1,13 @@
+{
+ "beschreibung": "Ende eines Laufs: nur seine acht Filter fallen, die des zweiten Laufs bleiben",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_ende\", \"sitzung\": \"s-1\"}\n",
+ "lage": {
+  "laeufe": [
+   "s-1",
+   "s-2"
+  ],
+  "pruefung": "Filterliste der Engine nach dem Ende von s-1 (VM)",
+  "danach": "nur die acht Filter von s-1 fallen, die von s-2 bleiben"
+ }
+}

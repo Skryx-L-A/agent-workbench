@@ -16,8 +16,10 @@ use plattform::kern::{
     RECHTE_AGENT, RECHTE_AUFRUFER, RECHTE_PEER, RECHTE_VERBOTEN, System, Token, ZUSTAND_WARTEN,
 };
 use plattform::steuerpipe::{Aufrufer, Bediener};
+use plattform::wfp::{self, Engine, Filter, Gefunden, Kennung, Lebensdauer, Wert};
 use plattform::{Antwort, Code, Zustand, anfrage};
 use serde_json::{Value, json};
+use winsys::Sid;
 
 const ICH: &str = "S-1-5-21-1-2-3-1001";
 const FREMD: &str = "S-1-5-21-1-2-3-1002";
@@ -66,6 +68,8 @@ enum Lader {
 }
 
 /// The dummy of the system part.
+// one switch per failure the dummy can play; a type of their own would say no more than the names
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Default)]
 struct Probe {
     liste: Vec<Eintrag>,
@@ -78,6 +82,8 @@ struct Probe {
     wachen: Mutex<Vec<(u64, u64, u32)>>,
     /// The watch of a caller cannot start.
     wache_scheitert: bool,
+    /// No job can be made.
+    job_scheitert: bool,
     /// Every name of a run has its own capability SID (`cap:<name>`); otherwise all runs share [`LAUF_FAEHIG`].
     lauf_streng: bool,
     /// Processes that each new job holds besides the agent (children of the agent).
@@ -110,6 +116,198 @@ struct Probe {
     io_fehler: bool,
     /// The lines of a stage-12 rejection: (measured values, distance, switches).
     protokoll: Mutex<Vec<(Kennzahlen, u64, u32)>>,
+    /// The filter engine of the dummy, with its two handles over the same objects.
+    engine: Mutex<Filterwelt>,
+    /// The admin helper of the dummy: its list of the loopback exceptions and how it answers.
+    helfer: Mutex<Helfer>,
+}
+
+/// The objects of the dummy engine.
+#[derive(Default, Clone)]
+struct Objekte {
+    provider: bool,
+    sublayer: bool,
+    filter: Vec<(Kennung, Filter)>,
+}
+
+/// The dummy of the filter engine: a transaction keeps a copy and an abort puts it back, as the engine promises.
+#[derive(Default)]
+struct Filterwelt {
+    stand: Objekte,
+    sicherung: Option<Objekte>,
+    naechster: u32,
+    /// The adds of filters in the open transaction.
+    angelegt: usize,
+    /// The add of a filter with this number in a transaction fails (e.g. 2: after the first block).
+    scheitert_bei: Option<usize>,
+    /// So many starts of a transaction answer `FWP_E_TIMEOUT` (the lock of the engine is busy).
+    belegt: usize,
+    /// Every start of a transaction over handle A answers an error (the lasting objects cannot be had).
+    dauerhaft_kaputt: bool,
+    /// Every start of a transaction over handle B answers an error.
+    dynamisch_kaputt: bool,
+    /// Starts of a transaction, per handle: (lasting, dynamic).
+    beginne: (usize, usize),
+}
+
+/// One handle of the dummy engine.
+struct Griff<'a> {
+    w: &'a mut Filterwelt,
+    dauerhaft: bool,
+}
+
+impl Engine for Griff<'_> {
+    fn transaktion_beginnen(&mut self) -> Result<(), u32> {
+        if self.dauerhaft {
+            self.w.beginne.0 += 1;
+        } else {
+            self.w.beginne.1 += 1;
+        }
+        if (self.dauerhaft && self.w.dauerhaft_kaputt)
+            || (!self.dauerhaft && self.w.dynamisch_kaputt)
+        {
+            return Err(5);
+        }
+        if self.w.belegt > 0 {
+            self.w.belegt -= 1;
+            return Err(wfp::FWP_E_TIMEOUT);
+        }
+        self.w.sicherung = Some(self.w.stand.clone());
+        self.w.angelegt = 0;
+        Ok(())
+    }
+    fn transaktion_abbrechen(&mut self) {
+        if let Some(s) = self.w.sicherung.take() {
+            self.w.stand = s;
+        }
+    }
+    fn transaktion_abschliessen(&mut self) -> Result<(), u32> {
+        self.w.sicherung = None;
+        Ok(())
+    }
+    fn provider_da(&mut self) -> Result<bool, u32> {
+        Ok(self.w.stand.provider)
+    }
+    fn sublayer_da(&mut self) -> Result<bool, u32> {
+        Ok(self.w.stand.sublayer)
+    }
+    fn filter_im_sublayer(&mut self) -> Result<Vec<Gefunden>, u32> {
+        Ok(self.w.stand.filter.iter().map(gefunden).collect())
+    }
+    fn provider_anlegen(&mut self) -> Result<(), u32> {
+        self.w.stand.provider = true;
+        Ok(())
+    }
+    fn sublayer_anlegen(&mut self) -> Result<(), u32> {
+        self.w.stand.sublayer = true;
+        Ok(())
+    }
+    fn filter_anlegen(&mut self, filter: &Filter, schluessel: Kennung) -> Result<(), u32> {
+        self.w.angelegt += 1;
+        if self.w.scheitert_bei == Some(self.w.angelegt) {
+            return Err(0x8032_0001);
+        }
+        self.w.stand.filter.push((schluessel, filter.clone()));
+        Ok(())
+    }
+    fn filter_loeschen(&mut self, schluessel: Kennung) -> Result<(), u32> {
+        let vorher = self.w.stand.filter.len();
+        self.w.stand.filter.retain(|(k, _)| *k != schluessel);
+        if self.w.stand.filter.len() == vorher {
+            return Err(wfp::FWP_E_FILTER_NOT_FOUND);
+        }
+        Ok(())
+    }
+    fn schluessel(&mut self) -> Option<Kennung> {
+        self.w.naechster += 1;
+        let mut b = [0_u8; 16];
+        b[..4].copy_from_slice(&self.w.naechster.to_be_bytes());
+        Some(Kennung::aus_bytes(b))
+    }
+    fn dauerhaft(&self) -> bool {
+        self.dauerhaft
+    }
+}
+
+/// A filter of the dummy as the enumeration gives it.
+fn gefunden((schluessel, f): &(Kennung, Filter)) -> Gefunden {
+    Gefunden {
+        schluessel: *schluessel,
+        sublayer: wfp::SUBLAYER,
+        schicht: f.schicht(),
+        aktion: f.aktion,
+        provider: Some(f.provider),
+        lebensdauer: f.lebensdauer,
+        paket: f.bedingungen.iter().find_map(|b| match &b.wert {
+            Wert::Paket(s) => Some(s.clone()),
+            _ => None,
+        }),
+    }
+}
+
+/// The admin helper of the dummy. Like the real one it sets only for a SID whose pair of blocks stands (stage 6).
+#[derive(Default)]
+struct Helfer {
+    /// The list of the loopback exceptions.
+    liste: Vec<String>,
+    /// The helper is stopped: no answer.
+    gestoppt: bool,
+    /// The helper answers `OK entfernt` without removing (a process that is not the helper).
+    luegt: bool,
+    /// The list cannot be read by the service.
+    unlesbar: bool,
+    /// How long one request takes.
+    dauer: Duration,
+    /// The lines it got.
+    zeilen: Vec<String>,
+    /// Reads of the list by the service.
+    gelesen: usize,
+}
+
+impl Probe {
+    /// The pair of blocks of `sid` as the dummy engine holds it: (V4, V6).
+    fn sperren(&self, sid: &str) -> (usize, usize) {
+        let w = self.engine.lock().expect("engine");
+        let liste: Vec<Gefunden> = w.stand.filter.iter().map(gefunden).collect();
+        wfp::sperren_zaehlen(&liste, &Sid::aus_text(sid).expect("SID"))
+    }
+
+    /// The permissions in the dummy engine: (port, dynamic).
+    fn erlaubnisse(&self) -> Vec<u16> {
+        let w = self.engine.lock().expect("engine");
+        let mut ports: Vec<u16> = w
+            .stand
+            .filter
+            .iter()
+            .filter(|(_, f)| f.aktion == wfp::Aktion::Erlauben)
+            .inspect(|(_, f)| assert_eq!(f.lebensdauer, Lebensdauer::Dynamisch))
+            .filter_map(|(_, f)| {
+                f.bedingungen.iter().find_map(|b| match b.wert {
+                    Wert::Port(p) => Some(p),
+                    _ => None,
+                })
+            })
+            .collect();
+        ports.sort_unstable();
+        ports
+    }
+
+    /// One handle of the dummy engine for `lauf`.
+    fn mit_engine<T>(&self, dauerhaft: bool, lauf: impl FnOnce(&mut Griff<'_>) -> T) -> T {
+        let mut w = self.engine.lock().expect("engine");
+        lauf(&mut Griff {
+            w: &mut w,
+            dauerhaft,
+        })
+    }
+}
+
+/// The SID of a text, or the error of the engine step for a text that is none.
+fn sid_von(sid: &str) -> Result<Sid, wfp::Fehler> {
+    Sid::aus_text(sid).map_err(|_| wfp::Fehler {
+        schritt: wfp::Schritt::Engine,
+        code: 0,
+    })
 }
 
 /// A job of the dummy: its key and the agent in it.
@@ -255,6 +453,9 @@ impl System for Probe {
     }
 
     fn job(&self, agent: u32, id: u64) -> Option<Job> {
+        if self.job_scheitert {
+            return None;
+        }
         self.jobs.lock().expect("jobs").extend([(id, agent)]);
         let mut pids = vec![agent];
         pids.extend(&self.im_job);
@@ -292,6 +493,64 @@ impl System for Probe {
 
     fn vergiftet(&self) {
         unreachable!("no test of this file poisons the lock")
+    }
+
+    fn sperre(&self, sid: &str) -> Result<(), wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        self.mit_engine(true, |g| wfp::sperre_anlegen(g, &sid).map(|_| ()))
+    }
+
+    fn sperre_weg(&self, sid: &str) -> Result<(), wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        self.mit_engine(true, |g| wfp::sperre_loeschen(g, &sid).map(|_| ()))
+    }
+
+    fn erlaubnis(&self, sid: &str, ports: &[u16]) -> Result<Vec<Kennung>, wfp::Fehler> {
+        let sid = sid_von(sid)?;
+        self.mit_engine(false, |g| wfp::erlaubnis_anlegen(g, &sid, ports))
+    }
+
+    fn erlaubnis_weg(&self, schluessel: &[Kennung]) -> Result<(), wfp::Fehler> {
+        self.mit_engine(false, |g| wfp::erlaubnis_loeschen(g, schluessel))
+    }
+
+    fn helfer(&self, zeile: &str) -> Option<Vec<u8>> {
+        let dauer = {
+            let mut h = self.helfer.lock().expect("helfer");
+            h.zeilen.push(zeile.to_owned());
+            h.dauer
+        };
+        // the request takes its time without any lock of the dummy, as the pipe does
+        std::thread::sleep(dauer);
+        let mut h = self.helfer.lock().expect("helfer");
+        if h.gestoppt {
+            return None;
+        }
+        let (wort, sid) = zeile.split_once(' ')?;
+        let vorher = u8::from(h.liste.iter().any(|s| s == sid));
+        let antwort = match wort {
+            "SETZE" if self.sperren(sid) == (1, 1) => {
+                if vorher == 0 {
+                    h.liste.push(sid.to_owned());
+                }
+                format!("OK gesetzt vorher={vorher}")
+            }
+            "SETZE" => "ABGELEHNT ohne_sperre".to_owned(),
+            "ENTFERNE" => {
+                if !h.luegt {
+                    h.liste.retain(|s| s != sid);
+                }
+                format!("OK entfernt vorher={vorher}")
+            }
+            _ => "ABGELEHNT anfrage_unbekannt".to_owned(),
+        };
+        Some(antwort.into_bytes())
+    }
+
+    fn ausnahmen(&self) -> Option<Vec<String>> {
+        let mut h = self.helfer.lock().expect("helfer");
+        h.gelesen += 1;
+        (!h.unlesbar).then(|| h.liste.clone())
     }
 }
 
@@ -468,6 +727,7 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
         | "steuer-port-fremd-dienst"
         | "steuer-port-fremd-kein-hoerer"
         | "steuer-projekt-loeschen"
+        | "steuer-projekt-loeschen-sublayer-bleibt"
         // peer: the agent of the project outside every run, since no run was started
         | "steuer-peer-ohne-job"
         | "steuer-peer-ohne-lauf" => (w, projekt, ICH),
@@ -675,12 +935,145 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
             }
             (w, mit_lauf, ICH)
         }
+        // the stages 16 and 17 and the addendum "Netzgrenze je AppContainer-SID (Schritt N1)": the dummy engine and the dummy
+        // helper; [`nachher`] checks the state of both after the line
+        "steuer-helfer-fehlt-neu" => {
+            w.helfer.lock().expect("helfer").gestoppt = true;
+            (w, nichts, ICH)
+        }
+        "steuer-ausnahme-bleibt" => (
+            w,
+            Box::new(|k| {
+                neu(k, ICH);
+                k.system().helfer.lock().expect("helfer").gestoppt = true;
+            }),
+            ICH,
+        ),
+        // the transaction fails at the second filter, after the first block
+        "steuer-projekt-neu-filter-halb" => {
+            w.engine.lock().expect("engine").scheitert_bei = Some(2);
+            (w, nichts, ICH)
+        }
+        // the pair stands from the time before a restart of the service; the table of the projects is empty
+        "steuer-projekt-neu-sperre-besteht" => {
+            w.sperre(PROJEKT).expect("pair");
+            (w, nichts, ICH)
+        }
+        // the lock of the engine stays busy for both attempts
+        "steuer-projekt-neu-transaktion-belegt" => {
+            w.engine.lock().expect("engine").belegt = 2;
+            (w, nichts, ICH)
+        }
+        // the second permission (V6 of the first port) fails
+        "steuer-lauf-start-erlaubnis-halb" => (
+            w,
+            Box::new(|k| {
+                neu(k, ICH);
+                k.system().engine.lock().expect("engine").scheitert_bei = Some(2);
+            }),
+            ICH,
+        ),
+        "steuer-lauf-ende-erlaubnis-bleibt-fremde" => (
+            w,
+            Box::new(|k| {
+                neu(k, ICH);
+                lauf(k);
+                lauf2(k);
+            }),
+            ICH,
+        ),
+        // the exception of the project stands, its block not (a rest from the time before N1); handle A works or not
+        "steuer-dienststart-ausnahme-ohne-sperre-gesetzt"
+        | "steuer-dienststart-ausnahme-ohne-sperre-scheitert" => {
+            let kaputt = name.ends_with("scheitert");
+            (
+                w,
+                Box::new(move |k| {
+                    neu(k, ICH);
+                    k.system().sperre_weg(PROJEKT).expect("block away");
+                    assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+                    k.system().engine.lock().expect("engine").dauerhaft_kaputt = kaputt;
+                }),
+                ICH,
+            )
+        }
         _ => return None,
     })
 }
 
-/// The cases that wait for a later step (the helper of the stages 16 and 17 comes with step N2).
-const SPAETER: &[&str] = &["steuer-ausnahme-bleibt", "steuer-helfer-fehlt-neu"];
+/// The state of the dummy engine and of the dummy helper after the line of a case of the addendum "Netzgrenze je
+/// AppContainer-SID (Schritt N1)" and of the stages 16 and 17 (the column `danach` of the case).
+fn nachher(name: &str, k: &K) {
+    let s = k.system();
+    let liste = s.helfer.lock().expect("helfer").liste.clone();
+    let mit_ausnahme = liste == [PROJEKT];
+    let ohne_lauf = |k: &K| {
+        assert!(s.jobs.lock().expect("jobs").is_empty(), "{name}: a job");
+        assert_eq!(
+            frage(k, &wer(ICH), &zustand("s-1")),
+            Antwort::Fehler(Code::SitzungUnbekannt),
+            "{name}"
+        );
+    };
+    match name {
+        // the block stands, the exception not, and no project: a run cannot start
+        "steuer-helfer-fehlt-neu" => {
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+            assert!(liste.is_empty(), "{name}");
+            assert_eq!(
+                frage(k, &wer(ICH), &start("s-1", AGENT, "50101")),
+                Antwort::Fehler(Code::ProjektUnbekannt),
+                "{name}"
+            );
+        }
+        "steuer-ausnahme-bleibt" => {
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+            assert!(mit_ausnahme, "{name}");
+        }
+        // nothing of the failed transaction stands, and the helper was not asked
+        "steuer-projekt-neu-filter-halb" | "steuer-projekt-neu-transaktion-belegt" => {
+            let w = s.engine.lock().expect("engine");
+            assert!(w.stand.filter.is_empty(), "{name}");
+            assert!(!w.stand.provider && !w.stand.sublayer, "{name}");
+            assert!(s.helfer.lock().expect("helfer").zeilen.is_empty(), "{name}");
+            if name.ends_with("belegt") {
+                // one attempt and one repetition (point 8)
+                assert_eq!(w.beginne, (2, 0), "{name}");
+            }
+        }
+        "steuer-projekt-neu-sperre-besteht" => {
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}: one pair");
+            assert!(mit_ausnahme, "{name}");
+        }
+        "steuer-lauf-start-erlaubnis-halb" => {
+            assert!(s.erlaubnisse().is_empty(), "{name}");
+            ohne_lauf(k);
+        }
+        // only the two permissions of s-2 (port 50201) stay, and the block
+        "steuer-lauf-ende-erlaubnis-bleibt-fremde" => {
+            assert_eq!(s.erlaubnisse(), [50201, 50201], "{name}");
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+        }
+        "steuer-projekt-loeschen-sublayer-bleibt" => {
+            let w = s.engine.lock().expect("engine");
+            assert!(w.stand.provider && w.stand.sublayer, "{name}");
+            assert!(w.stand.filter.is_empty(), "{name}");
+            assert!(liste.is_empty(), "{name}");
+        }
+        "steuer-dienststart-ausnahme-ohne-sperre-gesetzt" => {
+            assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
+            assert!(mit_ausnahme, "{name}");
+            assert_eq!(s.erlaubnisse(), [50101, 50101, 50102, 50102], "{name}");
+        }
+        "steuer-dienststart-ausnahme-ohne-sperre-scheitert" => {
+            assert_eq!(s.sperren(PROJEKT), (0, 0), "{name}");
+            assert!(mit_ausnahme, "{name}");
+            assert!(s.erlaubnisse().is_empty(), "{name}");
+            ohne_lauf(k);
+        }
+        _ => {}
+    }
+}
 
 /// Cases of the hold time that finding W6 replaced (Nachtrag 01.12.2026), with the case that holds instead. They stay in the
 /// folder unchanged; the core no longer has a hold time.
@@ -729,8 +1122,7 @@ fn die_faelle_der_stufen_9_bis_13_durch_den_kern() {
             continue;
         }
         let Some((probe, vorher, sid)) = lage(name) else {
-            assert!(SPAETER.contains(&name.as_str()), "{name}: ohne Lage");
-            continue;
+            panic!("{name}: ohne Lage");
         };
         let k = kern(probe);
         vorher(&k);
@@ -762,13 +1154,15 @@ fn die_faelle_der_stufen_9_bis_13_durch_den_kern() {
         } else {
             assert_eq!(ist, erw["antwort"], "{name}");
         }
+        nachher(name, &k);
         gefahren += 1;
     }
     // 61 cases of the form steuer before the addendum of 30.11.2026, 15 new, 3 of finding W6, 11 of `peer` and 4 of `peer` for
-    // children (way (C)), 2 of `PEB.Ldr` (decision of the orchestrator, 01.12.2026); of them 33 fail a stage 1 to 8, 2 wait for
-    // the helper and 2 are replaced by W6, the other 59 run here (with `projekt_loeschen` of finding K2 in the test build)
-    assert_eq!(namen.len(), 96);
-    assert_eq!(gefahren, 59);
+    // children (way (C)), 2 of `PEB.Ldr` (decision of the orchestrator, 01.12.2026), 8 of the addendum of 04.12.2026
+    // "Netzgrenze je AppContainer-SID (Schritt N1)"; of them 33 fail a stage 1 to 8 and 2 are replaced by W6, the other 69 run
+    // here, the two of the helper (stages 16 and 17) and the eight of the addendum with the dummy engine and the dummy helper
+    assert_eq!(namen.len(), 104);
+    assert_eq!(gefahren, 69);
 }
 
 #[test]
@@ -1785,4 +2179,292 @@ fn stufe12_io_fehler_ist_fail_closed() {
             1
         )]
     );
+}
+
+fn ende(sitzung: &str) -> String {
+    format!("{{\"op\":\"lauf_ende\",\"sitzung\":\"{sitzung}\"}}\n")
+}
+
+fn loeschen() -> String {
+    format!("{{\"op\":\"projekt_loeschen\",\"ordner\":\"{O}\"}}\n")
+}
+
+/// One way a run ends, by name.
+type Ende = (&'static str, fn(&K));
+
+/// Point 5 of the addendum: every end of a run takes exactly its permissions, over their keys, and the block stays: `lauf_ende`,
+/// the emptying of its job, the service closing the job itself, and the end of its caller.
+#[test]
+fn erlaubnis_faellt_mit_jedem_ende_des_laufs() {
+    let enden: [Ende; 4] = [
+        ("lauf_ende", |k| {
+            assert_eq!(frage(k, &wer(ICH), &ende("s-1")), Antwort::Ok);
+        }),
+        ("leer", |k| leeren(k, 1)),
+        ("geschlossen", |k| schliessen(k, 1)),
+        ("aufrufer", |k| k.aufrufer_beendet(1)),
+    ];
+    for (wie, f) in enden {
+        let k = kern(welt());
+        neu(&k, ICH);
+        lauf(&k);
+        lauf2(&k);
+        assert_eq!(
+            k.system().erlaubnisse(),
+            [50101, 50101, 50102, 50102, 50201, 50201],
+            "{wie}"
+        );
+        f(&k);
+        assert_eq!(k.system().erlaubnisse(), [50201, 50201], "{wie}");
+        assert_eq!(k.system().sperren(PROJEKT), (1, 1), "{wie}");
+        // a second message of the same end takes nothing more
+        k.null_gemeldet(1);
+        k.aufrufer_beendet(1);
+        assert_eq!(k.system().erlaubnisse(), [50201, 50201], "{wie}");
+    }
+}
+
+/// Point 4 of the addendum: the job cannot be made after the permissions stand; they are taken again, and no run arises.
+#[test]
+fn erlaubnis_zurueck_ohne_job() {
+    let mut w = welt();
+    w.job_scheitert = true;
+    let k = kern(w);
+    neu(&k, ICH);
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Fehler(Code::Intern)
+    );
+    assert_eq!(k.system().erlaubnisse(), [0_u16; 0]);
+    assert_eq!(
+        frage(&k, &wer(ICH), &zustand("s-1")),
+        Antwort::Fehler(Code::SitzungUnbekannt)
+    );
+}
+
+/// Point 8 of the addendum: a busy lock of the engine is tried once more after 200 ms; the second attempt may succeed. The same
+/// holds for the permissions of a run.
+#[test]
+fn belegte_engine_einmal_wiederholt() {
+    let k = kern(welt());
+    k.system().engine.lock().expect("engine").belegt = 1;
+    neu(&k, ICH);
+    assert_eq!(k.system().engine.lock().expect("engine").beginne, (2, 0));
+    assert_eq!(k.system().sperren(PROJEKT), (1, 1));
+    k.system().engine.lock().expect("engine").belegt = 1;
+    lauf(&k);
+    assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+    // twice busy is `dienst.intern`, and no run
+    k.system().engine.lock().expect("engine").belegt = 2;
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-2", 201, "50201")),
+        Antwort::Fehler(Code::Intern)
+    );
+    assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+    // the wait between the attempts went through the system part
+    assert!(*k.system().schlaf.lock().expect("schlaf") >= wfp::WIEDERHOLUNG * 2);
+}
+
+/// Point 6 of the addendum, review H-5: the service never trusts the answer `OK entfernt` alone. A helper that answers it and
+/// does not remove, and a list the service cannot read, are `dienst.ausnahme_bleibt`; the block and the project stay.
+#[test]
+fn loeschen_liest_die_liste_selbst_nach() {
+    for luegt in [true, false] {
+        let k = kern(welt());
+        neu(&k, ICH);
+        {
+            let mut h = k.system().helfer.lock().expect("helfer");
+            h.luegt = luegt;
+            h.unlesbar = !luegt;
+        }
+        assert_eq!(
+            frage(&k, &wer(ICH), &loeschen()),
+            Antwort::Fehler(Code::AusnahmeBleibt),
+            "luegt {luegt}"
+        );
+        assert_eq!(k.system().sperren(PROJEKT), (1, 1), "luegt {luegt}");
+        {
+            let mut h = k.system().helfer.lock().expect("helfer");
+            h.luegt = false;
+            h.unlesbar = false;
+        }
+        // the project stays: a run can start, and a later delete succeeds
+        lauf(&k);
+        assert_eq!(frage(&k, &wer(ICH), &ende("s-1")), Antwort::Ok);
+        assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
+        assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+        assert_eq!(k.system().helfer.lock().expect("helfer").liste, [""; 0]);
+    }
+}
+
+/// Point 6 of the addendum: the order of `projekt_loeschen` is the helper first, then the read of the list, then the block; a
+/// block that is gone already is success, and a failed delete of the block is `dienst.intern` with the block standing.
+#[test]
+fn loeschen_reihenfolge_und_wiederholung() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    k.system().engine.lock().expect("engine").dauerhaft_kaputt = true;
+    assert_eq!(
+        frage(&k, &wer(ICH), &loeschen()),
+        Antwort::Fehler(Code::Intern)
+    );
+    // the exception went first, the block stays: never an exception without a block
+    assert_eq!(k.system().helfer.lock().expect("helfer").liste, [""; 0]);
+    assert_eq!(k.system().sperren(PROJEKT), (1, 1));
+    k.system().engine.lock().expect("engine").dauerhaft_kaputt = false;
+    assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
+    assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
+    let h = k.system().helfer.lock().expect("helfer");
+    assert_eq!(
+        h.zeilen,
+        [
+            format!("SETZE {PROJEKT}"),
+            format!("ENTFERNE {PROJEKT}"),
+            format!("ENTFERNE {PROJEKT}"),
+            format!("ENTFERNE {PROJEKT}"),
+        ]
+    );
+}
+
+/// Point 5 of the addendum: a delete of a permission that fails does not stop the end of the run; the rest goes with the next
+/// `projekt_loeschen` of the project.
+#[test]
+fn erlaubnis_rest_geht_mit_projekt_loeschen() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    lauf(&k);
+    k.system().engine.lock().expect("engine").dynamisch_kaputt = true;
+    assert_eq!(frage(&k, &wer(ICH), &ende("s-1")), Antwort::Ok);
+    assert_eq!(*k.system().beendet.lock().expect("beendet"), [1]);
+    assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+    // while the engine fails, the delete of the project fails before the helper is asked
+    assert_eq!(
+        frage(&k, &wer(ICH), &loeschen()),
+        Antwort::Fehler(Code::Intern)
+    );
+    assert_eq!(k.system().helfer.lock().expect("helfer").liste, [PROJEKT]);
+    k.system().engine.lock().expect("engine").dynamisch_kaputt = false;
+    assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
+    assert_eq!(k.system().erlaubnisse(), [0_u16; 0]);
+    assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+}
+
+/// The check at the start of the service (O-2, point 17 of the addendum) runs before the first `lauf_start` and, once green,
+/// never again; red, it runs again at the next `lauf_start` until it is green. A project without an exception needs no check.
+#[test]
+fn startpruefung_einmal_gruen() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    k.system().sperre_weg(PROJEKT).expect("block away");
+    k.system().engine.lock().expect("engine").dauerhaft_kaputt = true;
+    for _ in 0..2 {
+        assert_eq!(
+            frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+            Antwort::Fehler(Code::Intern)
+        );
+    }
+    assert_eq!(k.system().helfer.lock().expect("helfer").gelesen, 2);
+    k.system().engine.lock().expect("engine").dauerhaft_kaputt = false;
+    lauf(&k);
+    assert_eq!(k.system().sperren(PROJEKT), (1, 1));
+    // green once: the block is gone again, and the next run does not look
+    k.system().sperre_weg(PROJEKT).expect("block away");
+    lauf2(&k);
+    assert_eq!(k.system().helfer.lock().expect("helfer").gelesen, 3);
+    assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+}
+
+/// The check at the start: a list that cannot be read is fail closed; a project whose SID is not in the list gets no block.
+#[test]
+fn startpruefung_liste_und_fremde_sid() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    k.system().helfer.lock().expect("helfer").unlesbar = true;
+    assert_eq!(
+        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")),
+        Antwort::Fehler(Code::Intern)
+    );
+    // the list holds only another SID: the block of the project is not laid again
+    {
+        let mut h = k.system().helfer.lock().expect("helfer");
+        h.unlesbar = false;
+        h.liste = vec![ANDERES.to_owned()];
+    }
+    k.system().sperre_weg(PROJEKT).expect("block away");
+    lauf(&k);
+    assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+    assert_eq!(k.system().sperren(ANDERES), (0, 0));
+}
+
+/// E-9 and point 9 of the addendum: while `projekt_neu` waits 1.5 s for the helper, `peer`, `lauf_start` and `lauf_ende` answer
+/// within 500 ms each: no lock of the state is held during the call of the helper. (`lauf_zustand` of an `offen` run waits 1 s
+/// for the confirmation of `leer` by design and is not in the list.)
+#[test]
+fn peer_antwortet_waehrend_des_helfers() {
+    let k = mit_lauf_s1(welt());
+    k.system().helfer.lock().expect("helfer").dauer = Duration::from_millis(1500);
+    let frist = Duration::from_millis(500);
+    std::thread::scope(|s| {
+        let neu_faden = s.spawn(|| frage(&k, &wer(ICH), &projekt_neu(O)));
+        std::thread::sleep(Duration::from_millis(200));
+        for z in [
+            peer_pid(AGENT),
+            peer_tcp(41001, 50123),
+            start("s-2", 201, "50201"),
+            ende("s-2"),
+        ] {
+            let vorher = Instant::now();
+            let a = frage(&k, &wer(ICH), &z);
+            let dauer = vorher.elapsed();
+            assert!(!matches!(a, Antwort::Fehler(_)), "{z}: {a:?}");
+            assert!(dauer < frist, "{z} nach {dauer:?}");
+        }
+        assert!(matches!(
+            neu_faden.join().expect("Faden"),
+            Antwort::Projekt { .. }
+        ));
+    });
+}
+
+/// A project deleted while `lauf_start` reads the process list (without the lock) starts no run: no permission, no job.
+#[test]
+fn projekt_weg_waehrend_lauf_start() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    *k.system().langsam.lock().expect("langsam") = Duration::from_millis(600);
+    std::thread::scope(|s| {
+        let start = s.spawn(|| frage(&k, &wer(ICH), &start("s-1", AGENT, "50101,50102")));
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
+        assert_eq!(
+            start.join().expect("Faden"),
+            Antwort::Fehler(Code::ProjektUnbekannt)
+        );
+    });
+    assert_eq!(k.system().erlaubnisse(), [0_u16; 0]);
+    assert!(k.system().jobs.lock().expect("jobs").is_empty());
+}
+
+/// A message of the completion port while the job still holds a process leaves the run `offen` and its permissions standing.
+#[test]
+fn erlaubnis_bleibt_bei_aktivem_job() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    lauf(&k);
+    k.null_gemeldet(1);
+    assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+}
+
+/// Point 8 of the addendum: only a busy lock is tried again. Any other error of the start of the transaction is `dienst.intern`
+/// at once, without a wait and without a second attempt.
+#[test]
+fn nur_die_belegte_engine_wird_wiederholt() {
+    let k = kern(welt());
+    k.system().engine.lock().expect("engine").dauerhaft_kaputt = true;
+    assert_eq!(
+        frage(&k, &wer(ICH), &projekt_neu(O)),
+        Antwort::Fehler(Code::Intern)
+    );
+    assert_eq!(k.system().engine.lock().expect("engine").beginne, (1, 0));
+    assert_eq!(*k.system().schlaf.lock().expect("schlaf"), Duration::ZERO);
 }

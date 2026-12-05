@@ -1,0 +1,25 @@
+{
+ "beschreibung": "Unbekannte Fassung",
+ "anforderungen": [
+  "A77",
+  "A78"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.pflichten_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 2,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ]
+}

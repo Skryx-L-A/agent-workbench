@@ -1,0 +1,166 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "https-git",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "https-ohne-git",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "host-gross",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "ssh-url",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "ssh-kurz",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "schraegstrich",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "port",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "pfad-gross",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ],
+   "protokoll": {
+    "ziel": "{sha256:git.beispiel.invalid/team/produkt}"
+   }
+  }
+ ],
+ "gemessen": []
+}

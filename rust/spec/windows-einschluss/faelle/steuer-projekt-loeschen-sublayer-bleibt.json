@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Nach projekt_loeschen stehen Sublayer und Provider weiter",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_loeschen\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "laeufe": [],
+  "danach": "Sublayer und Provider stehen weiter (VM)"
+ }
+}

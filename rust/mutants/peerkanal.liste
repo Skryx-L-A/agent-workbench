@@ -2,9 +2,10 @@
 # Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
 
 # peerkanal, `testnaht::anlegen`: the module `testnaht` (test seams of the outside runner) is declared behind the
-# feature `testnaht` (`src/lib.rs:248`), which this run does not switch on. With the feature the mutant would not
-# build, because `Server` has no `Default` (decision of 25.11.2026).
-erster re crates/peerkanal/src/lib.rs:263:9: replace testnaht::anlegen -> Result<Server, Fehler> with Ok\(Default::default\(\)\)
+# feature `testnaht` (`#[cfg(feature = "testnaht")] pub mod testnaht` in `src/lib.rs`), which this run does not switch on.
+# With the feature the mutant would not build, because `Server` has no `Default` (decision of 25.11.2026). The entry is
+# anchored by function, so it does not go stale when the line moves; it matches exactly one mutant.
+erster re crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: replace testnaht::anlegen -> Result<Server, Fehler> with Ok\(Default::default\(\)\)$
 
 # peerkanal, `JobBezug` outside Windows: its only field is `nie: std::convert::Infallible`, so no value of the type
 # exists (`src/vorgabe.rs:80`). `Debug::fmt` and `ohne::im_job` (it takes a `&JobBezug`) can never be called, and every

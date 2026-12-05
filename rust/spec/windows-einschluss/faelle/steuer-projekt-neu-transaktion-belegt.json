@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Die Sperre der Engine ist 2 s belegt",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "transaktion": "Sperre der Engine 2 s belegt (VM)",
+  "danach": "nichts geändert"
+ }
+}

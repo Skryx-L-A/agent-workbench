@@ -171,6 +171,10 @@ def quellen_vorhanden(rust, positiv, bindir, bindir_statisch=None, ref=None):
         elif quelle.startswith("datei:"):
             if os.path.isfile(os.path.join(rust, quelle[len("datei:"):])):
                 da.add(quelle)
+        elif quelle.startswith("eigen:"):
+            pfad, sha = eigen_teile(quelle)
+            if os.path.isfile(os.path.join(rust, pfad)) and sha256_datei(os.path.join(rust, pfad)) == sha:
+                da.add(quelle)
         else:
             da.add(quelle)
     return da
@@ -312,6 +316,11 @@ def befehl_stufen(a):
         if probleme:
             fehler(f"paket.fremd_{probleme[0][0]}", "foreign files of the positive list have not passed their check (bau.py fremd)",
                    [f"{c}: {g}: {d}" for c, g, d in probleme])
+    # fail closed: own files `eigen:` and the exceptions `!<pfad>` pass their check before anything is staged (contract paket, "Quellenform eigen:")
+    if "eigen:" in liste_text or "\n!" in "\n" + ausschluss_text:
+        probleme = eigen_pruefen(a.rust, PLATTFORM, positiv_zeilen(liste_text), ausschluss_text)
+        if probleme:
+            fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {g}: {d}" for c, g, d in probleme])
     try:
         positiv = ref.liste_lesen(liste_text, PLATTFORM)
     except ValueError as e:
@@ -320,6 +329,10 @@ def befehl_stufen(a):
         ref.ausschluss_lesen(ausschluss_text)
     except ValueError as e:
         fehler("paket.ausschluss_form", "Ausschlussliste hat falsche Form", [str(e)])
+    vorlage = policy_vorlage_pruefen(a.rust, PLATTFORM, positiv)
+    if vorlage:
+        fehler(f"paket.{vorlage[0][0]}", "the template of the policy hook of copilot breaks the contract gate, section 10",
+               [f"{c}: {g}: {d}" for c, g, d in vorlage])
     da = quellen_vorhanden(a.rust, positiv, a.bindir, a.bindir_statisch, ref)
     fehlend = [(art, ziel, q) for art, ziel, q in positiv if q not in da]
     if fehlend and not a.geruest:
@@ -355,6 +368,10 @@ def befehl_stufen(a):
                 f.write(sbom)
         elif q.startswith("bin:"):
             shutil.copyfile(os.path.join(bindir_von(ziel, a.bindir, a.bindir_statisch, ref), q.split(":")[2]), ziel_pfad)
+        elif q.startswith("eigen:"):
+            shutil.copyfile(os.path.join(a.rust, eigen_teile(q)[0]), ziel_pfad)
+            if sha256_datei(ziel_pfad) != eigen_teile(q)[1]:
+                fehler("paket.eigen_sha", "sha256 der eigenen Datei weicht von der Zeile ab", [ziel])
         else:
             shutil.copyfile(os.path.join(a.rust, q[len("datei:"):]), ziel_pfad)
         os.chmod(ziel_pfad, 0o755 if art in ("programm", "dienst") else 0o644)
@@ -815,13 +832,15 @@ def ordner_liste_lesen(text):
 
 def ausschluss_fremd_lesen(ref, text):
     """Exclusion list of a platform -> (patterns, exceptions, problems). A line `!<folder>/  # <reason>` is an exception: it lifts the patterns
-    of the form `*.<ending>` for the paths below that folder and nothing else. All other lines are read by the reference of the contract."""
+    of the form `*.<ending>` for the paths below that folder and nothing else. A line `!<path>  # <reason>` lifts them for exactly that one
+    file (an own file of a line `eigen:`; contract, "Quellenform eigen:"). All other lines are read by the reference of the contract.
+    The exceptions come back as `<folder>/` and `<path>`."""
     rest, ausnahmen, probleme = [], [], []
     for z in text.split("\n"):
         if z.startswith("!"):
             m, _, grund = z.partition("  # ")
-            if m != m.strip() or " " in m or len(grund.strip()) < ref.GRUND_MIN or not ref.MUSTER_ORDNER.match(m[1:]):
-                probleme.append(("ausschluss_form", "Ausnahme der Ausschlussliste hat falsche Form (`!<ordner>/  # <grund>`)", z))
+            if m != m.strip() or " " in m or len(grund.strip()) < ref.GRUND_MIN or not (ref.MUSTER_ORDNER.match(m[1:]) or ref.PFAD.match(m[1:])):
+                probleme.append(("ausschluss_form", "Ausnahme der Ausschlussliste hat falsche Form (`!<ordner>/` oder `!<pfad>`, dann `  # <grund>`)", z))
             else:
                 ausnahmen.append(m[1:])
         else:
@@ -835,8 +854,9 @@ def ausschluss_fremd_lesen(ref, text):
 
 
 def ausgeschlossen(ref, muster, ausnahmen, pfad):
-    """True if a path (lower case) is excluded; an exception folder lifts only the ending patterns `*.<ending>` below it."""
-    unter = any(pfad.startswith(a) for a in ausnahmen)
+    """True if a path (lower case) is excluded; an exception folder lifts only the ending patterns `*.<ending>` below it, an exception file
+    only for exactly that path."""
+    unter = any(pfad.startswith(a) if a.endswith("/") else pfad == a for a in ausnahmen)
     return any(ref.trifft(m, pfad) and not (unter and m.startswith("*.")) for m in muster)
 
 
@@ -876,6 +896,7 @@ def fremd_ordner_pruefen(rust, plattform, ordner, ziele=()):
         muster, ausnahmen, p = ausschluss_fremd_lesen(ref, a_text)
         probleme += p
     wurzeln = {f"{ziel}/" for ziel, _, _, _ in ordner}
+    ausnahmen = [a for a in ausnahmen if a.endswith("/")]  # the file exceptions belong to the lines `eigen:` (bau.py lieferliste)
     for a in ausnahmen:
         if a not in wurzeln:
             probleme.append(("ausnahme_ohne_ordner", "Ausnahme der Ausschlussliste nennt keinen Ordner einer Zeile fremd-ordner: (genau dieser Ordner, nie mehr)", "!" + a))
@@ -1178,6 +1199,65 @@ MERGE_MODUL_NAME = "Microsoft_VC143_CRT_x64.msm"
 MERGE_MODUL_ZEILE = re.compile(r"^(\S+) ([A-Za-z0-9.]+) ([0-9]+(?:\.[0-9]+){2,3}) ([0-9a-f]{64}) ((?:[A-Za-z0-9._-]+/)+(\S+)) ([0-9a-f]{64})$")
 
 
+# Own files of the project that the package ships unchanged although an ending pattern of the exclusion list hits them (contract
+# rust/spec/gate, E2; contract rust/spec/paket, "Quellenform eigen:"): only the shells listed here, today those of pi and opencode around
+# wb-gate. A new shell adds one line to the set of each platform; no existing line changes and no check counts the entries. Source form
+# `eigen:<path in the work tree below rust/>:<sha256>`; the exclusion list names each target with `!<target>  # <reason>`. No other target may
+# carry this form: E2 allows no JavaScript file through this exception that is not listed here.
+QUELLE_EIGEN = re.compile(r"^eigen:([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*):([0-9a-f]{64})$")
+EIGEN_ZIELE = {
+    "windows-x64": frozenset({
+        "lib/gate/opencode/wb-gate.js",
+        "lib/gate/pi/wb-gate.js",
+    }),
+    "ubuntu-26.04-x64": frozenset({
+        "usr/lib/werkbank/gate/opencode/wb-gate.js",
+        "usr/lib/werkbank/gate/pi/wb-gate.js",
+    }),
+}
+
+
+def eigen_teile(quelle):
+    """`eigen:<path>:<sha256>` -> (path, sha256)."""
+    pfad, _, sha = quelle[len("eigen:"):].rpartition(":")
+    return pfad, sha
+
+
+def eigen_pruefen(rust, plattform, positiv, ausschluss_text):
+    """Problems of the lines `eigen:` of a positive list: (code, reason, detail). Codes: eigen_form (the source has the wrong form or a
+    segment `.` or `..`, or the kind is not daten), eigen_ziel (the target is none of EIGEN_ZIELE of the platform), eigen_fehlt (the file
+    is missing in the work tree), eigen_sha (its sha256 differs from the line). With `ausschluss_text`, also the file exceptions `!<path>`:
+    ausschluss_form and ausnahme_ohne_eigen (an exception names no target of a line `eigen:`)."""
+    probleme = []
+    eigene = set()
+    for art, ziel, quelle in positiv:
+        if not quelle.startswith("eigen:"):
+            continue
+        m = QUELLE_EIGEN.match(quelle)
+        if not m or art != "daten" or any(s in (".", "..") for s in m.group(1).split("/")):
+            probleme.append(("eigen_form", "Quelle eigen: hat falsche Form (`daten <ziel> eigen:<pfad>:<sha256>`)", f"{ziel} ({quelle})"))
+            continue
+        eigene.add(ziel)
+        if ziel not in EIGEN_ZIELE.get(plattform, ()):
+            probleme.append(("eigen_ziel", "Ziel einer Zeile eigen: ist keine der gelisteten Huellen (Vertrag gate, E2)", ziel))
+        pfad = os.path.join(rust, m.group(1))
+        if not os.path.isfile(pfad):
+            probleme.append(("eigen_fehlt", "Datei einer Zeile eigen: fehlt im Arbeitsbaum", m.group(1)))
+        elif sha256_datei(pfad) != m.group(2):
+            probleme.append(("eigen_sha", "sha256 der eigenen Datei weicht von der Zeile ab", m.group(1)))
+    if ausschluss_text is not None:
+        try:
+            ref = referenz_laden(rust)
+        except ImportError:
+            return probleme + [("liste_fehlt", "Referenz des Vertrags fehlt", "spec/paket/referenz.py")]
+        _, ausnahmen, p = ausschluss_fremd_lesen(ref, ausschluss_text)
+        probleme += p
+        for a in ausnahmen:
+            if not a.endswith("/") and a not in eigene:
+                probleme.append(("ausnahme_ohne_eigen", "Ausnahme der Ausschlussliste nennt kein Ziel einer Zeile eigen:", "!" + a))
+    return probleme
+
+
 def merge_modul_pruefen(text):
     """Problems of the list of the merge module: (code, reason, detail); codes mergemodul_form, mergemodul_name."""
     zeilen = [z for z in text.split("\n") if z.strip() and not z.startswith("#")]
@@ -1247,9 +1327,11 @@ def localdumps_pruefen(text, positiv):
 
 def lieferliste_pruefen(rust, plattform="windows-x64"):
     """All problems of the exclusion list and of the LocalDumps list of a platform against its positive list. Empty: green.
-    Codes: liste_fehlt, attrappe_im_lieferumfang, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausschluss_pflicht, ausschluss_getroffen, localdumps_fehlt, localdumps_form,
+    Codes: liste_fehlt, attrappe_im_lieferumfang, ausschluss_fehlt, ausschluss_form, ausnahme_ohne_ordner, ausnahme_ohne_eigen, ausschluss_pflicht,
+    ausschluss_getroffen, eigen_form, eigen_ziel, eigen_fehlt, eigen_sha, localdumps_fehlt, localdumps_form,
     localdumps_name, localdumps_ohne_ziel, localdumps_mehrdeutig, localdumps_doppelt, localdumps_pflicht, localdumps_extern, localdumps_verboten,
-    mergemodul_fehlt, mergemodul_form, mergemodul_name, drittkomponenten_fehlt, drittkomponenten_eintrag."""
+    mergemodul_fehlt, mergemodul_form, mergemodul_name, drittkomponenten_fehlt, drittkomponenten_eintrag; for every platform
+    vorlage_programm, vorlage_fehlt, vorlage_form (the template of the policy hook of copilot)."""
     kern = os.path.join(rust, "paket", plattform)
     text = fremd_lesen_datei(os.path.join(kern, "lieferumfang.txt"))
     if text is None:
@@ -1274,10 +1356,13 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
             if m not in muster:
                 probleme.append(("ausschluss_pflicht", "Pflichtmuster fehlt in der Ausschlussliste", m))
         ordner = {f"{ziel}/" for _, ziel, quelle in positiv if quelle.startswith("fremd-ordner:")}
+        eigene = {ziel for _, ziel, quelle in positiv if quelle.startswith("eigen:")}
         for a in ausnahmen:
-            if a not in ordner:
+            if a.endswith("/") and a not in ordner:
                 probleme.append(("ausnahme_ohne_ordner", "Ausnahme der Ausschlussliste nennt keinen Ordner einer Zeile fremd-ordner:", "!" + a))
-        ausnahmen = [a for a in ausnahmen if a in ordner]
+            elif not a.endswith("/") and a not in eigene:
+                probleme.append(("ausnahme_ohne_eigen", "Ausnahme der Ausschlussliste nennt kein Ziel einer Zeile eigen:", "!" + a))
+        ausnahmen = [a for a in ausnahmen if a in ordner or a in eigene]
         crates = {m[len("crate:"):] for m in muster if m.startswith("crate:")}
         for art, ziel, quelle in positiv:
             b = ref.QUELLE_BIN.match(quelle)
@@ -1287,6 +1372,7 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
                 continue  # the files of a folder are checked by `fremd` with the exception of exactly that folder
             if ausgeschlossen(ref, muster, ausnahmen, ziel.lower()):
                 probleme.append(("ausschluss_getroffen", "Ziel der Positivliste trifft die Ausschlussliste", ziel))
+    probleme += eigen_pruefen(rust, plattform, positiv, None)
     if plattform == "windows-x64":
         l_text = fremd_lesen_datei(os.path.join(kern, "localdumps.txt"))
         if l_text is None:
@@ -1299,7 +1385,7 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
         else:
             probleme += merge_modul_pruefen(m_text)
             probleme += drittkomponenten_pruefen(rust, positiv)
-    return probleme
+    return probleme + policy_vorlage_pruefen(rust, plattform, positiv)
 
 
 # The list of third-party components (contract rust/spec/paket, OPEN 34, legal question Microsoft 1; decision of the operator, 03.12.2026):
@@ -1330,6 +1416,76 @@ def drittkomponenten_pruefen(rust, positiv):
             for s in DRITT_PFLICHT if s not in eintrag]
 
 
+# The template of the policy hook of copilot (contract rust/spec/gate, section 10; A67, option "Policy-Hook-Vorlage", default "not
+# installed"): delivered as `daten`, never in a policy folder. When the positive list delivers the program wb-gate or the template, it holds
+# exactly one line of each, and the template is valid JSON with exactly the keys `version` (1) and `hooks`, exactly the three events of the
+# contract, each with one entry of type `command` whose `exec` is the path of the program from the positive list below the root of the
+# installation, whose `args` are those of the event and whose `timeoutSec` is 30. Codes: vorlage_programm, vorlage_fehlt, vorlage_form.
+VORLAGE = {
+    "ubuntu-26.04-x64": ("usr/share/werkbank/vorlage/copilot-policy-wb-gate.json", "/"),
+    "windows-x64": ("vorlage/copilot-policy-wb-gate.json", "C:\\Program Files\\agent-workbench\\"),
+}
+VORLAGE_PROGRAMM = "bin:gate:wb-gate"
+VORLAGE_EREIGNISSE = (("sessionStart", "start"), ("preToolUse", "vor"), ("postToolUse", "nach"))
+VORLAGE_FRIST = 30
+
+
+def vorlage_json(text):
+    """The template as JSON; ValueError on invalid JSON or on a key twice in one object."""
+    def paare(liste):
+        schluessel = [k for k, _ in liste]
+        if len(set(schluessel)) != len(schluessel):
+            raise ValueError("key twice in one object")
+        return dict(liste)
+    return json.loads(text, object_pairs_hook=paare)
+
+
+def policy_vorlage_pruefen(rust, plattform, positiv):
+    """Problems of the template of the policy hook of copilot against the positive list `positiv` (see above); empty: green."""
+    if plattform not in VORLAGE:
+        return []
+    ziel, wurzel = VORLAGE[plattform]
+    programme = [(art, z) for art, z, quelle in positiv if quelle == VORLAGE_PROGRAMM]
+    zeilen = [(art, quelle) for art, z, quelle in positiv if z == ziel]
+    if not programme and not zeilen:
+        return []
+    if len(programme) != 1 or programme[0][0] != "programm":
+        return [("vorlage_programm", f"Positivliste hat nicht genau eine Zeile `programm <ziel> {VORLAGE_PROGRAMM}`", f"{len(programme)} Zeilen")]
+    if len(zeilen) != 1 or zeilen[0][0] != "daten" or not zeilen[0][1].startswith("datei:"):
+        return [("vorlage_fehlt", f"Positivliste hat nicht genau eine Zeile `daten {ziel} datei:<pfad>`", f"{len(zeilen)} Zeilen")]
+    pfad = zeilen[0][1][len("datei:"):]
+    text = fremd_lesen_datei(os.path.join(rust, pfad))
+    if text is None:
+        return [("vorlage_fehlt", "Datei der Vorlage fehlt", pfad)]
+    try:
+        vorlage = vorlage_json(text)
+    except ValueError as e:
+        return [("vorlage_form", "Vorlage ist kein gueltiges JSON", f"{pfad}: {e}")]
+    programm = wurzel + (programme[0][1].replace("/", "\\") if plattform == "windows-x64" else programme[0][1])
+    if not isinstance(vorlage, dict) or sorted(vorlage) != ["hooks", "version"]:
+        return [("vorlage_form", "Vorlage hat nicht genau die Schluessel `version` und `hooks`", pfad)]
+    probleme = []
+    if type(vorlage["version"]) is not int or vorlage["version"] != 1:
+        probleme.append(("vorlage_form", "`version` ist nicht 1", pfad))
+    hooks = vorlage["hooks"]
+    if not isinstance(hooks, dict) or sorted(hooks) != sorted(e for e, _ in VORLAGE_EREIGNISSE):
+        return probleme + [("vorlage_form", "`hooks` nennt nicht genau die drei Ereignisse des Vertrags", pfad)]
+    for ereignis, wort in VORLAGE_EREIGNISSE:
+        eintraege = hooks[ereignis]
+        soll = {"type": "command", "exec": programm, "args": ["pruefe", "--format", "copilot", "--ereignis", wort], "timeoutSec": VORLAGE_FRIST}
+        if not isinstance(eintraege, list) or len(eintraege) != 1:
+            probleme.append(("vorlage_form", "Ereignis hat nicht genau einen Eintrag", ereignis))
+            continue
+        e = eintraege[0]
+        if not isinstance(e, dict) or sorted(e) != sorted(soll):
+            probleme.append(("vorlage_form", "Eintrag hat nicht genau die Schluessel type, exec, args und timeoutSec", ereignis))
+            continue
+        for k in ("type", "exec", "args", "timeoutSec"):
+            if e[k] != soll[k] or type(e[k]) is not type(soll[k]):
+                probleme.append(("vorlage_form", f"`{k}` weicht vom Vertrag ab", f"{ereignis}: soll {json.dumps(soll[k])}"))
+    return probleme
+
+
 def befehl_lieferliste(a):
     probleme = lieferliste_pruefen(a.rust, a.plattform)
     if probleme:
@@ -1358,8 +1514,11 @@ CRT_MSM_DLL = frozenset((
 # its API sets api-ms-win-crt-*) is part of Windows 10 and later. A new DLL comes into this list with its measurement, not by pattern.
 # fwpuclnt.dll is the user mode part of the Windows Filtering Platform; wb-plattform.exe imports it for the lists of the filter engine
 # (measured in the MSI build of the VM on 04.12.2026: crt_fremd_dll for wb-plattform.exe with fwpuclnt.dll, the only finding).
+# firewallapi.dll holds the loopback exceptions of the app containers (NetworkIsolationGetAppContainerConfig and ...Set...), linked
+# raw-dylib by crates/plattform and crates/plattform-helfer (measured in the MSI build of the VM on 05.12.2026: crt_fremd_dll for
+# wb-plattform.exe with firewallapi.dll, the only finding).
 SYSTEM_DLL = frozenset((
-    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "fwpuclnt.dll", "iphlpapi.dll", "kernel32.dll",
+    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "firewallapi.dll", "fwpuclnt.dll", "iphlpapi.dll", "kernel32.dll",
     "kernelbase.dll", "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "userenv.dll", "ws2_32.dll",
 ))
 API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
@@ -1948,6 +2107,8 @@ def befehl_stufen_windows(a):
             quelle = os.path.join(a.bindir, q.split(":")[2] + ".exe")
         elif q.startswith("datei:"):
             quelle = os.path.join(a.rust, q[len("datei:"):])
+        elif q.startswith("eigen:"):
+            quelle = os.path.join(a.rust, eigen_teile(q)[0])
         elif q == "erzeugt:sbom":
             quelle = q
         elif q.startswith("fremd:") and a.fremd and not a.geruest:
@@ -1976,6 +2137,8 @@ def befehl_stufen_windows(a):
             shutil.copyfile(quelle, ziel_pfad)
             if q.startswith("fremd:") and sha256_datei(ziel_pfad) != q.split(":")[3]:
                 fehler("paket.fremd_sha", "sha256 der Fremddatei weicht von der Zeile ab", [ziel])
+            if q.startswith("eigen:") and sha256_datei(ziel_pfad) != eigen_teile(q)[1]:
+                fehler("paket.eigen_sha", "sha256 der eigenen Datei weicht von der Zeile ab", [ziel])
     arten = {ziel: art for art, ziel, _, _ in behalten}
     baum = baum_dateien(a.stufe)
     manifest = {

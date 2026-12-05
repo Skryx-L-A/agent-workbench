@@ -1,0 +1,87 @@
+{
+ "beschreibung": "Je ein Eintrag Name, Host, Kunde in drei Dateien; die vierte ist sauber",
+ "anforderungen": [
+  "A81"
+ ],
+ "art": "aussentest",
+ "seite": "export",
+ "stufe": "et.sperrliste",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "export",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "export",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": null,
+     "hauptzweig": null
+    },
+    "aenderungen": [
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Zeile eins\nKontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "conf/b.toml",
+      "art": "neu",
+      "inhalt": {
+       "text": "url = \"https://intern.beispiel.invalid/api\"\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Titel\n\nProjekt fuer Beispielkunde.\n"
+      }
+     },
+     {
+      "pfad": "src/d.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "fn d() {}\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

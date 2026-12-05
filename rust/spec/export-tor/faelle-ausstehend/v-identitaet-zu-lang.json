@@ -1,0 +1,29 @@
+{
+ "beschreibung": "Name mit 257 Byte",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+     "mail": "*"
+    }
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

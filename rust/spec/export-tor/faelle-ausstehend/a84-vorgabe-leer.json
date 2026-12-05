@@ -1,0 +1,69 @@
+{
+ "beschreibung": "Vorgabe: keine Zielrepos, das Tor greift nirgends",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": null,
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.agentendatei",
+  "et.sperrliste"
+ ],
+ "optionen": {},
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "z2-verboten",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

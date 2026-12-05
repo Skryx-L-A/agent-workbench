@@ -1688,8 +1688,16 @@ fn eine_freigabe(griff: &File, sid: &Sid, f: Freigabe, setzen: bool) -> Result<(
     liste_schreiben(griff, &neu, vorher.steuerung, f.flags != 0)?;
     let nachher = sicherheit(roh(griff), SE_FILE_OBJECT)?;
     let gleich_geschuetzt = nachher.geschuetzt() == vorher.geschuetzt();
+    // read back: set means the entry stands and the old entry it replaces is gone; removed means both are gone
+    let wie_verlangt = |l: &liste::Liste| {
+        if setzen {
+            freigabe::steht(l, sid, f)
+        } else {
+            freigabe::weg(l, sid, f)
+        }
+    };
     match nachher.liste {
-        Some(l) if gleich_geschuetzt && freigabe::hat(&l, sid, f) == setzen => Ok(()),
+        Some(l) if gleich_geschuetzt && wie_verlangt(&l) => Ok(()),
         _ => Err(Fehler::Zurueckgelesen),
     }
 }
@@ -3776,7 +3784,7 @@ mod tests {
     }
 
     /// A grant on one folder is set once, reaches a file that lay there already when it is handed down, and is removed exactly;
-    /// a parent grant is not handed down.
+    /// a parent grant is not handed down. An old RX entry of the SID on a parent goes out when the parent grant is set or removed.
     #[test]
     fn eine_freigabe_setzen_und_entfernen() {
         let o = ordner();
@@ -3820,6 +3828,20 @@ mod tests {
             !geerbt_von(&liste_von(&innen)),
             "a parent grant is not handed down"
         );
+        eine_freigabe(&g, &sid, freigabe::ELTERN, false).expect("remove parent");
+        assert_eq!(liste_von(&o), vorher);
+        // a parent with the old RX entry of the SID from a grant before (RA,S): removing the parent grant takes it out
+        eine_freigabe(&g, &sid, freigabe::ELTERN_RX_ALT, true).expect("old entry");
+        assert!(freigabe::hat(&liste_von(&o), &sid, freigabe::ELTERN_RX_ALT));
+        eine_freigabe(&g, &sid, freigabe::ELTERN, false).expect("remove old entry");
+        assert_eq!(liste_von(&o), vorher, "the old RX entry is gone");
+        // and setting the parent grant puts (RA,S) in place of the old entry
+        eine_freigabe(&g, &sid, freigabe::ELTERN_RX_ALT, true).expect("old entry");
+        eine_freigabe(&g, &sid, freigabe::ELTERN, true).expect("replace");
+        let l = liste_von(&o);
+        assert!(freigabe::steht(&l, &sid, freigabe::ELTERN));
+        assert!(!freigabe::hat(&l, &sid, freigabe::ELTERN_RX_ALT));
+        assert_eq!(l.eintraege.len(), vorher.eintraege.len() + 1);
         eine_freigabe(&g, &sid, freigabe::ELTERN, false).expect("remove parent");
         assert_eq!(liste_von(&o), vorher);
         drop(g);

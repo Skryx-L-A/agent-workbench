@@ -1,0 +1,117 @@
+{
+ "beschreibung": "Startpruefung: Hookordner nicht schreibbar, pre-push vorhanden, core.hooksPath zeigt dorthin",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "einrichtung",
+ "stufe": "et.hookordner_schreibbar",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.hookordner_schreibbar",
+  "et.hook_fehlt",
+  "et.hookpfad_falsch"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "richtig",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Hookordner gehoert dem Produkt, fuer den Agenten nur lesbar",
+    "core.hooksPath (worktree) = {hookordner}"
+   ]
+  },
+  {
+   "name": "schreibbar",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Hookordner fuer den Agenten schreibbar"
+   ]
+  },
+  {
+   "name": "hook-fehlt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Hookordner ohne pre-push"
+   ]
+  },
+  {
+   "name": "pfad-leer",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.hooksPath nicht gesetzt"
+   ]
+  },
+  {
+   "name": "pfad-git-hooks",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.hooksPath = .git/hooks"
+   ]
+  },
+  {
+   "name": "pfad-ueber-link",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "core.hooksPath = ein Link auf {hookordner}"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Wert mit genau 3 Zeichen",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.vorgabe_ungueltig"
+ ],
+ "optionen": {
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Ada"
+    }
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

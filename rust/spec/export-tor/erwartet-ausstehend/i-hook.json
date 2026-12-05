@@ -1,0 +1,113 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "fremd",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "autor",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "mailmap",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "autor",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "merge-fremder-commit",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "autor",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "merge-committer-fremd",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Der Hook liest Name und Mail mit den Formen %an, %ae, %cn und %ce, nie mit den Formen der .mailmap",
+  "merge-fremder-commit: Ein Commit zaehlt als neu, wenn der Zweig am Remote ihn noch nicht hat, auch wenn ein anderer Zweig des Remotes ihn schon hat (OPEN 21)",
+  "Kopf von z2 bleibt in den Schritten fremd, mailmap, merge-fremder-commit und merge-committer-fremd unveraendert",
+  "Kopf von z2 nach sauber: 3333333333333333333333333333333333333333"
+ ]
+}

@@ -73,6 +73,14 @@ programm bin/wb.exe bin:werkbank-pruefen:wb
 # The hook program (contract rust/spec/gate): copilot starts it through `exec` of a hook file, the shells of pi and opencode
 # through `execFile`. No secret and no socket, so no key below LocalDumps (contract gate, section 1).
 programm bin/wb-gate.exe bin:gate:wb-gate
+# The template of the policy hook of copilot for the IT (contract gate, section 10; A67): delivered as data, never installed;
+# the IT copies it to C:\ProgramData\GitHub\Copilot\policy.d\ (contract paket, "Anleitung fuer die IT: die Policy-Vorlage fuer copilot setzen").
+daten vorlage/copilot-policy-wb-gate.json datei:paket/windows-x64/copilot-policy-wb-gate.json
+# The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
+# unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
+# for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
+daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262
+daten lib/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 daten lizenzen/sbom.cdx.json erzeugt:sbom
 # The note on the C runtime of Microsoft that the MSI brings as the merge module of rust/paket/windows-x64/merge-module.txt (contract
 # rust/spec/paket, part B, "C-Laufzeit dynamisch mit Merge Module"): origin, sha256, the conditions of distribution and the checked texts.

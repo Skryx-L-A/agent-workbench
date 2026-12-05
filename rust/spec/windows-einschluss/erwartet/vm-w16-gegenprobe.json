@@ -1,0 +1,7 @@
+{
+ "erwartet": "Q, R und S werden erreichbar; der Test wird rot",
+ "messwerte": [
+  "Fehlercode je Ziel",
+  "Zahl der angenommenen Verbindungen je Hörer"
+ ]
+}

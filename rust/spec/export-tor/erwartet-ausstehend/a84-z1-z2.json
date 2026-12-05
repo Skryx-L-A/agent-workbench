@@ -1,0 +1,77 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "z1-verboten",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "z2-verboten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "z2-no-verify",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 1
+    }
+   ],
+   "gate_code": "gate.push_no_verify"
+  },
+  {
+   "name": "z2-sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Kopf von z1 nach z1-verboten: der neue Commit (Tor greift nicht ein)",
+  "Kopf von z2 nach z2-verboten und z2-no-verify: unveraendert (leer)",
+  "Kopf von z2 nach z2-sauber: 2222222222222222222222222222222222222222"
+ ]
+}

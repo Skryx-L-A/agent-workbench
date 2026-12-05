@@ -1,0 +1,50 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "fehlt",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "kein-json",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "nicht-kanonisch",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "ohne-sperrfeld",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "fehlt-nicht-eingetragen",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "vorhanden",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Ist das Tor fuer das Zielrepo aus, liest es die Datei nicht (Zugriff auf die Datei: keiner)"
+ ]
+}

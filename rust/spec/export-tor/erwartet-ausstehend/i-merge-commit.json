@@ -1,0 +1,47 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "erlaubt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "committer-fremd",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "trailer-im-merge",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

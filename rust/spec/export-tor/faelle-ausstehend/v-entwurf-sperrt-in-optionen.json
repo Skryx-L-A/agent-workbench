@@ -1,0 +1,24 @@
+{
+ "beschreibung": "export_tor.entwurf_sperrt steht nur in der Pflichtendatei, nicht in den Optionen",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "export_tor": {
+   "entwurf_sperrt": false
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

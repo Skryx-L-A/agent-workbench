@@ -1,0 +1,12 @@
+{
+ "beschreibung": "Dienststart: Ausnahme ohne Sperre bekommt zuerst eine Sperre, dann startet lauf_start",
+ "form": "steuer",
+ "text": "{\"op\": \"lauf_start\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\", \"sitzung\": \"s-1\", \"pid\": 4242, \"ports\": [50101, 50102]}\n",
+ "lage": {
+  "projekt": "besteht",
+  "dienststart": "frisch (neu installiert oder gestartet)",
+  "helfer_liste": "Ausnahme der SID ohne Sperre (Rest vor N1)",
+  "vorher": "Dienst legt die fehlende Sperre an, bevor er lauf_start beantwortet",
+  "danach": "Sperre steht, Ausnahme bleibt, Lauf startet"
+ }
+}

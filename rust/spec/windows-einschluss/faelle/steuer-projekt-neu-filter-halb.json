@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Die Transaktion der Engine scheitert nach der ersten Sperre",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "transaktion": "scheitert nach der ersten Sperre (VM)",
+  "danach": "kein Filter bleibt stehen"
+ }
+}

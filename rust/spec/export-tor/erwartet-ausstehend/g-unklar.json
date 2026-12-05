@@ -1,0 +1,41 @@
+{
+ "seite": "befehl",
+ "schritte": [
+  {
+   "name": "b01",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b02",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b03",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b04",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b05",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b06",
+   "rc": null,
+   "code": "gate.push_unklar"
+  },
+  {
+   "name": "b07",
+   "rc": null,
+   "code": "gate.push_unklar"
+  }
+ ],
+ "gemessen": []
+}

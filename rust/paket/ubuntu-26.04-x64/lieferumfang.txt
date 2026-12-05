@@ -50,6 +50,11 @@ dienst usr/lib/werkbank/werkbank-vorgabe bin:vorgabe-helfer:werkbank-vorgabe
 programm usr/lib/werkbank/rangkern bin:rangkern:rangkern
 programm usr/lib/werkbank/such-mcp bin:such-mcp:such-mcp
 programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
+# The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
+# unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
+# for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
+daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262
+daten usr/lib/werkbank/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 programm usr/lib/werkbank/probelauf/drehbuch.py datei:spec/vorfuehrung/laeufer/drehbuch.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/ablauf.py datei:spec/vorfuehrung/laeufer/drehbuchlib/ablauf.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/bericht.py datei:spec/vorfuehrung/laeufer/drehbuchlib/bericht.py
@@ -94,5 +99,8 @@ daten usr/lib/systemd/user/wb-halter.service datei:paket/ubuntu-26.04-x64/wb-hal
 daten usr/lib/systemd/system/werkbank-vorgabe.socket datei:paket/ubuntu-26.04-x64/werkbank-vorgabe.socket
 daten usr/lib/systemd/system/werkbank-vorgabe.service datei:paket/ubuntu-26.04-x64/werkbank-vorgabe.service
 daten usr/share/werkbank/vorgabe/firmenvorgabe.json datei:paket/ubuntu-26.04-x64/firmenvorgabe.json
+# The template of the policy hook of copilot for the IT (contract gate, section 10; A67): delivered as data, never installed;
+# the IT copies it to /etc/github-copilot/policy.d/ (contract paket, "Anleitung fuer die IT: die Policy-Vorlage fuer copilot setzen").
+daten usr/share/werkbank/vorlage/copilot-policy-wb-gate.json datei:paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json
 daten usr/share/werkbank/sbom.cdx.json erzeugt:sbom
 daten etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss datei:paket/ubuntu-26.04-x64/usr.lib.werkbank.werkbank-einschluss

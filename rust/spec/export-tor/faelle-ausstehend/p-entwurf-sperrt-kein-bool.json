@@ -1,0 +1,25 @@
+{
+ "beschreibung": "entwurf_sperrt als Text",
+ "anforderungen": [
+  "A77",
+  "A78"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.pflichten_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": "an",
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ]
+}

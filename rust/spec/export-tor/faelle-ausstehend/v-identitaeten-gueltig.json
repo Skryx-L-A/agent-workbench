@@ -1,0 +1,35 @@
+{
+ "beschreibung": "Zwei Identitaeten mit Mustern",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.vorgabe_ungueltig"
+ ],
+ "optionen": {
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

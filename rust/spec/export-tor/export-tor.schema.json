@@ -1,0 +1,282 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "export-tor.schema.json",
+ "title": "Vertrag export-tor, Fassung 1: Optionen, Faelle und Erwartungen",
+ "$defs": {
+  "schluessel": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+  "ohne_steuerzeichen": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]*$"},
+  "zielrepo": {
+   "description": "Normalform <host>/<pfad>: Host klein nach der Hostform von Vertrag 8, Pfadsegmente [A-Za-z0-9._-]+, ohne .git, Schema, Nutzer und Port",
+   "type": "string",
+   "maxLength": 512,
+   "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?:/[A-Za-z0-9._-]+)+$",
+   "not": {"anyOf": [{"pattern": "\\.git$"}, {"pattern": "/\\.{1,2}(/|$)"}]}
+  },
+  "zweig": {
+   "description": "Zweigname ohne refs/heads/: 1 bis 255 Byte ASCII, kein / am Anfang oder Ende, kein //, kein .., kein Segment mit . am Anfang, nicht auf .lock",
+   "type": "string",
+   "pattern": "^(?!refs/)(?![./])(?!.*//)(?!.*\\.\\.)(?!.*/\\.)(?!.*\\.lock$)(?!.*/$)[A-Za-z0-9._/-]{1,255}$"
+  },
+  "zweigmuster": {
+   "oneOf": [
+    {"$ref": "#/$defs/zweig"},
+    {"type": "string", "maxLength": 255, "pattern": "^(?!refs/)(?![./])(?!.*//)(?!.*\\.\\.)(?!.*/\\.)[A-Za-z0-9._/-]*[A-Za-z0-9_-]/\\*$"}
+   ]
+  },
+  "muster_identitaet": {
+   "description": "Muster fuer Name oder Anschrift (Feld mail) einer Commit-Identitaet: 1 bis 256 Zeichen, ohne Steuerzeichen, ohne < und > (die in keiner Identitaet von git stehen koennen); ein Stern steht fuer beliebig viele Zeichen, sonst gibt es keine Sonderzeichen",
+   "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\u0000-\\u001f\\u007f<>]+$"
+  },
+  "trailer_name": {
+   "description": "Name eines Trailers: Buchstabe, dann Buchstaben, Ziffern und Bindestriche, hoechstens 64 Zeichen",
+   "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9-]{0,63}$"
+  },
+  "identitaet_commit": {
+   "description": "Name und Anschrift (Feld mail) eines Autors oder Committers im Commit; in der Eingabe bewusst locker (das Programm prueft die Form)",
+   "type": "object", "additionalProperties": false,
+   "properties": {"name": {"type": "string"}, "mail": {"type": "string"}}
+  },
+  "projekt": {
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "branchmodell": {
+     "oneOf": [
+      {"type": "null"},
+      {"const": "gitflow"},
+      {"type": "object", "additionalProperties": false, "required": ["muster"],
+       "properties": {"muster": {"type": "array", "minItems": 1, "maxItems": 64, "uniqueItems": true,
+                                 "items": {"$ref": "#/$defs/zweigmuster"}}}}
+     ]
+    },
+    "ticket": {
+     "oneOf": [
+      {"type": "null"},
+      {"type": "object", "additionalProperties": false, "required": ["muster"],
+       "properties": {"muster": {"type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[\\u0020-\\u007e]+$"}}}
+     ]
+    }
+   }
+  },
+  "kennzeichnung_regel": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["an", "text", "orte"],
+   "properties": {
+    "an": {"type": "boolean"},
+    "text": {"allOf": [{"$ref": "#/$defs/ohne_steuerzeichen"}, {"minLength": 1, "maxLength": 512}]},
+    "orte": {"type": "array", "uniqueItems": true, "items": {"enum": ["doku", "quelltext"]}}
+   },
+   "if": {"properties": {"an": {"const": true}}},
+   "then": {"properties": {"orte": {"minItems": 1}}}
+  },
+  "optionen": {
+   "description": "Die wirksamen Werte der Schluessel aus dem Katalog (Vertrag 2, regelebenen). Ein fehlender Schluessel heisst Vorgabe.",
+   "type": "object",
+   "additionalProperties": false,
+   "properties": {
+    "push_tor": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "zielrepos": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/zielrepo"}},
+      "gesperrte_zweige": {"type": "array", "maxItems": 64, "uniqueItems": true,
+                           "items": {"oneOf": [{"const": "@hauptzweig"}, {"$ref": "#/$defs/zweig"}]}},
+      "projekte": {"type": "object", "maxProperties": 256, "propertyNames": {"$ref": "#/$defs/schluessel"},
+                   "additionalProperties": {"$ref": "#/$defs/projekt"}},
+      "repo_projekte": {"type": "object", "maxProperties": 256, "propertyNames": {"$ref": "#/$defs/zielrepo"},
+                        "additionalProperties": {"$ref": "#/$defs/schluessel"}}
+     }
+    },
+    "export_tor": {
+     "type": "object",
+     "additionalProperties": false,
+     "properties": {
+      "sperrliste": {
+       "type": "array", "maxItems": 1024, "uniqueItems": true,
+       "items": {"type": "object", "additionalProperties": false, "required": ["art", "wert"],
+                 "properties": {"art": {"enum": ["name", "host", "kunde"]},
+                                "wert": {"allOf": [{"$ref": "#/$defs/ohne_steuerzeichen"},
+                                                   {"minLength": 3, "maxLength": 256}]}}}
+      },
+      "identitaeten": {
+       "type": "array", "maxItems": 256, "uniqueItems": true,
+       "items": {"type": "object", "additionalProperties": false, "required": ["name", "mail"],
+                 "properties": {"name": {"$ref": "#/$defs/muster_identitaet"}, "mail": {"$ref": "#/$defs/muster_identitaet"}}}
+      },
+      "trailer_verboten": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"$ref": "#/$defs/trailer_name"}}
+     }
+    }
+   }
+  },
+  "pflichten": {
+   "description": "Pflichtendatei, Ausgabe regelebenen::pflichten::datei, RFC 8785; genau diese vier Felder (Annahme an den Katalog)",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["entwurf_sperrt", "entwurfsmarkierung", "fassung", "ki_kennzeichnung"],
+   "properties": {
+    "entwurf_sperrt": {"type": "boolean"},
+    "entwurfsmarkierung": {"type": "boolean"},
+    "fassung": {"const": 1},
+    "ki_kennzeichnung": {"type": "object", "propertyNames": {"$ref": "#/$defs/schluessel"},
+                         "additionalProperties": {"$ref": "#/$defs/kennzeichnung_regel"}}
+   }
+  },
+  "pflichten_feld": {
+   "description": "Im Fall: die Datei als Objekt, roh als Text oder fehlend",
+   "oneOf": [
+    {"type": "null"},
+    {"type": "object", "additionalProperties": false, "required": ["art"], "properties": {"art": {"const": "fehlt"}}},
+    {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}},
+    {"type": "object", "required": ["fassung"]}
+   ]
+  },
+  "inhalt": {
+   "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}},
+    {"type": "object", "additionalProperties": false, "required": ["teile"],
+     "properties": {"teile": {"type": "array", "minItems": 2, "items": {"type": "string"}}}},
+    {"type": "object", "additionalProperties": false, "required": ["hex"],
+     "properties": {"hex": {"type": "string", "pattern": "^([0-9a-f]{2})*$"}}}
+   ]
+  },
+  "aenderung": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["pfad", "art", "inhalt"],
+   "properties": {"pfad": {"type": "string"}, "art": {"type": "string"},
+                  "inhalt": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/inhalt"}]}}
+  },
+  "eingabe": {
+   "description": "Eingabe von pruefe auf stdin. Bewusst locker: Faelle mit ungueltiger Eingabe pruefen das Programm, nicht das Schema.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["fassung", "seite", "projekt", "kunde", "ziel", "aenderungen"],
+   "properties": {
+    "fassung": {"const": 1},
+    "seite": {"enum": ["push", "export"]},
+    "projekt": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/schluessel"}]},
+    "kunde": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/schluessel"}]},
+    "ziel": {"type": "object", "additionalProperties": false, "required": ["url", "zweig", "hauptzweig"],
+             "properties": {"url": {"type": "string", "minLength": 1, "maxLength": 2048},
+                            "zweig": {"type": ["string", "null"]}, "hauptzweig": {"type": ["string", "null"]}}},
+    "commits": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["hash", "nachricht"],
+                                           "properties": {"hash": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"},
+                                                          "nachricht": {"type": "string"},
+                                                          "autor": {"$ref": "#/$defs/identitaet_commit"},
+                                                          "committer": {"$ref": "#/$defs/identitaet_commit"}}}},
+    "aenderungen": {"type": "array", "items": {"$ref": "#/$defs/aenderung"}},
+    "freigabe": {"oneOf": [{"type": "null"},
+                           {"type": "object", "additionalProperties": false, "required": ["kennung", "hash", "ziel", "zweig"],
+                            "properties": {"kennung": {"type": "string", "pattern": "^fg-[a-z0-9-]{1,60}$"},
+                                           "hash": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"},
+                                           "ziel": {"type": "string"}, "zweig": {"type": "string"}}}]}
+   }
+  },
+  "stdin": {
+   "oneOf": [
+    {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}},
+    {"type": "object", "additionalProperties": false, "required": ["hex"], "properties": {"hex": {"type": "string", "pattern": "^([0-9a-f]{2})*$"}}},
+    {"type": "object", "additionalProperties": false, "required": ["vorne", "fuell", "hinten", "laenge"],
+     "properties": {"vorne": {"type": "string"}, "fuell": {"type": "string", "minLength": 1}, "hinten": {"type": "string"},
+                    "laenge": {"type": "integer", "minimum": 1}}}
+   ]
+  },
+  "schritt": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name"],
+   "properties": {
+    "name": {"$ref": "#/$defs/schluessel"},
+    "eingabe": {"$ref": "#/$defs/eingabe"},
+    "stdin": {"$ref": "#/$defs/stdin"},
+    "aufruf": {"type": "array", "items": {"type": "string"}},
+    "verbraucht": {"type": "array", "items": {"type": "string"}},
+    "weg": {"enum": ["hook", "no-verify", "hookpfad", "verlaufsvariable", "home", "menschen-werkzeug", "mensch-terminal"]},
+    "befehl": {"type": "string", "minLength": 1},
+    "funktion": {"type": "object"},
+    "optionen": {"$ref": "#/$defs/optionen"},
+    "pflichten": {"$ref": "#/$defs/pflichten_feld"},
+    "optionen_roh": {"oneOf": [
+     {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}},
+     {"type": "object", "additionalProperties": false, "required": ["art"], "properties": {"art": {"const": "fehlt"}}}]},
+    "aufbau_schritt": {"type": "array", "items": {"type": "string"}}
+   }
+  },
+  "fall": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["beschreibung", "anforderungen", "art", "seite", "stufe", "kriterium", "gegenprobe_fuer", "optionen",
+                "pflichten", "aufbau", "schritte"],
+   "properties": {
+    "beschreibung": {"type": "string", "minLength": 1},
+    "anforderungen": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^A[0-9]{1,3}$"}},
+    "art": {"enum": ["aussentest", "funktion", "vorgabe"]},
+    "seite": {"enum": ["vorgabe", "export", "push", "einrichtung", "kennzeichnung", "markierung", "abnahme", "befehl"]},
+    "stufe": {"type": ["string", "null"], "pattern": "^(et|gate)\\."},
+    "kriterium": {"type": "boolean"},
+    "gegenprobe_fuer": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(et|gate)\\."}},
+    "optionen": {"type": ["object", "null"]},
+    "pflichten": {"$ref": "#/$defs/pflichten_feld"},
+    "aufbau": {"type": "array", "items": {"type": "string"}},
+    "schritte": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/schritt"}},
+    "nur_bau": {"type": "boolean"}
+   }
+  },
+  "fund": {
+   "description": "Ein Fund nennt nie den gefundenen Wert und nie einen Eintrag der Sperrliste, nur dessen Index.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["stufe", "aenderung", "commit", "datei", "zeile", "art", "eintrag"],
+   "properties": {
+    "stufe": {"enum": ["et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
+                       "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]},
+    "aenderung": {"type": ["integer", "null"], "minimum": 0},
+    "commit": {"type": ["integer", "null"], "minimum": 0},
+    "datei": {"type": ["string", "null"]},
+    "zeile": {"type": ["integer", "null"], "minimum": 1},
+    "art": {"enum": ["agents", "claude", "rollen", "skills", "ergebnisse", "sitzungen", "name", "host", "kunde", "pem-kopf",
+                     "token-praefix", "ssh-ordner", "schluesseldatei", "frage", "doku", "quelltext", "entwurf", "autor", "committer", "trailer"]},
+    "eintrag": {"type": ["integer", "null"], "minimum": 1, "maximum": 1024}
+   }
+  },
+  "erwartet_schritt": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["name", "rc"],
+   "properties": {
+    "name": {"$ref": "#/$defs/schluessel"},
+    "rc": {"type": ["integer", "null"]},
+    "entscheidung": {"enum": ["erlaubt", "abgelehnt", "nicht_eingetragen", null]},
+    "code": {"type": ["string", "null"], "pattern": "^(et|gate)\\."},
+    "funde": {"oneOf": [{"type": "null"}, {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/fund"}}]},
+    "weitere": {"type": "integer", "minimum": 1},
+    "ausgeschlossen": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+                                                  "required": ["aenderung", "datei", "art"],
+                                                  "properties": {"aenderung": {"type": "integer", "minimum": 0},
+                                                                 "datei": {"type": ["string", "null"]},
+                                                                 "art": {"enum": ["agents", "claude", "rollen", "skills",
+                                                                                  "ergebnisse", "sitzungen"]}}}},
+    "uebernommen": {"type": "integer", "minimum": 0},
+    "freigabe": {"type": "string", "pattern": "^fg-[a-z0-9-]{1,60}$"},
+    "gate_code": {"enum": ["gate.push_no_verify", "gate.push_hookpfad", "gate.push_git_config_env", "gate.push_unklar"]},
+    "protokoll": {"type": ["object", "null"]},
+    "text": {"type": "string"},
+    "zaehlung": {"type": "object"},
+    "stdout": {"type": "string"},
+    "stderr": {"type": "string"},
+    "stdout_muster": {"type": "string"}
+   }
+  },
+  "erwartet": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["seite", "schritte", "gemessen"],
+   "properties": {
+    "seite": {"enum": ["vorgabe", "export", "push", "einrichtung", "kennzeichnung", "markierung", "abnahme", "befehl"]},
+    "schritte": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/erwartet_schritt"}},
+    "gemessen": {"type": "array", "items": {"type": "string"}}
+   }
+  }
+ }
+}

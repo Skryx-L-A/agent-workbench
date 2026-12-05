@@ -42,4 +42,13 @@ exclude_re = [
 # `src/sys/mod.rs` only behind `#[cfg(windows)]`; it holds the Windows part of the setup by the installer. Its mutants run
 # on the Windows test machine before every delivery under Windows (decision of the orchestrator, 02.12.2026). Only this
 # path, no wider glob.
-exclude_globs = ["crates/*/src/sys/windows.rs", "crates/plattform/src/sys/einrichten_windows.rs"]
+# `crates/plattform/src/sys/wfp_windows.rs` is of the same class: the calls of the filter engine (`fwpuclnt.dll`) for the
+# network limit per AppContainer SID, a whole file below `src/sys`, included in `src/sys/mod.rs` only behind
+# `#[cfg(windows)]`. The Linux gate never compiles it, so every mutant of it would survive; the decisions it carries out
+# stand in `crates/plattform/src/wfp.rs`, which every system builds and which keeps its mutants on this gate. Its own
+# mutants run on the Windows test machine (VM block N-1). Only this path, no wider glob.
+exclude_globs = [
+  "crates/*/src/sys/windows.rs",
+  "crates/plattform/src/sys/einrichten_windows.rs",
+  "crates/plattform/src/sys/wfp_windows.rs",
+]

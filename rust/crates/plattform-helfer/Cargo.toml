@@ -1,7 +1,7 @@
 [package]
 name = "plattform-helfer"
 version = "0.1.0"
-description = "Admin helper of the platform service under Windows (contract `windows-einschluss`): the check of the helper line, stages 2 to 5, as the smallest reader without serde."
+description = "Admin helper of the platform service under Windows (contract `windows-einschluss`): the program `wb-helfer`, a service under LocalSystem with the pipe `\\.\\pipe\\wb-helfer`, the check of its line, the stages 1 to 7 and the fixed keys of the filter objects, as the smallest reader without serde."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -9,8 +9,17 @@ publish.workspace = true
 [lib]
 path = "src/lib.rs"
 
-# No dependency: the helper runs as LocalSystem and keeps the smallest reader (contract, section "Admin-Helfer").
+[[bin]]
+name = "wb-helfer"
+path = "src/bin/wb_helfer.rs"
+
+# No dependency outside the workspace: the helper runs as LocalSystem and keeps the smallest reader (contract, section
+# "Admin-Helfer"); the module `src/sys/windows.rs` declares the few Win32 calls itself.
+# dienstrahmen (path, workspace crate without a dependency): the frame of the service under Windows (dispatcher, handler,
+# states, stop event, the pipe with its first instance and one thread per connection) and the types of one connection
+# (contract section "Dienstrahmen").
 [dependencies]
+dienstrahmen = { path = "../dienstrahmen" }
 
 # serde_json (in the graph already, no new package), for the tests only: they read the cases of the contract. The delivered
 # helper holds no serde.

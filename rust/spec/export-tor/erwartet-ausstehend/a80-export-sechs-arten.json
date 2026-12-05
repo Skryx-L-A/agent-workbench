@@ -1,0 +1,49 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "ausgeschlossen": [
+    {
+     "aenderung": 1,
+     "datei": "AGENTS.md",
+     "art": "agents"
+    },
+    {
+     "aenderung": 2,
+     "datei": "CLAUDE.md",
+     "art": "claude"
+    },
+    {
+     "aenderung": 3,
+     "datei": ".claude/roles/pruefer.md",
+     "art": "rollen"
+    },
+    {
+     "aenderung": 4,
+     "datei": ".agents/skills/bau/SKILL.md",
+     "art": "skills"
+    },
+    {
+     "aenderung": 5,
+     "datei": ".werkbank/ergebnisse/lauf-1.md",
+     "art": "ergebnisse"
+    },
+    {
+     "aenderung": 6,
+     "datei": ".werkbank/sitzungen/2026-12-01.md",
+     "art": "sitzungen"
+    }
+   ],
+   "uebernommen": 2
+  }
+ ],
+ "gemessen": [
+  "Dateiliste des Exports gegen die sechs Arten: Schnitt leer",
+  "src/main.rs und README.md stehen im Export"
+ ]
+}

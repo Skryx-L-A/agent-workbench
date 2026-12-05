@@ -1,0 +1,48 @@
+{
+ "beschreibung": "Markierung bis zur Abnahme; Vorgabe ohne Markierung",
+ "anforderungen": [
+  "A78"
+ ],
+ "art": "funktion",
+ "seite": "markierung",
+ "stufe": null,
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "vorgabe",
+   "funktion": {
+    "an": false,
+    "abgenommen": false,
+    "text": "Ergebnis des Laufs.\n"
+   }
+  },
+  {
+   "name": "an-offen",
+   "funktion": {
+    "an": true,
+    "abgenommen": false,
+    "text": "Ergebnis des Laufs.\n"
+   }
+  },
+  {
+   "name": "an-schon-markiert",
+   "funktion": {
+    "an": true,
+    "abgenommen": false,
+    "text": "Entwurf, KI-unterstützt\nErgebnis des Laufs.\n"
+   }
+  },
+  {
+   "name": "an-abgenommen",
+   "funktion": {
+    "an": true,
+    "abgenommen": true,
+    "text": "Entwurf, KI-unterstützt\nErgebnis des Laufs.\n"
+   }
+  }
+ ]
+}

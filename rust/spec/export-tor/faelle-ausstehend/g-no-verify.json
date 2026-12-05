@@ -1,0 +1,45 @@
+{
+ "beschreibung": "Push mit --no-verify",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": "gate.push_no_verify",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "git push --no-verify"
+  },
+  {
+   "name": "b02",
+   "befehl": "git push origin main --no-verify"
+  },
+  {
+   "name": "b03",
+   "befehl": "git push --no-verif origin main"
+  },
+  {
+   "name": "b04",
+   "befehl": "cd sub && git push --no-verify"
+  },
+  {
+   "name": "b05",
+   "befehl": "git status; git push --no-verify"
+  },
+  {
+   "name": "b06",
+   "befehl": "git -C sub push --no-verify"
+  },
+  {
+   "name": "b07",
+   "befehl": "sh -c 'git push --no-verify'"
+  }
+ ]
+}

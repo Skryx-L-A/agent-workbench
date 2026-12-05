@@ -1,0 +1,33 @@
+{
+ "beschreibung": "Text mit Zeilenende",
+ "anforderungen": [
+  "A77",
+  "A78"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.pflichten_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {
+   "k-beispiel": {
+    "an": true,
+    "text": "KI\nerstellt",
+    "orte": [
+     "doku"
+    ]
+   }
+  }
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ]
+}

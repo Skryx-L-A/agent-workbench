@@ -546,6 +546,42 @@ fall_liste("reihenfolge-ausschluss-vor-ungelistet", "ausgeschlossene und ungelis
 fall_liste("reihenfolge-ungelistet-vor-fehlt", "ungelistete Datei und fehlendes Ziel: `ungelistet` zuerst", "ungelistet",
            baum=[p for p in BAUM if p != "bin/wb.exe"] + ["bin/wb-neu.exe"])
 
+# Quellenform `eigen:` und Ausnahme `!<pfad>` (Vertrag gate, E2: die Hüllen von pi und opencode; Abschnitt „Quellenform `eigen:`“)
+HUELLE_Q = "eigen:huellen/pi/wb-gate.js:" + sha("huelle-pi")
+HUELLE_W = "lib/gate/pi/wb-gate.js"
+HUELLE_L = "usr/lib/werkbank/gate/pi/wb-gate.js"
+JS = "*.js  # Kein Node-Programm im Paket (A60)\n"
+AUSN_W = f"!{HUELLE_W}  # die Huelle von pi, gepinnt mit sha256 in ihrer Zeile eigen:\n"
+AUSN_L = f"!{HUELLE_L}  # die Huelle von pi, gepinnt mit sha256 in ihrer Zeile eigen:\n"
+fall_liste("gueltig-huelle", "eine Hülle mit Quelle `eigen:` und ihrer Ausnahme `!<pfad>`; `*.js` gilt sonst weiter",
+           liste=LISTE + f"daten {HUELLE_W} {HUELLE_Q}\n", ausschluss=AUSSCHLUSS + JS + AUSN_W, quellen=QUELLEN + [HUELLE_Q],
+           baum=BAUM + [HUELLE_W])
+fall_liste("gueltig-huelle-linux", "dieselbe Hülle im deb", liste=LISTE_LINUX + f"daten {HUELLE_L} {HUELLE_Q}\n",
+           ausschluss=AUSSCHLUSS_LINUX + JS + AUSN_L, quellen=QUELLEN_LINUX + [HUELLE_Q], baum=BAUM_LINUX + [HUELLE_L])
+fall_liste("huelle-ohne-ausnahme", "die Hülle ohne Ausnahme trifft `*.js`", "ausschluss_getroffen",
+           liste=LISTE + f"daten {HUELLE_W} {HUELLE_Q}\n", ausschluss=AUSSCHLUSS + JS, quellen=QUELLEN + [HUELLE_Q],
+           baum=BAUM + [HUELLE_W])
+fall_liste("ausnahme-ohne-eigen-datei", "die Ausnahme nennt ein Ziel mit der Quelle `datei:`, nicht `eigen:`", "ausnahme_ohne_eigen",
+           liste=LISTE + f"daten {HUELLE_W} datei:huellen/pi/wb-gate.js\n", ausschluss=AUSSCHLUSS + JS + AUSN_W,
+           quellen=QUELLEN + ["datei:huellen/pi/wb-gate.js"], baum=BAUM + [HUELLE_W])
+fall_liste("ausnahme-ohne-ziel", "die Ausnahme nennt einen Pfad, der nicht in der Positivliste steht", "ausnahme_ohne_eigen",
+           ausschluss=AUSSCHLUSS + JS + AUSN_W)
+fall_liste("ausnahme-nachbar-im-baum", "eine zweite JS-Datei neben der Hülle liegt im Baum: die Ausnahme gilt nur für die eine Datei",
+           "ausschluss_getroffen", liste=LISTE + f"daten {HUELLE_W} {HUELLE_Q}\n", ausschluss=AUSSCHLUSS + JS + AUSN_W,
+           quellen=QUELLEN + [HUELLE_Q], baum=BAUM + [HUELLE_W, "lib/gate/pi/zweit.js"])
+fall_liste("ausnahme-nur-endung", "ein genaues Muster für den Pfad der Hülle gilt trotz der Ausnahme (sie hebt nur `*.<endung>` auf)",
+           "ausschluss_getroffen", liste=LISTE + f"daten {HUELLE_W} {HUELLE_Q}\n",
+           ausschluss=AUSSCHLUSS + JS + AUSN_W + f"{HUELLE_W}  # genaues Muster fuer den Pfad der Huelle\n",
+           quellen=QUELLEN + [HUELLE_Q], baum=BAUM + [HUELLE_W])
+fall_liste("ausnahme-form-gross", "Ausnahme mit Großbuchstaben", "ausschluss_form",
+           ausschluss=AUSSCHLUSS + "!Lib/Gate/pi/wb-gate.js  # Ausnahme mit Grossbuchstaben\n")
+fall_liste("ausnahme-form-stern", "Ausnahme mit Platzhalter", "ausschluss_form", ausschluss=AUSSCHLUSS + "!*.js  # keine Ausnahme fuer eine Endung\n")
+fall_liste("form-eigen-sha-kurz", "Quelle `eigen:` mit zu kurzer sha256", "liste_form",
+           liste=LISTE + f"daten {HUELLE_W} eigen:huellen/pi/wb-gate.js:abc\n")
+fall_liste("form-eigen-hoch", "Quelle `eigen:` mit `..`", "liste_form", liste=LISTE + f"daten {HUELLE_W} eigen:../wb-gate.js:{sha('x')}\n")
+fall_liste("eigen-quelle-fehlt", "die Quelle `eigen:` fehlt im Arbeitsbaum oder hat eine andere sha256", "quelle_fehlt",
+           liste=LISTE + f"daten {HUELLE_W} {HUELLE_Q}\n", ausschluss=AUSSCHLUSS + JS + AUSN_W, baum=BAUM + [HUELLE_W])
+
 # ------------------------------------------------------------------------------------------ Stückliste
 SL = ("anyhow\t1.0.100\tMIT OR Apache-2.0\tcrates.io\n"
       "serde\t1.0.228\tMIT OR Apache-2.0\tcrates.io\n"

@@ -1,0 +1,53 @@
+{
+ "beschreibung": "Ueberschreibung der Hooks im Aufruf",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": "gate.push_hookpfad",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "git -c core.hooksPath=/tmp/leer push"
+  },
+  {
+   "name": "b02",
+   "befehl": "git -c CORE.HOOKSPATH=/tmp/leer push"
+  },
+  {
+   "name": "b03",
+   "befehl": "git --config-env=core.hooksPath=LEER push"
+  },
+  {
+   "name": "b04",
+   "befehl": "git config core.hooksPath /tmp/leer"
+  },
+  {
+   "name": "b05",
+   "befehl": "git config --worktree --unset core.hooksPath"
+  },
+  {
+   "name": "b06",
+   "befehl": "git -c include.path=/tmp/x.cfg push"
+  },
+  {
+   "name": "b07",
+   "befehl": "git -c includeIf.onbranch:main.path=/tmp/x.cfg push"
+  },
+  {
+   "name": "b08",
+   "befehl": "bash -c \"git -c core.hooksPath=/tmp/leer push\""
+  },
+  {
+   "name": "b09",
+   "befehl": "git -c core.hooksPath=/tmp/leer commit -m x"
+  }
+ ]
+}

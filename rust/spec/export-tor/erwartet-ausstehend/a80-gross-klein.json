@@ -1,0 +1,41 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "the previous implementation",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": ".Claude/notiz.md",
+     "zeile": null,
+     "art": "claude",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 2,
+     "commit": null,
+     "datei": "Skill.MD",
+     "zeile": null,
+     "art": "skills",
+     "eintrag": null
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

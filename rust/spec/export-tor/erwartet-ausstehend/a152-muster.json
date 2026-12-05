@@ -1,0 +1,48 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "develop-0",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "feature-a-1",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "feature-a-b-2",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "feature-3",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  },
+  {
+   "name": "developer-4",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  },
+  {
+   "name": "feature-a-5",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

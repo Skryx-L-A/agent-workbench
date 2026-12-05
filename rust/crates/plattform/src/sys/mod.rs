@@ -21,6 +21,10 @@ mod windows;
 #[allow(unsafe_code)]
 pub(crate) mod einrichten_windows;
 
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) mod wfp_windows;
+
 /// Runs the service: under Windows through the service control manager (`StartServiceCtrlDispatcherW`). The function stands in
 /// `windows.rs`, so that this file holds no code that the Linux build does not compile.
 #[cfg(windows)]

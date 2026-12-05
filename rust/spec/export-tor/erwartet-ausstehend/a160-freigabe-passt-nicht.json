@@ -1,0 +1,42 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "anderer-hash",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "anderes-ziel",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "anderer-zweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "ziel-nicht-abbildbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "passt",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  }
+ ],
+ "gemessen": []
+}

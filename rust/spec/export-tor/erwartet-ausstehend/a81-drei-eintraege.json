@@ -1,0 +1,44 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "the previous implementation",
+     "zeile": 2,
+     "art": "name",
+     "eintrag": 1
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "conf/b.toml",
+     "zeile": 1,
+     "art": "host",
+     "eintrag": 2
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 2,
+     "commit": null,
+     "datei": "the previous implementation",
+     "zeile": 3,
+     "art": "kunde",
+     "eintrag": 3
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "rc 1 und Code et.sperrliste; die Meldung nennt Datei und Zeile der drei Funde, src/d.rs nicht",
+  "stdout, stderr und die Protokollzeile enthalten keinen Wert der Sperrliste"
+ ]
+}

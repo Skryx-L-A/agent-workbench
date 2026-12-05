@@ -1,0 +1,9 @@
+{
+ "beschreibung": "W17 gegenprobe",
+ "form": "vm",
+ "eigenschaft": "W17",
+ "art": "gegenprobe",
+ "ausgangslage": "wie im Fall, aber der Rückbau überspringt den Schritt für Sublayer und Provider (Prüfling)",
+ "handlung": "wb-plattform --entfernen",
+ "beleg": "nicht gemessen"
+}

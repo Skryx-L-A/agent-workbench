@@ -1,0 +1,129 @@
+{
+ "beschreibung": "Welche Dateien doku und quelltext sind",
+ "anforderungen": [
+  "A77"
+ ],
+ "art": "funktion",
+ "seite": "kennzeichnung",
+ "stufe": "et.kennzeichnung_fehlt",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "nur-quelltext",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "src/a.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "daten.json",
+      "art": "neu",
+      "inhalt": {
+       "text": "{}\n"
+      }
+     },
+     {
+      "pfad": "README.MD",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "Makefile",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "nur-doku",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "doku"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "src/a.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "README.MD",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "schalter-aus",
+   "funktion": {
+    "regel": {
+     "an": false,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "doku",
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

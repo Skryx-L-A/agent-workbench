@@ -1,0 +1,40 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "beide-leer",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "nur-trailer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 5,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "nur-identitaeten",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Mit beiden Listen leer greift die Stufe nie ein, auch bei fremder Identitaet und verbotenem Trailer",
+  "Eine leere Liste schaltet nur ihre eigene Pruefung aus"
+ ]
+}

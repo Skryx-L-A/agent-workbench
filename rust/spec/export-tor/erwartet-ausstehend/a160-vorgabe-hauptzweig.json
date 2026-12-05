@@ -1,0 +1,34 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "main",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "trunk",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "main-bei-trunk",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "feature",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

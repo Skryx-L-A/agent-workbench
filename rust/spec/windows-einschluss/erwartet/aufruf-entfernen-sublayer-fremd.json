@@ -1,0 +1,5 @@
+{
+ "exit": 74,
+ "stderr": "wb-plattform --entfernen: 74 plattform.einrichten_filter_<objekt>_austragen",
+ "danach": "Provider, Sublayer, eigene Filter und der fremde Filter bleiben unverändert stehen"
+}

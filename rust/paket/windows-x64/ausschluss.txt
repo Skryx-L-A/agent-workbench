@@ -5,6 +5,8 @@
 # An exception `!<folder>/  # <reason>` lifts the ending patterns for exactly one folder of a `fremd-ordner:` line; there is none yet,
 # because the line of pi waits for the register of its bundled parts (contract, OPEN 36). The licence texts of Bun end in `.md`, `.txt`
 # and `.lib`, so none of these endings stands here.
+# An exception `!<path>  # <reason>` lifts the ending patterns for exactly one file, the target of a line `eigen:` of the positive list
+# (contract, "Quellenform eigen:"): only the shells listed in bau.py, EIGEN_ZIELE (contract rust/spec/gate, E2).
 *.pdb  # debug symbols never belong in the package
 *.py  # no Python in the Windows package (A60)
 *.pyc  # no compiled Python in the package
@@ -35,3 +37,5 @@ bin/lauf-attrappe.exe  # the stand-in of the start program exists only in test b
 bin/kernabbild-probe.exe  # a probe of the tests, never part of a delivery
 bin/kernsperre-probe.exe  # a probe of the tests, never part of a delivery
 bin/peerkanal-aussen.exe  # a tool of the tests of the peer channel, never part of a delivery
+!lib/gate/pi/wb-gate.js  # the shell of pi around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
+!lib/gate/opencode/wb-gate.js  # the shell of opencode around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)

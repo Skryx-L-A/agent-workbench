@@ -401,7 +401,10 @@ stehen in Abschnitt 7.
   Normalfall kurz und ist die einzige Sicherung dagegen. Ein größeres `timeoutSec` hilft nur bei langsamem Start: Der erste Start
   unter Windows mit Echtzeitschutz dauerte bis 10,3 s (A126) und läge mit 10 über der Grenze. alt: „In der Einrichtung steht
   `timeoutSec: 10` (Entscheid des Orchestrators, 04.12.2026).“
-- Gegen den langsamen ersten Start steht zusätzlich der Vorstart nach A126; ob er genügt, prüft G2 (OPEN 6). alt: „Der erste Start
+- Die Hülle von pi und opencode hat eine eigene Frist von 3000 ms ab dem Start des Gate (Abschnitt 9). Befund aus M3: Die Probe
+  `rc-70` brauchte beim ersten Start mit Echtzeitschutz 12 248 ms; eine Frist, die erst nach dem Start läuft, deckte das nicht.
+- Gegen den langsamen ersten Start steht zusätzlich der Vorstart nach A126; gemessen am 04.12.2026 in der Windows-VM spart er beim ersten
+  Aufruf 2348 ms (OPEN 6). alt: „ob er genügt, prüft G2 (OPEN 6).“ Davor: „Der erste Start
   eines neu abgelegten Programms dauert unter Windows mit Echtzeitschutz bis 10,3 s (A126). Dagegen steht der Vorstart nach A126; ob
   er genügt, prüft G2 (OPEN 6).“
 
@@ -451,26 +454,107 @@ Darum hängt keine Einrichtung von Dateien im Arbeitsordner ab.
 ## 9. Hüllen für pi und opencode (E2)
 
 Die Hüllen sind reiner Transport. Sie entscheiden nichts selbst. Je Harness gibt es genau eine Datei. Über die Ausnahme in Z3 kommt
-keine weitere JS-Datei ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateien folgen mit G5.
+keine JS-Datei ins Paket, die nicht in `EIGEN_ZIELE` steht (Paketvertrag, Abschnitt „Quellenform `eigen:`“). alt: „keine weitere JS-Datei
+ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateien folgen mit G5.“
+
+**Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, Fassung 1 (Kopf der Datei). Die sha256 ist gemessen
+(`shasum -a 256`); maßgeblich ist die Zeile der Positivliste, die der Bau mit der Datei vergleicht (`paket.eigen_sha`).
+
+| Harness | Datei unter `rust/` | Ziel Ubuntu | Ziel Windows | sha256 |
+|---|---|---|---|---|
+| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262` |
+| opencode | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
+
+Die Zeilen der Positivliste lauten `daten <ziel> eigen:huellen/<harness>/wb-gate.js:<sha256>`; die Ausschlussliste hat je Ziel die
+Ausnahme `!<ziel>  # <grund>`. Die Hülle findet das Gate über ihren eigenen Ort: unter Ubuntu `../../werkbank-gate`
+(`/usr/lib/werkbank/werkbank-gate`), unter Windows `..\..\..\bin\wb-gate.exe`. Beide Hüllen haben denselben Kern zwischen den Zeilen
+`// ---- core: …` und `// ---- end of the core ----` (Test). Eine Änderung einer Hülle ändert ihre Zeilen in beiden Positivlisten, diese
+Tabelle und die Tabelle des Paketvertrags; ein Test hält alle gleich.
 
 **Pflichten jeder Hülle (V):**
 
 1. Sie baut aus dem Ereignis genau die Zeile des Formats `wb` (Abschnitt 3.2) und schreibt sie mit `\n` auf stdin von
    `werkbank-gate pruefe --format wb --ereignis vor`. Sie startet das Programm ohne Shell (`execFile` aus `node:child_process`;
    `pi.exec` kennt kein stdin, laut Doku von pi).
-2. Sie wartet höchstens 3000 ms. Danach beendet sie das Kind und sperrt.
+2. Sie wartet höchstens 3000 ms ab dem Start des Gate: Start, Schreiben von stdin, Warten und Lesen zählen zusammen. Danach beendet
+   sie das Kind und sperrt mit `gate.frist` (Entscheid des Orchestrators, 04.12.2026, nach dem Befund aus M3 in OPEN 1). Der Zeitgeber
+   läuft vor `execFile`. alt: „Sie wartet höchstens 3000 ms. Danach beendet sie das Kind und sperrt.“
 3. Sie erlaubt nur bei rc 0 **und** stdout genau `{"entscheidung":"erlaubt"}\n`. Alles andere sperrt: jeder andere rc, jede andere
    Ausgabe, ein Startfehler, ein Hängen und jeder Fehler in der Hülle selbst.
 4. Beim Sperren nennt sie als Grund den Code aus der Zeile des Gate, wenn sie ihn lesen kann, sonst `gate.huelle`.
 5. Sie liest keine Datei, keine Umgebung für die Entscheidung und kein Netz. Sie ändert die Argumente des Aufrufs nicht.
 
 **pi** (Handler für `tool_call`): Sperren heißt Rückgabe `{ block: true, reason: <code> }`. Wirft die Hülle, sperrt pi ebenfalls:
-„`tool_call` errors block the tool (fail-safe)“ (Doku von pi, gemessen in `the previous implementation` von 1.8.0). Ob Bun 1.4.4 im
-AppContainer `execFile` mit stdin kann, misst M3.
+„`tool_call` errors block the tool (fail-safe)“ (Doku von pi, gemessen in `the previous implementation` von 1.8.0). Bun 1.4.4 kann im
+AppContainer `execFile` mit stdin (M3, gemessen). alt: „Ob Bun 1.4.4 im AppContainer `execFile` mit stdin kann, misst M3.“
+
+**jiti für pi.** pi lädt eine Erweiterung (`-e`) nur mit dem Paket `jiti` 2.7.0; pi 1.7.0 und 1.8.0 verlangen genau diese Fassung in
+ihrer `package.json`. pi sucht jiti mit `require` aus `dist/bundle/chunks/jiti-static-loader-*.js`, also im Ordner `node_modules/`
+über dem Bündel. jiti liegt darum unter `<pi>/node_modules/jiti/` neben `<pi>/dist/bundle/`. Gemessen am Mac und auf einem Linux-Rechner:
+pi 1.7.0 und 1.8.0 laden die Hülle aus diesem Aufbau unter Node 26.13, Node 26.8.1 und Bun 1.4.4. Pfad je Paket:
+- Windows (MSI): `lib/pi/node_modules/jiti/` neben `lib/pi/dist/bundle/`.
+- Ubuntu (deb): Das deb liefert heute kein pi; unter Linux installiert die Person pi mit npm, und npm legt jiti 2.7.0 als Abhängigkeit
+  dazu (hergeleitet aus der `package.json` von pi). Liefert das deb künftig das Bündel von pi, liegt jiti unter
+  `usr/lib/werkbank/pi/node_modules/jiti/` neben `usr/lib/werkbank/pi/dist/bundle/` (Entscheid offen, Paketvertrag OPEN 36).
+Herkunft, sha256 und Ordnerliste stehen im Paketvertrag, Abschnitt „jiti für pi“; die Zeile kommt zusammen mit der Zeile für pi.
+
+**Befund: Ladefehler einer Erweiterung.** Gemessen mit pi 1.7.0 ohne jiti unter Node 26.8.1 auf einem Linux-Rechner:
+- Lauf mit einer Nachricht im Einschluss: pi meldet `Failed to load extension … Cannot find module 'jiti'` mit dem Require-Stack
+  `dist/bundle/chunks/jiti-static-loader-2RCDI6B4.js` und endet mit rc 1, ohne Modellaufruf. Der Agentenlauf startet also nicht.
+- Lauf mit `--list-models`: derselbe Fehler, pi listet trotzdem und endet mit rc 0 (auch am Mac gemessen).
+Ein Agentenlauf mit fehlender Hülle endet also rot (fail-closed); hergeleitet ist, dass das für jeden Ladefehler und für Bun gilt. Der
+Start belegt trotzdem, dass die Hülle geladen ist (G4 und G6, OPEN 5). alt: „Befund: pi lädt ohne Hülle weiter. Scheitert das Laden
+einer Erweiterung, schreibt pi den Fehler und läuft ohne sie weiter, mit rc 0 […]. Das Laden ist also fail-open.“
+
+**Befund: Bun lädt fehlende Pakete selbst.** Ohne `node_modules` in einem Elternordner lädt Bun 1.4.4 ein fehlendes Paket aus dem Netz
+(gemessen am Mac: jiti 2.7.0 landete in `<heim>/.bun/install/cache`). Mit `lib/pi/node_modules/` im Paket lud Bun nichts nach
+(gemessen auf einem Linux-Rechner, unten). Empfehlung für G4: Der Start ruft Bun zusätzlich mit `--no-install` (nicht gemessen).
 
 **opencode 1.19.5** (Plugin-API v1, Hook `"tool.execute.before": async (input, output) => …`): Sperren heißt `throw new Error(<code>)`;
-das zeigt das Beispiel der Migrationsseite. Ob ein Wurf den Aufruf in 1.19.5 tatsächlich sperrt, misst M4. Bis dahin ist G-22 nur
-an der Hülle geprüft, nicht an opencode.
+das zeigt das Beispiel der Migrationsseite. Gemessen mit M4: Ein Wurf sperrt den Aufruf, und das Modell sieht die Meldung wörtlich.
+Das Plugin lädt nur über `plugin` in `/etc/opencode/opencode.json`. alt: „Ob ein Wurf den Aufruf in 1.19.5 tatsächlich sperrt, misst
+M4. Bis dahin ist G-22 nur an der Hülle geprüft, nicht an opencode.“ Das Modul der Hülle hat genau einen Export, `WbGate`, weil opencode
+jeden Export als Plugin aufruft.
+
+**opencode ohne Wartezeit auf npm.** Mit einem Plugin wartet opencode 1.19.5 ohne Netz 70,2 s auf `npm install @opencode-ai/plugin`
+(M4). Ein Start, der auf npm wartet, ist rot (Entscheid des Orchestrators, 04.12.2026). Weg (G5): Der Starter legt im schreibbaren
+Konfigurationsordner von opencode (`$XDG_CONFIG_HOME/opencode`) einen leeren Ordner `node_modules/` und die Datei `package-lock.json`
+mit genau `{"packages": {"": {"dependencies": {"@opencode-ai/plugin": "1.19.5"}}}}` an. opencode hält die Abhängigkeit dann für
+installiert und startet ohne npm. Hergeleitet aus dem Programm von opencode 1.19.5: Es installiert nur, wenn `node_modules` fehlt oder
+ein Name aus `package.json` oder `@opencode-ai/plugin` nicht unter `packages[""].dependencies` der Datei `package-lock.json` steht.
+Gemessen am 04.12.2026 auf einem Linux-Rechner ohne Konto, opencode 1.19.5 im nachgebauten Einschluss ohne Netz, mit der Attrappe des
+Modells und einer Attrappe des Gate, die `bash` sperrt; Zeit vom ersten Log bis `message=created`:
+
+| Lauf | Plugin der Hülle | Weg | erstes Log bis `message=created` | Werkzeuge |
+|---|---|---|---|---|
+| 1 | nein | nein | 319 ms | `write` und `bash` ausgeführt |
+| 2 | ja | ja | 164 ms | `write` ausgeführt, `bash` gesperrt mit `gate.befehl_gesperrt` |
+| 3 | ja | nein | 70 506 ms, mit `background dependency install failed` | wie Lauf 2 |
+| 4 | ja | ja, zweiter Lauf | 328 ms | wie Lauf 2 |
+
+Mit dem Weg schreibt opencode keine `package.json` in den Ordner und meldet keine Installation.
+Die Hülle braucht `@opencode-ai/plugin` nicht; sie importiert nur `node:`-Module. Ins Paket kommt dafür nichts;
+die zwei Dateien legt der Starter an (Pflicht für G4).
+
+**Tests G-21 und G-22.** `rust/huellen/test/faelle.mjs` fährt die Fälle `faelle/g-21.json` und `g-22.json` gegen die echten Hüllen,
+mit einer Attrappe des Gate je Probe, und vier Zusatzproben: Start um 3200 ms verzögert (`gate.frist`), Schleife nach dem Aufruf 3200 ms
+belegt (`gate.frist`), rc 1 mit der Zeile `erlaubt` (gesperrt) und Argumente unverändert. `rust/paket/test_bau.py`, Klasse `Huellen`,
+ruft ihn unter Node; ohne `node` ist der Test rot. Gemessen am 04.12.2026, je rc 0 und alle 7 Proben und 4 Zusatzproben grün:
+
+| Ort | Laufzeit | G-21 | G-22 | `haengt` |
+|---|---|---|---|---|
+| Mac des Entwicklers | Node 26.13 | rund 10,5 s | rund 10,5 s | 3001 und 3002 ms |
+| Linux-Rechner | Node 26.8.1 | 9,54 s | 9,53 s | 3001 ms |
+| Linux-Rechner | Bun 1.4.4 | 6,31 s | 6,31 s | 3001 ms |
+
+Unter Bun ist die Zusatzprobe `start-blockiert` nicht messbar (`messbar: false`); hergeleitet: Bun lässt den Start nicht über
+`syncBuiltinESMExports` verzögern. Die Frist ab dem Start belegen dort `haengt` und `schleife-blockiert` (3201 ms, `gate.frist`).
+Unter Windows misst G-21 mit Bun M3.
+
+Auf demselben Linux-Rechner laden pi 1.7.0 und 1.8.0 die Hülle mit `lib/pi/node_modules/jiti/` unter Node 26.8.1 und Bun 1.4.4 (die
+Ladeprobe neben der Hülle lief); ohne jiti endet pi 1.7.0 mit `--list-models` mit rc 0 und `Failed to load extension`, die Ladeprobe
+lief nicht. Unter Bun
+lag danach in `<heim>/.bun/` nur `install/cache/@t@/*.pile`, kein Paket (hergeleitet: der Zwischenspeicher des Übersetzers von Bun).
 
 ## 10. Policy-Vorlage für copilot (E3, A67)
 
@@ -480,7 +564,17 @@ an der Hülle geprüft, nicht an opencode.
 - **Windows:** Die Werkbank richtet nichts ein. Nur die IT setzt die Vorlage nach A67, als Option mit Vorgabe aus; ein Schalter der
   MSI für Administratoren ist möglich. Ohne gesetzte Policy bleibt copilot unter Windows ohne Werkzeuge, wie nach A182.
 - **Lieferung als `daten`:** Ubuntu `usr/share/werkbank/vorlage/copilot-policy-wb-gate.json`, Windows
-  `vorlage\copilot-policy-wb-gate.json` im Produktordner. Beide folgen mit G3. Keine Installation legt sie in einen Policy-Ordner.
+  `vorlage\copilot-policy-wb-gate.json` im Produktordner. Keine Installation legt sie in einen Policy-Ordner. Die Quellen sind
+  `rust/paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json` und `rust/paket/windows-x64/copilot-policy-wb-gate.json`, je mit einer
+  Zeile `daten` in der Positivliste (G3). Das Setzen beschreibt der Paketvertrag im Abschnitt „Anleitung für die IT: die
+  Policy-Vorlage für copilot setzen“. alt: „Beide folgen mit G3.“
+- **Tor (G3):** `paket/bau.py` prüft beide Vorlagen gegen die Positivliste (`policy_vorlage_pruefen`; im Befehl `lieferliste` und im
+  Bau des deb). Liefert eine Liste `bin:gate:wb-gate` oder die Vorlage, braucht sie genau eine Zeile von beiden. Die Vorlage ist
+  gültiges JSON ohne doppelten Schlüssel, mit genau den Schlüsseln `version` (1) und `hooks` und genau den drei Ereignissen
+  `sessionStart`, `preToolUse` und `postToolUse`. Jedes Ereignis hat genau einen Eintrag mit genau `type` `command`, `exec`, `args`
+  und `timeoutSec` 30. `exec` ist das Ziel der Zeile `bin:gate:wb-gate` unter der Wurzel der Installation: unter Ubuntu `/`, unter
+  Windows `C:\Program Files\agent-workbench\`. Codes `paket.vorlage_programm`, `paket.vorlage_fehlt`, `paket.vorlage_form`; Fälle in
+  `paket/test_bau.py`, Klasse `PolicyVorlage`.
 - **Inhalt (Linux):**
 
   ```json
@@ -540,11 +634,11 @@ den Firmenlaptop (A66).
 | G-16 | keine Pfade und Inhalte | 3 und alle | jede erwartete Zeile ASCII, höchstens 200 Byte; der Test prüft zusätzlich für jede Probe aller Fälle, dass stdout und stderr keinen Text aus `cwd`, `toolArgs`, `tool_input` oder `eingabe` mit mehr als drei Zeichen enthalten | ohne Konto |
 | G-17 | Prüfbefehl vollständig | 2 | rc 0, `vollstaendig: …` | ohne Konto |
 | G-18 | Prüfbefehl unvollständig | 9 | rc 1 mit `gate.hook_fehlt`, `gate.hook_frist`, `gate.hook_wirkt_nicht`, `gate.datei_ungueltig`; Ordner fehlt rc 66 | ohne Konto |
-| G-19 | A67 Vorgabe | 2 | frisches deb und frische MSI: Policy-Ordner fehlt oder ist leer; unter Windows fehlt auch der Registry-Schlüssel; der Prüfbefehl endet mit 1 oder 66 | VM ohne Konto |
+| G-19 | A67 Vorgabe | 2 | frisches deb und frische MSI: Policy-Ordner fehlt oder ist leer; unter Windows fehlt auch der Registry-Schlüssel; der Prüfbefehl endet mit 1 oder 66 | VM ohne Konto; Windows gemessen am 04.12.2026 in der Windows-VM: Policy-Ordner fehlt, kein Schlüssel, `wb-gate pruefen --harness copilot` rc 66 mit `gate.ordner` in 37 ms; Linux offen (alt: „VM ohne Konto“) |
 | G-20 | A02 mit echtem copilot | – | `disableAllHooks` im Arbeitsordner, Hook als Policy: der verbotene Aufruf bleibt abgelehnt, ein erlaubter gelingt | nur Firmenlaptop; keine Datei |
-| G-21 | Hülle pi | 7 | gesperrt bei rc 70, rc 1, Hängen (Ende nach höchstens 4000 ms), falscher Zeile, leerem stdout und fehlendem Programm; erlaubt nur bei rc 0 mit genau der Zeile `erlaubt` | ohne Konto; Pflicht (E2) |
-| G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode misst M4 | ohne Konto; Pflicht (E2) |
-| G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM |
+| G-21 | Hülle pi | 7 | gesperrt bei rc 70, rc 1, Hängen (Ende nach höchstens 4000 ms), falscher Zeile, leerem stdout und fehlendem Programm; erlaubt nur bei rc 0 mit genau der Zeile `erlaubt` | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
+| G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode ist mit M4 gemessen (alt: „misst M4“) | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
+| G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
 
 Für G-21 und G-22 laufen die Tests mit einer Laufzeit für JavaScript im Bau: Node unter Linux, unter Windows die gelieferte Bun 1.4.4
 für pi. Diese Laufzeit gehört nur zum Test, nicht zum Produkt. Die Wirkung der Hüllen in einem echten Harness prüft A18 nach dem Pilot.
@@ -610,8 +704,9 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 - Dass `exec` von copilot unter Windows `wb-gate.exe` ohne PowerShell startet. Die Doku sagt „without a shell“; ohne Konto endet
   copilot vor dem ersten Zug (Vertrag `start`, OPEN 37).
 - Dass Policy-Dateien im bwrap-Einschluss geladen werden (M1).
-- Dass die Hülle von pi unter Bun `execFile` mit stdin nutzen kann (M3).
-- Dass ein Wurf in `tool.execute.before` bei opencode 1.19.5 den Aufruf sperrt (M4).
+- Seit dem 04.12.2026 gemessen (OPEN 1, M3 und M4) und darum nicht mehr hergeleitet: dass die Hülle von pi unter Bun `execFile` mit
+  stdin nutzen kann, und dass ein Wurf in `tool.execute.before` bei opencode 1.19.5 den Aufruf sperrt. alt: beide als hergeleitet.
+- Dass pi unter Windows jiti unter `lib/pi/node_modules/jiti/` findet wie am Mac (Abschnitt 9; die Messung in der VM steht aus).
 - Dass das Gate im Einschluss als `agent` gemessen würde (Vertrag `stelle`, Abschnitt 3).
 - Alle Namen, Codes, Gründe, Grenzen (2000 ms, 500 ms Spielraum, 8 MiB, 1 MiB, 200 Byte, 3000 ms der Hülle, `timeoutSec` 10 bis 30 im
   Prüfbefehl, alt: 3 bis 10), die feste Sperrliste und die Formate dieses Vertrags sind Festlegungen (V), keine Messungen.
@@ -622,8 +717,14 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
    - M1: Policy-Datei von copilot im bwrap-Einschluss unter Linux. Ohne Konto messbar: Besteht die Besitzerprüfung (root, nicht
      schreibbar) im Namensraum, in dem root nicht abgebildet ist? Lädt copilot den Hook, oder warnt der Start? Ist M1 rot, gilt E3
      für Linux (nur nach A67 durch die IT, sonst A165).
-   - M2: Policy-Datei von copilot unter Windows; ACL-Prüfung, falls copilot eine macht.
-   - M3: Hülle von pi unter Bun 1.4.4 im AppContainer: `execFile` mit stdin und Frist.
+   - M2: Policy-Datei von copilot unter Windows; ACL-Prüfung, falls copilot eine macht. Gemessen am 04.12.2026 in der Windows-VM:
+     „copilot 1.0.116 lädt die Policy unter Windows ohne Konto; keine ACL-Prüfung (auch BU-schreibbare Datei oder Ordner und BU als
+     Besitzer werden geladen); exec ohne Shell, Kind von copilot.exe. Unter Windows schützt nur die ACL des Ordners (A67).“ (alt: M2 offen)
+   - M3: Hülle von pi unter Bun 1.4.4 im AppContainer: `execFile` mit stdin und Frist. Gemessen am 04.12.2026 in der Windows-VM:
+     Bun 1.4.4 besteht als Person und im AppContainer alle 7 Proben von G-21. Ein hängendes Gate sperrt nach 3004 ms mit `gate.frist`.
+     pi lädt eine Erweiterung nur mit jiti 2.7.0, sonst `Cannot find module 'jiti'` (Abschnitt 9). Befund aus derselben Messreihe: Die
+     Probe `rc-70` brauchte beim ersten Start mit Echtzeitschutz 12 248 ms bei einer Frist von 3000 ms; die Frist deckte den Start des
+     Gate nicht. Darum läuft die Frist der Hülle seit G5 ab dem Start des Gate (Abschnitt 9, Pflicht 2). (alt: M3 offen)
    - M4: opencode 1.19.5 (Plugin-API v1): Sperrt ein Wurf in `tool.execute.before` den Aufruf? Lädt das Plugin mit
      `OPENCODE_PURE=1` und `OPENCODE_DISABLE_PROJECT_CONFIG=1`, und von welchem Ort? Kann der Arbeitsordner es abschalten? Dazu die
      Pfadfelder von `write` und `edit`.
@@ -637,8 +738,15 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 6. **Erster Start unter Windows** (A126): Reicht der Vorstart der MSI, damit `wb-gate.exe` beim ersten Werkzeugaufruf vor
    `timeoutSec` 30 antwortet? (alt: 10) Schließt G2 mit der Messung in der VM. Den Vorstart `WbVorstartGate` (`wb-gate.exe --version` nach
    `InstallFiles`) baut G2 in die MSI; gemessen ist er nicht. alt: ohne diesen Satz.
-7. **Ausnahme für die Hüllen im Paketvertrag.** Die heutige Ausnahme `!<ordner>/` verlangt eine Zeile `fremd-ordner:`. Die Hüllen
-   sind eigene Dateien des Projekts. Die Form der Ausnahme mit sha256 und Herkunft je Datei legt G5 im Paketvertrag fest (E2).
+   Gemessen am 04.12.2026 in der Windows-VM, mit Echtzeitschutz: `WbVorstartGate`, Typ 3154, läuft nach `InstallFiles` (Zeilen 519 und
+   631 des Protokolls der Installation). Nach dem Vorstart dauerten fünf Läufe von `wb-gate.exe` 57, 16, 32, 19 und 15 ms. Eine frische
+   Kopie ohne Vorstart brauchte 2405, 30, 23, 24 und 79 ms. Der Vorstart spart beim ersten Aufruf 2348 ms; ohne Vorstart liegt der erste
+   Aufruf über 2000 ms. Damit genügt der Vorstart für `timeoutSec` 30 und für die Frist der Hülle (hergeleitet aus den Zahlen).
+   alt: „gemessen ist er nicht“ ohne diese Messung.
+7. **Ausnahme für die Hüllen im Paketvertrag. Geschlossen mit G5 (04.12.2026):** Quellenform `eigen:<pfad>:<sha256>` und Ausnahme
+   `!<pfad>` je Datei, nur für die Ziele von `EIGEN_ZIELE` in `rust/paket/bau.py` (Paketvertrag, Abschnitt „Quellenform `eigen:`“).
+   alt: „Die heutige Ausnahme `!<ordner>/` verlangt eine Zeile `fremd-ordner:`. Die Hüllen sind eigene Dateien des Projekts. Die Form
+   der Ausnahme mit sha256 und Herkunft je Datei legt G5 im Paketvertrag fest (E2).“
 8. **Zeilen der Positivliste und AT-4.** Die Zeilen für `werkbank-gate` und `bin/wb-gate.exe` und die neue Zeile AT-4 nach Abschnitt 13
    schreibt G2 in den Paketvertrag. Geschrieben mit G2; offen bleibt nur die Messung in der VM. alt: ohne diesen Satz.
 9. **Vorlagen** für Linux und Windows als `daten` und der Schalter der MSI (Vorgabe aus). Schließt G3.

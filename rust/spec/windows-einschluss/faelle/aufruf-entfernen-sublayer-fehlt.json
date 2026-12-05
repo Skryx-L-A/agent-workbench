@@ -1,0 +1,11 @@
+{
+ "beschreibung": "wb-plattform --entfernen, Sublayer fehlt schon",
+ "form": "aufruf",
+ "lage": {
+  "argv": [
+   "wb-plattform",
+   "--entfernen"
+  ],
+  "filter_engine": "Sublayer fehlt schon"
+ }
+}

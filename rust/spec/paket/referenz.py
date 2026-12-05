@@ -194,6 +194,9 @@ LISTE_ARTEN = ("programm", "dienst", "daten", "lizenz")
 QUELLE_BIN = re.compile(r"^bin:([a-z0-9][a-z0-9._-]{0,63}):([a-z0-9][a-z0-9._-]{0,63})$")
 QUELLE_DATEI = re.compile(r"^datei:([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*)$")
 QUELLE_ERZEUGT = re.compile(r"^erzeugt:(sbom)$")
+# Eigene Datei des Projekts, die das Paket unverändert ausliefert (Vertrag gate, E2: die Hüllen von pi und opencode): Herkunft ist der Pfad
+# im Arbeitsbaum, dazu die sha256 der Datei. Abschnitt „Quellenform `eigen:`“.
+QUELLE_EIGEN = re.compile(r"^eigen:([A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*):([0-9a-f]{64})$")
 MUSTER_ENDUNG = re.compile(r"^\*\.[a-z0-9]{1,16}$")
 MUSTER_ORDNER = re.compile(r"^[a-z0-9._-]+(/[a-z0-9._-]+)*/$")
 MUSTER_CRATE = re.compile(r"^crate:([a-z0-9][a-z0-9._-]{0,63})$")
@@ -217,7 +220,7 @@ def liste_lesen(text, plattform=None):
         if art not in LISTE_ARTEN or not pfad_gut(ziel, plattform):
             raise ValueError(z)
         if not (QUELLE_BIN.match(quelle) or QUELLE_ERZEUGT.match(quelle)):
-            d = QUELLE_DATEI.match(quelle)
+            d = QUELLE_DATEI.match(quelle) or QUELLE_EIGEN.match(quelle)
             if not d or any(s in (".", "..") for s in d.group(1).split("/")):
                 raise ValueError(z)
         if QUELLE_ERZEUGT.match(quelle) and ziel not in SBOM_ZIELE:
@@ -227,7 +230,8 @@ def liste_lesen(text, plattform=None):
 
 
 def ausschluss_lesen(text):
-    """Ausschlussliste -> Liste von Mustern; wirft ValueError bei Formverletzung oder Grund unter 12 Zeichen."""
+    """Ausschlussliste -> Liste von Mustern; wirft ValueError bei Formverletzung oder Grund unter 12 Zeichen.
+    Eine Ausnahme `!<pfad>` (genau eine Datei) steht als `!<pfad>` in der Liste; die Ausnahme `!<ordner>/` kennt die Referenz nicht (OPEN 35 a)."""
     muster = []
     for z in zeilen_ohne_kommentar(text):
         if "  # " not in z:
@@ -235,14 +239,27 @@ def ausschluss_lesen(text):
         m, grund = z.split("  # ", 1)
         if m != m.strip() or len(grund.strip()) < GRUND_MIN or " " in m:
             raise ValueError(z)
-        if not (PFAD.match(m) or MUSTER_ENDUNG.match(m) or MUSTER_ORDNER.match(m) or MUSTER_CRATE.match(m)):
+        if m.startswith("!"):
+            if not PFAD.match(m[1:]):
+                raise ValueError(z)
+        elif not (PFAD.match(m) or MUSTER_ENDUNG.match(m) or MUSTER_ORDNER.match(m) or MUSTER_CRATE.match(m)):
             raise ValueError(z)
         muster.append(m)
     return muster
 
 
+def ausnahmen_von(ausschluss):
+    """Die Pfade der Ausnahmen `!<pfad>` einer gelesenen Ausschlussliste."""
+    return {m[1:] for m in ausschluss if m.startswith("!")}
+
+
+def trifft_mit_ausnahmen(muster, pfad, ausnahmen):
+    """Wie `trifft`; eine Ausnahme `!<pfad>` hebt für genau diesen Pfad die Endungsmuster `*.<endung>` auf und sonst nichts."""
+    return trifft(muster, pfad) and not (pfad in ausnahmen and muster.startswith("*."))
+
+
 def trifft(muster, pfad):
-    if muster.startswith("crate:"):
+    if muster.startswith("crate:") or muster.startswith("!"):
         return False
     if muster.startswith("*."):
         return pfad.rsplit("/", 1)[-1].endswith(muster[1:])
@@ -274,6 +291,10 @@ def liste_code(fall):
         return "quelle_fehlt"
     if any(z == VORFUEHR_ZIEL and q != VORFUEHR_QUELLE for _, z, q in positiv):
         return "vorfuehrung_einstellung"
+    # Stufe 5a: jede Ausnahme `!<pfad>` nennt genau das Ziel einer Zeile mit der Quelle `eigen:` (Vertrag gate, E2).
+    ausnahmen = ausnahmen_von(ausschluss)
+    if any(a not in {z for _, z, q in positiv if QUELLE_EIGEN.match(q)} for a in ausnahmen):
+        return "ausnahme_ohne_eigen"
     manifest_orte = set(MANIFEST_ORT.values())
     baum = [p.lower() for p in fall["baum"] if p.lower() not in manifest_orte]
     gesperrte_crates = {m[len("crate:"):] for m in ausschluss if m.startswith("crate:")}
@@ -281,7 +302,7 @@ def liste_code(fall):
         b = QUELLE_BIN.match(q)
         if b and b.group(1) in gesperrte_crates:
             return "ausschluss_getroffen"
-    if any(trifft(m, p) for m in ausschluss for p in set(ziele) | set(baum)):
+    if any(trifft_mit_ausnahmen(m, p, ausnahmen) for m in ausschluss for p in set(ziele) | set(baum)):
         return "ausschluss_getroffen"
     if any(p not in set(ziele) for p in baum):
         return "ungelistet"

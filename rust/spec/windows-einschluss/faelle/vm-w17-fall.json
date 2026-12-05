@@ -1,0 +1,9 @@
+{
+ "beschreibung": "W17 fall",
+ "form": "vm",
+ "eigenschaft": "W17",
+ "art": "fall",
+ "ausgangslage": "Windows-VM mit eingerichtetem Produkt; zwei Projekte zweier Personen; ein fremder Sublayer mit einem fremden Filter; der Zustand der Engine ist vor der Einrichtung festgehalten",
+ "handlung": "wb-plattform --entfernen",
+ "beleg": "nicht gemessen"
+}

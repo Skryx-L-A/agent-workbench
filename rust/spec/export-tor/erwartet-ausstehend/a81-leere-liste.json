@@ -1,0 +1,15 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "ausgeschlossen": [],
+   "uebernommen": 4
+  }
+ ],
+ "gemessen": []
+}

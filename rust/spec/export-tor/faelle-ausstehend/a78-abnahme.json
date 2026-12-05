@@ -1,0 +1,42 @@
+{
+ "beschreibung": "Nur ein Mensch nimmt ab; die Abnahme wird protokolliert",
+ "anforderungen": [
+  "A78"
+ ],
+ "art": "funktion",
+ "seite": "abnahme",
+ "stufe": "et.abnahme_agent",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.abnahme_agent"
+ ],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "agent",
+   "funktion": {
+    "aufrufer": "agent",
+    "handelnd": null,
+    "inhalt_sha256": "{sha256:Ergebnis des Laufs.\n}"
+   }
+  },
+  {
+   "name": "unbekannt",
+   "funktion": {
+    "aufrufer": "unbekannt",
+    "handelnd": null,
+    "inhalt_sha256": "{sha256:Ergebnis des Laufs.\n}"
+   }
+  },
+  {
+   "name": "mensch",
+   "funktion": {
+    "aufrufer": "mensch",
+    "handelnd": "ps_00000000000000000000000000000e01",
+    "inhalt_sha256": "{sha256:Ergebnis des Laufs.\n}"
+   }
+  }
+ ]
+}

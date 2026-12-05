@@ -2,6 +2,8 @@
 # One pattern per line: <pattern>  # <reason of at least 12 characters>. Compared in lower case.
 # The runner of the trial is the only Python file in this package, so there is no `*.py` here (the Windows list has it);
 # a compiled `*.pyc` never belongs in the package.
+# An exception `!<path>  # <reason>` lifts the ending patterns for exactly one file, the target of a line `eigen:` of the positive list
+# (contract, "Quellenform eigen:"): only the shells listed in bau.py, EIGEN_ZIELE (contract rust/spec/gate, E2).
 *.pdb  # debug symbols of Windows never belong in the Linux package
 *.sh  # no shell script of the build or of the tests in the package
 *.js  # no Node program in the package (A60)
@@ -18,3 +20,5 @@ usr/bin/test_werkbank_probelauf.py  # the test of the runner lives in the tree o
 usr/lib/werkbank/probelauf/mutationsprobe.py  # the mutation probe of the runner lives in the tree only
 usr/lib/werkbank/probelauf/attrappen/  # the stand-ins of the runner never belong in the package
 usr/lib/werkbank/probelauf/browser/  # the browser tool of the runner never belongs in the package
+!usr/lib/werkbank/gate/pi/wb-gate.js  # the shell of pi around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
+!usr/lib/werkbank/gate/opencode/wb-gate.js  # the shell of opencode around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)

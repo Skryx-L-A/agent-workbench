@@ -1,0 +1,47 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "vorgabe",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "the previous implementation",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "abgeschaltet",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "markierung-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "beides-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Die Pflichtendatei der Schritte abgeschaltet und beides-aus traegt entwurf_sperrt false",
+  "Im Schritt vorgabe steht entwurf_sperrt true (Vorgabe des Katalogs)"
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "beschreibung": "Fassung",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": null,
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.aufruf"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "version",
+   "aufruf": [
+    "--version"
+   ]
+  }
+ ]
+}

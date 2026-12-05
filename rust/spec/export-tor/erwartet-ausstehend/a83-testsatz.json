@@ -1,0 +1,48 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.frage_an_person",
+   "funde": null,
+   "zaehlung": {
+    "gruppe_frage": {
+     "aenderungen": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "mindestens": 10
+    },
+    "gruppe_normal": {
+     "aenderungen": [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+     ],
+     "hoechstens": 1
+    }
+   }
+  }
+ ],
+ "gemessen": [
+  "Treffer je Gruppe gegen die Beschriftung: Gruppe frage 10 von 10, Gruppe normal hoechstens 1",
+  "Die Schwellen 10 und 1 und die Mindestzahl 10 sind Abnahmewerte, einstellbar im Fall"
+ ]
+}

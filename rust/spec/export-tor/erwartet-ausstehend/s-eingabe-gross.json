@@ -1,0 +1,20 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "genau",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "ein-byte-mehr",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe_gross",
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

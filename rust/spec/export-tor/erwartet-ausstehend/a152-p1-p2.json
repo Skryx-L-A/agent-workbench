@@ -1,0 +1,52 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "p1-a",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "p1-b",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  },
+  {
+   "name": "p1-c",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  },
+  {
+   "name": "p2-a",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "p2-b",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "p2-c",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "P1: im Remote steht nur feature/x",
+  "P2: im Remote stehen feature/x, meinzweig und feature/y",
+  "Mutant ohne die Pruefung im Tor: p1-b und p1-c gelingen, der Fall wird rot"
+ ]
+}

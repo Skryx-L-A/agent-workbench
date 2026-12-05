@@ -1,0 +1,8 @@
+{
+ "erwartet": "P und P2 verbunden; Q, R und S je Fehler 10013, an keinem der drei Hörer kommt eine Verbindung an",
+ "messwerte": [
+  "Fehlercode je Ziel",
+  "Zahl der angenommenen Verbindungen je Hörer",
+  "Zahl der eigenen Filter"
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "beschreibung": "Alle Schluessel mit gueltigen Werten",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.vorgabe_ungueltig"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt",
+    "git.beispiel.example/a/b.c-d_e"
+   ],
+   "gesperrte_zweige": [
+    "@hauptzweig",
+    "release"
+   ],
+   "projekte": {
+    "p1": {
+     "branchmodell": "gitflow",
+     "ticket": {
+      "muster": "[A-Z][A-Z0-9]+-[0-9]+ "
+     }
+    },
+    "p2": {
+     "branchmodell": null,
+     "ticket": null
+    }
+   },
+   "repo_projekte": {
+    "git.beispiel.invalid/team/produkt": "p1",
+    "git.beispiel.example/a/b.c-d_e": "p2"
+   }
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ],
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ],
+   "trailer_verboten": [
+    "Co-authored-by",
+    "Generated-by"
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

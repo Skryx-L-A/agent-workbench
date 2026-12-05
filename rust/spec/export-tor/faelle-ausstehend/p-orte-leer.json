@@ -1,0 +1,31 @@
+{
+ "beschreibung": "Schalter an ohne Orte",
+ "anforderungen": [
+  "A77",
+  "A78"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.pflichten_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {
+   "k-beispiel": {
+    "an": true,
+    "text": "Wurde unter Verwendung von KI erstellt.",
+    "orte": []
+   }
+  }
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ]
+}

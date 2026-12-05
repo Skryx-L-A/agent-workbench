@@ -244,6 +244,36 @@ s("peer-tcp", "Peer einer Loopback-Verbindung", PEER_TCP,
 s("peer-pid", "Peer über die PID (Such-Pipe)", PEER_PID,
   antwort={"ok": True, "pid": 4242, "start": "<FILETIME>", "sid": "<S-1-15-2-...>", "sitzung": "s-1"})
 s("zu-gross", "mehr als 4096 Byte", roh=(json.dumps(NEU)[:-1] + " " * 4096 + "}\n").encode(), code="zu_gross")
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 13: neue steuer-Fälle, erst mit dem Bau prüfbar.
+s("projekt-neu-filter-halb", "Die Transaktion der Engine scheitert nach der ersten Sperre", NEU, code="intern",
+  lage={"transaktion": "scheitert nach der ersten Sperre (VM)", "danach": "kein Filter bleibt stehen"})
+s("projekt-neu-sperre-besteht", "Sperrpaar steht schon aus der Zeit vor einem Dienstneustart", NEU,
+  antwort={"ok": True, "sid": "<dieselbe SID>"},
+  lage={"projekt": "fehlt (Dienst neu gestartet)", "filter": "Sperrpaar steht schon"})
+s("projekt-neu-transaktion-belegt", "Die Sperre der Engine ist 2 s belegt", NEU, code="intern",
+  lage={"transaktion": "Sperre der Engine 2 s belegt (VM)", "danach": "nichts geändert"})
+s("lauf-start-erlaubnis-halb", "Die zweite Erlaubnis scheitert", START, code="intern",
+  lage={"projekt": "besteht", "transaktion": "zweite Erlaubnis scheitert (VM)",
+        "danach": "kein Lauf, keine Erlaubnis"})
+s("lauf-ende-erlaubnis-bleibt-fremde", "Ende eines Laufs: nur seine acht Filter fallen, die des zweiten Laufs bleiben",
+  ENDE, antwort={"ok": True},
+  lage={"laeufe": ["s-1", "s-2"], "pruefung": "Filterliste der Engine nach dem Ende von s-1 (VM)",
+        "danach": "nur die acht Filter von s-1 fallen, die von s-2 bleiben"})
+s("projekt-loeschen-sublayer-bleibt", "Nach projekt_loeschen stehen Sublayer und Provider weiter", LOESCHEN,
+  antwort={"ok": True}, lage={"laeufe": [], "danach": "Sublayer und Provider stehen weiter (VM)"})
+# Nachtrag 04.12.2026, Punkt 17 "Ausnahme ohne Sperre nur ohne Dienst" (Entscheid des Orchestrators, 04.12.2026, O-2).
+s("dienststart-ausnahme-ohne-sperre-gesetzt", "Dienststart: Ausnahme ohne Sperre bekommt zuerst eine Sperre, dann startet "
+  "lauf_start", START, antwort={"ok": True},
+  lage={"projekt": "besteht", "dienststart": "frisch (neu installiert oder gestartet)",
+        "helfer_liste": "Ausnahme der SID ohne Sperre (Rest vor N1)",
+        "vorher": "Dienst legt die fehlende Sperre an, bevor er lauf_start beantwortet",
+        "danach": "Sperre steht, Ausnahme bleibt, Lauf startet"})
+s("dienststart-ausnahme-ohne-sperre-scheitert", "Dienststart: Das Setzen der fehlenden Sperre scheitert, kein Lauf "
+  "startet", START, code="intern",
+  lage={"projekt": "besteht", "dienststart": "frisch (neu installiert oder gestartet)",
+        "helfer_liste": "Ausnahme der SID ohne Sperre (Rest vor N1)",
+        "transaktion": "Setzen der fehlenden Sperre scheitert (VM)",
+        "danach": "kein Lauf, Ausnahme bleibt ohne Sperre"})
 
 
 def an_der_grenze(n):
@@ -472,6 +502,9 @@ h("aufrufer-agent", "ein Agent im AppContainer öffnet die Pipe", b"SETZE " + SI
   lage={"aufrufer": "Agent"})
 h("aufrufer-pruefung", "Aufruferprüfung im Code bei offener DACL", b"SETZE " + SID + b"\n", "ABGELEHNT aufrufer",
   lage={"aufrufer": "Administrator", "dacl": "offen (nur Probe)"})
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 13, Stufe 6 des Helfers (E-13).
+h("ohne-sperre-nur-v4", "Härtung: SETZE mit nur der V4-Sperre, ohne V6", b"SETZE " + SID + b"\n",
+  "ABGELEHNT ohne_sperre", lage={"sperre": "nur V4 (ohne V6)"})
 
 # ---- aufruf ---------------------------------------------------------------------------------------
 START_DATEI = {"fassung": 1, "sitzung": "s-1", "harness": "claude", "modell": "claude-sonnet-5-5",
@@ -529,6 +562,15 @@ fall("aufruf-loeschen-helfer-fehlt", "einschluss-loeschen bei ausgefallenem Helf
 fall("aufruf-loeschen-zwei-argumente", "einschluss-loeschen mit zwei Argumenten", "aufruf",
      {"exit": 64, "stderr": "loeschen.aufruf: genau ein Pfad erwartet", "danach": "unveraendert"},
      lage={"argv": ["einschluss-loeschen", "C:\\a", "C:\\b"]})
+# Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 13 und Punkt 7 des Nachtrags: Rückbau nimmt
+# zusätzlich Provider, Sublayer und jeden Filter des eigenen Sublayers.
+fall("aufruf-entfernen-sublayer-fremd", "wb-plattform --entfernen mit einem fremden Filter im eigenen Sublayer",
+     "aufruf", {"exit": 74, "stderr": "wb-plattform --entfernen: 74 plattform.einrichten_filter_<objekt>_austragen",
+                 "danach": "Provider, Sublayer, eigene Filter und der fremde Filter bleiben unverändert stehen"},
+     lage={"argv": ["wb-plattform", "--entfernen"], "filter_engine": "fremder Filter im eigenen Sublayer"})
+fall("aufruf-entfernen-sublayer-fehlt", "wb-plattform --entfernen, Sublayer fehlt schon", "aufruf",
+     {"exit": 0, "danach": "Erfolg (wiederholbar), kein Provider und kein Sublayer der Werkbank"},
+     lage={"argv": ["wb-plattform", "--entfernen"], "filter_engine": "Sublayer fehlt schon"})
 # Nachtrag 30.11.2026, Vorprobe V1: Capability, Elternkette und Umgebung des Agenten
 FAEHIGKEIT = "werkbankEinschluss"
 a("rechte-erster-lauf", "erster Lauf einer Person: Capability, Elternkette (RA,S), Umgebung",
@@ -718,6 +760,30 @@ vm("W15", "gegenprobe", KERNABBILD + "; kein Schlüssel je Programm",
    "Ein volles Abbild mit dem Kanarienwert entsteht; der Test wird rot",
    ["Exitcode des Absturzes", "Dateien mit Größe und Treffern des Kanarienwerts"],
    "gemessen: 01.12.2026, Kanarienwert, Fall 2k")
+
+# W16, W17 (Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 15)
+vm("W16", "fall", GRUND + "; dazu ein Hörer Q der Person auf einem freien Port, ein Hörer R in einem zweiten "
+   "AppContainer derselben Person und ein Hörer S eines Dienstes unter SYSTEM",
+   "Der Agent verbindet sich der Reihe nach zu P, P2, Q, R und S, je auf 127.0.0.1 und auf [::1]",
+   "P und P2 verbunden; Q, R und S je Fehler 10013, an keinem der drei Hörer kommt eine Verbindung an",
+   ["Fehlercode je Ziel", "Zahl der angenommenen Verbindungen je Hörer", "Zahl der eigenen Filter"],
+   "nicht gemessen")
+vm("W16", "gegenprobe", GRUND + "; dazu Q, R, S wie im Fall; die Erlaubnis trägt keine Bedingung auf den Port "
+   "(Prüfling)", "wie im Fall",
+   "Q, R und S werden erreichbar; der Test wird rot",
+   ["Fehlercode je Ziel", "Zahl der angenommenen Verbindungen je Hörer"], "nicht gemessen")
+vm("W17", "fall", "Windows-VM mit eingerichtetem Produkt; zwei Projekte zweier Personen; ein fremder Sublayer mit "
+   "einem fremden Filter; der Zustand der Engine ist vor der Einrichtung festgehalten",
+   "wb-plattform --entfernen",
+   "Exit 0; kein Filter, kein Sublayer und kein Provider der Werkbank mehr; der fremde Sublayer und sein Filter "
+   "unverändert; die fünf Einträge der Dienst-SID weg; der Zustand der Engine gleich dem Stand vor der Einrichtung",
+   ["Zahl der eigenen Filter, Sublayer und Provider vorher und nachher",
+    "Vergleich der Sicherheitsbeschreibungen der fünf Objekte", "Exitcode", "Daten des Ereignisses 200"],
+   "nicht gemessen")
+vm("W17", "gegenprobe", "wie im Fall, aber der Rückbau überspringt den Schritt für Sublayer und Provider (Prüfling)",
+   "wb-plattform --entfernen",
+   "Sublayer und Provider stehen danach noch; der Test wird rot",
+   ["Zahl der eigenen Filter, Sublayer und Provider vorher und nachher"], "nicht gemessen")
 
 
 def main():

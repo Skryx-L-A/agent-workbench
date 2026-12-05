@@ -1,0 +1,14 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "version",
+   "rc": 0,
+   "entscheidung": null,
+   "code": null,
+   "funde": [],
+   "stdout_muster": "^wb-export-tor [0-9]+\\.[0-9]+\\.[0-9]+\\n$"
+  }
+ ],
+ "gemessen": []
+}

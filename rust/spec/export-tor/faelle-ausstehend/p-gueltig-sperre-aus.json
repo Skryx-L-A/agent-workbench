@@ -1,0 +1,27 @@
+{
+ "beschreibung": "Entwurfsmarkierung an, Sperre abgeschaltet",
+ "anforderungen": [
+  "A77",
+  "A78"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.pflichten_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.pflichten_ungueltig"
+ ],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": false,
+  "entwurfsmarkierung": true,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ]
+}

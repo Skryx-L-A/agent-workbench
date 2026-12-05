@@ -28,6 +28,13 @@ struct Attrappe {
     rahmen_falsch_nur: Option<&'static str>,
     filter: BTreeMap<&'static str, String>,
     filter_taub: bool,
+    /// The own sublayer of the filter engine (Schritt N1): whether it exists.
+    wfp_sublayer: bool,
+    /// The own provider of the filter engine: whether it exists.
+    wfp_provider: bool,
+    /// The filters of the own sublayer, by an arbitrary key; `true` marks one that cannot be removed (a foreign filter in
+    /// the own sublayer, or one the engine otherwise refuses this caller to delete).
+    wfp_filter: BTreeMap<String, bool>,
     leer_nicht: Vec<PathBuf>,
     /// Reparse points (junctions, links) with their list; the target lies elsewhere and is never touched.
     verweise: BTreeMap<PathBuf, String>,
@@ -87,6 +94,17 @@ impl Attrappe {
         );
         assert!(!a.ordner.contains_key(&marke_pfad(&pd())));
         a.protokoll.clear();
+        a
+    }
+
+    /// `eingerichtet` with the own provider, the own sublayer and two of its own filters as well, as a run of `projekt_neu`
+    /// would leave them (Schritt N1).
+    fn mit_wfp() -> Self {
+        let mut a = Self::eingerichtet();
+        a.wfp_provider = true;
+        a.wfp_sublayer = true;
+        a.wfp_filter.insert("f1".to_owned(), false);
+        a.wfp_filter.insert("f2".to_owned(), false);
         a
     }
 }
@@ -340,6 +358,54 @@ impl System for Attrappe {
         ));
         Ok(())
     }
+
+    fn wfp_filter_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        self.pruefe("wfp_filter")?;
+        if !self.wfp_sublayer {
+            return Ok(Entfernt::Fehlt);
+        }
+        let alt = std::mem::take(&mut self.wfp_filter);
+        let mut rest = false;
+        for (schluessel, fremd) in alt {
+            if fremd {
+                rest = true;
+                self.wfp_filter.insert(schluessel, true);
+            } else {
+                self.protokoll.push(format!("wfp_filter {schluessel}"));
+            }
+        }
+        Ok(if rest {
+            Entfernt::NichtLeer
+        } else {
+            Entfernt::Ja
+        })
+    }
+
+    fn wfp_sublayer_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        self.pruefe("wfp_sublayer")?;
+        if !self.wfp_sublayer {
+            return Ok(Entfernt::Fehlt);
+        }
+        if !self.wfp_filter.is_empty() {
+            return Ok(Entfernt::NichtLeer);
+        }
+        self.wfp_sublayer = false;
+        self.protokoll.push("wfp_sublayer".to_owned());
+        Ok(Entfernt::Ja)
+    }
+
+    fn wfp_provider_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        self.pruefe("wfp_provider")?;
+        if !self.wfp_provider {
+            return Ok(Entfernt::Fehlt);
+        }
+        if self.wfp_sublayer {
+            return Ok(Entfernt::NichtLeer);
+        }
+        self.wfp_provider = false;
+        self.protokoll.push("wfp_provider".to_owned());
+        Ok(Entfernt::Ja)
+    }
 }
 
 /// A tree the stand-in checked: its root and every entry below it, taken by [`System::baum_loeschen`].
@@ -483,6 +549,22 @@ fn zeile_und_ereignis() {
         .map(|m| m.nummer())
         .collect();
     assert_eq!(nummern, [1, 2, 3, 4]);
+}
+
+/// `protokoll\` is a folder of the level next to `lauf\`: `--erst` makes it right after `lauf\`, `--einrichten` checks its list,
+/// and `--entfernen` removes it right before `lauf\`. Its path is `protokoll` below the level, its list the one of `lauf\`.
+#[test]
+fn protokoll_steht_in_der_ebene_neben_lauf() {
+    let names: Vec<&str> = Teil::ANLEGEN.iter().map(|t| t.wort()).collect();
+    assert_eq!(names, ["ebene", "lauf", "protokoll", "halter", "admin"]);
+    let weg: Vec<&str> = Teil::ENTFERNEN.iter().map(|t| t.wort()).collect();
+    assert_eq!(weg, ["admin", "protokoll", "lauf", "halter", "ebene"]);
+    let p = pd();
+    let protokoll = p.join("agent-workbench").join("protokoll");
+    assert!(Teil::ANLEGEN.iter().any(|t| t.pfad(&p) == protokoll));
+    let mut a = Attrappe::neu();
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+    assert!(sddl_gleich(&a.ordner[&protokoll], LAUF_SDDL));
 }
 
 #[test]
@@ -868,6 +950,7 @@ fn erst_legt_alles_an() {
             format!("anlegen {}", ebene.display()),
             format!("anlegen {}", ebene.join("erst-offen").display()),
             format!("anlegen {}", ebene.join("lauf").display()),
+            format!("anlegen {}", ebene.join("protokoll").display()),
             format!("anlegen {}", ebene.join("halter").display()),
             format!("anlegen {}", ebene.join("admin").display()),
             format!(
@@ -1033,7 +1116,8 @@ fn ohne_erst_wird_nichts_angelegt_und_nichts_repariert() {
     let mut a = Attrappe::neu();
     assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "ebene", 0));
     assert!(a.protokoll.is_empty() && a.ordner.is_empty());
-    // a folder missing: 71
+    // a folder missing: 71; `protokoll\` is the one exception (decision of the orchestrator, 05.12.2026; its own test below).
+    // alt: `protokoll\` missing was 71 as well
     for t in [Teil::Lauf, Teil::Halter, Teil::Admin] {
         let mut a = Attrappe::eingerichtet();
         a.ordner.remove(&t.pfad(&pd()));
@@ -1075,6 +1159,120 @@ fn ohne_erst_wird_nichts_angelegt_und_nichts_repariert() {
         a.fehler.insert("ebene", f);
         assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "ebene", 0));
     }
+}
+
+/// The update of an installed version without `protokoll\`: `--einrichten` without `--erst` makes it with exactly its list at
+/// the creation and names it in the end (decision of the orchestrator, 05.12.2026, conditions 2 to 5). A second run is ok again.
+#[test]
+fn update_legt_fehlendes_protokoll_an() {
+    let p = Teil::Protokoll.pfad(&pd());
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    let vorher = a.ordner.clone();
+    let e = ausfuehren(&mut a, EINRICHTEN);
+    assert_eq!(e, Ende::mit(0, "protokoll_angelegt", 2));
+    assert_eq!(
+        e.zeile(EINRICHTEN).as_deref(),
+        Some("wb-plattform --einrichten: 0 plattform.einrichten_protokoll_angelegt (Fehler 2)")
+    );
+    assert_eq!(
+        a.protokoll,
+        [
+            format!("anlegen {}", p.display()),
+            "rahmen wb-plattform".to_owned(),
+            "rahmen wb-halter".to_owned()
+        ]
+    );
+    assert_eq!(a.ordner[&p], Attrappe::wie_system(PROTOKOLL_SDDL));
+    assert!(sddl_gleich(&a.ordner[&p], LAUF_SDDL));
+    // every other folder stays as it was
+    a.ordner.remove(&p);
+    assert_eq!(a.ordner, vorher);
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).code, 0);
+    a.protokoll.clear();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(a.protokoll, ["rahmen wb-plattform", "rahmen wb-halter"]);
+}
+
+/// An existing `protokoll\` with another list is 71 and stays unchanged; a level with another list is 71 before anything is
+/// made (conditions 1, 2 and 4).
+#[test]
+fn update_aendert_kein_vorhandenes_protokoll() {
+    let p = Teil::Protokoll.pfad(&pd());
+    let mut a = Attrappe::eingerichtet();
+    let falsch = a.ordner[&p].replace("FA;;;BA", "FA;;;BU");
+    a.ordner.insert(p.clone(), falsch.clone());
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "protokoll_liste", 0)
+    );
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    assert_eq!(a.ordner[&p], falsch);
+    // the level with another list: 71, `protokoll\` not made
+    let e = Teil::Ebene.pfad(&pd());
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    let ebene = a.ordner[&e].replace("FA;;;BA", "FA;;;BU");
+    a.ordner.insert(e, ebene);
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "ebene_liste", 0)
+    );
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    assert!(!a.ordner.contains_key(&p));
+    // a redirected `protokoll\` is no missing one: 71, nothing made
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.umgelenkt.push(p.clone());
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "protokoll", 0)
+    );
+    assert_eq!(a.protokoll, Vec::<String>::new());
+}
+
+/// The creation in the update fails closed: the system writes another list (70, read back), the creation fails (70 with its
+/// code), an entry of that name appears meanwhile (checked as an existing one), and a later error takes precedence over the
+/// note.
+#[test]
+fn update_anlegen_scheitert_geschlossen() {
+    let p = Teil::Protokoll.pfad(&pd());
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.ordner_anders = Some("O:BAD:P(A;;FA;;;SY)");
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "protokoll_liste", 0)
+    );
+    assert_eq!(a.protokoll, [format!("anlegen {}", p.display())]);
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.fehler.insert("anlegen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "protokoll_anlegen", 5)
+    );
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    // ERROR_ALREADY_EXISTS: no note, the entry is read as it is (here it is still missing: 71)
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.fehler.insert("anlegen", Fehler::Besteht);
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "protokoll", 0)
+    );
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.fehler.insert("rahmen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "rahmen_wb-plattform", 5)
+    );
+    assert!(a.ordner.contains_key(&p));
+    // only `protokoll\` is made in an update
+    assert_eq!(Teil::NACHHOLEN, [Teil::Protokoll]);
 }
 
 #[test]
@@ -1162,6 +1360,7 @@ fn entfernen_nur_leere_eigene_ordner() {
         ohne_filter(&a),
         [
             format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
             format!("entfernt {}", ebene.display()),
@@ -1171,7 +1370,7 @@ fn entfernen_nur_leere_eigene_ordner() {
     // with halter.json the folder of the holder and the level stay; the empty folders go
     let mut a = Attrappe::eingerichtet();
     assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
-    assert_eq!(ohne_filter(&a).len(), 2);
+    assert_eq!(ohne_filter(&a).len(), 3);
     assert!(a.ordner.contains_key(&Teil::Halter.pfad(&pd())));
     assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())));
     // a folder with another list is not own and stays; a second run finds nothing more to do
@@ -1276,6 +1475,7 @@ fn rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte() {
                 ebene.join("halter").join("halter.json").display()
             ),
             format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
             format!("entfernt {}", ebene.join("erst-offen").display()),
@@ -1295,12 +1495,12 @@ fn rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte() {
 #[test]
 fn rollback_nach_einem_abbruch_mitten_in_erst() {
     // `--erst` ended after a folder (each step of the making in turn): everything it made goes, the level last
-    for nach in 1..=4 {
+    for nach in 1..=5 {
         let mut a = Attrappe::erst_offen();
         a.dateien.clear();
-        let weg: Vec<PathBuf> = [Teil::Admin, Teil::Halter, Teil::Lauf]
+        let weg: Vec<PathBuf> = [Teil::Admin, Teil::Halter, Teil::Protokoll, Teil::Lauf]
             .into_iter()
-            .take(4 - nach)
+            .take(5 - nach)
             .map(|t| t.pfad(&pd()))
             .collect();
         for p in &weg {
@@ -1544,7 +1744,7 @@ fn entfernen_prueft_die_ebene_wie_einrichten() {
             Ende::mit(code, "ebene_entfernen", zahl),
             "{f:?}"
         );
-        assert_eq!(ohne_filter(&a).len(), 3, "{f:?}");
+        assert_eq!(ohne_filter(&a).len(), 4, "{f:?}");
         assert_eq!(a.ordner.keys().collect::<Vec<_>>(), [&ebene], "{f:?}");
     }
     // missing, of another owner, or a list that gives others deletion: not own, it stays without an error
@@ -1839,6 +2039,7 @@ fn rollback_nimmt_die_daten_eines_halters_der_schon_lief() {
             "ereignis 299 2 2 4".to_owned(),
             format!("baum {}", halter_ordner("protokoll").display()),
             format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
             format!("entfernt {}", marke_pfad(&pd()).display()),
@@ -2049,6 +2250,7 @@ fn entfernen_alles_nimmt_auch_die_daten_und_die_ebene() {
         ohne_filter(&a),
         [
             format!("entfernt {}", ebene.join("admin").display()),
+            format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", halter_json_pfad(&pd()).display()),
             "ereignis 299 3 1 5".to_owned(),
@@ -2615,4 +2817,182 @@ fn rollback_nimmt_die_eintraege_nur_mit_marke() {
         Ende::mit(71, "ebene_entfernen", 0)
     );
     assert!(!ohne_eintraege(&a));
+}
+
+// ---- the own objects of the filter engine at the removal (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je
+// AppContainer-SID", point 7) ---------------------------------------------------------------------------------------------
+
+#[test]
+fn wfp_guids_sind_rfc4122_v4_und_verschieden() {
+    for g in [WFP_PROVIDER, WFP_SUBLAYER] {
+        assert_eq!(g.len(), 36, "{g}");
+        assert_eq!(g.as_bytes()[14], b'4', "{g}");
+        assert!(matches!(g.as_bytes()[19], b'8'..=b'b'), "{g}");
+    }
+    assert_ne!(WFP_PROVIDER, WFP_SUBLAYER);
+}
+
+#[test]
+fn wfp_reihenfolge_filter_dann_sublayer_dann_provider() {
+    for modus in [ENTFERNEN, ALLES] {
+        let mut a = Attrappe::mit_wfp();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert!(!a.wfp_sublayer, "{modus:?}");
+        assert!(!a.wfp_provider, "{modus:?}");
+        assert!(a.wfp_filter.is_empty(), "{modus:?}");
+        let wfp: Vec<&str> = a
+            .protokoll
+            .iter()
+            .filter(|p| p.starts_with("wfp_"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(
+            wfp,
+            [
+                "wfp_filter f1",
+                "wfp_filter f2",
+                "wfp_sublayer",
+                "wfp_provider"
+            ],
+            "{modus:?}"
+        );
+        // a second run finds nothing left and writes nothing more
+        a.protokoll.clear();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert!(
+            a.protokoll.iter().all(|p| !p.starts_with("wfp_")),
+            "{modus:?}"
+        );
+    }
+}
+
+#[test]
+fn wfp_fehlender_sublayer_und_provider_ist_erfolg_und_wiederholbar() {
+    for modus in [ENTFERNEN, ALLES, ROLLBACK] {
+        let mut a = Attrappe::neu();
+        assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
+        assert!(
+            a.protokoll.iter().all(|p| !p.starts_with("wfp_")),
+            "{modus:?}"
+        );
+    }
+}
+
+#[test]
+fn wfp_fremder_filter_im_eigenen_sublayer_laesst_alles_stehen() {
+    let mut a = Attrappe::mit_wfp();
+    a.dateien.clear();
+    a.wfp_filter.insert("fremd".to_owned(), true);
+    let ende = ausfuehren(&mut a, ENTFERNEN);
+    assert_eq!(ende, Ende::mit(74, "wfp_filter", 0));
+    // the own, deletable filter went; the foreign one, the sublayer and the provider stay
+    assert_eq!(
+        a.wfp_filter.keys().collect::<Vec<_>>(),
+        vec!["fremd"],
+        "only the foreign filter is left"
+    );
+    assert!(a.wfp_sublayer);
+    assert!(a.wfp_provider);
+    assert!(a.protokoll.contains(&"wfp_filter f1".to_owned()));
+    assert!(a.protokoll.contains(&"wfp_filter f2".to_owned()));
+    // the folders went regardless of the remnant
+    assert!(a.ordner.is_empty());
+}
+
+#[test]
+fn wfp_fehler_der_engine_ist_74_und_die_ordner_gehen() {
+    for (schritt, zahl) in [("wfp_filter", 5), ("wfp_sublayer", 7), ("wfp_provider", 9)] {
+        let mut a = Attrappe::mit_wfp();
+        a.dateien.clear();
+        a.fehler.insert(schritt, Fehler::Os(zahl));
+        let ende = ausfuehren(&mut a, ENTFERNEN);
+        assert_eq!(
+            ende,
+            Ende::mit(74, schritt, zahl.cast_unsigned()),
+            "{schritt}"
+        );
+        assert!(a.ordner.is_empty(), "{schritt}");
+    }
+}
+
+#[test]
+fn wfp_ein_fehler_der_ordner_geht_den_eigenen_objekten_vor() {
+    let mut a = Attrappe::mit_wfp();
+    a.umgelenkt.push(Teil::Admin.pfad(&pd()));
+    let ende = ausfuehren(&mut a, ENTFERNEN);
+    assert_eq!(ende, Ende::mit(71, "admin_entfernen", 0));
+    // the own objects were tried before the folders, and went despite the later folder error
+    assert!(!a.wfp_sublayer);
+    assert!(!a.wfp_provider);
+    assert!(a.wfp_filter.is_empty());
+}
+
+#[test]
+fn einrichten_laesst_die_eigenen_wfp_objekte_stehen() {
+    for modus in [EINRICHTEN, ERST] {
+        let mut a = if modus == ERST {
+            Attrappe::neu()
+        } else {
+            Attrappe::mit_wfp()
+        };
+        let (sublayer, provider, filter) = (a.wfp_sublayer, a.wfp_provider, a.wfp_filter.clone());
+        assert_eq!(ausfuehren(&mut a, modus).code, 0, "{modus:?}");
+        assert_eq!(a.wfp_sublayer, sublayer, "{modus:?}");
+        assert_eq!(a.wfp_provider, provider, "{modus:?}");
+        assert_eq!(a.wfp_filter, filter, "{modus:?}");
+        assert!(
+            a.protokoll.iter().all(|p| !p.starts_with("wfp_")),
+            "{modus:?}"
+        );
+    }
+}
+
+#[test]
+fn rollback_nimmt_die_eigenen_wfp_objekte_nur_mit_marke() {
+    // a run of `--erst` that has not gone through: its own objects go with the rest
+    let mut a = Attrappe::erst_offen();
+    a.wfp_provider = true;
+    a.wfp_sublayer = true;
+    a.wfp_filter.insert("f1".to_owned(), false);
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(!a.wfp_sublayer);
+    assert!(!a.wfp_provider);
+    assert!(a.wfp_filter.is_empty());
+    // an installation that went through (no mark) keeps them
+    let mut a = Attrappe::mit_wfp();
+    let (sublayer, provider, filter) = (a.wfp_sublayer, a.wfp_provider, a.wfp_filter.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.wfp_sublayer, sublayer);
+    assert_eq!(a.wfp_provider, provider);
+    assert_eq!(a.wfp_filter, filter);
+    // an engine error under the mark is 74, and the folders go regardless
+    let mut a = Attrappe::erst_offen();
+    a.wfp_provider = true;
+    a.wfp_sublayer = true;
+    a.fehler.insert("wfp_sublayer", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(74, "wfp_sublayer", 5)
+    );
+    assert!(a.ordner.is_empty());
+}
+
+#[test]
+fn kombination_der_eintraege_und_der_eigenen_wfp_objekte() {
+    // an error of the five entries wins, even over a later error of the own objects
+    assert_eq!(
+        filter_und_wfp(
+            Err(Ende::mit(74, "filter_konto", 5)),
+            Err(Ende::mit(74, "wfp_filter", 0))
+        ),
+        Err(Ende::mit(74, "filter_konto", 5))
+    );
+    // the entries went (or stayed silently with the hint of a missing service): an error of the own objects then surfaces
+    let hinweis = Some(Ende::mit(0, OHNE_DIENST, 1060));
+    assert_eq!(
+        filter_und_wfp(Ok(hinweis.clone()), Err(Ende::mit(74, "wfp_filter", 0))),
+        Err(Ende::mit(74, "wfp_filter", 0))
+    );
+    assert_eq!(filter_und_wfp(Ok(None), Ok(())), Ok(None));
+    assert_eq!(filter_und_wfp(Ok(hinweis.clone()), Ok(())), Ok(hinweis));
 }

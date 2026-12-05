@@ -1,0 +1,51 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "leer",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "seite-unbekannt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "seite-doppelt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "ohne-optionen",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  },
+  {
+   "name": "version-mit-wert",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": "",
+   "stderr": "wb-export-tor: et.aufruf\n"
+  }
+ ],
+ "gemessen": []
+}

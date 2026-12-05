@@ -1,0 +1,23 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 1,
+     "art": "kunde",
+     "eintrag": 3
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

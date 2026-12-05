@@ -539,7 +539,9 @@ pub fn profil_loeschen(name: &str) -> Result<(), Fehler> {
 }
 
 /// The grants of the project for the app container SID `sid` (contract windows-einschluss, "Freigaben"), never for
-/// `ALL APPLICATION PACKAGES`: every parent of `arbeitsordner` down to the drive root RX without inheritance, every program
+/// `ALL APPLICATION PACKAGES`: every parent of `arbeitsordner` down to the drive root `(RA,S)` (`FILE_READ_ATTRIBUTES` and
+/// `SYNCHRONIZE`) without inheritance, never RX, and an old RX entry of the SID there goes out (contract windows-einschluss,
+/// addendum "Vorprobe V1", point 2); every program
 /// folder RX with inheritance, the work folder Modify with `(OI)(CI)`. Each folder is opened by its path, must be a folder and must
 /// not be redirected ([`nicht_umgelenkt`]); every folder is opened and checked before the first list changes. An entry that
 /// stands already is not set twice. After each change the list is read back. A grant with inheritance reaches what lies in the
@@ -562,8 +564,9 @@ pub fn freigaben_setzen(
     sys::freigaben(sid, arbeitsordner, programmordner, true)
 }
 
-/// Takes out exactly the entries of [`freigaben_setzen`] for `sid` on the same folders; every other entry stays, also another
-/// entry of the same SID. A missing entry is a success (repeatable).
+/// Takes out exactly the entries of [`freigaben_setzen`] for `sid` on the same folders, and on a parent also the old RX entry of
+/// `sid` from a grant before `(RA,S)`; every other entry stays, also another entry of the same SID. A missing entry is a success
+/// (repeatable).
 ///
 /// # Errors
 /// As [`freigaben_setzen`].

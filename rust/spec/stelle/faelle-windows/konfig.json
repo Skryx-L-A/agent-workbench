@@ -1,0 +1,394 @@
+{
+ "beschreibung": "Fälle der Hülle unter Windows (Vertrag 6, Abschnitt 16.9). Erwartungen von Hand; pruefen.py rechnet sie mit eigenem Modell nach. Alle SIDs außer der eigenen sind erfunden. Installationskonfiguration in Windows-Form (16.4); Fehler ist immer konfig_ungueltig, Exit 78.",
+ "eigen_dienst": "wb-stelle",
+ "eigen_sid": "S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125",
+ "faelle": [
+  {
+   "name": "k-gut",
+   "beschreibung": "eine Person in kern und mensch, kein Hub: zwei Kanäle, kein Kanal stelle-hub (16.3)",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "startform": false,
+    "kern": [
+     "S-1-5-21-1000-1000-1000-1001"
+    ],
+    "hub": [],
+    "mensch": [
+     "S-1-5-21-1000-1000-1000-1001"
+    ],
+    "kanaele": [
+     "stelle-kern",
+     "stelle-mensch"
+    ]
+   }
+  },
+  {
+   "name": "k-gut-mit-hub",
+   "beschreibung": "mit dem Dienstkonto des Hubs: drei Kanäle in der Reihenfolge kern, hub, mensch",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [{\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": null}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "startform": false,
+    "kern": [
+     "S-1-5-21-1000-1000-1000-1001"
+    ],
+    "hub": [
+     "S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611"
+    ],
+    "mensch": [
+     "S-1-5-21-1000-1000-1000-1001"
+    ],
+    "kanaele": [
+     "stelle-kern",
+     "stelle-hub",
+     "stelle-mensch"
+    ]
+   }
+  },
+  {
+   "name": "k-entra",
+   "beschreibung": "ein Konto aus Entra ID ist ein Konto einer Person",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-12-1-1111111111-2222222222-3333333333-4111111111\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-12-1-1111111111-2222222222-3333333333-4111111111\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "startform": false,
+    "kern": [
+     "S-1-12-1-1111111111-2222222222-3333333333-4111111111"
+    ],
+    "hub": [],
+    "mensch": [
+     "S-1-12-1-1111111111-2222222222-3333333333-4111111111"
+    ],
+    "kanaele": [
+     "stelle-kern",
+     "stelle-mensch"
+    ]
+   }
+  },
+  {
+   "name": "k-startform",
+   "beschreibung": "Startform: alle drei Listen leer, gültig, kein Kanal (16.4)",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [], \"hub\": [], \"mensch\": []}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "startform": true,
+    "kern": [],
+    "hub": [],
+    "mensch": [],
+    "kanaele": []
+   }
+  },
+  {
+   "name": "k-startform-nur-hub",
+   "beschreibung": "nur kern und mensch leer, hub nicht: keine Startform",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [], \"hub\": [{\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": null}], \"mensch\": []}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-kern-leer",
+   "beschreibung": "kern leer, mensch nicht: ungültig",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-mensch-leer",
+   "beschreibung": "mensch leer, kern nicht: ungültig",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": []}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-zwei-personen",
+   "beschreibung": "zwei Personen in kern: ungültig in dieser Fassung (16.3)",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}, {\"sid\": \"S-1-5-21-1000-1000-1000-1002\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}, {\"sid\": \"S-1-5-21-1000-1000-1000-1002\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-kern-mensch-verschieden",
+   "beschreibung": "kern und mensch nennen verschiedene Personen",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1002\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-ordner-unix",
+   "beschreibung": "der Schlüssel ordner gibt es nur unter Unix",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\", \"ordner\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-uid",
+   "beschreibung": "eine Erlaubnis in Unix-Form",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"uid\": 1000}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-appcontainer-kern",
+   "beschreibung": "eine Erlaubnis mit AppContainer ist für keine Art zulässig",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": \"S-1-15-2-1-2-3-4-5-6-7\"}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-appcontainer-hub",
+   "beschreibung": "auch nicht für den Hub",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [{\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": \"S-1-15-2-1-2-3-4-5-6-7\"}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-appcontainer-fehlt",
+   "beschreibung": "eine Erlaubnis ohne den Schlüssel appcontainer_sid",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\"}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-kern-dienst-sid",
+   "beschreibung": "kern nennt ein virtuelles Dienstkonto",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-mensch-system",
+   "beschreibung": "mensch nennt SYSTEM",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-18\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-hub-person",
+   "beschreibung": "hub nennt eine Person",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-hub-eigene-sid",
+   "beschreibung": "hub nennt das eigene Dienstkonto der Stelle",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [{\"sid\": \"S-1-5-80-4143150232-4168335235-3987760852-921345538-1142926125\", \"appcontainer_sid\": null}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-hub-doppelt",
+   "beschreibung": "dasselbe Dienstkonto zweimal im Hub",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [{\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": null}, {\"sid\": \"S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611\", \"appcontainer_sid\": null}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-sid-fuehrende-null",
+   "beschreibung": "eine Teilzahl mit führender Null",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-01-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-01-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-sid-zu-gross",
+   "beschreibung": "eine Teilzahl über 4294967295",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-4294967296-1-1-1\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-4294967296-1-1-1\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-sid-grenze",
+   "beschreibung": "die Teilzahl 4294967295 und 0 sind gültig",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-4294967295-0-0-1\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-4294967295-0-0-1\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "startform": false,
+    "kern": [
+     "S-1-5-21-4294967295-0-0-1"
+    ],
+    "hub": [],
+    "mensch": [
+     "S-1-5-21-4294967295-0-0-1"
+    ],
+    "kanaele": [
+     "stelle-kern",
+     "stelle-mensch"
+    ]
+   }
+  },
+  {
+   "name": "k-erlaubt-art-fehlt",
+   "beschreibung": "erlaubt ohne hub",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-erlaubt-art-fremd",
+   "beschreibung": "erlaubt mit einer vierten Art",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"agent\": []}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-posix",
+   "beschreibung": "ein Pfad in Unix-Form",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"/var/lib/werkbank/stelle/protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-unc",
+   "beschreibung": "ein UNC-Pfad",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"\\\\\\\\server\\\\freigabe\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-geraetepfad",
+   "beschreibung": "ein Gerätepfad",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"\\\\\\\\?\\\\C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-strom",
+   "beschreibung": "ein Datenstrom",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1:strom\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-geraetename",
+   "beschreibung": "ein Gerätename als Segment",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\NUL.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-wurzel",
+   "beschreibung": "die Wurzel eines Laufwerks allein",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-relativ",
+   "beschreibung": "ein relativer Pfad",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-punkt",
+   "beschreibung": "ein Segment `..`",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\..\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfad-zahl",
+   "beschreibung": "ein Pfad als Zahl",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": 1}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-pfade-gleich",
+   "beschreibung": "zwei Pfade nennen denselben Ort, nur die Schreibweise weicht ab",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\PROGRAMDATA\\\\AGENT-WORKBENCH\\\\STELLE\\\\PROTOKOLL\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-fassung-2",
+   "beschreibung": "fassung 2",
+   "text": "{\"fassung\": 2, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-schluessel-fehlt",
+   "beschreibung": "vorgabe fehlt",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-schluessel-fremd",
+   "beschreibung": "ein Schlüssel außerhalb der Form",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\", \"kommentar\": \"x\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-fassung-1-punkt-0",
+   "beschreibung": "1.0 ist keine Ganzzahl",
+   "text": "{\"fassung\": 1.0, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-schluessel-doppelt",
+   "beschreibung": "ein Schlüssel zweimal (strenges Lesen, 13.3)",
+   "text": "{\"fassung\": 1, \"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-bom",
+   "beschreibung": "UTF-8 mit BOM",
+   "text": "﻿{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-kein-objekt",
+   "beschreibung": "eine Liste statt eines Objekts",
+   "text": "[{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"}]",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  },
+  {
+   "name": "k-rest",
+   "beschreibung": "Text nach dem Objekt",
+   "text": "{\"fassung\": 1, \"erlaubt\": {\"kern\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}], \"hub\": [], \"mensch\": [{\"sid\": \"S-1-5-21-1000-1000-1000-1001\", \"appcontainer_sid\": null}]}, \"einstellungen\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\einstellungen.json\", \"schluessel_h1\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\geheim\\\\h1\", \"protokoll\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\protokoll\", \"personenbezug\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\personen\", \"vorgabe\": \"C:\\\\ProgramData\\\\agent-workbench\\\\stelle\\\\vorgabe.json\"} x",
+   "erwartet": {
+    "fehler": "konfig_ungueltig"
+   }
+  }
+ ]
+}

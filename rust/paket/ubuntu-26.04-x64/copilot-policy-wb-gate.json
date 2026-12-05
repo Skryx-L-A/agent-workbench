@@ -1,0 +1,5 @@
+{"version": 1,
+ "hooks": {
+  "sessionStart": [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "start"], "timeoutSec": 30}],
+  "preToolUse":   [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "vor"], "timeoutSec": 30}],
+  "postToolUse":  [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "nach"], "timeoutSec": 30}]}}

@@ -1,0 +1,45 @@
+{
+ "beschreibung": "GIT_CONFIG_* in der Umgebung des Aufrufs",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": "gate.push_git_config_env",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/tmp/leer git push"
+  },
+  {
+   "name": "b02",
+   "befehl": "env GIT_CONFIG_GLOBAL=/tmp/x.cfg git push"
+  },
+  {
+   "name": "b03",
+   "befehl": "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/tmp/leer'\""
+  },
+  {
+   "name": "b04",
+   "befehl": "$env:GIT_CONFIG_COUNT=1"
+  },
+  {
+   "name": "b05",
+   "befehl": "set GIT_CONFIG_SYSTEM=C:\\x.cfg"
+  },
+  {
+   "name": "b06",
+   "befehl": "git_config_nosystem=1 git push"
+  },
+  {
+   "name": "b07",
+   "befehl": "GIT_CONFIG_COUNT=0 git push --no-verify"
+  }
+ ]
+}

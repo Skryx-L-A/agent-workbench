@@ -1,0 +1,45 @@
+{
+ "beschreibung": "Push, dessen Argumente das Gate nicht sicher lesen kann",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": "gate.push_unklar",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "git push $ZIEL"
+  },
+  {
+   "name": "b02",
+   "befehl": "git push `cat ziel`"
+  },
+  {
+   "name": "b03",
+   "befehl": "git $(echo push)"
+  },
+  {
+   "name": "b04",
+   "befehl": "x=--no-verify; git push $x"
+  },
+  {
+   "name": "b05",
+   "befehl": "git p"
+  },
+  {
+   "name": "b06",
+   "befehl": "sh -c 'git push"
+  },
+  {
+   "name": "b07",
+   "befehl": "git --frobnicate push"
+  }
+ ]
+}

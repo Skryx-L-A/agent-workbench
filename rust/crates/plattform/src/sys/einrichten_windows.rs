@@ -226,6 +226,25 @@ unsafe extern "system" {
         dacl: *const c_void,
         sacl: *const c_void,
     ) -> u32;
+    // the own objects of the engine (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je AppContainer-SID",
+    // point 7): enumerate the filters of a layer, delete a filter by its key, delete the own sublayer or provider by its
+    // fixed key.
+    fn FwpmFilterCreateEnumHandle0(
+        engine: Handle,
+        vorlage: *const FilterVorlage,
+        aufzaehlung: *mut Handle,
+    ) -> u32;
+    fn FwpmFilterEnum0(
+        engine: Handle,
+        aufzaehlung: Handle,
+        angefordert: u32,
+        eintraege: *mut *mut *mut FilterObjekt,
+        zurueck: *mut u32,
+    ) -> u32;
+    fn FwpmFilterDestroyEnumHandle0(engine: Handle, aufzaehlung: Handle) -> u32;
+    fn FwpmFilterDeleteByKey0(engine: Handle, schluessel: *const Guid) -> u32;
+    fn FwpmSubLayerDeleteByKey0(engine: Handle, schluessel: *const Guid) -> u32;
+    fn FwpmProviderDeleteByKey0(engine: Handle, schluessel: *const Guid) -> u32;
 }
 
 /// `SECURITY_ATTRIBUTES`.
@@ -238,12 +257,94 @@ struct Sicherheit {
 
 /// `GUID`.
 #[repr(C)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Guid {
     d1: u32,
     d2: u16,
     d3: u16,
     d4: [u8; 8],
 }
+
+/// `FWPM_DISPLAY_DATA0`: two pointers. Never read here; it only holds the layout of [`FilterObjekt`] at the right offset.
+#[repr(C)]
+struct Anzeige {
+    name: *mut u16,
+    beschreibung: *mut u16,
+}
+
+/// `FWP_BYTE_BLOB`. Never read here; it only holds the layout of [`FilterObjekt`] at the right offset.
+#[repr(C)]
+struct ByteBlob {
+    groesse: u32,
+    daten: *mut u8,
+}
+
+/// `FWP_VALUE0`: the type tag, then its union, which is at most one pointer wide on this target. Never read here; it only
+/// holds the layout of [`FilterObjekt`] at the right offset.
+#[repr(C)]
+struct Wert {
+    art: u32,
+    wert: *mut c_void,
+}
+
+/// `FWPM_ACTION0`: the action type, then its union `{ GUID filterType; GUID calloutKey; }` — both arms are a `GUID`, so one
+/// field holds either. Never read here; it only holds the layout of [`FilterObjekt`] at the right offset.
+#[repr(C)]
+struct Aktion {
+    art: u32,
+    schluessel: Guid,
+}
+
+/// The union `{ UINT64 rawContext; GUID providerContextKey; }` of `FWPM_FILTER0`: 16 bytes (the wider arm), aligned to 8 (the
+/// narrower arm's alignment) like the real union. Never read here; it only holds the layout of [`FilterObjekt`] at the right
+/// offset.
+#[repr(C, align(8))]
+struct Kontext([u8; 16]);
+
+/// `FWPM_FILTER0`, exactly as [`FwpmFilterEnum0`] writes it: every field of the real structure, in order, so that
+/// [`FilterObjekt::sublayer_key`] (the one it is enumerated for) and [`FilterObjekt::filter_key`] (the one its delete needs)
+/// land at the offset the engine actually wrote. No other field is read.
+#[repr(C)]
+struct FilterObjekt {
+    filter_key: Guid,
+    anzeige: Anzeige,
+    flags: u32,
+    provider_key: *mut Guid,
+    provider_data: ByteBlob,
+    layer_key: Guid,
+    sublayer_key: Guid,
+    gewicht: Wert,
+    anzahl_bedingungen: u32,
+    bedingungen: *mut c_void,
+    aktion: Aktion,
+    kontext: Kontext,
+    reserviert: *mut Guid,
+    filter_id: u64,
+    effektives_gewicht: Wert,
+}
+
+/// `FWPM_FILTER_ENUM_TEMPLATE0`, only as far as [`WinEinrichtung::wfp_filter_austragen`] needs it: every filter of one
+/// layer, no condition of its own (so [`FilterVorlage::aufzaehlungsart`] does not matter in substance; `FWP_FILTER_ENUM_OVERLAPPING`
+/// is the value every sample of the engine uses), every action type.
+#[repr(C)]
+struct FilterVorlage {
+    provider_key: *const Guid,
+    layer_key: Guid,
+    aufzaehlungsart: u32,
+    flags: u32,
+    anbieter_vorlage: *const c_void,
+    anzahl_bedingungen: u32,
+    bedingungen: *const c_void,
+    aktion_maske: u32,
+    callout_key: *const Guid,
+}
+
+// The byte layout of a replicated Win32 structure above, checked against the offsets computed by hand from the official
+// field list and types (Microsoft Learn, `FWPM_FILTER0`/`FWPM_FILTER_ENUM_TEMPLATE0`), so that a future change of a field's
+// order or type that would silently shift `filter_key`/`sublayer_key` fails the build instead of the run.
+const _: () = assert!(size_of::<Guid>() == 16 && align_of::<Guid>() == 4);
+const _: () = assert!(size_of::<FilterObjekt>() == 200 && align_of::<FilterObjekt>() == 8);
+const _: () = assert!(size_of::<FilterVorlage>() == 72 && align_of::<FilterVorlage>() == 8);
 
 /// `LUID`.
 #[repr(C)]
@@ -313,6 +414,20 @@ static SCHICHT_V6: Guid = Guid {
     d3: 0x44bc,
     d4: [0x84, 0xc3, 0xba, 0x54, 0xdc, 0xb3, 0xb6, 0xb4],
 };
+/// The own provider (`einrichten::WFP_PROVIDER`, decision of the maintainers E-1).
+static PROVIDER_GUID: Guid = Guid {
+    d1: 0xe3b7_e26e,
+    d2: 0x8845,
+    d3: 0x4759,
+    d4: [0xb1, 0x2e, 0x37, 0x81, 0x8f, 0xcb, 0x62, 0x20],
+};
+/// The own sublayer (`einrichten::WFP_SUBLAYER`, decision of the maintainers E-1).
+static SUBLAYER_GUID: Guid = Guid {
+    d1: 0xbcfd_7911,
+    d2: 0x9d24,
+    d3: 0x48a5,
+    d4: [0xb6, 0x0b, 0xdb, 0xd6, 0xd0, 0x98, 0xef, 0x71],
+};
 
 /// `SDDL_REVISION_1`.
 const SDDL_FASSUNG: u32 = 1;
@@ -324,6 +439,15 @@ const DACL: u32 = 0x4;
 const DATEIOBJEKT: i32 = 1;
 /// `RPC_C_AUTHN_WINNT`.
 const AUTHN_WINNT: u32 = 10;
+/// `FWP_FILTER_ENUM_OVERLAPPING`: how [`FilterVorlage::aufzaehlungsart`] builds the enumeration. Without a condition of its
+/// own (`numFilterConditions` 0) this never changes the result; it is the value every sample of the engine uses.
+const FWP_FILTER_ENUM_OVERLAPPING: u32 = 1;
+/// `FWP_E_PROVIDER_NOT_FOUND` (Microsoft, "WFP Error Codes").
+const FWP_E_PROVIDER_NOT_FOUND: u32 = 0x8032_0005;
+/// `FWP_E_SUBLAYER_NOT_FOUND` (Microsoft, "WFP Error Codes").
+const FWP_E_SUBLAYER_NOT_FOUND: u32 = 0x8032_0007;
+/// `FWP_E_IN_USE`: "the object is referenced by other objects, so it cannot be deleted" (Microsoft, "WFP Error Codes").
+const FWP_E_IN_USE: u32 = 0x8032_000A;
 /// `SC_MANAGER_CONNECT`.
 const SC_MANAGER_CONNECT: u32 = 0x1;
 /// `SERVICE_QUERY_CONFIG`.
@@ -677,6 +801,19 @@ impl Drop for Engine {
     fn drop(&mut self) {
         // SAFETY: the handle came from `FwpmEngineOpen0` and is closed once, here.
         unsafe { FwpmEngineClose0(self.0) };
+    }
+}
+
+/// A handle of a filter enumeration over the session `engine`, closed with `FwpmFilterDestroyEnumHandle0`.
+struct FilterAufzaehlung {
+    engine: Handle,
+    griff: Handle,
+}
+
+impl Drop for FilterAufzaehlung {
+    fn drop(&mut self) {
+        // SAFETY: `griff` came from `FwpmFilterCreateEnumHandle0` with this `engine` and is closed once, here.
+        unsafe { FwpmFilterDestroyEnumHandle0(self.engine, self.griff) };
     }
 }
 
@@ -1376,6 +1513,106 @@ impl System for WinEinrichtung {
 
     fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler> {
         ereignis_schreiben(einrichten::LOESCHEN_ID, EREIGNIS_INFO, daten).map_err(os)
+    }
+
+    fn wfp_filter_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        let e = self.engine()?;
+        let mut rest = false;
+        for schicht in [SCHICHT_V4, SCHICHT_V6] {
+            let vorlage = FilterVorlage {
+                provider_key: std::ptr::null(),
+                layer_key: schicht,
+                aufzaehlungsart: FWP_FILTER_ENUM_OVERLAPPING,
+                flags: 0,
+                anbieter_vorlage: std::ptr::null(),
+                anzahl_bedingungen: 0,
+                bedingungen: std::ptr::null(),
+                aktion_maske: 0xFFFF_FFFF,
+                callout_key: std::ptr::null(),
+            };
+            let mut griff: Handle = std::ptr::null_mut();
+            // SAFETY: an open session of the engine; `vorlage` names one of the two connect layers and lives for the call;
+            // the handle goes into a `FilterAufzaehlung` at once.
+            let rc = unsafe { FwpmFilterCreateEnumHandle0(e, &raw const vorlage, &raw mut griff) };
+            if rc != 0 {
+                return Err(Fehler::Os(rc.cast_signed()));
+            }
+            let aufzaehlung = FilterAufzaehlung { engine: e, griff };
+            loop {
+                let mut eintraege: *mut *mut FilterObjekt = std::ptr::null_mut();
+                let mut zurueck = 0u32;
+                // SAFETY: an open session and a live enumeration handle; `eintraege` receives one array of pointers from
+                // the engine, each pointing at one `FWPM_FILTER0` the engine owns until `FwpmFreeMemory0` below; freed once.
+                let rc = unsafe {
+                    FwpmFilterEnum0(
+                        e,
+                        aufzaehlung.griff,
+                        64,
+                        &raw mut eintraege,
+                        &raw mut zurueck,
+                    )
+                };
+                if rc != 0 {
+                    return Err(Fehler::Os(rc.cast_signed()));
+                }
+                let n = usize::try_from(zurueck).unwrap_or(0);
+                for i in 0..n {
+                    // SAFETY: the engine wrote `zurueck` pointers at `eintraege`; `i` is below `n` (checked above).
+                    let f = unsafe { eintraege.add(i).read() };
+                    // SAFETY: `f` is one of the pointers the engine just wrote; it points at a live `FWPM_FILTER0` until
+                    // `FwpmFreeMemory0` below.
+                    let (schluessel, sub) = unsafe { ((*f).filter_key, (*f).sublayer_key) };
+                    if sub != SUBLAYER_GUID {
+                        continue;
+                    }
+                    // SAFETY: an open session of the engine; `schluessel` is the key of one of its own filters, live until
+                    // the delete below.
+                    if unsafe { FwpmFilterDeleteByKey0(e, &raw const schluessel) } != 0 {
+                        rest = true;
+                    }
+                }
+                if n > 0 {
+                    // SAFETY: the array came from `FwpmFilterEnum0` above and is freed once, here; the entries it pointed
+                    // at (not the array itself) stay the engine's own memory.
+                    unsafe { FwpmFreeMemory0((&raw mut eintraege).cast()) };
+                }
+                if zurueck < 64 {
+                    break;
+                }
+            }
+            // `aufzaehlung` drops here, closing the handle before the next layer (or the return below)
+        }
+        if rest {
+            Ok(Entfernt::NichtLeer)
+        } else {
+            // every filter of the own sublayer went, or there was none to begin with — also when the sublayer itself does
+            // not exist, since then no filter could ever reference it; `wfp_sublayer_austragen` tells the two cases apart
+            Ok(Entfernt::Ja)
+        }
+    }
+
+    fn wfp_sublayer_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        let e = self.engine()?;
+        // SAFETY: an open session of the engine; `SUBLAYER_GUID` is a GUID constant and lives for the call.
+        let rc = unsafe { FwpmSubLayerDeleteByKey0(e, &raw const SUBLAYER_GUID) };
+        match rc {
+            0 => Ok(Entfernt::Ja),
+            FWP_E_SUBLAYER_NOT_FOUND => Ok(Entfernt::Fehlt),
+            FWP_E_IN_USE => Ok(Entfernt::NichtLeer),
+            c => Err(Fehler::Os(c.cast_signed())),
+        }
+    }
+
+    fn wfp_provider_austragen(&mut self) -> Result<Entfernt, Fehler> {
+        let e = self.engine()?;
+        // SAFETY: an open session of the engine; `PROVIDER_GUID` is a GUID constant and lives for the call.
+        let rc = unsafe { FwpmProviderDeleteByKey0(e, &raw const PROVIDER_GUID) };
+        match rc {
+            0 => Ok(Entfernt::Ja),
+            FWP_E_PROVIDER_NOT_FOUND => Ok(Entfernt::Fehlt),
+            FWP_E_IN_USE => Ok(Entfernt::NichtLeer),
+            c => Err(Fehler::Os(c.cast_signed())),
+        }
     }
 }
 

@@ -1,0 +1,183 @@
+{
+ "beschreibung": "Beschrifteter Testsatz: 10 Fragen oder Anmerkungen, 10 gewoehnliche Texte",
+ "anforderungen": [
+  "A83"
+ ],
+ "art": "aussentest",
+ "seite": "export",
+ "stufe": "et.frage_an_person",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "export",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "export",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": null,
+     "hauptzweig": null
+    },
+    "aenderungen": [
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "@beispiel kannst du das bitte gegenlesen\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "FRAGE: Soll der Zeitraum auf 30 Tage steigen\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "// ANMERKUNG: hier fehlt noch der Fall ohne Netz\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "# TODO(beispiel): Grenzwert abstimmen\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Kannst du pruefen, ob der Wert stimmt?\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Hast du die alte Fassung noch?\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Could you confirm the limit?\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Bitte klären, wer den Server betreibt.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Please check the retry count with the team.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "QUESTION: is the cache still needed\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Wie startet man das Programm? Mit dem Befehl start.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Warum braucht der Dienst einen eigenen Socket?\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "TODO: Fehlertext vereinheitlichen\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Siehe Abschnitt 3 fuer Details.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Die Funktion liefert None, wenn der Pfad fehlt.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Was passiert bei einem Abbruch? Der Lauf endet mit Exit 2.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Note: the value is in milliseconds.\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "@Override\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": "Is the port free? The check uses bind().\n"
+      }
+     },
+     {
+      "pfad": "the previous implementation",
+      "art": "neu",
+      "inhalt": {
+       "text": " * @param pfad Pfad der Datei\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

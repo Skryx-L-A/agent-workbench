@@ -1,0 +1,13 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "z1",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

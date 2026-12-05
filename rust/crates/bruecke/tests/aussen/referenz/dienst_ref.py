@@ -194,10 +194,12 @@ START_EREIGNIS = {"art", "start"}
 # without a Firmenvorgabe: `sicht` gives every key of the catalogue with its default, `herkunft` firma; `aenderbar` and `grund` from the
 # column of the catalogue (nur_admin for the admin fields, nur_strenger for harnesses and modelle, fest for herstellerzugang).
 # The two keys `aufsicht.einloesefrist_ms` (300000) and `aufsicht.freigabefrist_ms` (60000) come from the addendum "Seite Aufsicht".
+# The two keys `gate.mcp` (nur_admin) and `gate.sperrliste` (nur_strenger) come from `regelebenen` 15.15 (the rule file of the gate).
 KATALOG_F2 = [
     ("aufsicht.einloesefrist_ms", 300000, False, "nur_admin"), ("aufsicht.freigabefrist_ms", 60000, False, "nur_admin"),
     ("aussehen.farbsatz", "grau", True, None), ("aussehen.terminal", "dunkel", True, None), ("aussehen.thema", "system", True, None),
-    ("effort.grenzen", [], False, "nur_admin"), ("harnesses", {}, True, "nur_strenger"), ("leseklassen", [], False, "nur_admin"),
+    ("effort.grenzen", [], False, "nur_admin"), ("gate.mcp", [], False, "nur_admin"), ("gate.sperrliste", [], True, "nur_strenger"),
+    ("harnesses", {}, True, "nur_strenger"), ("leseklassen", [], False, "nur_admin"),
     ("modelle", {}, True, "nur_strenger"), ("optionen.copilot_eingeschraenktes_token", False, False, "nur_admin"),
     ("optionen.copilot_ohne_rueckfrage", False, False, "nur_admin"), ("optionen.copilot_telemetrie", False, False, "nur_admin"),
     ("optionen.herabstufen", False, False, "nur_admin"), ("optionen.herstellerzugang", False, False, "fest"),

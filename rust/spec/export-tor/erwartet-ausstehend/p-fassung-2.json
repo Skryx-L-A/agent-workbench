@@ -1,0 +1,11 @@
+{
+ "seite": "vorgabe",
+ "schritte": [
+  {
+   "name": "laden",
+   "rc": null,
+   "code": "et.pflichten_ungueltig"
+  }
+ ],
+ "gemessen": []
+}

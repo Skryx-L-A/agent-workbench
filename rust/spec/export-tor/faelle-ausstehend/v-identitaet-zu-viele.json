@@ -1,0 +1,1053 @@
+{
+ "beschreibung": "257 Eintraege",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "export_tor": {
+   "identitaeten": [
+    {
+     "name": "Person 0",
+     "mail": "*"
+    },
+    {
+     "name": "Person 1",
+     "mail": "*"
+    },
+    {
+     "name": "Person 2",
+     "mail": "*"
+    },
+    {
+     "name": "Person 3",
+     "mail": "*"
+    },
+    {
+     "name": "Person 4",
+     "mail": "*"
+    },
+    {
+     "name": "Person 5",
+     "mail": "*"
+    },
+    {
+     "name": "Person 6",
+     "mail": "*"
+    },
+    {
+     "name": "Person 7",
+     "mail": "*"
+    },
+    {
+     "name": "Person 8",
+     "mail": "*"
+    },
+    {
+     "name": "Person 9",
+     "mail": "*"
+    },
+    {
+     "name": "Person 10",
+     "mail": "*"
+    },
+    {
+     "name": "Person 11",
+     "mail": "*"
+    },
+    {
+     "name": "Person 12",
+     "mail": "*"
+    },
+    {
+     "name": "Person 13",
+     "mail": "*"
+    },
+    {
+     "name": "Person 14",
+     "mail": "*"
+    },
+    {
+     "name": "Person 15",
+     "mail": "*"
+    },
+    {
+     "name": "Person 16",
+     "mail": "*"
+    },
+    {
+     "name": "Person 17",
+     "mail": "*"
+    },
+    {
+     "name": "Person 18",
+     "mail": "*"
+    },
+    {
+     "name": "Person 19",
+     "mail": "*"
+    },
+    {
+     "name": "Person 20",
+     "mail": "*"
+    },
+    {
+     "name": "Person 21",
+     "mail": "*"
+    },
+    {
+     "name": "Person 22",
+     "mail": "*"
+    },
+    {
+     "name": "Person 23",
+     "mail": "*"
+    },
+    {
+     "name": "Person 24",
+     "mail": "*"
+    },
+    {
+     "name": "Person 25",
+     "mail": "*"
+    },
+    {
+     "name": "Person 26",
+     "mail": "*"
+    },
+    {
+     "name": "Person 27",
+     "mail": "*"
+    },
+    {
+     "name": "Person 28",
+     "mail": "*"
+    },
+    {
+     "name": "Person 29",
+     "mail": "*"
+    },
+    {
+     "name": "Person 30",
+     "mail": "*"
+    },
+    {
+     "name": "Person 31",
+     "mail": "*"
+    },
+    {
+     "name": "Person 32",
+     "mail": "*"
+    },
+    {
+     "name": "Person 33",
+     "mail": "*"
+    },
+    {
+     "name": "Person 34",
+     "mail": "*"
+    },
+    {
+     "name": "Person 35",
+     "mail": "*"
+    },
+    {
+     "name": "Person 36",
+     "mail": "*"
+    },
+    {
+     "name": "Person 37",
+     "mail": "*"
+    },
+    {
+     "name": "Person 38",
+     "mail": "*"
+    },
+    {
+     "name": "Person 39",
+     "mail": "*"
+    },
+    {
+     "name": "Person 40",
+     "mail": "*"
+    },
+    {
+     "name": "Person 41",
+     "mail": "*"
+    },
+    {
+     "name": "Person 42",
+     "mail": "*"
+    },
+    {
+     "name": "Person 43",
+     "mail": "*"
+    },
+    {
+     "name": "Person 44",
+     "mail": "*"
+    },
+    {
+     "name": "Person 45",
+     "mail": "*"
+    },
+    {
+     "name": "Person 46",
+     "mail": "*"
+    },
+    {
+     "name": "Person 47",
+     "mail": "*"
+    },
+    {
+     "name": "Person 48",
+     "mail": "*"
+    },
+    {
+     "name": "Person 49",
+     "mail": "*"
+    },
+    {
+     "name": "Person 50",
+     "mail": "*"
+    },
+    {
+     "name": "Person 51",
+     "mail": "*"
+    },
+    {
+     "name": "Person 52",
+     "mail": "*"
+    },
+    {
+     "name": "Person 53",
+     "mail": "*"
+    },
+    {
+     "name": "Person 54",
+     "mail": "*"
+    },
+    {
+     "name": "Person 55",
+     "mail": "*"
+    },
+    {
+     "name": "Person 56",
+     "mail": "*"
+    },
+    {
+     "name": "Person 57",
+     "mail": "*"
+    },
+    {
+     "name": "Person 58",
+     "mail": "*"
+    },
+    {
+     "name": "Person 59",
+     "mail": "*"
+    },
+    {
+     "name": "Person 60",
+     "mail": "*"
+    },
+    {
+     "name": "Person 61",
+     "mail": "*"
+    },
+    {
+     "name": "Person 62",
+     "mail": "*"
+    },
+    {
+     "name": "Person 63",
+     "mail": "*"
+    },
+    {
+     "name": "Person 64",
+     "mail": "*"
+    },
+    {
+     "name": "Person 65",
+     "mail": "*"
+    },
+    {
+     "name": "Person 66",
+     "mail": "*"
+    },
+    {
+     "name": "Person 67",
+     "mail": "*"
+    },
+    {
+     "name": "Person 68",
+     "mail": "*"
+    },
+    {
+     "name": "Person 69",
+     "mail": "*"
+    },
+    {
+     "name": "Person 70",
+     "mail": "*"
+    },
+    {
+     "name": "Person 71",
+     "mail": "*"
+    },
+    {
+     "name": "Person 72",
+     "mail": "*"
+    },
+    {
+     "name": "Person 73",
+     "mail": "*"
+    },
+    {
+     "name": "Person 74",
+     "mail": "*"
+    },
+    {
+     "name": "Person 75",
+     "mail": "*"
+    },
+    {
+     "name": "Person 76",
+     "mail": "*"
+    },
+    {
+     "name": "Person 77",
+     "mail": "*"
+    },
+    {
+     "name": "Person 78",
+     "mail": "*"
+    },
+    {
+     "name": "Person 79",
+     "mail": "*"
+    },
+    {
+     "name": "Person 80",
+     "mail": "*"
+    },
+    {
+     "name": "Person 81",
+     "mail": "*"
+    },
+    {
+     "name": "Person 82",
+     "mail": "*"
+    },
+    {
+     "name": "Person 83",
+     "mail": "*"
+    },
+    {
+     "name": "Person 84",
+     "mail": "*"
+    },
+    {
+     "name": "Person 85",
+     "mail": "*"
+    },
+    {
+     "name": "Person 86",
+     "mail": "*"
+    },
+    {
+     "name": "Person 87",
+     "mail": "*"
+    },
+    {
+     "name": "Person 88",
+     "mail": "*"
+    },
+    {
+     "name": "Person 89",
+     "mail": "*"
+    },
+    {
+     "name": "Person 90",
+     "mail": "*"
+    },
+    {
+     "name": "Person 91",
+     "mail": "*"
+    },
+    {
+     "name": "Person 92",
+     "mail": "*"
+    },
+    {
+     "name": "Person 93",
+     "mail": "*"
+    },
+    {
+     "name": "Person 94",
+     "mail": "*"
+    },
+    {
+     "name": "Person 95",
+     "mail": "*"
+    },
+    {
+     "name": "Person 96",
+     "mail": "*"
+    },
+    {
+     "name": "Person 97",
+     "mail": "*"
+    },
+    {
+     "name": "Person 98",
+     "mail": "*"
+    },
+    {
+     "name": "Person 99",
+     "mail": "*"
+    },
+    {
+     "name": "Person 100",
+     "mail": "*"
+    },
+    {
+     "name": "Person 101",
+     "mail": "*"
+    },
+    {
+     "name": "Person 102",
+     "mail": "*"
+    },
+    {
+     "name": "Person 103",
+     "mail": "*"
+    },
+    {
+     "name": "Person 104",
+     "mail": "*"
+    },
+    {
+     "name": "Person 105",
+     "mail": "*"
+    },
+    {
+     "name": "Person 106",
+     "mail": "*"
+    },
+    {
+     "name": "Person 107",
+     "mail": "*"
+    },
+    {
+     "name": "Person 108",
+     "mail": "*"
+    },
+    {
+     "name": "Person 109",
+     "mail": "*"
+    },
+    {
+     "name": "Person 110",
+     "mail": "*"
+    },
+    {
+     "name": "Person 111",
+     "mail": "*"
+    },
+    {
+     "name": "Person 112",
+     "mail": "*"
+    },
+    {
+     "name": "Person 113",
+     "mail": "*"
+    },
+    {
+     "name": "Person 114",
+     "mail": "*"
+    },
+    {
+     "name": "Person 115",
+     "mail": "*"
+    },
+    {
+     "name": "Person 116",
+     "mail": "*"
+    },
+    {
+     "name": "Person 117",
+     "mail": "*"
+    },
+    {
+     "name": "Person 118",
+     "mail": "*"
+    },
+    {
+     "name": "Person 119",
+     "mail": "*"
+    },
+    {
+     "name": "Person 120",
+     "mail": "*"
+    },
+    {
+     "name": "Person 121",
+     "mail": "*"
+    },
+    {
+     "name": "Person 122",
+     "mail": "*"
+    },
+    {
+     "name": "Person 123",
+     "mail": "*"
+    },
+    {
+     "name": "Person 124",
+     "mail": "*"
+    },
+    {
+     "name": "Person 125",
+     "mail": "*"
+    },
+    {
+     "name": "Person 126",
+     "mail": "*"
+    },
+    {
+     "name": "Person 127",
+     "mail": "*"
+    },
+    {
+     "name": "Person 128",
+     "mail": "*"
+    },
+    {
+     "name": "Person 129",
+     "mail": "*"
+    },
+    {
+     "name": "Person 130",
+     "mail": "*"
+    },
+    {
+     "name": "Person 131",
+     "mail": "*"
+    },
+    {
+     "name": "Person 132",
+     "mail": "*"
+    },
+    {
+     "name": "Person 133",
+     "mail": "*"
+    },
+    {
+     "name": "Person 134",
+     "mail": "*"
+    },
+    {
+     "name": "Person 135",
+     "mail": "*"
+    },
+    {
+     "name": "Person 136",
+     "mail": "*"
+    },
+    {
+     "name": "Person 137",
+     "mail": "*"
+    },
+    {
+     "name": "Person 138",
+     "mail": "*"
+    },
+    {
+     "name": "Person 139",
+     "mail": "*"
+    },
+    {
+     "name": "Person 140",
+     "mail": "*"
+    },
+    {
+     "name": "Person 141",
+     "mail": "*"
+    },
+    {
+     "name": "Person 142",
+     "mail": "*"
+    },
+    {
+     "name": "Person 143",
+     "mail": "*"
+    },
+    {
+     "name": "Person 144",
+     "mail": "*"
+    },
+    {
+     "name": "Person 145",
+     "mail": "*"
+    },
+    {
+     "name": "Person 146",
+     "mail": "*"
+    },
+    {
+     "name": "Person 147",
+     "mail": "*"
+    },
+    {
+     "name": "Person 148",
+     "mail": "*"
+    },
+    {
+     "name": "Person 149",
+     "mail": "*"
+    },
+    {
+     "name": "Person 150",
+     "mail": "*"
+    },
+    {
+     "name": "Person 151",
+     "mail": "*"
+    },
+    {
+     "name": "Person 152",
+     "mail": "*"
+    },
+    {
+     "name": "Person 153",
+     "mail": "*"
+    },
+    {
+     "name": "Person 154",
+     "mail": "*"
+    },
+    {
+     "name": "Person 155",
+     "mail": "*"
+    },
+    {
+     "name": "Person 156",
+     "mail": "*"
+    },
+    {
+     "name": "Person 157",
+     "mail": "*"
+    },
+    {
+     "name": "Person 158",
+     "mail": "*"
+    },
+    {
+     "name": "Person 159",
+     "mail": "*"
+    },
+    {
+     "name": "Person 160",
+     "mail": "*"
+    },
+    {
+     "name": "Person 161",
+     "mail": "*"
+    },
+    {
+     "name": "Person 162",
+     "mail": "*"
+    },
+    {
+     "name": "Person 163",
+     "mail": "*"
+    },
+    {
+     "name": "Person 164",
+     "mail": "*"
+    },
+    {
+     "name": "Person 165",
+     "mail": "*"
+    },
+    {
+     "name": "Person 166",
+     "mail": "*"
+    },
+    {
+     "name": "Person 167",
+     "mail": "*"
+    },
+    {
+     "name": "Person 168",
+     "mail": "*"
+    },
+    {
+     "name": "Person 169",
+     "mail": "*"
+    },
+    {
+     "name": "Person 170",
+     "mail": "*"
+    },
+    {
+     "name": "Person 171",
+     "mail": "*"
+    },
+    {
+     "name": "Person 172",
+     "mail": "*"
+    },
+    {
+     "name": "Person 173",
+     "mail": "*"
+    },
+    {
+     "name": "Person 174",
+     "mail": "*"
+    },
+    {
+     "name": "Person 175",
+     "mail": "*"
+    },
+    {
+     "name": "Person 176",
+     "mail": "*"
+    },
+    {
+     "name": "Person 177",
+     "mail": "*"
+    },
+    {
+     "name": "Person 178",
+     "mail": "*"
+    },
+    {
+     "name": "Person 179",
+     "mail": "*"
+    },
+    {
+     "name": "Person 180",
+     "mail": "*"
+    },
+    {
+     "name": "Person 181",
+     "mail": "*"
+    },
+    {
+     "name": "Person 182",
+     "mail": "*"
+    },
+    {
+     "name": "Person 183",
+     "mail": "*"
+    },
+    {
+     "name": "Person 184",
+     "mail": "*"
+    },
+    {
+     "name": "Person 185",
+     "mail": "*"
+    },
+    {
+     "name": "Person 186",
+     "mail": "*"
+    },
+    {
+     "name": "Person 187",
+     "mail": "*"
+    },
+    {
+     "name": "Person 188",
+     "mail": "*"
+    },
+    {
+     "name": "Person 189",
+     "mail": "*"
+    },
+    {
+     "name": "Person 190",
+     "mail": "*"
+    },
+    {
+     "name": "Person 191",
+     "mail": "*"
+    },
+    {
+     "name": "Person 192",
+     "mail": "*"
+    },
+    {
+     "name": "Person 193",
+     "mail": "*"
+    },
+    {
+     "name": "Person 194",
+     "mail": "*"
+    },
+    {
+     "name": "Person 195",
+     "mail": "*"
+    },
+    {
+     "name": "Person 196",
+     "mail": "*"
+    },
+    {
+     "name": "Person 197",
+     "mail": "*"
+    },
+    {
+     "name": "Person 198",
+     "mail": "*"
+    },
+    {
+     "name": "Person 199",
+     "mail": "*"
+    },
+    {
+     "name": "Person 200",
+     "mail": "*"
+    },
+    {
+     "name": "Person 201",
+     "mail": "*"
+    },
+    {
+     "name": "Person 202",
+     "mail": "*"
+    },
+    {
+     "name": "Person 203",
+     "mail": "*"
+    },
+    {
+     "name": "Person 204",
+     "mail": "*"
+    },
+    {
+     "name": "Person 205",
+     "mail": "*"
+    },
+    {
+     "name": "Person 206",
+     "mail": "*"
+    },
+    {
+     "name": "Person 207",
+     "mail": "*"
+    },
+    {
+     "name": "Person 208",
+     "mail": "*"
+    },
+    {
+     "name": "Person 209",
+     "mail": "*"
+    },
+    {
+     "name": "Person 210",
+     "mail": "*"
+    },
+    {
+     "name": "Person 211",
+     "mail": "*"
+    },
+    {
+     "name": "Person 212",
+     "mail": "*"
+    },
+    {
+     "name": "Person 213",
+     "mail": "*"
+    },
+    {
+     "name": "Person 214",
+     "mail": "*"
+    },
+    {
+     "name": "Person 215",
+     "mail": "*"
+    },
+    {
+     "name": "Person 216",
+     "mail": "*"
+    },
+    {
+     "name": "Person 217",
+     "mail": "*"
+    },
+    {
+     "name": "Person 218",
+     "mail": "*"
+    },
+    {
+     "name": "Person 219",
+     "mail": "*"
+    },
+    {
+     "name": "Person 220",
+     "mail": "*"
+    },
+    {
+     "name": "Person 221",
+     "mail": "*"
+    },
+    {
+     "name": "Person 222",
+     "mail": "*"
+    },
+    {
+     "name": "Person 223",
+     "mail": "*"
+    },
+    {
+     "name": "Person 224",
+     "mail": "*"
+    },
+    {
+     "name": "Person 225",
+     "mail": "*"
+    },
+    {
+     "name": "Person 226",
+     "mail": "*"
+    },
+    {
+     "name": "Person 227",
+     "mail": "*"
+    },
+    {
+     "name": "Person 228",
+     "mail": "*"
+    },
+    {
+     "name": "Person 229",
+     "mail": "*"
+    },
+    {
+     "name": "Person 230",
+     "mail": "*"
+    },
+    {
+     "name": "Person 231",
+     "mail": "*"
+    },
+    {
+     "name": "Person 232",
+     "mail": "*"
+    },
+    {
+     "name": "Person 233",
+     "mail": "*"
+    },
+    {
+     "name": "Person 234",
+     "mail": "*"
+    },
+    {
+     "name": "Person 235",
+     "mail": "*"
+    },
+    {
+     "name": "Person 236",
+     "mail": "*"
+    },
+    {
+     "name": "Person 237",
+     "mail": "*"
+    },
+    {
+     "name": "Person 238",
+     "mail": "*"
+    },
+    {
+     "name": "Person 239",
+     "mail": "*"
+    },
+    {
+     "name": "Person 240",
+     "mail": "*"
+    },
+    {
+     "name": "Person 241",
+     "mail": "*"
+    },
+    {
+     "name": "Person 242",
+     "mail": "*"
+    },
+    {
+     "name": "Person 243",
+     "mail": "*"
+    },
+    {
+     "name": "Person 244",
+     "mail": "*"
+    },
+    {
+     "name": "Person 245",
+     "mail": "*"
+    },
+    {
+     "name": "Person 246",
+     "mail": "*"
+    },
+    {
+     "name": "Person 247",
+     "mail": "*"
+    },
+    {
+     "name": "Person 248",
+     "mail": "*"
+    },
+    {
+     "name": "Person 249",
+     "mail": "*"
+    },
+    {
+     "name": "Person 250",
+     "mail": "*"
+    },
+    {
+     "name": "Person 251",
+     "mail": "*"
+    },
+    {
+     "name": "Person 252",
+     "mail": "*"
+    },
+    {
+     "name": "Person 253",
+     "mail": "*"
+    },
+    {
+     "name": "Person 254",
+     "mail": "*"
+    },
+    {
+     "name": "Person 255",
+     "mail": "*"
+    },
+    {
+     "name": "Person 256",
+     "mail": "*"
+    }
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

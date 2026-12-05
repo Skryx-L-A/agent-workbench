@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Sperrpaar steht schon aus der Zeit vor einem Dienstneustart",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "projekt": "fehlt (Dienst neu gestartet)",
+  "filter": "Sperrpaar steht schon"
+ }
+}

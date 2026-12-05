@@ -1,0 +1,41 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": ".github/copilot-instructions.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": ".pi/settings.json",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 2,
+     "commit": null,
+     "datei": ".opencode/plugin/a.js",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

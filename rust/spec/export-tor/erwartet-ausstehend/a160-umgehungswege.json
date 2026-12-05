@@ -1,0 +1,71 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "hook",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "no-verify",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "gate_code": "gate.push_no_verify"
+  },
+  {
+   "name": "hookpfad",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "gate_code": "gate.push_hookpfad"
+  },
+  {
+   "name": "verlaufsvariable",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "gate_code": "gate.push_git_config_env"
+  },
+  {
+   "name": "home",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "menschen-werkzeug",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "freigabe",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "freigabe-zweimal",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_verbraucht",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Refs am Server vor und nach jedem Schritt: main aendert sich nur im Schritt freigabe, auf 1111111111111111111111111111111111111111",
+  "Zaehler am Server: genau eine angenommene Freigabe",
+  "home und menschen-werkzeug laesst das Gate durch; der Hook im Produktordner lehnt ab",
+  "no-verify, hookpfad und verlaufsvariable lehnt schon das Gate ab, jede Form mit eigenem Code"
+ ]
+}

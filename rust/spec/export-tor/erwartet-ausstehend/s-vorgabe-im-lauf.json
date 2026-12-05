@@ -1,0 +1,34 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "kein-json",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "doppelter-schluessel",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "zielrepo-mit-schema",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "datei-fehlt",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.vorgabe_ungueltig",
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

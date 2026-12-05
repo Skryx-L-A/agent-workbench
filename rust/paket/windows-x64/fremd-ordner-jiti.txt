@@ -1,0 +1,25 @@
+# Folder list of jiti, the loader of extensions of pi (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)",
+# "Quellenform fremd-ordner:"; contract rust/spec/gate, section 9). pi 1.7.0 and 1.8.0 depend on jiti exactly at 2.7.0 (their package.json).
+# One line per file: <sha256 of the file>  <path below the folder>   (two spaces; sorted by path; the path keeps the spelling of the archive).
+# Source: the npm archive https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz
+#   (427320 bytes, sha256 8dd0d365fb49c0e7cc42d6a00df6fb2da9056fc24492094346fc34ecdbcf28ca), every regular file below `package/`.
+# Measured on 04.12.2026 by reading the archive in memory (nothing extracted, nothing run): 16 files, 1751293 bytes.
+# Positive list line: daten lib/pi/node_modules/jiti fremd-ordner:jiti:2.7.0:<sha256 of this file>
+# The archive itself is no part of the repository. dist/babel.cjs and dist/jiti.cjs bundle further packages; their register is open
+# (contract, OPEN 36), so the line waits together with the line of pi.
+46231df5a7733c3f52f11b71f3df61813007745b62b09031acfb45fb42d75082  LICENSE
+5c548c17b8eaa50ba090dab41baeea23cce50eac41e70bec34037727b7e0e881  README.md
+b3bc89a8dc40860fb6a7a78512bdfe5976c6253e6ded74b7d96ece803cac8701  dist/babel.cjs
+a0b3b8d5e06a0519c66b62179e29200533057920f6f11370546e979dacd24c49  dist/jiti.cjs
+8829aad7e953f97ef9e25782c99eafa013efa0c36db7c2ffebcc140bd8eeaf54  lib/jiti-cli.mjs
+77ae6f21746a3fe3ab7897f3c6ebf38d1b880720cf588a66aa8fc85c5afa7fb7  lib/jiti-hooks.mjs
+041dbe425c05afb43cbc4d3058dc1d74e420660d1b33d415a190e7480ef11587  lib/jiti-native.mjs
+a7ffb8ae0c0df2c451719ef5f2f2458075dab8625ab80c74c53a02187ab7264f  lib/jiti-register.d.mts
+11e95e8927697942853bc80599c990c000be9a0000156043d5fe920e1f9dabfc  lib/jiti-register.mjs
+0d873b8be0c9e08e1136ea428175de8cf8a200c67b6b83283a009b3f46ff4a3a  lib/jiti-static.mjs
+a80e7f04d21d4ef5c540287e41d6ab36dbff73132620e1894cd83425bb1e62a7  lib/jiti.cjs
+0ff093eb02ee92fa46ddeef99c3bf58518bf7dd7ae502c118701908ab5bdca9d  lib/jiti.d.cts
+c6c2f7ca8e09b0020387e38962dcafba007738506197c0098c58db9f365eeb84  lib/jiti.d.mts
+48a7909df16a2a93e814d2c7a6f105eea7b291ae6bcb968fb2ca21a37cb61b1e  lib/jiti.mjs
+90d87e4d7f5af338fcb1004ae9de9d54d08c04e93df1c2fd655d426ee1238429  lib/types.d.ts
+aab8aafc42d9aeec14a6e2fe0e15ea1514c0c205a624055a7e776f2ec456283c  package.json

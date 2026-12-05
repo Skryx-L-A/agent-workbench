@@ -1,0 +1,99 @@
+{
+ "beschreibung": "Export schliesst die sechs Arten aus, Quelltext bleibt",
+ "anforderungen": [
+  "A80"
+ ],
+ "art": "aussentest",
+ "seite": "export",
+ "stufe": "et.agentendatei",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "export",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "export",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": null,
+     "hauptzweig": null
+    },
+    "aenderungen": [
+     {
+      "pfad": "src/main.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "fn main() {}\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     },
+     {
+      "pfad": "CLAUDE.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     },
+     {
+      "pfad": ".claude/roles/pruefer.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Rolle\n"
+      }
+     },
+     {
+      "pfad": ".agents/skills/bau/SKILL.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Skill\n"
+      }
+     },
+     {
+      "pfad": ".werkbank/ergebnisse/lauf-1.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Ergebnis\n"
+      }
+     },
+     {
+      "pfad": ".werkbank/sitzungen/2026-12-01.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Notiz\n"
+      }
+     },
+     {
+      "pfad": "README.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Produkt\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

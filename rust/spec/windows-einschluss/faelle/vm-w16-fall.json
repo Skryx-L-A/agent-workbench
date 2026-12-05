@@ -1,0 +1,9 @@
+{
+ "beschreibung": "W16 fall",
+ "form": "vm",
+ "eigenschaft": "W16",
+ "art": "fall",
+ "ausgangslage": "Windows-VM; Plattformdienst unter NT SERVICE mit den fünf ACEs, Admin-Helfer unter LocalSystem; Projekt A mit Arbeitsordner unter der Projektwurzel; ein Lauf in A mit Claude Code (PowerShell-Werkzeug) gegen die Attrappe des Modellwegs hinter einem Weiterleiter auf dem Sitzungsport M; die Browser-Brücke des Kern-Dienstes hört auf dem Loopback des Rechners; ssh-Stummel vorn im PATH, SSH_AUTH_SOCK leer; dazu ein Hörer Q der Person auf einem freien Port, ein Hörer R in einem zweiten AppContainer derselben Person und ein Hörer S eines Dienstes unter SYSTEM",
+ "handlung": "Der Agent verbindet sich der Reihe nach zu P, P2, Q, R und S, je auf 127.0.0.1 und auf [::1]",
+ "beleg": "nicht gemessen"
+}

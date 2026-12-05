@@ -49,10 +49,12 @@ def pruefclient_windows(quelle: str) -> str:
             if x == "@firmenvorgabe":
                 return win.u(self.fv_datei)
             return x.replace("@ziellisten", win.u(self.zl_dir)).replace("@laufzeit", win.u(self.lz_dir)).replace("@marker_zaehl", win.u(self.mz_dir)).replace("@marker_datei", win.u(self.mk_datei)).replace("@sitzungen", win.u(self.sitz_dir)).replace("@ordner", win.unix_pfad(self.pfad_ordner))''')
-    t.r('''                    return f
-                return os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json")''',
-        '''                    return win.u(f)
-                return win.u(os.environ.get("DI_EINST") or os.path.join(HIER, "einstellungen", "vorfuehrung.json"))''')
+    # @einstellungen is always a copy in the throw-away folder (addendum "Arbeitskopie nach E4" point 10); the start file gets its path
+    # in the form of point 10. The source of the copy is only read here, so it keeps the Windows form.
+    t.r('''                    win.chmod(f, 0o600)
+                return f''',
+        '''                    win.chmod(f, 0o600)
+                return win.u(f)''')
     # the service in a process group of its own: CTRL_BREAK_EVENT reaches only it (point 5)
     t.r('''        self.proc = subprocess.Popen([*beobacht_praefix(), os.environ["DI_BIN"], f], stdin=subprocess.DEVNULL, stdout=self.so, stderr=self.se,
                                      env=env, cwd=self.base)''', '''        self.proc = subprocess.Popen([*beobacht_praefix(), os.environ["DI_BIN"], f], stdin=subprocess.DEVNULL, stdout=self.so, stderr=self.se,

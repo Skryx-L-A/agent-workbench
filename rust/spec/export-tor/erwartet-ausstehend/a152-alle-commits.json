@@ -1,0 +1,13 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "zwei",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

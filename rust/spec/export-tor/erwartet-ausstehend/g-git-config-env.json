@@ -1,0 +1,41 @@
+{
+ "seite": "befehl",
+ "schritte": [
+  {
+   "name": "b01",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b02",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b03",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b04",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b05",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b06",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  },
+  {
+   "name": "b07",
+   "rc": null,
+   "code": "gate.push_git_config_env"
+  }
+ ],
+ "gemessen": []
+}

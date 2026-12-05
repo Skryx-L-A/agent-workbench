@@ -1,0 +1,23 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.geheimnis",
+   "funde": [
+    {
+     "stufe": "et.geheimnis",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/config.rs",
+     "zeile": 1,
+     "art": "token-praefix",
+     "eintrag": null
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

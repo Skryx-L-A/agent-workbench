@@ -1,0 +1,29 @@
+{
+ "beschreibung": "Wert mit 2 Zeichen (Untergrenze 3)",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "vorgabe",
+ "seite": "vorgabe",
+ "stufe": "et.vorgabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "ab"
+    }
+   ]
+  }
+ },
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "laden"
+  }
+ ],
+ "nur_bau": false
+}

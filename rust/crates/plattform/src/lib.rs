@@ -27,6 +27,9 @@ pub mod steuerpipe;
 pub mod sys;
 pub mod systemdaten;
 pub mod tabelle;
+// The decisions of the filter engine, pure and built on every system (contract addendum "Netzgrenze je AppContainer-SID",
+// point 12); the Win32 calls stand in `sys/wfp_windows.rs`.
+pub mod wfp;
 pub mod zeile;
 
 use std::ffi::OsString;

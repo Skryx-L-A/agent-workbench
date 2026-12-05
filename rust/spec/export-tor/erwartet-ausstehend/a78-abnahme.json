@@ -1,0 +1,33 @@
+{
+ "seite": "abnahme",
+ "schritte": [
+  {
+   "name": "agent",
+   "rc": null,
+   "code": "et.abnahme_agent",
+   "protokoll": null
+  },
+  {
+   "name": "unbekannt",
+   "rc": null,
+   "code": "et.abnahme_agent",
+   "protokoll": null
+  },
+  {
+   "name": "mensch",
+   "rc": null,
+   "code": null,
+   "protokoll": {
+    "aktionsname": "entwurf.abgenommen",
+    "ergebnis": "abgenommen",
+    "fassung": 2,
+    "handelnd": "ps_00000000000000000000000000000e01",
+    "inhalt": "{sha256:Ergebnis des Laufs.\n}"
+   }
+  }
+ ],
+ "gemessen": [
+  "Ergebnistext vor der Abnahme mit Markierung, danach ohne",
+  "Protokollzeile mit Abnehmendem und Zeit"
+ ]
+}

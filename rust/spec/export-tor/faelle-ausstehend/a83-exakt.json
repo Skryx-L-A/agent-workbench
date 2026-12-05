@@ -1,0 +1,65 @@
+{
+ "beschreibung": "Je ein Fund in einer Datei und in einer Commit-Nachricht",
+ "anforderungen": [
+  "A83"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.frage_an_person",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.beispiel.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "push",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "@beispiel kannst du das gegenlesen",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/a.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "fn a() {}\n// ANMERKUNG: Grenzwert klaeren\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

@@ -530,6 +530,29 @@ mod tests {
 
     use crate::vorgabe::{SocketModus, UnixOrt};
 
+    /// The longest time the body of a test with a server and a client may take. The bodies take well under a second.
+    const TEST_FRIST: Duration = Duration::from_secs(15);
+
+    /// Runs the body of a test on a thread of its own and waits for it at most `TEST_FRIST`. A body that blocks (a server
+    /// that waits for a client that never came, a read without a limit, a loop) fails the test with a message instead of
+    /// keeping the test program waiting; the thread stays behind and ends with the program. A panic of the body is passed on.
+    fn mit_frist(koerper: impl FnOnce() + Send + 'static) {
+        let (ende, warten) = std::sync::mpsc::channel::<()>();
+        let faden = std::thread::spawn(move || {
+            let _melde = ende;
+            koerper();
+        });
+        // the sender is dropped when the body ends or panics: `Disconnected` is the end, `Timeout` the hang
+        let r = warten.recv_timeout(TEST_FRIST);
+        assert!(
+            !matches!(r, Err(std::sync::mpsc::RecvTimeoutError::Timeout)),
+            "the body of the test did not end within {TEST_FRIST:?}"
+        );
+        if let Err(e) = faden.join() {
+            std::panic::resume_unwind(e);
+        }
+    }
+
     /// A folder 0700 of the test, short enough for `sun_path`; removed at the end.
     struct Ordner(PathBuf);
 
@@ -599,86 +622,90 @@ mod tests {
 
     #[test]
     fn ein_eigener_client_kommt_durch_und_beide_seiten_kennen_die_gegenseite() {
-        let o = Ordner::neu("gut");
-        let s = Server::anlegen(eigene(&o)).expect("server");
-        let pfad = o.0.join("k-beispiel.sock");
-        let m = std::fs::symlink_metadata(&pfad).expect("socket");
-        assert!(m.file_type().is_socket());
-        assert_eq!(m.permissions().mode() & 0o777, 0o600);
-        std::thread::scope(|t| {
-            let c = t.spawn(|| {
-                let mut v = verbinden(&client(&o, ich().0), true).expect("connect");
-                assert_eq!(v.peer.uid, Some(ich().0));
+        mit_frist(|| {
+            let o = Ordner::neu("gut");
+            let s = Server::anlegen(eigene(&o)).expect("server");
+            let pfad = o.0.join("k-beispiel.sock");
+            let m = std::fs::symlink_metadata(&pfad).expect("socket");
+            assert!(m.file_type().is_socket());
+            assert_eq!(m.permissions().mode() & 0o777, 0o600);
+            std::thread::scope(|t| {
+                let c = t.spawn(|| {
+                    let mut v = verbinden(&client(&o, ich().0), true).expect("connect");
+                    assert_eq!(v.peer.uid, Some(ich().0));
+                    assert_eq!(v.prozess().map(|p| p.pid), Some(std::process::id()));
+                    v.schreiben(b"ping").expect("write");
+                    let mut b = [0u8; 4];
+                    voll_lesen(&mut v, &mut b);
+                    assert_eq!(&b, b"pong");
+                });
+                let Annahme::Vorlaeufig(vl) = s.annehmen().expect("accept") else {
+                    panic!("refused");
+                };
+                assert_eq!(vl.peer.uid, Some(ich().0));
+                assert!(vl.peer.gid.is_some());
+                assert_eq!(vl.prozess().map(|p| p.pid), Some(std::process::id()));
+                if cfg!(target_os = "linux") {
+                    let stat = std::fs::read_to_string("/proc/self/stat").expect("stat");
+                    assert_eq!(vl.peer.startzeit, startzeit_aus_stat(&stat));
+                    assert!(vl.peer.startzeit.is_some());
+                    assert_eq!(vl.prozess().and_then(|p| p.startzeit), vl.peer.startzeit);
+                    let exe = std::fs::read_link("/proc/self/exe").expect("exe");
+                    assert_eq!(vl.peer.programm.as_deref(), exe.to_str());
+                } else {
+                    assert_eq!(
+                        (vl.peer.startzeit, vl.peer.programm.as_deref()),
+                        (None, None)
+                    );
+                }
+                let mut v = vl.bestaetigen().expect("hello");
                 assert_eq!(v.prozess().map(|p| p.pid), Some(std::process::id()));
-                v.schreiben(b"ping").expect("write");
                 let mut b = [0u8; 4];
                 voll_lesen(&mut v, &mut b);
-                assert_eq!(&b, b"pong");
+                assert_eq!(&b, b"ping");
+                v.schreiben(b"pong").expect("write");
+                c.join().expect("client");
             });
-            let Annahme::Vorlaeufig(vl) = s.annehmen().expect("accept") else {
-                panic!("refused");
-            };
-            assert_eq!(vl.peer.uid, Some(ich().0));
-            assert!(vl.peer.gid.is_some());
-            assert_eq!(vl.prozess().map(|p| p.pid), Some(std::process::id()));
-            if cfg!(target_os = "linux") {
-                let stat = std::fs::read_to_string("/proc/self/stat").expect("stat");
-                assert_eq!(vl.peer.startzeit, startzeit_aus_stat(&stat));
-                assert!(vl.peer.startzeit.is_some());
-                assert_eq!(vl.prozess().and_then(|p| p.startzeit), vl.peer.startzeit);
-                let exe = std::fs::read_link("/proc/self/exe").expect("exe");
-                assert_eq!(vl.peer.programm.as_deref(), exe.to_str());
-            } else {
-                assert_eq!(
-                    (vl.peer.startzeit, vl.peer.programm.as_deref()),
-                    (None, None)
-                );
-            }
-            let mut v = vl.bestaetigen().expect("hello");
-            assert_eq!(v.prozess().map(|p| p.pid), Some(std::process::id()));
-            let mut b = [0u8; 4];
-            voll_lesen(&mut v, &mut b);
-            assert_eq!(&b, b"ping");
-            v.schreiben(b"pong").expect("write");
-            c.join().expect("client");
+            drop(s);
+            assert!(
+                std::fs::symlink_metadata(&pfad).is_err(),
+                "the own socket goes with the server"
+            );
         });
-        drop(s);
-        assert!(
-            std::fs::symlink_metadata(&pfad).is_err(),
-            "the own socket goes with the server"
-        );
     }
 
     #[test]
     fn eine_fremde_uid_und_eine_falsche_gid_kommen_nie_durch() {
-        let (uid, gid) = ich();
-        for (erlaubt, erwartet) in [
-            (
-                vec![Erlaubnis::Unix {
-                    uid: uid + 1,
-                    gid: None,
-                }],
-                Grund::UidNichtErlaubt,
-            ),
-            (
-                vec![Erlaubnis::Unix {
-                    uid,
-                    gid: Some(gid + 1),
-                }],
-                Grund::GidFalsch,
-            ),
-        ] {
-            let o = Ordner::neu("fremd");
-            let s = Server::anlegen(vorgabe(&o, erlaubt)).expect("server");
-            std::thread::scope(|t| {
-                let c = t.spawn(|| verbinden(&client(&o, uid), true).map(|_| ()));
-                assert_eq!(grund(s.annehmen().expect("accept")), erwartet);
-                assert_eq!(
-                    c.join().expect("client").err().map(|f| f.code),
-                    Some(Code::Abgewiesen)
-                );
-            });
-        }
+        mit_frist(|| {
+            let (uid, gid) = ich();
+            for (erlaubt, erwartet) in [
+                (
+                    vec![Erlaubnis::Unix {
+                        uid: uid + 1,
+                        gid: None,
+                    }],
+                    Grund::UidNichtErlaubt,
+                ),
+                (
+                    vec![Erlaubnis::Unix {
+                        uid,
+                        gid: Some(gid + 1),
+                    }],
+                    Grund::GidFalsch,
+                ),
+            ] {
+                let o = Ordner::neu("fremd");
+                let s = Server::anlegen(vorgabe(&o, erlaubt)).expect("server");
+                std::thread::scope(|t| {
+                    let c = t.spawn(|| verbinden(&client(&o, uid), true).map(|_| ()));
+                    assert_eq!(grund(s.annehmen().expect("accept")), erwartet);
+                    assert_eq!(
+                        c.join().expect("client").err().map(|f| f.code),
+                        Some(Code::Abgewiesen)
+                    );
+                });
+            }
+        });
     }
 
     #[test]
@@ -731,73 +758,79 @@ mod tests {
 
     #[test]
     fn der_client_sendet_einem_falschen_server_kein_byte() {
-        let o = Ordner::neu("falsch");
-        let s = Server::anlegen(eigene(&o)).expect("server");
-        std::thread::scope(|t| {
-            let c = t.spawn(|| verbinden(&client(&o, ich().0 + 1), true).map(|_| ()));
-            assert_eq!(
-                c.join().expect("client").err().map(|f| f.code),
-                Some(Code::FalscherServer)
-            );
-            // the server sees the end without a single byte of the hello
-            assert_eq!(grund(s.annehmen().expect("accept")), Grund::HalloFehlt);
+        mit_frist(|| {
+            let o = Ordner::neu("falsch");
+            let s = Server::anlegen(eigene(&o)).expect("server");
+            std::thread::scope(|t| {
+                let c = t.spawn(|| verbinden(&client(&o, ich().0 + 1), true).map(|_| ()));
+                assert_eq!(
+                    c.join().expect("client").err().map(|f| f.code),
+                    Some(Code::FalscherServer)
+                );
+                // the server sees the end without a single byte of the hello
+                assert_eq!(grund(s.annehmen().expect("accept")), Grund::HalloFehlt);
+            });
+            let ohne = verbinden(&client(&o, ich().0 + 1), false)
+                .err()
+                .map(|f| f.code);
+            assert_eq!(ohne, Some(Code::FalscherServer));
         });
-        let ohne = verbinden(&client(&o, ich().0 + 1), false)
-            .err()
-            .map(|f| f.code);
-        assert_eq!(ohne, Some(Code::FalscherServer));
     }
 
     #[test]
     fn das_hallo_ist_genau_pk1_lf() {
-        let o = Ordner::neu("hallo");
-        let s = Server::anlegen(eigene(&o)).expect("server");
-        let pfad = o.0.join("k-beispiel.sock");
-        for (bytes, erwartet) in [
-            (&b"GET /"[..], Grund::HalloFalsch),
-            (b"pk1\r", Grund::HalloFalsch),
-            (b"x", Grund::HalloFalsch),
-            (b"pk", Grund::HalloFehlt),
-            (b"", Grund::HalloFehlt),
-        ] {
-            let mut roh = UnixStream::connect(&pfad).expect("connect");
-            roh.write_all(bytes).expect("write");
-            if bytes == b"pk" || bytes.is_empty() {
-                roh.shutdown(std::net::Shutdown::Write).expect("shutdown");
+        mit_frist(|| {
+            let o = Ordner::neu("hallo");
+            let s = Server::anlegen(eigene(&o)).expect("server");
+            let pfad = o.0.join("k-beispiel.sock");
+            for (bytes, erwartet) in [
+                (&b"GET /"[..], Grund::HalloFalsch),
+                (b"pk1\r", Grund::HalloFalsch),
+                (b"x", Grund::HalloFalsch),
+                (b"pk", Grund::HalloFehlt),
+                (b"", Grund::HalloFehlt),
+            ] {
+                let mut roh = UnixStream::connect(&pfad).expect("connect");
+                roh.write_all(bytes).expect("write");
+                if bytes == b"pk" || bytes.is_empty() {
+                    roh.shutdown(std::net::Shutdown::Write).expect("shutdown");
+                }
+                assert_eq!(grund(s.annehmen().expect("accept")), erwartet, "{bytes:?}");
             }
-            assert_eq!(grund(s.annehmen().expect("accept")), erwartet, "{bytes:?}");
-        }
-        // nothing within the deadline
-        let _still = UnixStream::connect(&pfad).expect("connect");
-        assert_eq!(grund(s.annehmen().expect("accept")), Grund::HalloFehlt);
+            // nothing within the deadline
+            let _still = UnixStream::connect(&pfad).expect("connect");
+            assert_eq!(grund(s.annehmen().expect("accept")), Grund::HalloFehlt);
+        });
     }
 
     #[test]
     fn der_haken_hoert_jede_ablehnung_vor_dem_ende() {
-        let o = Ordner::neu("haken");
-        let mut s = Server::anlegen(eigene(&o)).expect("server");
-        let zahl = Arc::new(AtomicUsize::new(0));
-        let z = Arc::clone(&zahl);
-        s.haken = Some(Arc::new(move |_: &Ereignis| {
-            z.fetch_add(1, Ordering::SeqCst);
-        }));
-        std::thread::scope(|t| {
-            let c = t.spawn(|| verbinden(&client(&o, ich().0), true).map(|_| ()));
-            let Annahme::Vorlaeufig(vl) = s.annehmen().expect("accept") else {
-                panic!("refused");
-            };
-            let e = vl.ablehnen(Kennung::neu("sitzung-fremd").expect("form"));
-            assert_eq!(e.grund.code(), Code::AufruferAbgewiesen);
-            assert_eq!(
-                c.join().expect("client").err().map(|f| f.code),
-                Some(Code::Abgewiesen)
-            );
+        mit_frist(|| {
+            let o = Ordner::neu("haken");
+            let mut s = Server::anlegen(eigene(&o)).expect("server");
+            let zahl = Arc::new(AtomicUsize::new(0));
+            let z = Arc::clone(&zahl);
+            s.haken = Some(Arc::new(move |_: &Ereignis| {
+                z.fetch_add(1, Ordering::SeqCst);
+            }));
+            std::thread::scope(|t| {
+                let c = t.spawn(|| verbinden(&client(&o, ich().0), true).map(|_| ()));
+                let Annahme::Vorlaeufig(vl) = s.annehmen().expect("accept") else {
+                    panic!("refused");
+                };
+                let e = vl.ablehnen(Kennung::neu("sitzung-fremd").expect("form"));
+                assert_eq!(e.grund.code(), Code::AufruferAbgewiesen);
+                assert_eq!(
+                    c.join().expect("client").err().map(|f| f.code),
+                    Some(Code::Abgewiesen)
+                );
+            });
+            let pfad = o.0.join("k-beispiel.sock");
+            let mut roh = UnixStream::connect(&pfad).expect("connect");
+            roh.write_all(b"x").expect("write");
+            let _ = s.annehmen().expect("accept");
+            assert_eq!(zahl.load(Ordering::SeqCst), 2);
         });
-        let pfad = o.0.join("k-beispiel.sock");
-        let mut roh = UnixStream::connect(&pfad).expect("connect");
-        roh.write_all(b"x").expect("write");
-        let _ = s.annehmen().expect("accept");
-        assert_eq!(zahl.load(Ordering::SeqCst), 2);
     }
 
     #[test]
@@ -925,34 +958,36 @@ mod tests {
 
     #[test]
     fn die_lesefrist_endet_das_warten_mit_timed_out() {
-        let (a, mut b) = UnixStream::pair().expect("pair");
-        let mut v = Verbindung {
-            strom: a,
-            prozess: None,
-            peer: Peer::leer(system()),
-        };
-        let mut puffer = [0u8; 1];
-        for frist in [Duration::from_millis(20), Duration::ZERO] {
-            v.lesefrist(Some(frist));
-            let e = v.lesen(&mut puffer).expect_err("deadline");
-            assert_eq!(e.kind(), ErrorKind::TimedOut, "{frist:?}");
-        }
-        // the connection stays open: a later read goes on
-        b.write_all(b"x").expect("write");
-        assert_eq!(v.lesen(&mut puffer).expect("byte"), 1);
-        drop(b);
-        v.lesefrist(None);
-        assert_eq!(v.lesen(&mut puffer).expect("end"), 0);
-        // writing to a closed end is `pk.io`
-        let e = v
-            .schreiben(b"y")
-            .and_then(|_| v.schreiben(b"y"))
-            .expect_err("closed");
-        let f = e
-            .get_ref()
-            .and_then(|f| f.downcast_ref::<Fehler>())
-            .copied();
-        assert_eq!(f.map(|f| f.code), Some(Code::Io));
+        mit_frist(|| {
+            let (a, mut b) = UnixStream::pair().expect("pair");
+            let mut v = Verbindung {
+                strom: a,
+                prozess: None,
+                peer: Peer::leer(system()),
+            };
+            let mut puffer = [0u8; 1];
+            for frist in [Duration::from_millis(20), Duration::ZERO] {
+                v.lesefrist(Some(frist));
+                let e = v.lesen(&mut puffer).expect_err("deadline");
+                assert_eq!(e.kind(), ErrorKind::TimedOut, "{frist:?}");
+            }
+            // the connection stays open: a later read goes on
+            b.write_all(b"x").expect("write");
+            assert_eq!(v.lesen(&mut puffer).expect("byte"), 1);
+            drop(b);
+            v.lesefrist(None);
+            assert_eq!(v.lesen(&mut puffer).expect("end"), 0);
+            // writing to a closed end is `pk.io`
+            let e = v
+                .schreiben(b"y")
+                .and_then(|_| v.schreiben(b"y"))
+                .expect_err("closed");
+            let f = e
+                .get_ref()
+                .and_then(|f| f.downcast_ref::<Fehler>())
+                .copied();
+            assert_eq!(f.map(|f| f.code), Some(Code::Io));
+        });
     }
 
     #[test]

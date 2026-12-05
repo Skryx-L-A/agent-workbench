@@ -6,13 +6,15 @@
 //! `halter.json`, the values of the service frame to read back, the five entries of the filter engine, and the course of both
 //! modes over a system part ([`System`]). The system part under Windows stands in `src/sys/einrichten_windows.rs`; a test
 //! gives a stand-in. Every step is fail closed: the first deviation ends the run with its code, nothing is repaired silently.
+//! The one exception (decision of the orchestrator, 05.12.2026): without `--erst` a missing folder of [`Teil::NACHHOLEN`] is made
+//! with its list at the creation, after the list of the level is checked, and the run names it in its line and its event.
 //!
 //! The exit codes of the program `wb-plattform` over all modes, each with one meaning: 0 success; 5 the search for libraries
 //! could not be set (`dllsuche`); 64 an unknown call ([`crate::AUFRUF`]); 69 not under Windows, or the service without the
 //! service control manager ([`crate::sys::NICHT_WINDOWS`]); 70 a call of the system failed or a value read back differs
 //! ([`SYSTEMAUFRUF`]); 71 a service is missing, or a place is redirected or not as the contract says ([`ORT`]); 73 the level or
-//! a folder exists already under `--erst` ([`BESTEHT`]); 74 `--entfernen` could not take the entries of the filter engine
-//! ([`FILTER`]); 77 the process is not `SYSTEM` ([`NICHT_SYSTEM`]); 78 the load check of
+//! a folder exists already under `--erst` ([`BESTEHT`]); 74 `--entfernen` could not take the entries of the filter engine, or
+//! its own provider, sublayer or a filter of the own sublayer ([`FILTER`]); 77 the process is not `SYSTEM` ([`NICHT_SYSTEM`]); 78 the load check of
 //! the C runtime is red ([`crate::sys::LAUFZEIT_FREMD`], the same check and code as at the start of the service); 1 the service
 //! ended with an error of the frame.
 
@@ -31,10 +33,13 @@ pub const SYSTEMAUFRUF: u8 = 70;
 pub const ORT: u8 = 71;
 /// The level or one of its folders exists already under `--erst` (`EX_CANTCREAT`).
 pub const BESTEHT: u8 = 73;
-/// `--entfernen` could not take the entries of the platform service from the filter engine: a call of the engine failed, its
-/// list could not be read, or an entry is still there when read back (`EX_IOERR`). The folders go regardless; a step of the
+/// `--entfernen` could not take the own objects of the filter engine: the five entries of the platform service, or the own
+/// provider, sublayer and the filters of the own sublayer (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je
+/// AppContainer-SID", point 7). A call of the engine failed, its list could not be read, an entry is still there when read
+/// back, or a filter of the own sublayer stays (a foreign one bars the sublayer, which then bars the provider, since the
+/// engine never deletes an object another object still refers to) (`EX_IOERR`). The folders go regardless; a step of the
 /// folders that fails takes precedence (decision of the orchestrator, 03.12.2026: the entries are configuration of the system,
-/// not data of a user).
+/// not data of a user; the same holds for the provider, the sublayer and its filters).
 pub const FILTER: u8 = 74;
 /// The process does not run as `SYSTEM` (`EX_NOPERM`).
 pub const NICHT_SYSTEM: u8 = 77;
@@ -80,6 +85,8 @@ pub const SYSTEM_SID: &str = "S-1-5-18";
 pub const EBENE_SDDL: &str = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
 /// The access list of `lauf\`: users only traverse, not inherited (the value of the package, `LAUF_SDDL`).
 pub const LAUF_SDDL: &str = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)";
+/// The access list of `protokoll\`: the list of `lauf\`, the same users only traverse (the value of the package, `LAUF_SDDL`).
+pub const PROTOKOLL_SDDL: &str = LAUF_SDDL;
 /// The access list of `admin\`: the list of the level, protected and set at the creation; administrators and `SYSTEM` full
 /// access, users read, no right to write for users or service SIDs, the owner as the level (decision of the orchestrator,
 /// 02.12.2026).
@@ -114,6 +121,8 @@ pub enum Teil {
     Ebene,
     /// `lauf\`.
     Lauf,
+    /// `protokoll\`: the protocol folder of the level, next to `lauf\`, with the same list and the same handling.
+    Protokoll,
     /// `halter\`.
     Halter,
     /// `admin\`.
@@ -122,9 +131,25 @@ pub enum Teil {
 
 impl Teil {
     /// The order of `--erst`: the level first, then its folders.
-    pub const ANLEGEN: [Teil; 4] = [Teil::Ebene, Teil::Lauf, Teil::Halter, Teil::Admin];
+    pub const ANLEGEN: [Teil; 5] = [
+        Teil::Ebene,
+        Teil::Lauf,
+        Teil::Protokoll,
+        Teil::Halter,
+        Teil::Admin,
+    ];
     /// The order of `--entfernen`: the folders first, the level last.
-    pub const ENTFERNEN: [Teil; 4] = [Teil::Admin, Teil::Lauf, Teil::Halter, Teil::Ebene];
+    pub const ENTFERNEN: [Teil; 5] = [
+        Teil::Admin,
+        Teil::Protokoll,
+        Teil::Lauf,
+        Teil::Halter,
+        Teil::Ebene,
+    ];
+    /// The folders that `--einrichten` without `--erst` (update, repair) makes when they are missing, with their list at the
+    /// creation; every other missing folder stays 71 until it is decided on its own (decision of the orchestrator, 05.12.2026:
+    /// an installed version without `protokoll\` would stay red at every update). A folder that exists is never changed.
+    pub const NACHHOLEN: [Teil; 1] = [Teil::Protokoll];
 
     /// The path below `%ProgramData%`.
     #[must_use]
@@ -133,6 +158,7 @@ impl Teil {
         match self {
             Teil::Ebene => ebene,
             Teil::Lauf => ebene.join("lauf"),
+            Teil::Protokoll => ebene.join("protokoll"),
             Teil::Halter => ebene.join("halter"),
             Teil::Admin => ebene.join("admin"),
         }
@@ -144,6 +170,7 @@ impl Teil {
         match self {
             Teil::Ebene => EBENE_SDDL.to_owned(),
             Teil::Lauf => LAUF_SDDL.to_owned(),
+            Teil::Protokoll => PROTOKOLL_SDDL.to_owned(),
             Teil::Halter => format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})"),
             Teil::Admin => ADMIN_SDDL.to_owned(),
         }
@@ -155,6 +182,7 @@ impl Teil {
         match self {
             Teil::Ebene => "ebene",
             Teil::Lauf => "lauf",
+            Teil::Protokoll => "protokoll",
             Teil::Halter => "halter",
             Teil::Admin => "admin",
         }
@@ -300,8 +328,8 @@ pub enum Modus {
 /// The three forms of `--entfernen`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Entfernung {
-    /// `--entfernen`, the removal by `msiexec /x`: the entries of the filter engine, `lauf\`, `admin\` and the mark go; the data of
-    /// the holder stay. alt: without the entries of the filter engine.
+    /// `--entfernen`, the removal by `msiexec /x`: the entries of the filter engine, `protokoll\`, `lauf\`, `admin\` and the mark
+    /// go; the data of the holder stay. alt: without the entries of the filter engine.
     Einfach,
     /// `--entfernen --rollback`: takes only what a run of `--erst` made that has not gone through (its mark stands).
     Rollback,
@@ -640,6 +668,13 @@ impl Objekt {
     }
 }
 
+/// The fixed key of the own provider in the filter engine (`NT SERVICE\wb-plattform` owns no other with this GUID): a fixed
+/// key, so that `--entfernen` can name it after any restart.
+pub const WFP_PROVIDER: &str = "e3b7e26e-8845-4759-b12e-37818fcb6220";
+/// The fixed key of the own sublayer in the filter engine, which holds the dauerhafte Sperre of every project and the
+/// dynamic allowance of every run (Schritt N1).
+pub const WFP_SUBLAYER: &str = "bcfd7911-9d24-48a5-b60b-dbd6d098ef71";
+
 /// The configuration of a service at the service control manager, as read back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rahmen {
@@ -827,14 +862,41 @@ pub trait System {
     /// # Errors
     /// [`Fehler::Os`] with the Win32 code when the event is not written.
     fn loeschen_melden(&mut self, daten: &[u8; 12]) -> Result<(), Fehler>;
+    /// Removes every filter of the own sublayer ([`WFP_SUBLAYER`]), one call per filter found there, and reads the sublayer
+    /// back. [`Entfernt::Fehlt`] when the sublayer itself does not exist (nothing to enumerate); [`Entfernt::Ja`] when it
+    /// exists and no filter is left in it afterwards (also when it held none); [`Entfernt::NichtLeer`] when at least one
+    /// filter stays, because its own delete failed (a filter the engine refuses to delete for this caller, a foreign one in
+    /// the own sublayer). A filter whose delete fails does not stop the removal of the others.
+    ///
+    /// # Errors
+    /// [`Fehler::Os`] when the engine itself, or the enumeration of the sublayer, fails — never for a single filter's own
+    /// delete, which only keeps that filter.
+    fn wfp_filter_austragen(&mut self) -> Result<Entfernt, Fehler>;
+    /// Removes the own sublayer ([`WFP_SUBLAYER`]) by its fixed key and reads it back. [`Entfernt::Fehlt`] when it did not
+    /// exist; [`Entfernt::NichtLeer`] when the engine refuses the delete because a filter still refers to it
+    /// ([`System::wfp_filter_austragen`] could not take it); [`Entfernt::Ja`] otherwise.
+    ///
+    /// # Errors
+    /// [`Fehler::Os`].
+    fn wfp_sublayer_austragen(&mut self) -> Result<Entfernt, Fehler>;
+    /// Removes the own provider ([`WFP_PROVIDER`]) by its fixed key and reads it back. [`Entfernt::Fehlt`] when it did not
+    /// exist; [`Entfernt::NichtLeer`] when the engine refuses the delete because the own sublayer still refers to it;
+    /// [`Entfernt::Ja`] otherwise.
+    ///
+    /// # Errors
+    /// [`Fehler::Os`].
+    fn wfp_provider_austragen(&mut self) -> Result<Entfernt, Fehler>;
 }
 
 /// Runs the mode over the system part `sys` and returns its end. Order of `--einrichten`: `SYSTEM` (77), load check (78),
-/// `%ProgramData%`, every service of [`DIENSTE`] installed and the SID of the holder (71); with `--erst` the level and its three
+/// `%ProgramData%`, every service of [`DIENSTE`] installed and the SID of the holder (71); with `--erst` the level and its four
 /// folders made with their lists, the mark [`MARKE`] right after the level (73 when one exists); the level held and checked,
-/// each folder checked against its list (71, right after `--erst` 70); `halter.json` made when it is missing and checked (an
-/// existing one stays as it is); the frame of each service set and read back (70); the five entries of the filter engine set
-/// where they are not exact, and read back (70); without `--erst` at last the mark removed (71 when it is not own or not empty).
+/// each folder checked against its list (71, right after `--erst` 70); without `--erst` a missing folder of [`Teil::NACHHOLEN`]
+/// made with its list at the creation and read back (70), named by the end 0 with the step `<word>_angelegt` and the number 2
+/// behind every error (an entry of that name made meanwhile is checked as an existing folder); `halter.json` made when it is
+/// missing and checked (an existing one stays as it is); the frame of each service set and read back (70); the five entries of
+/// the filter engine set where they are not exact, and read back (70); without `--erst` at last the mark removed (71 when it is
+/// not own or not empty).
 /// `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the own
 /// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
 /// that has not gone through: without the own mark only an own empty level; with it `halter.json` in the start form, then the
@@ -844,10 +906,13 @@ pub trait System {
 /// `halter.json` of the own list with any content and the three folders of [`HALTER_DATEN`] with everything in them; at the end
 /// a level that still stands is 71 `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
 /// event [`LOESCHEN_ID`] names the number of its entries. `--entfernen`, `--alles` and a rollback under the own mark first
-/// take the entries of the platform service from the five objects of the filter engine; an error there is 74 ([`FILTER`])
-/// after the folders, and an error of the folders takes precedence. alt: the entries of the filter engine stayed. A platform
-/// service that is no longer installed ends such a run with 0 and the number 1060 ([`OHNE_DIENST`]), after the folders and
-/// behind any error of the folders; any other error of the query of its account is 74.
+/// take the entries of the platform service from the five objects of the filter engine, and the own provider, sublayer and
+/// every filter of the own sublayer (Schritt N1), in that order filter then sublayer then provider; an error of either is 74
+/// ([`FILTER`]) after the folders, and an error of the folders takes precedence. A missing sublayer or provider is success,
+/// also on a repeated run; a filter that stays (a foreign one in the own sublayer) keeps the sublayer and the provider
+/// standing as well. alt: the entries of the filter engine stayed. A platform service that is no longer installed ends such
+/// a run with 0 and the number 1060 ([`OHNE_DIENST`]), after the folders and behind any error of the folders; any other
+/// error of the query of its account is 74. `--einrichten` touches none of these objects.
 #[must_use]
 pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
     match nutzer_ist_system(sys) {
@@ -855,7 +920,7 @@ pub fn ausfuehren(sys: &mut impl System, modus: Modus) -> Ende {
         Err(e) => return e,
     }
     let ergebnis = match modus {
-        Modus::Einrichten { erst } => einrichten(sys, erst).map(|()| None),
+        Modus::Einrichten { erst } => einrichten(sys, erst),
         Modus::Entfernen { art } => entfernen(sys, art),
     };
     match ergebnis {
@@ -873,7 +938,7 @@ fn nutzer_ist_system(sys: &mut impl System) -> Result<(), Ende> {
     }
 }
 
-fn einrichten(sys: &mut impl System, erst: bool) -> Result<(), Ende> {
+fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     sys.laufzeit().map_err(|b| {
         let (schritt, zahl) = match b {
             Befund::Fremd { modul } => (format!("laufzeit_fremd_{modul}"), 0),
@@ -911,12 +976,35 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<(), Ende> {
     if !sddl_gleich(&ebene, &Teil::Ebene.sddl(&halter)) {
         return Err(Ende::mit(abweichung, "ebene_liste", 0));
     }
-    for t in [Teil::Lauf, Teil::Halter, Teil::Admin] {
-        let ist = sys
-            .ordner_lesen(&t.pfad(&pd))
-            .map_err(|f| Ende::aus(t.wort(), f))?;
+    let mut nachgeholt = None;
+    for t in [Teil::Lauf, Teil::Protokoll, Teil::Halter, Teil::Admin] {
+        let p = t.pfad(&pd);
+        let (ist, neu) = match sys.ordner_lesen(&p) {
+            // the one exception to "nothing is repaired" (decision of the orchestrator, 05.12.2026): made only after the list of
+            // the level is checked, with the list at the creation; an entry of that name made meanwhile is checked as it is
+            Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT))
+                if !erst && Teil::NACHHOLEN.contains(&t) =>
+            {
+                let neu = match sys.ordner_anlegen(&p, &t.sddl(&halter)) {
+                    Ok(()) => true,
+                    Err(Fehler::Besteht) => false,
+                    Err(f) => return Err(Ende::aus(format!("{}_anlegen", t.wort()), f)),
+                };
+                let ist = sys.ordner_lesen(&p).map_err(|f| Ende::aus(t.wort(), f))?;
+                (ist, neu)
+            }
+            gelesen => (gelesen.map_err(|f| Ende::aus(t.wort(), f))?, false),
+        };
         if !sddl_gleich(&ist, &t.sddl(&halter)) {
-            return Err(Ende::mit(abweichung, format!("{}_liste", t.wort()), 0));
+            let code = if neu { SYSTEMAUFRUF } else { abweichung };
+            return Err(Ende::mit(code, format!("{}_liste", t.wort()), 0));
+        }
+        if neu {
+            nachgeholt = Some(Ende::mit(
+                0,
+                format!("{}_angelegt", t.wort()),
+                DATEI_FEHLT.cast_unsigned(),
+            ));
         }
     }
     let json = halter_json_pfad(&pd);
@@ -954,7 +1042,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<(), Ende> {
             Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, "marke", 0)),
         }
     }
-    Ok(())
+    Ok(nachgeholt)
 }
 
 fn filter_eintragen(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(), Ende> {
@@ -1034,6 +1122,49 @@ fn filter_austragen_aus(sys: &mut impl System, o: Objekt, sid: &str) -> Result<(
     }
 }
 
+/// Takes the own objects of the filter engine (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je
+/// AppContainer-SID", point 7), in the order filter, sublayer, provider: every filter of [`System::wfp_filter_austragen`],
+/// then the sublayer, then the provider. A missing sublayer or a missing provider is success, also on a repeated run. A
+/// filter that stays — a foreign one in the own sublayer — keeps the sublayer standing as well, since the engine never
+/// deletes an object that another object still refers to (Microsoft, "Object Management": "An object cannot be deleted
+/// until all objects that reference it have first been deleted"); the standing sublayer keeps the provider in turn. The
+/// first such remnant ends the run with [`FILTER`].
+fn wfp_austragen(sys: &mut impl System) -> Result<(), Ende> {
+    let fehler = |schritt: &str, f: Fehler| Ende::mit(FILTER, schritt, code_von(f).1);
+    match sys
+        .wfp_filter_austragen()
+        .map_err(|f| fehler("wfp_filter", f))?
+    {
+        Entfernt::Ja | Entfernt::Fehlt => {}
+        Entfernt::NichtLeer | Entfernt::Fremd => return Err(Ende::mit(FILTER, "wfp_filter", 0)),
+    }
+    match sys
+        .wfp_sublayer_austragen()
+        .map_err(|f| fehler("wfp_sublayer", f))?
+    {
+        Entfernt::Ja | Entfernt::Fehlt => {}
+        Entfernt::NichtLeer | Entfernt::Fremd => return Err(Ende::mit(FILTER, "wfp_sublayer", 0)),
+    }
+    match sys
+        .wfp_provider_austragen()
+        .map_err(|f| fehler("wfp_provider", f))?
+    {
+        Entfernt::Ja | Entfernt::Fehlt => {}
+        Entfernt::NichtLeer | Entfernt::Fremd => return Err(Ende::mit(FILTER, "wfp_provider", 0)),
+    }
+    Ok(())
+}
+
+/// Combines the end of [`filter_austragen`] (or of the same step under [`zurueckrollen`]) with the end of [`wfp_austragen`]:
+/// an error of the five entries takes precedence (it may carry [`OHNE_DIENST`] as a success with a number); only when they
+/// went without error does an error of the own provider, sublayer or filters surface.
+fn filter_und_wfp(filter: Result<Hinweis, Ende>, wfp: Result<(), Ende>) -> Result<Hinweis, Ende> {
+    match filter {
+        Err(e) => Err(e),
+        Ok(hinweis) => wfp.map(|()| hinweis),
+    }
+}
+
 fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<Hinweis, Ende> {
     let pd = sys
         .programmdaten()
@@ -1041,11 +1172,12 @@ fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<Hinweis, Ende> {
     if art == Entfernung::Rollback {
         return zurueckrollen(sys, &pd);
     }
-    // the entries of the filter engine first, so that no step of the folders keeps them; an error of the folders takes
-    // precedence, and the folders go regardless of the entries
+    // the entries of the filter engine and the own objects of the engine (provider, sublayer, filters) first, so that no
+    // step of the folders keeps them; an error of the folders takes precedence, and the folders go regardless of either
     let filter = filter_austragen(sys);
+    let wfp = wfp_austragen(sys);
     ordner_entfernen_alle(sys, &pd, art)?;
-    filter
+    filter_und_wfp(filter, wfp)
 }
 
 /// The folders, the mark and the data of `--entfernen` and `--entfernen --alles`.
@@ -1155,9 +1287,10 @@ fn ordner_weg(
 /// - With the mark the level and all in it come from that run, since only administrators and `SYSTEM` write in it. First
 ///   `halter.json`, only in the start form with its list; a file of another list or content keeps everything. Then, in an own
 ///   `halter\`, `geheim\` and `protokoll\` with everything in them (the holder made them at its start; a folder or an entry of
-///   another owner keeps that folder whole). Then `admin\`, `lauf\` and `halter\`, each only own and empty; the mark and the
-///   level go only when all three are gone. Before all that the entries of the filter engine go: the run of `--erst` set them,
-///   and no installation that went through holds them yet (without the mark they stay).
+///   another owner keeps that folder whole). Then `admin\`, `protokoll\`, `lauf\` and `halter\`, each only own and empty; the mark
+///   and the level go only when all four are gone. Before all that the entries of the filter engine go, and the own provider,
+///   sublayer and filters with them: the run of `--erst` set them, and no installation that went through holds them yet
+///   (without the mark they stay).
 fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
     if !ebene_eigen(sys, pd)? {
         return Ok(None);
@@ -1170,12 +1303,14 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
     if !marke {
         return ordner_weg(sys, pd, Teil::Ebene, None).map(|_| None);
     }
-    // the run of `--erst` set the entries of the filter engine; no installation that went through holds them yet
+    // the run of `--erst` set the entries of the filter engine and its own objects; no installation that went through
+    // holds them yet
     let filter = filter_austragen(sys);
+    let wfp = wfp_austragen(sys);
     if rollback_mit_marke(sys, pd)? {
         ordner_weg(sys, pd, Teil::Ebene, None)?;
     }
-    filter
+    filter_und_wfp(filter, wfp)
 }
 
 /// The part of the rollback under the own mark, without the entries of the filter engine: `true` when the level may go.
@@ -1213,7 +1348,7 @@ fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
         }
     }
     let mut alle = true;
-    for t in [Teil::Admin, Teil::Lauf, Teil::Halter] {
+    for t in [Teil::Admin, Teil::Protokoll, Teil::Lauf, Teil::Halter] {
         // without the SID of the holder the list of `halter\` names no reader, so the folder is never own and stays
         let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
         alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);

@@ -1457,6 +1457,53 @@ Was gilt, wenn die IT Schritt 2 auslässt, etwa nach einer Änderung mit `sudo` 
 - **Wann die Änderung wirkt:** Der Dienst liest die Firmenvorgabe bei seinem Start. Neuladen heißt im Pilot Neustart des Dienstes
   (Vertrag `dienst`, DI-E2 „Firmenvorgabe beim Start, Sperre und Neuladen“).
 
+### Anleitung für die IT: die Policy-Vorlage für copilot setzen (Vertrag `gate`, Abschnitt 10; A67; Entscheid des Orchestrators, 04.12.2026)
+
+Das Paket liefert die Vorlage des Policy-Hooks für copilot als `daten` und installiert sie nie (A67, Option
+„Policy-Hook-Vorlage“, Vorgabe „nicht installiert“). Nach einer frischen Installation ist der Policy-Ordner leer (Fall G-19). Die
+Vorlage wirkt für jede Nutzung von copilot auf dem Rechner, auch außerhalb der Werkbank. Die Anleitung des Pakets für die IT enthält
+diesen Weg.
+
+**Ubuntu.** Die Vorlage liegt unter `/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json`.
+
+1. Die IT legt die Ordner an oder setzt sie zurück: `sudo install -d -o root -g root -m 0755 /etc/github-copilot /etc/github-copilot/policy.d`.
+2. Sie setzt die Datei mit genau dieser Zeile ein:
+   `sudo install -o root -g root -m 0644 /usr/share/werkbank/vorlage/copilot-policy-wb-gate.json /etc/github-copilot/policy.d/wb-gate.json`.
+3. Sie prüft den Ordner: `/usr/lib/werkbank/werkbank-gate pruefen --harness copilot --ordner /etc/github-copilot/policy.d`. Erwartet
+   sind rc 0 und die Zeile `vollstaendig: sessionStart, preToolUse, postToolUse` (Vertrag `gate`, Abschnitt 7).
+
+Datei `root:root` mit `0644`, Ordner `root:root` mit `0755`. Kein anderer Nutzer darf die Datei, den Ordner oder einen Elternordner
+schreiben.
+
+**Windows.** Die Vorlage liegt unter `%ProgramFiles%\agent-workbench\vorlage\copilot-policy-wb-gate.json`. Ziel ist
+`C:\ProgramData\GitHub\Copilot\policy.d\`. Die ACL ist Pflicht: Ordner und Datei sind nur für SYSTEM und Administratoren schreibbar.
+Benutzer erben keine schreibenden Rechte. Grund, gemessen am 04.12.2026 (Messung M2, copilot 1.0.116): copilot prüft keine
+ACL. Es lädt auch Dateien, die normale Benutzer schreiben oder besitzen. Unter Windows schützt nur die ACL des Ordners.
+
+1. Die IT legt die Ordner in einer Eingabeaufforderung als Administrator an, falls sie fehlen:
+   `mkdir "C:\ProgramData\GitHub\Copilot\policy.d"`.
+2. Sie setzt Eigentümer und ACL für `C:\ProgramData\GitHub`, `C:\ProgramData\GitHub\Copilot` und
+   `C:\ProgramData\GitHub\Copilot\policy.d`, je mit diesen zwei Zeilen:
+   `icacls "<ordner>" /setowner *S-1-5-32-544` und
+   `icacls "<ordner>" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-32-545:(OI)(CI)RX`.
+   Danach haben SYSTEM (`S-1-5-18`) und Administratoren (`S-1-5-32-544`) Vollzugriff, Benutzer (`S-1-5-32-545`) nur Lesen und
+   Ausführen. Es gibt keinen Eintrag für `CREATOR OWNER` und keine geerbten Rechte aus `C:\ProgramData`.
+3. Sie kopiert die Datei: `copy "%ProgramFiles%\agent-workbench\vorlage\copilot-policy-wb-gate.json" "C:\ProgramData\GitHub\Copilot\policy.d\wb-gate.json"`.
+   Die Datei erbt die ACL aus Schritt 2. Danach: `icacls "C:\ProgramData\GitHub\Copilot\policy.d\wb-gate.json" /setowner *S-1-5-32-544`.
+4. Sie prüft den Ordner: `"%ProgramFiles%\agent-workbench\bin\wb-gate.exe" pruefen --harness copilot --ordner C:\ProgramData\GitHub\Copilot\policy.d`.
+   Erwartet sind rc 0 und die Zeile `vollstaendig: sessionStart, preToolUse, postToolUse`. Dazu zeigt
+   `icacls "C:\ProgramData\GitHub\Copilot\policy.d"` für Benutzer nur `(RX)`.
+
+Hergeleitet, nicht gemessen: Die Elternordner `GitHub` und `Copilot` bekommen dieselbe ACL und denselben Eigentümer. Der Grund ist die
+Vorgabe von `C:\ProgramData`: Ein Benutzer darf dort Ordner anlegen und besitzt sie dann. Hat ein Benutzer `GitHub` oder `Copilot`
+vor der IT angelegt, könnte er sonst `policy.d` umbenennen oder ersetzen. Die Zeile `/setowner` nimmt ihm den Besitz. Die Wirkung der
+ACL in copilot misst A66 am Firmenlaptop.
+
+**Entfernen.** Die IT löscht `wb-gate.json` aus dem Policy-Ordner. Ein Entfernen des Pakets entfernt die Vorlage unter
+`/usr/share/werkbank/vorlage/` bzw. im Produktordner, nie die gesetzte Datei im Policy-Ordner: Diese Datei gehört der IT. Danach
+zeigt `exec` auf ein fehlendes Programm. Wie copilot einen Hook behandelt, dessen Programm fehlt, ist nicht gemessen. Die IT
+entfernt die Datei darum zusammen mit dem Paket.
+
 ### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
 
 **Ort.** Dieselbe Datei `/etc/werkbank/vorgabe/firmenvorgabe.json` ist der Ort der Ebene `firma` von `regelebenen`
@@ -1967,8 +2014,14 @@ Was im Paket liegt, steht **namentlich** in der Positivliste. Was nie hineinkomm
 - `bin:<crate>:<name>`: das Programm `<name>` des Crates `<crate>` aus dem Bau.
 - `datei:<pfad>`: eine Datei des Arbeitsbaums, Pfad relativ zu `rust/`, Zeichen `[A-Za-z0-9._-]`, kein Segment `.` oder `..`.
 - `erzeugt:sbom`: die zusammengeführte Stückliste; nur mit dem Ziel `lizenzen/sbom.cdx.json` (Windows) oder `usr/share/werkbank/sbom.cdx.json` (Ubuntu).
+- `eigen:<pfad>:<sha256>`: eine eigene Datei des Projekts mit gepinnter sha256, die ein Endungsmuster der Ausschlussliste träfe; nur für
+  die gelisteten Ziele (Abschnitt „Quellenform `eigen:`“, Nachtrag 04.12.2026). Dazu kommen `fremd:` und `fremd-ordner:` (Windows).
 
 **Ausschlussliste.** Eine Zeile je Muster: `<muster>  # <grund>` (zwei Leerzeichen, `#`, Leerzeichen, Grund mit mindestens 12 Zeichen). Das Muster hat eine von vier Formen: ein genauer Pfad, `*.<endung>` (jeder Dateiname mit dieser Endung, in jedem Ordner), `<ordner>/` (alles darunter) oder `crate:<name>` (kein Programm dieses Crates). Verglichen wird in Kleinschrift. Die Anfangsliste (Vorschlag, der Bau ergänzt): `*.pdb`, `*.py`, `*.sh`, `*.js`, `*.mjs`, `*.rs`, `*.rlib`, `*.toml`, `tests/`, die Attrappe, jedes Crate, das nur Prüfzwecken dient, und die Dateien der Bauwerkzeuge (Abschnitt „Bauwerkzeuge“). Grund: Kein Testwerkzeug, keine Attrappe, kein Entwicklerwerkzeug und kein Skript im Paket (A60: kein Python, kein Node).
+
+**Ausnahmen der Ausschlussliste (Nachtrag 04.12.2026).** Zu den vier Formen der Muster kommen zwei Formen der Ausnahme: `!<ordner>/`
+für den Ordner einer Zeile `fremd-ordner:` (Abschnitt „Quellenform `fremd-ordner:`“) und `!<pfad>` für genau eine Datei einer Zeile
+`eigen:` (Abschnitt „Quellenform `eigen:`“). Beide heben nur Endungsmuster `*.<endung>` auf. alt: nur die vier Formen der Muster.
 
 **Das Paket `drehbuchlib` (Nachtrag 20.11.2026).** Das deb liefert den Läufer als `drehbuch.py` **und** das Paket `drehbuchlib/` aus, das es importiert. Jede Datei steht namentlich in der Positivliste, je Modul eine Zeile `programm usr/lib/werkbank/probelauf/drehbuchlib/<modul>.py datei:spec/vorfuehrung/laeufer/drehbuchlib/<modul>.py`; fehlt eine Zeile, entsteht `paket.ungelistet`, fehlt eine Datei im Baum `paket.fehlt_im_baum`. Das deb-Muster `*.pyc` der Ausschlussliste trifft `__pycache__` unter `drehbuchlib/`. Dieselben Dateien sind Pflichtdateien des Manifests (Abschnitt „Manifest“). Fälle: `liste-gueltig-linux-drehbuchlib`, `liste-drehbuchlib-*`, `manifest-pflichtdatei-linux-drehbuchlib*`.
 
@@ -1983,6 +2036,7 @@ Was im Paket liegt, steht **namentlich** in der Positivliste. Was nie hineinkomm
 | 3 | `paket.liste_doppelt` | dasselbe Ziel zweimal | `Ziel doppelt` |
 | 4 | `paket.quelle_fehlt` | eine gelistete Quelle gibt es im Arbeitsbaum nicht | `Quelle fehlt` |
 | 5 | `paket.vorfuehrung_einstellung` | das Ziel `usr/share/werkbank/probelauf/einstellungen.json` hat nicht die Quelle `datei:spec/einstellungen/vorfuehrung.json` (die Vorlage ist genau die Vorführdatei von Vertrag 2; Annahme 9) | `Einstellungsvorlage hat falsche Quelle` |
+| 5a | `paket.ausnahme_ohne_eigen` | eine Ausnahme `!<pfad>` der Ausschlussliste nennt nicht das Ziel einer Zeile mit der Quelle `eigen:` (Nachtrag 04.12.2026, Abschnitt „Quellenform `eigen:`“) | `Ausnahme der Ausschlussliste nennt kein Ziel einer Zeile eigen:` |
 | 6 | `paket.ausschluss_getroffen` | ein gelistetes Ziel, ein gelistetes Programm oder eine Datei im Baum trifft die Ausschlussliste | `Ausgeschlossene Datei im Paket` |
 | 7 | `paket.ungelistet` | eine Datei im Baum steht nicht in der Positivliste | `Datei ohne Eintrag` |
 | 8 | `paket.fehlt_im_baum` | ein gelistetes Ziel fehlt im Baum | `Gelistete Datei fehlt` |
@@ -1998,7 +2052,7 @@ Eine ausgeschlossene, nicht gelistete Datei im Baum ergibt `paket.ausschluss_get
 
 Herkunft: Entscheid des Orchestrators, 01.12.2026.
 
-**Die Datei.** Die Positivliste des Windows-Pakets liegt unter `rust/paket/windows-x64/lieferumfang.txt`. Sie hat die Form der Positivliste des deb (Abschnitt „Positivliste und Ausschlussliste“): eine Zeile `<art> <ziel> <quelle>`, Quelle `bin:<crate>:<programm>`, `datei:<pfad>` oder `erzeugt:sbom`, Kommentar mit `#`. Die Ziele liegen unter dem Produktordner: `bin/<programm>.exe` und `lizenzen/sbom.cdx.json`. Ein Programm, das unter Windows nicht gebaut wird oder noch nicht arbeitet (etwa `halter`, `anmelden`, `werkbank-pruefen`, die Teile des Linux-Einschlusses), steht nicht als Zeile in der Datei, sondern als Kommentar mit Grund. Offene Fragen an den Vertrag stehen in der Datei als Kommentar mit Frage.
+**Die Datei.** Die Positivliste des Windows-Pakets liegt unter `rust/paket/windows-x64/lieferumfang.txt`. Sie hat die Form der Positivliste des deb (Abschnitt „Positivliste und Ausschlussliste“): eine Zeile `<art> <ziel> <quelle>`, Quelle `bin:<crate>:<programm>`, `datei:<pfad>` oder `erzeugt:sbom`, Kommentar mit `#`. Die Ziele liegen unter dem Produktordner: `bin/<programm>.exe`, `lizenzen/sbom.cdx.json` und die Policy-Vorlage `vorlage/copilot-policy-wb-gate.json` (Vertrag `gate`, Abschnitt 10; Abschnitt „Anleitung für die IT: die Policy-Vorlage für copilot setzen“). alt: „`bin/<programm>.exe` und `lizenzen/sbom.cdx.json`“. Ein Programm, das unter Windows nicht gebaut wird oder noch nicht arbeitet (etwa `halter`, `anmelden`, `werkbank-pruefen`, die Teile des Linux-Einschlusses), steht nicht als Zeile in der Datei, sondern als Kommentar mit Grund. Offene Fragen an den Vertrag stehen in der Datei als Kommentar mit Frage.
 
 **Die einzige Quelle.** Die Datei ist die einzige Quelle dafür, welche Crates das Windows-Paket enthält. Der Paketbau (Schritte 2 und 4) und das Kreuzbau-Tor lesen sie; keine zweite Liste von Crates darf es geben. Ein neues Programm des Windows-Pakets bekommt eine Zeile in dieser Datei und ist damit zugleich im Kreuzbau-Tor.
 
@@ -2212,7 +2266,8 @@ MSI-Bau; was erst mit der MSI prüfbar ist, steht am Ende als Teil B.
 `tests/`, `wix/`, `bin/wix.exe` und die Attrappe `bin/wb-attrappe.exe`. Dazu stehen die Stellvertreter der Testbauten, die Proben der Tests,
 das Gerüst-Crate und die Zwischendateien von Linker und WiX darin. Die Endungen `.md`, `.txt` und `.lib` der Lizenztexte von Bun stehen
 nicht darin. Eine Ausnahme `!<ordner>/` gilt nur für den Ordner einer Zeile `fremd-ordner:` (Abschnitt „Quellenform `fremd-ordner:`“);
-heute hat die Liste keine, weil die Zeile für pi noch fehlt (OPEN 36).
+heute hat die Liste keine, weil die Zeile für pi noch fehlt (OPEN 36). Eine Ausnahme `!<pfad>` gilt nur für das Ziel einer Zeile `eigen:`;
+heute hat die Liste je eine für die Hüllen von pi und opencode (Abschnitt „Quellenform `eigen:`“, Nachtrag 04.12.2026).
 
 **Liste `LocalDumps`.** Unter `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<Dateiname>` setzt die MSI für jedes
 Programm mit Startprüfung den Wert `DumpCount` (`REG_DWORD`) 0. Jedes dieser Programme liest beim Start den Schlüssel unter dem Dateinamen
@@ -2263,6 +2318,11 @@ eingerückte Zeilen auf stderr und endet mit 65, sonst mit 0. Er hängt im Tor `
 | `ausschluss_fehlt` | `ausschluss.txt` fehlt |
 | `ausschluss_form` | eine Zeile der Ausschlussliste verletzt die Form (auch eine Ausnahme `!`) |
 | `ausnahme_ohne_ordner` | eine Ausnahme `!<ordner>/` nennt keinen Ordner einer Zeile `fremd-ordner:` |
+| `ausnahme_ohne_eigen` | eine Ausnahme `!<pfad>` nennt kein Ziel einer Zeile `eigen:` (Abschnitt „Quellenform `eigen:`“) |
+| `eigen_form` | eine Zeile `eigen:` hat nicht die Form `daten <ziel> eigen:<pfad>:<sha256>`, oder der Pfad hat ein Segment `.` oder `..` |
+| `eigen_ziel` | das Ziel einer Zeile `eigen:` ist keines der gelisteten Ziele (`EIGEN_ZIELE` in `bau.py`, Vertrag gate, E2) |
+| `eigen_fehlt` | die Datei einer Zeile `eigen:` fehlt im Arbeitsbaum |
+| `eigen_sha` | die sha256 der Datei weicht von der Zeile ab |
 | `ausschluss_pflicht` | ein Pflichtmuster fehlt |
 | `ausschluss_getroffen` | ein Ziel der Positivliste trifft ein Muster, oder eine Quelle `bin:` gehört zu einem Crate unter `crate:` |
 | `localdumps_fehlt` | `localdumps.txt` fehlt |
@@ -2347,7 +2407,10 @@ API-Sätze der universellen C-Laufzeit `api-ms-win-crt-*` (heap, locale, math, r
 api-ms-win-core-synch). Die universelle C-Laufzeit (`ucrtbase.dll`) gehört seit Windows 10 zu Windows; das Merge Module enthält sie nicht.
 Dazu kommt `fwpuclnt.dll`, der Teil der Windows-Filterplattform im Nutzermodus. `wb-plattform.exe` importiert sie für die Listen der
 Filter-Engine. Gemessen im MSI-Bau der VM am 04.12.2026: `paket.crt_fremd_dll` nur für `wb-plattform.exe` mit `fwpuclnt.dll`, kein
-weiterer Befund.
+weiterer Befund. Dazu kommt `firewallapi.dll` (System32), die Liste der Loopback-Ausnahmen der App-Container
+(`NetworkIsolationGetAppContainerConfig`, `NetworkIsolationSetAppContainerConfig`). `rust/crates/plattform` und
+`rust/crates/plattform-helfer` binden sie, also `wb-plattform.exe` und `wb-helfer.exe`. Gemessen im MSI-Bau der VM am 05.12.2026:
+`paket.crt_fremd_dll` nur für `wb-plattform.exe` mit `firewallapi.dll`, kein weiterer Befund (Nachtrag 05.12.2026).
 
 **Prüfung der Regel.** `python3 -I rust/paket/bau.py crt <programm> …` liest die Importtabelle, die Tabelle der verzögerten Importe
 und das Load Config Directory jeder PE32+-Datei. Grün ist ein Programm, das `VCRUNTIME140.dll` importiert und sonst nur DLLs aus zwei festen Listen und API-Sätze:
@@ -2454,10 +2517,11 @@ hergeleitet. **Eine MSI geht erst an Dritte, auch eine unsignierte, wenn zwei Be
 Antworten und zwei Maßnahmen“): (1) Das Paket legt für jede der zwölf Crates ohne eigene Lizenzdatei den Standardtext ihrer SPDX-Lizenz mit
 dem Copyright-Vermerk bei (Frage Bun 3; `bau.py fremd`, Code `crate_text_fehlt`); (2) das Paket trägt die Datei der Drittkomponenten mit dem
 Eintrag der Microsoft Visual C++ Runtime und dem Verweis auf die Bedingungen von Microsoft (Frage Microsoft 1; `bau.py lieferliste`, Codes
-`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Die andere Sperre der Auslieferung bleibt: vom
-Rückbau der angelegten Ordner (Teil B4, OPEN 42) nur noch der Windows-Test `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4,
-Punkt 7), der unter Windows noch nicht lief. alt (04.12.2026, nach OPEN 44): „der Rückbau der angelegten Ordner (Teil B4, OPEN 42 a,
-der Abbruch, nachdem `wb-halter` lief)“; davor: „der Rückbau der angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des
+`drittkomponenten_fehlt` und `drittkomponenten_eintrag`). Beide prüft das Tor `paket`. Der Rückbau der angelegten Ordner (Teil B4,
+OPEN 42) sperrt die Auslieferung nicht mehr: Er ist ganz gemessen am 04.12.2026 in der Windows-VM (Nachtrag B4, Punkt 7). alt (04.12.2026,
+nach der Messung in der VM): „Die andere Sperre der Auslieferung bleibt: vom Rückbau der angelegten Ordner (Teil B4, OPEN 42) nur noch der
+Windows-Test `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4, Punkt 7), der unter Windows noch nicht lief.“ Davor: „der
+Rückbau der angelegten Ordner (Teil B4, OPEN 42 a, der Abbruch, nachdem `wb-halter` lief)“; davor: „der Rückbau der angelegten Ordner (Teil B4, OPEN 42) und der Dienstrahmen des
 Halters (OPEN 44)“; OPEN 44 ist seit dem 02.12.2026 geschlossen und in der VM gemessen (OPEN 44; Entscheid des Orchestrators,
 04.12.2026). Davor: „die Meldungstabelle der Ereignisquellen (OPEN 41), der
 Rückbau …“; OPEN 41 ist mit dem Abnahmeblock des Pilots geschlossen (Entscheid des Orchestrators, 04.12.2026). alt: „**Bis zur
@@ -2904,7 +2968,8 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    Umlenkung), `rollback_behaelt_was_nicht_von_diesem_lauf_ist`, `einrichten_ohne_erst_nimmt_die_marke`, `entfernen_nimmt_auch_die_marke`;
    in `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services` (vier
    Zeilen, Typen, Folge, Bedingung von `--erst`) und `test_tor_positive_lists_of_part_b3` (rote Fälle `zurueck …` und `fertig …`). Unter
-   Windows, nicht gelaufen: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil. Gemessen im Abnahmeblock des Pilots
+   Windows gemessen (unten): `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil (alt: „Unter Windows, nicht gelaufen:
+   `datei_entfernen_nur_eigen_und_mit_dem_inhalt` im Windows-Teil.“). Gemessen im Abnahmeblock des Pilots
    am 04.12.2026 in der Windows-VM: Eine Erstinstallation, die nach `WbEinrichtenErst` und vor `StartServices` abbricht (Abbruch
    über eine Transformation des Prüfaufbaus), endet mit 1603 und den Ereignissen 200 Modus 2 und 200 Modus 4; danach gibt es keine
    Ebene, keinen Programmordner, keinen Dienst und keine Quelle, und die nächste Erstinstallation endet mit 0. alt: „In der VM offen:
@@ -2924,7 +2989,8 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    - Unter Windows als Administrator gelaufen und grün: `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`,
      `baum_entfernen_folgt_keiner_junction`, `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`.
    - In allen sechs Aufrufen von `msiexec` lief EventLog mit derselben Prozess-ID, und kein Protokoll enthielt `Error: 352`.
-   Unter Windows nicht gelaufen bleibt `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (oben). alt: „unter Windows, nicht gelaufen:
+   - Gemessen am 04.12.2026 in der Windows-VM: `datei_entfernen_nur_eigen_und_mit_dem_inhalt` als Administrator grün, rc 0, 1 Test.
+   alt: „Unter Windows nicht gelaufen bleibt `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (oben).“ Davor: „unter Windows, nicht gelaufen:
    `baum_entfernen_nimmt_alles_unter_einer_eigenen_wurzel`, `baum_entfernen_folgt_keiner_junction`,
    `baum_entfernen_nimmt_nichts_wenn_ein_eintrag_nicht_zu_oeffnen_ist`. In der VM offen: eine Erstinstallation, die abbricht, nachdem
    `wb-halter` lief; danach keine Ebene.“
@@ -3440,6 +3506,59 @@ sonst `ausnahme_ohne_ordner`), und dass keine Datei der Ordnerliste die Ausschlu
 liegen im Paket nur dort und nur mit der sha256 jeder Datei. Die Referenz (`ausschluss_lesen`, `trifft`) kennt die Zeile mit `!` nicht; der
 Prüfer liest sie selbst und gibt der Referenz nur die übrigen Zeilen (OPEN 35 a).
 
+**jiti für pi (Nachtrag 04.12.2026; Vertrag gate, Abschnitt 9 und OPEN 1, M3).** pi lädt eine Erweiterung (`-e`, also die Hülle des
+Gate) nur mit dem Paket `jiti`; ohne jiti meldet pi `Cannot find module 'jiti'` (Vertrag gate, M3), und ein Lauf mit einer Nachricht
+endet mit rc 1 ohne Modellaufruf (Vertrag gate, Abschnitt 9). pi 1.7.0 und 1.8.0 verlangen in ihrer `package.json` genau `jiti` 2.7.0.
+pi sucht jiti im Ordner `node_modules/` über `dist/bundle/` und findet es unter `<pi>/node_modules/jiti/` (gemessen am Mac und auf einem
+Linux-Rechner mit pi 1.7.0 und 1.8.0, je unter Node und Bun). Pfad im Paket: Windows `lib/pi/node_modules/jiti/` neben
+`lib/pi/dist/bundle/`. Das deb liefert heute kein pi (OPEN 36 a: unter Linux installiert die Person pi mit npm, das jiti als Abhängigkeit
+mitbringt, hergeleitet). Liefert das deb künftig das Bündel von pi, liegt jiti unter `usr/lib/werkbank/pi/node_modules/jiti/` neben
+`usr/lib/werkbank/pi/dist/bundle/`; das ist offen (OPEN 36). alt: „und läuft ohne die Hülle weiter (gemessen am Mac unter Node 26.13)“;
+„findet jiti unter `lib/pi/node_modules/jiti/` neben `lib/pi/dist/bundle/` (gemessen am Mac …)“.
+Herkunft: das npm-Archiv `https://registry.npmjs.org/jiti/-/jiti-2.7.0.tgz`, 427 320 Byte, sha256
+`8dd0d365fb49c0e7cc42d6a00df6fb2da9056fc24492094346fc34ecdbcf28ca` (gemessen). Die Ordnerliste liegt unter
+`rust/paket/windows-x64/fremd-ordner-jiti.txt`: 16 Dateien, 1 751 293 Byte, gemessen am 04.12.2026 durch Lesen des Archivs im Speicher.
+Die Zeile wird lauten: `daten lib/pi/node_modules/jiti fremd-ordner:jiti:2.7.0:<sha256 der Ordnerliste>`, mit der Ausnahme
+`!lib/pi/node_modules/jiti/  # <grund>`. Sie kommt **zusammen mit der Zeile für pi** in die Positivliste, weil pi ohne jiti keine Hülle
+lädt; ein Test hält beide Zeilen zusammen (`FremdEchteListe.test_the_line_of_jiti_comes_only_with_the_line_of_pi`). Wie bei pi fehlt das
+Verzeichnis der Teile: `dist/babel.cjs` bündelt die Pakete von Babel und weitere, `dist/jiti.cjs` bündelt unter anderem `mlly`; die Zeile
+ergäbe heute allein `ohne_verzeichnis` (Test `FremdEchteListe.test_the_folder_list_of_jiti_is_well_formed_and_passes_the_checker`; OPEN 36).
+In der Stückliste steht jiti mit der Herkunft `registry.npmjs.org`; Stufe 4 erlaubt sie heute nicht, die Ausnahme braucht eine Änderung
+der Referenz wie für Bun (OPEN 35).
+
+**Quellenform `eigen:` (Nachtrag 04.12.2026; Vertrag gate, E2 und OPEN 7).** Eigene Dateien des Projekts, die ein Endungsmuster der
+Ausschlussliste träfe, kommen nur über diese Form ins Paket: `daten <ziel> eigen:<pfad>:<sha256>`. `pfad` liegt unter `rust/`, Zeichen
+`[A-Za-z0-9._-]` mit Trenner `/`, kein Segment `.` oder `..`; `sha256` ist die der Datei im Arbeitsbaum, 64 Zeichen in Kleinschrift. Die
+Art ist immer `daten`. Erlaubt sind nur die Ziele der Menge `EIGEN_ZIELE` in `rust/paket/bau.py` (sonst `eigen_ziel`). Heute sind das die
+Hüllen von pi und opencode um `wb-gate` (Vertrag gate, Abschnitt 9). Eine weitere Hülle bringt je Plattform eine Zeile in `EIGEN_ZIELE`,
+in der Positivliste und in der Ausschlussliste; keine bestehende Zeile ändert sich, und keine Prüfung zählt die Ziele.
+
+| Datei im Arbeitsbaum | Ziel Ubuntu | Ziel Windows | sha256 |
+|---|---|---|---|
+| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262` |
+| `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
+
+Herkunft: eigene Dateien des Projekts, Fassung 1 (Kopf der Datei). Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
+die Zeile der Positivliste, und der Prüfer vergleicht sie mit der Datei. Ändert sich eine Hülle, ändern sich ihre Zeilen in beiden
+Positivlisten und diese Tabelle.
+
+Jedes Ziel einer Zeile `eigen:` braucht seine Ausnahme `!<ziel>  # <grund>` in der Ausschlussliste (Grund mit mindestens 12 Zeichen);
+ohne sie trifft `*.js` das Ziel (`ausschluss_getroffen`). Die Ausnahme nennt genau eine Datei: kein `/` am Ende, kein `*`, Kleinschrift,
+die Zeichen eines Pfads (sonst `ausschluss_form`). Sie hebt nur die Endungsmuster für genau diese Datei auf. Ein Nachbar im selben Ordner
+bleibt getroffen, Pfad-, Ordner- und `crate:`-Muster gelten weiter. Jede Ausnahme `!<pfad>` nennt das Ziel einer Zeile `eigen:` (Stufe 5a
+der Gegenprobe, `ausnahme_ohne_eigen`); eine Ausnahme für eine Datei mit der Quelle `datei:` ist rot. Eine Ausnahme für eine Datei hebt nie
+einen Ordner auf: `!lib/p/b` ohne `/` ist die Form für eine Datei.
+
+Der Bau prüft die Zeilen `eigen:` vor dem Stufen (deb: `befehl_stufen`, Windows: `befehl_stufen_windows`), kopiert die Datei und
+vergleicht die sha256 nach dem Kopieren; bei einer Abweichung endet er mit 65 und `paket.eigen_sha`. Der Prüfer `bau.py lieferliste`
+meldet die Codes `eigen_form`, `eigen_ziel`, `eigen_fehlt`, `eigen_sha` und `ausnahme_ohne_eigen` (Tabelle im Nachtrag „Ausschlussliste
+und LocalDumps des Windows-Pakets“). Die Referenz (`liste_lesen`, `ausschluss_lesen`, Stufe 5a) kennt die Form `eigen:` und die Ausnahme
+`!<pfad>`; die Ausnahme `!<ordner>/` kennt sie weiter nicht (OPEN 35 a). Fälle: `liste-gueltig-huelle`, `liste-gueltig-huelle-linux`,
+`liste-huelle-ohne-ausnahme`, `liste-ausnahme-*`, `liste-form-eigen-*`, `liste-eigen-quelle-fehlt`. Tests in `rust/paket/test_bau.py`:
+`Lieferliste.test_the_shells_need_their_exception_and_their_pinned_file`,
+`Lieferliste.test_the_real_shells_are_exactly_the_targets_of_the_contract`, `FremdOrdner.test_a_file_exception_does_not_lift_a_folder`, `Bau.test_the_deb_stages_the_shells_with_their_pinned_sha256`, der
+Stufentest von `MsiBau` und die Klasse `Huellen` (G-21 und G-22 gegen die echten Hüllen).
+
 **Stückliste (Z4).** Bun ist keine Bibliothek von `crates.io`. Die Stückliste bekommt eine Zeile
 `bun<TAB>1.4.4<TAB><lizenz><TAB>github.com/oven-sh/bun`. Der Lizenzausdruck hängt an OPEN 34. Stufe 4 der Stückliste
 (`paket.stueckliste_herkunft`) erlaubt diese Herkunft heute nicht; die Ausnahme braucht eine Änderung der Referenz (OPEN 35), wie für
@@ -3723,7 +3842,7 @@ Die Zusagen des deb stehen im Teil A (ZL1 bis ZL7), die Außentests des deb dort
 |---|---|---|
 | Z1 | Ein Auslieferungsbau enthält die Attrappe nicht. | Fälle `manifest-merkmal-verboten-*`, `liste-ausschluss-getroffen-attrappe`; Außentest AT-8 |
 | Z2 | Paketinhalt, Manifest und Positivliste nennen dieselben Dateien. Eine Datei ohne Eintrag kommt nicht mit, ein Eintrag ohne Datei bricht den Bau. | Fälle `liste-ungelistet*`, `liste-fehlt-im-baum`; AT-8 |
-| Z3 | Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node. Einzige Laufzeit für JavaScript ist Bun in der festen Fassung des Abschnitts „Gelieferte Laufzeit Bun für pi (Windows)“, nur im Windows-Paket, nur unter `lib/bun/` und nur für pi (Nachtrag 01.12.2026, Entscheid des Orchestrators, 30.11.2026). alt: „Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node.“ | Fälle `liste-ausschluss-getroffen-*`; AT-4; für Bun die sha256 der Zeile `fremd:bun` (OPEN 35); für pi (Nachtrag 01.12.2026) der Ordner `lib/pi/dist/bundle/` mit der Ausnahme `!lib/pi/dist/bundle/` und der sha256 jeder Datei (Quelle `fremd-ordner:`) |
+| Z3 | Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node. Einzige Laufzeit für JavaScript ist Bun in der festen Fassung des Abschnitts „Gelieferte Laufzeit Bun für pi (Windows)“, nur im Windows-Paket, nur unter `lib/bun/` und nur für pi (Nachtrag 01.12.2026, Entscheid des Orchestrators, 30.11.2026). alt: „Kein Testwerkzeug, kein Entwicklerwerkzeug und kein Skript im Paket; kein Python, kein Node.“ | Fälle `liste-ausschluss-getroffen-*`; AT-4; für Bun die sha256 der Zeile `fremd:bun` (OPEN 35); für pi (Nachtrag 01.12.2026) der Ordner `lib/pi/dist/bundle/` mit der Ausnahme `!lib/pi/dist/bundle/` und der sha256 jeder Datei (Quelle `fremd-ordner:`); für die Hüllen von pi und opencode (Nachtrag 04.12.2026, Vertrag gate, E2) je Datei die Ausnahme `!<ziel>` und die sha256 der Quelle `eigen:`, nur für die Ziele von `EIGEN_ZIELE`; für jiti (folgt mit pi) der Ordner `lib/pi/node_modules/jiti/` wie pi. alt: ohne die Hüllen und ohne jiti |
 | Z4 | Jede Bibliothek im Paket steht in der Stückliste mit Lizenz und Herkunft `crates.io`. Ausnahme: eine gelieferte Fremddatei (Quelle `fremd:`) steht mit ihrer Herkunft im Paketvertrag, für Bun `github.com/oven-sh/bun` (Nachtrag 01.12.2026; Referenz OPEN 35). | Fälle `stueckliste-*`; AT-9 |
 | Z5 | Die ausgelieferte MSI trägt eine gültige Authenticode-Signatur; ein manipuliertes Paket wird abgelehnt. Der Signaturschlüssel liegt nie im Repository und nie im Bauablauf des Produkts. | AT-2 |
 | Z6 | Die Installation braucht kein Netz und keine Eingabe. | AT-1, AT-5 |
@@ -4059,6 +4178,8 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     genau diesen Ordner, nie für `*.js` allgemein (Abschnitt „Quellenform `fremd-ordner:`“); `BlueOak-1.0.0` ist `frei`. **Offen:** das
     Verzeichnis der gebündelten Teile von pi, **vor der Auslieferung** und wie bei Bun (Lizenzen, Texte, Quellen); die Zeile für pi steht
     deshalb noch nicht in der Positivliste; die CPU-Stufe (b). Der Text darunter ist der Vorschlag vom 01.12.2026 mit seinen Messwerten.
+    Nachtrag 04.12.2026: Mit pi kommt jiti 2.7.0 (Abschnitt „jiti für pi“); offen sind auch das Verzeichnis der gebündelten Teile von
+    jiti und die Herkunft `registry.npmjs.org` in Stufe 4 der Stückliste (OPEN 35).
     (a) Das Paket liefert Bun, aber nicht pi. Unter Linux
     installiert die Person pi mit npm; unter Windows ohne Node gibt es diesen Weg nicht. **Vorschlag zur Herkunft** (gemessen am
     01.12.2026, nichts ausgeliefert, nichts geändert): das npm-Paket `@earendil-works/pi-coding-agent` in Fassung 1.7.0 (die
@@ -4173,8 +4294,11 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `wb-plattform` den Hinweis, die Beschreibung fehle (hergeleitet). Vor der ersten Auslieferung an die Firma kommt eine
     Meldungstabelle als Ressource ins eigene Programm, keine Bibliothek von .NET; dann trägt die MSI `EventMessageFile` ein, und die
     Positivliste `msi_ereignisquelle` bekommt die Zeile.“
-42. **Rollback der angelegten Ordner (Teil B4), gebaut und am 04.12.2026 in der VM gemessen bis auf einen Windows-Test. (a) und (b)
-    geschlossen am 03.12.2026** (Entscheide des Orchestrators, 03.12.2026; alt: „gebaut, nicht gemessen“). Gebaut (Nachtrag „Rollback
+42. **Rollback der angelegten Ordner (Teil B4), gebaut und ganz gemessen am 04.12.2026 in der Windows-VM. (a) und (b)
+    geschlossen am 03.12.2026** (Entscheide des Orchestrators, 03.12.2026; alt: „gebaut und am 04.12.2026 in der VM gemessen bis auf
+    einen Windows-Test“; davor: „gebaut, nicht gemessen“). Gemessen am 04.12.2026 in der Windows-VM:
+    `datei_entfernen_nur_eigen_und_mit_dem_inhalt` als Administrator grün, rc 0, 1 Test. Damit sperrt OPEN 42 die Auslieferung nicht mehr.
+    Gebaut (Nachtrag „Rollback
     der Erstinstallation (Teil B4)“, 03.12.2026): die Marke `erst-offen` des
     Laufs, die Rückwärtsaktion `WbEinrichtenErstZurueck` (`--entfernen --rollback`) direkt vor `WbEinrichtenErst` und die Commit-Aktion
     `WbEinrichtenErstFertig` (`--einrichten`) direkt danach. (a) Der Rollback eines offenen Laufs nimmt `halter\geheim\` und
@@ -4183,8 +4307,8 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     `PURGE=1`“). Gemessen im Abnahmeblock des Pilots am 04.12.2026 in der Windows-VM: (b) ganz (Nachtrag „Entfernen und `PURGE=1`“,
     Pflichtfall „kein stilles Scheitern“) und von (a) der Abbruch vor `StartServices` (Nachtrag B4, Punkt 7). Gemessen am 04.12.2026 in
     der Windows-VM ist auch der Abbruch, nachdem `wb-halter` lief, mit Daten, mit einer Junction und mit den drei Fällen
-    `baum_entfernen_*` des Windows-Teils (Nachtrag B4, Punkt 7). Offen und Sperre der Auslieferung bleibt nur der Windows-Test
-    `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4, Punkt 7), der unter Windows noch nicht lief. alt: „Offen und Sperre der
+    `baum_entfernen_*` des Windows-Teils (Nachtrag B4, Punkt 7). alt: „Offen und Sperre der Auslieferung bleibt nur der Windows-Test
+    `datei_entfernen_nur_eigen_und_mit_dem_inhalt` (Nachtrag B4, Punkt 7), der unter Windows noch nicht lief.“ Davor: „Offen und Sperre der
     Auslieferung bleibt von (a) der Abbruch, nachdem `wb-halter` lief, mit den drei Fällen des Windows-Teils (Nachtrag B4, Punkt 7).“
     alt: „Gemessen ist nichts davon; der Bau der MSI, der Kreuzbau und die Fälle in der VM sind vor der Auslieferung Pflicht.“
     alt: „Rollback der angelegten Ordner (Teil B4), gebaut, nicht gemessen; zwei Punkte offen, vor der Auslieferung Pflicht. […] Offen: (a)

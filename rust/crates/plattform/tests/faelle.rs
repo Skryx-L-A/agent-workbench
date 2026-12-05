@@ -79,6 +79,15 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-stufe-10-vor-12", 10),
     ("steuer-stufe-12-vor-13", 12),
     ("steuer-port-fremd-aufrufer-ohne-job", 13),
+    // Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)"
+    ("steuer-projekt-neu-filter-halb", 18),
+    ("steuer-projekt-neu-sperre-besteht", 0),
+    ("steuer-projekt-neu-transaktion-belegt", 18),
+    ("steuer-lauf-start-erlaubnis-halb", 18),
+    ("steuer-lauf-ende-erlaubnis-bleibt-fremde", 0),
+    ("steuer-projekt-loeschen-sublayer-bleibt", 0),
+    ("steuer-dienststart-ausnahme-ohne-sperre-gesetzt", 0),
+    ("steuer-dienststart-ausnahme-ohne-sperre-scheitert", 18),
 ];
 
 fn ordner() -> PathBuf {
@@ -151,8 +160,9 @@ fn die_faelle_steuer_stufen_1_bis_8() {
     // 56 cases of the contract, the 3 of the addendum of 30.11.2026 to rule 4, the 2 at the limit of stage 1 (exactly 4096
     // and 4097 bytes before the LF), the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person, and
     // the 3 of finding W6, the 11 of `peer` and the 4 of `peer` for children (way (C)) (Nachtrag 01.12.2026), and the 2 of
-    // `PEB.Ldr` (decision of the orchestrator, 01.12.2026)
-    assert_eq!(faelle.len(), 96);
+    // `PEB.Ldr` (decision of the orchestrator, 01.12.2026), and the 8 of the addendum of 04.12.2026 "Netzgrenze je
+    // AppContainer-SID (Schritt N1)"
+    assert_eq!(faelle.len(), 104);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

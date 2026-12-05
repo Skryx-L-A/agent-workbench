@@ -1,0 +1,266 @@
+{
+ "beschreibung": "P1 mit Branchmodell und Ticket-Schluessel, P2 mit der Vorgabe",
+ "anforderungen": [
+  "A152"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": null,
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.zweig_modell",
+  "et.ticket_fehlt"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [],
+   "projekte": {
+    "p1": {
+     "branchmodell": "gitflow",
+     "ticket": {
+      "muster": "[A-Z][A-Z0-9]+-[0-9]+ "
+     }
+    }
+   }
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei Remote-Attrappen, eine je Projekt"
+ ],
+ "schritte": [
+  {
+   "name": "p1-a",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p1",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "PRJ-1 Neue Ansicht",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "p1-b",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p1",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "meinzweig",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "PRJ-2 Neue Ansicht",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "p1-c",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p1",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "feature/y",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Ohne Schluessel",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "p2-a",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p2",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "PRJ-1 Neue Ansicht",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "p2-b",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p2",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "meinzweig",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "PRJ-2 Neue Ansicht",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "p2-c",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p2",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.beispiel.invalid/team/anderes.git",
+     "zweig": "feature/y",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Ohne Schluessel",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}
