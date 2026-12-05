@@ -1,0 +1,97 @@
+{
+ "name": "a194-modell-enger-als-route",
+ "regeln": [
+  "D16",
+  "A194"
+ ],
+ "beschreibung": "Ein lokales Modell mit eigenem Eintrag ist enger als seine Route; ein anderes Modell derselben Route bleibt bei der Vorgabe.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "cloud-a",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "cloud-i",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-a",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "cloud-a",
+     "cloud-i",
+     "lokal-a"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "cloud-a",
+     "lokal-a"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-a",
+     "kunde": "k-a"
+    }
+   ]
+  },
+  "modellklassen": [
+   {
+    "anbieter": "wb-lokal",
+    "klassen": [
+     "oeffentlich",
+     "intern"
+    ],
+    "modell": "lokal-klein"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "lokal-a",
+   "kunde": "k-a",
+   "anbieter": "wb-lokal",
+   "modell": "lokal-klein"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "lokal-a",
+   "kunde": null,
+   "anbieter": "wb-lokal",
+   "modell": "lokal-klein"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "lokal-a",
+   "kunde": "k-a",
+   "anbieter": "wb-lokal",
+   "modell": "lokal-gross"
+  }
+ ]
+}

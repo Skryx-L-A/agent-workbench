@@ -14,6 +14,7 @@ pub(crate) struct Felder {
     pub(crate) arbeitsordner: String,
     pub(crate) effort: Option<String>,
     pub(crate) name: Option<String>,
+    pub(crate) berater: Option<String>,
 }
 
 /// Read access to the parts of a start that both forms share. [`crate::pruefen`] takes either form.
@@ -42,6 +43,9 @@ pub trait Startform {
     fn kunde(&self) -> Option<&str>;
     /// The working folder: an absolute, normalized path.
     fn arbeitsordner(&self) -> &str;
+    /// The advising model (version 2, optional key `berater`; contract `modellwahl`, section 10.4), or `None`: the start
+    /// has one recipient, as before. Always `None` in version 1.
+    fn berater(&self) -> Option<&str>;
 }
 
 /// A start as the view sends it to the service. It carries no session key.
@@ -204,6 +208,9 @@ impl Startform for Startanfrage {
     fn arbeitsordner(&self) -> &str {
         &self.felder.arbeitsordner
     }
+    fn berater(&self) -> Option<&str> {
+        self.felder.berater.as_deref()
+    }
 }
 
 impl Startform for Startdatei {
@@ -230,6 +237,9 @@ impl Startform for Startdatei {
     }
     fn arbeitsordner(&self) -> &str {
         &self.felder.arbeitsordner
+    }
+    fn berater(&self) -> Option<&str> {
+        self.felder.berater.as_deref()
     }
 }
 

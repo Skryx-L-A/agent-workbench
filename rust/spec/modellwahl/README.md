@@ -35,6 +35,8 @@ andere ist nicht gebaut; die Fälle prüft `pruefen.py` mit einer eigenen Umsetz
 | `pruefen.py` | prüft jeden Fall gegen das Schema und rechnet das Ergebnis mit den Regeln dieses Vertrags nach |
 | `faelle/`, `erwartet/` | je Fall eine Eingabe und das erwartete Ergebnis, gleicher Dateiname |
 | `glieder.json` | die Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2), `gesperrt` und `frei`; erzeugt von `bau-faelle.py` |
+| `faehigkeiten.json` | die feste Tabelle der Fähigkeiten je Harness mit Fassung und die Ränge der Modelle (Abschnitt 10.1); erzeugt von `bau-faelle.py` |
+| `faelle-paar/`, `erwartet-paar/` | die Fälle der Art `paar` (Abschnitt 10.7) |
 
 ## 1. Die erkannte Liste
 
@@ -507,6 +509,9 @@ Vier Arten (alt: drei), je Fall `faelle/<name>.json` und `erwartet/<name>.json`:
 
 Dazu `glieder.json` mit den Namen der Regel „`auto` als eigenes Glied“ (Abschnitt 4, Nachtrag 2): `gesperrt` (17) und `frei` (9).
 
+Eine fünfte Art, `paar` (18 Fälle), steht in eigenen Ordnern (Abschnitt 10.7, Nachtrag A199). `pruefen.py` prüft dazu
+`faehigkeiten.json` und meldet einen Fall der Art `paar` außerhalb von `faelle-paar/` und jeden anderen Fall darin als Fehler.
+
 Die Zeitpunkte sind neutrale Zahlen (`1000000000`), keine Daten. Prüfweg wie bei den anderen Verträgen (`rust/gates.sh vertraege`):
 
 ```sh
@@ -555,8 +560,135 @@ Folgen der Messung:
 | `halter` | gebaut: `GET /models` des Ziels `copilot` immer messen, nicht nur hinter `erststart_antwortform`; die Liste und „zuletzt angefragt“ nach Abschnitt 1 dauerhaft ablegen (Vertrag `halter`, Abschnitt 4, Punkt „Modellliste ablegen“). Gebaut: nach einer Anmeldung und ohne gültige Liste `GET /models` selbst abfragen, mit Begrenzung (Vertrag `halter`, Abschnitt 4, Punkt „Eigene Abfrage“; Entscheid des Orchestrators, 29.11.2026). Gebaut: je Ziel eine Liste und „zuletzt angefragt“, jedes Ziel selbst abgefragt, je Ziel mit eigenem Plan; Namensregel für den Namen des Ziels (Abschnitt 1, „Ort“; Entscheid des Orchestrators, 29.11.2026). |
 | `dienst` | `--worker` setzen; Rückfall vor dem Schreiben der Startdatei entscheiden; Hinweis und „zuletzt angefragt“ in der Sitzungsliste; Frist und Antwort an den Orchestrator (Vertrag 1). Gebaut (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkte 1 bis 3; `rust/crates/dienst/src/sitzung.rs`, `anfordern.rs`, `rueckfall.rs`): `--worker` setzen, der Rückfall vor dem Schreiben der Startdatei, der Hinweis im Feld `modellwahl` der Sitzungsliste, Frist und Antwort an den Orchestrator. Nicht gebaut: „zuletzt angefragt“ in der Sitzungsliste. alt: „Nicht gebaut.“ Der Leser bietet dafür `modellwahl::liste_fuer(harness, route, heim, uid, schluessel, jetzt_ms)` (alt: ohne `schluessel`) (bei `copilot` die Liste des Ziels der Route, Abschnitt 1, „Ort“), `modellwahl::lage(liste, harness, modell, effort, jetzt_ms)` und `modellwahl::entscheiden(lage, worker, modell, route_modell, grenze)` mit `Entscheid::Rueckfall { weg, modell, hinweis }`. |
 | `einstellungen` | keiner; die Grenze bleibt, wie sie ist. |
+| `regelebenen` (Abschnitt 10.2) | Katalogschlüssel `modellpaare`: Bereich `admin`, Ebenen `firma`, `gruppe`, `nutzer`, Kombination `schnitt` wie `modellklassen`, Liste von Einträgen genau `{"anbieter", "arbeitet", "beraet"}`, kein Eintrag doppelt, Vorgabe `[]`. Nicht gebaut. |
+| `start` (Vertrag 1, Abschnitt 10.4) | das optionale Feld `berater`, die Stufe der Regel 10.3 vor Stufe 16a, die Codes `modellwahl.paar_ungueltig` und `modellwahl.paar_nicht_erlaubt`, zwei Empfänger in Stufe 16a, die Übergabe an `claude`. Nicht gebaut. |
+| `datentor` (Abschnitt 10.5) | keiner über den Nachtrag A199 (Empfängerliste) hinaus. |
+| `modellweg`, Protokollzeile (Abschnitt 10.6) | keiner in diesem Nachtrag; Vermerk an A85 (OPEN M20). |
 | `halter` (Lage 1, Abschnitt 5) | eigene Abfrage `GET /models` des Ziels `copilot`, nur lesend und ohne Chat-Anfrage. Auslöser: nach der Anmeldung und immer, wenn keine gültige Liste vorliegt (keine, ungültig, `nicht_geprueft`, älter als die Höchstdauer). Das Ergebnis legt er wie jede Messung nach Abschnitt 1 ab. Ob der Dienst die Abfrage vor einem Start anstößt und wie lange er darauf wartet, legt Vertrag `halter` fest; auf eine Messung durch die CLI wartet kein Start. |
 | `dienst` (Rückfall beim Menschen, Abschnitt 5) | die Regel „tragfähig“: Tabelle für (a), Prüfung für (b), sonst Ende `modellwahl.kein_waehlbares_modell` mit dem Text „kein waehlbares Modell“, ohne Startdatei und mit dem Hinweis der Lage als Grund. Bei (b) die Startdatei mit dem gewählten Modell und dem Hinweis „Wahl der Werkbank“. Gebaut im Dienst (Vertrag `dienst`, Nachtrag „Modellwahl beim Start“, Punkt 3a; `rueckfall.rs`, `a_tragfaehig` und `werkbank_wahl`). Der Leser bietet die Regel als `modellwahl::tragfaehig(entscheid, start_modell, liste, harness, route_modell, jetzt_ms)` mit `Wahl::Rueckfall { weg, modell, hinweis, werkbank }` oder `Wahl::Ende { grund }`; die Fälle `wahl-*` rechnen sie nach (Abschnitt 5, Nachtrag „Regel tragfähig im Leser“). Der Dienst hat eine eigene Umsetzung (`a_tragfaehig`, `werkbank_wahl`) und kann den Leser übernehmen; die Prüfung nach Stufe 18 und die Regel der offenen lokalen Route bleiben beim Dienst. alt: „Der Leser `modellwahl::entscheiden` und die Fälle `wahl-*` kennen heute nur den Rückfall (a) in allen vier Lagen (OPEN M13).“ |
+
+## 10. Nachtrag A199: Fähigkeiten je Harness und Berater je Worker (Entscheid des Orchestrators, 04.12.2026)
+
+Herkunft: A199 der Anforderungsliste. Ein günstiges Modell arbeitet, ein stärkeres berät (Advisor). Dieser Nachtrag legt fest:
+die feste Tabelle der Fähigkeiten je Harness, die Paare je Anbieter, die Regel für ein Paar, das Feld `berater` am Start und die
+Frage an das Datentor. Gebaut ist nichts davon; `pruefen.py` rechnet die Fälle mit einer eigenen Umsetzung nach.
+
+### 10.1 Fähigkeiten je Harness: `faehigkeiten.json`
+
+Die Tabelle ist eine feste Datei mit Fassung. Sie kommt nie aus dem Netz und wird nie beim Start gemessen. Eine neue Fassung
+entsteht nur mit einer neuen Messung der Dokumentation oder des Harness, eingetragen in `bau-faelle.py` (`FAEHIGKEITEN`).
+
+| Schlüssel | Typ | Bedeutung |
+|---|---|---|
+| `fassung` | `1` | Fassung der Form |
+| `stand` | Text | Tag der Messung, aus der die Werte stammen |
+| `harnesses` | Objekt, Schlüssel ein Harness | je Harness genau `version` (die gemessene Fassung) und die fünf Spalten unten |
+| `raenge` | Objekt, Schlüssel ein Modellname | Rang je Modell als Ganzzahl ab 1; höher heißt stärker (Abschnitt 10.3) |
+
+Die fünf Spalten: `advisor` (ein beratendes Modell), `subagent_modell` (ein eigenes Modell je Subagent), `effort`, `schnell` (ein
+schneller Modus) und `json_tokens` (nicht interaktive Ausgabe als JSON mit Tokenzahlen). Jede Spalte ist ein Objekt mit genau:
+
+- `verfuegbar`: `ja`, `nein` oder `nicht_belegt`. **Nur `ja` ist wählbar.** `nein` heißt: Die Quelle sagt, dass es fehlt.
+  `nicht_belegt` heißt: Die Quelle nennt es nicht; es ist nicht widerlegt. Beides zählt gleich (fail closed).
+- `weg`: Option, Einstellung oder Feld, über das der Harness es nimmt; Text genau bei `ja`, sonst `null`.
+- `bedingung`: `null` oder ein Objekt mit einem oder mehreren dieser Schlüssel: `anbieter` (nur diese Anbieter der Route),
+  `modelle` (nur diese Modelle), `experimentell` (`true`: der Harness nennt es experimentell).
+
+Stand 04.12.2026 (Quelle: Dokumentation der Harnesses, gelesen am 04.12.2026; die Datei trägt die Werte):
+
+| Harness, Fassung | `advisor` | `subagent_modell` | `effort` | `schnell` | `json_tokens` |
+|---|---|---|---|---|---|
+| `claude` 2.1.337 | `ja`, `--advisor <modell>`, Einstellung `advisorModel`; nur Anbieter `anthropic`, `anthropic-aws`, `anthropic-google`; experimentell | `ja` | `ja`, `--effort` | `ja`, nur `claude-fable-5-2`, `claude-opus-5-5`, `claude-opus-5` | `ja`, `-p --output-format json` |
+| `codex` 0.174.0 | `nicht_belegt` | `ja` | `ja` | `ja` | `ja`, `exec --json` |
+| `copilot` 1.0.120 | `nicht_belegt` | `ja` | `ja`, `--reasoning-effort` | `nicht_belegt` | `ja`, `--usage-output-file` |
+| `opencode` 2.3.2 | `nicht_belegt` | `ja` | `ja`, Variante des Modells | `nicht_belegt` | `nicht_belegt` (Ausgabe ja, Tokenfelder nicht belegt) |
+| `pi` 1.8.0 | `nicht_belegt` | `nein` | `ja`, `--thinking` | `nicht_belegt` | `ja`, `--mode json` |
+
+Die Anbieter der Route von `claude`: `anthropic` (Anthropic API), `anthropic-aws` (Claude Platform on AWS), `anthropic-google`
+(Google Cloud, von Anthropic betrieben). Ohne Advisor nach der Quelle: Bedrock, Google Cloud Agent Platform, Microsoft Foundry; sie
+heißen hier `bedrock`, `google-agent-platform` und `foundry`. OpenRouter ist kein Harness, sondern ein Anbieter; seine Werte stehen
+nicht in der Tabelle. Bis heute nennt Vertrag 2 keinen Anbieter an der Route von `claude` (Abschnitt 4: Anbieter nur `copilot` und
+`wb-lokal`); woher der Anbieter kommt, ist OPEN M18.
+
+### 10.2 Paare je Anbieter
+
+Ein Paar ist `{"anbieter", "arbeitet", "beraet"}`: Anbieter der Route nach der Form von `anbieter` (Abschnitt 1), `arbeitet` und
+`beraet` je ein Modellname nach der Namensregel. Die Paare stellt der Admin, nie der Worker und nie die Liste der Messung. Quelle ist
+der Katalogschlüssel `modellpaare` von Vertrag `regelebenen`, Bereich `admin`, Kombination `schnitt` wie `modellklassen`: Nur die
+Ebene `firma` nimmt Paare auf; eine Gruppe oder Person nimmt nur Paare weg. Vorgabe ohne Eintrag: `[]`, also kein Berater (fail
+closed). Ist der Wert nicht lesbar (`ebenen.wert_ungueltig`), gilt kein Paar. Der Vorschlag für die Zeile des Katalogs geht an
+Vertrag `regelebenen` (Abschnitt 9 unten).
+
+### 10.3 Regel für ein Paar
+
+Ein Start mit Harness `h`, Anbieter `a` der Route, Modell `m` und Berater `b` (nicht `null`) prüft in dieser Reihenfolge; die erste
+Verletzung entscheidet:
+
+1. `b` führt `auto` als eigenes Glied (Abschnitt 4): `modellwahl.paar_ungueltig`, Grund `auto`.
+2. `h` hat keine Zeile, oder `advisor` von `h` ist nicht `ja`: `modellwahl.paar_ungueltig`, Grund `advisor_nicht_ja`.
+3. Die Bedingung von `advisor` nennt Anbieter, und `a` ist keiner davon: `modellwahl.paar_ungueltig`, Grund
+   `anbieter_ohne_advisor`.
+4. `m` oder `b` hat keinen Rang in `raenge`: `modellwahl.paar_ungueltig`, Grund `rang_unbekannt`. Der Vergleich ist Byte für
+   Byte (Abschnitt 2); ein Kurzname wie `opus` hat keinen Rang.
+5. Der Rang von `b` ist kleiner als der Rang von `m`: `modellwahl.paar_ungueltig`, Grund `berater_niedriger`. Gleicher Rang ist
+   erlaubt.
+6. Die Paare des Admins sind nicht lesbar: `modellwahl.paar_nicht_erlaubt`, Grund `paare_nicht_lesbar`.
+7. Das Paar `{a, m, b}` steht nicht in den wirksamen Paaren: `modellwahl.paar_nicht_erlaubt`, Grund `paar_fehlt`.
+8. Sonst besteht das Paar. Die Frage an das Tor trägt beide Empfänger (Abschnitt 10.5).
+
+Zwei Codes, damit die Meldung sagt, wer handeln muss: `paar_ungueltig` heißt, der Harness oder die Route trägt das Paar nicht;
+`paar_nicht_erlaubt` heißt, der Admin hat es nicht erlaubt. Die Regel lässt ein Paar nie still fallen: Ein Start mit Berater, der
+eine Regel verletzt, startet nicht, auch nicht ohne Berater. Wählbar nach Abschnitt 4 muss daneben jedes Modell sein, für das es
+eine Liste gibt; für `claude` gibt es keine.
+
+**Ränge** (Projektentscheid, 04.12.2026): `claude-haiku-5-5` 1; `claude-sonnet-5`, `claude-sonnet-5-5` 2; `claude-opus-4-7`,
+`claude-opus-5`, `claude-opus-5-5` 3; `claude-fable-5-2` 4. Belegt ist nach der Quelle nur die Zeile mit `claude-haiku-5-5` als
+arbeitendem Modell (Berater Fable, Opus ab 4.7, Sonnet ab 5 oder Haiku 5.5). Die übrige Ordnung folgt der Familie und ist
+hergeleitet (OPEN M19).
+
+### 10.4 Wahl je Worker: Feld `berater` am Start
+
+Der Start bekommt ein optionales Feld `berater`: ein Modellname oder `null`. Fehlt es oder ist es `null`, ist alles wie bisher: ein
+Empfänger, keine Paarprüfung. Der Effort des Workers bleibt das Feld `effort` des Starts; einen eigenen Effort des Beraters gibt es
+nicht, denn keine Quelle belegt ihn. Ein Paar, das die Regel 10.3 verletzt, sperrt den Start mit dem Code der Regel. Wo die Prüfung
+in „Lauf starten“ steht und wie der Lauf den Berater an `claude` gibt (`--advisor` oder Einstellung `advisorModel`), legt Vertrag 1
+fest (Abschnitt 9 unten).
+
+### 10.5 Datentor: zwei Empfänger
+
+Ein Start mit Berater fragt das Tor mit der Liste der Empfänger (Vertrag `datentor`, Nachtrag A199, Empfängerliste): das arbeitende
+Modell mit `rolle: "arbeitet"`, der Berater mit `rolle: "beraet"`, beide mit dem Anbieter der Route. Das Tor erlaubt nur, wenn die
+Klasse in der Auswahl jedes Empfängers liegt. Hat der Berater die Klasse des Kunden nicht, endet der Start mit
+`start.kunde_route_gesperrt` und dem Grund `klasse-nicht-fuer-modell` (Stufe 16a von Vertrag 1). Ohne Berater fragt der Start wie
+bisher mit einem Empfänger.
+
+### 10.6 Kosten
+
+Die Tokens des Beraters zählen zum Lauf und gehören in die Protokollzeile. Dieser Nachtrag ändert weder Vertrag `modellweg` noch
+die Protokollzeile; es bleibt ein Vermerk an A85 (OPEN M20).
+
+### 10.7 Fälle der Art `paar`
+
+Die Fälle stehen in eigenen Ordnern `faelle-paar/` und `erwartet-paar/`, damit die 100 Fälle der übrigen Arten für ihre Leser gleich
+bleiben. Eingabe: `art` `paar`, `harness`, `anbieter`, `modell`, `berater` (fehlt, `null` oder ein Name), `modellpaare` (die wirksame
+Liste oder `{"code": "ebenen.wert_ungueltig"}`), `kunde` (`null` oder `{"klasse"}`) und `modellklassen` (die wirksamen Einträge).
+Erwartet: `{"ergebnis": "start", "empfaenger": [...]}` oder `{"ergebnis": "gesperrt", "code", "grund"}`. Die Frage an das Tor
+rechnet `pruefen.py` hier nur über die Einträge auf einer Cloud-Route nach (Eintrag des Modells vor dem Eintrag des Anbieters); die
+volle Regel steht in Vertrag `datentor`.
+
+| Fall | Ergebnis |
+|---|---|
+| `paar-erlaubt` | Haiku arbeitet, Opus berät, Paar erlaubt: Start mit zwei Empfängern |
+| `paar-advisor-nicht-belegt` | `copilot`: `paar_ungueltig`, `advisor_nicht_ja` |
+| `paar-advisor-bedrock` | `claude` über `bedrock`: `paar_ungueltig`, `anbieter_ohne_advisor` |
+| `paar-berater-niedriger` | Opus arbeitet, Haiku berät: `paar_ungueltig`, `berater_niedriger` |
+| `paar-nicht-erlaubt` | Haiku mit Fable, nicht in den Paaren: `paar_nicht_erlaubt`, `paar_fehlt` |
+| `paar-berater-ohne-klasse` | Kunde, nur Haiku hat die Klasse: `start.kunde_route_gesperrt`, `klasse-nicht-fuer-modell` |
+| `paar-ohne-berater` | `berater: null`, keine Paare: Start mit einem Empfänger, wie bisher |
+| Gegenfälle | `paar-ohne-feld`, `paar-ohne-berater-mit-kunde`, `paar-beide-mit-klasse`, `paar-rang-gleich`, `paar-rang-familie` (Start); `paar-rang-unbekannt`, `paar-nicht-erlaubt-andere-richtung`, `paar-paare-nicht-lesbar`, `paar-pi-subagent-nein`, `paar-harness-unbekannt`, `paar-berater-auto` (gesperrt) |
+
+Gegenprobe (gemessen, 04.12.2026): Schaltet man je eine Regel ab, werden Fälle rot: `advisor` von `claude` nicht `ja` 11, `bedrock`
+zugelassen 1, Haiku mit Rang 3 1, `advisor` von `copilot` `ja` 1, jedes Paar erlaubt 2, keine Frage an das Tor 1.
 
 ## Entscheid des Betreibers (28.11.2026) und Entscheide des Orchestrators (28. und 29.11.2026)
 
@@ -632,6 +764,16 @@ Die Zeile „nicht geprüft“ beim Worker ist der Entscheid des Betreibers; all
   Attrappe schickt. Damit könnte copilot auch auf der lokalen Route laufen. Offen sind die Liste der Modelle für diesen
   Weg, die Regel „wählbar“ und ob die Route das Modell-Ende stellt. Entscheid des Orchestrators: nicht jetzt bauen, nur
   festhalten. Der Beleg der Messung liegt ausserhalb dieses Repos.
+- **M18 Anbieter der Route von `claude`.** Die Regel 10.3 braucht den Anbieter der Route (`anthropic`, `anthropic-aws`,
+  `anthropic-google`, `bedrock`, …). Vertrag 2 trägt ihn an der Route noch nicht. Bis er dort steht, hat ein Start von `claude` keinen
+  Anbieter, und kein Paar besteht (fail closed).
+- **M19 Ränge.** Belegt ist nur die Zeile mit `claude-haiku-5-5` als arbeitendem Modell. Die Ordnung der übrigen Modelle (etwa
+  `claude-opus-4-7` gegen `claude-sonnet-5-5`) ist aus der Familie hergeleitet. Zu messen mit `--advisor` und je einem Paar; ein
+  abgelehntes Paar senkt den Rang in einer neuen Fassung der Tabelle.
+- **M20 Kosten des Beraters.** Die Tokens des Beraters gehören in die Protokollzeile (Abschnitt 10.6). Ob `claude -p --output-format
+  json` sie getrennt ausweist, ist nicht gemessen. Vermerk an A85; keine Änderung an Vertrag `modellweg`.
+- **M21 Advisor bei den übrigen Harnesses.** `codex`, `copilot`, `opencode` und `pi` haben `advisor` `nicht_belegt`: In den gelesenen
+  Seiten nicht gefunden, nicht widerlegt. Ein Blick in die Änderungslisten kann eine neue Fassung der Tabelle bringen.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

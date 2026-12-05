@@ -11,23 +11,23 @@
    },
    {
     "darf": false,
-    "grund": "kunde-ohne-eintrag",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kunde ohne Eintrag in der Kundenvorgabe",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route c1 nicht freigegeben",
     "protokoll": null
    },
    {
     "darf": false,
-    "grund": "route-fuer-kunde-verboten",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Route c1 ist für diesen Kunden verboten",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route c1 nicht freigegeben",
     "protokoll": null
    },
    {
     "darf": false,
-    "grund": "route-fuer-kunde-nicht-erlaubt",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Route c1 ist für diesen Kunden nicht erlaubt",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route c1 nicht freigegeben",
     "protokoll": null
    },
    {

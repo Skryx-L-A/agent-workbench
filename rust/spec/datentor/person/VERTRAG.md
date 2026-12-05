@@ -64,6 +64,7 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | D4 | `einheit-ohne-klasse` | wie Vertrag 3 | `Einheit ohne gültige Klasse` | (V) |
 | D6 | `klasse-ueber-route` | wie Vertrag 3 | `Klasse der Einheit liegt über Route {route}` | A34 |
 | P3 | `klasse-ueber-person` | Die wirksame Klasse der Einheit (D5) liegt über der Leseklasse der Person. | `Klasse der Einheit liegt über der Leseklasse der Person` | A05, A34 |
+| D16 | `klasse-nicht-fuer-modell` | wie Vertrag 3; die Prüfung der Person nennt kein Modell, also gilt die sichere Vorgabe: Keine Cloud-Route bekommt die höchste Klasse. | `Klasse der Einheit ist für das Modell auf Route {route} nicht freigegeben` | Nachtrag A194, Punkt 3, Schritt 5 |
 | D7 bis D11 | wie Vertrag 3 | wie Vertrag 3 | wie Vertrag 3 | A50, A51, A52 |
 | D1 | `frei` | sonst | `frei` | |
 
@@ -124,7 +125,7 @@ python3 -I -B faelle_bauen.py
 DT_BIN=<programm> DT_FAELLE=sichtbar python3 -I -B aussen_laeufer.py [name ...]
 ```
 
-Stand: 63 Fälle, davon 18 gültige mit 96 Anfragen und 45 ungültige. Ohne Personenregel hätten 51 der 96 Anfragen einen anderen Grund. Für ein Lesen ohne Route (P7) heißt „ohne Personenregel“: nur D4 oder `frei`.
+Stand: 63 Fälle, davon 18 gültige mit 98 Anfragen und 45 ungültige. Ohne Personenregel hätten 51 der 98 Anfragen einen anderen Grund. alt: „96 Anfragen“, vor den zwei Anfragen mit dem Kunden `k-3` (D9 über eine lokale Route). Für ein Lesen ohne Route (P7) heißt „ohne Personenregel“: nur D4 oder `frei`.
 
 ## 7. Nahtstelle Vertrag 4: Treffer, Zitat und Nachfolger
 

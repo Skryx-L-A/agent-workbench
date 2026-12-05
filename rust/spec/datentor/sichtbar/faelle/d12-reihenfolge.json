@@ -36,6 +36,16 @@
     "schluessel": "k-n",
     "erlaubt": []
    }
+  ],
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "intern",
+     "kundendaten"
+    ]
+   }
   ]
  },
  "anfragen": [
@@ -44,42 +54,48 @@
     "klasse": "kundendaten"
    },
    "route": "c-intern",
-   "kunde": "k-x"
+   "kunde": "k-x",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "c1",
-   "kunde": "k-x"
+   "kunde": "k-x",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "c1",
-   "kunde": "k-v"
+   "kunde": "k-v",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "c1",
-   "kunde": "k-n"
+   "kunde": "k-n",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "geheim"
    },
    "route": "c-x",
-   "kunde": "k-x"
+   "kunde": "k-x",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "geheim"
    },
    "route": "c1",
-   "kunde": "k-x"
+   "kunde": "k-x",
+   "anbieter": "anb-a"
   }
  ]
 }

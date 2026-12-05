@@ -2,7 +2,10 @@
 //! result with `erwartet`.
 //!
 //! A case has `form` (`anfrage` or `datei`), the start as `text` (UTF-8) or `b64` (raw bytes), and the
-//! settings file as the JSON value `einstellungen`. The cases of form `aufruf` describe the program
+//! settings file as the JSON value `einstellungen`. A case of stage 16a may have `modellklassen`: the effective list of
+//! contract `regelebenen` (section 15.20), or `{"code": "ebenen.wert_ungueltig"}` when it cannot be read; without the
+//! field there is no entry. A case of stage 15b may have `modellpaare`: the effective pairs of the admin (contract
+//! `modellwahl`, section 10.2), or `{"code": "ebenen.wert_ungueltig"}`; without the field there is no pair. The cases of form `aufruf` describe the program
 //! `Lauf starten` as a whole; that program is a later step, so this runner counts them as skipped.
 
 use std::fs;
@@ -10,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use einstellungen::lesen as lesen_einstellungen;
 use serde_json::Value;
-use start::{pruefen, schreiben};
+use start::{Modelleintrag, Modellpaar, pruefen_voll, schreiben};
 
 /// The cases of this file use POSIX paths: the rule is named, so the tests do not depend on the system they run on.
 fn posix_anfrage(bytes: &[u8]) -> Result<start::Startanfrage, start::Fehler> {
@@ -71,6 +74,52 @@ fn case_files() -> Vec<PathBuf> {
     names
 }
 
+/// The entries of `modellklassen` of a case: `Err` for the form with `code`.
+fn modellklassen(case: &Value) -> Result<Vec<Modelleintrag>, ()> {
+    let Some(liste) = case.get("modellklassen") else {
+        return Ok(Vec::new());
+    };
+    let Some(liste) = liste.as_array() else {
+        assert_eq!(liste["code"], "ebenen.wert_ungueltig", "modellklassen");
+        return Err(());
+    };
+    Ok(liste
+        .iter()
+        .map(|e| Modelleintrag {
+            anbieter: e["anbieter"].as_str().expect("anbieter").to_owned(),
+            modell: e
+                .get("modell")
+                .map(|m| m.as_str().expect("modell").to_owned()),
+            klassen: e["klassen"]
+                .as_array()
+                .expect("klassen")
+                .iter()
+                .map(|k| k.as_str().expect("klasse").to_owned())
+                .collect(),
+            sichere_vorgabe: e["sichere_vorgabe"].as_bool().expect("sichere_vorgabe"),
+        })
+        .collect())
+}
+
+/// The pairs of `modellpaare` of a case: `Err` for the form with `code`.
+fn modellpaare(case: &Value) -> Result<Vec<Modellpaar>, ()> {
+    let Some(liste) = case.get("modellpaare") else {
+        return Ok(Vec::new());
+    };
+    let Some(liste) = liste.as_array() else {
+        assert_eq!(liste["code"], "ebenen.wert_ungueltig", "modellpaare");
+        return Err(());
+    };
+    Ok(liste
+        .iter()
+        .map(|p| Modellpaar {
+            anbieter: p["anbieter"].as_str().expect("anbieter").to_owned(),
+            arbeitet: p["arbeitet"].as_str().expect("arbeitet").to_owned(),
+            beraet: p["beraet"].as_str().expect("beraet").to_owned(),
+        })
+        .collect())
+}
+
 /// Returns a description of the mismatch, or `None` when the case passes.
 fn check_case(case_path: &Path, expected_path: &Path) -> Option<String> {
     let case = read_json(case_path);
@@ -84,11 +133,17 @@ fn check_case(case_path: &Path, expected_path: &Path) -> Option<String> {
         Err(fehler) => return Some(format!("settings file rejected: {fehler}")),
     };
     let bytes = case_bytes(&case);
+    let mk = modellklassen(&case);
+    let mk = mk.as_deref().map_err(|&()| ());
+    let mp = modellpaare(&case);
+    let mp = mp.as_deref().map_err(|&()| ());
     let ergebnis = match case["form"].as_str() {
         Some("anfrage") => {
-            posix_anfrage(&bytes).and_then(|anfrage| pruefen(&anfrage, &einstellungen))
+            posix_anfrage(&bytes).and_then(|anfrage| pruefen_voll(&anfrage, &einstellungen, mk, mp))
         }
-        Some("datei") => posix_datei(&bytes).and_then(|datei| pruefen(&datei, &einstellungen)),
+        Some("datei") => {
+            posix_datei(&bytes).and_then(|datei| pruefen_voll(&datei, &einstellungen, mk, mp))
+        }
         other => return Some(format!("unknown form {other:?}")),
     };
     match (expected["gueltig"].as_bool(), ergebnis) {

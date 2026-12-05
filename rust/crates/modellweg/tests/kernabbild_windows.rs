@@ -163,6 +163,11 @@ fn start(o: &Ordner, fall: &str) -> (Option<i32>, String, String) {
         .env_remove("SSL_CERT_FILE")
         .env_remove("SSL_CERT_DIR")
         .env_remove("OPENSSL_CONF")
+        // the certificate of the run from the starter (contract 8, section 17a.3); without it the start ends in stage 0
+        .env(
+            modellweg::schein::UMGEBUNG,
+            "wbs_scheinscheinscheinscheinscheinscheinscheins",
+        )
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

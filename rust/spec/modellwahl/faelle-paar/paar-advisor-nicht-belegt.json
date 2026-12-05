@@ -1,0 +1,16 @@
+{
+ "art": "paar",
+ "harness": "copilot",
+ "anbieter": "copilot",
+ "modell": "gpt-6-luna",
+ "berater": "gpt-6-luna",
+ "modellpaare": [
+  {
+   "anbieter": "copilot",
+   "arbeitet": "gpt-6-luna",
+   "beraet": "gpt-6-luna"
+  }
+ ],
+ "kunde": null,
+ "modellklassen": []
+}

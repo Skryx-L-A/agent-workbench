@@ -1,7 +1,7 @@
 {
  "beschreibung": "eine Grenze für copilot ohne Modellangabe macht Efforts wählbar: ohne Modell und Effort außerhalb der Grenze",
  "form": "anfrage",
- "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": null,\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-beispiel\",\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": null,\n \"name\": \"Auswertung Q4\"\n}\n",
+ "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": null,\n \"route\": \"cloud-beispiel\",\n \"kunde\": null,\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": null,\n \"name\": \"Auswertung Q4\"\n}\n",
  "einstellungen": {
   "fassung": 2,
   "klassen": [

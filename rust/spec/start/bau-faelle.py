@@ -92,7 +92,7 @@ def mit(basis, aendern):
 FAELLE = []
 
 
-def fall(name, form, beschreibung, inhalt, code=None, einstellungen=None, route_art=None):
+def fall(name, form, beschreibung, inhalt, code=None, einstellungen=None, route_art=None, modellklassen=None):
     eintrag = {"beschreibung": beschreibung, "form": form}
     if isinstance(inhalt, bytes):
         eintrag["b64"] = base64.b64encode(inhalt).decode("ascii")
@@ -101,6 +101,8 @@ def fall(name, form, beschreibung, inhalt, code=None, einstellungen=None, route_
     else:
         eintrag["text"] = text(inhalt)
     eintrag["einstellungen"] = einstellungen or EINSTELLUNGEN
+    if modellklassen is not None:
+        eintrag["modellklassen"] = modellklassen
     if code is None:
         erwartet = {"gueltig": True, "route_art": route_art}
     else:
@@ -1493,12 +1495,30 @@ aufruf_f2("aufruf-f2-fortsetzen-andere-route",
                   "das Gespräch lief auf der Cloud-Route der Klasse intern, der Start nennt eine Cloud-Route der Klasse oeffentlich",
                   dict(COP2, route="cloud-oeffentlich", fortsetzung_von="s-1"),
                   {"einstellungen": EINST_ZWEI_CLOUD, "gespraeche": {"s-1": gespraech(COP2)}}, "lauf.fortsetzung_fremd")
-aufruf_f2("aufruf-f2-fortsetzen-anderer-kunde", "das Gespräch gehört zum Kunden k-anders, der Start nennt k-beispiel",
-                  dict(COP2, fortsetzung_von="s-1"),
-                  {"einstellungen": EINST_ZWEI_KUNDEN, "gespraeche": {"s-1": gespraech(COP2, kunde="k-anders")}},
+# Der Kunde des Starts ist hier der Gegenstand. Stufe 16a muss ihn darum durchlassen (Entscheid des Orchestrators, 04.12.2026):
+# copilot auf der Cloud-Route der Klasse kundendaten, der Kunde k-frei erlaubt und freigegeben, und ein Eintrag der Firma in
+# modellklassen (Vertrag regelebenen, Abschnitt 15.20), wie aufruf-16a-cloud-mit-modellklassen. Mit kunde null im Start wären
+# Start und Gespräch gleich, und der Fall prüfte nichts mehr.
+def einst_kunde_frei(basis):
+    return mit(basis, lambda o: (
+        o["routen"][0].update(klasse="kundendaten"),
+        o["kunden"].append({"schluessel": "k-frei", "erlaubt": ["cloud-beispiel"], "verboten": []}),
+        o["kundendaten_an_cloud"]["freigaben"].append({"route": "cloud-beispiel", "kunde": "k-frei"})))
+
+
+FIRMA_MK_COPILOT = {"firmenvorgabe": {"werte_dazu": {"modellklassen": [
+    {"anbieter": "copilot", "klassen": ["oeffentlich", "intern", "kundendaten"]}]}}}
+COP2_FREI = dict(COP2, kunde="k-frei")
+aufruf_f2("aufruf-f2-fortsetzen-anderer-kunde", "das Gespräch gehört zum Kunden k-anders, der Start nennt k-frei (Stufe 16a frei)",
+                  dict(COP2_FREI, fortsetzung_von="s-1"),
+                  {"einstellungen": einst_kunde_frei(EINST_ZWEI_KUNDEN), **FIRMA_MK_COPILOT,
+                   "gespraeche": {"s-1": gespraech(COP2_FREI, kunde="k-anders")}},
                   "lauf.fortsetzung_fremd")
-aufruf_f2("aufruf-f2-fortsetzen-kunde-null-im-gespraech", "das Gespräch hat keinen Kunden, der Start nennt k-beispiel",
-                  dict(COP2, fortsetzung_von="s-1"), {"gespraeche": {"s-1": gespraech(COP2, kunde=None)}},
+aufruf_f2("aufruf-f2-fortsetzen-kunde-null-im-gespraech",
+                  "das Gespräch hat keinen Kunden, der Start nennt k-frei (Stufe 16a frei)",
+                  dict(COP2_FREI, fortsetzung_von="s-1"),
+                  {"einstellungen": einst_kunde_frei(EINST_EFFORT), **FIRMA_MK_COPILOT,
+                   "gespraeche": {"s-1": gespraech(COP2_FREI, kunde=None)}},
                   "lauf.fortsetzung_fremd")
 aufruf_f2("aufruf-f2-fortsetzen-kunde-null-im-start", "das Gespräch gehört zu k-beispiel, der Start hat keinen Kunden",
                   dict(COP2, kunde=None, fortsetzung_von="s-1"), {"gespraeche": {"s-1": gespraech(COP2)}},
@@ -1899,7 +1919,308 @@ AUFRUFE += [
 ]
 
 
+# Neue Fälle der Stufe 16a (Kundenachse). Einstellungen der Fassung 1 mit einer lokalen Route niedriger Klasse und Kunden je
+# Regel des Tors: ohne erlaubt, mit verbotener Route, mit Freigabe für die Cloud-Route.
+EINST_16A = copy.deepcopy(EINSTELLUNGEN)
+EINST_16A["routen"].append({"schluessel": "lokal-intern", "art": "lokal", "klasse": "intern"})
+EINST_16A["kunden"] = [
+    {"schluessel": "k-beispiel", "erlaubt": ["lokal-beispiel", "lokal-intern"], "verboten": []},
+    {"schluessel": "k-ohne"},
+    {"schluessel": "k-verbot", "erlaubt": ["lokal-beispiel"], "verboten": ["lokal-beispiel"]},
+    {"schluessel": "k-frei", "erlaubt": ["cloud-beispiel", "lokal-beispiel"], "verboten": []}]
+EINST_16A["kundendaten_an_cloud"] = {"vorgabe": "nie", "freigaben": [{"route": "cloud-beispiel", "kunde": "k-frei"}]}
+GESPERRT = "start.kunde_route_gesperrt"
+fall("anfrage-16a-kunde-ohne-erlaubt", A, "Stufe 16a: Kunde ohne erlaubt auf lokaler Route (D10)",
+     mit(LOKAL, lambda o: o.update(kunde="k-ohne")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-route-verboten", A, "Stufe 16a: die Route steht in verboten des Kunden (D9 vor D10)",
+     mit(LOKAL, lambda o: o.update(kunde="k-verbot")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-cloud-erlaubt-ohne-freigabe", A,
+     "Stufe 16a: Cloud-Route erlaubt, ohne Freigabe und ohne Eintrag in modellklassen (sichere Vorgabe)",
+     mit(CLOUD, lambda o: o.update(kunde="k-beispiel")), GESPERRT,
+     einstellungen=mit(EINST_16A, lambda o: o["kunden"][0]["erlaubt"].append("cloud-beispiel")))
+fall("anfrage-16a-cloud-erlaubt-mit-freigabe", A,
+     "Stufe 16a: Cloud-Route erlaubt und freigegeben, aber ohne Eintrag in modellklassen: gesperrt (sichere Vorgabe)",
+     mit(CLOUD, lambda o: o.update(kunde="k-frei")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-copilot-mit-freigabe", A, "Stufe 16a: copilot (Anbieter copilot) mit Freigabe, ohne Eintrag: gesperrt",
+     mit(COPILOT, lambda o: o.update(kunde="k-frei")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-lokal-klasse-zu-niedrig", A, "Stufe 16a: lokale Route mit Klasse intern bekommt keine Kundendaten (D6)",
+     mit(LOKAL, lambda o: o.update(route="lokal-intern")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-lokal-erlaubt", A, "Stufe 16a: lokale Route der höchsten Klasse, beim Kunden erlaubt: gültig",
+     LOKAL, route_art="lokal", einstellungen=EINST_16A)
+fall("datei-16a-lokal-erlaubt", D, "Stufe 16a: Startdatei, lokale Route erlaubt: gültig", datei(LOKAL, "s-2"),
+     route_art="lokal", einstellungen=EINST_16A)
+fall("datei-16a-cloud-gesperrt", D, "Stufe 16a: Startdatei, Cloud mit Kunde: gesperrt", datei(CLOUD),
+     GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-ohne-kunde-cloud", A, "Stufe 16a: kunde null fragt das Tor nicht; Cloud bleibt gültig",
+     mit(CLOUD, lambda o: o.update(kunde=None)), route_art="cloud", einstellungen=EINST_16A)
+fall("anfrage-16a-ohne-kunde-lokal-intern", A, "Stufe 16a: kunde null auf der lokalen Route niedriger Klasse bleibt gültig",
+     mit(LOKAL, lambda o: o.update(kunde=None, route="lokal-intern")), route_art="lokal", einstellungen=EINST_16A)
+fall("anfrage-16a-vor-stufe-17", A, "Stufe 16a geht vor Stufe 17: pi auf Cloud-Route mit Kunde",
+     mit(LOKAL, lambda o: o.update(route="cloud-beispiel")), GESPERRT, einstellungen=EINST_16A)
+fall("anfrage-16a-nach-stufe-16", A, "Stufe 16 geht vor 16a: unbekannter Kunde auf Cloud-Route",
+     mit(CLOUD, lambda o: o.update(kunde="k-fremd")), "start.kunde_unbekannt", einstellungen=EINST_16A)
+
+# Stufe 16a mit Einträgen in modellklassen (Vertrag regelebenen, Abschnitt 15.20: die Liste von modellklassen::wirksam). Das
+# Feld modellklassen des Falls ist diese Liste, oder {"code": "ebenen.wert_ungueltig"}, wenn sie nicht lesbar ist. Ohne das Feld
+# gibt es keinen Eintrag. Die Cloud-Route cloud-kd hat die höchste Klasse; k-frei hat sie erlaubt und freigegeben (D11).
+# Nur copilot hat auf einer Cloud-Route einen Anbieter (Vertrag modellwahl); claude hat keinen, also gibt kein Eintrag ihn frei.
+EINST_16A_MK = mit(EINST_16A, lambda o: (
+    o["routen"].append({"schluessel": "cloud-kd", "art": "cloud", "klasse": "kundendaten"}),
+    o["kunden"][3]["erlaubt"].append("cloud-kd"),
+    o["kundendaten_an_cloud"]["freigaben"].append({"route": "cloud-kd", "kunde": "k-frei"})))
+KL3 = ["oeffentlich", "intern", "kundendaten"]
+
+
+def mk(anbieter, klassen, modell=None, sichere_vorgabe=False):
+    """Ein Eintrag der wirksamen Liste (regelebenen, $defs/modellklassen_wirksam)."""
+    e = {"anbieter": anbieter}
+    if modell is not None:
+        e["modell"] = modell
+    e.update(klassen=klassen, herkunft="firma" if not sichere_vorgabe else "gruppe g-beispiel",
+             sichere_vorgabe=sichere_vorgabe)
+    return e
+
+
+COP_KD = mit(COPILOT, lambda o: o.update(kunde="k-frei", route="cloud-kd"))
+fall("anfrage-16a-cloud-mit-modellklassen", A,
+     "Stufe 16a: Cloud-Route der höchsten Klasse, erlaubt und freigegeben, der Anbieter copilot sieht alle Klassen: gültig",
+     COP_KD, route_art="cloud", einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3)])
+fall("datei-16a-cloud-mit-modellklassen", D, "Stufe 16a: dieselbe Lage als Startdatei: gültig",
+     datei(COP_KD, "s-3"), route_art="cloud", einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3)])
+fall("anfrage-16a-copilot-mit-modellklassen", A,
+     "Stufe 16a: Eintrag genau für Anbieter und Modell des Starts vor dem Eintrag des Anbieters: gültig",
+     COP_KD, route_art="cloud", einstellungen=EINST_16A_MK,
+     modellklassen=[mk("copilot", ["oeffentlich"]), mk("copilot", KL3, modell="claude-sonnet-5.5")])
+fall("anfrage-16a-modellklassen-zu-niedrig", A,
+     "Stufe 16a: der Eintrag des Modells hat die höchste Klasse nicht: gesperrt (D16)",
+     COP_KD, GESPERRT, einstellungen=EINST_16A_MK,
+     modellklassen=[mk("copilot", KL3), mk("copilot", ["oeffentlich", "intern"], modell="claude-sonnet-5.5")])
+fall("anfrage-16a-tor-einstellungen-kaputt", A,
+     "Stufe 16a: modellklassen ist nicht lesbar (ebenen.wert_ungueltig): kein Tor, gesperrt (fail closed)",
+     COP_KD, GESPERRT, einstellungen=EINST_16A_MK, modellklassen={"code": "ebenen.wert_ungueltig"})
+fall("anfrage-16a-modellklassen-klasse-unbekannt", A,
+     "Stufe 16a: ein Eintrag nennt eine Klasse, die die Einstellungen nicht kennen: das Tor lehnt ab, gesperrt (fail closed)",
+     COP_KD, GESPERRT, einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3 + ["geheim"])])
+fall("anfrage-16a-modellklassen-sichere-vorgabe", A,
+     "Stufe 16a: die Firma hat keinen Eintrag (sichere_vorgabe); eine Cloud-Route bekommt die höchste Klasse nie: gesperrt",
+     COP_KD, GESPERRT, einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3, sichere_vorgabe=True)])
+fall("anfrage-16a-modellklassen-anderes-modell", A,
+     "Stufe 16a: nur ein anderes Modell des Anbieters hat einen Eintrag; für dieses gilt die sichere Vorgabe: gesperrt",
+     COP_KD, GESPERRT, einstellungen=EINST_16A_MK, modellklassen=[mk("copilot", KL3, modell="gpt-6-luna")])
+fall("anfrage-16a-claude-mit-modellklassen", A,
+     "Stufe 16a: claude hat keinen Anbieter; der Schnitt über alle Einträge und die sichere Vorgabe sperrt",
+     mit(CLOUD, lambda o: o.update(kunde="k-frei", route="cloud-kd")), GESPERRT, einstellungen=EINST_16A_MK,
+     modellklassen=[mk("copilot", KL3)])
+fall("anfrage-16a-modellklassen-ohne-kunde", A,
+     "Stufe 16a: kunde null fragt das Tor nicht, auch wenn modellklassen nicht lesbar ist: gültig",
+     mit(COP_KD, lambda o: o.update(kunde=None)), route_art="cloud", einstellungen=EINST_16A_MK,
+     modellklassen={"code": "ebenen.wert_ungueltig"})
+fall("anfrage-16a-lokal-sichere-vorgabe", A,
+     "Stufe 16a: auf einer lokalen Route enthält die sichere Vorgabe die höchste Klasse: gültig",
+     mit(LOKAL, lambda o: o.update(kunde="k-frei")), route_art="lokal", einstellungen=EINST_16A_MK,
+     modellklassen=[mk("wb-lokal", KL3, sichere_vorgabe=True)])
+fall("anfrage-16a-lokal-modellklassen-zu-niedrig", A,
+     "Stufe 16a: ein Eintrag engt auch eine lokale Route ein: gesperrt",
+     mit(LOKAL, lambda o: o.update(kunde="k-frei")), GESPERRT, einstellungen=EINST_16A_MK,
+     modellklassen=[mk("wb-lokal", ["oeffentlich", "intern"])])
+AUFRUFE.append(("aufruf-16a-cloud-mit-kunde", "Stufe 16a in Schritt 4: Cloud-Start mit Kunde endet vor jedem Kind",
+                {"start": datei(CLOUD), "einstellungen": EINSTELLUNGEN_2},
+                {"exit": 65, "stderr": "start.kunde_route_gesperrt: Route fuer diesen Kunden gesperrt",
+                 "suche_gestartet": False}))
+# Lokale Route der höchsten Klasse, beim Kunden erlaubt: der Lauf erreicht das Kind. Der Zwilling ohne Kunde erwartet byte-gleich
+# dieselben argv und Umgebungen; den Kunden tragen nur die Startdatei, die Ordnermarke und die Gesprächsdatei, nie argv oder Umgebung.
+_LOKAL_GUELTIG = next(e for e in AUFRUFE if e[0] == "aufruf-gueltig-lokal")
+AUFRUFE.append(("aufruf-16a-lokal-mit-kunde",
+                "Stufe 16a in Schritt 4: lokale Route der höchsten Klasse, beim Kunden erlaubt: der Lauf erreicht das Kind",
+                copy.deepcopy(_LOKAL_GUELTIG[2]), copy.deepcopy(_LOKAL_GUELTIG[3])))
+AUFRUFE.append(("aufruf-16a-lokal-ohne-kunde",
+                "Zwilling zu aufruf-16a-lokal-mit-kunde mit kunde null: argv und Umgebungen gleich",
+                {**copy.deepcopy(_LOKAL_GUELTIG[2]), "start": dict(_LOKAL_GUELTIG[2]["start"], kunde=None)},
+                copy.deepcopy(_LOKAL_GUELTIG[3])))
+assert AUFRUFE[-2][2]["start"]["kunde"] == "k-beispiel" and AUFRUFE[-2][3] == AUFRUFE[-1][3]
+# Cloud mit Kunde, Freigabe und Eintrag in modellklassen der Firmenvorgabe (Vertrag regelebenen, Abschnitt 15.20): der Lauf
+# erreicht das Kind wie aufruf-gueltig-copilot. Ohne den Eintrag ist derselbe Start gesperrt (sichere Vorgabe). Der Läufer legt
+# die Firmenvorgabe mit den Werten der Datei an; werte_dazu kommt hinzu.
+EINST_16A_MK2 = mit(EINSTELLUNGEN_2, lambda o: (
+    o["routen"][0].update(klasse="kundendaten"),
+    o["kunden"].append({"schluessel": "k-frei", "erlaubt": ["cloud-beispiel"], "verboten": []}),
+    o["kundendaten_an_cloud"]["freigaben"].append({"route": "cloud-beispiel", "kunde": "k-frei"})))
+_COP_GUELTIG = next(e for e in AUFRUFE if e[0] == "aufruf-gueltig-copilot")
+AUFRUFE.append(("aufruf-16a-cloud-mit-modellklassen",
+                "Stufe 16a in Schritt 4: copilot auf Cloud-Route mit Kunde, Freigabe und Eintrag der Firma in modellklassen: "
+                "der Lauf erreicht das Kind",
+                {"start": datei(mit(COPILOT, lambda o: o.update(kunde="k-frei")), "s-3"), "einstellungen": EINST_16A_MK2,
+                 "firmenvorgabe": {"werte_dazu": {"modellklassen": [{"anbieter": "copilot", "klassen": KL3}]}}},
+                copy.deepcopy(_COP_GUELTIG[3])))
+AUFRUFE.append(("aufruf-16a-cloud-ohne-modellklassen",
+                "Gegenstück zu aufruf-16a-cloud-mit-modellklassen ohne Eintrag: die Freigabe allein reicht nicht, gesperrt",
+                {"start": datei(mit(COPILOT, lambda o: o.update(kunde="k-frei")), "s-3"), "einstellungen": EINST_16A_MK2},
+                {"exit": 65, "stderr": "start.kunde_route_gesperrt: Route fuer diesen Kunden gesperrt",
+                 "suche_gestartet": False}))
+
+
+# ---------------------------------------------------------------- Stufen 13c und 15b: Feld berater (Vertrag modellwahl, Abschnitt 10)
+# Entscheid des Orchestrators, 04.12.2026 (A199). berater ist ein optionaler Schlüssel der Fassung 2: fehlt er oder ist er null,
+# bleibt alles wie bisher. Stufe 15b prüft die Regel 10.3 von modellwahl; claude trägt an der Route noch keinen Anbieter
+# (OPEN M18), jeder andere Harness hat keinen Advisor. Darum besteht heute kein Paar, und jeder Start mit berater endet mit
+# modellwahl.paar_ungueltig. Das ist gewollt (fail closed). Die Fälle halten diesen Stand fest; ohne Kunde, damit Stufe 16a sie
+# nicht berührt (außer dem einen Fall mit modellklassen).
+HAIKU, OPUS, FABLE = "claude-haiku-5-5", "claude-opus-5-5", "claude-fable-5-2"
+CLAUDE2 = dict(CLOUD, fassung=2, modell=HAIKU, kunde=None, effort=None, name=None)
+COP2_OHNE_KUNDE = dict(COPILOT, fassung=2, kunde=None, effort=None, name=None)
+PAAR_UNGUELTIG = "modellwahl.paar_ungueltig"
+
+
+def paar(arbeitet, beraet, anbieter="anthropic"):
+    return {"anbieter": anbieter, "arbeitet": arbeitet, "beraet": beraet}
+
+
+def berater_fall(name, beschreibung, start, code=None, modellpaare=None, form=A, route_art=None, modellklassen=None,
+                 einstellungen=None):
+    fall(name, form, beschreibung, start, code, einstellungen=einstellungen, route_art=route_art,
+         modellklassen=modellklassen)
+    if modellpaare is not None:
+        FAELLE[-1][1]["modellpaare"] = modellpaare
+
+
+berater_fall("anfrage-15b-paar-erlaubt", "claude, Haiku arbeitet, Opus berät, Paar erlaubt: gesperrt, weil claude an der Route "
+             "keinen Anbieter trägt (OPEN M18; Grund anbieter_ohne_advisor)", dict(CLAUDE2, berater=OPUS), PAAR_UNGUELTIG,
+             modellpaare=[paar(HAIKU, OPUS)])
+berater_fall("anfrage-15b-advisor-nicht-belegt", "copilot hat keinen Advisor (Grund advisor_nicht_ja)",
+             dict(COP2_OHNE_KUNDE, berater="claude-sonnet-5.5"), PAAR_UNGUELTIG,
+             modellpaare=[paar("claude-sonnet-5.5", "claude-sonnet-5.5", "copilot")])
+berater_fall("anfrage-15b-advisor-bedrock", "Paar über bedrock erlaubt; die Route nennt keinen Anbieter, gesperrt (Grund "
+             "anbieter_ohne_advisor)", dict(CLAUDE2, berater=OPUS), PAAR_UNGUELTIG, modellpaare=[paar(HAIKU, OPUS, "bedrock")])
+berater_fall("anfrage-15b-berater-niedriger", "Opus arbeitet, Haiku berät: gesperrt (vor dem Rang greift der fehlende Anbieter)",
+             dict(CLAUDE2, modell=OPUS, berater=HAIKU), PAAR_UNGUELTIG, modellpaare=[paar(OPUS, HAIKU)])
+berater_fall("anfrage-15b-paar-nicht-erlaubt", "Haiku mit Fable ohne Paar des Admins: gesperrt", dict(CLAUDE2, berater=FABLE),
+             PAAR_UNGUELTIG)
+berater_fall("anfrage-15b-paare-kaputt", "Paare nicht lesbar (ebenen.wert_ungueltig): gesperrt", dict(CLAUDE2, berater=OPUS),
+             PAAR_UNGUELTIG, modellpaare={"code": "ebenen.wert_ungueltig"})
+berater_fall("anfrage-16a-berater-ohne-klasse", "Kunde, nur das arbeitende Modell hat die Klasse: Stufe 15b sperrt vor 16a",
+             dict(CLAUDE2, kunde="k-frei", berater=OPUS), PAAR_UNGUELTIG, modellpaare=[paar(HAIKU, OPUS)],
+             einstellungen=EINST_16A_MK,
+             modellklassen=[{"anbieter": "anthropic", "modell": HAIKU, "klassen": KL3, "sichere_vorgabe": False}])
+berater_fall("anfrage-15b-ohne-berater", "Fassung 2 ohne den Schlüssel berater: wie bisher gültig", CLAUDE2, route_art="cloud")
+berater_fall("anfrage-15b-berater-null", "berater null: wie ohne Schlüssel gültig", dict(CLAUDE2, berater=None),
+             route_art="cloud")
+berater_fall("anfrage-13c-berater-ohne-modell", "copilot ohne Modell mit berater: start.berater_ohne_modell",
+             mit(dict(COP2_OHNE_KUNDE, berater="claude-sonnet-5.5"), lambda o: o.pop("modell")), "start.berater_ohne_modell")
+# Gegenfälle zur Form
+berater_fall("anfrage-15b-berater-typ", "berater ist eine Zahl: start.typ_falsch", dict(CLAUDE2, berater=5), "start.typ_falsch")
+berater_fall("anfrage-15b-berater-form", "berater mit Leerzeichen: start.modell_form", dict(CLAUDE2, berater="claude opus"),
+             "start.modell_form")
+berater_fall("anfrage-15b-berater-fassung-1", "berater in Fassung 1: start.schluessel_unbekannt",
+             dict(CLOUD, kunde=None, berater=OPUS), "start.schluessel_unbekannt")
+berater_fall("anfrage-15b-pi-berater", "pi hat keinen Advisor: gesperrt (Grund advisor_nicht_ja)",
+             dict(LOKAL, fassung=2, kunde=None, effort=None, name=None, berater="qwen3:8b"), PAAR_UNGUELTIG)
+berater_fall("datei-15b-berater", "Startdatei mit berater: gesperrt; das Schreiben gibt den Schlüssel unverändert zurück",
+             datei(dict(CLAUDE2, fortsetzung_von=None, berater=OPUS)), PAAR_UNGUELTIG, form=D,
+             modellpaare=[paar(HAIKU, OPUS)])
+AUFRUFE.append(("aufruf-15b-paar-erlaubt", "Startdatei mit berater und erlaubtem Paar: lauf sperrt vor dem Kind (Stufe 15b, "
+                "OPEN M18); der Berater wird nicht übergeben",
+                {"start": datei(dict(CLAUDE2, fortsetzung_von=None, berater=OPUS))},
+                {"exit": 65, "stderr": "modellwahl.paar_ungueltig: Berater-Paar ungueltig", "suche_gestartet": False}))
+AUFRUFE.append(("aufruf-15b-paar-nicht-erlaubt", "copilot mit berater: gesperrt vor dem Kind",
+                {"start": datei(dict(COP2_OHNE_KUNDE, fortsetzung_von=None, berater="claude-sonnet-5.5"), "s-3")},
+                {"exit": 65, "stderr": "modellwahl.paar_ungueltig: Berater-Paar ungueltig", "suche_gestartet": False}))
+
+
+# ---------------------------------------------------------------- Stufe 16a (Kundenachse, Entscheid des Orchestrators, 04.12.2026)
+# Stufe 16a fragt das Tor darf (Vertrag 3 mit Nachtrag A194) für eine Einheit des Kunden des Starts. Die Einstellungsdatei
+# kennt keine Einträge modellklassen (Quelle: regelebenen); ohne Eintrag gilt die sichere Vorgabe, also ist jeder Cloud-Start
+# mit Kunde gesperrt. Auf einer lokalen Route gelten D6 (Klasse der Route) und D9, D10 (verboten, erlaubt) des Kunden.
+# Die Umstellung der vorhandenen Fälle geschieht hier an einer Stelle, nach Entscheid A:
+#  - ein gültiger Fall mit Kunde, den 16a sperrt, erwartet start.kunde_route_gesperrt; dazu ein Zwilling mit kunde null
+#    (Name mit -ohne-kunde), der die alte Erwartung behält;
+#  - ein Fall, der heute an Stufe 17 oder 18 scheitert und den 16a sperrt, sowie jeder aufruf-Fall mit gesperrtem Start
+#    bekommt kunde null statt k-beispiel; seine Erwartung bleibt.
+# Ein Fall mit kunde null ändert nie seine Erwartung (Bedingung des Inhabers von Vertrag 1).
+SPAETER = {"start.harness_route_unvertraeglich", "start.effort_grenze"}
+UMGESTELLT = []  # (name, alt, neu)
+OHNE_KUNDE = []  # (name, Zweck)
+ZWILLINGE = []   # Name
+
+
+def gesperrt_16a(start, einst):
+    """True, wenn Stufe 16a den Start sperrt; nur für einen Start, der Stufe 16 besteht."""
+    kunde = start.get("kunde") if isinstance(start, dict) else None
+    if not isinstance(kunde, str):
+        return False
+    route = {r["schluessel"]: r for r in einst["routen"]}.get(start.get("route"))
+    eintrag = {k["schluessel"]: k for k in einst["kunden"]}.get(kunde)
+    if route is None or eintrag is None:
+        return False
+    if route["art"] == "cloud" or route["klasse"] != einst["klassen"][-1]:
+        return True
+    return route["schluessel"] in eintrag.get("verboten", []) or route["schluessel"] not in eintrag.get("erlaubt", [])
+
+
+def kunde_weg(obj):
+    """Ersetzt k-beispiel in den Feldern kunde, kunde_alt und kunde_neu durch null, in jeder Tiefe."""
+    if isinstance(obj, dict):
+        return {k: (None if k in ("kunde", "kunde_alt", "kunde_neu") and v == "k-beispiel" else kunde_weg(v))
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [kunde_weg(x) for x in obj]
+    return obj
+
+
+def mit_modellklassen(lage):
+    """True, wenn die Firmenvorgabe eines Aufruf-Falls Einträge in modellklassen trägt: der Fall trägt seine Erwartung selbst."""
+    return "modellklassen" in lage.get("firmenvorgabe", {}).get("werte_dazu", {})
+
+
+def stufe_16a():
+    """Stellt FAELLE und AUFRUFE auf Stufe 16a um (siehe oben)."""
+    neu = []
+    for name, eintrag, erwartet in FAELLE:
+        if "modellklassen" in eintrag:
+            # die Fälle mit Einträgen in modellklassen tragen ihre Erwartung selbst
+            neu.append((name, eintrag, erwartet))
+            continue
+        if eintrag["form"] in (A, D) and "text" in eintrag:
+            try:
+                start = json.loads(eintrag["text"])
+            except (ValueError, RecursionError):
+                start = None
+            if gesperrt_16a(start, eintrag["einstellungen"]):
+                if erwartet.get("gueltig") is True:
+                    neu.append((name, eintrag, {"gueltig": False, "code": "start.kunde_route_gesperrt"}))
+                    UMGESTELLT.append((name, "gueltig, route_art " + str(erwartet.get("route_art")), "start.kunde_route_gesperrt"))
+                    if text(start) == eintrag["text"]:
+                        zwilling = dict(eintrag, text=text(dict(start, kunde=None)),
+                                        beschreibung=eintrag["beschreibung"] + "; ohne Kunde (Zwilling zu Stufe 16a)")
+                        neu.append((name + "-ohne-kunde", zwilling, erwartet))
+                        ZWILLINGE.append(name + "-ohne-kunde")
+                    continue
+                if erwartet.get("code") in SPAETER:
+                    neu.append((name, dict(eintrag, text=text(dict(start, kunde=None))), erwartet))
+                    OHNE_KUNDE.append((name, eintrag["beschreibung"]))
+                    # the twin keeps the customer: stage 16a stops it before the later stage
+                    zwilling = dict(eintrag, beschreibung=eintrag["beschreibung"] + "; mit Kunde (Zwilling zu Stufe 16a)")
+                    neu.append((name + "-mit-kunde", zwilling, {"gueltig": False, "code": "start.kunde_route_gesperrt"}))
+                    ZWILLINGE.append(name + "-mit-kunde")
+                    continue
+        elif (eintrag["form"] == "aufruf" and not mit_modellklassen(eintrag["lage"])
+              and gesperrt_16a(eintrag["lage"].get("start"), eintrag["lage"].get("einstellungen", EINSTELLUNGEN))):
+            neu.append((name, kunde_weg(eintrag), kunde_weg(erwartet)))
+            OHNE_KUNDE.append((name, eintrag["beschreibung"]))
+            continue
+        neu.append((name, eintrag, erwartet))
+    FAELLE[:] = neu
+    aufrufe = []
+    for name, beschreibung, lage, erwartet in AUFRUFE:
+        if not name.startswith("aufruf-16a-") and gesperrt_16a(lage.get("start"), lage.get("einstellungen", EINSTELLUNGEN)):
+            aufrufe.append((name, beschreibung, kunde_weg(lage), kunde_weg(erwartet)))
+            OHNE_KUNDE.append((name, beschreibung))
+        else:
+            aufrufe.append((name, beschreibung, lage, erwartet))
+    AUFRUFE[:] = aufrufe
+
+
 def main():
+    stufe_16a()
     for teil in ("faelle", "erwartet"):
         ordner = HIER / teil
         ordner.mkdir(exist_ok=True)

@@ -1,0 +1,270 @@
+{
+ "name": "z3-freigabe-lokal",
+ "regeln": [
+  "A128-3",
+  "Z7",
+  "D9",
+  "D7"
+ ],
+ "beschreibung": "A128 (3) mit der Route von appr als lokaler Route: D16 lässt dort die höchste Klasse zu, also entscheidet Z7 wie vor dem Nachtrag A194.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "r-local",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-local2",
+    "art": "lokal",
+    "klasse": "oeffentlich"
+   },
+   {
+    "schluessel": "r-conf",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-appr",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-public",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-public-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-unsafe",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "r-ohne-zone",
+    "art": "cloud",
+    "klasse": "intern"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k",
+    "erlaubt": [
+     "r-local",
+     "r-local2",
+     "r-conf",
+     "r-appr",
+     "r-public",
+     "r-public-kd",
+     "r-unsafe",
+     "r-ohne-zone"
+    ]
+   },
+   {
+    "schluessel": "k2",
+    "erlaubt": [
+     "r-appr",
+     "r-local"
+    ]
+   },
+   {
+    "schluessel": "k-v",
+    "erlaubt": [
+     "r-appr"
+    ],
+    "verboten": [
+     "r-appr"
+    ]
+   }
+  ]
+ },
+ "modellzonen": {
+  "an": true,
+  "zonen": [
+   {
+    "schluessel": "local",
+    "klassen": "alle",
+    "bedingung": "immer",
+    "routen": [
+     "r-local",
+     "r-local2"
+    ]
+   },
+   {
+    "schluessel": "conf",
+    "klassen": "alle",
+    "bedingung": "nachrangig",
+    "routen": [
+     "r-conf"
+    ]
+   },
+   {
+    "schluessel": "appr",
+    "klassen": "alle",
+    "bedingung": "freigabe",
+    "routen": [
+     "r-appr"
+    ]
+   },
+   {
+    "schluessel": "public",
+    "klassen": "niedrigste",
+    "bedingung": "immer",
+    "routen": [
+     "r-public",
+     "r-public-kd"
+    ]
+   },
+   {
+    "schluessel": "unsafe",
+    "klassen": "keine",
+    "bedingung": "gesperrt",
+    "routen": [
+     "r-unsafe"
+    ]
+   }
+  ],
+  "freigaben": [
+   {
+    "route": "r-appr",
+    "kunde": "k",
+    "projekt": "p1"
+   },
+   {
+    "route": "r-appr",
+    "kunde": "k-v",
+    "projekt": "p1"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k",
+   "projekt": "p1",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k",
+   "projekt": "p2",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k",
+   "projekt": null,
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k",
+   "projekt": "P1",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k2",
+   "projekt": "p1",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": "k-v",
+   "projekt": "p1",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "r-appr",
+   "kunde": null,
+   "projekt": "p1",
+   "kontext": {
+    "nutzer": "n-a",
+    "gruppen": [
+     "g-team"
+    ],
+    "jetzt": 1799999900
+   }
+  }
+ ]
+}

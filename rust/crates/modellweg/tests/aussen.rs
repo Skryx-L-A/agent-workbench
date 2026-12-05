@@ -3,8 +3,8 @@
 //! M1, M2 (inside the enclosure), M8 (TLS, `tests/tls.rs`) and M11 (real harnesses) are not here.
 //!
 //! Under Windows (contract 8, OPEN 41, stage 2) M3 to M7, M9 and M10, the target that cannot be reached or answers late, the
-//! ready line with the port, the wrong call, the check of the peer at the entrance, the public address of step 6 and the
-//! tests of the library run too. The program runs there in the library over its real session port
+//! ready line with the port, the wrong call, the check of the peer and of the certificate at the entrance, the public address
+//! of step 6 and the tests of the library run too. The program runs there in the library over its real session port
 //! (`gemeinsam::Eingangslauf`), with a stand-in of the platform service; the process itself, its step 1 and the real
 //! platform service are a case of the VM block. The mode of the socket, its folder, the signals, the parent, inherited
 //! descriptors and step 1 with `kernabbild` have no form under Windows and stay under `cfg(unix)`.
@@ -31,8 +31,8 @@ use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gemeinsam::{
-    Antwort, Attrappe, FRIST, MODELL, SCHLUESSEL, Skript, Wegwerf, anfrage, dienst, enthaelt,
-    koerper, post, stueckweise, zeilen,
+    Antwort, Attrappe, FRIST, MODELL, SCHEIN, SCHLUESSEL, Skript, Wegwerf, anfrage, angemeldet,
+    dienst, enthaelt, koerper, post, stueckweise, zeilen,
 };
 #[cfg(unix)]
 use gemeinsam::{Prozess, argv, lauf_bis_ende, ueber_socket};
@@ -151,9 +151,11 @@ fn m4_the_bearer_of_the_harness_is_replaced() {
         vec![antwort(200, "Content-Type: application/json\r\n", b"{}")]
     }));
     let l = Lauf::start(&a.ziel());
+    // The values are the certificate of the run: under Windows the entrance takes it (section 17a.3), and on every system it
+    // never reaches the target.
     let roh = post(
         &koerper("x"),
-        "Authorization: Bearer platzhalter\r\nX-Api-Key: platzhalter\r\n",
+        &format!("Authorization: Bearer {SCHEIN}\r\nX-Api-Key: {SCHEIN}\r\n"),
     );
     assert_eq!(Antwort::lies(&l.sende(&roh)).status, 200);
     let e = a.erhalten();
@@ -164,7 +166,12 @@ fn m4_the_bearer_of_the_harness_is_replaced() {
         "{}",
         e[0].kopf
     );
-    assert!(!e[0].alles().contains("platzhalter"), "{}", e[0].alles());
+    assert!(!e[0].alles().contains(SCHEIN), "{}", e[0].alles());
+    assert!(
+        !e[0].kopf.to_ascii_lowercase().contains("x-api-key"),
+        "{}",
+        e[0].kopf
+    );
     assert_eq!(e[0].koerper, koerper("x").as_bytes());
 }
 
@@ -416,7 +423,7 @@ fn m9_the_name_is_resolved_once_and_only_its_first_addresses_are_used() {
     erstes.set_nonblocking(true).expect("nonblocking");
     zweites.set_nonblocking(true).expect("nonblocking");
     for _ in 0..2 {
-        let ant = Antwort::lies(&anfrage(&b.dienst, &post(&koerper("x"), "")));
+        let ant = Antwort::lies(&anfrage(&b.dienst, &angemeldet(&post(&koerper("x"), ""))));
         assert_eq!(ant.status, 502);
     }
     assert_eq!(aufrufe.load(Ordering::SeqCst), 1);
@@ -592,10 +599,12 @@ fn vorbereitet(
 ) -> Result<modellweg::start::Bereit, Startfehler> {
     vorbereiten(
         &gemeinsam::argv_ohne_socket(ziel, schluessel, &w.protokoll()),
+        gemeinsam::schein(),
         aufloeser,
         fristen,
         Box::new(|| gemeinsam::ZEIT),
     )
+    .map_err(|a| a.fehler)
 }
 
 /// Under Windows a port of the loopback on which nobody listens, taken from a listener that is dropped again: std has no
@@ -655,7 +664,7 @@ fn a_target_that_cannot_be_reached_or_answers_late() {
     )
     .expect("ready");
     let start = Instant::now();
-    let ant = Antwort::lies(&anfrage(&b.dienst, &post(&koerper("x"), "")));
+    let ant = Antwort::lies(&anfrage(&b.dienst, &angemeldet(&post(&koerper("x"), ""))));
     assert_eq!(
         (ant.status, ant.koerper.as_slice()),
         (
@@ -1318,6 +1327,7 @@ fn the_wrong_call_starts_nothing() {
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let ergebnis = modellweg::start::starten(
         &[OsString::from("--socket")],
+        gemeinsam::schein(),
         &modellweg::ziel::geteilt(gemeinsam_aufloeser),
         FRISTEN,
         Box::new(|| gemeinsam::ZEIT),
@@ -1343,7 +1353,8 @@ fn the_ready_line_names_the_session_port_on_both_loopbacks() {
     ] {
         let mut s = std::net::TcpStream::connect(adresse).expect("connect");
         s.set_read_timeout(Some(FRIST)).expect("timeout");
-        s.write_all(&post(&koerper("x"), "")).expect("send");
+        s.write_all(&angemeldet(&post(&koerper("x"), "")))
+            .expect("send");
         let mut roh = Vec::new();
         let _ = s.read_to_end(&mut roh);
         assert_eq!(Antwort::lies(&roh).status, 200, "{adresse}");
@@ -1355,8 +1366,8 @@ fn the_ready_line_names_the_session_port_on_both_loopbacks() {
 /// The check of the peer at the entrance under Windows (contract 8, section 17a.3, addendum E1): only a peer of the own
 /// session is served (M3 and the other tests with `Lauf`). A peer of another session, the answer `dienst.peer_unbekannt`,
 /// a failed question, an answer outside the closed form and an answer after 500 ms close the connection without a byte and
-/// write exactly one line `abgelehnt` with status 403 and the code; the target is never touched. The code
-/// `mw.schein_falsch` of section 17a.5 has no form here: the entrance checks no certificate of the run (OPEN 41).
+/// write exactly one line `abgelehnt` with status 403 and the code; the target is never touched. The certificate of the run
+/// has its own test below ([`the_entrance_serves_only_the_certificate_of_the_run`]).
 #[test]
 #[cfg(windows)]
 fn the_entrance_serves_only_a_peer_of_the_own_session() {
@@ -1416,6 +1427,65 @@ fn the_entrance_serves_only_a_peer_of_the_own_session() {
     }
 }
 
+/// The certificate of the run at the entrance under Windows (contract 8, section 17a.3, point "Schein je Anfrage"), in the form
+/// of the peer checks above and, like them, a case of the VM block: the peer is of the own session, and only the certificate
+/// decides. A request with another certificate, without one, with `bearer` in small letters, or with a second head that does
+/// not carry it gets the answer 403 `mw.schein_falsch` with its body and the closed connection; the chain gets exactly one line
+/// `abgelehnt` with status 403, the code and no path; the target is never touched, and the certificate stands in no line.
+#[test]
+#[cfg(windows)]
+fn the_entrance_serves_only_the_certificate_of_the_run() {
+    const ANDERER: &str = "wbs_anderanderanderanderanderanderanderanderand";
+    let faelle = [
+        (
+            "falscher_schein",
+            format!("Authorization: Bearer {ANDERER}\r\n"),
+        ),
+        ("ohne_schein", String::new()),
+        (
+            "bearer_klein",
+            format!("Authorization: bearer {SCHEIN}\r\n"),
+        ),
+        (
+            "zweiter_kopf_falsch",
+            format!("Authorization: Bearer {SCHEIN}\r\nX-Api-Key: {ANDERER}\r\n"),
+        ),
+    ];
+    for (name, extra) in faelle {
+        let a = Attrappe::neu(Box::new(|_| vec![antwort(200, "", b"{}")]));
+        let w = Wegwerf::neu(name);
+        let schluessel = w.schluessel(format!("{SCHLUESSEL}\n").as_bytes());
+        let args = gemeinsam::argv_ohne_socket(&a.ziel(), &schluessel, &w.protokoll());
+        let plattform = gemeinsam::Plattformattrappe::sitzung("s-2");
+        let mut e = gemeinsam::Eingangslauf::start(&args, plattform.clone());
+        let ant = Antwort::lies(&e.sende_roh(&post(&koerper("x"), &extra)));
+        assert_eq!(
+            (ant.status, ant.koerper.as_slice()),
+            (
+                403,
+                &br#"{"error":{"code":"mw.schein_falsch","message":"Schein falsch"}}"#[..]
+            ),
+            "{name}"
+        );
+        assert!(e.beende(), "{name}: the refusal did not end");
+        assert_eq!(plattform.gefragt.load(Ordering::SeqCst), 1, "{name}");
+        assert_eq!(a.verbunden.load(Ordering::SeqCst), 0, "{name}");
+        let z = zeilen(&w.protokoll());
+        assert_eq!(z.len(), 1, "{name}");
+        assert_eq!(
+            (
+                z[0]["ergebnis"].as_str(),
+                z[0]["grund"].as_str(),
+                z[0]["status"].as_u64(),
+                z[0]["pfad"].is_null()
+            ),
+            (Some("abgelehnt"), Some("mw.schein_falsch"), Some(403), true),
+            "{name}"
+        );
+        assert!(!z[0].to_string().contains(SCHEIN), "{name}");
+    }
+}
+
 /// Step 6 of mode 1 under Windows (decision E2, OPEN 47): a name that resolves to one address outside the network of the
 /// firm ends the start with exit 69 `mw.ziel_oeffentlich` and writes no ready line, so no session port is named; only the
 /// switch `--ziel-oeffentlich` lets the same answer through. A private answer starts without the switch.
@@ -1440,6 +1510,7 @@ fn a_name_with_a_public_address_ends_the_start_unless_the_switch_is_given() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         match modellweg::start::starten(
             &a,
+            gemeinsam::schein(),
             &modellweg::ziel::geteilt(aufloeser),
             FRISTEN,
             Box::new(|| gemeinsam::ZEIT),

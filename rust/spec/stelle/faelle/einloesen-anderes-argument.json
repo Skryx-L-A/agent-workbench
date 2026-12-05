@@ -18,7 +18,7 @@
       "jetzt_ms": 1795179600000,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/home/beispiel/projekt\"}"
         }
       },
       "erwartet": {
@@ -31,8 +31,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
-            "sha256": "e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1"
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
           }
         ]
       }
@@ -107,8 +107,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1\",\"zeit\":\"2026-11-20T13:00:03.000Z\"}",
-            "sha256": "53901f1f5cc63d30a75f922a214b26f367ce1e859208222803268c2762ed10fb"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"zeit\":\"2026-11-20T13:00:03.000Z\"}",
+            "sha256": "1d6ddd563c1e1022011027cef7a00f083063942425d0b419e27050339395434a"
           }
         ]
       }
@@ -135,8 +135,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"53901f1f5cc63d30a75f922a214b26f367ce1e859208222803268c2762ed10fb\",\"zeit\":\"2026-11-20T13:00:03.001Z\"}",
-            "sha256": "f705f5d4583744a4290e4f48520840f5b3abc59ee23fa53fec6ef61897d638e1"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"1d6ddd563c1e1022011027cef7a00f083063942425d0b419e27050339395434a\",\"zeit\":\"2026-11-20T13:00:03.001Z\"}",
+            "sha256": "1b5d686dce48f8b470a22a3d41121eea3af0ad2cc0ffca7d91fbba552f4790e1"
           }
         ]
       }
@@ -163,8 +163,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"f705f5d4583744a4290e4f48520840f5b3abc59ee23fa53fec6ef61897d638e1\",\"zeit\":\"2026-11-20T13:00:03.002Z\"}",
-            "sha256": "5a5e690d3f567fe180eda6d6deea9b47736d133a98487e2bf98f2458ef3b8b88"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.digest_abweichend\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"1b5d686dce48f8b470a22a3d41121eea3af0ad2cc0ffca7d91fbba552f4790e1\",\"zeit\":\"2026-11-20T13:00:03.002Z\"}",
+            "sha256": "80057d3b48e9e4f47e3fd74952ffb6ab151b7703e41cdb4130393924e3f7ddfb"
           }
         ]
       }
@@ -192,8 +192,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"34b94b40a0e9af4b3040eef413cbf1db04b35d1ce446798e93e7d848e3ba4ced\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000001\",\"server\":\"tickets\",\"sitzung\":\"s-1\",\"vorher\":\"5a5e690d3f567fe180eda6d6deea9b47736d133a98487e2bf98f2458ef3b8b88\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:04.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:02.000Z\"}",
-            "sha256": "9a8fdefe1f9a8444ff5afba284454bd5b973db1dd533965e88e3af5b5a05f900"
+            "text": "{\"aktionsname\":\"mcp.schreibaufruf\",\"anfrage\":\"mf-1795179540000-1\",\"digest\":\"34b94b40a0e9af4b3040eef413cbf1db04b35d1ce446798e93e7d848e3ba4ced\",\"entscheidend\":\"ps_00000000000000000000000000000a01\",\"ergebnis\":\"eingeloest\",\"fassung\":2,\"person\":\"ps_00000000000000000000000000000001\",\"server\":\"tickets\",\"sitzung\":\"s-1\",\"vorher\":\"80057d3b48e9e4f47e3fd74952ffb6ab151b7703e41cdb4130393924e3f7ddfb\",\"werkzeug\":\"update\",\"zeit\":\"2026-11-20T13:00:04.000Z\",\"zeit_anfrage\":\"2026-11-20T13:00:01.000Z\",\"zeit_entscheidung\":\"2026-11-20T13:00:02.000Z\"}",
+            "sha256": "e657fb951b0ff4b0a702e739e5d0ef69543d6f2378d8b7b79822b2e5ddb3f86b"
           }
         ]
       }
@@ -208,6 +208,6 @@
     },
     "zaehler": 1,
     "zeilen": 5,
-    "letzte": "9a8fdefe1f9a8444ff5afba284454bd5b973db1dd533965e88e3af5b5a05f900"
+    "letzte": "e657fb951b0ff4b0a702e739e5d0ef69543d6f2378d8b7b79822b2e5ddb3f86b"
   }
 }

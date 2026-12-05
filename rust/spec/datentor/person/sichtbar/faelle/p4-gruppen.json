@@ -53,6 +53,15 @@
     "verboten": [
      "c-kd"
     ]
+   },
+   {
+    "schluessel": "k-3",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "r-kd"
+    ]
    }
   ],
   "kundendaten_an_cloud": {

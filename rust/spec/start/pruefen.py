@@ -20,6 +20,8 @@ SCHEMA_CODES = {
     "sitzung_nicht_erlaubt", "marker_nicht_erlaubt", "marker_form", "schluessel_unbekannt", "schluessel_fehlt", "typ_falsch", "fassung_unbekannt",
     "kennung_form", "modell_form", "ordner_ungueltig", "fortsetzung_nicht_erlaubt", "name_form", "effort_form",
 }
+# Codes anderer Verträge, die eine Stufe dieses Vertrags unverändert führt: Stufe 15b (Vertrag modellwahl, Abschnitt 10.3).
+FREMDE_CODES = {"modellwahl.paar_ungueltig", "modellwahl.paar_nicht_erlaubt"}
 # Fälle, die das Schema nicht trennen kann: maxLength zählt Zeichen, die Grenze zählt Byte.
 SCHEMA_BLIND = set()
 
@@ -99,7 +101,7 @@ def main():
             continue
         roh = fall["text"].encode("utf-8") if "text" in fall else base64.b64decode(fall["b64"])
         code = None if erw["gueltig"] else erw["code"].removeprefix(PRAEFIX + ".")
-        if code is not None and not erw["code"].startswith(PRAEFIX + "."):
+        if code is not None and not erw["code"].startswith(PRAEFIX + ".") and erw["code"] not in FREMDE_CODES:
             fehler.append(f"{name}: Code ohne Präfix {PRAEFIX}.")
         if len(roh) > GRENZE:
             if code != "zu_gross":

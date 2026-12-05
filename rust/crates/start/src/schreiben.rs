@@ -4,7 +4,8 @@ use crate::Startdatei;
 use crate::form::Startform;
 
 /// Writes a start file in the compact form that [`crate::lesen_datei`] reads back unchanged, in the version it was read
-/// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset). A start
+/// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset) and with
+/// `berater` only when the start has one, so a start without an adviser is written as before. A start
 /// without a model (only `copilot`) has `"modell":null`.
 #[must_use]
 pub fn schreiben(start: &Startdatei) -> Vec<u8> {
@@ -15,7 +16,9 @@ pub fn schreiben(start: &Startdatei) -> Vec<u8> {
             oder_null(start.effort()),
             oder_null(start.name()),
             oder_null(start.fortsetzung_von()),
-        )
+        ) + &start.berater().map_or_else(String::new, |b| {
+            format!(",\"berater\":{}", text_schreiben(b))
+        })
     } else {
         String::new()
     };

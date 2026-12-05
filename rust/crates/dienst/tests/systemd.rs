@@ -268,7 +268,7 @@ fn das_kind_einer_sitzung_von_starten_bekommt_notify_socket_nicht() {
     let mut v = Probe::neu(&w.socket(), false);
     let z = v.nachrichten.len();
     v.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {
-        "fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"
+        "fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "/tmp"
     }}));
     assert!(
         v.warte(Duration::from_secs(10), |p| p.nachrichten[z..]

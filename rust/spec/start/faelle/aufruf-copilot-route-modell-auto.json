@@ -70,7 +70,7 @@
    "harness": "copilot",
    "modell": "Auto",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/home/beispiel/projekt"
   },
   "vorgabe": {

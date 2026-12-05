@@ -639,14 +639,23 @@ impl Welt {
 
     /// A valid start of `harness` on `route` in the working folder `projekt` below the example home of the world; returns the
     /// argument list of the program.
+    ///
+    /// The customer is `k-beispiel` on a local route and none on a cloud route: stage 16a of contract 1 blocks a cloud start
+    /// with a customer while no entry in `modellklassen` exists (decision A of the orchestrator, 04.12.2026). The tests of this
+    /// helper check the enclosure, the children, the package and the pre-run, not the customer.
     pub fn gueltig(&self, harness: &str, route: &str, modell: &str) -> Vec<String> {
         datei(&self.einstellungen, EINST.as_bytes(), 0o600);
         self.vorgabe_schreiben(EINST);
         self.konfig_schreiben("zugelassen");
         let arbeit = self.wurzel.join("home/beispiel/projekt");
         fs::create_dir_all(&arbeit).expect("folder");
+        let kunde = if route.starts_with("cloud") {
+            "null"
+        } else {
+            "\"k-beispiel\""
+        };
         let start = format!(
-            "{{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"{harness}\",\"modell\":\"{modell}\",\"route\":\"{route}\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"{}\"}}",
+            "{{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"{harness}\",\"modell\":\"{modell}\",\"route\":\"{route}\",\"kunde\":{kunde},\"arbeitsordner\":\"{}\"}}",
             s(&arbeit)
         );
         datei(&self.startdatei(), start.as_bytes(), 0o600);

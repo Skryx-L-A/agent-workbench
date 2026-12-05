@@ -115,7 +115,7 @@ impl Huelle {
 
     /// A second handle on the same socket object (no duplicate of the system), locked by the same tear-down and with the
     /// same wished limit. It does not fail; the result keeps the form of `try_clone`.
-    #[cfg(any(target_os = "linux", all(test, unix)))]
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu"), all(test, unix)))]
     #[expect(
         clippy::unnecessary_wraps,
         reason = "the form of try_clone stays for the callers"

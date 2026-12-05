@@ -5,7 +5,8 @@
   "Z6",
   "Z4",
   "Z5",
-  "Z7"
+  "Z7",
+  "D16"
  ],
  "beschreibung": "A128 (1): dieselben drei Einheiten über jede Zone. local bekommt alle, public nur die niedrigste Klasse, unsafe nichts.",
  "vorgabe": {

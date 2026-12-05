@@ -1,0 +1,7 @@
+{
+ "exit": 2,
+ "regeln": [
+  "A194"
+ ],
+ "beschreibung": "anbieter in der Anfrage ist weder Text noch null."
+}

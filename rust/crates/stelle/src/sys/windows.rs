@@ -15,8 +15,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
 
 use dienstrahmen::Startfehler;
 use dienstrahmen::ereignis::Ereignistyp;
@@ -46,6 +46,18 @@ const UNKONFIGURIERT: &str =
     "werkbank-stelle: stelle.unkonfiguriert: Startkonfiguration, bedient niemanden";
 /// The wait between two tries of the accept after an error of the system.
 const NACH_FEHLER: Duration = Duration::from_millis(100);
+/// The event of the diagnosis of the start: one per step of 16.8, before the step begins.
+const ID_SCHRITT: u32 = 3;
+/// The time of the first statement of the program, for the milliseconds of [`schritt`].
+static BEGINN: OnceLock<Instant> = OnceLock::new();
+
+/// The diagnosis of the start: the event `ID_SCHRITT` (type warning) `werkbank-stelle: schritt <nr> ms=<since the program began>`,
+/// before step `nr` of 16.8 begins. It goes only to the event log; a failed write changes nothing.
+fn schritt(nr: u8) {
+    let ms = BEGINN.get_or_init(Instant::now).elapsed().as_millis();
+    let zeile = format!("werkbank-stelle: schritt {nr} ms={ms}");
+    let _ = protokoll_ereignis_von(QUELLE, Ereignistyp::Warnung, ID_SCHRITT, &zeile);
+}
 
 /// One line of the operating log: stderr and the event `ID` of the type `typ`. A failed write of the event changes nothing.
 fn melden(typ: Ereignistyp, zeile: &str) {
@@ -197,6 +209,10 @@ impl System for Echt {
         winsys::nicht_umgelenkt(pfad, &griff)?;
         winsys::regel::kette_datei(&winsys::beschreibung_von(&griff)?, eigen)
     }
+
+    fn schritt(&self, nr: u8) {
+        schritt(nr);
+    }
 }
 
 /// The folder of the store of contract 9 (16.5, `personenbezug`): every file an own file, checked at its handle; a new file is
@@ -272,8 +288,12 @@ impl Ablage for Eigene {
     }
 
     fn sperre_anlegen(&self) -> Result<(), &'static str> {
-        match winsys::eigen_anlegen(&unter(&self.ordner, "zuordnung.sperre"), Art::Datei) {
-            Ok(_) | Err(Fehler::Besteht) => self
+        // The handle of the making is closed before the check. It holds DELETE and shares no delete, so while it lives the open of
+        // the check fails with a sharing violation; a store made in this run would end with `speicher_unsicher`.
+        let angelegt =
+            winsys::eigen_anlegen(&unter(&self.ordner, "zuordnung.sperre"), Art::Datei).map(drop);
+        match angelegt {
+            Ok(()) | Err(Fehler::Besteht) => self
                 .datei("zuordnung.sperre")
                 .map(drop)
                 .map_err(|_| fehler::UNSICHER),
@@ -353,6 +373,7 @@ fn kernabbild_schritt(abschirmung: Result<(), winsys::Kernabbildfehler>) -> Resu
 /// Steps 3 to 14 of 16.8; returns at the stop, or with the end of the start.
 fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
     // step 3: the core image, before any read
+    schritt(3);
     kernabbild_schritt(winsys::kernabbild_abschirmen())?;
     // %ProgramData% as the system names it, never from the environment
     let programmdaten = winsys::programmdaten().map_err(|_| (78, "konfig_unsicher"))?;
@@ -360,16 +381,19 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
     // steps 4 to 11
     let Geladen { konfig, zustand } = start::starten(&Echt, &orte, jetzt_ms())?;
     // step 11, the chain itself (`pruefe_quelle`)
+    schritt(11);
     let stelle = Mutex::new(Stelle::neu(zustand, &konfig.protokoll).map_err(|c| (78, c))?);
     let halt = lauf.halt();
     // step 12: the start form serves nobody and waits for the stop
     if konfig.startform() {
+        schritt(12);
         lauf.laeuft();
         melden(Ereignistyp::Warnung, UNKONFIGURIERT);
         while !halt.gestoppt(u32::MAX) {}
         return Ok(());
     }
     // step 13
+    schritt(13);
     let (tx, rx) = mpsc::channel();
     let server = pipes(&konfig, &tx)?;
     // step 14
@@ -381,6 +405,7 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
             std::thread::spawn(move || bewacht(|| annehmen(&s, art, &tx, &gestoppt)));
         }
     }
+    schritt(14);
     drop(tx);
     let wache = Arc::clone(&gestoppt);
     std::thread::spawn(move || {
@@ -407,6 +432,7 @@ impl FreierDienst for Dienst {
     const NAME: &'static str = DIENST;
 
     fn laufen(&self, lauf: &Lauf) -> Result<(), Startfehler> {
+        schritt(2);
         dienen(lauf).map_err(|(code, grund)| {
             // the line goes to stderr through the frame, the event (type error) from here
             let zeile = format!("werkbank-stelle: {grund}");
@@ -424,6 +450,7 @@ pub fn programm() -> ExitCode {
     if let Some(code) = dllsuche::haerten("werkbank-stelle") {
         return ExitCode::from(code);
     }
+    BEGINN.get_or_init(Instant::now);
     if std::env::args_os().len() != 1 {
         #[allow(
             clippy::print_stderr,
@@ -439,7 +466,62 @@ pub fn programm() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::kernabbild_schritt;
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use winsys::Art;
+
+    use super::{Eigene, SpeicherAuf, kernabbild_schritt};
+    use crate::huelle::speicher::Zufall;
+
+    /// An own folder in the temporary folder, made by `winsys::eigen_anlegen` as the installer makes the data folders of the point,
+    /// removed with its files at the end.
+    struct Probeordner(PathBuf);
+
+    impl Probeordner {
+        fn neu() -> Self {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let pfad = std::env::temp_dir()
+                .join(format!("stelle-speicher-{}-{nanos}", std::process::id()));
+            drop(winsys::eigen_anlegen(&pfad, Art::Ordner).expect("own folder"));
+            Self(pfad)
+        }
+    }
+
+    impl Drop for Probeordner {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn zufall() -> Zufall {
+        Box::new(|| {
+            let mut b = [0_u8; 32];
+            getrandom::fill(&mut b).ok()?;
+            Some(b)
+        })
+    }
+
+    /// The first start (contract 9, section 4): in an empty own folder the store makes `schluessel.json`, `zuordnung.json` and
+    /// `zuordnung.sperre` and opens in the same run; a person gets a pseudonym under the lock. A second open reads the same files
+    /// and gives the same pseudonym.
+    #[test]
+    fn der_speicher_oeffnet_im_lauf_der_ihn_anlegt() {
+        let ordner = Probeordner::neu();
+        let erst = SpeicherAuf::oeffnen(Eigene::oeffnen(&ordner.0).expect("folder"), zufall(), 1)
+            .expect("the first open makes and opens the store");
+        let (ps, neu) = erst.person("a", 2).expect("a new person");
+        assert!(neu);
+        drop(erst);
+        let wieder = SpeicherAuf::oeffnen(Eigene::oeffnen(&ordner.0).expect("folder"), zufall(), 3)
+            .expect("the second open reads the store");
+        assert_eq!(wieder.person("a", 4), Ok((ps, false)));
+        for name in ["schluessel.json", "zuordnung.json", "zuordnung.sperre"] {
+            assert!(ordner.0.join(name).is_file(), "{name}");
+        }
+    }
 
     /// Step 3 of 16.8 (contract stelle, 16.2 "Speicherabbild"; promise W15 of `windows-einschluss`): only `DumpCount` as `REG_DWORD`
     /// 0 lets the program start; the key missing, another type, another value and a failed exclusion each end with 5 and the fixed

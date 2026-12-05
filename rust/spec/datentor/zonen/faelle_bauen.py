@@ -62,6 +62,9 @@ V_Z_OHNE = {"klassen": KL3, "routen": ROUTEN_Z_OHNE, "kunden": KUNDEN_Z}
 # A route without a class and without a zone, next to the routes without a class in zones.
 V_D3 = dict(V_Z_OHNE, routen=ROUTEN_Z_OHNE + [route("r-nz", "cloud")])
 V_Z_A50 = dict(V_Z, kundendaten_an_cloud=freigaben(("r-conf", "k"), ("r-appr", "k")))
+# The route of appr as a local route: D16 (addendum A194) keeps the highest class from every cloud route of a question without a
+# model, so Z7 is tested here.
+V_Z_APPR_LOKAL = dict(V_Z, routen=[dict(r, art="lokal") if r["schluessel"] == "r-appr" else r for r in ROUTEN_Z])
 
 
 def zone(schluessel, klassen, bedingung, routen=None):
@@ -135,7 +138,7 @@ AUS = "-"  # expected protokoll null (option off)
 # (name, rules, description, vorgabe, modellzonen,
 #  [(request, (reason, effective class, zone in protokoll or AUS) [, {"grund": ..., "ausnahme": ...}])])
 FAELLE = [
-    ("z1-jede-route", ["A128-1", "Z6", "Z4", "Z5", "Z7"],
+    ("z1-jede-route", ["A128-1", "Z6", "Z4", "Z5", "Z7", "D16"],
      "A128 (1): dieselben drei Einheiten über jede Zone. local bekommt alle, public nur die niedrigste Klasse, unsafe nichts.",
      V_Z, MZ, [
          (za("oeffentlich", "r-local"), ("frei", "oeffentlich", "local")),
@@ -150,10 +153,10 @@ FAELLE = [
          (za("oeffentlich", "r-conf", kontext=kx(grund=GRUND)), ("frei", "oeffentlich", "conf"), {"grund": GRUND}),
          (za("intern", "r-conf", kontext=kx(grund=GRUND)), ("frei", "intern", "conf"), {"grund": GRUND}),
          (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)),
-          ("kundendaten-an-cloud", "kundendaten", "conf"), {"grund": GRUND}),
+          ("klasse-nicht-fuer-modell", "kundendaten", "conf"), {"grund": GRUND}),
          (za("oeffentlich", "r-appr"), ("frei", "oeffentlich", "appr")),
          (za("intern", "r-appr"), ("frei", "intern", "appr")),
-         (za("kundendaten", "r-appr", "k", "p1"), ("zone-ohne-freigabe", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
      ]),
     ("z2-nachrangig-grund", ["A128-2", "Z5", "Z8"],
      "A128 (2): conf ohne Grund abgelehnt, mit Grund frei; der Grund steht im Protokoll. Leerraum ist kein Grund.",
@@ -169,19 +172,33 @@ FAELLE = [
          (za("intern", "r-local", kontext=kx(grund=GRUND)), ("frei", "intern", "local")),
          (za("geheim", "r-conf", kontext=kx(grund=GRUND)), ("einheit-ohne-klasse", None, "conf"), {"grund": GRUND}),
      ]),
-    ("z3-freigabe-vorher", ["A128-3", "Z7"],
+    ("z3-freigabe-vorher", ["A128-3", "Z7", "D16"],
      "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern geht.",
      V_Z_A50, MZ, [
-         (za("kundendaten", "r-appr", "k", "p1"), ("zone-ohne-freigabe", "kundendaten", "appr")),
-         (za("intern", "r-appr", "k", "p1"), ("zone-ohne-freigabe", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("intern", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
          (za("intern", "r-appr"), ("frei", "intern", "appr")),
          (za(LAUF, "r-appr", "k", "p1"), ("frei", None, "appr")),
-         (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)), ("frei", "kundendaten", "conf"),
+         (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)), ("klasse-nicht-fuer-modell", "kundendaten", "conf"),
           {"grund": GRUND}),
      ]),
-    ("z3-freigabe-nachher", ["A128-3", "Z7", "D9", "D11"],
+    ("z3-freigabe-nachher", ["A128-3", "Z7", "D9", "D11", "D16"],
      "A128 (3) nach der Freigabe für k und p1: k mit p1 frei, mit p2 oder ohne Projekt nicht; k2 nicht; verboten geht vor.",
      V_Z, MZ_FREI, [
+         (za("kundendaten", "r-appr", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", "p2"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", None), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", FEHLT), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k", "P1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k2", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k-v", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", None, "p1"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
+         (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)),
+          ("klasse-nicht-fuer-modell", "kundendaten", "conf"), {"grund": GRUND}),
+     ]),
+    ("z3-freigabe-lokal", ["A128-3", "Z7", "D9", "D7"],
+     "A128 (3) mit der Route von appr als lokaler Route: D16 lässt dort die höchste Klasse zu, also entscheidet Z7 wie vor dem Nachtrag A194.",
+     V_Z_APPR_LOKAL, MZ_FREI, [
          (za("kundendaten", "r-appr", "k", "p1"), ("frei", "kundendaten", "appr")),
          (za("kundendaten", "r-appr", "k", "p2"), ("zone-ohne-freigabe", "kundendaten", "appr")),
          (za("kundendaten", "r-appr", "k", None), ("zone-ohne-freigabe", "kundendaten", "appr")),
@@ -190,8 +207,6 @@ FAELLE = [
          (za("kundendaten", "r-appr", "k2", "p1"), ("zone-ohne-freigabe", "kundendaten", "appr")),
          (za("kundendaten", "r-appr", "k-v", "p1"), ("route-fuer-kunde-verboten", "kundendaten", "appr")),
          (za("kundendaten", "r-appr", None, "p1"), ("kunde-fehlt", "kundendaten", "appr")),
-         (za("kundendaten", "r-conf", "k", "p1", kontext=kx(grund=GRUND)),
-          ("kundendaten-an-cloud", "kundendaten", "conf"), {"grund": GRUND}),
      ]),
     ("z4-ohne-ausnahme", ["A128-4", "Z4"], "A128 (4): unsafe ohne Ausnahme ist gesperrt, auch der Lauf ohne Einheit.",
      V_Z, MZ, [
@@ -278,7 +293,7 @@ FAELLE = [
          (za(LAUF, "r-local"), ("route-ohne-klasse", None, AUS)),
          (za("oeffentlich", "r-unsafe"), ("route-ohne-klasse", "oeffentlich", AUS)),
          (za("intern", "r-local2", kontext=FEHLT), ("klasse-ueber-route", "intern", AUS)),
-         (za("kundendaten", "r-public-kd", "k", "p1"), ("kundendaten-an-cloud", "kundendaten", AUS)),
+         (za("kundendaten", "r-public-kd", "k", "p1"), ("klasse-nicht-fuer-modell", "kundendaten", AUS)),
          (za(LAUF, None), ("route-fehlt", None, AUS)),
          (za(LAUF, "r-x"), ("route-ohne-klasse", None, AUS)),
          (za("intern", "r-x"), ("route-ohne-klasse", "intern", AUS)),
@@ -326,7 +341,7 @@ FAELLE = [
          (za("intern", "r-local", kontext=kx(nutzer="n-m", gruppen=["g-intern"])), ("route-ohne-klasse", "intern", "local")),
          (za("oeffentlich", "r-local2", kontext=kx(nutzer="n-m", gruppen=["g-intern"])), ("frei", "oeffentlich", "local")),
      ]),
-    ("z8-reihenfolge", ["Z9", "Z1"], "Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
+    ("z8-reihenfolge", ["Z9", "Z1", "D16"], "Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
      V_Z, MZ_REGELN, [
          (za("geheim", "", kontext=FEHLT), ("route-fehlt", None, None)),
          (za("geheim", "r-x", kontext=kx(nutzer="")), ("nutzer-fehlt", None, None)),
@@ -337,7 +352,7 @@ FAELLE = [
          (za("kundendaten", "r-conf", "k-x", kontext=kx(nutzer="n-m")), ("grund-fehlt", "kundendaten", "conf")),
          (za("kundendaten", "r-public-kd", "k-x"), ("klasse-ueber-zone", "kundendaten", "public")),
          (za("kundendaten", "r-local2", "k-x"), ("klasse-ueber-route", "kundendaten", "local")),
-         (za("kundendaten", "r-appr", "k-x"), ("kunde-ohne-eintrag", "kundendaten", "appr")),
+         (za("kundendaten", "r-appr", "k-x"), ("klasse-nicht-fuer-modell", "kundendaten", "appr")),
          (za(FEHLT, "r-local"), ("kunde-fehlt", "kundendaten", "local")),
          (za("intern", "r-local", ""), ("kunde-ohne-eintrag", "kundendaten", "local")),
      ]),
@@ -736,6 +751,9 @@ def referenz(v, m, a):
     r = routen[r_]
     if r.get("klasse") is not None and kl.index(wirksam) > kl.index(r["klasse"]):
         return ergebnis("klasse-ueber-route")
+    # D16 (addendum A194): a question here names no model, so the safe default and every entry hold, as in contract 3
+    if wirksam not in DT3.auswahl(v, r["art"], None, None):
+        return ergebnis("klasse-nicht-fuer-modell")
     if k_ is not None or wirksam == top:
         if k_ is None:
             return ergebnis("kunde-fehlt")
@@ -769,13 +787,23 @@ def erwartet_prot(erw, extra):
 
 
 def aus_vertrag3():
-    """Counter-check of A127: every valid case of contract 3 with the option off, with its expectations from there."""
+    """Counter-check of A127: every valid case of contract 3 with the option off, with its expectations from there. The
+    requests here name no provider, so the cases that contract 3 asks with the provider anb-a (MIT_ANBIETER, addendum A194)
+    get the answer of the safe default from the reference of contract 3."""
     faelle = []
     for name, regeln, beschreibung, v, paare in DT3.FAELLE:
         if name in DT3.TIEFE:
             continue
+        # the cases of the addenda A194 and A199 ask with a provider or a list of recipients; a request here has neither
+        if "modellklassen" in v or any({"anbieter", "modell", "empfaenger"} & set(a) for a, _ in paare):
+            continue
+        gleich = "mit derselben Erwartung"
+        if name in DT3.MIT_ANBIETER:
+            paare = [(a, DT3.referenz(v, a)) for a, _ in paare]
+            regeln = regeln + ["D16"]
+            gleich = "ohne Anbieter, also mit der sicheren Vorgabe (D16)"
         faelle.append((f"z0-aus-{name}", ["A127", "Z0"] + regeln,
-                       f"Option aus: der Fall {name} aus Vertrag 3 mit derselben Erwartung. {beschreibung}",
+                       f"Option aus: der Fall {name} aus Vertrag 3 {gleich}. {beschreibung}",
                        v, MZ_AUS if v is V_Z else mz(an=False, zonen=[]),
                        [(a, (g, kl, AUS)) for a, (g, kl) in paare]))
     return faelle

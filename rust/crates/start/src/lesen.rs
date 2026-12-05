@@ -1,4 +1,4 @@
-//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b, 13a and 13b of version 2, for the
+//! Reads a start: stages 1 to 13 of contract 1 with the stages 4a, 9a, 11a, 11b, 13a, 13b and 13c of version 2, for the
 //! request and for the start file.
 //!
 //! As in the settings reader, every check records its violation and the lowest stage wins.
@@ -30,7 +30,7 @@ const DATEI: [&str; 8] = [
     "arbeitsordner",
     "marker",
 ];
-const ANFRAGE_2: [&str; 8] = [
+const ANFRAGE_2: [&str; 9] = [
     "fassung",
     "harness",
     "modell",
@@ -39,8 +39,9 @@ const ANFRAGE_2: [&str; 8] = [
     "arbeitsordner",
     "effort",
     "name",
+    "berater",
 ];
-const DATEI_2: [&str; 11] = [
+const DATEI_2: [&str; 12] = [
     "fassung",
     "sitzung",
     "harness",
@@ -52,6 +53,7 @@ const DATEI_2: [&str; 11] = [
     "effort",
     "name",
     "fortsetzung_von",
+    "berater",
 ];
 const MARKER: [&str; 2] = ["liste", "ordner"];
 const NAME_MAX: usize = 64;
@@ -219,6 +221,7 @@ fn formlesen(
     let mut fortsetzung_von = None;
     let mut effort = None;
     let mut name = None;
+    let mut berater = None;
     if zwei {
         if datei {
             fortsetzung_von = fortsetzung(felder, &sitzung, befund);
@@ -234,6 +237,10 @@ fn formlesen(
                 befund.melde(Fehler::EffortOhneModell);
             }
         }
+        berater = berater_lesen(felder, befund);
+        if berater.is_some() && modell.is_empty() {
+            befund.melde(Fehler::BeraterOhneModell);
+        }
     }
     Roh {
         marker,
@@ -248,7 +255,26 @@ fn formlesen(
             arbeitsordner: arbeitsordner.to_owned(),
             effort,
             name,
+            berater,
         },
+    }
+}
+
+/// The optional key `berater` of version 2 (contract `modellwahl`, section 10.4): missing or `null` is no adviser; a text
+/// has the form of `modell` (stage 10); any other type is stage 7.
+fn berater_lesen(felder: &[(String, Wert)], befund: &mut Befund) -> Option<String> {
+    match feld(felder, "berater")? {
+        Wert::Null => None,
+        Wert::Text(t) => {
+            if !ist_modell(t) {
+                befund.melde(Fehler::ModellForm);
+            }
+            Some(t.clone())
+        }
+        _ => {
+            befund.melde(Fehler::TypFalsch);
+            None
+        }
     }
 }
 

@@ -21,7 +21,7 @@
      "effort": null,
      "fassung": 2,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "name": null,
      "route": "cloud-beispiel"
@@ -63,7 +63,7 @@
      "effort": null,
      "fassung": 2,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "name": null,
      "route": "cloud-beispiel"
@@ -115,7 +115,7 @@
      "effort": null,
      "fassung": 2,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "name": null,
      "route": "cloud-beispiel"
@@ -278,7 +278,7 @@
      "effort": null,
      "fassung": 2,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "name": null,
      "route": "cloud-beispiel"

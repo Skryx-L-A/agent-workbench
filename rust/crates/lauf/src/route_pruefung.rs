@@ -8,7 +8,7 @@ use start::{Pfadform, Startdatei, Startform};
 
 use crate::fehler::Fehler;
 use crate::konfig_form::Konfig;
-use crate::ziele::admin::{Bezug, Tripel};
+use crate::ziele::admin::{Bezug, Firmenstand, Tripel};
 
 /// The source of the list of step 4b: the start, its route, the configuration and the time of the choice.
 pub type Quelle<'a> = &'a dyn Fn(&Startdatei, &Route, &Konfig, i64) -> Option<modellwahl::Liste>;
@@ -21,6 +21,31 @@ pub struct Geprueft {
     /// Step 4b: the measured list names more than `off` for the model of the start (contract 1, "Startform `pi` mit
     /// `reasoning`"). Only with a source of the list; without one there is no measurement and the value is `false`.
     pub denkt: bool,
+}
+
+/// The entries of `modellklassen` for stage 16a of step 4: the effective selection of the level `firma` in the company
+/// default (contract `regelebenen`, section 15.20; this program has no pseudonym, so no group or person narrows it). Without
+/// `admin`, without a company default or with wrong rights there is no entry, and the gate keeps its safe default. An
+/// invalid company default gives no entry either; step 4b ends that start with `lauf.vorgabe_unsicher` anyway. A value of
+/// `modellklassen` that cannot be read blocks every start with a customer (fail closed).
+fn modellklassen(admin: Option<Bezug<'_>>) -> Result<Vec<start::Modelleintrag>, ()> {
+    let Some(Bezug {
+        firma: Firmenstand::Da(stand),
+        ..
+    }) = admin
+    else {
+        return Ok(Vec::new());
+    };
+    let liste = regelebenen::modellklassen::wirksam(stand, None).map_err(|_| ())?;
+    Ok(liste
+        .into_iter()
+        .map(|m| start::Modelleintrag {
+            anbieter: m.anbieter,
+            modell: m.modell,
+            klassen: m.klassen,
+            sichere_vorgabe: m.sichere_vorgabe,
+        })
+        .collect())
 }
 
 /// Steps 4, the lock of `auto`, 4a and 4b in this order. `bytes` is the text of the start file (step 2), `pfadform` the path
@@ -49,7 +74,9 @@ pub fn pruefen(
 ) -> Result<Geprueft, Fehler> {
     // step 4
     let start = start::lesen_datei_nach(bytes, pfadform).map_err(Fehler::Start)?;
-    let art = start::pruefen(&start, einst).map_err(Fehler::Start)?;
+    let eintraege = modellklassen(admin);
+    let art = start::pruefen_mit(&start, einst, eintraege.as_deref().map_err(|&()| ()))
+        .map_err(Fehler::Start)?;
     // step 4, lock of auto (contract 1, "Sperre auto"; decision of the orchestrator, 29.11.2026): this program builds the argv
     // of every harness, so no model that carries auto as a part of its own reaches it, whether it came from the start, the
     // settings (stage 15 makes a model of the route the model of the start), the page or the service; before step 4a, so

@@ -1,7 +1,8 @@
 //! Unit tests of the rules D2 to D15 and of the checks of `Vorgabe::neu` (contract sections 2 to 4). All data are invented.
 
 use datentor::{
-    Antwort, Art, Einheit, Freigabe, Grund, Kunde, Route, Vorgabe, VorgabeFehler, darf,
+    Antwort, Art, Einheit, Freigabe, Grund, Kunde, MODELLKLASSEN_MAX, Modellbezug, Modellklassen,
+    Rolle, Route, Vorgabe, VorgabeFehler, darf, darf_modell,
 };
 
 fn s(x: &str) -> String {
@@ -74,8 +75,27 @@ fn vorgabe() -> Vorgabe {
     vorgabe_mit(None)
 }
 
+/// The provider of the questions: its entry in `modellklassen` (addendum A194) allows every class of the settings, so the
+/// rules D2 to D15 decide as before the addendum. Settings with other classes than [`klassen`] keep no entry; a question on
+/// them reaches no cloud route with the highest class (D16 is tested on its own below).
+const ANB: &str = "anb-a";
+
 fn frage(v: &Vorgabe, klasse: Option<&str>, route: Option<&str>, kunde: Option<&str>) -> Antwort {
-    darf(v, &Einheit { klasse }, route, kunde)
+    let alle = Modellklassen {
+        anbieter: s(ANB),
+        modell: None,
+        klassen: klassen(),
+    };
+    let v = v
+        .clone()
+        .mit_modellklassen(vec![alle])
+        .unwrap_or_else(|_| v.clone());
+    let bezug = Modellbezug {
+        anbieter: Some(ANB),
+        modell: None,
+        rolle: Rolle::Arbeitet,
+    };
+    darf_modell(&v, &Einheit { klasse }, route, kunde, &[bezug])
 }
 
 /// The answer must have this reason and this effective class.
@@ -1008,4 +1028,186 @@ fn eine_klasse_vorgabestufe_ist_die_hoechste_ohne_angabe() {
     )
     .expect("valid settings");
     erwarte(&frage(&v, None, Some("r"), None), Grund::Frei, Some("a"));
+}
+
+/// D16 (addendum A194): without an entry in `modellklassen` the safe default holds; a cloud route never gets the highest
+/// class, even with the customer allowing the route and a release. A lower class without a customer passes; a local route keeps
+/// every class.
+#[test]
+fn d16_ohne_eintrag_sichere_vorgabe() {
+    let v = vorgabe();
+    erwarte(
+        &darf(
+            &v,
+            &Einheit {
+                klasse: Some("kundendaten"),
+            },
+            Some("c-kd"),
+            Some("k-a"),
+        ),
+        Grund::KlasseNichtFuerModell,
+        Some("kundendaten"),
+    );
+    erwarte(
+        &darf(
+            &v,
+            &Einheit {
+                klasse: Some("intern"),
+            },
+            Some("c-kd"),
+            None,
+        ),
+        Grund::Frei,
+        Some("intern"),
+    );
+    erwarte(
+        &darf(
+            &v,
+            &Einheit {
+                klasse: Some("kundendaten"),
+            },
+            Some("l-kd"),
+            Some("k-a"),
+        ),
+        Grund::Frei,
+        Some("kundendaten"),
+    );
+    // the same question with the entry of the provider is free (D11 with release)
+    erwarte(
+        &frage(&v, Some("kundendaten"), Some("c-kd"), Some("k-a")),
+        Grund::Frei,
+        Some("kundendaten"),
+    );
+}
+
+/// Addendum A199: the question carries a list of recipients; the gate frees only if every recipient sees the class. An
+/// advising model has the same rule as the working one; no recipient frees nothing.
+#[test]
+fn a199_jeder_empfaenger_muss_die_klasse_sehen() {
+    let v = vorgabe()
+        .mit_modellklassen(vec![
+            Modellklassen {
+                anbieter: s("anb-a"),
+                modell: Some(s("modell-x")),
+                klassen: klassen(),
+            },
+            Modellklassen {
+                anbieter: s("anb-a"),
+                modell: Some(s("modell-y")),
+                klassen: vec![s("oeffentlich"), s("intern")],
+            },
+            Modellklassen {
+                anbieter: s("anb-a"),
+                modell: Some(s("modell-z")),
+                klassen: vec![s("oeffentlich")],
+            },
+        ])
+        .expect("valid entries");
+    let x = Modellbezug {
+        anbieter: Some("anb-a"),
+        modell: Some("modell-x"),
+        rolle: Rolle::Arbeitet,
+    };
+    let y = Modellbezug {
+        anbieter: Some("anb-a"),
+        modell: Some("modell-y"),
+        rolle: Rolle::Beraet,
+    };
+    let kd = Einheit {
+        klasse: Some("kundendaten"),
+    };
+    // the customer only with the highest class: a customer lifts every unit to it (D5)
+    let frage = |e: &Einheit<'_>, empfaenger: &[Modellbezug<'_>]| {
+        let kunde = (e.klasse == Some("kundendaten")).then_some("k-a");
+        darf_modell(&v, e, Some("c-kd"), kunde, empfaenger)
+    };
+    // one recipient without the class blocks, whatever its role
+    erwarte(
+        &frage(&kd, &[x, y]),
+        Grund::KlasseNichtFuerModell,
+        Some("kundendaten"),
+    );
+    erwarte(
+        &frage(&kd, &[y, x]),
+        Grund::KlasseNichtFuerModell,
+        Some("kundendaten"),
+    );
+    let y_arbeitet = Modellbezug {
+        rolle: Rolle::Arbeitet,
+        ..y
+    };
+    erwarte(
+        &frage(&kd, &[x, y_arbeitet]),
+        Grund::KlasseNichtFuerModell,
+        Some("kundendaten"),
+    );
+    // both see the class: free (D11 with the release for c-kd and k-a)
+    erwarte(&frage(&kd, &[x]), Grund::Frei, Some("kundendaten"));
+    erwarte(&frage(&kd, &[x, x]), Grund::Frei, Some("kundendaten"));
+    let intern = Einheit {
+        klasse: Some("intern"),
+    };
+    // a lower class that every recipient sees is free, whatever the role
+    erwarte(
+        &frage(&intern, &[y, y_arbeitet]),
+        Grund::Frei,
+        Some("intern"),
+    );
+    erwarte(&frage(&intern, &[x, y]), Grund::Frei, Some("intern"));
+    // a recipient without the lower class blocks it as well
+    let z = Modellbezug {
+        modell: Some("modell-z"),
+        ..y
+    };
+    erwarte(
+        &frage(&intern, &[x, z]),
+        Grund::KlasseNichtFuerModell,
+        Some("intern"),
+    );
+    let oef = Einheit {
+        klasse: Some("oeffentlich"),
+    };
+    erwarte(&frage(&oef, &[x, y]), Grund::Frei, Some("oeffentlich"));
+    // no recipient frees nothing, also on a local route
+    erwarte(
+        &frage(&oef, &[]),
+        Grund::KlasseNichtFuerModell,
+        Some("oeffentlich"),
+    );
+    erwarte(
+        &darf_modell(&v, &oef, Some("l-kd"), None, &[]),
+        Grund::KlasseNichtFuerModell,
+        Some("oeffentlich"),
+    );
+    // darf is the list with one unknown working recipient
+    assert_eq!(
+        darf(&v, &oef, Some("c-kd"), None),
+        darf_modell(&v, &oef, Some("c-kd"), None, &[Modellbezug::default()])
+    );
+}
+
+// The block may hold exactly MODELLKLASSEN_MAX entries; one more is refused (addendum A194, point 1).
+#[test]
+fn modellklassen_bis_zur_grenze() {
+    let eintraege = |n: usize| -> Vec<Modellklassen> {
+        (0..n)
+            .map(|i| Modellklassen {
+                anbieter: format!("anb-{i}"),
+                modell: None,
+                klassen: vec![s("intern")],
+            })
+            .collect()
+    };
+    assert!(vorgabe().mit_modellklassen(Vec::new()).is_ok());
+    assert!(
+        vorgabe()
+            .mit_modellklassen(eintraege(MODELLKLASSEN_MAX))
+            .is_ok()
+    );
+    assert_eq!(
+        vorgabe()
+            .mit_modellklassen(eintraege(MODELLKLASSEN_MAX + 1))
+            .err(),
+        Some(VorgabeFehler::ModellklassenZuViele)
+    );
 }

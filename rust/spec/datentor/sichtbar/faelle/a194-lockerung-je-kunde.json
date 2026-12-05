@@ -1,0 +1,116 @@
+{
+ "name": "a194-lockerung-je-kunde",
+ "regeln": [
+  "D16",
+  "D10",
+  "D11",
+  "A50",
+  "A194"
+ ],
+ "beschreibung": "Das Modell darf Kundendaten (Vorgabe des Anbieters); geliefert wird nur an den Kunden mit Freigabe für die Route.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "cloud-a",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "cloud-i",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-a",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "cloud-a",
+     "cloud-i",
+     "lokal-a"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "cloud-a",
+     "lokal-a"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-a",
+     "kunde": "k-a"
+    }
+   ]
+  },
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "intern",
+     "kundendaten"
+    ]
+   },
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich"
+    ],
+    "modell": "modell-eng"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-a",
+   "kunde": "k-a",
+   "anbieter": "anb-a",
+   "modell": "modell-neu"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-a",
+   "kunde": "k-b",
+   "anbieter": "anb-a",
+   "modell": "modell-neu"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-a",
+   "kunde": "k-c",
+   "anbieter": "anb-a",
+   "modell": "modell-neu"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-a",
+   "kunde": null,
+   "anbieter": "anb-a",
+   "modell": "modell-neu"
+  }
+ ]
+}

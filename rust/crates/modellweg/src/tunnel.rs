@@ -1,9 +1,10 @@
 //! The service of mode 2 `kopf-einsetzen` (contract 8, section 13): CONNECT on the socket, TLS as a server with a leaf of
 //! the throw-away CA, the requests in the tunnel one after another, each with its own connection to the target, the key
-//! header only at bound targets, the answer with the leak lock, a WebSocket handed through. Linux only (OpenSSL).
+//! header only at bound targets, the answer with the leak lock, a WebSocket handed through. Linux and Windows (OpenSSL). A
+//! bound target goes over the way of the system ([`Halterweg`]): to the holder under Linux, to the service part under Windows
+//! (section 17a.10). Under Windows each `CONNECT` must carry the certificate of the run (17a.10, point 2).
 
 use std::io::{self, Read, Write};
-use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +12,8 @@ use std::time::Duration;
 
 use openssl::ssl::{NameType, SniError, SslAcceptor, SslAlert, SslMethod, SslStream};
 
-use crate::betrieb::{Abbruch, Betrieb, Huelle, Server, TUNNEL_MAX};
+use crate::betrieb::{Abbruch, Betrieb, Harness, Huelle, Server, TUNNEL_MAX};
+use crate::betriebsart::kopf_einsetzen::weg::{Ausgang, Halterweg, Leitung};
 use crate::betriebsart::kopf_einsetzen::{self, Meldung, Rahmen, an_ziel, antwortkopf_bleibt};
 use crate::betriebsart::zielliste::{Ziel, Zielliste};
 use crate::ca::Ca;
@@ -19,6 +21,7 @@ use crate::halter;
 use crate::http::{self, Antwortkopf, KoerperLeser, Lesefehler, name_ok};
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, KopfZeile};
+use crate::schein::Schein;
 use crate::sperre::{Formen, Sperre};
 use crate::websocket::{Abriss, Filter, Rahmensperre, Zaehlrahmen};
 use crate::ziel::Verbinder;
@@ -39,9 +42,23 @@ pub struct Tunnel {
     protokoll: PathBuf,
     probelauf: Option<Zaehlung>,
     pfad_voll: bool,
-    eigene_uid: u32,
-    halter_socket: PathBuf,
+    weg: Box<dyn Halterweg>,
+    schein: Option<Schein>,
     betrieb: Betrieb,
+}
+
+/// The values of the call that the lines of a session carry.
+pub struct Sitzungsdaten {
+    /// The session.
+    pub sitzung: String,
+    /// The route.
+    pub route: String,
+    /// The folder of the chain.
+    pub protokoll: PathBuf,
+    /// The count of a trial run.
+    pub probelauf: Option<Zaehlung>,
+    /// `--protokoll-pfad-voll`.
+    pub pfad_voll: bool,
 }
 
 /// What one tunnel or request ends with, for its line.
@@ -51,6 +68,8 @@ struct Ende {
     status: Option<u16>,
     meldung: Meldung,
     weiter: bool,
+    /// Whether this process writes the line; false where the service part writes it or nobody does (B4, 17a.10, point 7).
+    schreiben: bool,
 }
 
 impl Ende {
@@ -61,6 +80,7 @@ impl Ende {
             status: Some(status),
             meldung,
             weiter: offen,
+            schreiben: true,
         }
     }
 
@@ -71,6 +91,7 @@ impl Ende {
             status: Some(status),
             meldung,
             weiter: false,
+            schreiben: true,
         }
     }
 
@@ -95,6 +116,7 @@ impl Ende {
             "mw.halter_kein_schluessel"
             | "mw.halter_fehler"
             | "mw.halter_frist"
+            | "mw.dienstteil_fehler"
             | "mw.ziel_nicht_erreichbar"
             | "mw.ziel_frist"
             | "mw.antwort_komprimiert" => "ziel_fehler",
@@ -107,12 +129,20 @@ impl Ende {
             status: kopf_einsetzen::ablehnung(code).map(|(s, _)| s),
             meldung,
             weiter: false,
+            schreiben: true,
         }
+    }
+
+    /// A failure of the way of a bound target: its code, and the line only if this process writes it.
+    fn weg(a: Ausgang, meldung: Meldung) -> Self {
+        let mut e = Self::ablehnung(a.code, meldung);
+        e.schreiben = a.zeile;
+        e
     }
 }
 
 impl Server for Tunnel {
-    fn bediene(&self, harness: UnixStream) {
+    fn bediene(&self, harness: Harness) {
         let Some(anmeldung) = self.betrieb.anmelden(&harness) else {
             return;
         };
@@ -135,12 +165,14 @@ impl Tunnel {
     ///
     /// `halter_socket` is the endpoint of the holder. The program itself always hands in the fixed path
     /// ([`halter::fester_pfad`], the only call), never an option and never a value of the caller; a test hands in the
-    /// path of its own holder. The check of the counterparty runs on it as it does on the fixed one.
+    /// path of its own holder. The check of the counterparty runs on it as it does on the fixed one. The form of Linux:
+    /// the way is [`kopf_einsetzen::weg::Direktweg`], and no certificate is checked ([`Tunnel::mit_weg`] for both).
     #[must_use]
     #[allow(
         clippy::too_many_arguments,
         reason = "one value per part of the start, each named"
     )]
+    #[cfg(target_os = "linux")]
     pub fn neu(
         zielliste: Zielliste,
         ca: Ca,
@@ -154,18 +186,63 @@ impl Tunnel {
         halter_socket: PathBuf,
         betrieb: Betrieb,
     ) -> Self {
+        let weg = kopf_einsetzen::weg::Direktweg {
+            pfad: halter_socket,
+            eigene_uid,
+        };
+        Self::mit_weg(
+            zielliste,
+            ca,
+            verbinder,
+            Sitzungsdaten {
+                sitzung,
+                route,
+                protokoll,
+                probelauf,
+                pfad_voll,
+            },
+            Box::new(weg),
+            None,
+            betrieb,
+        )
+    }
+
+    /// The service with the way `weg` of the bound targets and, under Windows, the certificate `schein` that every `CONNECT`
+    /// must carry (17a.10, point 2); `None` checks no certificate (Linux).
+    #[must_use]
+    pub fn mit_weg(
+        zielliste: Zielliste,
+        ca: Ca,
+        verbinder: Vec<Option<Box<dyn Verbinder>>>,
+        daten: Sitzungsdaten,
+        weg: Box<dyn Halterweg>,
+        schein: Option<Schein>,
+        betrieb: Betrieb,
+    ) -> Self {
         Self {
             zielliste,
             ca,
             verbinder,
-            sitzung,
-            route,
-            protokoll,
-            probelauf,
-            pfad_voll,
-            eigene_uid,
-            halter_socket,
+            sitzung: daten.sitzung,
+            route: daten.route,
+            protokoll: daten.protokoll,
+            probelauf: daten.probelauf,
+            pfad_voll: daten.pfad_voll,
+            weg,
+            schein,
             betrieb,
+        }
+    }
+
+    /// A connection that the entrance closed before its first byte (section 17a.3, addendum E1; 17a.10, point 1): no byte goes
+    /// to the harness, and the chain gets one line `abgelehnt` with status 403 and the code; `ziel`, `host` and `pfad` are
+    /// `null`. Only the three codes of the peer come here; any other code is ignored.
+    pub fn abweisen_eingang(&self, code: &'static str) {
+        if matches!(
+            code,
+            "mw.peer_fremde_sitzung" | "mw.peer_frist" | "mw.peer_fehler"
+        ) {
+            self.zeile(None, &Ende::ablehnung(code, Meldung::default()));
         }
     }
 
@@ -177,8 +254,15 @@ impl Tunnel {
             return;
         }
         let ohne = || Meldung::default();
-        let connect = http::lies_bis_leerzeile(h, Vec::new())
-            .map_or(Connect::Unlesbar, |(kopf, _)| connect_ziel(&kopf));
+        let kopf = http::lies_bis_leerzeile(h, Vec::new()).ok();
+        // The certificate of the run, right after the head of the CONNECT and before stage 1 (17a.10, point 2): a request
+        // without it gets 403 and the connection closes; the target is never reached.
+        if let (Some(s), Some((k, _))) = (&self.schein, &kopf)
+            && !kopf_einsetzen::ausgang::connect_schein_ok(k, s)
+        {
+            return self.abweisen(h, None, "mw.schein_falsch");
+        }
+        let connect = kopf.map_or(Connect::Unlesbar, |(kopf, _)| connect_ziel(&kopf));
         if connect == Connect::Unlesbar {
             return self.abweisen(h, None, "mw.anfrage_unlesbar");
         }
@@ -225,7 +309,9 @@ impl Tunnel {
         loop {
             let e = self.anfrage(&mut tls, nummer, abbruch);
             let Some(e) = e else { return };
-            self.zeile(Some(ziel), &e);
+            if e.schreiben {
+                self.zeile(Some(ziel), &e);
+            }
             if !e.weiter {
                 return;
             }
@@ -450,11 +536,17 @@ impl Tunnel {
             Ende::ablehnung(code, m)
         };
         let name = a.ziel.halter_ziel.as_deref().unwrap_or_default();
-        // In the session a holder that is gone is `mw.halter_fehler`; `mw.halter_fehlt` belongs to the start.
-        let Ok(mut klient) = halter::Klient::verbinde(&self.halter_socket, self.eigene_uid) else {
-            return ablehnen(tls, "mw.halter_fehler", meldung);
+        // In the session a holder that is gone is `mw.halter_fehler`; `mw.halter_fehlt` belongs to the start. Over the service
+        // part the code follows 17a.10, point 5, and the service part may have written the line itself.
+        let mut klient = match self.weg.oeffnen() {
+            Ok(k) => k,
+            Err(w) => {
+                let _ = tls.write_all(&kopf_einsetzen::antwort(w.code));
+                return Ende::weg(w, meldung);
+            }
         };
-        if klient.frist(Some(halter::FRIST_KOPF)).is_err() {
+        let kopf_frist = klient.kopf_frist();
+        if klient.frist(Some(kopf_frist)).is_err() {
             return ablehnen(tls, "mw.halter_fehler", meldung);
         }
         let id = klient.naechste_id();
@@ -477,7 +569,9 @@ impl Tunnel {
             | halter::Zeile::Antwort {
                 code: Some(code), ..
             } => {
-                return ablehnen(tls, halter::auf_mw(&code), meldung);
+                let w = self.weg.vor_beginn(&code);
+                let _ = tls.write_all(&kopf_einsetzen::antwort(w.code));
+                return Ende::weg(w, meldung);
             }
             _ => return ablehnen(tls, "mw.halter_fehler", meldung),
         };
@@ -501,13 +595,13 @@ impl Tunnel {
             // Only the model path sees the bytes of the harness, so only it counts them in a trial run (Z1 to Z3).
             // The frames of the target are the holder's business (section 13.3).
             let hin = self.probelauf.as_ref().map(Zaehlrahmen::neu);
-            return match bruecke_halter(tls, &mut klient, id, hin) {
+            return match bruecke_halter(tls, &mut *klient, id, hin) {
                 Ok(()) => Ende::weiter(101, meldung, false),
                 Err(code) => Ende::spaet(code, 101, meldung),
             };
         }
         antwortkopf.extend_from_slice(b"transfer-encoding: chunked\r\n\r\n");
-        koerper_vom_halter(tls, &mut klient, &antwortkopf, status, meldung)
+        koerper_vom_halter(tls, &mut *klient, &antwortkopf, status, meldung)
     }
 
     /// Appends the line of a tunnel or a request; a failure blocks every further tunnel (`mw.protokoll_fehlt`).
@@ -542,7 +636,7 @@ impl Tunnel {
 /// A failure after the head went out keeps the status that went out and names the own code (section 13.4).
 fn koerper_vom_halter(
     tls: &mut SslStream<Huelle>,
-    klient: &mut halter::Klient,
+    klient: &mut dyn Leitung,
     antwortkopf: &[u8],
     status: u16,
     meldung: Meldung,
@@ -610,7 +704,7 @@ fn stueck_senden(tls: &mut SslStream<Huelle>, bytes: &[u8]) -> io::Result<()> {
 /// ([`weg_gescheitert`]); a passed deadline of one round is no failure.
 fn bruecke_halter(
     tls: &mut SslStream<Huelle>,
-    klient: &mut halter::Klient,
+    klient: &mut dyn Leitung,
     id: u64,
     mut hin: Option<Zaehlrahmen<'_>>,
 ) -> Result<(), &'static str> {
@@ -640,7 +734,8 @@ fn bruecke_halter(
                 Ok(0) => {
                     harness_zu = true;
                     klient.senden(&halter::strom_ende(id)?)?;
-                    klient.frist(Some(halter::FRIST_KOPF)).ok();
+                    let frist = klient.kopf_frist();
+                    klient.frist(Some(frist)).ok();
                 }
                 Ok(n) => {
                     let (geprueft, abriss) = match hin.as_mut() {
@@ -683,7 +778,7 @@ fn bruecke_halter(
 /// model path closes its connection to him, so that he sees the end of the stream as an end and not as a tear-down.
 /// Nothing can reach the harness any more, so the model path does not wait for the `ende` of the holder; the stream
 /// ends in every case.
-fn weg_gescheitert(klient: &mut halter::Klient, id: u64) -> Result<(), &'static str> {
+fn weg_gescheitert(klient: &mut dyn Leitung, id: u64) -> Result<(), &'static str> {
     klient.senden(&halter::strom_ende(id)?)
 }
 

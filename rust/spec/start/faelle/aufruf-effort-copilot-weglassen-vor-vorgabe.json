@@ -83,7 +83,7 @@
    "harness": "copilot",
    "modell": "gpt-6-luna",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/heim/beispiel/projekt",
    "effort": "weglassen",
    "name": null,

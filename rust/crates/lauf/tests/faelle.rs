@@ -348,8 +348,8 @@ fn werte_der_datei(einst: &Value) -> Value {
 
 /// The company default next to the program (contract 2, "Vergleich in Schritt 4b", case 22: the test build reads
 /// `firmenvorgabe.json` beside `vorgabe.json`, owned by the own user). `lage.firmenvorgabe` may name `art` (`datei`, `fehlt` or
-/// `verweis`), `modus` (default 0644), `werte` (the field `werte` of the file) or `text` (the whole file). Without it the runner
-/// lays down a file with [`werte_der_datei`].
+/// `verweis`), `modus` (default 0644), `werte` (the field `werte` of the file), `werte_dazu` (values added to [`werte_der_datei`],
+/// such as `modellklassen`) or `text` (the whole file). Without it the runner lays down a file with [`werte_der_datei`].
 fn firmenvorgabe_legen(w: &Welt, lage: &Value) {
     let f = lage.get("firmenvorgabe");
     let feld = |name: &str| f.and_then(|f| f.get(name));
@@ -359,9 +359,14 @@ fn firmenvorgabe_legen(w: &Welt, lage: &Value) {
     }
     let inhalt = feld("text").and_then(Value::as_str).map_or_else(
         || {
-            let werte = feld("werte")
+            let mut werte = feld("werte")
                 .cloned()
                 .unwrap_or_else(|| werte_der_datei(&lage["einstellungen"]));
+            if let (Some(Value::Object(dazu)), Some(w)) =
+                (feld("werte_dazu"), werte.as_object_mut())
+            {
+                w.extend(dazu.clone());
+            }
             serde_json::json!({"admins": [], "leseklassen": [], "werte": werte}).to_string()
         },
         str::to_owned,

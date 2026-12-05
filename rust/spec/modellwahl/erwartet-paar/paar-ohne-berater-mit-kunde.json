@@ -1,0 +1,10 @@
+{
+ "ergebnis": "start",
+ "empfaenger": [
+  {
+   "anbieter": "anthropic",
+   "modell": "claude-haiku-5-5",
+   "rolle": "arbeitet"
+  }
+ ]
+}

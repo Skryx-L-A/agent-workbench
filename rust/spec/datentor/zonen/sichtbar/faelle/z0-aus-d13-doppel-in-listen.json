@@ -6,9 +6,10 @@
   "D9",
   "D10",
   "D11",
-  "D13"
+  "D13",
+  "D16"
  ],
- "beschreibung": "Option aus: der Fall d13-doppel-in-listen aus Vertrag 3 mit derselben Erwartung. Doppelte Routen in erlaubt und verboten und doppelte Freigaben sind gültig und ändern nichts (Nachtrag 20.11.).",
+ "beschreibung": "Option aus: der Fall d13-doppel-in-listen aus Vertrag 3 ohne Anbieter, also mit der sicheren Vorgabe (D16). Doppelte Routen in erlaubt und verboten und doppelte Freigaben sind gültig und ändern nichts (Nachtrag 20.11.).",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

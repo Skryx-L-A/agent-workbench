@@ -46,9 +46,9 @@
    },
    {
     "darf": false,
-    "grund": "kundendaten-an-cloud",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kundendaten an Cloud-Route r-public-kd ohne Freigabe",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route r-public-kd nicht freigegeben",
     "protokoll": null
    },
    {

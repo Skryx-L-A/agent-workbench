@@ -5,6 +5,7 @@
   "D1",
   "D3",
   "D6",
+  "D16",
   "D7",
   "D9",
   "D10",
@@ -58,6 +59,15 @@
     ],
     "verboten": [
      "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-3",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "r-kd"
     ]
    }
   ],
@@ -147,6 +157,16 @@
    },
    "route": "c-kd",
    "kunde": "k-2",
+   "kontext": {
+    "nutzer": "p-kd"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "r-kd",
+   "kunde": "k-3",
    "kontext": {
     "nutzer": "p-kd"
    }

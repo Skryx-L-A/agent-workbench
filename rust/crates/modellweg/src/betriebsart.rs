@@ -1,6 +1,7 @@
 //! The modes of the model path (contract 8, section 2). A process has exactly one. The common part (start, socket, key
 //! file, target, TLS, leak lock, line) does not depend on the mode; the rules of a mode stand in its own module.
-//! Built are `openai-lokal` (part B) and, on Linux, `kopf-einsetzen` (part C; it needs OpenSSL for its own TLS server).
+//! Built are `openai-lokal` (part B) and, on Linux and Windows, `kopf-einsetzen` (part C; it needs OpenSSL for its own TLS
+//! server, section 17a.10, point 9).
 
 use std::collections::BTreeMap;
 
@@ -19,8 +20,8 @@ pub mod zielliste;
 pub enum Betriebsart {
     /// Mode 1: OpenAI-compatible requests of a local harness to a self-hosted model (part B).
     OpenaiLokal,
-    /// Mode 2: a forwarder for CONNECT that inserts the key header for named targets (part C). Linux only.
-    #[cfg(target_os = "linux")]
+    /// Mode 2: a forwarder for CONNECT that inserts the key header for named targets (part C). Linux and Windows gnu.
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     KopfEinsetzen,
 }
 
@@ -30,7 +31,7 @@ impl Betriebsart {
     pub fn name(self) -> &'static str {
         match self {
             Self::OpenaiLokal => "openai-lokal",
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
             Self::KopfEinsetzen => "kopf-einsetzen",
         }
     }
@@ -40,7 +41,7 @@ impl Betriebsart {
     pub fn aus_name(name: &str) -> Option<Self> {
         match name {
             "openai-lokal" => Some(Self::OpenaiLokal),
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
             "kopf-einsetzen" => Some(Self::KopfEinsetzen),
             _ => None,
         }
@@ -53,7 +54,7 @@ pub enum ArtOptionen {
     /// The options of `openai-lokal` (section 9).
     OpenaiLokal(openai_lokal::Optionen),
     /// The options of `kopf-einsetzen` (section 13.5).
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     KopfEinsetzen(kopf_einsetzen::Optionen),
 }
 
@@ -81,7 +82,7 @@ pub(crate) fn optionen_lesen(
         Betriebsart::OpenaiLokal => {
             openai_lokal::Optionen::lies(werte).map(ArtOptionen::OpenaiLokal)
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
         Betriebsart::KopfEinsetzen => {
             kopf_einsetzen::Optionen::lies(werte).map(ArtOptionen::KopfEinsetzen)
         }

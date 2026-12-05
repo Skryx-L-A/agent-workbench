@@ -73,6 +73,7 @@ const GRUENDE = {
   'start.harness_unbekannt': 'Harness unbekannt',
   'start.route_unbekannt': 'Route unbekannt',
   'start.kunde_unbekannt': 'Kunde unbekannt',
+  'start.kunde_route_gesperrt': 'Route fuer diesen Kunden gesperrt',
   'start.harness_route_unvertraeglich': 'Harness passt nicht zur Route',
   'einst.route_ohne_klasse': 'Route ohne Klasse',
   'einst.schluessel_unbekannt': 'unbekannter Schluessel',
@@ -132,6 +133,8 @@ function modellLaden(text, ladenMs) {
   const routen = {};
   for (const r of d.routen) routen[r.schluessel] = r.art;
   const kunden = (d.kunden ?? []).map((k) => k.schluessel);
+  // Stufe 16a: erlaubt und verboten je Kunde (Vertrag 2; D9, D10 von Vertrag 3)
+  const kundeRouten = Object.fromEntries((d.kunden ?? []).map((k) => [k.schluessel, { erlaubt: k.erlaubt, verboten: k.verboten }]));
   const m = mcpLaden(d);
   if (m.fehler) return { fehler: m.fehler };
   const mcp = m.mcp;
@@ -140,7 +143,7 @@ function modellLaden(text, ladenMs) {
   const klasse = Object.fromEntries(d.routen.map((r) => [r.schluessel, r.klasse]));
   const routeModell = Object.fromEntries(d.routen.filter((r) => typeof r.modell === 'string').map((r) => [r.schluessel, r.modell]));
   const grenzen = d.effort?.grenzen ?? null;
-  return { z: { routen, kunden, mcp, klassen, klasse, routeModell, grenzen, sitzungen: {}, anfragen: {}, zaehler: 0, zusagen: {}, zaehler_zusage: 0, laden_ms: ladenMs, zeit_max: ladenMs } };
+  return { z: { routen, kunden, kundeRouten, mcp, klassen, klasse, routeModell, grenzen, sitzungen: {}, anfragen: {}, zaehler: 0, zusagen: {}, zaehler_zusage: 0, laden_ms: ladenMs, zeit_max: ladenMs } };
 }
 
 // ---------- Referenzmodell: Pruefer der Tests und Bindung ----------
@@ -168,6 +171,16 @@ function efforts(z, harness, route, modell) {
   if (passend.length === 0) return [];
   return EFFORT_WERTE[harness].filter((w) => passend.every((g) => g.erlaubt.includes(w)));
 }
+// Stufe 16a (Vertrag 1, Kundenachse): Die Stelle prueft mit start::pruefen, also ohne Eintrag in modellklassen. Damit ist jeder
+// Cloud-Start mit Kunde gesperrt (sichere Vorgabe). Auf einer lokalen Route hat die Einheit des Kunden die hoechste Klasse; die
+// Route muss sie tragen (D6), und der Kunde muss sie erlauben und darf sie nicht verbieten (D9, D10). Ein Kunde ohne beide Listen
+// liegt ausserhalb des Modells; das Skript bricht dann ab, statt eine Erwartung zu raten.
+function gesperrt16a(z, d) {
+  if (z.routen[d.route] === 'cloud') return true;
+  const k = z.kundeRouten[d.kunde];
+  if (!Array.isArray(k.erlaubt) || !Array.isArray(k.verboten)) throw new Error(`Kunde ${d.kunde} ohne erlaubt und verboten ausserhalb des Modells`);
+  return z.klasse[d.route] !== z.klassen[z.klassen.length - 1] || !k.erlaubt.includes(d.route) || k.verboten.includes(d.route);
+}
 // Startdatei der Fassung 2 (Vertrag 1, Nachtrag 26.11.2026): nur gueltige Starts mit Effort, name und fortsetzung_von null.
 // Was ausserhalb liegt, rechnet dieses Modell nicht nach; das Skript bricht dann ab, statt eine Erwartung zu raten.
 function start2Pruefen(d, z) {
@@ -178,6 +191,7 @@ function start2Pruefen(d, z) {
   if (![d.sitzung, d.harness, d.route].every((v) => typeof v === 'string' && SCHLUESSEL.test(v)) || (d.kunde !== null && !(typeof d.kunde === 'string' && SCHLUESSEL.test(d.kunde)))) ausserhalb('Kennung');
   if (typeof d.modell !== 'string' || !MODELL.test(d.modell) || d.arbeitsordner !== '/home/beispiel/projekt') ausserhalb('Modell oder Ordner');
   if (!(d.harness in HARNESS) || !(d.route in z.routen) || (d.kunde !== null && !z.kunden.includes(d.kunde)) || HARNESS[d.harness] !== z.routen[d.route]) ausserhalb('Harness, Route oder Kunde');
+  if (d.kunde !== null && gesperrt16a(z, d)) ausserhalb('Stufe 16a');
   if (d.route in z.routeModell && z.routeModell[d.route] !== d.modell) ausserhalb('Modell der Route');
   if (typeof d.effort !== 'string' || !/^[a-z]{1,16}$/.test(d.effort) || !efforts(z, d.harness, d.route, d.modell).includes(d.effort)) ausserhalb('Effort');
   return { ok: true, d, art: z.routen[d.route] };
@@ -202,6 +216,7 @@ function startPruefen(bytes, z) {
   if (!(d.harness in HARNESS)) return nein('start.harness_unbekannt', d);
   if (!(d.route in z.routen)) return nein('start.route_unbekannt', d);
   if (d.kunde !== null && !z.kunden.includes(d.kunde)) return nein('start.kunde_unbekannt', d);
+  if (d.kunde !== null && gesperrt16a(z, d)) return nein('start.kunde_route_gesperrt', d);
   if (HARNESS[d.harness] !== z.routen[d.route]) return nein('start.harness_route_unvertraeglich', d);
   return { ok: true, d, art: z.routen[d.route] };
 }
@@ -462,8 +477,11 @@ const E_BASIS = {
   },
 };
 const EINST = JSON.stringify(E_BASIS);
-const S_CLOUD = { fassung: 1, sitzung: 's-1', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: 'k-beispiel', arbeitsordner: '/home/beispiel/projekt' };
+// Stufe 16a (Vertrag 1, Kundenachse): Die Stelle prueft ohne Eintrag in modellklassen, jeder Cloud-Start mit Kunde ist hier
+// gesperrt. Darum startet die Cloud-Sitzung der Faelle ohne Kunde; einen Kunden traegt die lokale Sitzung S_LOKAL_K.
+const S_CLOUD = { fassung: 1, sitzung: 's-1', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: null, arbeitsordner: '/home/beispiel/projekt' };
 const S_LOKAL = { fassung: 1, sitzung: 's-2', harness: 'pi', modell: 'qwen3:8b', route: 'lokal-beispiel', kunde: null, arbeitsordner: '/home/beispiel/projekt' };
+const S_LOKAL_K = { ...S_LOKAL, kunde: 'k-beispiel' };
 const P1 = `ps_${'0'.repeat(31)}1`;
 const H1 = `ps_${'0'.repeat(29)}a01`;
 const H2 = `ps_${'0'.repeat(29)}a02`;
@@ -490,10 +508,13 @@ const FAELLE = [];
 const fall = (name, regeln, beschreibung, schritte, ende, extra = {}) => FAELLE.push({ name, regeln, beschreibung, schritte, ende, ...extra });
 
 // Start
-fall('start-cloud-gueltig', ['A43', 'A91'], 'Die Startdatei mit Harness claude und Cloud-Route wird angenommen; eine Zeile sitzung.gestartet.',
+fall('start-cloud-gueltig', ['A43', 'A91'], 'Die Startdatei mit Harness claude, Cloud-Route und kunde null wird angenommen; eine Zeile sitzung.gestartet.',
   [K(0, S_CLOUD, GESTARTET('cloud'))], { sitzungen: ['s-1'], anfragen: {}, zaehler: 0 });
 fall('start-lokal-gueltig', ['A43'], 'Harness pi mit lokaler Route und kunde null wird angenommen.',
   [K(0, S_LOKAL, GESTARTET('lokal'))], { sitzungen: ['s-2'], anfragen: {}, zaehler: 0 });
+fall('start-16a-kunde', ['V1 Stufe 16a'], 'Stufe 16a an der Stelle: Ein Cloud-Start mit Kunde ist ohne Eintrag in modellklassen gesperrt (start.kunde_route_gesperrt), die Zeile nennt den Kunden; ein lokaler Start mit Kunde auf einer erlaubten Route der hoechsten Klasse wird angenommen.',
+  [K(0, { ...S_CLOUD, kunde: 'k-beispiel' }, ABG('start.kunde_route_gesperrt', 'sitzung.abgelehnt')), K(1, S_LOKAL_K, GESTARTET('lokal'))],
+  { sitzungen: ['s-2'], anfragen: {}, zaehler: 0 });
 fall('start-route-unbekannt', ['A43', 'V1 Stufe 12'], 'Eine Route ausserhalb der Einstellungen wird mit dem Code aus Vertrag 1 abgelehnt und als sitzung.abgelehnt protokolliert.',
   [K(0, { ...S_CLOUD, route: 'cloud-fremd' }, ABG('start.route_unbekannt', 'sitzung.abgelehnt'))], { sitzungen: [], anfragen: {}, zaehler: 0 });
 fall('start-ohne-route', ['A43', 'V1 Stufe 5'], 'Ohne Feld route lehnt der Start ab; die Zeile traegt route null.',
@@ -698,7 +719,7 @@ fall('zeit-ungueltig', ['A102'], 'Eine Zeit ausserhalb 1970 bis 9999 wird ohne Z
 // worker.anfordern (Abschnitt 14.5)
 const W_REGELN = JSON.stringify({ fassung: 1, worker: { hoechstzahl: 2, harness: ['claude', 'pi'], modelle: ['claude-sonnet-5-5'], effort: ['niedrig', 'mittel'] } });
 // Abschnitt 15.3: route und kunde sind die Werte, die der Dienst danach startet (hier die des Orchestrators s-1).
-const wanf = (ueber = {}) => ({ sitzung: 's-1', rolle: 'pruefer', harness: 'claude', modell: 'claude-sonnet-5-5', effort: 'mittel', laufend: 0, route: 'cloud-beispiel', kunde: 'k-beispiel', ...ueber });
+const wanf = (ueber = {}) => ({ sitzung: 's-1', rolle: 'pruefer', harness: 'claude', modell: 'claude-sonnet-5-5', effort: 'mittel', laufend: 0, route: 'cloud-beispiel', kunde: null, ...ueber });
 const wz = (n, laden = LADEN) => `zs-${laden}-${n}`;
 const FREI = (sitzung = 's-1', n = 1, t = 100, laden = LADEN) => ({ ok: true, ergebnis: 'frei', sitzung, zusage: wz(n, laden), zusage_bis_ms: T0 + t + ZUSAGE_FRIST, zeilen: [] });
 fall('worker-frei', ['Nachtrag 27.11.2026'], 'worker.anfordern nach den Regeln der Admins: Harness, Modell und Effort stehen in der Vorgabe, laufend liegt unter der Hoechstzahl; frei, keine Zeile.',
@@ -718,7 +739,7 @@ fall('worker-gruende', ['Nachtrag 27.11.2026', 'A92'], 'Pruefreihenfolge von wor
     st('kern', 'worker.anfordern', 204, wanf({ sitzung: 's-9', route: 'r-fremd', kunde: null }), ABG('stelle.sitzung_unbekannt')),
     st('kern', 'worker.anfordern', 213, wanf({ route: 'r-fremd', kunde: null, harness: 'codex' }), ABG('stelle.route_unbekannt')),
     st('kern', 'worker.anfordern', 214, wanf({ route: 'lokal-beispiel', kunde: null, harness: 'codex' }), ABG('stelle.worker_klasse_hoeher')),
-    st('kern', 'worker.anfordern', 215, wanf({ kunde: null, harness: 'codex', modell: 'gpt-9', effort: 'hoch', laufend: 2 }), ABG('stelle.worker_fremder_kunde')),
+    st('kern', 'worker.anfordern', 215, wanf({ kunde: 'k-beispiel', harness: 'codex', modell: 'gpt-9', effort: 'hoch', laufend: 2 }), ABG('stelle.worker_fremder_kunde')),
     st('kern', 'worker.anfordern', 205, wanf({ harness: 'codex', modell: 'gpt-9', effort: 'hoch', laufend: 2 }), ABG('stelle.harness_nicht_erlaubt')),
     st('kern', 'worker.anfordern', 206, wanf({ modell: 'gpt-9', effort: 'hoch', laufend: 2 }), ABG('stelle.modell_nicht_erlaubt')),
     st('kern', 'worker.anfordern', 207, wanf({ effort: 'hoch', laufend: 2 }), ABG('stelle.effort_nicht_erlaubt')),
@@ -743,7 +764,9 @@ const E_WORKER = JSON.stringify({
 const W_REGELN_2 = JSON.stringify({ fassung: 1, worker: { hoechstzahl: 4, harness: ['claude', 'pi'], modelle: ['claude-sonnet-5-5', 'claude-sonnet-5.5', 'qwen3:8b'], effort: ['low', 'medium'] } });
 const wanf2 = (ueber = {}) => wanf({ effort: 'medium', ...ueber });
 // Startdatei des Workers in Fassung 2 (mit effort); orchestrator und zusage sind Felder des Vorgangs, nicht des Starts.
-const S_WORKER = { fassung: 2, sitzung: 's-3', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: 'k-beispiel', arbeitsordner: '/home/beispiel/projekt', effort: 'medium', name: null, fortsetzung_von: null };
+const S_WORKER = { fassung: 2, sitzung: 's-3', harness: 'claude', modell: 'claude-sonnet-5-5', route: 'cloud-beispiel', kunde: null, arbeitsordner: '/home/beispiel/projekt', effort: 'medium', name: null, fortsetzung_von: null };
+// Worker der lokalen Sitzung S_LOKAL_K, aber ohne deren Kunden: weicht von einer Zusage mit Kunde nur im Feld kunde ab.
+const S_WORKER_L = { ...S_WORKER, harness: 'pi', modell: 'qwen3:8b', route: 'lokal-beispiel', effort: 'low' };
 const KW = (t, obj, orchestrator, zusage, absicht) => st('kern', 'sitzung.starten', t, { ...startE(obj), ...(orchestrator === undefined ? {} : { orchestrator }), ...(zusage === undefined ? {} : { zusage }) }, absicht);
 const S_OFFEN = { ...S_CLOUD, sitzung: 's-4', route: 'cloud-offen' };
 
@@ -757,12 +780,12 @@ fall('worker-klasse', ['Nachtrag 27.11.2026, Abschnitt 15.3'], 'Ein Worker bekom
     st('kern', 'worker.anfordern', 105, wanf2({ sitzung: 's-4', route: 'lokal-beispiel', harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), ABG('stelle.worker_klasse_hoeher'))],
   { sitzungen: ['s-1', 's-4'], anfragen: {}, zaehler: 0 }, { worker: W_REGELN_2, einst: E_WORKER });
 fall('worker-kunde', ['Nachtrag 27.11.2026, Abschnitt 15.3'], 'Ein Worker bekommt nie einen Kunden, den der Orchestrator nicht hat: gleicher Kunde und beide null sind frei; ein anderer Kunde, null gegen einen Kunden und ein Kunde gegen null sind stelle.worker_fremder_kunde.',
-  [START1(), K(1, S_LOKAL, GESTARTET('lokal')),
+  [START1(), K(1, S_LOKAL_K, GESTARTET('lokal')),
     st('kern', 'worker.anfordern', 100, wanf2(), FREI('s-1', 1, 100)),
     st('kern', 'worker.anfordern', 101, wanf2({ kunde: 'k-anders' }), ABG('stelle.worker_fremder_kunde')),
-    st('kern', 'worker.anfordern', 102, wanf2({ kunde: null }), ABG('stelle.worker_fremder_kunde')),
-    st('kern', 'worker.anfordern', 103, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', kunde: null, harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), FREI('s-2', 2, 103)),
-    st('kern', 'worker.anfordern', 104, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), ABG('stelle.worker_fremder_kunde'))],
+    st('kern', 'worker.anfordern', 102, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', kunde: null, harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), ABG('stelle.worker_fremder_kunde')),
+    st('kern', 'worker.anfordern', 103, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', kunde: 'k-beispiel', harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), FREI('s-2', 2, 103)),
+    st('kern', 'worker.anfordern', 104, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', kunde: 'k-anders', harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), ABG('stelle.worker_fremder_kunde'))],
   { sitzungen: ['s-1', 's-2'], anfragen: {}, zaehler: 0 }, { worker: W_REGELN_2, einst: E_WORKER });
 fall('worker-nur-eine-ebene', ['Nachtrag 27.11.2026, Abschnitt 15.3'], 'Es gibt nur eine Ebene: Ein mit Zusage gestarteter Worker fordert selbst an und bekommt stelle.orchestrator_ist_worker, vor Route, Klasse und Kunde.',
   [START1(), st('kern', 'worker.anfordern', 100, wanf2(), FREI('s-1', 1, 100)),
@@ -781,10 +804,11 @@ fall('worker-start-mit-zusage', ['Nachtrag 27.11.2026, Abschnitt 15.2'], 'Der Wo
     KW(201, { ...S_WORKER, sitzung: 's-5' }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt'))],
   { sitzungen: ['s-1', 's-3'], anfragen: {}, zaehler: 0 }, { worker: W_REGELN_2, einst: E_WORKER });
 fall('worker-start-zusage-gruende', ['Nachtrag 27.11.2026, Abschnitt 15.2'], 'Start mit orchestrator: ohne Zusage, unbekannte Zusage, fremder Orchestrator, je ein abweichendes Feld und ein Start der Fassung 1 ohne effort sind stelle.zusage_ungueltig und verbrauchen die Zusage nicht; zusage ohne orchestrator ist stelle.eingabe_ungueltig; eine Zusage mit genau erreichter Frist ist abgelaufen.',
-  [START1(), K(1, S_LOKAL, GESTARTET('lokal')),
+  [START1(), K(1, S_LOKAL_K, GESTARTET('lokal')),
     st('kern', 'worker.anfordern', 100, wanf2(), FREI('s-1', 1, 100)),
     st('kern', 'worker.anfordern', 101, wanf2({ harness: 'pi' }), FREI('s-1', 2, 101)),
     st('kern', 'worker.anfordern', 102, wanf2(), FREI('s-1', 3, 102)),
+    st('kern', 'worker.anfordern', 103, wanf2({ sitzung: 's-2', route: 'lokal-beispiel', kunde: 'k-beispiel', harness: 'pi', modell: 'qwen3:8b', effort: 'low' }), FREI('s-2', 4, 103)),
     KW(200, S_WORKER, 's-1', undefined, ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(201, S_WORKER, 's-1', wz(9), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(202, S_WORKER, 's-2', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
@@ -792,7 +816,7 @@ fall('worker-start-zusage-gruende', ['Nachtrag 27.11.2026, Abschnitt 15.2'], 'St
     KW(204, { ...S_WORKER, modell: 'claude-sonnet-5.5' }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(205, { ...S_WORKER, effort: 'low' }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(206, { ...S_WORKER, route: 'cloud-offen' }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
-    KW(207, { ...S_WORKER, kunde: null }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
+    KW(207, S_WORKER_L, 's-2', wz(4), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(208, { ...S_CLOUD, sitzung: 's-3' }, 's-1', wz(1), ABG('stelle.zusage_ungueltig', 'sitzung.abgelehnt')),
     KW(209, S_WORKER, undefined, wz(1), ABG('stelle.eingabe_ungueltig', 'sitzung.abgelehnt')),
     KW(30099, S_WORKER, 's-1', wz(1), GESTARTET('cloud')),
@@ -875,7 +899,7 @@ for (const f of FAELLE) {
     ausgabe.ende = { ...e, zeilen: alleZeilen.length, letzte: alleZeilen.length ? vorher : null };
     zeilenGesamt += alleZeilen.length;
     if (f.name === 'start-cloud-gueltig') {
-      const gold = `{"aktionsname":"sitzung.gestartet","ergebnis":"gestartet","fassung":2,"grund":null,"harness":"claude","kunde":"k-beispiel","route":"cloud-beispiel","sitzung":"s-1","vorher":"${NULL64}","zeit":"2026-11-20T13:00:00.000Z"}`;
+      const gold = `{"aktionsname":"sitzung.gestartet","ergebnis":"gestartet","fassung":2,"grund":null,"harness":"claude","kunde":null,"route":"cloud-beispiel","sitzung":"s-1","vorher":"${NULL64}","zeit":"2026-11-20T13:00:00.000Z"}`;
       if (alleZeilen[0] !== gold) throw new Error('Handgeschriebene Zeile weicht ab');
     }
   }

@@ -97,7 +97,7 @@ fn lauf_start(ort: &Wegwerf) -> Value {
 }
 
 fn gut() -> Value {
-    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"})
+    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "/tmp"})
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -287,7 +287,7 @@ fn eine_zeile_gibt_den_code_und_den_grund_der_sitzung() {
 fn die_codes_des_fortsetzens_von_lauf_sind_das_ende_der_neuen_sitzung() {
     let ort = Wegwerf::neu("meldung-fortsetzen");
     let (proz, mut ans) = dienst(&ort);
-    let f2 = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel",
+    let f2 = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null,
                     "arbeitsordner": "/tmp", "effort": null, "name": null});
     for (code, grund) in [
         (69, "lauf.fortsetzung_unmoeglich"),
@@ -329,7 +329,7 @@ fn die_codes_des_fortsetzens_von_lauf_sind_das_ende_der_neuen_sitzung() {
 fn ohne_gueltige_zeile_bleibt_die_alte_sitzung_fortgesetzt() {
     let ort = Wegwerf::neu("meldung-fortgesetzt");
     let (proz, mut ans) = dienst(&ort);
-    let f2 = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel",
+    let f2 = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null,
                     "arbeitsordner": "/tmp", "effort": null, "name": null});
     for (modus, zeile, code) in [
         ("zeile", &b"66 Lauf.fortsetzung_fehlt\n"[..], 66),

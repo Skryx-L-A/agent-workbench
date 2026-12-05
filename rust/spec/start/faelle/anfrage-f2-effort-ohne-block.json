@@ -1,7 +1,7 @@
 {
  "beschreibung": "Einstellungen ohne Block effort: kein Effort wählbar (fail closed)",
  "form": "anfrage",
- "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"claude-sonnet-5.5\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-beispiel\",\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"low\",\n \"name\": \"Auswertung Q4\"\n}\n",
+ "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"claude-sonnet-5.5\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": null,\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"low\",\n \"name\": \"Auswertung Q4\"\n}\n",
  "einstellungen": {
   "fassung": 2,
   "klassen": [

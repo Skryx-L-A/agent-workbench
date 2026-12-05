@@ -20,7 +20,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel",
      "sitzung": "s-9"
@@ -37,7 +37,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel",
      "sitzung": "s-1"
@@ -54,7 +54,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "marker": {
       "liste": [
        "A"
@@ -78,7 +78,7 @@
      "fassung": 1,
      "fremd": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel",
      "sitzung": "s-2"

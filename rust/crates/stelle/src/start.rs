@@ -1,9 +1,9 @@
-//! The start file (contract 1, `rust/spec/start/README.md`, stages 1 to 17).
+//! The start file (contract 1, `rust/spec/start/README.md`, stages 1 to 18).
 //!
 //! The crate `start` reads the request and the start file and checks them against the settings. This module
 //! maps the result to the code of the point and builds the values that may stand in a line.
 
-use ::start::{Pfadform, Startform, lesen_anfrage_nach, lesen_datei_nach};
+use ::start::{Modellklassen, Pfadform, Startform, lesen_anfrage_nach, lesen_datei_nach};
 use serde_json::{Map, Value};
 
 use crate::einstellungen::Einstellungen;
@@ -93,13 +93,14 @@ pub struct Abgelehnt {
     pub sicht: Box<Sicht>,
 }
 
-/// Checks a read start against the settings: stages 14 to 17 of contract 1.
+/// Checks a read start against the settings: stages 14 to 18 of contract 1, stage 16a with the entries `modellklassen`.
 fn gegen_einstellungen<S: Startform>(
     start: &S,
     sitzung: Option<&str>,
     einstellungen: &Einstellungen,
+    modellklassen: Modellklassen<'_>,
 ) -> Result<Start, Code> {
-    let route_art = ::start::pruefen(start, &einstellungen.datei)?;
+    let route_art = ::start::pruefen_mit(start, &einstellungen.datei, modellklassen)?;
     Ok(Start {
         sitzung: sitzung.map(str::to_owned),
         harness: start.harness().to_owned(),
@@ -131,13 +132,33 @@ pub fn pruefen_nach(
     einstellungen: &Einstellungen,
     pfadform: Pfadform,
 ) -> Result<Start, Abgelehnt> {
+    pruefen_mit_nach(bytes, art, einstellungen, Ok(&[]), pfadform)
+}
+
+/// Like [`pruefen_nach`], with the effective entries of `modellklassen` for stage 16a (contract 1, stage 16a;
+/// `start::pruefen_mit`). The point itself has no such input (contract `stelle`, section 4) and checks with [`pruefen`],
+/// that is without entries: every cloud start with a customer is blocked there (safe default). This form reads the cases
+/// of contract 1 that carry `modellklassen`.
+///
+/// # Errors
+/// As [`pruefen`]; entries that cannot be read, or that the gate refuses, give `start.kunde_route_gesperrt` for a start
+/// with a customer.
+pub fn pruefen_mit_nach(
+    bytes: &[u8],
+    art: Form,
+    einstellungen: &Einstellungen,
+    modellklassen: Modellklassen<'_>,
+    pfadform: Pfadform,
+) -> Result<Start, Abgelehnt> {
     let ergebnis = match art {
         Form::Anfrage => lesen_anfrage_nach(bytes, pfadform)
             .map_err(Code::from)
-            .and_then(|start| gegen_einstellungen(&start, None, einstellungen)),
+            .and_then(|start| gegen_einstellungen(&start, None, einstellungen, modellklassen)),
         Form::Datei => lesen_datei_nach(bytes, pfadform)
             .map_err(Code::from)
-            .and_then(|start| gegen_einstellungen(&start, Some(start.sitzung()), einstellungen)),
+            .and_then(|start| {
+                gegen_einstellungen(&start, Some(start.sitzung()), einstellungen, modellklassen)
+            }),
     };
     ergebnis.map_err(|code| Abgelehnt {
         code,

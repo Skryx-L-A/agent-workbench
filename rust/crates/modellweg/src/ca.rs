@@ -1,10 +1,17 @@
 //! The throw-away CA of a session of mode 2 (contract 8, sections 12 and 13.5): the start check (`mw.ca_ungueltig`) and
-//! the leaf certificates per host, made in the own memory and valid at most as long as the CA. Linux only (OpenSSL).
+//! the leaf certificates per host, made in the own memory and valid at most as long as the CA. Linux and Windows (OpenSSL;
+//! under Windows the vendored build, section 17a.10, point 9). The files are read under Linux with `O_NOFOLLOW` and the check
+//! "own, 0600" (`lies_datei`), under Windows with the two checks of `winsys` (`start::lies_datei`); the check of the
+//! content ([`Ca::aus_inhalt`]) is the same on both.
 
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::fs::File;
+#[cfg(unix)]
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::MetadataExt;
+#[cfg(unix)]
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -18,12 +25,15 @@ use openssl::x509::extension::{
     BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
 };
 use openssl::x509::{X509, X509NameBuilder};
+#[cfg(unix)]
 use rustix::fs::{Mode, OFlags};
 
 use crate::der;
+#[cfg(unix)]
 use crate::schluessel::datei_ok;
 
 /// Largest CA file in bytes.
+#[cfg(unix)]
 const DATEI_MAX: u64 = 65_536;
 /// Longest allowed lifetime of the CA in seconds (24 h).
 const LAUFZEIT_MAX: i64 = 86_400;
@@ -39,6 +49,7 @@ pub struct Ca {
 }
 
 /// Reads a session file: own, 0600, no link, at most 64 KiB.
+#[cfg(unix)]
 pub(crate) fn lies_datei(pfad: &Path, eigene_uid: u32) -> Option<Vec<u8>> {
     let flags = OFlags::NOFOLLOW
         .union(OFlags::CLOEXEC)
@@ -64,6 +75,7 @@ impl Ca {
     /// exactly `0.0.0.0/0` and `::/0`; a lifetime of at most 24 h that has begun and not ended. `None` is
     /// `mw.ca_ungueltig`.
     #[must_use]
+    #[cfg(unix)]
     pub fn pruefe(
         schluessel: &Path,
         zertifikat: &Path,
@@ -72,11 +84,17 @@ impl Ca {
     ) -> Option<Self> {
         let k = lies_datei(schluessel, eigene_uid)?;
         let z = lies_datei(zertifikat, eigene_uid)?;
-        if bloecke(&k) != 1 || bloecke(&z) != 1 {
+        Self::aus_inhalt(&k, &z, hosts)
+    }
+
+    /// The check of the content of both files (everything of [`Ca::pruefe`] after the reading); `None` is `mw.ca_ungueltig`.
+    #[must_use]
+    pub fn aus_inhalt(k: &[u8], z: &[u8], hosts: &[&str]) -> Option<Self> {
+        if bloecke(k) != 1 || bloecke(z) != 1 {
             return None;
         }
-        let schluessel = PKey::private_key_from_pem(&k).ok()?;
-        let zertifikat = X509::from_pem(&z).ok()?;
+        let schluessel = PKey::private_key_from_pem(k).ok()?;
+        let zertifikat = X509::from_pem(z).ok()?;
         let passt = zertifikat
             .public_key()
             .is_ok_and(|p| p.public_eq(&schluessel));
@@ -179,7 +197,7 @@ fn laufzeit_gut(z: &X509, jetzt: &Asn1TimeRef) -> Option<bool> {
     Some(sekunden(begonnen) >= 0 && sekunden(bis_ende) > 0 && sekunden(ganz) <= LAUFZEIT_MAX)
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::{bloecke, grenzen_gut, laufzeit_gut, lies_datei};
     use openssl::asn1::Asn1Time;

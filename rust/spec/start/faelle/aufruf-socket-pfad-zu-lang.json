@@ -52,7 +52,7 @@
    "harness": "claude",
    "modell": "claude-sonnet-5-5",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/home/beispiel/projekt"
   },
   "socket_ordner_laenge": 120

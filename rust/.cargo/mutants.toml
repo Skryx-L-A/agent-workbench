@@ -59,9 +59,15 @@ exclude_re = [
 # only behind `#[cfg(windows)]`. The Linux gate never compiles it, so every mutant of it would survive; the decision over the
 # measured SID stands in `crates/plattform/src/helfer_pruefen.rs`, which every system builds and which keeps its mutants on
 # this gate. Its own mutants run on the Windows test machine. Only this path, no wider glob.
+# `crates/modellweg/src/sys/start_windows.rs` is of the same class: a whole file below `src/sys`, included in `src/lib.rs`
+# only behind `#[cfg(windows)]`; it holds the start under Windows and only calls of the system. Every check that is the same on
+# all systems stands in files of the Linux run (`anlauf.rs`, `betriebsart/kopf_einsetzen/ausgang.rs` and `weg.rs`). Its
+# mutants run on the Windows test machine before every delivery under Windows (decision of the orchestrator, 05.12.2026).
+# Only this path, no wider glob.
 exclude_globs = [
   "crates/*/src/sys/windows.rs",
   "crates/plattform/src/sys/einrichten_windows.rs",
   "crates/plattform/src/sys/wfp_windows.rs",
   "crates/plattform/src/sys/helfer_windows.rs",
+  "crates/modellweg/src/sys/start_windows.rs",
 ]

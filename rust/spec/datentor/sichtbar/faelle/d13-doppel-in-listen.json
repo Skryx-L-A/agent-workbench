@@ -56,7 +56,17 @@
      "kunde": "k"
     }
    ]
-  }
+  },
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "intern",
+     "kundendaten"
+    ]
+   }
+  ]
  },
  "anfragen": [
   {
@@ -64,21 +74,24 @@
     "klasse": "kundendaten"
    },
    "route": "c1",
-   "kunde": "k"
+   "kunde": "k",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "c2",
-   "kunde": "k"
+   "kunde": "k",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "lokal",
-   "kunde": "k"
+   "kunde": "k",
+   "anbieter": "anb-a"
   }
  ]
 }

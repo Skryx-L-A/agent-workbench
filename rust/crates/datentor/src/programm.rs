@@ -6,7 +6,10 @@
 use std::io::{Read, Write};
 
 use crate::ohne_doppel;
-use datentor::{Antwort, Art, Einheit, Freigabe, Kunde, Route, Vorgabe, darf};
+use datentor::{
+    Antwort, Art, EMPFAENGER_MAX, Einheit, Freigabe, Kunde, Modellbezug, Modellklassen, Rolle,
+    Route, Vorgabe, darf_modell,
+};
 use serde_json::{Map, Value, json};
 
 /// The largest input in bytes.
@@ -96,13 +99,23 @@ pub fn verarbeite(eingabe: &[u8]) -> Result<String, String> {
     let antworten: Vec<Value> = anfragen
         .iter()
         .map(|a| {
-            let antwort = darf(
+            let empfaenger: Vec<Modellbezug<'_>> = a
+                .empfaenger
+                .iter()
+                .map(|e| Modellbezug {
+                    anbieter: e.anbieter.as_deref(),
+                    modell: e.modell.as_deref(),
+                    rolle: e.rolle,
+                })
+                .collect();
+            let antwort = darf_modell(
                 &vorgabe,
                 &Einheit {
                     klasse: a.klasse.as_deref(),
                 },
                 a.route.as_deref(),
                 a.kunde.as_deref(),
+                &empfaenger,
             );
             antwort_json(&antwort, a.route.as_deref())
         })
@@ -217,6 +230,7 @@ pub fn vorgabe_lesen(wert: &Value) -> Result<Vorgabe, String> {
             "routen",
             "kunden",
             "kundendaten_an_cloud",
+            "modellklassen",
         ],
         "vorgabe",
     )?;
@@ -237,7 +251,29 @@ pub fn vorgabe_lesen(wert: &Value) -> Result<Vorgabe, String> {
         None => Vec::new(),
         Some(k) => freigaben_lesen(k)?,
     };
-    Vorgabe::neu(klassen, stufe, routen, kunden, freigaben).map_err(|e| format!("vorgabe: {e}"))
+    let modellklassen = match v.get("modellklassen") {
+        None => Vec::new(),
+        Some(m) => objekte(m, "modellklassen")?
+            .into_iter()
+            .map(modellklassen_lesen)
+            .collect::<Result<Vec<_>, _>>()?,
+    };
+    Vorgabe::neu(klassen, stufe, routen, kunden, freigaben)
+        .and_then(|v| v.mit_modellklassen(modellklassen))
+        .map_err(|e| format!("vorgabe: {e}"))
+}
+
+/// Reads one entry of `modellklassen` (addendum A194): `anbieter` and `klassen` required, `modell` a text if present.
+fn modellklassen_lesen(e: &Map<String, Value>) -> Result<Modellklassen, String> {
+    felder(e, &["anbieter", "modell", "klassen"], "modellklassen")?;
+    Ok(Modellklassen {
+        anbieter: text(pflicht(e, "anbieter", "modellklassen")?, "anbieter")?,
+        modell: e.get("modell").map(|m| text(m, "modell")).transpose()?,
+        klassen: texte(
+            pflicht(e, "klassen", "modellklassen")?,
+            "klassen of a model",
+        )?,
+    })
 }
 
 /// Reads one route.
@@ -305,6 +341,44 @@ struct Anfrage {
     klasse: Option<String>,
     route: Option<String>,
     kunde: Option<String>,
+    /// The recipients of the question (addenda A194 and A199): the list `empfaenger`, or the old form `anbieter` and
+    /// `modell` as one recipient with the role `arbeitet`; missing or `null` is `None`.
+    empfaenger: Vec<Empfaenger>,
+}
+
+/// One recipient of a request, owned (addendum A199).
+struct Empfaenger {
+    anbieter: Option<String>,
+    modell: Option<String>,
+    rolle: Rolle,
+}
+
+/// Reads the list `empfaenger` of a request (addendum A199): at most [`EMPFAENGER_MAX`] objects with `anbieter` (text or
+/// `null`), `modell` (optional, text or `null`) and `rolle` (`arbeitet` or `beraet`).
+fn empfaenger_lesen(wert: &Value) -> Result<Vec<Empfaenger>, String> {
+    let Value::Array(liste) = wert else {
+        return Err("empfaenger is not a list".to_owned());
+    };
+    if liste.len() > EMPFAENGER_MAX {
+        return Err(format!("more than {EMPFAENGER_MAX} recipients"));
+    }
+    liste
+        .iter()
+        .map(|e| {
+            let e = objekt(e, "empfaenger")?;
+            felder(e, &["anbieter", "modell", "rolle"], "empfaenger")?;
+            let rolle = match pflicht(e, "rolle", "empfaenger")? {
+                Value::String(r) if r == "arbeitet" => Rolle::Arbeitet,
+                Value::String(r) if r == "beraet" => Rolle::Beraet,
+                _ => return Err("rolle is not arbeitet or beraet".to_owned()),
+            };
+            Ok(Empfaenger {
+                anbieter: text_oder_null(Some(pflicht(e, "anbieter", "empfaenger")?), "anbieter")?,
+                modell: text_oder_null(e.get("modell"), "modell")?,
+                rolle,
+            })
+        })
+        .collect()
 }
 
 /// An optional text: missing and `null` are none, a text is some, anything else makes the case invalid.
@@ -319,7 +393,18 @@ pub fn text_oder_null(wert: Option<&Value>, wo: &str) -> Result<Option<String>, 
 /// Reads one request.
 fn anfrage_lesen(wert: &Value) -> Result<Anfrage, String> {
     let a = objekt(wert, "request")?;
-    felder(a, &["einheit", "route", "kunde"], "request")?;
+    felder(
+        a,
+        &[
+            "einheit",
+            "route",
+            "kunde",
+            "anbieter",
+            "modell",
+            "empfaenger",
+        ],
+        "request",
+    )?;
     let einheit = objekt(pflicht(a, "einheit", "request")?, "einheit")?;
     felder(einheit, &["klasse"], "einheit")?;
     let klasse = match einheit.get("klasse") {
@@ -331,6 +416,18 @@ fn anfrage_lesen(wert: &Value) -> Result<Anfrage, String> {
         klasse,
         route: text_oder_null(a.get("route"), "route")?,
         kunde: text_oder_null(a.get("kunde"), "kunde")?,
+        empfaenger: match a.get("empfaenger") {
+            // A199: the list or the old form, never both
+            Some(_) if a.contains_key("anbieter") || a.contains_key("modell") => {
+                return Err("empfaenger together with anbieter or modell".to_owned());
+            }
+            Some(liste) => empfaenger_lesen(liste)?,
+            None => vec![Empfaenger {
+                anbieter: text_oder_null(a.get("anbieter"), "anbieter")?,
+                modell: text_oder_null(a.get("modell"), "modell")?,
+                rolle: Rolle::Arbeitet,
+            }],
+        },
     })
 }
 
@@ -875,5 +972,26 @@ mod tests {
             .as_bytes(),
         );
         assert!(aus.is_ok(), "{aus:?}");
+    }
+
+    // A request may name exactly EMPFAENGER_MAX recipients; one more makes the case invalid.
+    #[test]
+    fn empfaenger_bis_zur_grenze() {
+        let liste = |n: usize| {
+            Value::Array(
+                (0..n)
+                    .map(|_| json!({"anbieter": null, "rolle": "beraet"}))
+                    .collect(),
+            )
+        };
+        assert_eq!(empfaenger_lesen(&liste(0)).map(|l| l.len()), Ok(0));
+        assert_eq!(
+            empfaenger_lesen(&liste(EMPFAENGER_MAX)).map(|l| l.len()),
+            Ok(EMPFAENGER_MAX)
+        );
+        assert_eq!(
+            empfaenger_lesen(&liste(EMPFAENGER_MAX + 1)).err(),
+            Some(format!("more than {EMPFAENGER_MAX} recipients"))
+        );
     }
 }

@@ -238,6 +238,82 @@ def werkbankwahl(fall, schema_pruefer):
     return {"ergebnis": "kein_waehlbares_modell", "code": "modellwahl.kein_waehlbares_modell"}
 
 
+FAEHIGKEITEN_DATEI = HIER / "faehigkeiten.json"
+SPALTEN = ("advisor", "subagent_modell", "effort", "schnell", "json_tokens")
+VERFUEGBAR = ("ja", "nein", "nicht_belegt")
+ANBIETER = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+
+
+def faehigkeiten_pruefen(fehler):
+    """faehigkeiten.json nach Abschnitt 10: Fassung 1, je Harness genau `version` und die fünf Spalten, je Spalte genau
+    `verfuegbar`, `weg`, `bedingung`; `weg` ist Text genau bei `ja`; `raenge` Ganzzahlen ab 1. Gibt die Tabelle oder None."""
+    t = json.loads(FAEHIGKEITEN_DATEI.read_text(encoding="utf-8"))
+    if not isinstance(t, dict) or sorted(t) != ["fassung", "harnesses", "raenge", "stand"] or t["fassung"] != 1:
+        fehler.append("faehigkeiten.json: Schlüssel oder Fassung falsch")
+        return None
+    for h, zeile in t["harnesses"].items():
+        if not ANBIETER.fullmatch(h) or not isinstance(zeile, dict) or sorted(zeile) != sorted(SPALTEN + ("version",)):
+            fehler.append(f"faehigkeiten.json: Zeile {h!r} hat nicht genau version und die fünf Spalten")
+            continue
+        for s in SPALTEN:
+            z = zeile[s]
+            if not isinstance(z, dict) or sorted(z) != ["bedingung", "verfuegbar", "weg"] or z["verfuegbar"] not in VERFUEGBAR:
+                fehler.append(f"faehigkeiten.json: {h}.{s} hat nicht die Form")
+                continue
+            if (z["verfuegbar"] == "ja") != isinstance(z["weg"], str):
+                fehler.append(f"faehigkeiten.json: {h}.{s}: weg ist Text genau bei ja")
+            b = z["bedingung"]
+            if b is not None:
+                if not isinstance(b, dict) or not set(b) <= {"anbieter", "modelle", "experimentell"} or not b:
+                    fehler.append(f"faehigkeiten.json: {h}.{s}: Bedingung hat nicht die Form")
+                elif any(not ANBIETER.fullmatch(a) for a in b.get("anbieter", [])) or \
+                        any(not NAME.fullmatch(m) for m in b.get("modelle", [])):
+                    fehler.append(f"faehigkeiten.json: {h}.{s}: Anbieter oder Modell der Bedingung ohne Form")
+    for m, r in t["raenge"].items():
+        if not NAME.fullmatch(m) or type(r) is not int or r < 1:
+            fehler.append(f"faehigkeiten.json: Rang {m!r} hat nicht die Form")
+    return t
+
+
+def paar_urteil(fall, t):
+    """Abschnitt 10: erst das Paar (Fähigkeit, Anbieter, Rang, Paare des Admins), dann die Frage an das Tor mit allen
+    Empfängern. Die Frage an das Tor rechnet hier nur die Einträge von `modellklassen` auf einer Cloud-Route nach (Stufe 16a,
+    Vertrag start); die volle Regel steht im Vertrag datentor."""
+    an, modell, berater = fall["anbieter"], fall["modell"], fall.get("berater")
+    empf = [{"anbieter": an, "modell": modell, "rolle": "arbeitet"}]
+    if berater is not None:
+        def sperre(code, grund):
+            return {"ergebnis": "gesperrt", "code": code, "grund": grund}
+        if fuehrt_auto(berater):
+            return sperre("modellwahl.paar_ungueltig", "auto")
+        zeile = t["harnesses"].get(fall["harness"])
+        adv = zeile["advisor"] if zeile else None
+        if adv is None or adv["verfuegbar"] != "ja":
+            return sperre("modellwahl.paar_ungueltig", "advisor_nicht_ja")
+        if adv["bedingung"] and "anbieter" in adv["bedingung"] and an not in adv["bedingung"]["anbieter"]:
+            return sperre("modellwahl.paar_ungueltig", "anbieter_ohne_advisor")
+        r = t["raenge"]
+        if modell not in r or berater not in r:
+            return sperre("modellwahl.paar_ungueltig", "rang_unbekannt")
+        if r[berater] < r[modell]:
+            return sperre("modellwahl.paar_ungueltig", "berater_niedriger")
+        paare = fall["modellpaare"]
+        if not isinstance(paare, list):
+            return sperre("modellwahl.paar_nicht_erlaubt", "paare_nicht_lesbar")
+        if {"anbieter": an, "arbeitet": modell, "beraet": berater} not in paare:
+            return sperre("modellwahl.paar_nicht_erlaubt", "paar_fehlt")
+        empf.append({"anbieter": an, "modell": berater, "rolle": "beraet"})
+    if fall["kunde"] is not None:
+        k = fall["kunde"]["klasse"]
+        for e in empf:
+            eigen = [x for x in fall["modellklassen"] if x["anbieter"] == e["anbieter"] and x.get("modell") == e["modell"]]
+            allg = [x for x in fall["modellklassen"] if x["anbieter"] == e["anbieter"] and "modell" not in x]
+            treffer = (eigen or allg)[:1]
+            if not treffer or k not in treffer[0]["klassen"]:
+                return {"ergebnis": "gesperrt", "code": "start.kunde_route_gesperrt", "grund": "klasse-nicht-fuer-modell"}
+    return {"ergebnis": "start", "empfaenger": empf}
+
+
 def glieder_pruefen(fehler):
     """glieder.json: genau `gesperrt` und `frei`, je eine nicht leere Liste von Texten, kein Name doppelt; jeder Name in
     `gesperrt` führt `auto` als eigenes Glied, keiner in `frei` (Abschnitt 4, Nachtrag 2). Gibt die Zahl der Namen zurück."""
@@ -273,15 +349,28 @@ def main():
             return 2
         pruefer = None
     fehler, zahl = [], 0
-    faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
-    erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
-    for name in sorted(faelle ^ erwartet):
-        fehler.append(f"{name}: ohne Gegenstück")
-    for name in sorted(faelle & erwartet):
-        zahl += 1
-        fall = json.loads((HIER / "faelle" / name).read_text(encoding="utf-8"))
-        erw = json.loads((HIER / "erwartet" / name).read_text(encoding="utf-8"))
+    tabelle = faehigkeiten_pruefen(fehler)
+    # Die Fälle der Art `paar` stehen nur in faelle-paar/ und erwartet-paar/, alle anderen nur in faelle/ und erwartet/
+    # (Abschnitt 7).
+    paare = 0
+    alle = []
+    for zusatz in ("", "-paar"):
+        faelle = {p.name for p in (HIER / f"faelle{zusatz}").glob("*.json")}
+        erwartet = {p.name for p in (HIER / f"erwartet{zusatz}").glob("*.json")}
+        for name in sorted(faelle ^ erwartet):
+            fehler.append(f"{name}: ohne Gegenstück")
+        alle.extend((zusatz, name) for name in sorted(faelle & erwartet))
+    for zusatz, name in alle:
+        fall = json.loads((HIER / f"faelle{zusatz}" / name).read_text(encoding="utf-8"))
+        erw = json.loads((HIER / f"erwartet{zusatz}" / name).read_text(encoding="utf-8"))
         art = fall.get("art")
+        if (art == "paar") != (zusatz == "-paar"):
+            fehler.append(f"{name}: Art {art!r} im falschen Ordner")
+            continue
+        if art == "paar":
+            paare += 1
+        else:
+            zahl += 1
         if art == "messung":
             ist = messung_copilot(fall) if fall["harness"] == "copilot" else messung_lokal(fall)
             f = liste_fehler(erw["liste"], pruefer)
@@ -304,10 +393,14 @@ def main():
             ist = werkbankwahl(fall, pruefer)
             if ist != erw:
                 fehler.append(f"{name}: nachgerechnet {ist}")
+        elif art == "paar":
+            ist = paar_urteil(fall, tabelle) if tabelle is not None else None
+            if ist != erw:
+                fehler.append(f"{name}: nachgerechnet {ist}")
         else:
             fehler.append(f"{name}: Art unbekannt")
     namen = glieder_pruefen(fehler)
-    print(f"{zahl} Fälle, glieder.json mit {namen} Namen, {len(fehler)} Fehler, "
+    print(f"{zahl} Fälle, {paare} Fälle der Art paar, glieder.json mit {namen} Namen, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     for zeile in fehler:
         print(f"  FEHLER {zeile}")

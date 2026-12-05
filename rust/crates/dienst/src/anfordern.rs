@@ -507,6 +507,39 @@ mod tests {
         assert_eq!(worker_start(&json!({"route": "r"}), &fuer, &a()), None);
     }
 
+    /// The worker inherits the customer of its orchestrator and goes through stage 16a of contract 1 like any start: on a
+    /// cloud route the customer blocks it; on a local route the customer allows, it gets the answer it gets without a customer.
+    #[test]
+    fn the_worker_inherits_the_customer_into_stage_16a() {
+        let einst = einstellungen::lesen(include_bytes!(
+            "../tests/werkzeug/einstellungen/vorfuehrung.json"
+        ))
+        .expect("settings");
+        let pruef = |orchestrator: &Value| {
+            let (route, kunde) = route_und_kunde(orchestrator).expect("route");
+            let fuer = Fuer {
+                sitzung: "s-1".to_owned(),
+                laufend: 0,
+                route,
+                kunde,
+            };
+            let start = worker_start(orchestrator, &fuer, &a()).expect("start");
+            let anfrage = crate::starten::start_form(&start).map_err(|f| f.code)?;
+            crate::starten::start_pruefen(&anfrage, &einst).map_err(|f| f.code)
+        };
+        let orchestrator = |route: &str, kunde: Value| {
+            json!({"fassung": 2, "harness": "claude", "modell": "m", "route": route, "kunde": kunde,
+                   "arbeitsordner": "/tmp/p", "effort": "high", "name": "Haupt"})
+        };
+        assert_eq!(
+            pruef(&orchestrator("cloud-beispiel", json!("k-beispiel"))),
+            Err("start.kunde_route_gesperrt".to_owned())
+        );
+        let lokal = pruef(&orchestrator("lokal-beispiel", json!("k-beispiel")));
+        assert_ne!(lokal, Err("start.kunde_route_gesperrt".to_owned()));
+        assert_eq!(lokal, pruef(&orchestrator("lokal-beispiel", Value::Null)));
+    }
+
     #[test]
     fn die_antwortzeile_traegt_den_code_in_der_form_der_meldung() {
         assert_eq!(

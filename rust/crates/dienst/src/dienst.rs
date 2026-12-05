@@ -48,7 +48,7 @@ use crate::sitzung::{
 use crate::startdatei::{KLEINSTE_SPALTEN, Startdatei};
 use crate::starten::{
     Abgelehnt, SITZUNGEN_MAX, arbeitsordner_von, einstellungen_laden, meta_von, nummer_vergebbar,
-    ordner_anlegen, rahmennummer, start_form, start_pruefen, starten_form, startwahl_von,
+    ordner_anlegen, rahmennummer, start_form, starten_form, startwahl_von,
 };
 use crate::startkennung::{Annahme as StartAnnahme, Ausgang};
 use crate::sys::{Ordner, UnixListener, UnixStream};
@@ -2208,8 +2208,19 @@ impl Dienst {
             ..
         } = m;
         let (start, alt, zusage) = (&start, alt.as_deref(), zusage.as_deref());
-        if let Err(a) = start_pruefen(&anfrage, &einst) {
-            return self.ziel_ablehnen(&ziel, &a);
+        // stage 16a with the entries of `modellklassen` of the person who starts; without one with every list (the narrowest)
+        let wer = match &ziel {
+            Ziel::Betrachter(nr, _) => self.betrachter.get(nr).and_then(|b| b.pseudonym.clone()),
+            Ziel::Meldung(_) => None,
+        };
+        for eintraege in crate::starten::modellklassen_listen(&self.ebenen.stand, wer.as_deref()) {
+            if let Err(a) = crate::starten::start_pruefen_mit(
+                &anfrage,
+                &einst,
+                eintraege.as_deref().map_err(|&()| ()),
+            ) {
+                return self.ziel_ablehnen(&ziel, &a);
+            }
         }
         if self.laufende() >= SITZUNGEN_MAX {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("zu_viele_sitzungen"));

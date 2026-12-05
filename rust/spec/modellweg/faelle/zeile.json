@@ -279,6 +279,29 @@
    }
   },
   {
+   "name": "eingang_schein_falsch",
+   "beschreibung": "Eingang (Abschnitt 17a.3, Schein je Anfrage): die Anfrage traegt nicht den Schein des Laufs, Antwort 403, Status 403 und kein Pfad",
+   "aufruf": {
+    "zeit_ms": 1795186800000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-2",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "abgelehnt",
+    "grund": "mw.schein_falsch",
+    "status": 403,
+    "token_ein": null,
+    "token_aus": null,
+    "pfad": null,
+    "host": null
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.schein_falsch\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "e782cb0986606c87170fc4823ac3b377b35c1685fafab7fd5a188ce212a8bf0e"
+   }
+  },
+  {
    "name": "eingang_als_zielfehler",
    "beschreibung": "ein Code des Eingangs passt nur zu abgelehnt",
    "aufruf": {

@@ -1,0 +1,99 @@
+{
+ "beschreibung": "Kunde, nur das arbeitende Modell hat die Klasse: Stufe 15b sperrt vor 16a",
+ "form": "anfrage",
+ "text": "{\n \"fassung\": 2,\n \"harness\": \"claude\",\n \"modell\": \"claude-haiku-5-5\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-frei\",\n \"arbeitsordner\": \"/home/beispiel/projekt\",\n \"effort\": null,\n \"name\": null,\n \"berater\": \"claude-opus-5-5\"\n}\n",
+ "einstellungen": {
+  "fassung": 1,
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "vorgabestufe": "kundendaten",
+  "routen": [
+   {
+    "schluessel": "cloud-beispiel",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-beispiel",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "lokal-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "cloud-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-beispiel",
+    "erlaubt": [
+     "lokal-beispiel",
+     "lokal-intern"
+    ],
+    "verboten": []
+   },
+   {
+    "schluessel": "k-ohne"
+   },
+   {
+    "schluessel": "k-verbot",
+    "erlaubt": [
+     "lokal-beispiel"
+    ],
+    "verboten": [
+     "lokal-beispiel"
+    ]
+   },
+   {
+    "schluessel": "k-frei",
+    "erlaubt": [
+     "cloud-beispiel",
+     "lokal-beispiel",
+     "cloud-kd"
+    ],
+    "verboten": []
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-beispiel",
+     "kunde": "k-frei"
+    },
+    {
+     "route": "cloud-kd",
+     "kunde": "k-frei"
+    }
+   ]
+  }
+ },
+ "modellklassen": [
+  {
+   "anbieter": "anthropic",
+   "modell": "claude-haiku-5-5",
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "sichere_vorgabe": false
+  }
+ ],
+ "modellpaare": [
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-haiku-5-5",
+   "beraet": "claude-opus-5-5"
+  }
+ ]
+}

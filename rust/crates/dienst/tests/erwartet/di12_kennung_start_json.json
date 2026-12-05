@@ -53,8 +53,8 @@
      "nr": 2,
      "zeilen": [
       "BEREIT",
-      "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"modell\":\"claude-son",
-      "net-5-5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
+      "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":null,\"modell\":\"claude-sonnet-5-5\"",
+      ",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
       "MODI=0600/0700",
       "NAME=s-2/start.json",
       "ARGV=2/laufkind",
@@ -83,8 +83,8 @@
       "invers": false,
       "zeilen": [
        "BEREIT",
-       "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"modell\":\"claude-son",
-       "net-5-5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
+       "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":null,\"modell\":\"claude-sonnet-5-5\"",
+       ",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
        "MODI=0600/0700",
        "NAME=s-2/start.json",
        "ARGV=2/laufkind",
@@ -122,8 +122,8 @@
       "traeger_zeilen": {
        "s-2": [
         "BEREIT",
-        "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"modell\":\"claude-son",
-        "net-5-5\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
+        "START={\"arbeitsordner\":\"/home/beispiel/pröjekt\",\"fassung\":1,\"harness\":\"claude\",\"kunde\":null,\"modell\":\"claude-sonnet-5-5\"",
+        ",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-2\"}",
         "MODI=0600/0700",
         "NAME=s-2/start.json",
         "ARGV=2/laufkind",
@@ -414,7 +414,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -437,7 +437,7 @@
         "code": 0,
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,

@@ -21,7 +21,7 @@
       "jetzt_ms": 1795179600000,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/home/beispiel/projekt\"}"
         }
       },
       "erwartet": {
@@ -34,8 +34,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
-            "sha256": "e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1"
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
           }
         ]
       }
@@ -52,7 +52,7 @@
         "effort": "mittel",
         "laufend": 1,
         "route": "cloud-beispiel",
-        "kunde": "k-beispiel"
+        "kunde": null
       },
       "erwartet": {
         "antwort": {
@@ -77,7 +77,7 @@
         "effort": "mittel",
         "laufend": 2,
         "route": "cloud-beispiel",
-        "kunde": "k-beispiel"
+        "kunde": null
       },
       "erwartet": {
         "antwort": {
@@ -87,8 +87,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.worker_hoechstzahl\",\"vorgang\":\"worker.anfordern\",\"vorher\":\"e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1\",\"zeit\":\"2026-11-20T13:00:00.101Z\"}",
-            "sha256": "2d74c635751c2e9c804a283954203ab292d887446bd1b9c903276a985a7ab4cc"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.worker_hoechstzahl\",\"vorgang\":\"worker.anfordern\",\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"zeit\":\"2026-11-20T13:00:00.101Z\"}",
+            "sha256": "d11ae52954f833a47d8030072dd6a3896fadbb0707629480a295ebe7de94c6dc"
           }
         ]
       }
@@ -105,7 +105,7 @@
         "effort": "mittel",
         "laufend": 1000,
         "route": "cloud-beispiel",
-        "kunde": "k-beispiel"
+        "kunde": null
       },
       "erwartet": {
         "antwort": {
@@ -115,8 +115,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.worker_hoechstzahl\",\"vorgang\":\"worker.anfordern\",\"vorher\":\"2d74c635751c2e9c804a283954203ab292d887446bd1b9c903276a985a7ab4cc\",\"zeit\":\"2026-11-20T13:00:00.102Z\"}",
-            "sha256": "8caa910b1d1a85951bfdca7ccbee83735bcb2555a92618950269435408650edd"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.worker_hoechstzahl\",\"vorgang\":\"worker.anfordern\",\"vorher\":\"d11ae52954f833a47d8030072dd6a3896fadbb0707629480a295ebe7de94c6dc\",\"zeit\":\"2026-11-20T13:00:00.102Z\"}",
+            "sha256": "2d5e62b706045a50ade7e7052cfd2dd479da54ea2ddbc3b58f6f2a44ba49d073"
           }
         ]
       }
@@ -129,6 +129,6 @@
     "anfragen": {},
     "zaehler": 0,
     "zeilen": 3,
-    "letzte": "8caa910b1d1a85951bfdca7ccbee83735bcb2555a92618950269435408650edd"
+    "letzte": "2d5e62b706045a50ade7e7052cfd2dd479da54ea2ddbc3b58f6f2a44ba49d073"
   }
 }

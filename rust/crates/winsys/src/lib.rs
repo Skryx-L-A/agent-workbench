@@ -50,8 +50,8 @@
 //! Every function is built on every system. Outside Windows each one returns [`Fehler::System`] (fail closed); the types whose
 //! values only Windows makes have no value there. The checks that need no Win32 (reading an access list, the form of a path,
 //! the comparison "not redirected") are pure functions outside `sys` and are tested on every system. Every `unsafe` of the
-//! crate stands under `src/sys/`, in the files `windows.rs` and `beschreibung.rs` (decision E3 of the plan "lauf unter
-//! Windows"); `unsafe_code` is `deny` everywhere else.
+//! crate stands under `src/sys/`, in the files `windows.rs`, `beschreibung.rs` and `umgebung.rs` (decision E3 of the plan
+//! "lauf unter Windows"); `unsafe_code` is `deny` everywhere else.
 //!
 //! Every error refuses. No call falls back to a weaker check, and no error text names a path or a SID.
 
@@ -114,6 +114,7 @@ pub use sid::Sid;
 pub use sys::beschreibung::beschreibung_von;
 #[cfg(windows)]
 pub use sys::prozess_signalisiert;
+pub use sys::umgebung::umgebung_entfernen;
 pub use sys::{HilfsJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 

@@ -1,0 +1,16 @@
+{
+ "art": "paar",
+ "harness": "pi",
+ "anbieter": "wb-lokal",
+ "modell": "qwen3:8b",
+ "berater": "qwen3:8b",
+ "modellpaare": [
+  {
+   "anbieter": "wb-lokal",
+   "arbeitet": "qwen3:8b",
+   "beraet": "qwen3:8b"
+  }
+ ],
+ "kunde": null,
+ "modellklassen": []
+}

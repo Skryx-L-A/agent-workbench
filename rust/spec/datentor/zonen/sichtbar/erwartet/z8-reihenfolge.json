@@ -112,9 +112,9 @@
    },
    {
     "darf": false,
-    "grund": "kunde-ohne-eintrag",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kunde ohne Eintrag in der Kundenvorgabe",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route r-appr nicht freigegeben",
     "protokoll": {
      "zone": "appr",
      "grund": null,

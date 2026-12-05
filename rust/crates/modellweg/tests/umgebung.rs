@@ -2,7 +2,7 @@
 //! program with exactly the environment of the case. A refused start writes the fixed line, nothing on stdout, and
 //! touches no file; a passing stage 0 goes on to step 1 (here the incomplete call, `mw.aufruf`).
 //!
-//! Both tests run on both systems (OPEN 41). Under Windows step 1 is the core image step of `winsys` (section 17a.2): where
+//! The tests run on both systems (OPEN 41). Under Windows step 1 is the core image step of `winsys` (section 17a.2): where
 //! the key `LocalDumps\modellweg.exe` is missing, every start that passes stage 0 ends there with exit 5 (OPEN 44), so a
 //! passing stage 0 gives exactly the exit of the value `DumpCount` on this machine, read only with `reg query` and mapped by a
 //! fixed table ([`nach_stufe_0`], OPEN 44a). The mark of argv\[0\] is
@@ -19,16 +19,34 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 
-use gemeinsam::{SCHLUESSEL, Wegwerf, fall_datei, programm, text};
+use gemeinsam::{SCHEIN, SCHLUESSEL, Wegwerf, fall_datei, programm, text};
+use modellweg::schein::UMGEBUNG;
 use serde_json::Value;
 
-/// Runs the program with an empty environment plus `umgebung`; returns exit code, stdout and stderr.
+/// Runs the program with an empty environment plus `umgebung`; returns exit code, stdout and stderr. Under Windows the
+/// environment also holds the certificate of the run (`WB_MODELLWEG_SCHEIN` with [`SCHEIN`], contract 8, section 17a.3), as
+/// the starter sets it; [`lauf_roh`] leaves it out.
 fn lauf(args: &[OsString], umgebung: &[(String, String)]) -> (i32, Vec<u8>, Vec<u8>) {
     lauf_als(None, args, umgebung)
 }
 
 /// [`lauf`] with `name` as argv\[0\] where it is given (section 3a, duty 3: the mark of the image after the emptying).
 fn lauf_als(
+    name: Option<&str>,
+    args: &[OsString],
+    umgebung: &[(String, String)],
+) -> (i32, Vec<u8>, Vec<u8>) {
+    let mut alle = Vec::new();
+    if cfg!(windows) {
+        alle.push((UMGEBUNG.to_owned(), SCHEIN.to_owned()));
+    }
+    alle.extend_from_slice(umgebung);
+    lauf_roh(name, args, &alle)
+}
+
+/// The program with an empty environment plus exactly `umgebung` (under Windows without the certificate unless `umgebung`
+/// holds it).
+fn lauf_roh(
     name: Option<&str>,
     args: &[OsString],
     umgebung: &[(String, String)],
@@ -61,9 +79,11 @@ fn umgebung(fall: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The line of step 1 when stage 0 passes and the call holds only `--betriebsart <art>`.
+/// The line of step 1 when stage 0 passes and the call holds only `--betriebsart <art>`. Mode 2 is built under Linux and
+/// `x86_64-pc-windows-gnu` (contract 8, section 17a.10, point 9).
 fn schritt_1(art: &str) -> &'static [u8] {
-    if art == "kopf-einsetzen" && !cfg!(target_os = "linux") {
+    let gebaut = cfg!(any(target_os = "linux", all(windows, target_env = "gnu")));
+    if art == "kopf-einsetzen" && !gebaut {
         b"mw.betriebsart_unbekannt: Betriebsart unbekannt oder nicht gebaut\n"
     } else {
         b"mw.aufruf: Aufruf ungueltig\n"
@@ -326,6 +346,57 @@ fn stage_0_comes_before_every_file_and_the_socket() {
                     [..]
             ),
             "{n}: without the variable the start reaches the key file"
+        );
+    }
+}
+
+/// The certificate of the run in stage 0 (contract 8, section 17a.3, point "Schein je Anfrage"), with a valid call whose key
+/// file the start would refuse. Under Windows a missing certificate and one of another form end the start with exit 64
+/// `mw.aufruf` before step 1 and before every file: no ready line, the protocol folder stays empty, and the value never
+/// stands on stderr. With the certificate the start goes on as in [`stage_0_comes_before_every_file_and_the_socket`]. Under
+/// Linux and macOS the variable has no effect: any value, also one of another form, leads to the same key file refusal.
+#[test]
+fn the_certificate_of_the_run_in_stage_0() {
+    let schlecht = "wbs_nicht-in-der-form";
+    for (fall, umgebung) in [
+        ("ohne", vec![]),
+        ("form", vec![(UMGEBUNG.to_owned(), schlecht.to_owned())]),
+        ("leer", vec![(UMGEBUNG.to_owned(), String::new())]),
+        ("gut", vec![(UMGEBUNG.to_owned(), SCHEIN.to_owned())]),
+    ] {
+        let w = Wegwerf::neu("schein");
+        let schluessel = fremder_schluessel(&w);
+        let a = aufruf(&w, &schluessel);
+        let (exit, out, err) = lauf_roh(None, &a, &umgebung);
+        assert!(out.is_empty(), "{fall}");
+        assert!(!gemeinsam::enthaelt(&err, schlecht.as_bytes()), "{fall}");
+        assert!(!gemeinsam::enthaelt(&err, SCHEIN.as_bytes()), "{fall}");
+        assert_eq!(
+            fs::read_dir(w.protokoll()).expect("folder").count(),
+            0,
+            "{fall}"
+        );
+        if cfg!(windows) && fall != "gut" {
+            assert_eq!(
+                (exit, err.as_slice()),
+                (64, &b"mw.aufruf: Aufruf ungueltig\n"[..]),
+                "{fall}: under Windows the start needs the certificate"
+            );
+            continue;
+        }
+        #[cfg(windows)]
+        if let Some(verweigert) = kernabbild_verweigert() {
+            assert_eq!((exit, err), verweigert, "{fall}: step 1 under Windows");
+            continue;
+        }
+        assert_eq!(
+            (exit, err.as_slice()),
+            (
+                78,
+                &b"mw.schluessel_datei: Schluesseldatei nicht eigen, nicht 0600 oder keine Datei\n"
+                    [..]
+            ),
+            "{fall}: the start reaches the key file"
         );
     }
 }

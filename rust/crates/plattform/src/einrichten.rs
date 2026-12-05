@@ -208,6 +208,74 @@ pub fn halter_json_pfad(programmdaten: &Path) -> PathBuf {
     Teil::Halter.pfad(programmdaten).join("halter.json")
 }
 
+/// The folder `stelle\` of the level (contract stelle, section 16.5): kept by the administrators, the service `wb-stelle` reads it
+/// and makes its own folders inside. `--einrichten` makes it when it is missing, with and without `--erst`, and never changes one
+/// that exists (decision of the contract holder, 05.12.2026).
+#[must_use]
+pub fn stelle_pfad(programmdaten: &Path) -> PathBuf {
+    Teil::Ebene.pfad(programmdaten).join("stelle")
+}
+
+/// The access list of `stelle\` (contract stelle, 16.5, rule `verwaltet_ordner`); `stelle` is the SID of `NT SERVICE\wb-stelle`.
+/// The same form as `halter\`: the reader lists and reads, and makes the folders of its own data.
+#[must_use]
+pub fn stelle_sddl(stelle: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{stelle})")
+}
+
+/// The access list of `stelle.json` and of the settings of the stelle (contract stelle, 16.5, rule `verwaltet_datei`): the same as
+/// that of `halter.json`, with the SID `stelle` as the reader.
+#[must_use]
+pub fn stelle_datei_sddl(stelle: &str) -> String {
+    halter_json_sddl(stelle)
+}
+
+/// The path of `stelle.json` (contract stelle, 16.4, "Ort").
+#[must_use]
+pub fn stelle_json_pfad(programmdaten: &Path) -> PathBuf {
+    stelle_pfad(programmdaten).join("stelle.json")
+}
+
+/// The path of the settings of the stelle, as the start form names it.
+#[must_use]
+pub fn stelle_einstellungen_pfad(programmdaten: &Path) -> PathBuf {
+    stelle_pfad(programmdaten).join("einstellungen.json")
+}
+
+/// The text of a place below `stelle\` as `stelle.json` names it, with `\` as the separator on every system.
+fn stelle_ort(programmdaten: &Path, name: &str) -> String {
+    let basis = programmdaten.to_string_lossy();
+    format!("{}\\{EBENE}\\stelle\\{name}", basis.trim_end_matches('\\'))
+}
+
+/// The first `stelle.json`, the start form of contract stelle, section 16.4: all three lists empty, so the stelle makes no pipe
+/// and serves nobody; the five places in their fixed position below `stelle\` (16.5). `--einrichten` writes it only when it is
+/// missing (decision of the contract holder, 05.12.2026).
+#[must_use]
+pub fn stelle_json(programmdaten: &Path) -> String {
+    serde_json::json!({
+        "fassung": 1,
+        "erlaubt": {"kern": [], "hub": [], "mensch": []},
+        "einstellungen": stelle_ort(programmdaten, "einstellungen.json"),
+        "schluessel_h1": stelle_ort(programmdaten, "geheim\\h1"),
+        "protokoll": stelle_ort(programmdaten, "protokoll"),
+        "personenbezug": stelle_ort(programmdaten, "personen"),
+        "vorgabe": stelle_ort(programmdaten, "vorgabe.json"),
+    })
+    .to_string()
+}
+
+/// The first settings of the stelle, the default form (decision of the contract holder, 05.12.2026): the smallest file that
+/// `laden` takes (contract 2, version 1), with its default values: one class, one local route, no customer, so no route for the
+/// data of a customer, and `kundendaten_an_cloud` with `nie` and no release.
+pub const STELLE_EINSTELLUNGEN: &str = r#"{"fassung":1,"klassen":["intern"],"routen":[{"schluessel":"lokal","art":"lokal","klasse":"intern"}],"kunden":[],"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
+
+/// The folders of the data of the stelle below `stelle\` that the stelle makes itself with `winsys::eigen_anlegen` (contract
+/// stelle, 16.5): the chain, the store of contract 9 and the folder of the key `h1`, each with its number in the event
+/// [`LOESCHEN_ID`] (4 to 6, after the three of the holder). They go at `--entfernen --alles` and at the rollback of a first
+/// installation, as those of the holder (decision of the contract holder, 05.12.2026).
+pub const STELLE_DATEN: [(&str, u32); 3] = [("protokoll", 4), ("personen", 5), ("geheim", 6)];
+
 /// The folders of the data of the holder below `halter\` that the holder makes itself with `winsys::eigen_anlegen` (holder
 /// contract, table of the folders): the store, the chain and the list of models. `--entfernen --alles` takes all three.
 pub const HALTER_DATEN: [&str; 3] = ["geheim", "protokoll", "modellwahl"];
@@ -956,12 +1024,75 @@ fn nutzer_ist_system(sys: &mut impl System) -> Result<(), Ende> {
     }
 }
 
-/// The stelle must be installed before anything is made (71 otherwise, step `dienst_wb-stelle`); the lists of the folders do not use
-/// its account, so only its entry is asked for.
-fn stelle_eingetragen(sys: &mut impl System) -> Result<(), Ende> {
+/// The stelle must be installed before anything is made (71 otherwise, step `dienst_wb-stelle`); its SID is the reader of
+/// `stelle\`, `stelle.json` and the settings of the stelle.
+fn stelle_sid(sys: &mut impl System) -> Result<String, Ende> {
     sys.dienst_sid("wb-stelle")
-        .map(|_| ())
         .map_err(|f| Ende::aus("dienst_wb-stelle", f))
+}
+
+/// `halter.json` in the start form when it is missing (holder contract, 2.2a), checked as the holder checks it at its start; a file
+/// made here with another list read back is 70.
+fn halter_json_einrichten(sys: &mut impl System, pd: &Path, halter: &str) -> Result<(), Ende> {
+    let json = halter_json_pfad(pd);
+    let soll = halter_json_sddl(halter);
+    let neu = sys
+        .datei_anlegen(&json, &soll, HALTER_JSON.as_bytes())
+        .map_err(|f| Ende::aus("halter_json_anlegen", f))?;
+    let ist = sys
+        .datei_lesen(&json, halter)
+        .map_err(|f| Ende::aus("halter_json", f))?;
+    if neu && !sddl_gleich(&ist, &soll) {
+        return Err(Ende::mit(SYSTEMAUFRUF, "halter_json_liste", 0));
+    }
+    Ok(())
+}
+
+/// The folder `stelle\`, `stelle.json` in the start form and the settings in the default form (contract stelle, 16.4 and 16.5;
+/// decision of the contract holder, 05.12.2026), each made only when it is missing, with its list at the creation; nothing that
+/// exists is overwritten. A folder made here with another list read back is 70; an existing folder of another list is
+/// `abweichung` (70 after `--erst`, 71 otherwise). A file made here with another list is 70; every file is checked as the stelle
+/// checks it at its start (`winsys::verwaltet_oeffnen` with the reader `stelle`).
+fn stelle_einrichten(
+    sys: &mut impl System,
+    pd: &Path,
+    stelle: &str,
+    abweichung: u8,
+) -> Result<(), Ende> {
+    let ordner = stelle_pfad(pd);
+    let soll = stelle_sddl(stelle);
+    let neu = match sys.ordner_anlegen(&ordner, &soll) {
+        Ok(()) => true,
+        Err(Fehler::Besteht) => false,
+        Err(f) => return Err(Ende::aus("stelle_anlegen", f)),
+    };
+    let ist = sys
+        .ordner_lesen(&ordner)
+        .map_err(|f| Ende::aus("stelle", f))?;
+    if !sddl_gleich(&ist, &soll) {
+        let code = if neu { SYSTEMAUFRUF } else { abweichung };
+        return Err(Ende::mit(code, "stelle_liste", 0));
+    }
+    let datei = stelle_datei_sddl(stelle);
+    for (pfad, inhalt, wort) in [
+        (stelle_json_pfad(pd), stelle_json(pd), "stelle_json"),
+        (
+            stelle_einstellungen_pfad(pd),
+            STELLE_EINSTELLUNGEN.to_owned(),
+            "stelle_einstellungen",
+        ),
+    ] {
+        let neu = sys
+            .datei_anlegen(&pfad, &datei, inhalt.as_bytes())
+            .map_err(|f| Ende::aus(format!("{wort}_anlegen"), f))?;
+        let ist = sys
+            .datei_lesen(&pfad, stelle)
+            .map_err(|f| Ende::aus(wort, f))?;
+        if neu && !sddl_gleich(&ist, &datei) {
+            return Err(Ende::mit(SYSTEMAUFRUF, format!("{wort}_liste"), 0));
+        }
+    }
+    Ok(())
 }
 
 fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
@@ -983,7 +1114,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     let halter = sys
         .dienst_sid("wb-halter")
         .map_err(|f| Ende::aus("dienst_wb-halter", f))?;
-    stelle_eingetragen(sys)?;
+    let stelle = stelle_sid(sys)?;
     if erst {
         for t in Teil::ANLEGEN {
             sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter))
@@ -1034,17 +1165,8 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             ));
         }
     }
-    let json = halter_json_pfad(&pd);
-    let soll = halter_json_sddl(&halter);
-    let neu = sys
-        .datei_anlegen(&json, &soll, HALTER_JSON.as_bytes())
-        .map_err(|f| Ende::aus("halter_json_anlegen", f))?;
-    let ist = sys
-        .datei_lesen(&json, &halter)
-        .map_err(|f| Ende::aus("halter_json", f))?;
-    if neu && !sddl_gleich(&ist, &soll) {
-        return Err(Ende::mit(SYSTEMAUFRUF, "halter_json_liste", 0));
-    }
+    halter_json_einrichten(sys, &pd, &halter)?;
+    stelle_einrichten(sys, &pd, &stelle, abweichung)?;
     for d in DIENSTE {
         sys.rahmen_setzen(d, rechte_von(d))
             .map_err(|f| Ende::aus(format!("rahmen_{d}"), f))?;
@@ -1235,6 +1357,9 @@ fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> R
             }
         }
         if t == Teil::Ebene {
+            // the stelle as the holder, before the level: its data only with `--alles`, `stelle\` only own and empty; a folder
+            // that stays keeps the level
+            stelle_weg(sys, pd, alles, Modus::Entfernen { art })?;
             if !ebene_eigen(sys, pd)? {
                 continue;
             }
@@ -1268,24 +1393,121 @@ fn halter_daten_weg(
     namen: &[&str],
     modus: Modus,
 ) -> Result<(), Ende> {
-    let wurzel = halter_daten_sddl(halter);
-    for name in namen {
-        let schritt = format!("halter_{name}_entfernen");
+    let nummern: Vec<(&str, u32)> = namen.iter().map(|n| (*n, daten_nummer(n))).collect();
+    daten_weg(
+        sys,
+        &Teil::Halter.pfad(pd),
+        ("halter", halter),
+        &nummern,
+        modus,
+    )
+}
+
+/// The one way to delete the folders of the data of a service (the holder below `halter\`, the stelle below `stelle\`): each
+/// folder `name` below `ordner` with everything in it, only when it is a folder of the service (`winsys::eigen_anlegen` with its
+/// SID, [`halter_daten_sddl`]) and everything in it belongs to the service ([`besitzer_ist`]). `dienst` is the word of the steps
+/// and the SID of the service; each name carries its number in the event [`LOESCHEN_ID`], one event per folder after the check
+/// of its whole tree and before its first entry goes. An event that cannot be written ends the run before anything of that folder
+/// goes (`<wort>_<name>_ereignis`); a folder that stays (missing, of another owner) writes no event.
+fn daten_weg(
+    sys: &mut impl System,
+    ordner: &Path,
+    dienst: (&str, &str),
+    namen: &[(&str, u32)],
+    modus: Modus,
+) -> Result<(), Ende> {
+    let (wort, sid) = dienst;
+    let wurzel = halter_daten_sddl(sid);
+    for (name, nummer) in namen {
+        let schritt = format!("{wort}_{name}_entfernen");
         let geprueft = sys
             .baum_pruefen(
-                &Teil::Halter.pfad(pd).join(name),
+                &ordner.join(name),
                 &|ist| sddl_gleich(ist, &wurzel),
-                &|ist| besitzer_ist(ist, halter),
+                &|ist| besitzer_ist(ist, sid),
             )
             .map_err(|f| Ende::aus(schritt.clone(), f))?;
         let Geprueft::Bereit { zahl, baum } = geprueft else {
             continue;
         };
-        sys.loeschen_melden(&loeschdaten(modus, daten_nummer(name), zahl))
-            .map_err(|f| Ende::aus(format!("halter_{name}_ereignis"), f))?;
+        sys.loeschen_melden(&loeschdaten(modus, *nummer, zahl))
+            .map_err(|f| Ende::aus(format!("{wort}_{name}_ereignis"), f))?;
         sys.baum_loeschen(baum).map_err(|f| Ende::aus(schritt, f))?;
     }
     Ok(())
+}
+
+/// The part of the stelle in a removal (contract stelle, 16.5; decision of the contract holder, 05.12.2026), on the pattern of the
+/// holder. Without the account of the stelle nothing of it can be proven own, and everything stays.
+/// - `daten` (`--entfernen --alles` in an own level, and the rollback of a first installation): first `stelle.json` and the
+///   settings, each only with the list of [`stelle_datei_sddl`]; at the rollback only while they are still the start form and
+///   the default form, and a file of another content keeps `stelle\` whole (`false`). Then the three folders of
+///   [`STELLE_DATEN`] with everything in them over [`daten_weg`]; at the rollback only in an own `stelle\`.
+/// - Then `stelle\` itself, only own and empty; `true` when it is gone or was missing.
+fn stelle_weg(sys: &mut impl System, pd: &Path, daten: bool, modus: Modus) -> Result<bool, Ende> {
+    let Some(stelle) = sys.dienst_sid("wb-stelle").ok() else {
+        return ordner_weg_mit(sys, &stelle_pfad(pd), "stelle", None);
+    };
+    let soll = stelle_sddl(&stelle);
+    if daten {
+        let nur_vorgabe = matches!(
+            modus,
+            Modus::Entfernen {
+                art: Entfernung::Rollback
+            }
+        );
+        let liste = stelle_datei_sddl(&stelle);
+        let json = stelle_json(pd);
+        for (pfad, inhalt, wort) in [
+            (stelle_json_pfad(pd), json.as_bytes(), "stelle_json"),
+            (
+                stelle_einstellungen_pfad(pd),
+                STELLE_EINSTELLUNGEN.as_bytes(),
+                "stelle_einstellungen",
+            ),
+        ] {
+            let weg = sys
+                .datei_entfernen(
+                    &pfad,
+                    &|ist| sddl_gleich(ist, &liste),
+                    nur_vorgabe.then_some(inhalt),
+                )
+                .map_err(|f| Ende::aus(format!("{wort}_entfernen"), f))?;
+            if nur_vorgabe && !matches!(weg, Entfernt::Ja | Entfernt::Fehlt) {
+                return Ok(false);
+            }
+        }
+        let eigen = !nur_vorgabe
+            || match sys.ordner_lesen(&stelle_pfad(pd)) {
+                Ok(ist) => sddl_gleich(&ist, &soll),
+                Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => false,
+                Err(f) => return Err(Ende::aus("stelle_entfernen", f)),
+            };
+        if eigen {
+            daten_weg(
+                sys,
+                &stelle_pfad(pd),
+                ("stelle", &stelle),
+                &STELLE_DATEN,
+                modus,
+            )?;
+        }
+    }
+    ordner_weg_mit(sys, &stelle_pfad(pd), "stelle", Some(&soll))
+}
+
+/// Removes the folder `pfad` when its list is `soll` and it is empty; without `soll` the folder is never own and stays. `true`
+/// when it is gone or was missing.
+fn ordner_weg_mit(
+    sys: &mut impl System,
+    pfad: &Path,
+    wort: &str,
+    soll: Option<&str>,
+) -> Result<bool, Ende> {
+    let weg = sys
+        .ordner_entfernen(pfad, &|ist| soll.is_some_and(|s| sddl_gleich(ist, s)))
+        .map_err(|f| Ende::aus(format!("{wort}_entfernen"), f))?;
+    Ok(matches!(weg, Entfernt::Ja | Entfernt::Fehlt))
 }
 
 /// Checks the level as in step 3.7 before it is removed: `false` for a missing level, another owner or a list that gives others
@@ -1388,6 +1610,15 @@ fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
         let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
         alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);
     }
+    // the stelle ran in its start form and made its own folders: they go as those of the holder, then `stelle\` when empty
+    alle &= stelle_weg(
+        sys,
+        pd,
+        true,
+        Modus::Entfernen {
+            art: Entfernung::Rollback,
+        },
+    )?;
     if !alle {
         return Ok(false);
     }

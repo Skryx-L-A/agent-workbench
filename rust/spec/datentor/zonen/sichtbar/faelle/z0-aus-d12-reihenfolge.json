@@ -3,9 +3,10 @@
  "regeln": [
   "A127",
   "Z0",
-  "D12"
+  "D12",
+  "D16"
  ],
- "beschreibung": "Option aus: der Fall d12-reihenfolge aus Vertrag 3 mit derselben Erwartung. Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
+ "beschreibung": "Option aus: der Fall d12-reihenfolge aus Vertrag 3 ohne Anbieter, also mit der sicheren Vorgabe (D16). Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

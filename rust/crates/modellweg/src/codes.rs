@@ -36,6 +36,10 @@ pub enum Code {
     PeerFremdeSitzung,
     /// Entrance over TCP: the platform service gave no answer to `peer` within 500 ms. Closed without an answer.
     PeerFrist,
+    /// Entrance (section 17a.3, point "Schein je Anfrage"): the request carries no head `authorization` or `x-api-key`, or one
+    /// of them does not carry the certificate of this run. Unlike the three codes of the peer this one is an answer 403 with
+    /// its body; then the connection is closed.
+    ScheinFalsch,
     /// Entrance over TCP: the question `peer` failed (no pipe, a foreign owner, another error code, a line outside the
     /// closed form, a peer that is no loopback address). Closed without an answer.
     PeerFehler,
@@ -63,6 +67,7 @@ impl Code {
             Self::PeerFremdeSitzung => "mw.peer_fremde_sitzung",
             Self::PeerFrist => "mw.peer_frist",
             Self::PeerFehler => "mw.peer_fehler",
+            Self::ScheinFalsch => "mw.schein_falsch",
         }
     }
 
@@ -90,7 +95,8 @@ impl Code {
             Self::ModellNichtErlaubt
             | Self::PeerFremdeSitzung
             | Self::PeerFrist
-            | Self::PeerFehler => 403,
+            | Self::PeerFehler
+            | Self::ScheinFalsch => 403,
             Self::ZielNichtErreichbar | Self::LeckGesperrt => 502,
             Self::ZielFrist => 504,
         }
@@ -119,6 +125,7 @@ impl Code {
             Self::PeerFremdeSitzung => "Peer aus fremder Sitzung",
             Self::PeerFrist => "Plattformdienst antwortet nicht",
             Self::PeerFehler => "Peer nicht pruefbar",
+            Self::ScheinFalsch => "Schein falsch",
         }
     }
 
@@ -198,5 +205,26 @@ mod tests {
         assert_eq!(Code::PeerFremdeSitzung.text(), "Peer aus fremder Sitzung");
         assert!(!Code::ModellNichtErlaubt.ohne_antwort());
         assert!(!Code::Ausgelastet.ohne_antwort());
+    }
+
+    /// The code of the certificate (section 17a.3, point "Schein je Anfrage"): a refusal with 403 and its fixed body, then the
+    /// connection is closed; it is an answer, unlike the three codes of the peer.
+    #[test]
+    fn the_code_of_the_certificate() {
+        let c = Code::ScheinFalsch;
+        assert_eq!(
+            (
+                c.code(),
+                c.status(),
+                c.text(),
+                c.ergebnis(),
+                c.ohne_antwort()
+            ),
+            ("mw.schein_falsch", 403, "Schein falsch", "abgelehnt", false)
+        );
+        assert_eq!(
+            String::from_utf8(c.antwort()).expect("ascii"),
+            "HTTP/1.1 403 \r\nContent-Type: application/json\r\nContent-Length: 63\r\nConnection: close\r\n\r\n{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+        );
     }
 }

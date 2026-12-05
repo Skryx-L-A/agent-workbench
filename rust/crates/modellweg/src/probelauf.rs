@@ -75,7 +75,7 @@ impl Zaehlung {
     ///
     /// # Errors
     /// The file cannot be written.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     pub(crate) fn rahmen(&self, folge: &mut Folge, nutzdaten: &[u8]) -> io::Result<()> {
         let mut stand = self.stand.lock().unwrap_or_else(PoisonError::into_inner);
         let mut reste = Vec::with_capacity(self.marker.len());
@@ -93,7 +93,7 @@ impl Zaehlung {
 
     /// The sequence of the data payloads of one switched connection, at its start.
     #[must_use]
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     pub(crate) fn folge(&self) -> Folge {
         Folge {
             reste: vec![Vec::new(); self.marker.len()],
@@ -120,7 +120,7 @@ impl Zaehlung {
 
 /// What the count of one switched connection carries from one data frame to the next: per marker the bytes after
 /// its last hit, at most (length of the marker - 1), so a marker that starts in them is new and counts once.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 pub(crate) struct Folge {
     reste: Vec<Vec<u8>>,
 }
@@ -145,7 +145,7 @@ fn treffer(heu: &[u8], marker: &[u8]) -> (u64, usize) {
 
 /// The hits of `marker` in `rest` followed by `neu`, and the new rest: the bytes after the last hit, at most the last
 /// (length of the marker - 1).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 fn weiter(rest: &[u8], neu: &[u8], marker: &[u8]) -> (u64, Vec<u8>) {
     let mut heu = rest.to_vec();
     heu.extend_from_slice(neu);

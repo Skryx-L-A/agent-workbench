@@ -1,7 +1,7 @@
 {
  "beschreibung": "copilot mit gpt-6-luna: die Grenze dieses Modells erlaubt nur low und medium",
  "form": "anfrage",
- "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"gpt-6-luna\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": \"k-beispiel\",\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"high\",\n \"name\": \"Auswertung Q4\"\n}\n",
+ "text": "{\n \"fassung\": 2,\n \"harness\": \"copilot\",\n \"modell\": \"gpt-6-luna\",\n \"route\": \"cloud-beispiel\",\n \"kunde\": null,\n \"arbeitsordner\": \"/heim/beispiel/projekt\",\n \"effort\": \"high\",\n \"name\": \"Auswertung Q4\"\n}\n",
  "einstellungen": {
   "fassung": 2,
   "klassen": [

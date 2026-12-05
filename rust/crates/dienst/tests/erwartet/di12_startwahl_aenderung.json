@@ -700,7 +700,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 1,
@@ -835,7 +835,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 1,
@@ -937,7 +937,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 1,
@@ -949,7 +949,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -1046,7 +1046,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 1,
@@ -1058,7 +1058,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,

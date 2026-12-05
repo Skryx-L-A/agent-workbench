@@ -13,7 +13,9 @@ Es bekommt eine geladene Vorgabe und je Aufruf eine Einheit, eine Route und eine
 
 - Die **Einheit** ist ein Stück Wissen, etwa eine Notiz oder ein Abschnitt. Das Tor sieht von ihr nur die Klasse.
 - Die **Route** ist der Schlüssel der Route der Sitzung. Sie kommt aus dem Start (Vertrag 1), nie aus der Anfrage des Agenten.
-- Der **Kunde** ist der Kunde, dem die Einheit gehört, oder keiner. Die Sitzung trägt in `darf` keinen Kunden; der Kundenraum (A53) folgt nach dem Durchstich.
+- Der **Kunde** ist der Kunde, dem die Einheit gehört, oder keiner. Beim Start einer Sitzung mit Kunde fragt Vertrag 1 (Stufe 16a) das Tor mit
+  diesem Kunden für eine Einheit ohne Klasse; sie gilt nach D5 als höchste Klasse (Entscheid des Orchestrators, 04.12.2026). Der Kundenraum
+  (A53) folgt nach dem Durchstich. alt: „Die Sitzung trägt in `darf` keinen Kunden; der Kundenraum (A53) folgt nach dem Durchstich.“
 
 Nicht im Durchstich und nicht in diesem Vertrag: Leseklasse der Person (A05), Aufteilen (A33), Vererbung, Herabstufen, Modellzonen (A127, A128), Werkzeuge je Kunde (A51, zweiter Teil), Status je Route (A45, A46).
 Kommen sie dazu, wird dieser Vertrag erweitert. Kein bestehender Fall wird dabei abgeschwächt.
@@ -121,6 +123,7 @@ Fall:
 | `faelle_bauen.py` | schreibt `sichtbar/faelle/<name>.json` und `sichtbar/erwartet/<name>.json` aus einer Tabelle mit ausgeschriebenen Erwartungen; prüft jede Erwartung zusätzlich gegen eine kleine Referenz der Regeln aus Abschnitt 4 |
 | `aussen_laeufer.py` | schickt jeden Fall auf stdin an `DT_BIN`, vergleicht Exitcode und geparstes JSON mit der Erwartung; Exit 0 alle grün, 1 rote Fälle, 2 Aufruffehler |
 | `sichtbar/` | die sichtbaren Fälle |
+| `faelle_bauen.py` (Fälle `a194-*`) | die Fälle des Nachtrags A194, seit dem Bau in `sichtbar/` (Abschnitt „Nachtrag A194“, Punkt 8). alt: „`a194_faelle_bauen.py`, `ausstehend/`: rot bis zum Bau“ |
 
 ```
 python3 -I -B faelle_bauen.py                      # schreibt sichtbar/ neu und prüft die Erwartungen
@@ -148,3 +151,201 @@ impl Grund { pub fn code(&self) -> &'static str; }
 ```
 
 Prüfung des Baus: sichtbare und verdeckte Fälle grün; voller Mutationslauf (`cargo mutants`) ohne überlebende Mutanten in der Bibliothek, weil das Tor die gezeigte Sicherheitsgrenze ist (Plan 5.6, Punkt 4).
+
+## Nachtrag A194: Datenklassen je Anbieter und Modell
+
+Herkunft: A194 und A196 (b) der Anforderungsliste, Entscheid des Orchestrators, 04.12.2026. Der Nachtrag ergänzt A34 und A50.
+Er ist gebaut (Crate `datentor`: `darf_modell`, `Vorgabe::mit_modellklassen`, Regel D16). Die hier genannten Änderungen gelten;
+jede Änderung nennt den alten Wortlaut mit „alt:“. alt: „Er ist ein Vertragsstand ohne Bau. Bis zum Bau gelten die Abschnitte 1 bis 7
+unverändert, und die Fälle des Nachtrags stehen in `ausstehend/`.“
+
+**Produktvorgabe, keine Hausregel.** „Kundendaten nie an ein Cloud-Modell“ ist die sichere Vorgabe des Produkts. Der Admin des
+Kunden lockert sie selbst, je Anbieter und je Modell (Punkt 7). Ohne Eintrag sieht ein Cloud-Modell keine Kundendaten.
+
+### 1. Form: Block `modellklassen`
+
+Die Vorgabe (die Sicht des Tors, Abschnitt 2) bekommt einen optionalen Block `modellklassen`, eine Liste von Einträgen. Er kommt aus dem Katalogschlüssel `modellklassen` von `regelebenen`, Abschnitt 15.20 (Punkt 7):
+
+```json
+"modellklassen": [
+  {"anbieter": "anb-a", "klassen": ["oeffentlich", "intern", "kundendaten"]},
+  {"anbieter": "anb-a", "modell": "modell-eng", "klassen": ["oeffentlich"]},
+  {"anbieter": "wb-lokal", "modell": "lokal-klein", "klassen": ["oeffentlich", "intern"]}]
+```
+
+- `anbieter`: Pflicht, Schlüsselform `^[a-z0-9][a-z0-9._-]{0,63}$`. Es ist derselbe Name wie `anbieter` im Vertrag `modellwahl`
+  (Abschnitt 1, etwa `copilot` für das Ziel des Halters, `wb-lokal` für den lokalen Server einer Route) und wie
+  `anbieter[].schluessel` in der Registry des Gateways (Vertrag 7, Abschnitt 3). Es gibt keinen zweiten Namen.
+- `modell`: optional, Text nach der Regel von `modell` in Vertrag 1 und Vertrag 2 (1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]`),
+  derselbe Name wie `modelle[].modell` der Liste von `modellwahl`. `null` ist kein gültiger Wert; ohne Modell fehlt das Feld.
+- `klassen`: Pflicht, die **Auswahl** der Klassen, die das Modell sehen darf: eine Teilmenge von `klassen`, ohne Doppel, in
+  beliebiger Reihenfolge, auch leer (das Modell sieht dann nichts). Die Auswahl ist eine Menge, keine Höchstklasse:
+  `["oeffentlich", "kundendaten"]` erlaubt `kundendaten`, aber nicht `intern`.
+- Ein Eintrag ohne `modell` ist die **Vorgabe des Anbieters** für jedes seiner Modelle ohne eigenen Eintrag, auch für ein neu
+  erkanntes Modell (A196 b). Ein Eintrag mit `modell` gilt für genau dieses Modell bei genau diesem Anbieter. Dasselbe Modell bei
+  einem anderen Anbieter hat einen eigenen Eintrag oder die Vorgabe jenes Anbieters (A196).
+- Höchstens 256 Einträge. Kein Paar aus `anbieter` und `modell` (fehlendes `modell` als eigener Wert) darf zweimal stehen.
+
+**Ungültig** (D13) ist die Vorgabe zusätzlich, wenn der Block keine Liste ist oder `null`, ein Eintrag kein Objekt ist, ein Feld
+fehlt, unbekannt ist oder den falschen Typ hat, ein Name die Form verletzt, eine Klasse nicht in `klassen` steht oder doppelt
+vorkommt, oder ein Paar doppelt steht. Fehlt der ganze Block, ist die Vorgabe gültig und es gibt keine Einträge (Punkt 5).
+
+### 2. Route, Anbieter und Modell
+
+- Die **Route** bleibt der Schlüssel der Route der Sitzung (Vertrag 1). Ihre `klasse` bleibt die **Höchstklasse** der Route: Sie
+  sieht jede Klasse bis zu dieser Position (A34). `art` bleibt an der Route.
+- **Anbieter und Modell** kommen wie die Route aus dem Start, nie aus der Anfrage des Agenten: das Modell aus dem Start (Vertrag 1),
+  der Anbieter aus dem Vertrag `modellwahl` für Harness und Route (heute `copilot` für `copilot`, `wb-lokal` für eine lokale Route),
+  mit dem Gateway aus dem Registry-Eintrag (Vertrag 7). Wer keinen Anbieter kennt, übergibt `null`.
+- Das Tor prüft nicht, ob Anbieter und Route zusammenpassen; das tun Gateway (`gw.art_unvertraeglich`) und Registry. Es nimmt die
+  Art der Route für die sichere Vorgabe (Punkt 3).
+
+### 3. Regel D16 `klasse-nicht-fuer-modell` und die sichere Vorgabe
+
+Neue Regel zwischen D6 und D7. Meldung: `Klasse der Einheit ist für das Modell auf Route {route} nicht freigegeben`.
+Die Meldung nennt weder Anbieter noch Modell noch Inhalt.
+
+Die **Auswahl des Modells** `S` ergibt sich so:
+
+1. Gibt es einen Eintrag mit genau diesem Anbieter und genau diesem Modell, ist `S` seine Auswahl.
+2. Sonst die Vorgabe des Anbieters (Eintrag ohne `modell`), wenn es sie gibt.
+3. Sonst die **sichere Vorgabe**: bei einer Route der Art `cloud` alle Klassen außer der höchsten, bei `lokal` alle Klassen.
+4. Ist das Modell `null` oder leer (etwa `copilot` ohne Modell, die CLI wählt selbst): `S` ist der Schnitt aus Schritt 2 oder 3 und
+   den Auswahlen aller Modelleinträge dieses Anbieters. Grund: Das tatsächliche Modell kann jedes davon sein.
+5. Ist der Anbieter `null` oder leer: `S` ist der Schnitt aus der sicheren Vorgabe der Route und allen Einträgen des Blocks.
+   Grund: Ein unbekannter Anbieter bekommt nie mehr als der strengste bekannte Eintrag.
+
+D16 trifft zu, wenn die wirksame Klasse der Einheit (D5) nicht in `S` liegt. Die Klasse der Route prüft weiter D6 davor. Es gilt
+also der **strengere Wert** aus Route und Modell (A34): Die Einheit muss unter der Höchstklasse der Route liegen **und** in der
+Auswahl des Modells stehen. Grund: Die Route ist die Grenze des Admins für den ganzen Weg, das Modell die für den Empfänger; keine
+der beiden darf die andere aufheben.
+
+Reihenfolge der Regeln ab dem Bau: D2, D3, D4, D6, D16, D7, D8, D9, D10, D11, D1.
+alt: „D2, D3, D4, D6, D7, D8, D9, D10, D11, D1“ (Tabelle in Abschnitt 4).
+
+### 4. D11 und die Freigabe je Kunde
+
+D11 bleibt: Eine Cloud-Route bekommt Kundendaten nur mit der Freigabe für das Paar aus Route und Kunde (A50, A52). Neu ist D16
+davor. Kundendaten erreichen ein Cloud-Modell damit nur, wenn **alle vier** Bedingungen gelten: Die Route hat die höchste Klasse,
+die Auswahl des Modells enthält die höchste Klasse, der Kunde erlaubt die Route, und es gibt die Freigabe für Route und Kunde.
+alt (D11, Abschnitt 4): „alle drei Bedingungen gelten: Sie hat die höchste Klasse, sie steht beim Kunden in `erlaubt`, und es gibt die Freigabe.“
+
+### 5. Überführung der heutigen Felder und alte Dateien
+
+| Feld | ab dem Bau | alt |
+|---|---|---|
+| `routen[].klasse` | unverändert die Höchstklasse der Route; die Auswahl des Modells kommt dazu (Schnitt) | einzige Klassengrenze des Wegs |
+| `kundendaten_an_cloud.vorgabe` | weiter nur `"nie"`; der Wert benennt die sichere Vorgabe aus Punkt 3 | dieselbe Bedeutung, nur je Route |
+| `kundendaten_an_cloud.freigaben` | unverändert je Route und Kunde; reicht allein nicht mehr | reichte zusammen mit `erlaubt` und Routenklasse |
+| `kunden` | unverändert | unverändert |
+| `modellklassen` | neu, optional | fehlte |
+
+**Alte Dateien werden gelesen, nicht abgewiesen und nicht übersetzt.** Eine Vorgabe ohne `modellklassen` ist gültig und hat
+keine Einträge; damit gilt die sichere Vorgabe (Fall `a194-alte-datei`). Gründe: Abweisen würde nach einem Update jeden Start
+und jede Suche sperren. Übersetzen ginge nicht, weil eine alte Freigabe je Route keinen Anbieter und kein Modell nennt. Die sichere
+Seite ist das Ergebnis ohne Übersetzung: Eine alte Freigabe von Kundendaten an eine Cloud-Route wirkt erst wieder, wenn der Admin
+das Modell freigibt. Das trifft heute keine Installation, denn im Durchstich ist die Liste der Freigaben leer (Vertrag 2).
+Die Einträge kommen aus dem Katalogschlüssel `modellklassen` von `regelebenen` (Punkt 7), nicht aus der Einstellungsdatei; eine
+neue Fassung von Vertrag 2 ist nicht nötig. alt: „Die Fassung der Einstellungsdatei, in der der Block steht, legt Vertrag 2 fest;
+dieser Vertrag braucht nur das Feld.“
+
+Sichtbare Fälle, deren Erwartung sich mit dem Bau ändert (die Anfragen tragen keinen Anbieter, also gilt Punkt 3, Schritt 5);
+Seit dem Bau tragen diese Anfragen den Anbieter `anb-a`, und ihre Vorgabe hat den Eintrag `{"anbieter": "anb-a", "klassen": [alle]}`
+(`MIT_ANBIETER` in `faelle_bauen.py`). So treffen sie ihre Regel weiter, und ihre Erwartung bleibt. Die Gegenprobe ohne Eintrag ist
+`a194-alte-datei`. alt: „`a194_faelle_bauen.py` rechnet die Liste nach … Mit dem Bau bekommen diese Anfragen einen Anbieter“:
+
+`d11-cloud-freigabe` (Anfragen 0, 1, 2, 4), `d11-cloud-nie` (0), `d11-kundenwerkzeug-freigabe` (0, 1), `d11-kundenwerkzeug` (0),
+`d12-reihenfolge` (1, 2, 3), `d13-doppel-in-listen` (0, 1): heute `frei`, `kundendaten-an-cloud`, `kunde-ohne-eintrag`,
+`route-fuer-kunde-verboten` oder `route-fuer-kunde-nicht-erlaubt`, ab dem Bau ohne Eintrag `klasse-nicht-fuer-modell`.
+
+Die Modellzonen (Abschnitt `zonen/`) und die Leseklassen der Person (Abschnitt `person/`) fragen das Tor ohne Anbieter und Modell
+(`darf`). Für sie gilt Schritt 5: Keine Cloud-Route bekommt dort die höchste Klasse. Ihre sichtbaren Fälle zeigen das:
+`z0-aus-` mit den sechs Fällen oben, `z7-gegenprobe-aus` (Anfrage 6), `p3-kunde-hebt` (2), `p5-reihenfolge` (10) und
+`p6-gleich-darf` (3) haben jetzt `klasse-nicht-fuer-modell`. D9 zeigen `p5-reihenfolge` und `p6-gleich-darf` mit dem neuen Kunden
+`k-3` über eine lokale Route. Bei eingeschalteter Option der Modellzonen gilt D16 ebenso, direkt nach D6 (`zonen/VERTRAG.md`; `z1-jede-route`, `z3-freigabe-vorher`, `z3-freigabe-nachher`, `z8-reihenfolge`; Z7 auf lokaler Route in `z3-freigabe-lokal`).
+
+### 6. Fail closed
+
+- Fehlt der Block, gilt die sichere Vorgabe (Punkt 5). Fehlt ein Eintrag für Anbieter oder Modell, gilt die Vorgabe des
+  Anbieters, sonst die sichere Vorgabe (Punkt 3).
+- Ist der Block oder ein Eintrag kaputt, ist die ganze Vorgabe ungültig (D13): Es entsteht kein Tor, und der Aufrufer liefert nichts aus.
+- Fehlen Anbieter oder Modell in der Anfrage, gilt der Schnitt aus Punkt 3, Schritte 4 und 5. Ein leerer Text zählt wie `null`.
+- Vergleich byte-genau (D14) auch für Anbieter und Modell: `ANB-A` ist nicht `anb-a` und trifft keinen Eintrag.
+- Eine leere Liste der Empfänger (Punkt 10) gibt keine Klasse frei: D16 trifft zu.
+
+### 7. Admin-Schalter: Katalogschlüssel `modellklassen` in `regelebenen`
+
+Die Quelle der Einträge ist der Katalogschlüssel `modellklassen` des Vertrags `regelebenen` (Abschnitt 15.20), kein Feld der
+Einstellungsdatei (Entscheid des Orchestrators, 04.12.2026, abgestimmt mit `regelebenen`). Grund: Ein Feld in Vertrag 2 bräuchte
+eine neue Fassung, die das Erststart-Profil nicht erreicht. Der Katalog hat Ebenen, die Richtung „nur enger“, die Sicht mit
+Herkunft und die Protokollzeile schon. alt: „Lockern nur in der Firmendatei (`ebene: firma`, Feld `einstellung.modellklassen`)“
+und „neues Feld `modellklassen` im Regelsatz“ (Vorschlag dieses Nachtrags, nie gebaut).
+
+- **Form im Katalog:** eine Liste von `{"anbieter", "modell"?, "klassen"}`, höchstens 256 Einträge, kein Paar doppelt, Bereich
+  `admin`. `klassen` ist eine Teilmenge von `klassen` der Einstellungsdatei. Die Kennungen haben die Form von Vertrag 2 Fassung 2
+  (Ziel, Modell). Das ist dieselbe Form wie in Punkt 1.
+- **Lockern** nur auf der Ebene `firma`. Ein Eintrag mit der höchsten Klasse für ein Cloud-Modell lockert die sichere Vorgabe für
+  dieses Modell. Ein Eintrag ohne `modell` lockert für jedes Modell des Anbieters ohne eigenen Eintrag (A196 b).
+- **Untere Ebenen** (Firma je Nutzer, Gruppe, Nutzer) setzen gleich oder enger; die Wirkung ist der Schnitt mit oben. Eine Lockerung
+  ist ungültig, mit dem bestehenden Code von `regelebenen` (kein neuer Code).
+- **Ein Eintrag einer unteren Ebene ohne `modell`** engt alle Modelle dieses Anbieters ein, auch solche mit eigenem Eintrag oben
+  (Entscheid des Orchestrators, 04.12.2026). alt: „für dasselbe Paar aus Anbieter und Modell“. Das rechnet der Lader von
+  `regelebenen`, nicht das Tor; die Fälle des Tors ändern sich dadurch nicht, denn das Tor sieht nur das Ergebnis.
+- **Teilung zwischen Lader und Tor:** Der Lader von `regelebenen` liefert je Paar aus Anbieter und Modell die wirksame Auswahl mit
+  Herkunft oder „kein Eintrag“. Das Tor bekommt die Einträge mit Auswahl als Block `modellklassen` (Punkt 1) und setzt für „kein
+  Eintrag“ selbst die sichere Vorgabe ein (Punkt 3). Die sichere Vorgabe gehört diesem Vertrag. Name und Typ der Ausgabefunktion
+  des Laders legt `regelebenen` fest; bis dahin gelten die Felder aus Punkt 1.
+- **Anzeige** („Kundendaten freigegeben“, Herkunft) ist Sache der Oberfläche, nicht des Tors. `freigaben_entfernt` bleibt der Weg
+  je Route und Kunde. alt: „Der Admin-Bereich zeigt je Anbieter und je Modell die wirksame Auswahl mit Herkunft … „Kundendaten
+  freigegeben“ … Die Oberfläche schreibt den Eintrag“.
+
+### 8. Aufruf des Außentestprogramms
+
+Eine Anfrage darf zusätzlich `anbieter` und `modell` tragen, je Text oder `null`; fehlt ein Feld, gilt es als `null`. Ein anderer
+Typ macht den Fall ungültig (Exit 2). alt (Abschnitt 5): „Ungültig ist auch eine Anfrage mit einem anderen Feld als `einheit`,
+`route` und `kunde`“. Statt `anbieter` und `modell` darf eine Anfrage die Liste `empfaenger` tragen (Punkt 10). Die Fälle des
+Nachtrags stehen seit dem Bau in `sichtbar/` mit den Präfixen `a194-` und `a199-` (25 Fälle, 10 gültige mit 39 Anfragen,
+15 ungültige), erzeugt von `faelle_bauen.py`; die Fälle `a199-*` gehören zu Punkt 10. alt: „stehen in `ausstehend/faelle/` und
+`ausstehend/erwartet/` (21 Fälle, 8 gültige mit 32 Anfragen, 13 ungültige), erzeugt von `a194_faelle_bauen.py` … Mit dem Bau wandern
+sie nach `sichtbar/`.“
+
+Bau (Abschnitt 7): Das Tor bekommt je Frage Anbieter und Modell (je Text oder keiner) und als Teil der Vorgabe die Einträge aus
+Punkt 1; `Grund` bekommt die Variante für `klasse-nicht-fuer-modell`. Eine Frage ohne Anbieter und Modell bleibt möglich und
+gilt nach Punkt 3, Schritt 5. Die Rust-Typen folgen, wenn `regelebenen` die Ausgabefunktion des Laders festgelegt hat.
+alt: „`pub fn darf(…, modell: Modellbezug<'_>)` … `Vorgabe::neu` einen Parameter `modellklassen: Vec<Modellklassen>`“.
+
+### 9. Offen
+
+- A196 (a), ob ein neu erkanntes Modell sofort nutzbar ist, gehört nicht ins Tor, sondern in `modellwahl` und Vertrag 2.
+- Geschlossen: ein Feld `modellklassen` in Vertrag 2 entfällt; die Quelle ist der Katalogschlüssel von `regelebenen` (Punkt 7).
+- Die Kundenachse im Laufweg: Heute fragt nur die Wissenssuche `darf`, und nur mit dem Kunden der Notiz. Der Start einer Sitzung mit
+  Kunde fragt `darf` nicht (Vertrag 1, „Entscheidung zu `kunde: null`“; Abschnitt 1 oben). Schnitt: eine neue Stufe in
+  `start::pruefen` nach Stufe 16 fragt `darf` mit Einheit ohne Klasse, Route, Kunde, Anbieter und Modell des Starts.
+
+### 10. Empfängerliste (A199)
+
+Herkunft: A199 der Anforderungsliste, Entscheid des Orchestrators, 04.12.2026. Advisor-Modelle (ein günstiges Modell arbeitet, ein
+stärkeres berät) und weitere Fähigkeiten je Harness und Anbieter kommen nach dem Pilot. Dieser Punkt fasst nur Form und Regel des
+Tors so, dass sie ohne Umbau dazukommen.
+
+- **Form:** Die Frage an das Tor trägt statt eines einzelnen Anbieters und Modells eine **Liste der Empfänger**, jeder Eintrag
+  `{"anbieter", "modell"?, "rolle"}`. `anbieter` und `modell` haben die Form und Bedeutung aus Punkt 2 (Text oder `null`; ein
+  leerer Text zählt wie `null`; ohne Modell darf das Feld fehlen). `rolle` ist Pflicht: `arbeitet` für das Modell, das die Arbeit
+  macht, `beraet` für ein Modell, das berät. Heute gibt es nur `arbeitet`; `beraet` ist in der Form schon gültig. Eine andere
+  Rolle macht die Anfrage ungültig. Höchstens 16 Empfänger.
+- **Regel:** Das Tor erlaubt nur, wenn die wirksame Klasse (D5) in der Auswahl `S` **jedes** Empfängers liegt (Punkt 3, je
+  Empfänger gerechnet); sonst trifft D16 zu. Ein beratendes Modell ist ein eigener Empfänger mit denselben Regeln wie das
+  arbeitende; es gibt keine eigene Regel daneben. Die Rolle ändert die Rechnung nicht. Die Meldung von D16 bleibt und nennt keinen
+  Empfänger.
+- **Alte Form:** Eine Frage mit einzelnem `anbieter` und `modell` (oder ohne beide) ist die Liste mit genau einem Eintrag mit
+  `rolle: "arbeitet"`. Eine Anfrage mit `empfaenger` und zugleich `anbieter` oder `modell` ist ungültig (Exit 2).
+- **Leere Liste:** `"empfaenger": []` gibt keine Klasse frei (fail closed, Punkt 6).
+- **Bau:** Die Funktion des Tors nimmt eine Liste der Empfänger, heute mit einem Element, damit ein Advisor später ohne neue
+  Signatur dazukommt. Gebaut: `darf_modell(v, einheit, route, kunde, empfaenger: &[Modellbezug])` mit `Modellbezug { anbieter,
+  modell, rolle }` und `Rolle::Arbeitet`, `Rolle::Beraet`; `darf` ist die Liste mit einem unbekannten arbeitenden Empfänger.
+  Stufe 16a von Vertrag 1 übergibt heute nur das arbeitende Modell.
+- **Fälle:** `a199-zwei-empfaenger-einer-ohne-klasse` (einer ohne die Klasse: gesperrt; die leere Liste: gesperrt),
+  `a199-zwei-empfaenger-mit-klasse` (beide mit der Klasse: erlaubt; die alte Form wie ein Empfänger), `a199-u-rolle-unbekannt`,
+  `a199-u-beide-formen`.
+- **Nicht in diesem Vertrag:** welche Paare aus arbeitendem und beratendem Modell ein Worker wählt und welche der Admin je Anbieter
+  erlaubt (`modellwahl`), und wie der Modellweg beide Modelle anspricht (`modellweg`).

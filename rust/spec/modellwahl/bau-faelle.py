@@ -2,12 +2,14 @@
 """Erzeugt die sichtbaren Fälle des Vertrags Modellwahl (faelle/, erwartet/).
 
 Aufruf: python3 -I rust/spec/modellwahl/bau-faelle.py
-Vier Arten (README.md, Abschnitt „Fälle“):
+Fünf Arten (README.md, Abschnitt „Fälle“):
 - `messung`: eine Antwort der Quelle wird zur erkannten Liste;
 - `liste`: eine Liste ist gültig oder nicht;
 - `wahl`: Liste, Zeitpunkt und Start ergeben Start, Abbruch (Worker) oder Rückfall (vom Menschen gestartet);
 - `werkbankwahl`: Liste, Zeitpunkt, Modell der Route und Effort ergeben das Modell von Weg (b) oder kein wählbares Modell.
-Dazu glieder.json: die Namen der Regel „`auto` als eigenes Glied“, gesperrt und frei (Abschnitt 4, Nachtrag 2).
+- `paar`: Harness, Anbieter, Modell, Berater, die Paare des Admins und die Datenklassen ergeben die Empfänger oder eine Sperre
+  (Abschnitt 10, Nachtrag A199).
+Dazu faehigkeiten.json: die feste Tabelle der Fähigkeiten je Harness (Abschnitt 10). Dazu glieder.json: die Namen der Regel „`auto` als eigenes Glied“, gesperrt und frei (Abschnitt 4, Nachtrag 2).
 Die erwarteten Werte stehen hier von Hand; pruefen.py rechnet sie mit einer eigenen Umsetzung der Regeln nach.
 """
 import json
@@ -393,6 +395,144 @@ fall("wahl-worker-glied-auto", wahl(GLIED_AUTO_ZUERST, "copilot", "gpt-5.6-luna-
 fall("wahl-worker-autopilot", wahl(GLIED_AUTO_ZUERST, "copilot", "autopilot", "none", True), start("autopilot", "none"))
 
 
+# ---- faehigkeiten.json und paar: Berater je Worker (Abschnitt 10, Nachtrag A199; Entscheid des Orchestrators, 04.12.2026) ----
+# Die feste Tabelle der Fähigkeiten je Harness. Quelle: die Dokumentation der Harnesses, gelesen am 04.12.2026 (A199); nichts
+# davon kommt aus dem Netz zur Laufzeit. Nur `ja` ist wählbar.
+
+def faehig(verfuegbar, weg=None, bedingung=None):
+    return {"verfuegbar": verfuegbar, "weg": weg, "bedingung": bedingung}
+
+
+NB = faehig("nicht_belegt")
+FAEHIGKEITEN = {
+    "fassung": 1,
+    "stand": "04.12.2026",
+    "harnesses": {
+        "claude": {
+            "version": "2.1.337",
+            "advisor": faehig("ja", "--advisor <modell>; Einstellung advisorModel",
+                              {"anbieter": ["anthropic", "anthropic-aws", "anthropic-google"], "experimentell": True}),
+            "subagent_modell": faehig("ja", "Feld model der Subagent-Definition; CLAUDE_CODE_SUBAGENT_MODEL"),
+            "effort": faehig("ja", "--effort low|medium|high|xhigh|max|ultracode"),
+            "schnell": faehig("ja", "--settings mit fastMode true",
+                              {"modelle": ["claude-fable-5-2", "claude-opus-5-5", "claude-opus-5"]}),
+            "json_tokens": faehig("ja", "-p --output-format json"),
+        },
+        "codex": {
+            "version": "0.174.0",
+            "advisor": NB,
+            "subagent_modell": faehig("ja", "agents.default_subagent_model"),
+            "effort": faehig("ja", "model_reasoning_effort"),
+            "schnell": faehig("ja", "features.fast_mode; service_tier fast"),
+            "json_tokens": faehig("ja", "exec --json"),
+        },
+        "copilot": {
+            "version": "1.0.120",
+            "advisor": NB,
+            "subagent_modell": faehig("ja", "Feld model eines eigenen Agenten"),
+            "effort": faehig("ja", "--reasoning-effort none|minimal|low|medium|high|xhigh|max"),
+            "schnell": NB,
+            "json_tokens": faehig("ja", "--usage-output-file"),
+        },
+        "opencode": {
+            "version": "2.3.2",
+            "advisor": NB,
+            "subagent_modell": faehig("ja", "Feld model eines Agenten"),
+            "effort": faehig("ja", "Variante des Modells"),
+            "schnell": NB,
+            "json_tokens": NB,
+        },
+        "pi": {
+            "version": "1.8.0",
+            "advisor": NB,
+            "subagent_modell": faehig("nein"),
+            "effort": faehig("ja", "--thinking off|minimal|low|medium|high|xhigh|max"),
+            "schnell": NB,
+            "json_tokens": faehig("ja", "--mode json"),
+        },
+    },
+    # Rang je Modell für die Regel „der Berater mindestens so hoch wie das arbeitende Modell“. Belegt ist nur die Zeile mit
+    # claude-haiku-5-5 als arbeitendem Modell; die übrige Ordnung folgt der Familie (Projektentscheid, OPEN M19).
+    "raenge": {
+        "claude-haiku-5-5": 1,
+        "claude-sonnet-5": 2,
+        "claude-sonnet-5-5": 2,
+        "claude-opus-4-7": 3,
+        "claude-opus-5": 3,
+        "claude-opus-5-5": 3,
+        "claude-fable-5-2": 4,
+    },
+}
+
+HAIKU, SONNET, OPUS, FABLE = "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"
+
+
+def paar(arbeitet, beraet, anbieter="anthropic"):
+    return {"anbieter": anbieter, "arbeitet": arbeitet, "beraet": beraet}
+
+
+ERLAUBT = [paar(HAIKU, OPUS), paar(HAIKU, HAIKU), paar(OPUS, HAIKU), paar(HAIKU, "opus"), paar(HAIKU, OPUS, "bedrock"),
+           paar(SONNET, "claude-opus-4-7")]
+KLASSEN_BEIDE = [{"anbieter": "anthropic", "klassen": ["kundendaten"]}]
+KLASSEN_NUR_HAIKU = [{"anbieter": "anthropic", "modell": HAIKU, "klassen": ["kundendaten"]},
+                     {"anbieter": "anthropic", "klassen": []}]
+
+
+def paarfall(modell, berater, harness="claude", anbieter="anthropic", modellpaare=None, kunde=None, modellklassen=None,
+             ohne_feld=False):
+    f = {"art": "paar", "harness": harness, "anbieter": anbieter, "modell": modell, "berater": berater,
+         "modellpaare": ERLAUBT if modellpaare is None else modellpaare,
+         "kunde": None if kunde is None else {"klasse": kunde}, "modellklassen": modellklassen or []}
+    if ohne_feld:
+        del f["berater"]
+    return f
+
+
+def empfaenger(anbieter, arbeitet, beraet=None):
+    liste_e = [{"anbieter": anbieter, "modell": arbeitet, "rolle": "arbeitet"}]
+    if beraet is not None:
+        liste_e.append({"anbieter": anbieter, "modell": beraet, "rolle": "beraet"})
+    return {"ergebnis": "start", "empfaenger": liste_e}
+
+
+def gesperrt(code, grund):
+    return {"ergebnis": "gesperrt", "code": code, "grund": grund}
+
+
+UNGUELTIG_PAAR = "modellwahl.paar_ungueltig"
+NICHT_ERLAUBT = "modellwahl.paar_nicht_erlaubt"
+TOR = "start.kunde_route_gesperrt"
+
+# Die sieben Fälle des Auftrags
+fall("paar-erlaubt", paarfall(HAIKU, OPUS), empfaenger("anthropic", HAIKU, OPUS))
+fall("paar-advisor-nicht-belegt", paarfall("gpt-6-luna", "gpt-6-luna", harness="copilot", anbieter="copilot",
+                                           modellpaare=[paar("gpt-6-luna", "gpt-6-luna", "copilot")]),
+     gesperrt(UNGUELTIG_PAAR, "advisor_nicht_ja"))
+fall("paar-advisor-bedrock", paarfall(HAIKU, OPUS, anbieter="bedrock"), gesperrt(UNGUELTIG_PAAR, "anbieter_ohne_advisor"))
+fall("paar-berater-niedriger", paarfall(OPUS, HAIKU), gesperrt(UNGUELTIG_PAAR, "berater_niedriger"))
+fall("paar-nicht-erlaubt", paarfall(HAIKU, FABLE), gesperrt(NICHT_ERLAUBT, "paar_fehlt"))
+fall("paar-berater-ohne-klasse", paarfall(HAIKU, OPUS, kunde="kundendaten", modellklassen=KLASSEN_NUR_HAIKU),
+     gesperrt(TOR, "klasse-nicht-fuer-modell"))
+fall("paar-ohne-berater", paarfall(OPUS, None, modellpaare=[]), empfaenger("anthropic", OPUS))
+# Gegenfälle
+fall("paar-ohne-feld", paarfall(OPUS, None, modellpaare=[], ohne_feld=True), empfaenger("anthropic", OPUS))
+fall("paar-ohne-berater-mit-kunde", paarfall(HAIKU, None, kunde="kundendaten", modellklassen=KLASSEN_NUR_HAIKU),
+     empfaenger("anthropic", HAIKU))
+fall("paar-beide-mit-klasse", paarfall(HAIKU, OPUS, kunde="kundendaten", modellklassen=KLASSEN_BEIDE),
+     empfaenger("anthropic", HAIKU, OPUS))
+fall("paar-rang-gleich", paarfall(HAIKU, HAIKU), empfaenger("anthropic", HAIKU, HAIKU))
+fall("paar-rang-unbekannt", paarfall(HAIKU, "opus"), gesperrt(UNGUELTIG_PAAR, "rang_unbekannt"))
+fall("paar-rang-familie", paarfall(SONNET, "claude-opus-4-7"), empfaenger("anthropic", SONNET, "claude-opus-4-7"))
+fall("paar-nicht-erlaubt-andere-richtung", paarfall(OPUS, OPUS), gesperrt(NICHT_ERLAUBT, "paar_fehlt"))
+fall("paar-paare-nicht-lesbar", paarfall(HAIKU, OPUS, modellpaare={"code": "ebenen.wert_ungueltig"}),
+     gesperrt(NICHT_ERLAUBT, "paare_nicht_lesbar"))
+fall("paar-pi-subagent-nein", paarfall("qwen3:8b", "qwen3:8b", harness="pi", anbieter="wb-lokal",
+                                       modellpaare=[paar("qwen3:8b", "qwen3:8b", "wb-lokal")]),
+     gesperrt(UNGUELTIG_PAAR, "advisor_nicht_ja"))
+fall("paar-harness-unbekannt", paarfall(HAIKU, OPUS, harness="anderer"), gesperrt(UNGUELTIG_PAAR, "advisor_nicht_ja"))
+fall("paar-berater-auto", paarfall(HAIKU, "auto", modellpaare=[paar(HAIKU, "auto")]), gesperrt(UNGUELTIG_PAAR, "auto"))
+
+
 # ---- glieder: die Regel „`auto` als eigenes Glied“ allein, für jede Fassung der Regel (Abschnitt 4, Nachtrag 2) ---------
 # Eine Datei, glieder.json: `gesperrt` führt `auto` als eigenes Glied, `frei` nicht. Der Leser (`modellwahl::fuehrt_auto`), das
 # Fenster (seine Fassung der Regel) und pruefen.py prüfen jeden Namen (Entscheid des Orchestrators, 29.11.2026).
@@ -409,16 +549,23 @@ def schreiben(pfad, obj):
 
 
 def main():
-    for teil in ("faelle", "erwartet"):
+    for teil in ("faelle", "erwartet", "faelle-paar", "erwartet-paar"):
         ordner = HIER / teil
         if ordner.exists():
             shutil.rmtree(ordner)
         ordner.mkdir()
+    # Die Fälle der Art `paar` stehen in eigenen Ordnern (Abschnitt 10): die 100 Fälle der übrigen Arten bleiben, wie ihre Leser
+    # sie zählen.
     for name, (eingabe, erwartet) in sorted(FAELLE.items()):
-        schreiben(HIER / "faelle" / f"{name}.json", eingabe)
-        schreiben(HIER / "erwartet" / f"{name}.json", erwartet)
+        zusatz = "-paar" if eingabe["art"] == "paar" else ""
+        schreiben(HIER / f"faelle{zusatz}" / f"{name}.json", eingabe)
+        schreiben(HIER / f"erwartet{zusatz}" / f"{name}.json", erwartet)
     schreiben(HIER / "glieder.json", GLIEDER)
-    print(f"{len(FAELLE)} Fälle geschrieben, glieder.json mit {len(GLIEDER['gesperrt']) + len(GLIEDER['frei'])} Namen")
+    schreiben(HIER / "faehigkeiten.json", FAEHIGKEITEN)
+    paare = sum(1 for e, _ in FAELLE.values() if e["art"] == "paar")
+    print(f"{len(FAELLE) - paare} Fälle und {paare} Fälle der Art paar geschrieben, glieder.json mit "
+          f"{len(GLIEDER['gesperrt']) + len(GLIEDER['frei'])} Namen, faehigkeiten.json mit "
+          f"{len(FAEHIGKEITEN['harnesses'])} Harnesses")
 
 
 if __name__ == "__main__":

@@ -27,6 +27,37 @@ Nachtrag 26.11.2026 (Oberfläche L1 bis L11, `rust/spec/VERTRAEGE.md` am Ende): 
 `di12_lauf_ereignisse` mit `ereignis_ungueltig` für eine `Freigabe` mit fremdem Schlüssel). Der Läufer liest den Ordner nicht. Der Prüfclient
 kennt die Angaben des Nachtrags (`bestand`, `weg: "lokal"`, `wer` im Zustand; `rust/spec/VERTRAEGE.md`, Abschnitt „Prüfmittel des Nachtrags“).
 
+Umstellung auf Stufe 16a von Vertrag 1 (Entscheid des Orchestrators, 04.12.2026; Vorschlag A, angenommen vom Inhaber von Vertrag
+`dienst`, 04.12.2026): Der Dienst prüft jeden Start, auch den eines Workers und jede Fortsetzung, mit Stufe 16a. Ohne Eintrag in
+`modellklassen` ist damit jeder Cloud-Start mit Kunde gesperrt. 138 Fälle mit einem solchen Start bekommen `kunde: null` statt ihres
+Kunden, im Start und in den Feldern `kunde`, `kunde_alt` und `kunde_neu` der Erwartung; ihre Erwartung bleibt sonst gleich. Nachtrag
+05.12.2026 (Befund des Merge-Tors): Ein Eintrag der `Sitzungsliste` (DI12 Punkt 5) und jedes Bestands (DI-L5, im Fall wie in der
+Erwartung) führt den Kunden als Text und bekommt darum `""` statt `null`; der Start im Eintrag behält `null`. Der Dienst schickt in der
+Liste nie `null` und liest einen Bestand mit `null` als ungültig. Eine Zeile des Abbilds, in der das Kind die Startdatei zeigt
+(`START=…`), zeigt den Start ohne Kunden; der Umsteller bricht den Block mit der Breite des Abbilds neu um, und wird er in einem
+gescrollten Abbild kürzer, nimmt er die ganze Zeile aus dem Start des Falls. `dil1_worker_pruefung` prüft
+`orchestrator_fremder_kunde` und ist von Hand umgestellt: Der Orchestrator startet ohne Kunden, der Worker nennt `k-beispiel` (die
+Prüfung des Orchestrators geht Stufe 16a vor); der Umsteller lässt den Fall nach Name aus. alt: „bekommen `kunde: null` … in den
+Feldern `kunde`, `kunde_alt` und `kunde_neu` der Erwartung“, auch in Liste, Bestand und Worker-Fall, und die Zeilen des Abbilds
+behielten den alten Kunden (92 Erwartungen und 5 Fälle wichen ab; der Abbruch beim ersten roten Fall je Läufer verdeckte die meisten). Grund: Die
+Fälle prüfen Aufsicht, Fristen, Panes und Meldungen, nicht den Kunden. Die Regel steht an einer Stelle,
+`rust/crates/dienst/tests/werkzeug/kunde_16a.py`, aufgerufen als `python3 -I kunde_16a.py <ordner> [--ziel <zielordner>] [--pruefen]`
+(`<ordner>` mit `faelle/` und `erwartet/`; stdout genau `umgestellt: <n>`). Er läuft ohne Repo, und der Fallbau außerhalb des Repos
+wendet ihn an; ein zweiter Lauf ändert nichts (Test `tests/kunde_16a.rs` in einem temporären Ordner außerhalb des Repos). Die
+Ablehnung, die Grenze des Kunden mit 64 Zeichen und den Worker, der den Kunden erbt, prüfen Tests in `src/starten.rs` und
+`src/anfordern.rs`, die Fortsetzung `tests/verwaltung.rs`.
+
+Der Dienst gibt Stufe 16a die Einträge in `modellklassen` seiner geladenen Ebenen (Vertrag `regelebenen`, Abschnitt 15.20): für die
+Person der Ansicht, die startet (ihr Pseudonym), mit ihren Gruppen und ihrer Ebene. Ohne Pseudonym (Lauf eines Orchestrators, Ansicht
+ohne Person) muss der Start mit der Liste der Firma und mit der Liste jeder Person bestehen, die die Ebenen nennen (fail closed). Die Positivkontrolle „Cloud mit Kunde, Freigabe und Eintrag der Firma → angenommen“ und ihre
+Gegenproben (ohne Eintrag, Eintrag ohne höchste Klasse, Gruppe und Person engen ein, ohne Pseudonym die engste Liste, Eintrag nur in
+einer Gruppe, Wert `null`, ohne Kunde) prüft der Test
+`stage_16a_lets_a_cloud_start_pass_with_an_entry_of_the_company` in `src/starten.rs`. Eine Freigabe allein reicht nach Nachtrag A194
+nicht. Der Rückfall auf ein anderes Modell (`rueckfall.rs`, `werkbank_wahl`) prüft jeden Ersatz ohne Einträge, also mit der sicheren Vorgabe:
+Für einen Cloud-Start mit Kunde gibt es darum keinen Ersatz (fail closed), auch wenn ein Ersatzmodell einen Eintrag hätte.
+
+alt: Die Fälle trugen in jedem Start `kunde: "k-beispiel"` auf `cloud-beispiel`; der Dienst nahm diese Starts an.
+
 ## Gegen den Bau fahren
 
 Aus dem Ordner `rust/`: `cargo test -p dienst --test faelle`. Der Lauf braucht `python3` und `lsof`; fehlt eines, ist er rot, nicht übersprungen. Die Fälle laufen in mehreren Läufern gleichzeitig, jeder in einem eigenen Grundordner.

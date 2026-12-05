@@ -69,7 +69,7 @@ fn lauf_start(w: &Wegwerf, lz: &Path, mit_schluessel: bool) -> Value {
 /// Sends `Starten` and returns the identifier of `Gestartet` or the refusal.
 fn starten(p: &mut Probe) -> Result<String, Value> {
     let (n_nachrichten, n_ablehnungen) = (p.nachrichten.len(), p.ablehnungen.len());
-    let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"});
+    let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "/tmp"});
     p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": start}));
     let fertig = p.warte(Duration::from_secs(10), |p| {
         p.ablehnungen.len() > n_ablehnungen

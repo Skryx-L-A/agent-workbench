@@ -1523,6 +1523,7 @@ Die Stufen 13.2, 1, 2, 5, 6 und 8 sieht der Dienstteil nicht: Er bekommt keine H
 
 Je Anfrage entsteht genau eine Zeile in der Kette der Sitzung (Abschnitt 8, Form aus 13.4, unverändert).
 - **Der Ausgang** schreibt jede eigene Ablehnung (Schein, Peer, 13.1, 13.2), jedes ungebundene Ziel, jedes Ende einer Antwort nach `beginn` (auch `ende` mit Code) und jede Zeile „Ausgang“ der Tabelle in Punkt 5.
+- **Ergebnisart der neuen Codes (Entscheid des Vertragsinhabers, 05.12.2026).** In der Zeile der Betriebsart 2 sind `mw.schein_falsch`, `mw.peer_fremde_sitzung`, `mw.peer_frist`, `mw.peer_fehler`, `mw.teile_weichen_ab` und `mw.protokoll_fremd` Gründe von `abgelehnt`; `mw.dienstteil_fehler` ist ein Grund von `ziel_fehler`. Die Gründe je Ergebnis der Zeilenprüfung (13.4) führen diese Codes; die Form der Zeile bleibt unverändert. alt: keine Festlegung; die Gründe je Ergebnis der Zeilenprüfung kannten diese Codes nicht, und eine solche Zeile scheiterte an der eigenen Prüfung (`mw.protokoll_fehlt`).
 - **Der Dienstteil** schreibt für `modell.aufruf` und `modell.strom`:
   - jede Ablehnung nach B2 (`abgelehnt`, 502 `mw.teile_weichen_ab`, `kopf` `null`, `pfadregel` `null`);
   - jeden Code `halter.*` vor `beginn` (`ziel_fehler`): `halter.kein_schluessel` und `halter.vertreter` mit 503 `mw.halter_kein_schluessel`, `halter.ziel_komprimiert` mit 502 `mw.antwort_komprimiert`, jeder andere mit 502 `mw.halter_fehler`;
@@ -1547,6 +1548,7 @@ Geänderte Exits: `mw.dienstteil_fehlt` endet mit 75 statt 78 (Grund wie bei `mw
 - **Server und Blätter.** Unter Windows nutzen TLS als Server und die Blätter der Wegwerf-CA `openssl` aus der Quelle gebaut (Feature `vendored`), mit demselben Code wie unter Linux (Abschnitt 17). Der Client zu einem ungebundenen Ziel bleibt `native-tls` mit SChannel.
 - **Vorbehalt CA0.** Das gilt unter dem Vorbehalt der Probe CA0 (Ergebnis 05.12.2026). Ist CA0 rot, entscheidet der Orchestrator neu (OPEN 52). Der Dienstteil hängt nicht an CA0; er hat kein TLS.
 - **Auflagen.** Die Version von OpenSSL steht fest im Lock (`rust/Cargo.lock`) und in der Stückliste des Paketvertrags, mit der Lizenz Apache 2.0. Der Querbau für `x86_64-pc-windows-msvc` und `x86_64-pc-windows-gnu` ist ein Tor.
+- **Lieferziel.** Lieferziel ist x86_64-pc-windows-gnu; unter x86_64-pc-windows-msvc baut modellweg ohne Betriebsart 2 und lehnt sie beim Start ab (Entscheid des Vertragsinhabers, 05.12.2026). Grund: `openssl-src` braucht für msvc ein Windows-perl, um OpenSSL zu konfigurieren; der Querbau beider Ziele bleibt ein Tor. Die Ablehnung ist die einer nicht gebauten Betriebsart: Exit 64 `mw.betriebsart_unbekannt`. `openssl` hängt darum nur unter `cfg(all(windows, target_env = "gnu"))` (`rust/crates/modellweg/Cargo.toml`); der Test `mode_2_only_where_it_is_built` in `rust/crates/modellweg/tests/faelle.rs` belegt beide Seiten.
 - Heute hängt `openssl` in `rust/crates/modellweg/Cargo.toml` nur unter `target_os = "linux"`, und `openssl-src` steht nicht im Lock (gelesen am Stand dieses Nachtrags).
 
 #### 10. Vertrauen in die CA (Festlegung 3, W5)

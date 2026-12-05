@@ -40,7 +40,7 @@ impl Formen {
     }
 
     /// The same forms with another number of held bytes: the tests of the frame bookkeeping use a small one.
-    #[cfg(all(test, target_os = "linux"))]
+    #[cfg(all(test, any(target_os = "linux", all(windows, target_env = "gnu"))))]
     pub(crate) fn mit_halten(mut self, halten: usize) -> Self {
         self.halten = halten;
         self

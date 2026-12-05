@@ -54,7 +54,17 @@
   "kundendaten_an_cloud": {
    "vorgabe": "nie",
    "freigaben": []
-  }
+  },
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "intern",
+     "kundendaten"
+    ]
+   }
+  ]
  },
  "anfragen": [
   {
@@ -62,21 +72,24 @@
     "klasse": "kundendaten"
    },
    "route": "c1",
-   "kunde": "k-k"
+   "kunde": "k-k",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "kundendaten"
    },
    "route": "lokal",
-   "kunde": "k-k"
+   "kunde": "k-k",
+   "anbieter": "anb-a"
   },
   {
    "einheit": {
     "klasse": "intern"
    },
    "route": "c1",
-   "kunde": null
+   "kunde": null,
+   "anbieter": "anb-a"
   }
  ]
 }

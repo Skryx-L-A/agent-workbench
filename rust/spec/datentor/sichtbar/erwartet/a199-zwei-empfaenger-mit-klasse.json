@@ -1,0 +1,25 @@
+{
+ "exit": 0,
+ "ausgabe": {
+  "antworten": [
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "kundendaten",
+    "meldung": "frei"
+   },
+   {
+    "darf": true,
+    "grund": "frei",
+    "klasse": "kundendaten",
+    "meldung": "frei"
+   },
+   {
+    "darf": false,
+    "grund": "klasse-nicht-fuer-modell",
+    "klasse": "kundendaten",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route cloud-a nicht freigegeben"
+   }
+  ]
+ }
+}

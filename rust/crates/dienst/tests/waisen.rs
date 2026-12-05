@@ -43,7 +43,7 @@ fn lauf_start(w: &Wegwerf, text: &str) -> Value {
 }
 
 fn gut() -> Value {
-    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"})
+    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "/tmp"})
 }
 
 /// Sends `Starten` and returns the identifier of `Gestartet`.

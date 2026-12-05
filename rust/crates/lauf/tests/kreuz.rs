@@ -244,13 +244,14 @@ mod kreuz {
     }
 
     /// `Starten` with the cloud start of the world (`copilot` on `cloud-beispiel`): `Ok` with the identifier of `Gestartet`, `Err` with
-    /// the reason of the refusal.
+    /// the reason of the refusal. Without a customer: stage 16a of contract 1 blocks a cloud start with a customer while no
+    /// entry in `modellklassen` exists (decision A of the orchestrator, 04.12.2026); the test checks the numbers, not the customer.
     fn starten_cloud(b: &mut Betrachter, w: &Welt) -> Result<String, String> {
         let arbeit = w.wurzel.join("home/beispiel/projekt");
         let (n, a) = (b.nachrichten.len(), b.ablehnungen.len());
         b.ereignis(&json!({"art": "Starten", "kennung": start_kennung(), "start": {
             "fassung": 1, "harness": "copilot", "modell": "claude-sonnet-5.5", "route": "cloud-beispiel",
-            "kunde": "k-beispiel", "arbeitsordner": arbeit.to_string_lossy()}}));
+            "kunde": null, "arbeitsordner": arbeit.to_string_lossy()}}));
         let ende = Instant::now() + Duration::from_secs(10);
         loop {
             if let Some(id) = b.nachrichten[n..]

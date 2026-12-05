@@ -9,10 +9,12 @@
 //!
 //! Part A of the contract (every mode) lives in [`aufruf`], [`schluessel`], [`ziel`], [`tls`], [`dienst`] (with the leak lock
 //! and the answer), [`protokoll`] and [`start`]. The rules of a mode (part B, `openai-lokal`) live in their own module
-//! below `betriebsart`; [`Betriebsart`] chooses one. Mode 2 (`kopf-einsetzen`) is `tunnel` with `ca` and
-//! [`halter`], under Linux only (both modules exist there).
+//! below `betriebsart`; [`Betriebsart`] chooses one. Mode 2 (`kopf-einsetzen`) is `tunnel` with `ca` and the way of a
+//! bound target (`betriebsart::kopf_einsetzen::weg`): under Linux to the [`halter`], under Windows to the service part
+//! ([`dienstteil`], section 17a.10). It is built under Linux and Windows (both have OpenSSL: the system library under Linux,
+//! the vendored one under Windows).
 //!
-//! Systems: Linux and macOS build everything but mode 2 as before. Windows builds mode 1 with the entrance over TCP
+//! Systems: Linux builds both modes, macOS everything but mode 2. Windows builds both modes with the entrance over TCP
 //! (contract 8, section 17a.3, addendum E1): the modules with Unix sockets, permissions, signals and descriptors
 //! (`os`, `loeschen`, `suche`, the client of the holder) stand under `cfg(unix)`, and [`start`] has a form of its own there.
 
@@ -21,10 +23,10 @@ pub mod aufruf;
 pub mod b64;
 pub mod betrieb;
 pub mod betriebsart;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 pub mod ca;
 pub mod codes;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 mod der;
 pub mod dienst;
 pub mod dienstteil;
@@ -39,20 +41,21 @@ mod os;
 pub mod pfad;
 pub mod probelauf;
 pub mod protokoll;
+pub mod schein;
 pub mod schluessel;
 mod sperre;
 #[cfg(unix)]
 pub mod start;
 #[cfg(windows)]
-#[path = "start_windows.rs"]
+#[path = "sys/start_windows.rs"]
 pub mod start;
 #[cfg(unix)]
 pub mod suche;
 pub mod tls;
 mod tokens;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 pub mod tunnel;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 mod websocket;
 pub mod ziel;
 

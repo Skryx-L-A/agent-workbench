@@ -2,7 +2,8 @@
  "name": "z3-freigabe-vorher",
  "regeln": [
   "A128-3",
-  "Z7"
+  "Z7",
+  "D16"
  ],
  "beschreibung": "A128 (3) vor der Freigabe: über appr keine Kundendaten, auch nicht mit der Freigabe aus A50 ohne Projekt; intern geht.",
  "vorgabe": {

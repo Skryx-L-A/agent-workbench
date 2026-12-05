@@ -1,0 +1,7 @@
+{
+ "exit": 2,
+ "regeln": [
+  "A194"
+ ],
+ "beschreibung": "modell in der Anfrage ist weder Text noch null."
+}

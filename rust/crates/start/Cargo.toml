@@ -12,9 +12,15 @@ path = "src/lib.rs"
 # einstellungen: the settings file, its typed view and the strict JSON reader (shared with contract 1).
 # winpfad: only the rule for a Windows path (`ist_windows_pfad`), so that the enclosure file, the start file under Windows
 # and winsys hold one rule (contract windows-einschluss, "Windows-Pfad in der Startdatei" and "eine Stelle der Pfadregel").
+# datentor: stage 16a asks the gate darf (contract 3) with the customer, route, provider and model of the start; its view on the
+# settings file comes from datentor::einst, the one translation for every caller.
 # serde_json is used only by the outside tests, which read the case files of rust/spec/start.
 [dependencies]
+datentor = { path = "../datentor" }
 einstellungen = { path = "../einstellungen" }
+# modellwahl (path, crate of the workspace; every dependency of it is already in Cargo.lock): stage 15b takes the rule for a
+#   pair of a working and an advising model and the fixed table of capabilities from it (contract modellwahl, section 10).
+modellwahl = { path = "../modellwahl" }
 winpfad = { path = "../winpfad" }
 
 [dev-dependencies]

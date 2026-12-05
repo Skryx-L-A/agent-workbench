@@ -19,7 +19,7 @@
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -34,7 +34,7 @@
     "start": {
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -50,7 +50,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "route": "cloud-beispiel"
     }
    }
@@ -65,7 +65,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5"
     }
    }
@@ -94,7 +94,7 @@
     "start": {
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }

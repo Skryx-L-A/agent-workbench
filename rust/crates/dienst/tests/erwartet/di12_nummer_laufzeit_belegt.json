@@ -375,7 +375,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,

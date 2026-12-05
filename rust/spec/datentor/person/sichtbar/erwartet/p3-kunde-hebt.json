@@ -17,10 +17,10 @@
     "leseklasse": "kundendaten"
    },
    {
-    "darf": true,
-    "grund": "frei",
+    "darf": false,
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "frei",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route c-kd nicht freigegeben",
     "leseklasse": "kundendaten"
    },
    {

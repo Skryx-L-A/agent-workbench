@@ -45,11 +45,12 @@ const ABLEHNUNG = {
   'mw.ziel_frist': [504, 'Ziel antwortet nicht'],
   'mw.leck_gesperrt': [502, 'Antwort des Ziels gesperrt'],
   'mw.zaehlung_fehler': [503, 'Zaehlung nicht schreibbar'],
+  'mw.schein_falsch': [403, 'Schein falsch'],
 };
 const GRUENDE = {
   weitergereicht: [null],
   abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.pfad_unbekannt', 'mw.methode_falsch', 'mw.chunked_nicht_unterstuetzt', 'mw.laenge_fehlt', 'mw.koerper_zu_gross', 'mw.json_ungueltig', 'mw.modell_nicht_erlaubt', 'mw.zaehlung_fehler',
-    'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler'],
+    'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler', 'mw.schein_falsch'],
   ziel_fehler: ['mw.ziel_nicht_erreichbar', 'mw.ziel_frist'],
   leck_gesperrt: ['mw.leck_gesperrt'],
 };
@@ -60,9 +61,9 @@ class Fehler extends Error {}
 const fehler = (code) => new Fehler(code);
 const abbruch = (satz) => { process.stderr.write(`bau-faelle: ${satz}\n`); process.exit(1); };
 // Gezielte Mutanten des Modells (Abschnitt 14, M-W1, M-Z0 bis M-Z4; Abschnitt 4, M-F1a bis M-F1c; Abschnitt 8, M-P1 bis M-P3;
-// Abschnitt 9a, M-S1 bis M-S4; Abschnitt 17a.10, M-D1 bis M-D5): nur mit --pruefen, schreibt nie Dateien. Ein unbekannter Name bricht ab, damit ein
+// Abschnitt 9a, M-S1 bis M-S4; Abschnitt 17a.3, M-E1 Schein nicht geprueft; Abschnitt 17a.10, M-D1 bis M-D5): nur mit --pruefen, schreibt nie Dateien. Ein unbekannter Name bricht ab, damit ein
 // Mutant ohne Schalter nie als gleich durchgeht.
-const MUTANTEN = ['M-W1', 'M-Z0', 'M-Z1', 'M-Z2', 'M-Z3', 'M-Z4', 'M-F1a', 'M-F1b', 'M-F1c', 'M-P1', 'M-P2', 'M-P3', 'M-S1', 'M-S2', 'M-S3', 'M-S4', 'M-D1', 'M-D2', 'M-D3', 'M-D4', 'M-D5'];
+const MUTANTEN = ['M-W1', 'M-Z0', 'M-Z1', 'M-Z2', 'M-Z3', 'M-Z4', 'M-F1a', 'M-F1b', 'M-F1c', 'M-P1', 'M-P2', 'M-P3', 'M-S1', 'M-S2', 'M-S3', 'M-S4', 'M-E1', 'M-D1', 'M-D2', 'M-D3', 'M-D4', 'M-D5'];
 // M-W2 bis M-W7 pruefen Rahmen und Antworten eines gebundenen Ziels; die sieht seit dem Halterweg nur der Halter
 // (Abschnitt 14, Nachtrag 01.12.2026). Der Erzeuger hat fuer sie keinen Schalter mehr.
 const BEIM_HALTER = ['M-W2', 'M-W3', 'M-W4', 'M-W5', 'M-W6', 'M-W7'];
@@ -710,6 +711,7 @@ function baueZeile() {
     ['eingang_fremde_sitzung', 'Eingang ueber TCP (Abschnitt 17a.3, Nachtrag E1): Peer aus fremder Sitzung, Verbindung ohne Antwort geschlossen, Status 403 und kein Pfad', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_fremde_sitzung', status: 403, token_ein: null, token_aus: null }, NULL64, null],
     ['eingang_frist', 'Eingang ueber TCP: der Plattformdienst antwortet nicht binnen 500 ms', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_frist', status: 403, token_ein: null, token_aus: null }, NULL64, null],
     ['eingang_fehler', 'Eingang ueber TCP: die Frage peer scheitert', { ...B, ergebnis: 'abgelehnt', grund: 'mw.peer_fehler', status: 403, token_ein: null, token_aus: null }, NULL64, null],
+    ['eingang_schein_falsch', 'Eingang (Abschnitt 17a.3, Schein je Anfrage): die Anfrage traegt nicht den Schein des Laufs, Antwort 403, Status 403 und kein Pfad', { ...B, ergebnis: 'abgelehnt', grund: 'mw.schein_falsch', status: 403, token_ein: null, token_aus: null }, NULL64, null],
     ['eingang_als_zielfehler', 'ein Code des Eingangs passt nur zu abgelehnt', { ...B, ergebnis: 'ziel_fehler', grund: 'mw.peer_frist', status: 403, token_ein: null, token_aus: null }, NULL64, 'feld_ungueltig:grund'],
     ['pfad_bei_weiter', 'weitergereicht mit Pfad: in dieser Betriebsart traegt nur eine Ablehnung einen Pfad', { ...B, pfad: '/v1/chat' }, NULL64, 'feld_ungueltig:pfad'],
     ['pfad_mit_abfrage', 'ein roher Pfad mit Abfrage im Feld pfad', { ...B, ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, token_ein: null, token_aus: null, pfad: '/v1/models?a=b' }, NULL64, 'feld_ungueltig:pfad'],
@@ -2201,6 +2203,107 @@ function baueSuche() {
   return { fassung: 1, hinweis: 'Vertrag 8, Abschnitt 9a (Suche nach dem Schluessel, Nachtrag 18). argv ist der Aufruf des Programms ab dem Unterbefehl. baum ist der Dateibaum der Probe als Liste: pfad, art (datei, ordner, verknuepfung, fifo), inhalt (latin1-Text, nur datei), lesbar (false: nicht lesbar), ziel (nur verknuepfung); eigen und modus gelten fuer Schluesseldateien (Vorgabe: eigene Datei, 0600). Ordner stehen als eigene Eintraege. zielliste ist die Datei der Route Copilot (pfad und inhalt). halter gilt nur fuer die Route Copilot: erreichbar sagt, ob die Suche den Halter erreicht, und antworten nennt je halter_ziel die Antwort auf modell.suche, entweder die vier Zaehler oder einen code. Die Suche kennt den Wert eines gebundenen Ziels nicht und durchsucht fuer ein solches Ziel selbst nichts; ihre Zeile ist die Summe der Antworten. erwartet: exit, stdout (eine Zeile RFC 8785 mit dateien, nicht_lesbar, treffer, uebersprungen, oder leer) und stderr (leer oder die feste Zeile mit Code). Die Schluessel sind erfundene Testwerte und nicht tokenfoermig; der Platzhalter im gho_-Format ist bewusst kuerzer als ein Token. Hinweis fuer den Bau: Der Fall fund_lesegrenze_4096 und die Grenzen bei kleinem Puffer gehoeren in dessen Tests.', faelle };
 }
 
+// --- Abschnitt 17a.3: Schein und Peer am Eingang ---
+
+// Erfundene Testwerte in der Form des Scheins (^wbs_[A-Za-z0-9_-]{43}$); keiner ist ein echter Schein.
+const SCHEIN = 'wbs_scheinscheinscheinscheinscheinscheinscheins';
+const SCHEIN_ANDERS = 'wbs_anderanderanderanderanderanderanderanderand';
+const SCHEIN_FORM = /^wbs_[A-Za-z0-9_-]{43}$/;
+const SITZUNG = 's-2';
+const PEER_SID = 'S-1-15-2-1-2-3-4-5-6-7';
+const peerJa = (sitzung) => jcs({ ok: true, pid: 4242, sid: PEER_SID, sitzung, start: 133000000000000000 });
+const PEER_UNBEKANNT = jcs({ ok: false, code: 'dienst.peer_unbekannt' });
+
+// Die Entscheidung aus der Antwort des Plattformdienstes (Nachtrag E1), nur die Formen dieser Faelle: null ist keine Antwort
+// (Frage gescheitert), nach_frist eine Antwort nach 500 ms.
+function peerEntscheiden(p) {
+  if (p.nach_frist) return 'mw.peer_frist';
+  if (p.antwort === null) return 'mw.peer_fehler';
+  const o = JSON.parse(p.antwort);
+  if (o.ok === true) return o.sitzung === SITZUNG ? null : 'mw.peer_fremde_sitzung';
+  if (o.ok === false && o.code === 'dienst.peer_unbekannt') return 'mw.peer_fremde_sitzung';
+  return 'mw.peer_fehler';
+}
+
+// Die Regel der Koepfe: mindestens ein Kopf authorization oder x-api-key, und jeder davon traegt den Schein; authorization
+// genau als "Bearer " und der Schein, x-api-key genau der Schein. Namen ohne Gross/Klein, Werte byte-genau.
+function scheinAngenommen(schein, kopf) {
+  if (M('M-E1')) return true;
+  let gesehen = false;
+  let alle = true;
+  for (const [name, wert] of kopf) {
+    let passt;
+    if (name === 'authorization') passt = wert.startsWith('Bearer ') && wert.slice(7) === schein;
+    else if (name === 'x-api-key') passt = wert === schein;
+    else continue;
+    gesehen = true;
+    alle = alle && passt;
+  }
+  return gesehen && alle;
+}
+
+// Eine Verbindung am Eingang: Peer vor dem ersten Byte, dann je Anfrage der Schein direkt nach dem Kopf, dann Abschnitt 10.
+function eingangPruefen(lage, r) {
+  if (!SCHEIN_FORM.test(lage.schein)) abbruch('Schein der Lage hat nicht die Form');
+  const peer = peerEntscheiden(lage.plattform);
+  if (peer) return { peer };
+  const a = anfrageLesen(r);
+  if (!scheinAngenommen(lage.schein, a.kopf)) throw fehler('mw.schein_falsch');
+  return pruefeAnfrage(lage, r);
+}
+
+const LAGE_E = { ...LAGE, schein: SCHEIN, sitzung: SITZUNG, plattform: { antwort: peerJa(SITZUNG), nach_frist: false } };
+const mitPeer = (antwort, nach_frist = false) => ({ ...LAGE_E, plattform: { antwort, nach_frist } });
+const EINGANG = [
+  ['schein_richtig', 'Authorization: Bearer und der Schein des Laufs: die Anfrage geht ohne den Schein an das Ziel', LAGE_E,
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`]]), { an_ziel: anZiel(KOERPER) }],
+  ['schein_richtig_x_api_key', 'x-api-key mit dem Schein (opencode auf einer Anthropic-Route): angenommen, der Kopf geht nicht hinaus', LAGE_E,
+    post(KOERPER, [['x-api-key', SCHEIN]]), { an_ziel: anZiel(KOERPER) }],
+  ['schein_richtig_beide_koepfe', 'beide Koepfe mit dem Schein, Namen in anderer Schreibweise: angenommen', LAGE_E,
+    post(KOERPER, [['AUTHORIZATION', `Bearer ${SCHEIN}`], ['X-Api-Key', SCHEIN]]), { an_ziel: anZiel(KOERPER) }],
+  ['schein_falsch', 'ein anderer Schein derselben Form', LAGE_E, post(KOERPER, [['Authorization', `Bearer ${SCHEIN_ANDERS}`]]), { code: 'mw.schein_falsch' }],
+  ['schein_fehlt', 'weder Authorization noch x-api-key', LAGE_E, post(KOERPER), { code: 'mw.schein_falsch' }],
+  ['schein_klein_bearer', 'bearer klein geschrieben', LAGE_E, post(KOERPER, [['Authorization', `bearer ${SCHEIN}`]]), { code: 'mw.schein_falsch' }],
+  ['schein_zwei_leerzeichen', 'zwei Leerzeichen nach Bearer', LAGE_E, post(KOERPER, [['Authorization', `Bearer  ${SCHEIN}`]]), { code: 'mw.schein_falsch' }],
+  ['schein_ohne_bearer', 'Authorization mit dem Schein ohne Bearer', LAGE_E, post(KOERPER, [['Authorization', SCHEIN]]), { code: 'mw.schein_falsch' }],
+  ['schein_basic', 'Authorization Basic', LAGE_E, post(KOERPER, [['Authorization', 'Basic d2JzOng=']]), { code: 'mw.schein_falsch' }],
+  ['schein_leer', 'x-api-key leer', LAGE_E, post(KOERPER, [['x-api-key', '']]), { code: 'mw.schein_falsch' }],
+  ['schein_zwei_koepfe_einer_falsch', 'Authorization mit dem Schein, x-api-key mit einem anderen: jeder Kopf muss ihn tragen', LAGE_E,
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`], ['x-api-key', SCHEIN_ANDERS]]), { code: 'mw.schein_falsch' }],
+  ['schein_vor_pfad', 'fremder Pfad ohne Schein: der Schein zaehlt vor dem Pfad, die Zeile traegt keinen Pfad', LAGE_E,
+    roh('GET', '/v1/models', [['Host', 'x']], ''), { code: 'mw.schein_falsch' }],
+  ['schein_vor_ausgelastet', 'acht Anfragen laufen und die Anfrage traegt keinen Schein: der Schein zaehlt vor der Grenze', { ...LAGE_E, laufend: 8 },
+    post(KOERPER), { code: 'mw.schein_falsch' }],
+  ['peer_fremde_sitzung', 'der Plattformdienst nennt eine andere Sitzung: geschlossen ohne ein Byte, auch mit richtigem Schein', mitPeer(peerJa('s-3')),
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`]]), { peer: 'mw.peer_fremde_sitzung' }],
+  ['peer_unbekannt', 'dienst.peer_unbekannt: wie eine fremde Sitzung', mitPeer(PEER_UNBEKANNT),
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`]]), { peer: 'mw.peer_fremde_sitzung' }],
+  ['peer_frist', 'der Plattformdienst antwortet erst nach 500 ms', mitPeer(peerJa(SITZUNG), true),
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`]]), { peer: 'mw.peer_frist' }],
+  ['peer_fehler', 'die Frage peer scheitert (kein Plattformdienst)', mitPeer(null),
+    post(KOERPER, [['Authorization', `Bearer ${SCHEIN}`]]), { peer: 'mw.peer_fehler' }],
+];
+
+function baueEingang() {
+  const faelle = [];
+  for (const [name, beschreibung, lage, r, erw] of EINGANG) {
+    let ist;
+    try { ist = eingangPruefen(lage, r); ist = ist.peer ? { peer: ist.peer } : { an_ziel: ist.an_ziel }; } catch (x) {
+      if (!(x instanceof Fehler)) throw x;
+      ist = { code: x.message };
+    }
+    if (jcs(ist) !== jcs(erw)) abbruch(`eingang ${name}: Modell ${jcs(ist)} gegen Absicht ${jcs(erw)}`);
+    if (ist.an_ziel && (ist.an_ziel.includes(SCHEIN) || /x-api-key/i.test(ist.an_ziel))) abbruch(`eingang ${name}: der Schein geht hinaus`);
+    const zeile = (code) => ({ ergebnis: 'abgelehnt', grund: code, status: 403, pfad: null });
+    let e;
+    if (erw.peer) e = { ziel_beruehrt: false, antwort: null, zeile: zeile(erw.peer) };
+    else if (erw.code) e = { ziel_beruehrt: false, antwort: { status: ABLEHNUNG[erw.code][0], koerper: fehlerKoerper(erw.code) }, zeile: zeile(erw.code) };
+    else e = { ziel_beruehrt: true, an_ziel: erw.an_ziel, antwort: { status: 200, koerper: '{}' }, zeile: { ergebnis: 'weitergereicht', grund: null, status: 200, pfad: null } };
+    faelle.push({ name, beschreibung, lage, anfrage: r, erwartet: e });
+  }
+  return { fassung: 1, hinweis: 'Vertrag 8, Abschnitt 17a.3 (Eingang unter Windows, Nachtrag E1 und Punkt Schein je Anfrage; Betriebsart openai-lokal). lage.schein ist der Schein des Laufs (erfundener Testwert), lage.sitzung die eigene Sitzung. lage.plattform ist die Antwort des Plattformdienstes auf peer (RFC 8785; null: die Frage scheitert), nach_frist true: sie kommt erst nach 500 ms. anfrage und an_ziel sind die Bytes (latin1) der HTTP-Anfrage; das Ziel antwortet 200 mit {}. ziel_beruehrt false heisst: keine Verbindung zum Ziel. antwort null heisst: die Verbindung schliesst ohne ein Byte; sonst Status und Koerper der Antwort an den Harness. zeile nennt die Felder ergebnis, grund, status und pfad der einen Protokollzeile. Der Schein steht nie in an_ziel und nie in der Zeile.', faelle };
+}
+
 // --- schreiben oder vergleichen ---
 
 // --- Pipe des Dienstteils unter Windows (Abschnitt 17a.10, Nachtrag CA1): nicht gebaut; jeder Fall ist rot bis zum Bau ---
@@ -2500,6 +2603,7 @@ const dateien = {
   'faelle/zeile.json': baueZeile(),
   'faelle/probelauf.json': baueMarker(),
   'faelle/umgebung.json': baueUmgebung(),
+  'faelle/eingang.json': baueEingang(),
   'faelle/suche.json': baueSuche(),
   ...baueKopf(),
   'faelle/probelauf-websocket.json': baueProbelaufWs(),

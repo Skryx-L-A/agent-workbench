@@ -111,6 +111,18 @@
       "$ref": "#/$defs/kennung"
      }
     ]
+   },
+   "berater": {
+    "description": "Beratendes Modell (Fassung 2, optional; Vertrag modellwahl, Abschnitt 10.4): Form wie modell oder null. Fehlt der Schlüssel oder ist er null, hat der Start einen Empfänger wie bisher. Berater ohne Modell (Stufe 13c) und die Regel für ein Paar (Stufe 15b) prüft das Schema nicht.",
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
+     }
+    ]
    }
   },
   "anfrage": {
@@ -147,6 +159,9 @@
     },
     "name": {
      "$ref": "#/$defs/felder/name"
+    },
+    "berater": {
+     "$ref": "#/$defs/felder/berater"
     }
    },
    "if": {
@@ -168,7 +183,8 @@
    "else": {
     "properties": {
      "effort": false,
-     "name": false
+     "name": false,
+     "berater": false
     }
    },
    "allOf": [
@@ -241,6 +257,9 @@
     },
     "fortsetzung_von": {
      "$ref": "#/$defs/felder/fortsetzung_von"
+    },
+    "berater": {
+     "$ref": "#/$defs/felder/berater"
     }
    },
    "if": {
@@ -264,7 +283,8 @@
     "properties": {
      "effort": false,
      "name": false,
-     "fortsetzung_von": false
+     "fortsetzung_von": false,
+     "berater": false
     }
    },
    "allOf": [

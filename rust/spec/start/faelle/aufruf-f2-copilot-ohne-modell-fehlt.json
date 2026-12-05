@@ -68,7 +68,7 @@
    "sitzung": "s-2",
    "harness": "copilot",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/heim/beispiel/projekt",
    "effort": null,
    "name": "Auswertung Q4",

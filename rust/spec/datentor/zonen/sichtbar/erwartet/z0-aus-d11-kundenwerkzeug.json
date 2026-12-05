@@ -4,9 +4,9 @@
   "antworten": [
    {
     "darf": false,
-    "grund": "kundendaten-an-cloud",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kundendaten an Cloud-Route k-k-werkzeug ohne Freigabe",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route k-k-werkzeug nicht freigegeben",
     "protokoll": null
    },
    {

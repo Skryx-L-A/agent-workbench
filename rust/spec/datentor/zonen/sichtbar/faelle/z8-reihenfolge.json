@@ -2,7 +2,8 @@
  "name": "z8-reihenfolge",
  "regeln": [
   "Z9",
-  "Z1"
+  "Z1",
+  "D16"
  ],
  "beschreibung": "Treffen mehrere Gründe zu, gilt der erste in der Reihenfolge der Tabelle.",
  "vorgabe": {

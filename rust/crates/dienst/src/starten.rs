@@ -119,7 +119,8 @@ pub(crate) fn start_form(start: &Value) -> Result<Startanfrage, Abgelehnt> {
     start::lesen_anfrage(&kanon(start)).map_err(|f| Abgelehnt::pruefung(&f))
 }
 
-/// THE place of the check against the settings file (stages 14 to 17 of contract 1).
+/// THE place of the check against the settings file (stages 14 to 17 of contract 1), without entries of `modellklassen`: stage
+/// 16a keeps the safe default of the gate. [`start_pruefen_mit`] passes the entries.
 ///
 /// # Errors
 /// The refusal `start_pruefung` with the code and the fixed text of the first violated stage.
@@ -127,9 +128,65 @@ pub(crate) fn start_pruefen(
     anfrage: &Startanfrage,
     einstellungen: &Einstellungen,
 ) -> Result<(), Abgelehnt> {
-    start::pruefen(anfrage, einstellungen)
+    start_pruefen_mit(anfrage, einstellungen, Ok(&[]))
+}
+
+/// [`start_pruefen`] with the effective entries of `modellklassen` for stage 16a ([`modellklassen_listen`]).
+///
+/// # Errors
+/// The refusal `start_pruefung` with the code and the fixed text of the first violated stage.
+pub(crate) fn start_pruefen_mit(
+    anfrage: &Startanfrage,
+    einstellungen: &Einstellungen,
+    modellklassen: start::Modellklassen<'_>,
+) -> Result<(), Abgelehnt> {
+    start::pruefen_mit(anfrage, einstellungen, modellklassen)
         .map(|_| ())
         .map_err(|f| Abgelehnt::pruefung(&f))
+}
+
+/// The entries of `modellklassen` for stage 16a for the person `wer` (a pseudonym) or, without one, for the level `firma`: the
+/// effective selection of the loaded levels (contract `regelebenen`, section 15.20). Without values there is no entry, and the
+/// gate keeps its safe default. A value that cannot be read gives `Err`: every start with a customer is blocked (fail closed).
+pub(crate) fn modellklassen(
+    stand: &regelebenen::Stand,
+    wer: Option<&str>,
+) -> Result<Vec<start::Modelleintrag>, ()> {
+    let liste = regelebenen::modellklassen::wirksam(stand, wer).map_err(|_| ())?;
+    Ok(liste
+        .into_iter()
+        .map(|m| start::Modelleintrag {
+            anbieter: m.anbieter,
+            modell: m.modell,
+            klassen: m.klassen,
+            sichere_vorgabe: m.sichere_vorgabe,
+        })
+        .collect())
+}
+
+/// The lists of `modellklassen` a start must pass in stage 16a, each one on its own. With the pseudonym of the person who starts:
+/// its list, with the narrowing of its groups and its own level. Without one (the run of an orchestrator, a viewer without a
+/// person): the list of the level `firma` and the list of every person the levels name, so the start passes only with the
+/// narrowest selection of all of them (fail closed; a group or a person never widens, so no list is wider than the company).
+pub(crate) fn modellklassen_listen(
+    stand: &regelebenen::Stand,
+    wer: Option<&str>,
+) -> Vec<Result<Vec<start::Modelleintrag>, ()>> {
+    if let Some(wer) = wer {
+        return vec![modellklassen(stand, Some(wer))];
+    }
+    let mut personen: Vec<&str> = stand
+        .gruppen
+        .iter()
+        .flat_map(|(_, m)| m.iter().map(String::as_str))
+        .chain(stand.werte.nutzer.keys().map(String::as_str))
+        .collect();
+    personen.sort_unstable();
+    personen.dedup();
+    std::iter::once(None)
+        .chain(personen.into_iter().map(Some))
+        .map(|w| modellklassen(stand, w))
+        .collect()
 }
 
 /// The event `Starten` has the keys `art` and `start`, with a worker also `orchestrator` and `rolle` (DI-L1 point 1; the service sets
@@ -578,9 +635,155 @@ mod tests {
         (&a.grund, &a.code, &a.text)
     }
 
+    /// Stage 16a of contract 1 (decision of the orchestrator, 04.12.2026): the service checks every start with the customer;
+    /// without an entry in `modellklassen` a cloud start with a customer is refused, a local start the customer allows passes.
+    #[test]
+    fn stage_16a_refuses_a_cloud_start_with_a_customer() {
+        let e1 = einst(EINST_1);
+        let a = pruef(&gut(), &e1).expect_err("cloud with a customer");
+        assert_eq!(
+            tripel(&a),
+            (
+                "start_pruefung",
+                "start.kunde_route_gesperrt",
+                "Route fuer diesen Kunden gesperrt"
+            )
+        );
+        // the reason of the gate never goes into the answer
+        assert_eq!(
+            a.nutzlast(),
+            json!({"grund": "start_pruefung", "code": "start.kunde_route_gesperrt", "text": "Route fuer diesen Kunden gesperrt"})
+        );
+        let lokal = json!({"fassung": 1, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp/p"});
+        assert_eq!(
+            pruef(&lokal, &e1).map_err(|a| a.code),
+            pruef(&mit(&lokal, json!({"kunde": null})), &e1).map_err(|a| a.code)
+        );
+        assert!(pruef(&lokal, &e1).is_ok());
+    }
+
+    /// The largest start structure with a customer (route and customer of 64 characters, model of 128, folder of 1024 bytes):
+    /// on a local route the customer allows, stage 16a lets it pass; on a cloud route it is refused. This keeps the bound of the
+    /// customer that the case `di12_starten_groesste` lost with the switch to stage 16a.
+    #[test]
+    fn the_largest_start_with_a_customer_passes_stage_16a_locally() {
+        let route = format!("route-{}", "a".repeat(58));
+        let wolke = format!("wolke-{}", "c".repeat(58));
+        let kunde = format!("kunde-{}", "b".repeat(58));
+        let e = einst(
+            &json!({"fassung": 1, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+                "routen": [{"schluessel": route, "art": "lokal", "klasse": "kundendaten"},
+                           {"schluessel": wolke, "art": "cloud", "klasse": "kundendaten"}],
+                "kunden": [{"schluessel": kunde, "erlaubt": [route, wolke], "verboten": []}],
+                "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": [{"route": wolke, "kunde": kunde}]}})
+            .to_string(),
+        );
+        let start = json!({"fassung": 1, "harness": "pi", "modell": "a1._:/@+-".repeat(14).chars().take(128).collect::<String>(),
+            "route": route, "kunde": kunde, "arbeitsordner": format!("/{}", "a".repeat(1023))});
+        assert_eq!((route.len(), kunde.len()), (64, 64));
+        assert!(pruef(&start, &e).is_ok());
+        let cloud = mit(&start, json!({"harness": "claude", "route": wolke}));
+        assert_eq!(
+            pruef(&cloud, &e).expect_err("cloud").code,
+            "start.kunde_route_gesperrt"
+        );
+    }
+
+    /// Stage 16a with the entries of `modellklassen` of the loaded levels (contract `regelebenen`, section 15.20): a cloud
+    /// start of `copilot` with a customer who allows the route and has its release goes out only with an entry of the
+    /// company that gives the model the highest class. A release alone is not enough (addendum A194). The group of the person
+    /// who starts narrows; without a person every list counts (the narrowest). An entry only below the company, a value that
+    /// cannot be read and no entry block the start.
+    #[test]
+    #[allow(clippy::too_many_lines)] // one assertion per level
+    fn stage_16a_lets_a_cloud_start_pass_with_an_entry_of_the_company() {
+        let e = einst(
+            &json!({"fassung": 1, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+                "routen": [{"schluessel": "cloud-kd", "art": "cloud", "klasse": "kundendaten"}],
+                "kunden": [{"schluessel": "k-frei", "erlaubt": ["cloud-kd"], "verboten": []}],
+                "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": [{"route": "cloud-kd", "kunde": "k-frei"}]}})
+            .to_string(),
+        );
+        let start = json!({"fassung": 1, "harness": "copilot", "modell": "claude-sonnet-5.5", "route": "cloud-kd",
+            "kunde": "k-frei", "arbeitsordner": "/tmp/p"});
+        // the company, the group g-a with the person p-a, and the level of the person p-c
+        let stand = |firma: Value, gruppe: Value, person: Value| {
+            let mut s = regelebenen::Stand {
+                klassen: vec!["oeffentlich".into(), "intern".into(), "kundendaten".into()],
+                gruppen: vec![("g-a".into(), vec!["p-a".into()])],
+                ..regelebenen::Stand::default()
+            };
+            if let Value::Object(m) = firma {
+                s.werte.firma = m;
+            }
+            if let Value::Object(m) = gruppe {
+                s.werte.gruppen.insert("g-a".into(), m);
+            }
+            if let Value::Object(m) = person {
+                s.werte.nutzer.insert("p-c".into(), m);
+            }
+            s
+        };
+        let pruefe = |s: &regelebenen::Stand, start: &Value, wer: Option<&str>| {
+            let anfrage = start_form(start).expect("form");
+            for eintraege in modellklassen_listen(s, wer) {
+                start_pruefen_mit(&anfrage, &e, eintraege.as_deref().map_err(|&()| ()))
+                    .map_err(|a| a.code)?;
+            }
+            Ok::<(), String>(())
+        };
+        let code = |s: &regelebenen::Stand, wer: Option<&str>| pruefe(s, &start, wer);
+        let gesperrt = Err("start.kunde_route_gesperrt".to_owned());
+        let alle = json!({"modellklassen": [{"anbieter": "copilot", "klassen": ["oeffentlich", "intern", "kundendaten"]}]});
+        let tief = json!({"modellklassen": [{"anbieter": "copilot", "klassen": ["oeffentlich", "intern"]}]});
+        let leer = json!({});
+        // the positive control: release and entry of the company, for a person and without one
+        let s = stand(alle.clone(), leer.clone(), Value::Null);
+        assert_eq!(code(&s, Some("p-a")), Ok(()));
+        assert_eq!(code(&s, None), Ok(()));
+        // the same start without the entry: the safe default blocks
+        let s = stand(leer.clone(), leer.clone(), Value::Null);
+        assert_eq!(code(&s, None), gesperrt);
+        assert_eq!(pruef(&start, &e).map_err(|a| a.code), gesperrt);
+        // an entry of the company without the highest class
+        let s = stand(tief.clone(), leer.clone(), Value::Null);
+        assert_eq!(code(&s, Some("p-b")), gesperrt);
+        // the group narrows its member; a person outside it keeps the company; without a person the narrowest counts
+        let s = stand(alle.clone(), tief.clone(), Value::Null);
+        assert_eq!(code(&s, Some("p-a")), gesperrt);
+        assert_eq!(code(&s, Some("p-b")), Ok(()));
+        assert_eq!(code(&s, None), gesperrt);
+        // the level of a person narrows that person, and without a person
+        let s = stand(alle.clone(), leer.clone(), tief.clone());
+        assert_eq!(code(&s, Some("p-c")), gesperrt);
+        assert_eq!(code(&s, Some("p-a")), Ok(()));
+        assert_eq!(code(&s, None), gesperrt);
+        // an entry only in the group never widens the safe default
+        let s = stand(leer.clone(), alle.clone(), Value::Null);
+        assert_eq!(code(&s, Some("p-a")), gesperrt);
+        // a value of the company that cannot be read: fail closed
+        let s = stand(json!({"modellklassen": null}), leer.clone(), Value::Null);
+        assert_eq!(code(&s, Some("p-a")), gesperrt);
+        assert_eq!(code(&s, None), gesperrt);
+        assert!(modellklassen(&s, None).is_err());
+        // without a person: one list for the company and one per person the levels name
+        assert_eq!(
+            modellklassen_listen(&stand(alle.clone(), leer.clone(), Value::Null), None).len(),
+            2
+        );
+        assert_eq!(
+            modellklassen_listen(&stand(alle, leer.clone(), json!({})), None).len(),
+            3
+        );
+        assert_eq!(modellklassen_listen(&s, Some("p-a")).len(), 1);
+        // a start without a customer does not ask the gate
+        let ohne = mit(&start, json!({"kunde": null}));
+        assert_eq!(pruefe(&s, &ohne, None), Ok(()));
+    }
+
     #[test]
     fn a_valid_start_passes_both_checks() {
-        assert!(pruef(&gut(), &einst(EINST_1)).is_ok());
+        assert!(pruef(&mit(&gut(), json!({"kunde": null})), &einst(EINST_1)).is_ok());
         let z = mit(
             &gut(),
             json!({"harness": "copilot", "modell": "auto", "route": "cloud-beispiel", "kunde": null}),
@@ -679,7 +882,7 @@ mod tests {
                 "Kunde unbekannt",
             ),
             (
-                mit(&gut(), json!({"harness": "pi"})),
+                mit(&gut(), json!({"harness": "pi", "kunde": null})),
                 &e1,
                 "start.harness_route_unvertraeglich",
                 "Harness passt nicht zur Route",
@@ -760,7 +963,10 @@ mod tests {
         for (name, art, routenart) in HARNESS {
             assert_eq!(routenart.kennung(), art);
             for route in ["cloud-beispiel", "lokal-beispiel"] {
-                let w = mit(&gut(), json!({"harness": name, "route": route}));
+                let w = mit(
+                    &gut(),
+                    json!({"harness": name, "route": route, "kunde": null}),
+                );
                 let erg = pruef(&w, &e);
                 let passt = e.route(route).expect("route").art() == routenart;
                 assert_eq!(erg.is_ok(), passt, "{name} on {route}");

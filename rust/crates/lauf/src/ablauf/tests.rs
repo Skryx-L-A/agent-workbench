@@ -402,6 +402,17 @@ fn welt(w: &Path) -> PathBuf {
     pfad
 }
 
+/// The customer of a start in these tests: `k-beispiel` on a local route, none on a cloud route. Stage 16a of contract 1
+/// blocks a cloud start with a customer while no entry in `modellklassen` exists (decision A of the orchestrator,
+/// 04.12.2026); these tests check the steps after it, not the customer.
+fn kunde_der_route(route: &str) -> &'static str {
+    if route.starts_with("cloud") {
+        "null"
+    } else {
+        "\"k-beispiel\""
+    }
+}
+
 /// The text of a start file of the world `w`.
 fn start_text(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> String {
     let marker = marker.map_or_else(String::new, |m| {
@@ -415,8 +426,9 @@ fn start_text(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> St
     } else {
         "qwen3:8b"
     };
+    let kunde = kunde_der_route(route);
     format!(
-        r#"{{"fassung":1,"sitzung":"s-1","harness":"{harness}","modell":"{modell}","route":"{route}","kunde":"k-beispiel","arbeitsordner":"{}"{marker}}}"#,
+        r#"{{"fassung":1,"sitzung":"s-1","harness":"{harness}","modell":"{modell}","route":"{route}","kunde":{kunde},"arbeitsordner":"{}"{marker}}}"#,
         w.join("arbeit").display()
     )
 }
@@ -2039,7 +2051,7 @@ fn a_left_out_effort_shows_in_the_line() {
     let w = &o.0;
     let mut l = lage(w, "copilot", "cloud-beispiel", None);
     l.start = start::lesen_datei_nach(
-        br#"{"fassung":2,"sitzung":"s-1","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":"k-beispiel","arbeitsordner":"/heim/beispiel/arbeit","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
+        br#"{"fassung":2,"sitzung":"s-1","harness":"copilot","modell":"gpt-6-luna","route":"cloud-beispiel","kunde":null,"arbeitsordner":"/heim/beispiel/arbeit","effort":"weglassen","name":null,"fortsetzung_von":null}"#,
         start::Pfadform::Posix,
     )
     .expect("start file");

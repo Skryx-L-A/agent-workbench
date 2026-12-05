@@ -18,7 +18,7 @@
    "harness": "copilot",
    "arbeitsordner": "/heim/beispiel/projekt",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "kennung": "<harness-kennung>"
   }
  },

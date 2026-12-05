@@ -125,9 +125,9 @@
    },
    {
     "darf": false,
-    "grund": "kundendaten-an-cloud",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kundendaten an Cloud-Route r-conf ohne Freigabe",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route r-conf nicht freigegeben",
     "protokoll": {
      "zone": "conf",
      "grund": "local reicht fuer die Aufgabe nicht",
@@ -158,9 +158,9 @@
    },
    {
     "darf": false,
-    "grund": "zone-ohne-freigabe",
+    "grund": "klasse-nicht-fuer-modell",
     "klasse": "kundendaten",
-    "meldung": "Kundendaten an Route r-appr ohne Freigabe für Kunde und Projekt",
+    "meldung": "Klasse der Einheit ist für das Modell auf Route r-appr nicht freigegeben",
     "protokoll": {
      "zone": "appr",
      "grund": null,

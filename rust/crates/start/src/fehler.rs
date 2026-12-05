@@ -42,12 +42,22 @@ pub enum Fehler {
     EffortUnbekannt,
     /// Stage 13b: `copilot` without `modell` (missing or `null`), but `effort` is a text (contract 1, "copilot ohne Modell").
     EffortOhneModell,
+    /// Stage 13c: `berater` is a text, but the start has no `modell` (only `copilot` may leave it out; contract `modellwahl`,
+    /// section 10.4).
+    BeraterOhneModell,
     /// Stage 14: `route` is not in the settings file.
     RouteUnbekannt,
     /// Stage 15: the route carries a model and `modell` of the start is not exactly equal to it.
     ModellRoute,
+    /// Stage 15b: the start carries `berater`, and the pair breaks rule 10.3 of contract `modellwahl`. The code is the one
+    /// of that contract (`modellwahl.paar_ungueltig` or `modellwahl.paar_nicht_erlaubt`); the reason of the rule is kept for
+    /// the log line only ([`Fehler::paar_grund`]).
+    Paar(modellwahl::paar::Sperre),
     /// Stage 16: `kunde` is not `null` and not in the settings file.
     KundeUnbekannt,
+    /// Stage 16a: `kunde` is not `null`, and the gate `darf` (contract 3) refuses customer data of this customer on the
+    /// route, provider and model of the start. The reason of the gate is kept for the log line only ([`Fehler::tor_grund`]).
+    KundeRouteGesperrt(datentor::Grund),
     /// Stage 17: the kind of the route does not suit the harness.
     HarnessRouteUnvertraeglich,
     /// Stage 18: `effort` is not among the allowed efforts for harness, route and model (contract 2, block `effort`).
@@ -78,9 +88,12 @@ impl Fehler {
             Self::HarnessUnbekannt => "start.harness_unbekannt",
             Self::EffortUnbekannt => "start.effort_unbekannt",
             Self::EffortOhneModell => "start.effort_ohne_modell",
+            Self::BeraterOhneModell => "start.berater_ohne_modell",
             Self::RouteUnbekannt => "start.route_unbekannt",
             Self::ModellRoute => "start.modell_route",
+            Self::Paar(sperre) => sperre.code(),
             Self::KundeUnbekannt => "start.kunde_unbekannt",
+            Self::KundeRouteGesperrt(_) => "start.kunde_route_gesperrt",
             Self::HarnessRouteUnvertraeglich => "start.harness_route_unvertraeglich",
             Self::EffortGrenze => "start.effort_grenze",
         }
@@ -109,9 +122,15 @@ impl Fehler {
             Self::HarnessUnbekannt => "Harness unbekannt",
             Self::EffortUnbekannt => "Effort fuer diesen Harness unbekannt",
             Self::EffortOhneModell => "Effort ohne Modell",
+            Self::BeraterOhneModell => "Berater ohne Modell",
             Self::RouteUnbekannt => "Route unbekannt",
             Self::ModellRoute => "Modell passt nicht zur Route",
+            Self::Paar(sperre) if sperre.code() == modellwahl::paar::CODE_PAAR_NICHT_ERLAUBT => {
+                "Berater-Paar nicht erlaubt"
+            }
+            Self::Paar(_) => "Berater-Paar ungueltig",
             Self::KundeUnbekannt => "Kunde unbekannt",
+            Self::KundeRouteGesperrt(_) => "Route fuer diesen Kunden gesperrt",
             Self::HarnessRouteUnvertraeglich => "Harness passt nicht zur Route",
             Self::EffortGrenze => "Effort ausserhalb der Grenze",
         }
@@ -140,11 +159,36 @@ impl Fehler {
             Self::HarnessUnbekannt => 130,
             Self::EffortUnbekannt => 131,
             Self::EffortOhneModell => 132,
+            Self::BeraterOhneModell => 133,
             Self::RouteUnbekannt => 140,
             Self::ModellRoute => 150,
+            Self::Paar(_) => 151,
             Self::KundeUnbekannt => 160,
+            Self::KundeRouteGesperrt(_) => 161,
             Self::HarnessRouteUnvertraeglich => 170,
             Self::EffortGrenze => 180,
+        }
+    }
+}
+
+impl Fehler {
+    /// The code of the gate (contract 3, such as `kundendaten-an-cloud`) behind `start.kunde_route_gesperrt`, for the log
+    /// line only; `None` for every other stage. The answer to the view and the model never carries it.
+    #[must_use]
+    pub fn tor_grund(&self) -> Option<&'static str> {
+        match self {
+            Self::KundeRouteGesperrt(g) => Some(g.code()),
+            _ => None,
+        }
+    }
+
+    /// The reason of rule 10.3 of contract `modellwahl` (such as `anbieter_ohne_advisor`) behind the code of stage 15b, for the
+    /// log line only; `None` for every other stage.
+    #[must_use]
+    pub fn paar_grund(&self) -> Option<&'static str> {
+        match self {
+            Self::Paar(sperre) => Some(sperre.grund()),
+            _ => None,
         }
     }
 }
@@ -252,6 +296,12 @@ mod tests {
                 "Kunde unbekannt",
             ),
             (
+                Fehler::KundeRouteGesperrt(datentor::Grund::KundendatenAnCloud),
+                161,
+                "start.kunde_route_gesperrt",
+                "Route fuer diesen Kunden gesperrt",
+            ),
+            (
                 Fehler::HarnessRouteUnvertraeglich,
                 170,
                 "start.harness_route_unvertraeglich",
@@ -294,6 +344,24 @@ mod tests {
                 "Effort ohne Modell",
             ),
             (
+                Fehler::BeraterOhneModell,
+                133,
+                "start.berater_ohne_modell",
+                "Berater ohne Modell",
+            ),
+            (
+                Fehler::Paar(modellwahl::paar::Sperre::AnbieterOhneAdvisor),
+                151,
+                "modellwahl.paar_ungueltig",
+                "Berater-Paar ungueltig",
+            ),
+            (
+                Fehler::Paar(modellwahl::paar::Sperre::PaarFehlt),
+                151,
+                "modellwahl.paar_nicht_erlaubt",
+                "Berater-Paar nicht erlaubt",
+            ),
+            (
                 Fehler::EffortGrenze,
                 180,
                 "start.effort_grenze",
@@ -306,5 +374,41 @@ mod tests {
             assert_eq!(fehler.grund(), grund);
             assert_eq!(fehler.to_string(), format!("{code}: {grund}"));
         }
+    }
+
+    // The reason of rule 10.3 goes to the log line only; every other stage has none.
+    #[test]
+    fn only_stage_15b_carries_the_reason_of_the_pair() {
+        assert_eq!(
+            Fehler::Paar(modellwahl::paar::Sperre::BeraterNiedriger).paar_grund(),
+            Some("berater_niedriger")
+        );
+        assert_eq!(Fehler::ModellRoute.paar_grund(), None);
+        assert_eq!(Fehler::BeraterOhneModell.paar_grund(), None);
+    }
+
+    // The code of the gate goes to the log line only; it is the code of the reason itself, and every other stage has none.
+    #[test]
+    fn only_stage_16a_carries_the_code_of_the_gate() {
+        for grund in [
+            datentor::Grund::KundendatenAnCloud,
+            datentor::Grund::RouteOhneKlasse,
+            datentor::Grund::KlasseNichtFuerModell,
+        ] {
+            assert_eq!(
+                Fehler::KundeRouteGesperrt(grund).tor_grund(),
+                Some(grund.code())
+            );
+        }
+        assert_eq!(
+            Fehler::KundeRouteGesperrt(datentor::Grund::KundendatenAnCloud).tor_grund(),
+            Some("kundendaten-an-cloud")
+        );
+        assert_eq!(Fehler::KundeUnbekannt.tor_grund(), None);
+        assert_eq!(Fehler::ModellRoute.tor_grund(), None);
+        assert_eq!(
+            Fehler::Paar(modellwahl::paar::Sperre::BeraterNiedriger).tor_grund(),
+            None
+        );
     }
 }

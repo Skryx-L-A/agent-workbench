@@ -1,0 +1,101 @@
+{
+ "beschreibung": "Stufe 16a: Eintrag genau für Anbieter und Modell des Starts vor dem Eintrag des Anbieters: gültig",
+ "form": "anfrage",
+ "text": "{\n \"fassung\": 1,\n \"harness\": \"copilot\",\n \"modell\": \"claude-sonnet-5.5\",\n \"route\": \"cloud-kd\",\n \"kunde\": \"k-frei\",\n \"arbeitsordner\": \"/home/beispiel/projekt\"\n}\n",
+ "einstellungen": {
+  "fassung": 1,
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "vorgabestufe": "kundendaten",
+  "routen": [
+   {
+    "schluessel": "cloud-beispiel",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-beispiel",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "lokal-intern",
+    "art": "lokal",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "cloud-kd",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-beispiel",
+    "erlaubt": [
+     "lokal-beispiel",
+     "lokal-intern"
+    ],
+    "verboten": []
+   },
+   {
+    "schluessel": "k-ohne"
+   },
+   {
+    "schluessel": "k-verbot",
+    "erlaubt": [
+     "lokal-beispiel"
+    ],
+    "verboten": [
+     "lokal-beispiel"
+    ]
+   },
+   {
+    "schluessel": "k-frei",
+    "erlaubt": [
+     "cloud-beispiel",
+     "lokal-beispiel",
+     "cloud-kd"
+    ],
+    "verboten": []
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-beispiel",
+     "kunde": "k-frei"
+    },
+    {
+     "route": "cloud-kd",
+     "kunde": "k-frei"
+    }
+   ]
+  }
+ },
+ "modellklassen": [
+  {
+   "anbieter": "copilot",
+   "klassen": [
+    "oeffentlich"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  },
+  {
+   "anbieter": "copilot",
+   "modell": "claude-sonnet-5.5",
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "herkunft": "firma",
+   "sichere_vorgabe": false
+  }
+ ]
+}

@@ -249,7 +249,7 @@
    "harness": "copilot",
    "modell": "claude-sonnet-5.5",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/home/beispiel/projekt"
   },
   "zustandsordner": "/var/lib/werkbank/beispiel"

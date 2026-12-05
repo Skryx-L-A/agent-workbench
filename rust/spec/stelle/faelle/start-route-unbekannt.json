@@ -19,7 +19,7 @@
       "jetzt_ms": 1795179600000,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-fremd\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-fremd\",\"kunde\":null,\"arbeitsordner\":\"/home/beispiel/projekt\"}"
         }
       },
       "erwartet": {
@@ -30,8 +30,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"sitzung.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"start.route_unbekannt\",\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-fremd\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
-            "sha256": "ad5a03d7aef1e3aabbaca00f75b05f4e3df334764f1605e7a5f370dd782deacf"
+            "text": "{\"aktionsname\":\"sitzung.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"start.route_unbekannt\",\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-fremd\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "536fca730cb634ca4357fe718223c6fb7e70f41358f3683985fb807ac758b178"
           }
         ]
       }
@@ -42,6 +42,6 @@
     "anfragen": {},
     "zaehler": 0,
     "zeilen": 1,
-    "letzte": "ad5a03d7aef1e3aabbaca00f75b05f4e3df334764f1605e7a5f370dd782deacf"
+    "letzte": "536fca730cb634ca4357fe718223c6fb7e70f41358f3683985fb807ac758b178"
   }
 }

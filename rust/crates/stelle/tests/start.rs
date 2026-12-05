@@ -156,15 +156,20 @@ fn marker_in_jeder_stufe() {
 
 #[test]
 fn copilot_und_modell_der_route() {
+    // Without a customer: stage 16a asks the gate only for a start with a customer (contract 1, stage 16a).
     let copilot = |route: &str, modell: &str| {
         mit(
             mit(
-                mit(datei(), &["harness"], Some(json!("copilot"))),
-                &["route"],
-                Some(json!(route)),
+                mit(
+                    mit(datei(), &["harness"], Some(json!("copilot"))),
+                    &["route"],
+                    Some(json!(route)),
+                ),
+                &["modell"],
+                Some(json!(modell)),
             ),
-            &["modell"],
-            Some(json!(modell)),
+            &["kunde"],
+            Some(Value::Null),
         )
     };
     assert_eq!(
@@ -177,6 +182,24 @@ fn copilot_und_modell_der_route() {
     );
     assert_eq!(
         code(&copilot("cloud-fest", "anderes"), Form::Datei),
+        Err("start.modell_route")
+    );
+    // With a customer the point checks without entries of `modellklassen` (`start::pruefen`): every cloud start with a
+    // customer is blocked (contract 1, stage 16a, safe default). The model of the route (15) still comes first.
+    let mit_kunde = |d: Value| mit(d, &["kunde"], Some(json!("k-beispiel")));
+    assert_eq!(
+        code(
+            &mit_kunde(copilot("cloud-fest", "gpt-5.6-sol")),
+            Form::Datei
+        ),
+        Err("start.kunde_route_gesperrt")
+    );
+    assert_eq!(
+        code(&mit_kunde(copilot("cloud-frei", "irgendeins")), Form::Datei),
+        Err("start.kunde_route_gesperrt")
+    );
+    assert_eq!(
+        code(&mit_kunde(copilot("cloud-fest", "anderes")), Form::Datei),
         Err("start.modell_route")
     );
     assert_eq!(

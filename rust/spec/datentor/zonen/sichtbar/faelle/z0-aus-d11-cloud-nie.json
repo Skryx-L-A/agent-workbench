@@ -4,9 +4,10 @@
   "A127",
   "Z0",
   "D11",
-  "A50"
+  "A50",
+  "D16"
  ],
- "beschreibung": "Option aus: der Fall d11-cloud-nie aus Vertrag 3 mit derselben Erwartung. Vorgabe nie: Kundendaten gehen nicht an eine Cloud-Route, auch nicht mit höchster Klasse und Eintrag beim Kunden.",
+ "beschreibung": "Option aus: der Fall d11-cloud-nie aus Vertrag 3 ohne Anbieter, also mit der sicheren Vorgabe (D16). Vorgabe nie: Kundendaten gehen nicht an eine Cloud-Route, auch nicht mit höchster Klasse und Eintrag beim Kunden.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

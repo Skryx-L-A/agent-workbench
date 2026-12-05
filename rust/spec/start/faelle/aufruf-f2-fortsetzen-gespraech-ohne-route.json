@@ -97,7 +97,7 @@
    "harness": "copilot",
    "modell": "claude-sonnet-5.5",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/heim/beispiel/projekt",
    "effort": "medium",
    "name": "Auswertung Q4",
@@ -108,7 +108,7 @@
     "fassung": 1,
     "harness": "copilot",
     "arbeitsordner": "/heim/beispiel/projekt",
-    "kunde": "k-beispiel",
+    "kunde": null,
     "kennung": "6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
    }
   }

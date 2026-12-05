@@ -91,6 +91,13 @@ lizenz lizenzen/microsoft/hinweis.txt datei:paket/windows-x64/microsoft-hinweis.
 # Runtime and refers to the terms of Microsoft (no reverse engineering, no distribution outside the program). `bau.py lieferliste` is red
 # without this line or without the entry, whenever the MSI brings the merge module.
 lizenz lizenzen/drittkomponenten.txt datei:paket/windows-x64/drittkomponenten.txt
+# OpenSSL 3.6.3, linked statically into bin/modellweg.exe through the crate openssl-src 300.6.1+3.6.3 (vendored source; decision of the
+# orchestrator, 05.12.2026): the licence of OpenSSL (openssl/LICENSE.txt of the crate) and the two licence files of the crate itself, each
+# byte-equal to the file in the crate archive (sha256 of the archive 46eb8fb9fb3b61ce1c0f8a026c4c1a0714d3a9e138e7fbde78753ce2babc3846,
+# equal to its checksum in Cargo.lock). The entry in drittkomponenten.txt refers to them.
+lizenz lizenzen/openssl/license.txt datei:paket/windows-x64/openssl-lizenz.txt
+lizenz lizenzen/openssl/openssl-src-license-mit.txt datei:paket/windows-x64/openssl-src-lizenz-mit.txt
+lizenz lizenzen/openssl/openssl-src-license-apache.txt datei:paket/windows-x64/openssl-src-lizenz-apache.txt
 #
 # Delivered foreign files (contract rust/spec/paket, "Gelieferte Laufzeit Bun fuer pi (Windows)"). Source form
 # `fremd:<name>:<version>:<sha256>`: the sha256 is that of the file as it lies in the package, not of the archive it comes from;

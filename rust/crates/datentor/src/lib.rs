@@ -7,6 +7,7 @@
 //! The rules run in the order of the contract table; the first rule that applies decides (D12). Keys are compared byte
 //! for byte (D14). [`darf`] is a pure function and never panics (D15).
 
+pub mod einst;
 pub mod klassen;
 pub mod person;
 pub mod zonen;
@@ -51,7 +52,47 @@ pub struct Freigabe {
     pub kunde: String,
 }
 
-/// The first violation found by [`Vorgabe::neu`].
+/// One entry of the block `modellklassen` (addendum A194, point 1): the selection of classes a model may see.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Modellklassen {
+    /// The key of the provider, the name of contract `modellwahl`.
+    pub anbieter: String,
+    /// The model; `None` makes the entry the default of the provider for every model without an entry of its own.
+    pub modell: Option<String>,
+    /// The selection: a subset of `klassen`, in any order, maybe empty.
+    pub klassen: Vec<String>,
+}
+
+/// The role of a recipient (addendum A199): the model that does the work, or a model that advises. The role does not
+/// change the rule; every recipient must see the class.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Rolle {
+    /// The model that does the work; the only role today.
+    #[default]
+    Arbeitet,
+    /// A model that advises the working one.
+    Beraet,
+}
+
+/// One recipient of a question: provider, model and role (addenda A194, point 2, and A199). `None` or an empty text
+/// means unknown, which gets the strictest selection (A194, point 3, steps 4 and 5).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modellbezug<'a> {
+    /// The key of the provider.
+    pub anbieter: Option<&'a str>,
+    /// The name of the model.
+    pub modell: Option<&'a str>,
+    /// The role of the recipient.
+    pub rolle: Rolle,
+}
+
+/// The most recipients of one question (addendum A199).
+pub const EMPFAENGER_MAX: usize = 16;
+
+/// The most entries of the block `modellklassen`.
+pub const MODELLKLASSEN_MAX: usize = 256;
+
+/// The first violation found by [`Vorgabe::neu`] or [`Vorgabe::mit_modellklassen`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VorgabeFehler {
     /// `klassen` is empty.
@@ -82,6 +123,16 @@ pub enum VorgabeFehler {
     FreigabeRouteLokal(String),
     /// A release names a customer that does not exist.
     FreigabeKundeUnbekannt(String),
+    /// The block `modellklassen` has more than [`MODELLKLASSEN_MAX`] entries.
+    ModellklassenZuViele,
+    /// A model name breaks the name rule of contract 1.
+    ModellForm(String),
+    /// A class of a selection is not in `klassen`.
+    ModellklasseUnbekannt(String),
+    /// A class occurs twice in one selection.
+    ModellklasseDoppelt(String),
+    /// Two entries for the same pair of provider and model; the provider is named.
+    ModellEintragDoppelt(String),
 }
 
 impl std::fmt::Display for VorgabeFehler {
@@ -102,6 +153,19 @@ impl std::fmt::Display for VorgabeFehler {
             Self::FreigabeKundeUnbekannt(s) => {
                 write!(f, "release names the unknown customer {s:?}")
             }
+            Self::ModellklassenZuViele => {
+                write!(f, "modellklassen has more than {MODELLKLASSEN_MAX} entries")
+            }
+            Self::ModellForm(s) => write!(f, "model {s:?} breaks the name rule"),
+            Self::ModellklasseUnbekannt(s) => {
+                write!(f, "class {s:?} of a model selection is not in klassen")
+            }
+            Self::ModellklasseDoppelt(s) => {
+                write!(f, "class {s:?} occurs twice in a model selection")
+            }
+            Self::ModellEintragDoppelt(s) => {
+                write!(f, "provider {s:?} has two entries for the same model")
+            }
         }
     }
 }
@@ -118,6 +182,16 @@ pub struct Vorgabe {
     routen: Vec<Route>,
     kunden: Vec<Kunde>,
     freigaben: Vec<Freigabe>,
+    /// The entries of the addendum A194; empty without the block.
+    modellklassen: Vec<Modellklassen>,
+}
+
+/// True if `s` follows the name rule of `modell` in contract 1: 1 to 128 characters of `[A-Za-z0-9._:/@+-]`.
+fn ist_modell(s: &str) -> bool {
+    (1..=128).contains(&s.len())
+        && s.bytes().all(|c| {
+            c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b':' | b'/' | b'@' | b'+' | b'-')
+        })
 }
 
 /// True if `s` has the key form `^[a-z0-9][a-z0-9._-]{0,63}$`.
@@ -217,7 +291,50 @@ impl Vorgabe {
             routen,
             kunden,
             freigaben,
+            modellklassen: Vec::new(),
         })
+    }
+
+    /// Adds the block `modellklassen` (addendum A194, point 1) and checks it; without this call the block is empty and
+    /// the safe default applies (point 5).
+    ///
+    /// # Errors
+    ///
+    /// Returns the first violation: too many entries, a provider key of the wrong form, a model name against the rule, a
+    /// class outside `klassen` or twice in one selection, or two entries for the same pair of provider and model.
+    pub fn mit_modellklassen(
+        mut self,
+        modellklassen: Vec<Modellklassen>,
+    ) -> Result<Self, VorgabeFehler> {
+        if modellklassen.len() > MODELLKLASSEN_MAX {
+            return Err(VorgabeFehler::ModellklassenZuViele);
+        }
+        for (i, e) in modellklassen.iter().enumerate() {
+            if !ist_schluessel(&e.anbieter) {
+                return Err(VorgabeFehler::SchluesselForm(e.anbieter.clone()));
+            }
+            if let Some(m) = &e.modell
+                && !ist_modell(m)
+            {
+                return Err(VorgabeFehler::ModellForm(m.clone()));
+            }
+            for (j, k) in e.klassen.iter().enumerate() {
+                if self.rang(k).is_none() {
+                    return Err(VorgabeFehler::ModellklasseUnbekannt(k.clone()));
+                }
+                if e.klassen[..j].contains(k) {
+                    return Err(VorgabeFehler::ModellklasseDoppelt(k.clone()));
+                }
+            }
+            if modellklassen[..i]
+                .iter()
+                .any(|x| x.anbieter == e.anbieter && x.modell == e.modell)
+            {
+                return Err(VorgabeFehler::ModellEintragDoppelt(e.anbieter.clone()));
+            }
+        }
+        self.modellklassen = modellklassen;
+        Ok(self)
     }
 
     /// The position of a class in `klassen`, the lowest class at 0, compared byte for byte (D14); `None` if the class
@@ -261,6 +378,8 @@ pub enum Grund {
     RouteFuerKundeVerboten,
     /// D10: the customer does not allow the route.
     RouteFuerKundeNichtErlaubt,
+    /// D16 (addendum A194): the effective class is not in the selection of the model.
+    KlasseNichtFuerModell,
     /// D11: customer data to a cloud route without a release for this route and customer.
     KundendatenAnCloud,
 }
@@ -279,6 +398,7 @@ impl Grund {
             Self::KundeOhneEintrag => "kunde-ohne-eintrag",
             Self::RouteFuerKundeVerboten => "route-fuer-kunde-verboten",
             Self::RouteFuerKundeNichtErlaubt => "route-fuer-kunde-nicht-erlaubt",
+            Self::KlasseNichtFuerModell => "klasse-nicht-fuer-modell",
             Self::KundendatenAnCloud => "kundendaten-an-cloud",
         }
     }
@@ -317,6 +437,9 @@ impl Antwort {
             Grund::RouteFuerKundeNichtErlaubt => {
                 format!("Route {r} ist für diesen Kunden nicht erlaubt")
             }
+            Grund::KlasseNichtFuerModell => {
+                format!("Klasse der Einheit ist für das Modell auf Route {r} nicht freigegeben")
+            }
             Grund::KundendatenAnCloud => format!("Kundendaten an Cloud-Route {r} ohne Freigabe"),
         }
     }
@@ -335,11 +458,50 @@ pub fn darf(
     route: Option<&str>,
     kunde: Option<&str>,
 ) -> Antwort {
+    darf_modell(v, einheit, route, kunde, &[Modellbezug::default()])
+}
+
+/// [`darf`] with the recipients of the question (addenda A194 and A199): today one working model, later also advising
+/// ones. Rule D16 runs after D6: the effective class must be in the selection of every recipient; without an entry the
+/// safe default applies (a cloud route sees no customer data). No recipient frees nothing (fail closed).
+#[must_use]
+pub fn darf_modell(
+    v: &Vorgabe,
+    einheit: &Einheit<'_>,
+    route: Option<&str>,
+    kunde: Option<&str>,
+    empfaenger: &[Modellbezug<'_>],
+) -> Antwort {
     let wirksam = wirksamer_rang(v, einheit, kunde);
     let klasse = wirksam.and_then(|w| v.klassen.get(w)).cloned();
     Antwort {
-        grund: pruefen(v, wirksam, route, kunde),
+        grund: pruefen(v, wirksam, route, kunde, empfaenger),
         klasse,
+    }
+}
+
+/// D16, true if the model may see the class at position `rang` (addendum A194, point 3). The entry of the model, else
+/// the default of the provider, else the safe default of the route kind; an unknown model gets the meet of the default
+/// and every model entry of its provider, an unknown provider the meet of the safe default and every entry.
+fn modell_sieht(v: &Vorgabe, art: Art, m: Modellbezug<'_>, rang: usize) -> bool {
+    let sicher = art == Art::Lokal || rang != v.hoechste();
+    let enthaelt = |e: &Modellklassen| e.klassen.iter().any(|k| v.rang(k) == Some(rang));
+    let Some(anbieter) = m.anbieter.filter(|a| !a.is_empty()) else {
+        return sicher && v.modellklassen.iter().all(enthaelt);
+    };
+    let eigene = || {
+        v.modellklassen
+            .iter()
+            .filter(move |e| e.anbieter == anbieter)
+    };
+    let vorgabe = eigene()
+        .find(|e| e.modell.is_none())
+        .map_or(sicher, enthaelt);
+    match m.modell.filter(|x| !x.is_empty()) {
+        None => vorgabe && eigene().filter(|e| e.modell.is_some()).all(enthaelt),
+        Some(modell) => eigene()
+            .find(|e| e.modell.as_deref() == Some(modell))
+            .map_or(vorgabe, enthaelt),
     }
 }
 
@@ -371,7 +533,13 @@ fn wirksamer_rang(v: &Vorgabe, einheit: &Einheit<'_>, kunde: Option<&str>) -> Op
 }
 
 /// The rules D2 to D11 in table order; `wirksam` is the effective class, `None` for a class that is given but unknown.
-fn pruefen(v: &Vorgabe, wirksam: Option<usize>, route: Option<&str>, kunde: Option<&str>) -> Grund {
+fn pruefen(
+    v: &Vorgabe,
+    wirksam: Option<usize>,
+    route: Option<&str>,
+    kunde: Option<&str>,
+    empfaenger: &[Modellbezug<'_>],
+) -> Grund {
     let route = match route {
         None | Some("") => return Grund::RouteFehlt,
         Some(r) => r,
@@ -387,6 +555,13 @@ fn pruefen(v: &Vorgabe, wirksam: Option<usize>, route: Option<&str>, kunde: Opti
     };
     if wirksam > routenrang {
         return Grund::KlasseUeberRoute;
+    }
+    let alle_sehen = !empfaenger.is_empty()
+        && empfaenger
+            .iter()
+            .all(|m| modell_sieht(v, eintrag.art, *m, wirksam));
+    if !alle_sehen {
+        return Grund::KlasseNichtFuerModell;
     }
     if wirksam != v.hoechste() {
         return Grund::Frei;

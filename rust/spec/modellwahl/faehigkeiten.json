@@ -1,0 +1,168 @@
+{
+ "fassung": 1,
+ "stand": "04.12.2026",
+ "harnesses": {
+  "claude": {
+   "version": "2.1.337",
+   "advisor": {
+    "verfuegbar": "ja",
+    "weg": "--advisor <modell>; Einstellung advisorModel",
+    "bedingung": {
+     "anbieter": [
+      "anthropic",
+      "anthropic-aws",
+      "anthropic-google"
+     ],
+     "experimentell": true
+    }
+   },
+   "subagent_modell": {
+    "verfuegbar": "ja",
+    "weg": "Feld model der Subagent-Definition; CLAUDE_CODE_SUBAGENT_MODEL",
+    "bedingung": null
+   },
+   "effort": {
+    "verfuegbar": "ja",
+    "weg": "--effort low|medium|high|xhigh|max|ultracode",
+    "bedingung": null
+   },
+   "schnell": {
+    "verfuegbar": "ja",
+    "weg": "--settings mit fastMode true",
+    "bedingung": {
+     "modelle": [
+      "claude-fable-5-2",
+      "claude-opus-5-5",
+      "claude-opus-5"
+     ]
+    }
+   },
+   "json_tokens": {
+    "verfuegbar": "ja",
+    "weg": "-p --output-format json",
+    "bedingung": null
+   }
+  },
+  "codex": {
+   "version": "0.174.0",
+   "advisor": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "subagent_modell": {
+    "verfuegbar": "ja",
+    "weg": "agents.default_subagent_model",
+    "bedingung": null
+   },
+   "effort": {
+    "verfuegbar": "ja",
+    "weg": "model_reasoning_effort",
+    "bedingung": null
+   },
+   "schnell": {
+    "verfuegbar": "ja",
+    "weg": "features.fast_mode; service_tier fast",
+    "bedingung": null
+   },
+   "json_tokens": {
+    "verfuegbar": "ja",
+    "weg": "exec --json",
+    "bedingung": null
+   }
+  },
+  "copilot": {
+   "version": "1.0.120",
+   "advisor": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "subagent_modell": {
+    "verfuegbar": "ja",
+    "weg": "Feld model eines eigenen Agenten",
+    "bedingung": null
+   },
+   "effort": {
+    "verfuegbar": "ja",
+    "weg": "--reasoning-effort none|minimal|low|medium|high|xhigh|max",
+    "bedingung": null
+   },
+   "schnell": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "json_tokens": {
+    "verfuegbar": "ja",
+    "weg": "--usage-output-file",
+    "bedingung": null
+   }
+  },
+  "opencode": {
+   "version": "2.3.2",
+   "advisor": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "subagent_modell": {
+    "verfuegbar": "ja",
+    "weg": "Feld model eines Agenten",
+    "bedingung": null
+   },
+   "effort": {
+    "verfuegbar": "ja",
+    "weg": "Variante des Modells",
+    "bedingung": null
+   },
+   "schnell": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "json_tokens": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   }
+  },
+  "pi": {
+   "version": "1.8.0",
+   "advisor": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "subagent_modell": {
+    "verfuegbar": "nein",
+    "weg": null,
+    "bedingung": null
+   },
+   "effort": {
+    "verfuegbar": "ja",
+    "weg": "--thinking off|minimal|low|medium|high|xhigh|max",
+    "bedingung": null
+   },
+   "schnell": {
+    "verfuegbar": "nicht_belegt",
+    "weg": null,
+    "bedingung": null
+   },
+   "json_tokens": {
+    "verfuegbar": "ja",
+    "weg": "--mode json",
+    "bedingung": null
+   }
+  }
+ },
+ "raenge": {
+  "claude-haiku-5-5": 1,
+  "claude-sonnet-5": 2,
+  "claude-sonnet-5-5": 2,
+  "claude-opus-4-7": 3,
+  "claude-opus-5": 3,
+  "claude-opus-5-5": 3,
+  "claude-fable-5-2": 4
+ }
+}

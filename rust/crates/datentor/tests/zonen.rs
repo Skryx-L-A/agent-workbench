@@ -33,10 +33,27 @@ const ROUTEN: [&str; 11] = [
 ];
 
 fn vorgabe() -> Vorgabe {
+    vorgabe_lokal(&[])
+}
+
+/// The settings with the routes `lokal` as local routes: rule D16 (addendum A194) keeps the highest class from every cloud
+/// route of a question without a model, so the rules after it are tested on local routes. A release of contract 3 names only
+/// a cloud route (`VorgabeFehler::FreigabeRouteLokal`), so the releases of a route made local are left out.
+fn vorgabe_lokal(lokal: &[&str]) -> Vorgabe {
+    let art = |r: Route| {
+        if lokal.contains(&r.schluessel.as_str()) {
+            Route {
+                art: Art::Lokal,
+                ..r
+            }
+        } else {
+            r
+        }
+    };
     Vorgabe::neu(
         sv(&["a", "b", "c"]),
         None,
-        vec![
+        [
             route("l1", Art::Lokal, Some("c")),
             route("l2", Art::Lokal, Some("a")),
             route("c1", Art::Cloud, Some("c")),
@@ -53,7 +70,10 @@ fn vorgabe() -> Vorgabe {
             route("x2", Art::Cloud, None),
             route("x3", Art::Cloud, None),
             route("x4", Art::Cloud, None),
-        ],
+        ]
+        .into_iter()
+        .map(art)
+        .collect(),
         vec![
             Kunde {
                 schluessel: s("k"),
@@ -76,7 +96,7 @@ fn vorgabe() -> Vorgabe {
                 verboten: vec![],
             },
         ],
-        vec![
+        [
             Freigabe {
                 route: s("c5"),
                 kunde: s("k"),
@@ -85,7 +105,10 @@ fn vorgabe() -> Vorgabe {
                 route: s("c2"),
                 kunde: s("k2"),
             },
-        ],
+        ]
+        .into_iter()
+        .filter(|f| !lokal.contains(&f.route.as_str()))
+        .collect(),
     )
     .expect("valid settings")
 }
@@ -161,8 +184,12 @@ fn regel(
 }
 
 fn zonen(an: bool) -> Zonen {
+    zonen_mit(&vorgabe(), an)
+}
+
+fn zonen_mit(v: &Vorgabe, an: bool) -> Zonen {
     Zonen::neu(
-        &vorgabe(),
+        v,
         an,
         zonen_liste(),
         vec![
@@ -219,10 +246,13 @@ fn a<'a>(klasse: &'a str, route: &'a str) -> A<'a> {
 }
 
 fn frage(z: &Zonen, x: &A<'_>) -> ZonenAntwort {
-    let v = vorgabe();
+    frage_mit(&vorgabe(), z, x)
+}
+
+fn frage_mit(v: &Vorgabe, z: &Zonen, x: &A<'_>) -> ZonenAntwort {
     let e = x.einheit.map(|k| Einheit { klasse: k });
     darf_zonen(
-        &v,
+        v,
         z,
         e.as_ref(),
         x.route,
@@ -562,37 +592,61 @@ fn kundendaten_in_zonen() {
     x.einheit = Some(Some("a"));
     x.kunde = Some("kn");
     assert_eq!(grund(&z, &x), G::Tor(Grund::RouteFuerKundeNichtErlaubt));
+    // D16 (addendum A194) with the option on: the question names no model, so no cloud route gets customer data, in any
+    // zone, with any release; D16 comes after D6 and before the rules of the customer
+    for route in ["c2", "c6", "c1", "c5"] {
+        let mut c = a("c", route);
+        c.grund = Some("g");
+        c.kunde = Some("kv");
+        c.projekt = Some("p1");
+        assert_eq!(
+            grund(&z, &c),
+            G::Tor(Grund::KlasseNichtFuerModell),
+            "{route}"
+        );
+        c.kunde = None;
+        assert_eq!(
+            grund(&z, &c),
+            G::Tor(Grund::KlasseNichtFuerModell),
+            "{route}"
+        );
+        c.einheit = Some(Some("b"));
+        assert_eq!(grund(&z, &c), G::Tor(Grund::Frei), "{route}");
+    }
+    // The same zones with local routes: Z7 and the rules of the customer decide as before the addendum.
+    let v = vorgabe_lokal(&["c2", "c6", "c1", "c5"]);
+    let zl = zonen_mit(&v, true);
+    let g = |x: &A<'_>| frage_mit(&v, &zl, x).grund;
     // Zone with freigabe: route, customer and project must match one release.
     let mut y = a("c", "c2");
     y.kunde = Some("kv");
     y.projekt = Some("p1");
-    assert_eq!(grund(&z, &y), G::Tor(Grund::RouteFuerKundeVerboten));
+    assert_eq!(g(&y), G::Tor(Grund::RouteFuerKundeVerboten));
     y.kunde = Some("k");
-    assert_eq!(grund(&z, &y), G::Tor(Grund::Frei));
+    assert_eq!(g(&y), G::Tor(Grund::Frei));
     y.projekt = Some("p2");
-    assert_eq!(grund(&z, &y), G::ZoneOhneFreigabe);
+    assert_eq!(g(&y), G::ZoneOhneFreigabe);
     y.projekt = None;
-    assert_eq!(grund(&z, &y), G::ZoneOhneFreigabe);
-    // k2 has a release of contract 3 for c2; it is not enough in a zone with freigabe.
+    assert_eq!(g(&y), G::ZoneOhneFreigabe);
+    // k2 has no release of the zone for c2 (its release of contract 3 for c2 is left out with c2 local; releases on cloud routes stand in
+    // `tests/regeln.rs`): a zone with freigabe needs its own release.
     y.kunde = Some("k2");
     y.projekt = Some("p1");
-    assert_eq!(grund(&z, &y), G::ZoneOhneFreigabe);
+    assert_eq!(g(&y), G::ZoneOhneFreigabe);
     let mut w = a("c", "c6");
     w.kunde = Some("k");
     w.projekt = Some("p2");
-    assert_eq!(grund(&z, &w), G::Tor(Grund::Frei));
+    assert_eq!(g(&w), G::Tor(Grund::Frei));
     w.projekt = Some("p1");
-    assert_eq!(grund(&z, &w), G::ZoneOhneFreigabe);
-    // Other zones: a cloud route needs the release of contract 3, a local route does not.
+    assert_eq!(g(&w), G::ZoneOhneFreigabe);
+    // Other zones: a local route needs no release of contract 3.
     let mut c = a("c", "c1");
     c.grund = Some("g");
-    c.kunde = Some("k");
-    assert_eq!(grund(&z, &c), G::Tor(Grund::KundendatenAnCloud));
+    c.kunde = Some("k2");
+    assert_eq!(g(&c), G::Tor(Grund::Frei));
     let mut f = a("c", "c5");
-    f.kunde = Some("k");
-    assert_eq!(grund(&z, &f), G::Tor(Grund::Frei));
     f.kunde = Some("k2");
-    assert_eq!(grund(&z, &f), G::Tor(Grund::KundendatenAnCloud));
+    assert_eq!(g(&f), G::Tor(Grund::Frei));
 }
 
 #[test]

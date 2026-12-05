@@ -9,10 +9,11 @@
   "D4",
   "D6",
   "P3",
+  "D16",
   "D7",
   "D8"
  ],
- "beschreibung": "Treffen mehrere Gründe zu, gilt der erste der Tabelle: D2, P1, P2, D3, D4, D6, P3, dann D7 bis D11.",
+ "beschreibung": "Treffen mehrere Gründe zu, gilt der erste der Tabelle: D2, P1, P2, D3, D4, D6, P3, dann D16 und D7 bis D11.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -60,6 +61,15 @@
     ],
     "verboten": [
      "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-3",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "r-kd"
     ]
    }
   ],
@@ -228,6 +238,16 @@
    "kunde": "k-2",
    "kontext": {
     "nutzer": "p-oe"
+   }
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "r-kd",
+   "kunde": "k-3",
+   "kontext": {
+    "nutzer": "p-kd"
    }
   }
  ]

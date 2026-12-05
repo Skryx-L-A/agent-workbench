@@ -1,5 +1,5 @@
 {
- "beschreibung": "das Gespräch hat keinen Kunden, der Start nennt k-beispiel",
+ "beschreibung": "das Gespräch hat keinen Kunden, der Start nennt k-frei (Stufe 16a frei)",
  "form": "aufruf",
  "lage": {
   "argv": [
@@ -24,7 +24,7 @@
     {
      "schluessel": "cloud-beispiel",
      "art": "cloud",
-     "klasse": "intern",
+     "klasse": "kundendaten",
      "netzziele": [
       {
        "host": "api.cloud.example",
@@ -56,11 +56,23 @@
       "lokal-beispiel"
      ],
      "verboten": []
+    },
+    {
+     "schluessel": "k-frei",
+     "erlaubt": [
+      "cloud-beispiel"
+     ],
+     "verboten": []
     }
    ],
    "kundendaten_an_cloud": {
     "vorgabe": "nie",
-    "freigaben": []
+    "freigaben": [
+     {
+      "route": "cloud-beispiel",
+      "kunde": "k-frei"
+     }
+    ]
    },
    "effort": {
     "grenzen": [
@@ -97,11 +109,25 @@
    "harness": "copilot",
    "modell": "claude-sonnet-5.5",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": "k-frei",
    "arbeitsordner": "/heim/beispiel/projekt",
    "effort": "medium",
    "name": "Auswertung Q4",
    "fortsetzung_von": "s-1"
+  },
+  "firmenvorgabe": {
+   "werte_dazu": {
+    "modellklassen": [
+     {
+      "anbieter": "copilot",
+      "klassen": [
+       "oeffentlich",
+       "intern",
+       "kundendaten"
+      ]
+     }
+    ]
+   }
   },
   "gespraeche": {
    "s-1": {

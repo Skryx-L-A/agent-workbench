@@ -158,6 +158,24 @@ fn schluesseldatei_cases() {
     }
 }
 
+/// Mode 2 is built where `openssl` is: Linux and `x86_64-pc-windows-gnu` (contract 8, section 17a.10, point 9). Everywhere
+/// else, also under `x86_64-pc-windows-msvc`, the call refuses it as not built (`mw.betriebsart_unbekannt`, 64); where it is
+/// built, the call without its options is `mw.aufruf`.
+#[test]
+fn mode_2_only_where_it_is_built() {
+    let gebaut = cfg!(any(target_os = "linux", all(windows, target_env = "gnu")));
+    let ist = aufruf::lies(&[
+        OsString::from("--betriebsart"),
+        OsString::from("kopf-einsetzen"),
+    ]);
+    let soll = if gebaut {
+        Aufruffehler::Aufruf
+    } else {
+        Aufruffehler::BetriebsartUnbekannt
+    };
+    assert_eq!(ist.err(), Some(soll));
+}
+
 /// The call under Windows (contract 8, sections 17a.3 and 17a.7): every case of `aufruf-windows.json` through the library,
 /// without a process. The valid call passes; a key file with a stream, a UNC path or a device path ends it with
 /// `mw.aufruf` (VM-S11a, VM-S11b, VM-S12b), before step 3, so the file is never opened.

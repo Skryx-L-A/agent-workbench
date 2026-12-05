@@ -94,14 +94,14 @@ fn the_harness_table_has_claude_copilot_and_pi() {
     assert_eq!(
         pruef_code(
             &einst,
-            &start_datei("claude", "claude-sonnet-5.5", "cloud-fest", json!("k"))
+            &start_datei("claude", "claude-sonnet-5.5", "cloud-fest", Value::Null)
         ),
         "ok:cloud"
     );
     assert_eq!(
         pruef_code(
             &einst,
-            &start_datei("copilot", "claude-sonnet-5.5", "cloud-fest", json!("k"))
+            &start_datei("copilot", "claude-sonnet-5.5", "cloud-fest", Value::Null)
         ),
         "ok:cloud"
     );

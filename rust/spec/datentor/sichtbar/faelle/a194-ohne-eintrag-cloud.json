@@ -1,0 +1,88 @@
+{
+ "name": "a194-ohne-eintrag-cloud",
+ "regeln": [
+  "D16",
+  "A194",
+  "A50"
+ ],
+ "beschreibung": "Ohne Eintrag sieht ein Cloud-Modell keine Kundendaten, auch mit Freigabe und Route der höchsten Klasse; intern geht.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "cloud-a",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "cloud-i",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-a",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "cloud-a",
+     "cloud-i",
+     "lokal-a"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "cloud-a",
+     "lokal-a"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-a",
+     "kunde": "k-a"
+    }
+   ]
+  }
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-a",
+   "kunde": "k-a",
+   "anbieter": "anb-a",
+   "modell": "modell-x"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "cloud-a",
+   "kunde": null,
+   "anbieter": "anb-a",
+   "modell": "modell-x"
+  },
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "lokal-a",
+   "kunde": "k-a",
+   "anbieter": "wb-lokal",
+   "modell": "lokal-klein"
+  }
+ ]
+}

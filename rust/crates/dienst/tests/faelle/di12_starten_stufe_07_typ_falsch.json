@@ -20,7 +20,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": "1",
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -36,7 +36,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": true,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -52,7 +52,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1.0,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -68,7 +68,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": null
     }
@@ -100,7 +100,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": 7,
      "route": "cloud-beispiel"
     }
@@ -118,7 +118,7 @@
      "harness": [
       "pi"
      ],
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -134,7 +134,7 @@
      "arbeitsordner": 3,
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -150,7 +150,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": "2",
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }

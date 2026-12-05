@@ -200,9 +200,64 @@ Als Startdatei steht zusätzlich `"sitzung": "s-1"` (beziehungsweise `"s-2"`, `"
 ### Entscheidung zu `kunde: null`
 
 `null` ist im Durchstich erlaubt. Gründe: Interne Arbeit ohne Kundenbezug ist der Normalfall; ein erfundener Kunde wäre
-schlechter als `null`. Das Tor `darf(einheit, route, kunde)` nutzt den Kunden der Einheit (der Notiz), nicht den der
-Sitzung (Vertrag 3). Das Feld `kunde` im Start wird im Durchstich von `darf` nicht benutzt. Es bleibt, weil
-der Kundenraum je Sitzung (A53) später darauf aufbaut.
+schlechter als `null`. Ein Start mit `kunde: null` fragt das Tor nicht und bleibt auf jeder Route so gültig wie bisher.
+
+**Stufe 16a, Kundenachse am Start** (Entscheid des Orchestrators, 04.12.2026; A50, A51, A194). Ist `kunde` nicht `null`,
+fragt der Start das Tor `darf` (Vertrag 3 mit Nachtrag A194) für eine Einheit ohne Klasse dieses Kunden; sie gilt als höchste
+Klasse (D5). Route, Anbieter und Modell sind die des Starts: der Anbieter nach Vertrag `modellwahl` (`copilot` für `copilot`,
+`wb-lokal` für `pi` und `opencode`, sonst keiner), das Modell aus dem Start (keines, wenn die CLI das Modell wählt). Sagt das Tor
+„darf nicht“, endet der Start mit `start.kunde_route_gesperrt`. Den Grund des Tors (etwa `klasse-nicht-fuer-modell`) trägt nur
+die Protokollzeile, nie die Antwort an Ansicht oder Modell. Weist das Tor die Einstellungen ab, entsteht kein Tor, und der Start
+ist ebenso gesperrt (fail closed). **Ohne Eintrag in `modellklassen` ist jeder Cloud-Start mit Kunde gesperrt, auch mit
+Freigabe (sichere Vorgabe); der Admin lockert über `modellklassen` auf Ebene `firma`** (Vertrag `regelebenen`, Abschnitt 15.20).
+Auf einer lokalen Route gelten die Klasse der Route (D6) und `erlaubt`/`verboten` des Kunden (D9, D10).
+
+alt: „Das Tor `darf(einheit, route, kunde)` nutzt den Kunden der Einheit (der Notiz), nicht den der Sitzung (Vertrag 3). Das Feld
+`kunde` im Start wird im Durchstich von `darf` nicht benutzt. Es bleibt, weil der Kundenraum je Sitzung (A53) später darauf aufbaut.“
+
+**Umstellung der Fälle** (Entscheid A des Orchestrators, 04.12.2026). `bau-faelle.py` stellt die Fälle an einer Stelle um
+(`stufe_16a`):
+- Ein gültiger Fall mit Kunde, den 16a sperrt, erwartet `start.kunde_route_gesperrt`. Es sind 34 Fälle; dazu kommen 33 Zwillinge
+  `<name>-ohne-kunde` mit `kunde: null` und der alten Erwartung.
+- Ein Fall, der an Stufe 17 oder 18 scheitert und den 16a sperrt, sowie jeder `aufruf`-Fall mit gesperrtem Start bekommen
+  `kunde: null` statt `k-beispiel`. Ihre Erwartung bleibt; nur der Wert `kunde` in Marken, Gesprächen und Zeilen folgt der Eingabe.
+- Jeder dieser Fälle an Stufe 17 oder 18 (14 Fälle der Formen `anfrage` und `datei`) bekommt einen Zwilling `<name>-mit-kunde`
+  mit `k-beispiel`, der `start.kunde_route_gesperrt` erwartet: Stufe 16a geht beiden Stufen vor. Die `aufruf`-Fälle bekommen
+  keinen Zwilling; mit Kunde erreicht ihr Start den Aufruf nie, und das zeigen `aufruf-16a-cloud-mit-kunde` und
+  `aufruf-16a-cloud-ohne-modellklassen`.
+- Kein Fall, der schon `kunde: null` trug, ändert Eingabe oder Erwartung.
+- Ein `aufruf`-Fall, dessen Gegenstand der Kunde des Starts ist, bekommt kein `kunde: null`, sondern einen Kunden, den Stufe 16a
+  durchlässt: `aufruf-f2-fortsetzen-kunde-null-im-gespraech` und `aufruf-f2-fortsetzen-anderer-kunde` starten `copilot` mit `k-frei`
+  auf der Cloud-Route der Klasse `kundendaten`, mit Freigabe und einem Eintrag der Firma in `modellklassen` (wie
+  `aufruf-16a-cloud-mit-modellklassen`). Ihre Erwartung bleibt `lauf.fortsetzung_fremd`. `stufe_16a` lässt jeden `aufruf`-Fall mit
+  Einträgen in `firmenvorgabe.werte_dazu.modellklassen` unverändert. Grund: Mit `kunde: null` im Start glichen sich im ersten Fall Start
+  und Gespräch, und der Start lief. alt: „sowie jeder `aufruf`-Fall mit gesperrtem Start bekommen `kunde: null` statt `k-beispiel`“
+  galt auch für diese beiden Fälle (Entscheid des Orchestrators, 05.12.2026: die fehlende Sperre muss wieder sperren).
+Die neuen Fälle heißen `anfrage-16a-*`, `datei-16a-*` und `aufruf-16a-*`.
+
+**Einträge in `modellklassen` für Stufe 16a** (Vertrag `regelebenen`, Abschnitt 15.20; Entscheid des Orchestrators,
+04.12.2026). Stufe 16a liest die wirksame Liste `regelebenen::modellklassen::wirksam`. Der Dienst nimmt sie aus seinen geladenen
+Ebenen: für die Person der Ansicht, die startet, mit ihren Gruppen und ihrer Ebene; ohne Pseudonym (Lauf eines Orchestrators, Ansicht
+ohne Person) muss der Start mit der Liste der Firma und mit der Liste jeder Person bestehen, die die Ebenen nennen (die engste Auswahl).
+`lauf` nimmt in Schritt 4 die Liste der Ebene `firma` aus der Firmenvorgabe; diese trägt nur Werte der Firma. Ohne Firmenvorgabe, mit falschen Rechten oder ohne Wert gibt es keinen Eintrag;
+dann gilt die sichere Vorgabe. Ein Eintrag mit `sichere_vorgabe: true` (die Firma hat für das Paar keinen Eintrag) bekommt auf einer
+Cloud-Route nie die höchste Klasse. Ist ein Wert nicht lesbar (`ebenen.wert_ungueltig`) oder lehnt das Tor einen Eintrag ab, entsteht
+kein Tor, und jeder Start mit Kunde ist gesperrt (fail closed). Ein Start ohne Kunde fragt das Tor nicht. Offen: `lauf` prüft ohne
+Gruppen und Personen, weil die Firmenvorgabe nur die Ebene `firma` trägt; die engere Prüfung macht der Dienst vor jedem Start. Der Crate bietet `start::pruefen_mit(start, einstellungen, modellklassen)`;
+`start::pruefen` ist dieselbe Prüfung ohne Eintrag.
+
+Ein Fall der Formen `anfrage` und `datei` darf das Feld `modellklassen` tragen: die wirksame Liste (Schema
+`$defs/modellklassen_wirksam` von `regelebenen`) oder `{"code": "ebenen.wert_ungueltig"}`, wenn sie nicht lesbar ist. Ohne das Feld
+gibt es keinen Eintrag. Ein `aufruf`-Fall nennt die Einträge in `firmenvorgabe.werte_dazu`; der Läufer legt sie zu den Werten der
+Firmenvorgabe. Neue Fälle: `anfrage-16a-cloud-mit-modellklassen`, `datei-16a-cloud-mit-modellklassen`,
+`anfrage-16a-copilot-mit-modellklassen` (gültig), `anfrage-16a-modellklassen-zu-niedrig`, `anfrage-16a-tor-einstellungen-kaputt`,
+`anfrage-16a-modellklassen-klasse-unbekannt`, `anfrage-16a-modellklassen-sichere-vorgabe`, `anfrage-16a-modellklassen-anderes-modell`,
+`anfrage-16a-claude-mit-modellklassen`, `anfrage-16a-lokal-modellklassen-zu-niedrig` (gesperrt), `anfrage-16a-modellklassen-ohne-kunde`,
+`anfrage-16a-lokal-sichere-vorgabe` (gültig), dazu `aufruf-16a-cloud-mit-modellklassen` (der Lauf erreicht das Kind wie
+`aufruf-gueltig-copilot`) und `aufruf-16a-cloud-ohne-modellklassen` (gesperrt). Ein Cloud-Start mit Kunde ist nur mit `copilot` frei:
+`claude` hat nach Vertrag `modellwahl` keinen Anbieter, also gilt der Schnitt über alle Einträge und die sichere Vorgabe.
+alt: „Ausstehend bis `modellklassen` auf `development` liegt: ein `aufruf`-Fall „Cloud mit Kunde, Freigabe und passendem Eintrag in
+`modellklassen` → Start“. Bis dahin hat der Start keinen Weg zu den Einträgen.“
 
 ### Die Route ist für den Agenten nicht änderbar
 
@@ -256,6 +311,7 @@ Ansicht durch.
 | 14 | `start.route_unbekannt` | `route` steht nicht in der Einstellungsdatei | `Route unbekannt` |
 | 15 | `start.modell_route` | die Route trägt ein `modell` (lokal wie Cloud nur, wenn das Feld steht; eine lokale Route der Fassung 2 darf ohne `modell` sein, Abschnitt „Lokale Route ohne Modell“) und `modell` des Starts ist nicht genau gleich; ohne `modell` an der Route vergleicht Stufe 15 nichts, und an einer lokalen Route verlangt dann Schritt 4a ein Modell im Start (Entscheid des Orchestrators, 01.12.2026; Fund 12 der Prüfrunde vom 01.12.2026; alt: „Einstellungen der Fassung 2: jede lokale Route, eine Cloud-Route nur, wenn das Feld steht“) | `Modell passt nicht zur Route` |
 | 16 | `start.kunde_unbekannt` | `kunde` ist nicht `null` und steht nicht in der Einstellungsdatei | `Kunde unbekannt` |
+| 16a | `start.kunde_route_gesperrt` | `kunde` ist nicht `null`, und das Tor `darf` sperrt Kundendaten dieses Kunden auf Route, Anbieter und Modell des Starts (Abschnitt „Entscheidung zu `kunde: null`“, Stufe 16a; Entscheid des Orchestrators, 04.12.2026) | `Route fuer diesen Kunden gesperrt` |
 | 17 | `start.harness_route_unvertraeglich` | Art der Route passt nicht zum Harness | `Harness passt nicht zur Route` |
 
 **Stufen der Fassung 2** (Nachtrag 26.11.2026). Sie stehen zwischen den vorhandenen Stufen; deren Nummern bleiben:

@@ -1,0 +1,106 @@
+{
+ "name": "a194-route-enger-als-modell",
+ "regeln": [
+  "D6",
+  "D16",
+  "A34"
+ ],
+ "beschreibung": "Der strengere Wert gewinnt: modell-x darf kundendaten, die Route cloud-i aber nur bis intern; umgekehrt sperrt das Modell auf der weiten Route.",
+ "vorgabe": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "routen": [
+   {
+    "schluessel": "cloud-a",
+    "art": "cloud",
+    "klasse": "kundendaten"
+   },
+   {
+    "schluessel": "cloud-i",
+    "art": "cloud",
+    "klasse": "intern"
+   },
+   {
+    "schluessel": "lokal-a",
+    "art": "lokal",
+    "klasse": "kundendaten"
+   }
+  ],
+  "kunden": [
+   {
+    "schluessel": "k-a",
+    "erlaubt": [
+     "cloud-a",
+     "cloud-i",
+     "lokal-a"
+    ]
+   },
+   {
+    "schluessel": "k-b",
+    "erlaubt": [
+     "cloud-a",
+     "lokal-a"
+    ]
+   }
+  ],
+  "kundendaten_an_cloud": {
+   "vorgabe": "nie",
+   "freigaben": [
+    {
+     "route": "cloud-a",
+     "kunde": "k-a"
+    }
+   ]
+  },
+  "modellklassen": [
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "kundendaten"
+    ],
+    "modell": "modell-x"
+   },
+   {
+    "anbieter": "anb-a",
+    "klassen": [
+     "oeffentlich",
+     "intern"
+    ],
+    "modell": "modell-y"
+   }
+  ]
+ },
+ "anfragen": [
+  {
+   "einheit": {
+    "klasse": "kundendaten"
+   },
+   "route": "cloud-i",
+   "kunde": "k-a",
+   "anbieter": "anb-a",
+   "modell": "modell-x"
+  },
+  {
+   "einheit": {
+    "klasse": "intern"
+   },
+   "route": "cloud-i",
+   "kunde": null,
+   "anbieter": "anb-a",
+   "modell": "modell-x"
+  },
+  {
+   "einheit": {
+    "klasse": "oeffentlich"
+   },
+   "route": "cloud-i",
+   "kunde": null,
+   "anbieter": "anb-a",
+   "modell": "modell-x"
+  }
+ ]
+}

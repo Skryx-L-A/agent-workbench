@@ -598,7 +598,7 @@ fn starten(c: &mut Probe) -> String {
     let n = c.nachrichten.len();
     c.ereignis(
         &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {"fassung": 1, "harness": "claude", "modell": "m",
-        "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "/tmp"}}),
+        "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "/tmp"}}),
     );
     assert!(
         c.warte(Duration::from_secs(10), |p| p.nachrichten[n..]

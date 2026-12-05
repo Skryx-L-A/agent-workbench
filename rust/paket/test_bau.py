@@ -6408,7 +6408,7 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     # (OPEN 41) EventMessageFile of every source: REG_EXPAND_SZ `#%` and the fixed message file of the system, never a file of the
     # package. alt: no EventMessageFile (decision of the orchestrator, 04.12.2026)
     quellen = []
-    for q in ("wb-halter", "wb-plattform", "wb-helfer"):
+    for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"):
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7"))
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "EventMessageFile", "#%" + MSI_MELDUNGSDATEI))
     for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
@@ -6886,11 +6886,11 @@ class MsiBau(unittest.TestCase):
         dumps = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
         quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
         soll = {("HKLM", dumps + s, "DumpCount", "integer", "0") for s in MSI_LOCALDUMPS}
-        soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform", "wb-helfer")}
+        soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle")}
         # (OPEN 41) EventMessageFile: the fixed message file of the system, expandable, never a program of the package, which the
         # service EventLog would hold (alt: no EventMessageFile, decision of the orchestrator, 04.12.2026)
         soll |= {("HKLM", quelle + q, "EventMessageFile", "expandable", MSI_MELDUNGSDATEI) for q in ("wb-halter", "wb-plattform",
-                                                                                                    "wb-helfer")}
+                                                                                                    "wb-helfer", "wb-stelle")}
         self.assertEqual(set(werte), soll)
         self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes"])
         # the key path of the event sources stays TypesSupported of wb-halter; every RegistryValue has its own Id
@@ -6900,7 +6900,7 @@ class MsiBau(unittest.TestCase):
         # counter-check: without bin/wb-plattform.exe both sources keep both values; the value names no file of the build
         _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
         namen = {(r.get("Key"), r.get("Name"), r.get("Value")) for r in ohne.iter(ns + "RegistryValue")}
-        for q in ("wb-halter", "wb-plattform", "wb-helfer"):
+        for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"):
             self.assertIn((quelle + q, "TypesSupported", "7"), namen)
             self.assertIn((quelle + q, "EventMessageFile", MSI_MELDUNGSDATEI), namen)
         self.assertFalse(any("[#" in (r.get("Value") or "") for r in wurzel.iter(ns + "RegistryValue")))
@@ -6939,6 +6939,20 @@ class MsiBau(unittest.TestCase):
         r = self.lauf("wxs", "--rust", rust, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
         self.assertEqual(r.returncode, 65)
         self.assertTrue(r.stderr.startswith("paket.localdumps_fehlt:"), r.stderr)
+
+    def test_the_stelle_is_an_event_source_as_the_holder(self):
+        # contract stelle, 16.8 "Ereignisprotokoll" (decision of the contract holder, 05.12.2026): the source wb-stelle with the
+        # values of wb-halter, so that its events (start, diagnosis, refusals) land under its own name
+        self.assertEqual(self.bau.EREIGNISQUELLEN, ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"))
+        self.assertEqual(self.bau.DIENSTE["lib/werkbank-stelle.exe"][0], "wb-stelle")
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
+        werte = {q: {(r.get("Name"), r.get("Type"), r.get("Value")) for r in wurzel.iter(ns + "RegistryValue")
+                     if r.get("Key") == quelle + q}
+                 for q in ("wb-halter", "wb-stelle")}
+        self.assertEqual(werte["wb-stelle"], werte["wb-halter"])
+        self.assertEqual(len(werte["wb-stelle"]), 2)
 
     def test_the_admin_helper_is_the_one_service_under_localsystem(self):
         # contract windows-einschluss, "Admin-Helfer (`helfer`)"; decision of the orchestrator, 04.12.2026

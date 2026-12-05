@@ -17,6 +17,7 @@ use crate::http::{self, KoerperLeser, Lesefehler};
 use crate::pfad::pfad_feld;
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, Modellweg};
+use crate::schein::Schein;
 use crate::schluessel::Schluessel;
 use crate::sperre::{Formen, Sperre};
 use crate::ziel::{Verbinder, Ziel};
@@ -42,6 +43,9 @@ pub struct Lage {
     pub probelauf: Option<Zaehlung>,
     /// Whether the whole path stands in the field `pfad` of the line (`--protokoll-pfad-voll`, section 8).
     pub pfad_voll: bool,
+    /// The certificate of the run (section 17a.3, point "Schein je Anfrage"): under Windows always set, and then every request
+    /// must carry it ([`Code::ScheinFalsch`]); `None` under Unix, where no request is checked for it.
+    pub schein: Option<Schein>,
 }
 
 /// The result of one request for its line.
@@ -149,6 +153,12 @@ impl Dienst {
         let Some((kopf, rest)) = http::lies_anfragekopf(h) else {
             return Some(ablehnen(h, Code::AnfrageUnlesbar));
         };
+        // The certificate first, before the path, the places, the rules and the body; its line carries no path.
+        if let Some(schein) = &self.lage.schein
+            && !schein.angenommen(kopf.felder.iter().map(|(n, w)| (n.as_str(), w.as_str())))
+        {
+            return Some(ablehnen(h, Code::ScheinFalsch));
+        }
         *pfad = Some(pfad_feld(&kopf.ziel, self.lage.pfad_voll));
         let Ok(laenge) = kopf.inhaltslaenge() else {
             return Some(ablehnen(h, Code::AnfrageUnlesbar));
@@ -378,6 +388,7 @@ mod tests {
             schluessel: Schluessel::fuer_test(b"k"),
             probelauf: None,
             pfad_voll: false,
+            schein: None,
         };
         Arc::new(Dienst::neu(lage, Box::new(Nie), Box::new(|| 0)))
     }

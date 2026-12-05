@@ -10,6 +10,7 @@ use crate::aufruf;
 use crate::betrieb::Uhr;
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, Probelauf};
+use crate::schein::{self, Schein};
 use crate::schluessel::Schluesselfehler;
 
 /// A failure before readiness: code, fixed reason and exit code of section 4.
@@ -56,6 +57,16 @@ pub enum Startfehler {
     HalterFehler,
     /// `mw.halter_frist`, exit 75 (mode 2, step 3: no answer to `schluessel.vorhanden` within `FRIST_START`).
     HalterFrist,
+    /// `mw.dienstteil_fehlt`, exit 75 (mode 2 under Windows, step 3: the pipe of the service part is missing, busy or closes
+    /// without a byte, section 17a.10, point 2).
+    DienstteilFehlt,
+    /// `mw.dienstteil_unecht`, exit 78 (mode 2 under Windows, step 3: the owner of the pipe instance is not the service SID).
+    DienstteilUnecht,
+    /// `mw.dienstteil_fehler`, exit 78 (mode 2 under Windows, step 3: a break, an unreadable line, `mw.intern` or
+    /// `mw.teile_weichen_ab` of the service part).
+    DienstteilFehler,
+    /// `mw.protokoll_fremd`, exit 78 (mode 2 under Windows, step 3: the folder of the chain does not belong to the caller).
+    ProtokollFremd,
     /// `mw.ziel_unaufloesbar`, exit 69.
     ZielUnaufloesbar,
     /// `mw.ziel_oeffentlich`, exit 69 (mode 1, step 6: an address of the target outside the network of the firm).
@@ -97,6 +108,10 @@ impl Startfehler {
             Self::HalterKeinSchluessel => "mw.halter_kein_schluessel",
             Self::HalterFehler => "mw.halter_fehler",
             Self::HalterFrist => "mw.halter_frist",
+            Self::DienstteilFehlt => "mw.dienstteil_fehlt",
+            Self::DienstteilUnecht => "mw.dienstteil_unecht",
+            Self::DienstteilFehler => "mw.dienstteil_fehler",
+            Self::ProtokollFremd => "mw.protokoll_fremd",
             Self::ZielUnaufloesbar => "mw.ziel_unaufloesbar",
             Self::ZielOeffentlich => "mw.ziel_oeffentlich",
             Self::SocketBelegt => "mw.socket_belegt",
@@ -130,6 +145,10 @@ impl Startfehler {
             Self::HalterKeinSchluessel => "kein Schluessel beim Halter",
             Self::HalterFehler => "Halter lehnte ab",
             Self::HalterFrist => "Halter antwortete nicht",
+            Self::DienstteilFehlt => "Dienstteil nicht erreichbar",
+            Self::DienstteilUnecht => "Dienstteil nicht echt",
+            Self::DienstteilFehler => "Dienstteil lehnte ab",
+            Self::ProtokollFremd => "Protokollordner fremd",
             Self::ZielUnaufloesbar => "Ziel nicht aufloesbar",
             Self::ZielOeffentlich => "Ziel ausserhalb des Firmennetzes",
             Self::SocketBelegt => "Socket belegt oder nicht anlegbar",
@@ -156,10 +175,14 @@ impl Startfehler {
             | Self::CaUngueltig
             | Self::HalterUnecht
             | Self::HalterKeinSchluessel
-            | Self::HalterFehler => 78,
+            | Self::HalterFehler
+            | Self::DienstteilUnecht
+            | Self::DienstteilFehler
+            | Self::ProtokollFremd => 78,
             // The holder is missing or silent (section 5.1, table of the holder way): an exit of its own, so that "Lauf
             // starten" can name the holder without reading stderr (Projektentscheid, 27.11.2026).
-            Self::HalterFehlt | Self::HalterFrist => 75,
+            // The pipe of the service part is missing (section 17a.10, point 8): the same reason, the service may still start.
+            Self::HalterFehlt | Self::HalterFrist | Self::DienstteilFehlt => 75,
             Self::ZielUnaufloesbar | Self::ZielOeffentlich | Self::ElternWeg => 69,
             Self::SocketBelegt | Self::ZaehlungFehler | Self::ProtokollFehlt => 74,
             Self::Intern | Self::KindVerboten => 70,
@@ -219,6 +242,27 @@ pub fn umgebung_sicher(wert: impl Fn(&'static str) -> Option<OsString>) -> bool 
     UMGEBUNG_UNSICHER.iter().all(|n| wert(n).is_none())
 }
 
+/// The certificate of the run under Windows, in stage 0 right after [`umgebung_sicher`] (section 17a.3, point "Schein je
+/// Anfrage"): `wert` reads [`schein::UMGEBUNG`] from the own environment, which must hold exactly the form of [`Schein`]; then
+/// `loeschen` removes the variable from the own environment, and `wert` must no longer see it. The variable comes over the
+/// environment, never argv, never a file (decision of the orchestrator, 04.12.2026).
+///
+/// # Errors
+/// [`Startfehler::Aufruf`] (64) when the variable is missing or has another form; [`Startfehler::UmgebungRest`] (78) when the
+/// removal fails or the variable is still there afterwards.
+pub fn schein_nehmen(
+    wert: impl Fn(&'static str) -> Option<OsString>,
+    loeschen: impl FnOnce(&'static str) -> bool,
+) -> Result<Schein, Startfehler> {
+    let s = wert(schein::UMGEBUNG)
+        .and_then(|w| Schein::aus(&w))
+        .ok_or(Startfehler::Aufruf)?;
+    if !loeschen(schein::UMGEBUNG) || wert(schein::UMGEBUNG).is_some() {
+        return Err(Startfehler::UmgebungRest);
+    }
+    Ok(s)
+}
+
 /// Step 1 under Windows (section 17a.2, decision of the orchestrator, 01.12.2026, E5): the result of
 /// `winsys::kernabbild_abschirmen` (exclusion from Windows Error Reporting, key `LocalDumps\modellweg.exe` with `DumpCount` 0)
 /// as the behaviour of the start. A refusal writes the line of [`Startfehler::Kernabbild`] and a second line
@@ -239,9 +283,9 @@ pub fn abschirmen_windows(
     Err(exit)
 }
 
-/// The beginning of the start under Windows, before the call is read: stage 0 (`wert` reads one variable of the own
-/// environment) and then step 1 (`schritt_1`, the core image step). `schritt_1` runs only after stage 0 has passed, and the
-/// caller goes on to the call, the key file and the port only after `Ok`. Nothing here reads a file or opens a port.
+/// The beginning of the service part under Windows (`--dienstteil`), which takes no certificate: stage 0 (`wert` reads one
+/// variable of the own environment) and then step 1 (`schritt_1`, the core image step). `schritt_1` runs only after stage 0 has
+/// passed. Nothing here reads a file or opens a pipe.
 ///
 /// # Errors
 /// The exit code of stage 0 (78) or of step 1 (5), after its stderr lines.
@@ -254,6 +298,29 @@ pub fn anfang_windows(
         return Err(fehler(stderr, Startfehler::UmgebungUnsicher));
     }
     abschirmen_windows(schritt_1(), stderr)
+}
+
+/// The beginning of the start of a run under Windows, before the call is read: stage 0 (`wert` reads one variable of the own
+/// environment: first the variables of OpenSSL, then the certificate of the run with [`schein_nehmen`], which `loeschen` removes
+/// from the environment) and then step 1 (`schritt_1`, the core image step). `schritt_1` runs only after stage 0 has passed, and
+/// the caller goes on to the call, the key file and the port only after `Ok`, with the certificate. Nothing here reads a file or
+/// opens a port, and the certificate never goes to stderr.
+///
+/// # Errors
+/// The exit code of stage 0 (78 for a variable of OpenSSL and for a certificate that stays in the environment, 64 for a missing
+/// certificate or one of another form) or of step 1 (5), after its stderr lines.
+pub fn anfang_windows_mit_schein(
+    wert: impl Fn(&'static str) -> Option<OsString>,
+    loeschen: impl FnOnce(&'static str) -> bool,
+    schritt_1: impl FnOnce() -> Result<(), winsys::Kernabbildfehler>,
+    stderr: &mut dyn Write,
+) -> Result<Schein, u8> {
+    if !umgebung_sicher(&wert) {
+        return Err(fehler(stderr, Startfehler::UmgebungUnsicher));
+    }
+    let s = schein_nehmen(wert, loeschen).map_err(|f| fehler(stderr, f))?;
+    abschirmen_windows(schritt_1(), stderr)?;
+    Ok(s)
 }
 
 /// The name of the program in the start line of a trial run.
@@ -319,6 +386,52 @@ pub fn abbruch_melden(stderr: &mut dyn Write, a: &Abbruch) -> u8 {
     exit
 }
 
+/// Step 2: a refused call as its failure of the start (all exit 64).
+impl From<aufruf::Aufruffehler> for Startfehler {
+    fn from(f: aufruf::Aufruffehler) -> Self {
+        match f {
+            aufruf::Aufruffehler::Aufruf => Self::Aufruf,
+            aufruf::Aufruffehler::BetriebsartUnbekannt => Self::BetriebsartUnbekannt,
+            aufruf::Aufruffehler::ProbelaufAufruf => Self::ProbelaufAufruf,
+        }
+    }
+}
+
+/// Step 6 of mode 1: a refused target as its failure of the start.
+impl From<crate::ziel::Aufloesfehler> for Startfehler {
+    fn from(f: crate::ziel::Aufloesfehler) -> Self {
+        match f {
+            crate::ziel::Aufloesfehler::Unaufloesbar => Self::ZielUnaufloesbar,
+            crate::ziel::Aufloesfehler::Oeffentlich => Self::ZielOeffentlich,
+        }
+    }
+}
+
+/// Steps 8 and 9 under Windows: the line of a trial run on stderr, then `bereit` (the ready line with its LF) on stdout. A
+/// ready line that cannot be written is `mw.intern`.
+///
+/// # Errors
+/// The exit code of `mw.intern`, after its stderr line.
+pub fn bereit_melden(
+    probelauf: bool,
+    bereit: &str,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<(), u8> {
+    if probelauf {
+        let _ = stderr.write_all(PROBELAUF_ZEILE.as_bytes());
+        let _ = stderr.flush();
+    }
+    if stdout
+        .write_all(bereit.as_bytes())
+        .and_then(|()| stdout.flush())
+        .is_err()
+    {
+        return Err(fehler(stderr, Startfehler::Intern));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,15 +463,130 @@ mod tests {
         assert_eq!(winsys::KERNABBILD_EXIT, Startfehler::Kernabbild.exit());
     }
 
-    /// The order of the beginning under Windows: stage 0 before step 1, and step 1 is the only thing that runs after it. A
-    /// variable of OpenSSL ends with 78 before the core image step runs; a refusal of step 1 ends with 5; only success lets the
-    /// caller go on to the call, the key file and the port.
+    const SCHEIN: &str = "wbs_0123456789abcdefghijklmnopqrstuvwxyzABCDE-_";
+
+    /// An environment for the tests: the variable of the certificate as given until `loeschen` takes it out, nothing else.
+    struct Umgebung {
+        schein: std::cell::RefCell<Option<OsString>>,
+        unsicher: bool,
+    }
+
+    impl Umgebung {
+        fn mit(schein: Option<&str>) -> Self {
+            Self {
+                schein: std::cell::RefCell::new(schein.map(OsString::from)),
+                unsicher: false,
+            }
+        }
+
+        fn wert(&self, name: &'static str) -> Option<OsString> {
+            if name == schein::UMGEBUNG {
+                return self.schein.borrow().clone();
+            }
+            (self.unsicher && name == "SSL_CERT_FILE").then(OsString::new)
+        }
+
+        fn loeschen(&self, name: &'static str) -> bool {
+            assert_eq!(name, schein::UMGEBUNG);
+            *self.schein.borrow_mut() = None;
+            true
+        }
+    }
+
+    /// The order of the beginning under Windows: stage 0 (the variables of OpenSSL, then the certificate) before step 1, and
+    /// step 1 is the only thing that runs after it. A variable of OpenSSL ends with 78 before the certificate is read and before
+    /// the core image step runs; a refusal of step 1 ends with 5; only success lets the caller go on to the call, the key file
+    /// and the port.
     #[test]
     fn unter_windows_kommt_stufe_0_vor_schritt_1() {
+        let u = Umgebung {
+            unsicher: true,
+            ..Umgebung::mit(Some(SCHEIN))
+        };
+        let mut lief = false;
+        let mut geloescht = false;
+        let mut err = Vec::new();
+        let r = anfang_windows_mit_schein(
+            |n| u.wert(n),
+            |_| {
+                geloescht = true;
+                true
+            },
+            || {
+                lief = true;
+                Ok(())
+            },
+            &mut err,
+        );
+        assert_eq!(r.err(), Some(78));
+        assert!(!lief, "step 1 must not run after a failed stage 0");
+        assert!(
+            !geloescht,
+            "the certificate is taken only after the check of OpenSSL"
+        );
+        assert_eq!(err, b"mw.umgebung_unsicher: Umgebung unsicher\n");
+
+        let u = Umgebung::mit(Some(SCHEIN));
+        let mut err = Vec::new();
+        let r = anfang_windows_mit_schein(
+            |n| u.wert(n),
+            |n| u.loeschen(n),
+            || Err(Kernabbildfehler::LocaldumpsFehlt),
+            &mut err,
+        );
+        assert_eq!(r.err(), Some(5));
+        assert_eq!(
+            err,
+            b"mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: kernabbild.localdumps_fehlt\n"
+        );
+
+        let u = Umgebung::mit(Some(SCHEIN));
+        let mut lief = false;
+        let mut err = Vec::new();
+        let r = anfang_windows_mit_schein(
+            |n| u.wert(n),
+            |n| u.loeschen(n),
+            || {
+                assert!(u.schein.borrow().is_none(), "step 1 runs after the removal");
+                lief = true;
+                Ok(())
+            },
+            &mut err,
+        );
+        let s = r.expect("ready for the call");
+        assert!(s.angenommen([("x-api-key", SCHEIN)]));
+        assert!(lief);
+        assert!(err.is_empty(), "no line on success");
+        assert!(u.schein.borrow().is_none(), "the variable is gone");
+    }
+
+    /// The service part (`--dienstteil`) takes no certificate: without one it passes stage 0 and runs step 1, never 64
+    /// `mw.aufruf`. A variable of OpenSSL still ends with 78 before step 1, a refusal of step 1 with 5.
+    #[test]
+    fn der_dienstteil_startet_ohne_schein() {
+        let u = Umgebung::mit(None);
         let mut lief = false;
         let mut err = Vec::new();
         let r = anfang_windows(
-            |n| (n == "SSL_CERT_FILE").then(OsString::new),
+            |n| u.wert(n),
+            || {
+                lief = true;
+                Ok(())
+            },
+            &mut err,
+        );
+        assert_eq!(r, Ok(()));
+        assert!(lief);
+        assert!(err.is_empty(), "no line on success");
+
+        let u = Umgebung {
+            unsicher: true,
+            ..Umgebung::mit(None)
+        };
+        let mut lief = false;
+        let mut err = Vec::new();
+        let r = anfang_windows(
+            |n| u.wert(n),
             || {
                 lief = true;
                 Ok(())
@@ -369,30 +597,129 @@ mod tests {
         assert!(!lief, "step 1 must not run after a failed stage 0");
         assert_eq!(err, b"mw.umgebung_unsicher: Umgebung unsicher\n");
 
+        let u = Umgebung::mit(None);
         let mut err = Vec::new();
         let r = anfang_windows(
-            |_| None,
+            |n| u.wert(n),
             || Err(Kernabbildfehler::LocaldumpsFehlt),
             &mut err,
         );
         assert_eq!(r, Err(5));
-        assert_eq!(
-            err,
-            b"mw.kernabbild: Kernabbild nicht abschirmbar\nmw.kernabbild_grund: kernabbild.localdumps_fehlt\n"
-        );
+    }
 
+    /// The certificate in stage 0 under Windows (section 17a.3, point "Schein je Anfrage"): missing or of another form ends with
+    /// 64 `mw.aufruf` before step 1 and without a removal; a removal that fails, or a variable that is still there after it, ends
+    /// with 78 `mw.umgebung_rest`. No line names the certificate.
+    #[test]
+    fn unter_windows_braucht_der_start_den_schein() {
+        for schlecht in [None, Some(""), Some("wbs_kurz"), Some(&SCHEIN[1..])] {
+            let u = Umgebung::mit(schlecht);
+            let (mut lief, mut geloescht) = (false, false);
+            let mut err = Vec::new();
+            let r = anfang_windows_mit_schein(
+                |n| u.wert(n),
+                |_| {
+                    geloescht = true;
+                    true
+                },
+                || {
+                    lief = true;
+                    Ok(())
+                },
+                &mut err,
+            );
+            assert_eq!(r.err(), Some(64), "{schlecht:?}");
+            assert!(!lief && !geloescht, "{schlecht:?}");
+            assert_eq!(err, b"mw.aufruf: Aufruf ungueltig\n", "{schlecht:?}");
+        }
+
+        let u = Umgebung::mit(Some(SCHEIN));
         let mut lief = false;
         let mut err = Vec::new();
-        let r = anfang_windows(
-            |_| None,
+        let r = anfang_windows_mit_schein(
+            |n| u.wert(n),
+            |_| false,
             || {
                 lief = true;
                 Ok(())
             },
             &mut err,
         );
-        assert_eq!(r, Ok(()));
-        assert!(lief);
-        assert!(err.is_empty(), "no line on success");
+        assert_eq!(r.err(), Some(78));
+        assert!(!lief);
+        assert_eq!(err, b"mw.umgebung_rest: Umgebung nicht geleert\n");
+
+        // the removal reports success, but the variable is still there
+        let u = Umgebung::mit(Some(SCHEIN));
+        assert_eq!(
+            schein_nehmen(|n| u.wert(n), |_| true).err(),
+            Some(Startfehler::UmgebungRest)
+        );
+        let u = Umgebung::mit(Some(SCHEIN));
+        let s = schein_nehmen(|n| u.wert(n), |n| u.loeschen(n)).expect("certificate");
+        assert_eq!(format!("{s:?}"), "Schein(..)");
+        assert_eq!(Startfehler::Aufruf.exit(), 64);
+        assert_eq!(Startfehler::UmgebungRest.exit(), 78);
+    }
+
+    /// Each refused call and each refused target keeps its own code.
+    #[test]
+    fn a_refused_call_or_target_keeps_its_code() {
+        use crate::aufruf::Aufruffehler;
+        use crate::ziel::Aufloesfehler;
+        assert_eq!(Startfehler::from(Aufruffehler::Aufruf).code(), "mw.aufruf");
+        assert_eq!(
+            Startfehler::from(Aufruffehler::BetriebsartUnbekannt).code(),
+            "mw.betriebsart_unbekannt"
+        );
+        assert_eq!(
+            Startfehler::from(Aufruffehler::ProbelaufAufruf).code(),
+            "mw.probelauf_aufruf"
+        );
+        assert_eq!(
+            Startfehler::from(Aufloesfehler::Unaufloesbar).code(),
+            "mw.ziel_unaufloesbar"
+        );
+        assert_eq!(
+            Startfehler::from(Aufloesfehler::Oeffentlich).code(),
+            "mw.ziel_oeffentlich"
+        );
+    }
+
+    /// A writer whose every write fails.
+    struct Zu;
+
+    impl Write for Zu {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// The line of a trial run comes only in a trial run and before the ready line; a ready line that cannot be written is
+    /// `mw.intern` with its line.
+    #[test]
+    fn the_ready_line_follows_the_line_of_a_trial_run() {
+        let zeile = "{\"bereit\":true,\"port\":1}\n";
+        for probelauf in [false, true] {
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            assert_eq!(bereit_melden(probelauf, zeile, &mut out, &mut err), Ok(()));
+            assert_eq!(out, zeile.as_bytes());
+            let erwartet: &[u8] = if probelauf {
+                PROBELAUF_ZEILE.as_bytes()
+            } else {
+                b""
+            };
+            assert_eq!(err, erwartet, "trial run {probelauf}");
+        }
+        let mut err = Vec::new();
+        assert_eq!(
+            bereit_melden(false, zeile, &mut Zu, &mut err),
+            Err(Startfehler::Intern.exit())
+        );
+        assert_eq!(err, Startfehler::Intern.zeile().as_bytes());
     }
 }

@@ -69,14 +69,14 @@
    "harness": "copilot",
    "modell": "claude-sonnet-5.5",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/home/beispiel/verweis"
   },
   "ordnermarken": [
    {
     "ordner": "/home/beispiel/projekt",
     "kennung": "a1b2c3d4e5f60718293a4b5c6d7e8f90",
-    "kunde": "k-beispiel",
+    "kunde": null,
     "klasse_hoch": "kundendaten"
    }
   ],

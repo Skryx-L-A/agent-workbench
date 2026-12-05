@@ -799,12 +799,13 @@ mod tests {
         );
         let halt = Arc::new(AtomicBool::new(false));
         let h = Arc::clone(&halt);
+        // measured before the setter starts: its 80 ms count from its own start, so the wait cannot end before this point plus 80 ms
+        let beginn = Instant::now();
         let setzer = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(80));
             h.store(true, Ordering::Relaxed);
         });
         let mut journal = Vec::new();
-        let beginn = Instant::now();
         startform_halten(&mut journal, &*halt, Duration::from_millis(5));
         assert!(
             beginn.elapsed() >= Duration::from_millis(80),

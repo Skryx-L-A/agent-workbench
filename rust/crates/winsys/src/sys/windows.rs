@@ -667,9 +667,30 @@ pub(crate) fn protokoll_datei_oeffnen(
         .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
         .security_qos_flags(SECURITY_IDENTIFICATION)
         .open(&pfad)
-        .map_err(|e| io(&e))?;
+        .map_err(|e| abgelehnt_einordnen(&pfad, &e))?;
     protokoll_datei_pruefen(&pfad, &datei, &person)?;
     Ok(datei)
+}
+
+/// The error of a refused open of a file of the chain. A folder or a junction at the name cannot be opened as a file without
+/// `FILE_FLAG_BACKUP_SEMANTICS`, so the system answers 5 (measured in the VM, 05.12.2026, for a junction). Only for that answer
+/// the entry is looked at once more without following it (`symlink_metadata`, which opens the name itself): a reparse point is
+/// [`Fehler::Umgelenkt`], a folder [`Fehler::Art`]. Every other answer, and 5 for any other entry, stays as the system gave it.
+/// No handle comes out of this; it only names the refusal.
+fn abgelehnt_einordnen(pfad: &Path, e: &std::io::Error) -> Fehler {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+    };
+    let fehler = io(e);
+    if fehler != Fehler::Os(ERROR_ACCESS_DENIED.cast_signed()) {
+        return fehler;
+    }
+    match std::fs::symlink_metadata(pfad).map(|m| m.file_attributes()) {
+        Ok(a) if a & FILE_ATTRIBUTE_REPARSE_POINT != 0 => Fehler::Umgelenkt,
+        Ok(a) if a & FILE_ATTRIBUTE_DIRECTORY != 0 => Fehler::Art,
+        _ => fehler,
+    }
 }
 
 // `KF_FLAG_DEFAULT` is the 0 of the usual call.
@@ -6623,14 +6644,21 @@ mod tests_protokoll {
             Some(Fehler::Fehlt)
         );
 
-        // a hard link to a file elsewhere in place of the month file
+        // a hard link to a file elsewhere in place of the month file. While the handle of the folder is held (it shares only
+        // reading), no name can be linked into it (measured in the VM: sharing violation, 32); the case needs the folder free.
         let ersetzt = "gateway-2026-11.jsonl";
+        let gehalten = std::fs::hard_link(&ziel, o.join(ersetzt))
+            .err()
+            .and_then(|e| e.raw_os_error());
+        assert_eq!(gehalten, Some(32), "the held folder refuses a hard link");
+        drop(ordner);
         std::fs::hard_link(&ziel, o.join(ersetzt)).expect("hard link in the log folder");
         assert_eq!(
             protokoll_datei_oeffnen(&o, ersetzt, crate::Zugriff::Anhaengen).err(),
             Some(Fehler::Fremd)
         );
         std::fs::remove_file(o.join(ersetzt)).expect("remove hard link");
+        let ordner = protokoll_oeffnen(&o, &person).expect("log folder passes again");
 
         // a symbolic link and a junction at the name
         let sl = "symlink.jsonl";
@@ -6662,6 +6690,15 @@ mod tests_protokoll {
             Some(Fehler::Besteht)
         );
         assert!(ziel.exists(), "nothing behind a link was touched");
+
+        // a plain folder at the name is no file of the chain
+        let unterordner = "ordner.jsonl";
+        std::fs::create_dir(o.join(unterordner)).expect("folder at the name");
+        assert_eq!(
+            protokoll_datei_oeffnen(&o, unterordner, crate::Zugriff::Anhaengen).err(),
+            Some(Fehler::Art)
+        );
+        std::fs::remove_dir(o.join(unterordner)).expect("remove the folder");
 
         // a list set by hand: protected, the same entries without INHERITED_ACE
         let hand = "hand.jsonl";

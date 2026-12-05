@@ -34,6 +34,16 @@ Komponente hat unten einen Eintrag.
   MPL-2.0 fuer einzelne Teile und weitere freie Lizenzen. Die Texte, das Verzeichnis der Teile und der
   Hinweis zum Ersetzen der Datei stehen im Ordner lizenzen\bun\ (Hinweis: lizenzen\bun\ersetzen.txt).
 
+=== OpenSSL 3.6.3 ===
+
+  Komponente: die Bibliothek OpenSSL 3.6.3, statisch gebunden in bin\modellweg.exe, gebaut aus der
+  Rust-Crate openssl-src 300.6.1+3.6.3, die den Quellcode von OpenSSL mitbringt. Werkbank aendert den
+  Code von OpenSSL nicht.
+  Hersteller: The OpenSSL Project Authors (OpenSSL); Alex Crichton (Crate openssl-src).
+  Bedingungen: Apache License 2.0 fuer OpenSSL; MIT oder Apache License 2.0 nach Wahl fuer die Crate
+  openssl-src. Die Texte stehen unveraendert im Ordner lizenzen\openssl\ (OpenSSL: license.txt; Crate:
+  openssl-src-license-mit.txt und openssl-src-license-apache.txt).
+
 === Rust-Bibliotheken in den Programmen von Werkbank ===
 
   Die Programme von Werkbank enthalten Rust-Bibliotheken Dritter unter freien Lizenzen. Die

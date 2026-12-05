@@ -260,6 +260,8 @@ fn vorbereiten_eins(
         schluessel,
         probelauf: zaehlung,
         pfad_voll: a.pfad_voll,
+        // Under Linux and macOS the variable of the certificate has no effect (section 17a.3, point "Schein je Anfrage").
+        schein: None,
     };
     Ok(Bereit {
         probelauf,

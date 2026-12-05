@@ -607,6 +607,11 @@ impl Pruefung<'_> {
         if self.v.rang(route_klasse).is_none_or(|r| w > r) {
             return ZonenGrund::Tor(Grund::KlasseUeberRoute);
         }
+        // D16 (addendum A194) with the option on as well: a question here names no model, so the safe default and every
+        // entry of `modellklassen` hold, as in `darf`; a cloud route never gets the highest class from it
+        if !crate::modell_sieht(self.v, eintrag.art, crate::Modellbezug::default(), w) {
+            return ZonenGrund::Tor(Grund::KlasseNichtFuerModell);
+        }
         if self.kunde.is_none() && w != self.v.hoechste() {
             return ZonenGrund::Tor(Grund::Frei);
         }

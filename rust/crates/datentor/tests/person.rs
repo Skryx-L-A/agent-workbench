@@ -53,6 +53,11 @@ fn vorgabe() -> Vorgabe {
                 erlaubt: vec![s("cc")],
                 verboten: vec![],
             },
+            Kunde {
+                schluessel: s("kl"),
+                erlaubt: vec![s("lc")],
+                verboten: vec![s("lc")],
+            },
         ],
         vec![Freigabe {
             route: s("cc"),
@@ -106,12 +111,13 @@ const ROUTEN: [Option<&str>; 9] = [
     Some("lo"),
     Some("zz"),
 ];
-const KUNDEN: [Option<&str>; 7] = [
+const KUNDEN: [Option<&str>; 8] = [
     None,
     Some("k"),
     Some("kv"),
     Some("kn"),
     Some("kf"),
+    Some("kl"),
     Some("zz"),
     Some(""),
 ];
@@ -296,7 +302,9 @@ fn p5_reihenfolge_ueber_alle_eingaben() {
             }
         }
     }
-    // every reason of the table occurs in the sweep, so the sweep tests every branch
+    // every reason of the table occurs in the sweep, so the sweep tests every branch. `darf` names no model, so D16 (addendum A194)
+    // keeps the highest class from every cloud route: a cloud route with a customer ends there, and D11 (`kundendaten-an-cloud`)
+    // is not reachable here (tests/regeln.rs covers it with a model entry). The customer `kl` forbids its local route.
     for code in [
         "frei",
         "route-fehlt",
@@ -310,7 +318,7 @@ fn p5_reihenfolge_ueber_alle_eingaben() {
         "kunde-ohne-eintrag",
         "route-fuer-kunde-verboten",
         "route-fuer-kunde-nicht-erlaubt",
-        "kundendaten-an-cloud",
+        "klasse-nicht-fuer-modell",
     ] {
         assert!(je_grund.contains_key(code), "{code} never occurs");
     }

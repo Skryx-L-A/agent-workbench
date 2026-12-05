@@ -19,7 +19,7 @@
       "jetzt_ms": 1795179600000,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/home/beispiel/projekt\"}"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/home/beispiel/projekt\"}"
         }
       },
       "erwartet": {
@@ -32,8 +32,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":\"k-beispiel\",\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
-            "sha256": "e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1"
+            "text": "{\"aktionsname\":\"sitzung.gestartet\",\"ergebnis\":\"gestartet\",\"fassung\":2,\"grund\":null,\"harness\":\"claude\",\"kunde\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+            "sha256": "950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090"
           }
         ]
       }
@@ -108,8 +108,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"e2bbd239065276c21213d2400d47069efe2a5503f1d325227ed95fa6ce8070e1\",\"zeit\":\"2026-11-20T13:00:03.000Z\"}",
-            "sha256": "7201163052d0e3609e02ac02c3bbef36a89b66a5fe2164b4c24fbb6aa4db484c"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"950ccd50012fe632bb1498537ef878310e261d75e5ebc63cd14cb543de3b4090\",\"zeit\":\"2026-11-20T13:00:03.000Z\"}",
+            "sha256": "b4fd9388a75d6c92b5348b3eb820fbac32c4d2495d366a373c773b0373f8abd5"
           }
         ]
       }
@@ -136,8 +136,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"7201163052d0e3609e02ac02c3bbef36a89b66a5fe2164b4c24fbb6aa4db484c\",\"zeit\":\"2026-11-20T13:00:03.001Z\"}",
-            "sha256": "93f5fcc698b0995086263cb6de752de82459f657a72354c3eb42f61005fc988b"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"b4fd9388a75d6c92b5348b3eb820fbac32c4d2495d366a373c773b0373f8abd5\",\"zeit\":\"2026-11-20T13:00:03.001Z\"}",
+            "sha256": "7bc37cd7761402ba81d96b43848304838fe2bf05ef3dc3cfb42d20cd015556fe"
           }
         ]
       }
@@ -164,8 +164,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"93f5fcc698b0995086263cb6de752de82459f657a72354c3eb42f61005fc988b\",\"zeit\":\"2026-11-20T13:00:03.002Z\"}",
-            "sha256": "338af3e4696f63256dc9fa727a773a249800a252b728328363430171b284c3a3"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"7bc37cd7761402ba81d96b43848304838fe2bf05ef3dc3cfb42d20cd015556fe\",\"zeit\":\"2026-11-20T13:00:03.002Z\"}",
+            "sha256": "fa76bce7d3f5f7cb7ced188c8a86eae535871f7377b91421a6980d2c60daa4c6"
           }
         ]
       }
@@ -183,8 +183,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"338af3e4696f63256dc9fa727a773a249800a252b728328363430171b284c3a3\",\"zeit\":\"2026-11-20T13:00:03.003Z\"}",
-            "sha256": "2f0449029fb6830bb8af9a8602aeeb5d5a2ec5416af86ff8f584fb3b8a00b926"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"fa76bce7d3f5f7cb7ced188c8a86eae535871f7377b91421a6980d2c60daa4c6\",\"zeit\":\"2026-11-20T13:00:03.003Z\"}",
+            "sha256": "43a1f57d264b295c2083ff2462fc0fd538da2b5a4f5119019081d018e1052396"
           }
         ]
       }
@@ -202,8 +202,8 @@
         },
         "zeilen": [
           {
-            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"2f0449029fb6830bb8af9a8602aeeb5d5a2ec5416af86ff8f584fb3b8a00b926\",\"zeit\":\"2026-11-20T13:00:03.004Z\"}",
-            "sha256": "48798c4e99eb9820977ff567c8890130fe37da3ea51bc44e666533152e4b5d89"
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"mcp.einloesen\",\"vorher\":\"43a1f57d264b295c2083ff2462fc0fd538da2b5a4f5119019081d018e1052396\",\"zeit\":\"2026-11-20T13:00:03.004Z\"}",
+            "sha256": "7abd43b66109127c6c8bd6f73977429be2b56ac590976ea75c46a20e6892e6b7"
           }
         ]
       }
@@ -218,6 +218,6 @@
     },
     "zaehler": 1,
     "zeilen": 6,
-    "letzte": "48798c4e99eb9820977ff567c8890130fe37da3ea51bc44e666533152e4b5d89"
+    "letzte": "7abd43b66109127c6c8bd6f73977429be2b56ac590976ea75c46a20e6892e6b7"
   }
 }

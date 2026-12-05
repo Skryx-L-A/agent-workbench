@@ -91,7 +91,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "gpt-4.1",
      "route": "cloud-fest"
     }
@@ -107,7 +107,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "pi",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "gpt-4.1",
      "route": "lokal-beispiel"
     }
@@ -123,7 +123,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "pi",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "QWEN3:8B",
      "route": "lokal-beispiel"
     }
@@ -139,7 +139,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "gpt-5.6-solx",
      "route": "cloud-fest"
     }
@@ -171,7 +171,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "pi",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "gpt-4.1",
      "route": "cloud-fest"
     }

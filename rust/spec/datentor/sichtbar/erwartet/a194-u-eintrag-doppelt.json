@@ -1,0 +1,8 @@
+{
+ "exit": 2,
+ "regeln": [
+  "D13",
+  "A194"
+ ],
+ "beschreibung": "Zwei Einträge für dasselbe Paar aus Anbieter und Modell."
+}

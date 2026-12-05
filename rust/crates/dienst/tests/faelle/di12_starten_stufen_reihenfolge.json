@@ -91,7 +91,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "marker": 1,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel",
@@ -124,7 +124,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": "x",
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "gibt-es-nicht"
     }
@@ -140,7 +140,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 3,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "A"
     }
@@ -156,7 +156,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "a b",
      "route": "A"
     }
@@ -172,7 +172,7 @@
      "arbeitsordner": "rel",
      "fassung": 1,
      "harness": "claude",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "a b",
      "route": "cloud-beispiel"
     }
@@ -188,7 +188,7 @@
      "arbeitsordner": "rel",
      "fassung": 1,
      "harness": "gemini",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "cloud-beispiel"
     }
@@ -204,7 +204,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "gemini",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "claude-sonnet-5-5",
      "route": "gibt-es-nicht"
     }
@@ -252,7 +252,7 @@
      "arbeitsordner": "/home/beispiel/pröjekt",
      "fassung": 1,
      "harness": "pi",
-     "kunde": "k-beispiel",
+     "kunde": null,
      "modell": "gpt-4.1",
      "route": "cloud-fest"
     }

@@ -69,7 +69,7 @@
    "harness": "copilot",
    "modell": "gpt-5.6-luna-free-auto",
    "route": "cloud-beispiel",
-   "kunde": "k-beispiel",
+   "kunde": null,
    "arbeitsordner": "/home/beispiel/projekt"
   }
  }

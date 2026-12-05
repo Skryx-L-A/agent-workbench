@@ -1,0 +1,63 @@
+{
+ "beschreibung": "Startdatei mit berater und erlaubtem Paar: lauf sperrt vor dem Kind (Stufe 15b, OPEN M18); der Berater wird nicht übergeben",
+ "form": "aufruf",
+ "lage": {
+  "argv": [
+   "<programm>",
+   "<start>"
+  ],
+  "datei_modus": "0600",
+  "datei_art": "datei",
+  "einstellungen": {
+   "fassung": 1,
+   "klassen": [
+    "oeffentlich",
+    "intern",
+    "kundendaten"
+   ],
+   "vorgabestufe": "kundendaten",
+   "routen": [
+    {
+     "schluessel": "cloud-beispiel",
+     "art": "cloud",
+     "klasse": "intern"
+    },
+    {
+     "schluessel": "lokal-beispiel",
+     "art": "lokal",
+     "klasse": "kundendaten"
+    }
+   ],
+   "kunden": [
+    {
+     "schluessel": "k-beispiel",
+     "erlaubt": [
+      "lokal-beispiel"
+     ],
+     "verboten": []
+    }
+   ],
+   "kundendaten_an_cloud": {
+    "vorgabe": "nie",
+    "freigaben": []
+   }
+  },
+  "ordner_vorhanden": true,
+  "einschluss": true,
+  "suche": "bereit",
+  "harness_vorhanden": true,
+  "start": {
+   "fassung": 2,
+   "sitzung": "s-1",
+   "harness": "claude",
+   "modell": "claude-haiku-5-5",
+   "route": "cloud-beispiel",
+   "kunde": null,
+   "arbeitsordner": "/home/beispiel/projekt",
+   "effort": null,
+   "name": null,
+   "fortsetzung_von": null,
+   "berater": "claude-opus-5-5"
+  }
+ }
+}

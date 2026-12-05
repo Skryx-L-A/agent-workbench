@@ -411,7 +411,7 @@ fn anforderung_frei_startet_den_worker_und_der_lauf_bekommt_frei_mit_der_sitzung
     );
     let o = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -424,9 +424,9 @@ fn anforderung_frei_startet_den_worker_und_der_lauf_bekommt_frei_mit_der_sitzung
         anf,
         vec![
             json!({"sitzung": "s-1", "rolle": "pruefer", "harness": "claude", "modell": "m", "effort": "low",
-                     "laufend": 0, "route": "cloud-beispiel", "kunde": "k-beispiel"}),
+                     "laufend": 0, "route": "cloud-beispiel", "kunde": null}),
             json!({"sitzung": "s-1", "rolle": "zweiter", "harness": "claude", "modell": "m", "effort": "high",
-                     "laufend": 1, "route": "cloud-beispiel", "kunde": "k-beispiel"})
+                     "laufend": 1, "route": "cloud-beispiel", "kunde": null})
         ]
     );
     // the orchestrator itself went to the authority without `orchestrator` and `zusage`, with the bytes of its start file
@@ -450,7 +450,7 @@ fn anforderung_frei_startet_den_worker_und_der_lauf_bekommt_frei_mit_der_sitzung
     assert_eq!(
         start2,
         json!({"fassung": 2, "sitzung": "s-2", "harness": "claude", "modell": "m", "route": "cloud-beispiel",
-               "kunde": "k-beispiel", "arbeitsordner": "/tmp", "effort": "low", "name": null, "fortsetzung_von": null})
+               "kunde": null, "arbeitsordner": "/tmp", "effort": "low", "name": null, "fortsetzung_von": null})
     );
     // the worker is in the list, with its orchestrator and its role; the list of the workers names it
     let eintrag = liste(&mut p)
@@ -512,7 +512,7 @@ fn jede_ablehnung_geht_als_code_an_den_lauf_und_startet_nichts() {
     spielen(&weg, "s-1", "anfordern", &schritte);
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -536,7 +536,7 @@ fn jede_ablehnung_geht_als_code_an_den_lauf_und_startet_nichts() {
     // `cloud-fest` fixes the model `gpt-5.6-sol`: an orchestrator with `m` is refused by the check and takes no identifier
     let a = starten(
         &mut p,
-        &orchestrator("cloud-fest", &json!("k-beispiel")),
+        &orchestrator("cloud-fest", &json!(null)),
         &json!({}),
     )
     .expect_err("model of another route");
@@ -551,7 +551,7 @@ fn jede_ablehnung_geht_als_code_an_den_lauf_und_startet_nichts() {
             (b"anfordern pruefer claude gpt-5.6-sol xhigh\n", 1),
         ],
     );
-    let mut orch = orchestrator("cloud-fest", &json!("k-beispiel"));
+    let mut orch = orchestrator("cloud-fest", &json!(null));
     orch["modell"] = json!("gpt-5.6-sol");
     let o = starten(&mut p, &orch, &json!({})).expect("orchestrator on cloud-fest");
     assert_eq!(o, "s-2", "a refused start takes no identifier");
@@ -605,7 +605,7 @@ fn eine_ablehnung_von_sitzung_starten_entfernt_den_ordner_und_verbraucht_die_ken
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -635,7 +635,7 @@ fn eine_ablehnung_von_sitzung_starten_entfernt_den_ordner_und_verbraucht_die_ken
     spielen(&weg, "s-4", "still", &[]);
     let n = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-4");
@@ -690,7 +690,7 @@ fn ausfall_bei_worker_anfordern_ist_nie_frei() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -730,7 +730,7 @@ fn ausfall_bei_sitzung_starten_startet_nichts() {
     for _ in 0..4 {
         let a = starten(
             &mut p,
-            &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+            &orchestrator("cloud-beispiel", &json!(null)),
             &json!({}),
         )
         .expect_err("refused");
@@ -784,7 +784,7 @@ fn eine_zweite_anforderung_vor_der_antwort_ist_offen() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -811,7 +811,7 @@ fn frei_nach_dem_ende_des_orchestrators_startet_keinen_worker() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -841,7 +841,7 @@ fn ein_start_wartet_auf_die_stelle_und_zaehlt_zu_den_acht() {
     stelle.halten.store(true, Ordering::SeqCst);
     let n = p.nachrichten.len();
     for _ in 0..8 {
-        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
+        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!(null))}));
     }
     let bis = Instant::now() + Duration::from_secs(10);
     while stelle.vorgaenge("sitzung.starten").is_empty() {
@@ -851,7 +851,7 @@ fn ein_start_wartet_auf_die_stelle_und_zaehlt_zu_den_acht() {
     // eight starts wait: the ninth is refused, and none has started or run `lauf`
     let a = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect_err("ninth");
@@ -906,7 +906,7 @@ fn ein_start_wartet_auf_die_stelle_und_zaehlt_zu_den_acht() {
     }));
     let a = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({"orchestrator": "s-1", "rolle": "pruefer"}),
     )
     .expect_err("worker without promise");
@@ -942,7 +942,7 @@ fn ohne_lauf_stelle_bleibt_stufe_1() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -971,7 +971,7 @@ fn laufend_zaehlt_den_wartenden_start_eines_workers() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -979,7 +979,7 @@ fn laufend_zaehlt_den_wartenden_start_eines_workers() {
     warte_datei(&weg, "verbunden-s-1");
     stelle.halten.store(true, Ordering::SeqCst);
     p.ereignis(
-        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!(null)),
                        "orchestrator": "s-1", "rolle": "hand"}),
     );
     warte_auf(|| stelle.starten_fuer("s-2").is_some(), "s-2 waits");
@@ -1014,7 +1014,7 @@ fn ende_des_orchestrators_waehrend_sitzung_starten_startet_keinen_worker() {
     );
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -1051,7 +1051,7 @@ fn zwei_fortsetzen_waehrend_die_stelle_entscheidet() {
     let stelle = stelle.expect("stand-in");
     let alt = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -1109,7 +1109,7 @@ fn eine_kennung_bleibt_verbraucht_auch_hinter_einem_gelungenen_start() {
     stelle.halten.store(true, Ordering::SeqCst);
     let (n, a) = (p.nachrichten.len(), p.ablehnungen_voll.len());
     for _ in 0..2 {
-        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!("k-beispiel"))}));
+        p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": orchestrator("cloud-beispiel", &json!(null))}));
     }
     warte_auf(|| stelle.starten_fuer("s-1").is_some(), "s-1 waits");
     std::thread::sleep(Duration::from_millis(200));
@@ -1121,7 +1121,7 @@ fn eine_kennung_bleibt_verbraucht_auch_hinter_einem_gelungenen_start() {
     assert_eq!(p.ablehnungen_voll[a]["code"], "stelle.sitzung_vergeben");
     let n3 = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("third");
@@ -1158,7 +1158,7 @@ fn nur_ein_worker_bekommt_die_option_worker() {
     );
     let o = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -1188,13 +1188,13 @@ fn nur_ein_worker_bekommt_die_option_worker() {
     let (prozess, mut p, _) = dienst(&weg, false);
     let o = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
     let w = starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({"orchestrator": o, "rolle": "pruefer"}),
     )
     .expect("s-2");
@@ -1252,7 +1252,7 @@ fn frei_erst_nach_laeuft_und_eine_codezeile_als_ablehnung() {
     std::fs::write(weg.0.join("modus-s-5"), "weg").expect("modus");
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");
@@ -1314,7 +1314,7 @@ fn ohne_zeile_bis_zur_frist_endet_der_worker_und_eine_spaete_zeile_aendert_nicht
     std::fs::write(weg.0.join("modus-s-2"), "stumm").expect("modus");
     starten(
         &mut p,
-        &orchestrator("cloud-beispiel", &json!("k-beispiel")),
+        &orchestrator("cloud-beispiel", &json!(null)),
         &json!({}),
     )
     .expect("s-1");

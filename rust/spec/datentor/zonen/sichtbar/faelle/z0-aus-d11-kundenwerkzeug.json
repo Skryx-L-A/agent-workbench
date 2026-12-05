@@ -4,9 +4,10 @@
   "A127",
   "Z0",
   "D11",
-  "A52"
+  "A52",
+  "D16"
  ],
- "beschreibung": "Option aus: der Fall d11-kundenwerkzeug aus Vertrag 3 mit derselben Erwartung. Das Cloud-Werkzeug des Kunden ist eine eigene Route; ohne Freigabe gehen keine Kundendaten dorthin.",
+ "beschreibung": "Option aus: der Fall d11-kundenwerkzeug aus Vertrag 3 ohne Anbieter, also mit der sicheren Vorgabe (D16). Das Cloud-Werkzeug des Kunden ist eine eigene Route; ohne Freigabe gehen keine Kundendaten dorthin.",
  "vorgabe": {
   "klassen": [
    "oeffentlich",

@@ -16,7 +16,10 @@ path = "src/main.rs"
 # serde_json: only the program reads JSON (the case runner of the contract). serde (no derive): the program's reader refuses a
 # duplicate key in any object with a visitor of its own (`src/ohne_doppel.rs`). It adds no crate: both are already in the graph.
 # The library has no input, no output, no clock, no randomness, no serde and no JSON.
+# einstellungen (path, leaf crate of the workspace; no new package): `src/einst.rs` builds the view of the gate on the settings
+# file of contract 2, one translation for every caller (addendum A194; start stage 16a). It reads no file itself.
 [dependencies]
+einstellungen = { path = "../einstellungen" }
 serde = "1"
 serde_json = "1"
 

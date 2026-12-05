@@ -841,10 +841,22 @@ const SONNET: &str =
 const ANDERES: &str =
     r#"{"modell":"gpt-6-luna","verfuegbar":"ja","grund":null,"efforts":["none","low"]}"#;
 
+/// The customer of a start in these tests: `k-beispiel` on a local route, none on a cloud route. Stage 16a of contract 1
+/// blocks a cloud start with a customer while no entry in `modellklassen` exists (decision A of the orchestrator,
+/// 04.12.2026); these tests check the steps after it, not the customer.
+fn kunde_der_route(route: &str) -> &'static str {
+    if route.starts_with("cloud") {
+        "null"
+    } else {
+        "\"k-beispiel\""
+    }
+}
+
 /// A start file with a Windows path as `arbeitsordner`.
 fn start_win(harness: &str, modell: &str, route: &str) -> Vec<u8> {
+    let kunde = kunde_der_route(route);
     format!(
-        r#"{{"fassung":1,"sitzung":"s-1","harness":"{harness}","modell":"{modell}","route":"{route}","kunde":"k-beispiel","arbeitsordner":"C:\\heim\\beispiel\\arbeit"}}"#
+        r#"{{"fassung":1,"sitzung":"s-1","harness":"{harness}","modell":"{modell}","route":"{route}","kunde":{kunde},"arbeitsordner":"C:\\heim\\beispiel\\arbeit"}}"#
     )
     .into_bytes()
 }

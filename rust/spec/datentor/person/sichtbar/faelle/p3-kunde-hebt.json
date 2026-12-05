@@ -2,9 +2,10 @@
  "name": "p3-kunde-hebt",
  "regeln": [
   "P3",
-  "D5"
+  "D5",
+  "D16"
  ],
- "beschreibung": "Eine Einheit mit Kunde hat die höchste Klasse; nur eine Person mit der höchsten Leseklasse bekommt sie.",
+ "beschreibung": "Eine Einheit mit Kunde hat die höchste Klasse; nur eine Person mit der höchsten Leseklasse bekommt sie. Über die Cloud-Route gibt sie das Tor ohne Modell nicht frei (D16, Nachtrag A194).",
  "vorgabe": {
   "klassen": [
    "oeffentlich",
@@ -52,6 +53,15 @@
     ],
     "verboten": [
      "c-kd"
+    ]
+   },
+   {
+    "schluessel": "k-3",
+    "erlaubt": [
+     "r-kd"
+    ],
+    "verboten": [
+     "r-kd"
     ]
    }
   ],

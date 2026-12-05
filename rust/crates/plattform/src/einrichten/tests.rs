@@ -188,7 +188,7 @@ impl System for Attrappe {
     }
 
     fn datei_lesen(&mut self, pfad: &Path, leser: &str) -> Result<String, Fehler> {
-        assert_eq!(leser, HALTER);
+        assert!(leser == HALTER || leser == STELLE, "{leser}");
         let (sddl, _) = self.dateien.get(pfad).ok_or(Fehler::Fehlt)?;
         // the rule of the holder in short: the file gives the reader no more than reading
         if sddl.contains(&format!("(A;;FA;;;{leser})")) {
@@ -1016,6 +1016,15 @@ fn erst_legt_alles_an() {
                 "datei {}",
                 ebene.join("halter").join("halter.json").display()
             ),
+            format!("anlegen {}", ebene.join("stelle").display()),
+            format!(
+                "datei {}",
+                ebene.join("stelle").join("stelle.json").display()
+            ),
+            format!(
+                "datei {}",
+                ebene.join("stelle").join("einstellungen.json").display()
+            ),
             "rahmen wb-plattform".to_owned(),
             "rahmen wb-halter".to_owned(),
             "rahmen wb-stelle".to_owned(),
@@ -1447,6 +1456,7 @@ fn entfernen_nur_leere_eigene_ordner() {
             format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", ebene.join("stelle").display()),
             format!("entfernt {}", ebene.display()),
         ]
     );
@@ -1562,6 +1572,9 @@ fn rollback_nimmt_alles_was_ein_offener_lauf_von_erst_anlegte() {
             format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", stelle_json_pfad(&pd()).display()),
+            format!("entfernt {}", stelle_einstellungen_pfad(&pd()).display()),
+            format!("entfernt {}", ebene.join("stelle").display()),
             format!("entfernt {}", ebene.join("erst-offen").display()),
             format!("entfernt {}", ebene.display()),
         ]
@@ -1828,7 +1841,8 @@ fn entfernen_prueft_die_ebene_wie_einrichten() {
             Ende::mit(code, "ebene_entfernen", zahl),
             "{f:?}"
         );
-        assert_eq!(ohne_filter(&a).len(), 4, "{f:?}");
+        // admin, protokoll, lauf, halter and stelle went before the level
+        assert_eq!(ohne_filter(&a).len(), 5, "{f:?}");
         assert_eq!(a.ordner.keys().collect::<Vec<_>>(), [&ebene], "{f:?}");
     }
     // missing, of another owner, or a list that gives others deletion: not own, it stays without an error
@@ -2126,6 +2140,9 @@ fn rollback_nimmt_die_daten_eines_halters_der_schon_lief() {
             format!("entfernt {}", ebene.join("protokoll").display()),
             format!("entfernt {}", ebene.join("lauf").display()),
             format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", stelle_json_pfad(&pd()).display()),
+            format!("entfernt {}", stelle_einstellungen_pfad(&pd()).display()),
+            format!("entfernt {}", stelle_pfad(&pd()).display()),
             format!("entfernt {}", marke_pfad(&pd()).display()),
             format!("entfernt {}", ebene.display()),
         ]
@@ -2316,7 +2333,7 @@ fn entfernen_laesst_die_daten_des_halters() {
             .keys()
             .filter(|k| !k.starts_with(&halter))
             .collect::<Vec<_>>(),
-        [&Teil::Ebene.pfad(&pd())]
+        [&Teil::Ebene.pfad(&pd()), &stelle_pfad(&pd())]
     );
 }
 
@@ -2344,6 +2361,9 @@ fn entfernen_alles_nimmt_auch_die_daten_und_die_ebene() {
             "ereignis 299 2 3 5".to_owned(),
             format!("baum {}", halter_ordner("modellwahl").display()),
             format!("entfernt {}", ebene.join("halter").display()),
+            format!("entfernt {}", stelle_json_pfad(&pd()).display()),
+            format!("entfernt {}", stelle_einstellungen_pfad(&pd()).display()),
+            format!("entfernt {}", stelle_pfad(&pd()).display()),
             format!("entfernt {}", ebene.display()),
         ]
     );
@@ -3162,4 +3182,347 @@ fn kombination_der_eintraege_und_der_eigenen_wfp_objekte() {
     );
     assert_eq!(filter_und_wfp(Ok(None), Ok(())), Ok(None));
     assert_eq!(filter_und_wfp(Ok(hinweis.clone()), Ok(())), Ok(hinweis));
+}
+
+// ---- the stelle: `stelle\`, `stelle.json` and its settings (contract stelle, 16.4 and 16.5; decision of 05.12.2026) ------------
+
+fn stelle_ordner(name: &str) -> PathBuf {
+    stelle_pfad(&pd()).join(name)
+}
+
+fn von_der_stelle() -> String {
+    format!("O:{STELLE}D:AI(A;ID;FA;;;{STELLE})")
+}
+
+impl Attrappe {
+    /// What the start of the stelle in its start form makes (16.8, steps 6, 8 and 9): its three own folders with the list of
+    /// `winsys::eigen_anlegen`, the key `h1`, the files of the store and a file of the chain.
+    fn stelle_lief(&mut self) {
+        for (name, _) in STELLE_DATEN {
+            self.ordner.insert(
+                stelle_ordner(name),
+                Self::wie_system(&halter_daten_sddl(STELLE)),
+            );
+        }
+        for d in [
+            stelle_ordner("geheim").join("h1"),
+            stelle_ordner("personen").join("schluessel.json"),
+            stelle_ordner("personen").join("zuordnung.json"),
+            stelle_ordner("protokoll").join("stelle-2026-12.jsonl"),
+        ] {
+            self.dateien.insert(d, (von_der_stelle(), b"x\n".to_vec()));
+        }
+    }
+}
+
+#[test]
+fn erst_legt_die_stelle_in_der_startform_an() {
+    let mut a = Attrappe::neu();
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+    assert_eq!(
+        a.ordner[&stelle_pfad(&pd())],
+        format!("O:BAD:PAI(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{STELLE})")
+    );
+    let (sddl, inhalt) = &a.dateien[&stelle_json_pfad(&pd())];
+    assert!(sddl_gleich(sddl, &stelle_datei_sddl(STELLE)));
+    assert!(sddl_gleich(
+        sddl,
+        &format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{STELLE})")
+    ));
+    let json: serde_json::Value = serde_json::from_slice(inhalt).expect("json");
+    let ort = |n: &str| format!(r"C:\ProgramData\agent-workbench\stelle\{n}");
+    assert_eq!(
+        json,
+        serde_json::json!({
+            "fassung": 1,
+            "erlaubt": {"kern": [], "hub": [], "mensch": []},
+            "einstellungen": ort("einstellungen.json"),
+            "schluessel_h1": ort(r"geheim\h1"),
+            "protokoll": ort("protokoll"),
+            "personenbezug": ort("personen"),
+            "vorgabe": ort("vorgabe.json"),
+        })
+    );
+    assert_eq!(inhalt.as_slice(), stelle_json(&pd()).as_bytes());
+    // a trailing separator of %ProgramData% changes nothing
+    assert_eq!(
+        stelle_json(Path::new(r"C:\ProgramData\")),
+        stelle_json(&pd())
+    );
+    let (sddl, inhalt) = &a.dateien[&stelle_einstellungen_pfad(&pd())];
+    assert!(sddl_gleich(sddl, &stelle_datei_sddl(STELLE)));
+    assert_eq!(inhalt.as_slice(), STELLE_EINSTELLUNGEN.as_bytes());
+    assert_eq!(
+        stelle_einstellungen_pfad(&pd()),
+        stelle_pfad(&pd()).join("einstellungen.json")
+    );
+    assert_eq!(
+        stelle_pfad(&pd()),
+        pd().join("agent-workbench").join("stelle")
+    );
+}
+
+/// The default form of the settings is a file that the reader of contract 2 takes, as the stelle loads it at step 7.
+#[test]
+fn die_vorgabeform_der_einstellungen_ist_gueltig() {
+    assert!(einstellungen::lesen(STELLE_EINSTELLUNGEN.as_bytes()).is_ok());
+    let wert: serde_json::Value = serde_json::from_str(STELLE_EINSTELLUNGEN).expect("json");
+    assert_eq!(wert["kunden"], serde_json::json!([]));
+    assert_eq!(
+        wert["kundendaten_an_cloud"],
+        serde_json::json!({"vorgabe": "nie", "freigaben": []})
+    );
+}
+
+/// Nothing of the stelle that exists is overwritten: a configured `stelle.json` and changed settings stay at every run; a run
+/// without `--erst` makes what is missing (an update from a version without the stelle).
+#[test]
+fn die_stelle_wird_nur_angelegt_was_fehlt() {
+    let mut a = Attrappe::eingerichtet();
+    let json = stelle_json_pfad(&pd());
+    let einst = stelle_einstellungen_pfad(&pd());
+    a.dateien.get_mut(&json).expect("file").1 = b"{\"fassung\":1,\"erlaubt\":{}}".to_vec();
+    a.dateien.get_mut(&einst).expect("file").1 = b"{}".to_vec();
+    let vorher = a.dateien.clone();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(a.dateien, vorher);
+    assert!(
+        !a.protokoll
+            .iter()
+            .any(|p| p.starts_with("datei ") || p.starts_with("anlegen ")),
+        "{:?}",
+        a.protokoll
+    );
+    // an update from a version without the stelle: the folder and both files are made, nothing else
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&stelle_pfad(&pd()));
+    a.dateien.retain(|k, _| !k.starts_with(stelle_pfad(&pd())));
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(
+        a.protokoll[..3],
+        [
+            format!("anlegen {}", stelle_pfad(&pd()).display()),
+            format!("datei {}", json.display()),
+            format!("datei {}", einst.display()),
+        ]
+    );
+    // only one file missing: only that one is made
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.remove(&einst);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!(a.protokoll[0], format!("datei {}", einst.display()));
+}
+
+/// The folder and the files of the stelle fail closed as those of the holder.
+#[test]
+fn die_stelle_scheitert_geschlossen() {
+    // an existing `stelle\` of another list: 71 without `--erst`, nothing changed and no frame set
+    let mut a = Attrappe::eingerichtet();
+    let p = stelle_pfad(&pd());
+    let falsch = a.ordner[&p].replace("FA;;;BA", "FA;;;BU");
+    a.ordner.insert(p.clone(), falsch.clone());
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "stelle_liste", 0)
+    );
+    assert_eq!(a.ordner[&p], falsch);
+    assert_eq!(a.protokoll, Vec::<String>::new());
+    // a redirected `stelle\`: 71 with its step
+    let mut a = Attrappe::eingerichtet();
+    a.umgelenkt.push(p.clone());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, "stelle", 0));
+    // made with another list read back: 70
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.dateien.retain(|k, _| !k.starts_with(&p));
+    a.ordner_anders = Some("O:BAD:P(A;;FA;;;SY)");
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "stelle_liste", 0)
+    );
+    // the creation fails: 70 with its code
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.remove(&p);
+    a.dateien.retain(|k, _| !k.starts_with(&p));
+    a.fehler.insert("anlegen", Fehler::Os(5));
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "stelle_anlegen", 5)
+    );
+    // a file made with another list: 70 with the word of the file
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.retain(|k, _| !k.starts_with(&p));
+    a.datei_anders = Some("O:BAD:P(A;;FA;;;BA)");
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "stelle_json_liste", 0)
+    );
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.remove(&stelle_einstellungen_pfad(&pd()));
+    a.datei_anders = Some("O:BAD:P(A;;FA;;;BA)");
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(70, "stelle_einstellungen_liste", 0)
+    );
+    // an existing file that gives the stelle more than reading
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.get_mut(&stelle_json_pfad(&pd())).expect("file").0 =
+        format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;{STELLE})");
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "stelle_json");
+    // an existing file of another list that gives the stelle only reading stays and passes
+    let mut a = Attrappe::eingerichtet();
+    a.dateien
+        .get_mut(&stelle_einstellungen_pfad(&pd()))
+        .expect("file")
+        .0 = format!("O:BAD:P(A;;FA;;;SY)(A;;FR;;;{STELLE})");
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+}
+
+/// The rollback of a first installation after the stelle ran in its start form: its files, its three folders (events 4, 5 and 6
+/// with the mode 4) and `stelle\` go, then the mark and the level.
+#[test]
+fn rollback_nimmt_die_daten_einer_stelle_die_schon_lief() {
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    let p = ohne_filter(&a);
+    let erste = format!("entfernt {}", stelle_json_pfad(&pd()).display());
+    let ab = p.iter().position(|z| *z == erste).expect("stelle.json");
+    assert_eq!(
+        p[ab..],
+        [
+            erste.clone(),
+            format!("entfernt {}", stelle_einstellungen_pfad(&pd()).display()),
+            "ereignis 299 1 4 4".to_owned(),
+            format!("baum {}", stelle_ordner("protokoll").display()),
+            "ereignis 299 2 5 4".to_owned(),
+            format!("baum {}", stelle_ordner("personen").display()),
+            "ereignis 299 1 6 4".to_owned(),
+            format!("baum {}", stelle_ordner("geheim").display()),
+            format!("entfernt {}", stelle_pfad(&pd()).display()),
+            format!("entfernt {}", marke_pfad(&pd()).display()),
+            format!("entfernt {}", Teil::Ebene.pfad(&pd()).display()),
+        ]
+    );
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+}
+
+/// The rollback keeps what is not of this run: a `stelle.json` that is no longer the start form or settings that are no longer
+/// the default form keep `stelle\` whole, and so the mark and the level; a folder of another owner stays; without the mark,
+/// or without the account of the stelle, nothing of it goes.
+#[test]
+fn rollback_behaelt_was_nicht_von_der_stelle_dieses_laufs_ist() {
+    for datei in [stelle_json_pfad(&pd()), stelle_einstellungen_pfad(&pd())] {
+        let mut a = Attrappe::erst_offen();
+        a.stelle_lief();
+        a.dateien.get_mut(&datei).expect("file").1 = b"{}".to_vec();
+        let vorher = a.unter(&stelle_pfad(&pd()));
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+        // `stelle.json` in the start form goes before changed settings are found; everything else of the stelle stays
+        let weniger = usize::from(datei == stelle_einstellungen_pfad(&pd()));
+        assert_eq!(
+            a.unter(&stelle_pfad(&pd())),
+            vorher - weniger,
+            "{}",
+            datei.display()
+        );
+        assert!(a.ordner.contains_key(&marke_pfad(&pd())));
+        // the folders of the level go as usual
+        assert!(!a.ordner.contains_key(&Teil::Lauf.pfad(&pd())));
+    }
+    // a folder of the data of another owner stays; the others go
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    a.ordner.insert(
+        stelle_ordner("geheim"),
+        format!("O:{PLATTFORM}D:PAI(A;OICI;FA;;;{STELLE})"),
+    );
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&stelle_ordner("geheim")), 2);
+    assert_eq!(a.unter(&stelle_ordner("personen")), 0);
+    assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())));
+    // `stelle\` of another list: its data stay
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    a.ordner
+        .insert(stelle_pfad(&pd()), "O:BAD:PAI(A;;FA;;;BA)".to_owned());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&stelle_ordner("protokoll")), 2);
+    // without the account of the stelle: nothing of it
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    a.dienste.remove("wb-stelle");
+    let vorher = a.unter(&stelle_pfad(&pd()));
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!(a.unter(&stelle_pfad(&pd())), vorher);
+    // an installation that went through: no mark, nothing
+    let mut a = Attrappe::eingerichtet();
+    a.stelle_lief();
+    let (ordner, dateien) = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), (ordner, dateien));
+    // a redirected folder of the data ends the run with its step
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    a.umgelenkt.push(stelle_ordner("personen"));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "stelle_personen_entfernen", 0)
+    );
+    // `stelle\` that cannot be read ends the run
+    let mut a = Attrappe::erst_offen();
+    a.stelle_lief();
+    a.umgelenkt.push(stelle_pfad(&pd()));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "stelle_entfernen", 0)
+    );
+}
+
+/// Plain `--entfernen` keeps everything of the stelle; `--alles` takes it in an own level, also a configured `stelle.json`, with
+/// the mode 5 in the events.
+#[test]
+fn entfernen_und_alles_bei_der_stelle() {
+    let mut a = Attrappe::eingerichtet();
+    a.stelle_lief();
+    let vorher = a.unter(&stelle_pfad(&pd()));
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert_eq!(a.unter(&stelle_pfad(&pd())), vorher);
+    assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd())));
+    let mut a = Attrappe::eingerichtet();
+    a.stelle_lief();
+    a.dateien.get_mut(&stelle_json_pfad(&pd())).expect("file").1 = b"{}".to_vec();
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok());
+    assert_eq!(
+        ereignisse(&a),
+        [
+            "ereignis 299 1 4 5",
+            "ereignis 299 2 5 5",
+            "ereignis 299 1 6 5"
+        ]
+    );
+    assert!(a.ordner.is_empty() && a.dateien.is_empty());
+    // a file of the stelle of another list keeps `stelle\` and the level
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.get_mut(&stelle_json_pfad(&pd())).expect("file").0 = "O:BAD:P(A;;FA;;;BA)".to_owned();
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::mit(71, "ebene_bleibt", 0));
+    assert!(a.dateien.contains_key(&stelle_json_pfad(&pd())));
+    // without the account of the stelle: its folder stays, and so the level
+    let mut a = Attrappe::eingerichtet();
+    a.dienste.remove("wb-stelle");
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::mit(71, "ebene_bleibt", 0));
+    assert!(a.ordner.contains_key(&stelle_pfad(&pd())));
+}
+
+#[test]
+fn nummern_der_daten_der_stelle() {
+    assert_eq!(
+        STELLE_DATEN,
+        [("protokoll", 4), ("personen", 5), ("geheim", 6)]
+    );
+    // no number of the stelle is one of the holder
+    for (_, n) in STELLE_DATEN {
+        assert!(!HALTER_DATEN.map(daten_nummer).contains(&n));
+    }
 }

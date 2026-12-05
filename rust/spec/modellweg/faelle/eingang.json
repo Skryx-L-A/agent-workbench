@@ -1,0 +1,541 @@
+{
+ "fassung": 1,
+ "hinweis": "Vertrag 8, Abschnitt 17a.3 (Eingang unter Windows, Nachtrag E1 und Punkt Schein je Anfrage; Betriebsart openai-lokal). lage.schein ist der Schein des Laufs (erfundener Testwert), lage.sitzung die eigene Sitzung. lage.plattform ist die Antwort des Plattformdienstes auf peer (RFC 8785; null: die Frage scheitert), nach_frist true: sie kommt erst nach 500 ms. anfrage und an_ziel sind die Bytes (latin1) der HTTP-Anfrage; das Ziel antwortet 200 mit {}. ziel_beruehrt false heisst: keine Verbindung zum Ziel. antwort null heisst: die Verbindung schliesst ohne ein Byte; sonst Status und Koerper der Antwort an den Harness. zeile nennt die Felder ergebnis, grund, status und pfad der einen Protokollzeile. Der Schein steht nie in an_ziel und nie in der Zeile.",
+ "faelle": [
+  {
+   "name": "schein_richtig",
+   "beschreibung": "Authorization: Bearer und der Schein des Laufs: die Anfrage geht ohne den Schein an das Ziel",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": true,
+    "an_ziel": "POST /v1/chat/completions HTTP/1.1\r\nHost: modelle.firma.beispiel.invalid\r\nAuthorization: Bearer mw-testschluessel-7f3a9c0e5b2d4618\r\nContent-Type: application/json\r\nContent-Length: 82\r\nConnection: close\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+    "antwort": {
+     "status": 200,
+     "koerper": "{}"
+    },
+    "zeile": {
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_richtig_x_api_key",
+   "beschreibung": "x-api-key mit dem Schein (opencode auf einer Anthropic-Route): angenommen, der Kopf geht nicht hinaus",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nx-api-key: wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": true,
+    "an_ziel": "POST /v1/chat/completions HTTP/1.1\r\nHost: modelle.firma.beispiel.invalid\r\nAuthorization: Bearer mw-testschluessel-7f3a9c0e5b2d4618\r\nContent-Type: application/json\r\nContent-Length: 82\r\nConnection: close\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+    "antwort": {
+     "status": 200,
+     "koerper": "{}"
+    },
+    "zeile": {
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_richtig_beide_koepfe",
+   "beschreibung": "beide Koepfe mit dem Schein, Namen in anderer Schreibweise: angenommen",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAUTHORIZATION: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nX-Api-Key: wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": true,
+    "an_ziel": "POST /v1/chat/completions HTTP/1.1\r\nHost: modelle.firma.beispiel.invalid\r\nAuthorization: Bearer mw-testschluessel-7f3a9c0e5b2d4618\r\nContent-Type: application/json\r\nContent-Length: 82\r\nConnection: close\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+    "antwort": {
+     "status": 200,
+     "koerper": "{}"
+    },
+    "zeile": {
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_falsch",
+   "beschreibung": "ein anderer Schein derselben Form",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_anderanderanderanderanderanderanderanderand\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_fehlt",
+   "beschreibung": "weder Authorization noch x-api-key",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_klein_bearer",
+   "beschreibung": "bearer klein geschrieben",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_zwei_leerzeichen",
+   "beschreibung": "zwei Leerzeichen nach Bearer",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer  wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_ohne_bearer",
+   "beschreibung": "Authorization mit dem Schein ohne Bearer",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_basic",
+   "beschreibung": "Authorization Basic",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Basic d2JzOng=\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_leer",
+   "beschreibung": "x-api-key leer",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nx-api-key: \r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_zwei_koepfe_einer_falsch",
+   "beschreibung": "Authorization mit dem Schein, x-api-key mit einem anderen: jeder Kopf muss ihn tragen",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nx-api-key: wbs_anderanderanderanderanderanderanderanderand\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_vor_pfad",
+   "beschreibung": "fremder Pfad ohne Schein: der Schein zaehlt vor dem Pfad, die Zeile traegt keinen Pfad",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "GET /v1/models HTTP/1.1\r\nHost: x\r\n\r\n",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "schein_vor_ausgelastet",
+   "beschreibung": "acht Anfragen laufen und die Anfrage traegt keinen Schein: der Schein zaehlt vor der Grenze",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 8,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": {
+     "status": 403,
+     "koerper": "{\"error\":{\"code\":\"mw.schein_falsch\",\"message\":\"Schein falsch\"}}"
+    },
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.schein_falsch",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "peer_fremde_sitzung",
+   "beschreibung": "der Plattformdienst nennt eine andere Sitzung: geschlossen ohne ein Byte, auch mit richtigem Schein",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-3\",\"start\":133000000000000000}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": null,
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.peer_fremde_sitzung",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "peer_unbekannt",
+   "beschreibung": "dienst.peer_unbekannt: wie eine fremde Sitzung",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"code\":\"dienst.peer_unbekannt\",\"ok\":false}",
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": null,
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.peer_fremde_sitzung",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "peer_frist",
+   "beschreibung": "der Plattformdienst antwortet erst nach 500 ms",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": "{\"ok\":true,\"pid\":4242,\"sid\":\"S-1-15-2-1-2-3-4-5-6-7\",\"sitzung\":\"s-2\",\"start\":133000000000000000}",
+     "nach_frist": true
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": null,
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.peer_frist",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  },
+  {
+   "name": "peer_fehler",
+   "beschreibung": "die Frage peer scheitert (kein Plattformdienst)",
+   "lage": {
+    "betriebsart": "openai-lokal",
+    "ziel": "https://modelle.firma.beispiel.invalid/v1",
+    "modell": "lokal-beispiel/modell-a",
+    "schluessel": "mw-testschluessel-7f3a9c0e5b2d4618",
+    "laufend": 0,
+    "protokoll_ok": true,
+    "schein": "wbs_scheinscheinscheinscheinscheinscheinscheins",
+    "sitzung": "s-2",
+    "plattform": {
+     "antwort": null,
+     "nach_frist": false
+    }
+   },
+   "anfrage": "POST /v1/chat/completions HTTP/1.1\r\nHost: 127.0.0.1:11434\r\nContent-Type: application/json\r\nAuthorization: Bearer wbs_scheinscheinscheinscheinscheinscheinscheins\r\nContent-Length: 82\r\n\r\n{\"model\":\"lokal-beispiel/modell-a\",\"messages\":[{\"role\":\"user\",\"content\":\"Hallo\"}]}",
+   "erwartet": {
+    "ziel_beruehrt": false,
+    "antwort": null,
+    "zeile": {
+     "ergebnis": "abgelehnt",
+     "grund": "mw.peer_fehler",
+     "status": 403,
+     "pfad": null
+    }
+   }
+  }
+ ]
+}

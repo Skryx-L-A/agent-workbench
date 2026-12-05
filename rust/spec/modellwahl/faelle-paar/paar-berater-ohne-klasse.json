@@ -1,0 +1,55 @@
+{
+ "art": "paar",
+ "harness": "claude",
+ "anbieter": "anthropic",
+ "modell": "claude-haiku-5-5",
+ "berater": "claude-opus-5-5",
+ "modellpaare": [
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-haiku-5-5",
+   "beraet": "claude-opus-5-5"
+  },
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-haiku-5-5",
+   "beraet": "claude-haiku-5-5"
+  },
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-opus-5-5",
+   "beraet": "claude-haiku-5-5"
+  },
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-haiku-5-5",
+   "beraet": "opus"
+  },
+  {
+   "anbieter": "bedrock",
+   "arbeitet": "claude-haiku-5-5",
+   "beraet": "claude-opus-5-5"
+  },
+  {
+   "anbieter": "anthropic",
+   "arbeitet": "claude-sonnet-5-5",
+   "beraet": "claude-opus-4-7"
+  }
+ ],
+ "kunde": {
+  "klasse": "kundendaten"
+ },
+ "modellklassen": [
+  {
+   "anbieter": "anthropic",
+   "modell": "claude-haiku-5-5",
+   "klassen": [
+    "kundendaten"
+   ]
+  },
+  {
+   "anbieter": "anthropic",
+   "klassen": []
+  }
+ ]
+}

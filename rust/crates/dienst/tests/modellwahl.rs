@@ -182,7 +182,7 @@ fn ende(mut prozess: Prozess, w: &Wegwerf) {
 
 /// A start structure of fassung 2.
 fn start2(harness: &str, modell: &Value, route: &str, effort: &Value) -> Value {
-    json!({"fassung": 2, "harness": harness, "modell": modell, "route": route, "kunde": "k-beispiel", "arbeitsordner": "/tmp",
+    json!({"fassung": 2, "harness": harness, "modell": modell, "route": route, "kunde": null, "arbeitsordner": "/tmp",
            "effort": effort, "name": null})
 }
 
@@ -301,7 +301,7 @@ fn copilot_endet_ohne_tragfaehigen_rueckfall_und_nimmt_sonst_die_wahl_der_werkba
     assert_eq!(s1, "s-1", "the end used no identifier");
     assert_eq!(
         startdatei_von(&w, &s1),
-        json!({"fassung": 2, "harness": "copilot", "modell": "gpt-x", "route": "cloud-frei", "kunde": "k-beispiel",
+        json!({"fassung": 2, "harness": "copilot", "modell": "gpt-x", "route": "cloud-frei", "kunde": null,
                "arbeitsordner": "/tmp", "effort": "weglassen", "name": null})
     );
     assert_eq!(
@@ -645,7 +645,7 @@ fn ein_modell_mit_auto_als_glied_nimmt_nur_die_wahl_der_werkbank() {
         assert_eq!(sid, format!("s-{}", i + 2));
         assert_eq!(
             startdatei_von(&w, &sid),
-            json!({"fassung": 2, "harness": "copilot", "modell": "gpt-x", "route": "cloud-frei", "kunde": "k-beispiel",
+            json!({"fassung": 2, "harness": "copilot", "modell": "gpt-x", "route": "cloud-frei", "kunde": null,
                    "arbeitsordner": "/tmp", "effort": "weglassen", "name": null}),
             "{modell}"
         );

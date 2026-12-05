@@ -100,6 +100,7 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | Z5 | `grund-fehlt` | Die Zone hat die Bedingung `nachrangig`, und der Grund ist nicht gültig. | `Route {route} braucht einen Grund für die nachrangige Zone` | ja | A128 |
 | Z6 | `klasse-ueber-zone` | Die wirksame Klasse liegt über der **Grenze der Zone**. | `Klasse der Einheit liegt über der Zone der Route {route}` | nein | A128 |
 | D6 | `klasse-ueber-route` | Die Route hat eine eigene Klasse, und die wirksame Klasse liegt darüber. | `Klasse der Einheit liegt über Route {route}` | nein | A128, A34 |
+| D16 | `klasse-nicht-fuer-modell` | wie Vertrag 3 (Nachtrag A194). Die Anfrage nennt kein Modell, also gelten die sichere Vorgabe und alle Einträge von `modellklassen`: Keine Cloud-Route bekommt die höchste Klasse. | `Klasse der Einheit ist für das Modell auf Route {route} nicht freigegeben` | nein | A194; Entscheid des Orchestrators, 04.12.2026 |
 | D7 | `kunde-fehlt` | wie Vertrag 3 | `Kundendaten ohne Kunde` | nein | (V) |
 | D8 | `kunde-ohne-eintrag` | wie Vertrag 3 | `Kunde ohne Eintrag in der Kundenvorgabe` | nein | A51 |
 | D9 | `route-fuer-kunde-verboten` | wie Vertrag 3 | `Route {route} ist für diesen Kunden verboten` | nein | A51 |
@@ -108,7 +109,7 @@ Die Prüfungen laufen in dieser Reihenfolge. Die erste zutreffende bestimmt den 
 | D11 | `kundendaten-an-cloud` | Die Zone hat nicht die Bedingung `freigabe`, die Route hat die Art `cloud`, und es gibt keine Freigabe nach Vertrag 3 für Route und Kunde. | `Kundendaten an Cloud-Route {route} ohne Freigabe` | nein | A50, A52 |
 | D1 | `frei` | sonst | `frei` | ja | |
 
-D7 bis D10, Z7 und D11 gelten nur für Kundendaten, wie in Vertrag 3. D3 (`route-ohne-klasse`) gilt auch bei eingeschalteter Option, in der Anfrage mit Einheit wie in der Laufprüfung. Eine Route ohne Klasse bleibt gesperrt, gleich welche Zone sie hat (fail closed, A42). Die Zone engt nur ein und gibt nie eine Klasse dazu (Z6, „der strengere Wert gilt“). D3 steht nach Z2, weil erst die Zone der Route feststeht, und vor D4, wie in Vertrag 3 (D2, D3, D4). Er geht damit Z3 bis Z5 voraus.
+D16 gilt auch bei eingeschalteter Option, direkt nach D6 und vor den Regeln des Kunden, wie in Vertrag 3. Darum erreichen Kundendaten über eine Cloud-Route weder Z7 noch D11; beide prüfen die Fälle mit einer lokalen Route (`z3-freigabe-lokal`). alt: Ohne D16 entschieden Z7 und D11 auch auf einer Cloud-Route. D7 bis D10, Z7 und D11 gelten nur für Kundendaten, wie in Vertrag 3. D3 (`route-ohne-klasse`) gilt auch bei eingeschalteter Option, in der Anfrage mit Einheit wie in der Laufprüfung. Eine Route ohne Klasse bleibt gesperrt, gleich welche Zone sie hat (fail closed, A42). Die Zone engt nur ein und gibt nie eine Klasse dazu (Z6, „der strengere Wert gilt“). D3 steht nach Z2, weil erst die Zone der Route feststeht, und vor D4, wie in Vertrag 3 (D2, D3, D4). Er geht damit Z3 bis Z5 voraus.
 Herkunft: Entscheid des Orchestrators, 01.12.2026 (Prüfrunde, Fund K1).
 alt: „D3 (`route-ohne-klasse`) gilt bei eingeschalteter Option nicht: Die Route bekommt ihre Klassen aus der Zone (A128).“
 
@@ -168,7 +169,7 @@ python3 -I -B faelle_bauen.py
 DT_BIN=<programm> DT_FAELLE=sichtbar python3 -I -B aussen_laeufer.py [name ...]
 ```
 
-Die Fälle `z0-aus-*` sind alle gültigen Fälle von Vertrag 3 mit ausgeschalteter Option und ihren Erwartungen von dort (Gegenprobe A127). Ausgenommen ist `d13-tiefe-64`, weil seine Tiefe erst der Fallbauer von Vertrag 3 beim Schreiben erzeugt.
+Die Fälle `z0-aus-*` sind alle gültigen Fälle von Vertrag 3 mit ausgeschalteter Option und ihren Erwartungen von dort (Gegenprobe A127). Ausgenommen ist `d13-tiefe-64`, weil seine Tiefe erst der Fallbauer von Vertrag 3 beim Schreiben erzeugt. Ausgenommen sind auch die Fälle der Nachträge A194 und A199, weil eine Anfrage hier keinen Anbieter und keine Empfängerliste trägt. Die Fälle, die Vertrag 3 mit dem Anbieter `anb-a` fragt (`MIT_ANBIETER`), fragen hier ohne Anbieter. Für sie gilt die sichere Vorgabe (D16), und ihre Erwartung kommt aus der Referenz von Vertrag 3. Dasselbe gilt für `z7-gegenprobe-aus`, Anfrage 6. Herkunft: Nachtrag A194, Entscheid des Orchestrators, 04.12.2026. alt: „mit ausgeschalteter Option und ihren Erwartungen von dort“ galt bis dahin für alle Fälle ohne Ausnahme der Nachträge.
 Die Zonen `local`, `conf`, `appr`, `public` und `unsafe` in den Fällen sind Testdaten nach der Vorlage, keine Vorgabe des Produkts.
 
 ## 8. Vorgabe für den Bau (nicht durch Außentests geprüft)

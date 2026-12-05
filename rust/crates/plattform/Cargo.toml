@@ -38,6 +38,11 @@ serde_json = "1"
 # of an account and the checks "not redirected" and "kept by the administrators" from it, and its error type on every system.
 winsys = { path = "../winsys" }
 
+# einstellungen (path, crate of the workspace without runtime dependencies): only the tests, which check that the default form of
+# the settings of the stelle that `--einrichten` writes is a file the reader of contract 2 takes.
+[dev-dependencies]
+einstellungen = { path = "../einstellungen" }
+
 # dllsuche (path, crate of the workspace without dependencies): the first step of the setup under Windows.
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }

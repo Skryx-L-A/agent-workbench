@@ -715,7 +715,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -736,7 +736,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -748,7 +748,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -769,7 +769,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -781,7 +781,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -793,7 +793,7 @@
        {
         "harness": "claude",
         "id": "s-3",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 3,
@@ -814,7 +814,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -826,7 +826,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -838,7 +838,7 @@
        {
         "harness": "claude",
         "id": "s-3",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 3,
@@ -871,7 +871,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -883,7 +883,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -895,7 +895,7 @@
        {
         "harness": "claude",
         "id": "s-3",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 3,
@@ -919,7 +919,7 @@
        {
         "harness": "copilot",
         "id": "s-5",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "auto",
         "name": "",
         "nr": 5,
@@ -940,7 +940,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -952,7 +952,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -964,7 +964,7 @@
        {
         "harness": "claude",
         "id": "s-3",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 3,
@@ -988,7 +988,7 @@
        {
         "harness": "copilot",
         "id": "s-5",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "auto",
         "name": "",
         "nr": 5,
@@ -1000,7 +1000,7 @@
        {
         "harness": "pi",
         "id": "s-6",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "qwen3:8b",
         "name": "",
         "nr": 6,
@@ -1021,7 +1021,7 @@
        {
         "harness": "claude",
         "id": "s-1",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm",
         "name": "",
         "nr": 1,
@@ -1033,7 +1033,7 @@
        {
         "harness": "claude",
         "id": "s-2",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 2,
@@ -1045,7 +1045,7 @@
        {
         "harness": "claude",
         "id": "s-3",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "claude-sonnet-5-5",
         "name": "",
         "nr": 3,
@@ -1069,7 +1069,7 @@
        {
         "harness": "copilot",
         "id": "s-5",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "auto",
         "name": "",
         "nr": 5,
@@ -1081,7 +1081,7 @@
        {
         "harness": "pi",
         "id": "s-6",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "qwen3:8b",
         "name": "",
         "nr": 6,
@@ -1093,7 +1093,7 @@
        {
         "harness": "claude",
         "id": "s-7",
-        "kunde": "k-beispiel",
+        "kunde": "",
         "modell": "gpt-5.6-sol",
         "name": "",
         "nr": 7,

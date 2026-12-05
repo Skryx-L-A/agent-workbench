@@ -50,11 +50,20 @@ rustix = { version = "1", features = ["fs", "net", "process", "std"] }
 signal-hook = "0.4"
 
 # openssl 0.10 (Apache-2.0, already below native-tls on Linux): mode 2 needs a TLS server with an SNI callback and leaf
-# certificates signed by the throw-away CA (section 17 of contract 8); native-tls covers neither. Linux only, where
-# OpenSSL 3 is the system library; mode 2 is therefore built only on Linux. Measured with cargo-deny on 20.11.2026:
-# no licence outside the list.
+# certificates signed by the throw-away CA (section 17 of contract 8); native-tls covers neither. Under Linux OpenSSL 3 is
+# the system library. Measured with cargo-deny on 20.11.2026: no licence outside the list.
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = "0.10"
+
+# openssl 0.10 for Windows with OpenSSL built from source (feature `vendored`, the package `openssl-src`, licence field
+# "MIT/Apache-2.0", the built OpenSSL itself Apache-2.0): mode 2 under Windows uses the same TLS server, SNI callback and
+# leaves of the throw-away CA as under Linux (contract 8, section 17a.10, point 9). The version is fixed in the lock and
+# statically linked. Only for x86_64-pc-windows-gnu, the target of the delivery: `openssl-src` needs a Windows perl to
+# configure OpenSSL for msvc, so under x86_64-pc-windows-msvc modellweg builds without mode 2 and refuses it at the start
+# (contract 8, section 17a.10, point 9).
+[target.'cfg(all(windows, target_env = "gnu"))'.dependencies.openssl]
+version = "0.10"
+features = ["vendored"]
 
 # frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` stop the
 # own process and let it go on (Linux only).

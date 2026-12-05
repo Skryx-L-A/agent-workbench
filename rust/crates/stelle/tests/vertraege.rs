@@ -32,6 +32,34 @@ fn faelle(vertrag: &str) -> Vec<(String, Value, Value)> {
         .collect()
 }
 
+/// The entries of `modellklassen` of a case of stage 16a (contract 1, "Einträge in `modellklassen` für Stufe 16a"): without the
+/// field none, `Err` for the form `{"code": "ebenen.wert_ungueltig"}`.
+fn modellklassen(fall: &Value) -> Result<Vec<::start::Modelleintrag>, ()> {
+    let Some(liste) = fall.get("modellklassen") else {
+        return Ok(Vec::new());
+    };
+    let Some(liste) = liste.as_array() else {
+        assert_eq!(liste["code"], "ebenen.wert_ungueltig", "modellklassen");
+        return Err(());
+    };
+    Ok(liste
+        .iter()
+        .map(|e| ::start::Modelleintrag {
+            anbieter: e["anbieter"].as_str().expect("anbieter").to_owned(),
+            modell: e
+                .get("modell")
+                .map(|m| m.as_str().expect("modell").to_owned()),
+            klassen: e["klassen"]
+                .as_array()
+                .expect("klassen")
+                .iter()
+                .map(|k| k.as_str().expect("klasse").to_owned())
+                .collect(),
+            sichere_vorgabe: e["sichere_vorgabe"].as_bool().expect("sichere_vorgabe"),
+        })
+        .collect())
+}
+
 fn base64(text: &str) -> Vec<u8> {
     let wert = |c: u8| -> u32 {
         u32::from(match c {
@@ -76,7 +104,14 @@ fn vertrag_1_start() {
         };
         let einst = serde_json::to_vec(&fall["einstellungen"]).expect("settings");
         let einst = einstellungen::lesen(&einst).expect(&name);
-        match start::pruefen_nach(&bytes(&fall), form, &einst, ::start::Pfadform::Posix) {
+        let mk = modellklassen(&fall);
+        match start::pruefen_mit_nach(
+            &bytes(&fall),
+            form,
+            &einst,
+            mk.as_deref().map_err(|&()| ()),
+            ::start::Pfadform::Posix,
+        ) {
             Ok(s) => {
                 assert_eq!(erwartet["gueltig"], true, "{name}");
                 assert_eq!(erwartet["route_art"], s.route_art.kennung(), "{name}");

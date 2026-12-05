@@ -114,9 +114,13 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
     );
     assert_eq!(frage(None, "cloud", None), "frei");
     assert_eq!(frage(Some("oeffentlich"), "lokal", None), "frei");
-    // A customer: allowed on `lokal` (a local route), `cloud2` needs the release, which `k-a` has.
+    // A customer: allowed on `lokal` (a local route). On `cloud2` the release of `k-a` is not enough: a customer lifts the unit to the
+    // highest class, and a question without a model keeps it from every cloud route (rule D16 of the gate, addendum A194).
     assert_eq!(frage(Some("intern"), "lokal", Some("k-a")), "frei");
-    assert_eq!(frage(Some("intern"), "cloud2", Some("k-a")), "frei");
+    assert_eq!(
+        frage(Some("intern"), "cloud2", Some("k-a")),
+        "klasse-nicht-fuer-modell"
+    );
     assert_eq!(
         frage(Some("intern"), "cloud", Some("k-a")),
         "klasse-ueber-route"
@@ -134,7 +138,8 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
         frage(Some("intern"), "lokal", Some("k-x")),
         "kunde-ohne-eintrag"
     );
-    // Without the release a cloud route does not get the customer data of the customer.
+    // Without the release the answer stays the same: D16 comes before the release (D11), which the tests of the gate cover with a
+    // model entry.
     let ohne = {
         let mut wert = gueltig();
         wert["kundendaten_an_cloud"]["freigaben"] = json!([]);
@@ -151,7 +156,7 @@ fn a_valid_file_gives_the_routes_and_the_gate_of_its_settings() {
         )
         .grund
         .code(),
-        "kundendaten-an-cloud"
+        "klasse-nicht-fuer-modell"
     );
     // Without `vorgabestufe` the highest class is the one of a unit without a class.
     let hoechste = {

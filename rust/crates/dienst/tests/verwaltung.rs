@@ -60,12 +60,12 @@ fn lauf_start(w: &Wegwerf, lauf_zusatz: &Value) -> Value {
 }
 
 fn gut(ordner: &str) -> Value {
-    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": ordner})
+    json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": ordner})
 }
 
 /// The same start structure in version 2 (contract `start`, Nachtrag 26.11.2026): without effort and name.
 fn gut2(ordner: &str) -> Value {
-    json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": ordner,
+    json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": ordner,
         "effort": null, "name": null})
 }
 
@@ -247,9 +247,9 @@ fn worker_mit_orchestrator_und_eigene_agenten() {
         "orchestrator_ist_worker",
         "Orchestrator ist selbst ein Worker",
     );
+    // the orchestrator has no customer, the worker names one; the check of the orchestrator comes before stage 16a
     let mut fremd = worker(&o);
-    fremd["start"]["kunde"] = Value::Null;
-    fremd["start"]["route"] = json!("cloud-beispiel");
+    fremd["start"]["kunde"] = json!("k-beispiel");
     start_abgelehnt(
         &mut v,
         &fremd,
@@ -316,7 +316,7 @@ fn worker_ohne_modell() {
         &mut v,
         &json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")}),
     );
-    let ohne = json!({"fassung": 1, "harness": "copilot", "modell": null, "route": "cloud-beispiel", "kunde": "k-beispiel",
+    let ohne = json!({"fassung": 1, "harness": "copilot", "modell": null, "route": "cloud-beispiel", "kunde": null,
         "arbeitsordner": "/tmp"});
     let (zeilen, vorher) = (liste(&mut v).len(), kinder(&w));
     start_abgelehnt(
@@ -815,7 +815,8 @@ fn bestand_ueber_den_neustart() {
     assert_eq!((&b["fassung"], &b["gestartet"]), (&json!(1), &json!(1)));
     assert_eq!(
         b["sitzungen"][0],
-        json!({"id": s1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "name": "",
+        // the Bestand writes no customer as the empty text; the start inside keeps its null
+        json!({"id": s1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "", "name": "",
                "ordner": "/home/a/proj", "projekt": "proj", "zustand": "laeuft", "start": gut("/home/a/proj")})
     );
     let mode = std::fs::metadata(&datei)
@@ -1124,6 +1125,50 @@ fn wegfall_nach_p26() {
         vec![json!(o), json!(w2)]
     );
     ende(&w, &mut v, &o, 0);
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
+/// Stage 16a of contract 1 (decision of the orchestrator, 04.12.2026) on `Fortsetzen`: the stored start goes through the checks of
+/// `Starten` again. A session from before the stage, stored with a customer on a cloud route, is refused with
+/// `start.kunde_route_gesperrt`; the same session without a customer is continued.
+#[test]
+#[allow(clippy::many_single_char_names)] // the short names of the other tests of this file: w, p, v, b, e
+fn fortsetzen_mit_gesperrtem_kunden() {
+    let w = Wegwerf::neu("fortsetzen-16a");
+    let (_ordner, datei) = bestand_ort(&w);
+    let start = lauf_start(&w, &json!({"bestand": datei.to_string_lossy()}));
+    let mut wache = KindWaechter::neu();
+    let mut p = Prozess::starten(&w, &start);
+    let mut v = Probe::neu(&w.socket(), false);
+    let e = |ordner: &str| json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut2(ordner)});
+    let s1 = starten(&w, &mut wache, &mut v, &e("/tmp"));
+    let s2 = starten(&w, &mut wache, &mut v, &e("/x"));
+    ende(&w, &mut v, &s1, 0);
+    ende(&w, &mut v, &s2, 0);
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+    // s1 as stored before stage 16a: with the customer of the settings on the cloud route
+    let mut b = lesen(&datei);
+    assert_eq!(b["sitzungen"][0]["id"], json!(s1));
+    b["sitzungen"][0]["kunde"] = json!("k-beispiel");
+    b["sitzungen"][0]["start"]["kunde"] = json!("k-beispiel");
+    std::fs::write(&datei, b.to_string()).expect("write");
+    let mut p = Prozess::starten(&w, &start);
+    let mut v = Probe::neu(&w.socket(), false);
+    assert_eq!(
+        antwort(&mut v, &json!({"art": "Fortsetzen", "sitzung": s1})),
+        Err(
+            json!({"grund": "start_pruefung", "code": "start.kunde_route_gesperrt", "text": "Route fuer diesen Kunden gesperrt"})
+        )
+    );
+    let s3 = starten(
+        &w,
+        &mut wache,
+        &mut v,
+        &json!({"art": "Fortsetzen", "sitzung": s2}),
+    );
+    ende(&w, &mut v, &s3, 0);
     p.signal("TERM");
     assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
 }

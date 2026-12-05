@@ -292,7 +292,7 @@ fn starten_ueber_den_lokalen_weg() {
     let _p = Prozess::starten(&w, &start);
     let (mut c1, antwort) = Lokal::verbinden(&w.ordner().join("fenster.sock"), b"pk1\n");
     assert_eq!(antwort, b"pk1\n".to_vec());
-    let gut = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel",
+    let gut = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null,
                      "arbeitsordner": "/tmp"});
     c1.rahmen(
         0x01,

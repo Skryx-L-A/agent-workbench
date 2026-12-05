@@ -316,6 +316,7 @@ fn startfolge_under_windows() {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let ergebnis = starten(
             &args,
+            gemeinsam::schein(),
             &modellweg::ziel::geteilt(aufloeser),
             FRISTEN,
             Box::new(move || zeit),

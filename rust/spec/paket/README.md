@@ -3673,6 +3673,8 @@ Prüfung“). Zwei Antworten tragen nur mit einer Maßnahme, die vor der ersten 
    Datei fehlt (`drittkomponenten_fehlt`), oder wenn der Eintrag fehlt oder eine der Angaben `Microsoft_VC143_CRT_x64.msm`, die Adresse der
    Bestimmungen, „nicht zurueckentwickelt“ und „nur als Teil von Werkbank weitergegeben“ nicht in ihm steht (`drittkomponenten_eintrag`).
    Fälle und Gegenproben: `test_bau.py`, Klassen `Lieferliste` und `PaketTor`.
+   Seit dem 05.12.2026 nennt die Datei auch OpenSSL 3.6.3, statisch in `bin/modellweg.exe` aus der Crate `openssl-src`
+   300.6.1+3.6.3; die drei Lizenztexte liegen unverändert unter `lizenzen/openssl/` (Entscheid des Orchestrators, 05.12.2026; OPEN 54).
 
 Das Tor `notices` (`rust/gates.sh`) bleibt unverändert: Es prüft nur übernommenen Code in eigenen Crates, keine gelieferte Fremddatei.
 
@@ -4678,6 +4680,14 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     im Systemordner und keine geteilte Zählung mit anderen Produkten, und Microsoft führt das Merge Module nur noch als Altweg (hergeleitet). Folgen,
     zu messen und zu entscheiden: der Bau aller Programme, `merge-module.txt`, `bau.py crt`, die Drittkomponenten und ihre Bedingungen.
     Ein Bootstrapper mit `vc_redist` ist verworfen (Entscheid des Orchestrators, 04.12.2026).
+54. **Verzeichnis der Crates eigener Programme (Nachtrag 05.12.2026), offen; Pflicht vor der ersten Auslieferung an die Firma
+    (Pilot), für Windows und Linux.** Entscheid des Orchestrators, 05.12.2026: MIT und Apache-2.0 verlangen den Lizenztext im Paket.
+    `fremd-verzeichnis.txt` und `fremd-crates.txt` führen nur gelieferte Fremdprogramme (Bun); für die Crates, die in eigene Programme
+    gelinkt sind, steht heute nur die Stückliste `lizenzen/sbom.cdx.json` (Abschnitt „Rust-Bibliotheken in den Programmen von Werkbank“
+    in `drittkomponenten.txt`), ohne Lizenztexte. Zu bauen nach dem nächsten Windows-Test in der VM, auf dem Tor `notices` aufbauend und mit vorhandenen
+    Werkzeugen (`cargo metadata`, `cargo-deny`): ein Prüfer, der rot wird, wenn ein gelinktes Crate ohne Lizenztext im Paket fehlt.
+    Erster Fall: OpenSSL 3.6.3 aus `openssl-src` 300.6.1+3.6.3, statisch in `modellweg.exe` (nur Windows gnu), steht mit seinen
+    Texten unter `lizenzen/openssl/` und mit einem Eintrag in `drittkomponenten.txt` (Entscheid des Orchestrators, 05.12.2026).
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

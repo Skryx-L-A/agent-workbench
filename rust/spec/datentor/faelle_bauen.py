@@ -16,6 +16,7 @@ from pathlib import Path
 HIER = Path(__file__).resolve().parent
 ZIEL = HIER / "sichtbar"
 SCHLUESSEL = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+MODELL = re.compile(r"[A-Za-z0-9._:/@+-]{1,128}")
 
 MELDUNG = {
     "frei": "frei",
@@ -28,6 +29,7 @@ MELDUNG = {
     "route-fuer-kunde-verboten": "Route {route} ist für diesen Kunden verboten",
     "route-fuer-kunde-nicht-erlaubt": "Route {route} ist für diesen Kunden nicht erlaubt",
     "kundendaten-an-cloud": "Kundendaten an Cloud-Route {route} ohne Freigabe",
+    "klasse-nicht-fuer-modell": "Klasse der Einheit ist für das Modell auf Route {route} nicht freigegeben",
 }
 
 KL3 = ["oeffentlich", "intern", "kundendaten"]
@@ -109,14 +111,69 @@ V_REIHE = {
 FEHLT = object()
 
 
-def anf(klasse, route_, kunde_=None):
+def anf(klasse, route_, kunde_=None, anbieter=FEHLT, modell=FEHLT, empfaenger=FEHLT):
     """One request. FEHLT leaves the field out."""
     a = {"einheit": {} if klasse is FEHLT else {"klasse": klasse}}
     if route_ is not FEHLT:
         a["route"] = route_
     if kunde_ is not FEHLT:
         a["kunde"] = kunde_
+    if anbieter is not FEHLT:
+        a["anbieter"] = anbieter
+    if modell is not FEHLT:
+        a["modell"] = modell
+    if empfaenger is not FEHLT:
+        a["empfaenger"] = empfaenger
     return a
+
+
+def empf(anbieter, modell=FEHLT, rolle="arbeitet"):
+    """A recipient of the addendum A199: provider, model (optional) and role."""
+    e = {"anbieter": anbieter, "rolle": rolle}
+    if modell is not FEHLT:
+        e["modell"] = modell
+    return e
+
+
+ROLLEN = ("arbeitet", "beraet")
+EMPFAENGER_MAX = 16
+
+
+def empfaenger_von(a):
+    """The recipients of a request: the list, or the old form as one recipient with the role arbeitet (A199)."""
+    if "empfaenger" in a:
+        return [(e.get("anbieter") or None, e.get("modell") or None) for e in a["empfaenger"]]
+    return [(a.get("anbieter") or None, a.get("modell") or None)]
+
+
+def anfrage_form_gueltig(a):
+    """The form of a request (section 5 with the addenda A194 and A199)."""
+    if not (isinstance(a, dict) and not set(a) - {"einheit", "route", "kunde", "anbieter", "modell", "empfaenger"}
+            and isinstance(a.get("einheit"), dict) and not set(a["einheit"]) - {"klasse"}
+            and all(isinstance(a.get(f), (str, type(None))) for f in ("route", "kunde", "anbieter", "modell"))):
+        return False
+    if "empfaenger" not in a:
+        return True
+    liste = a["empfaenger"]
+    return ("anbieter" not in a and "modell" not in a and isinstance(liste, list) and len(liste) <= EMPFAENGER_MAX
+            and all(isinstance(e, dict) and not set(e) - {"anbieter", "modell", "rolle"} and {"anbieter", "rolle"} <= set(e)
+                    and isinstance(e["anbieter"], (str, type(None))) and isinstance(e.get("modell"), (str, type(None)))
+                    and e["rolle"] in ROLLEN for e in liste))
+
+
+def eintrag(anbieter, klassen, modell=None):
+    """One entry of the block modellklassen (addendum A194)."""
+    e = {"anbieter": anbieter, "klassen": klassen}
+    if modell is not None:
+        e["modell"] = modell
+    return e
+
+
+# Addendum A194, point 5: the cases of D7 to D11 with customer data on a cloud route keep their rule with a provider whose
+# default allows every class; their requests name that provider. The counter-check without an entry is a194-alte-datei.
+MIT_ANBIETER = {"d11-cloud-nie", "d11-cloud-freigabe", "d11-kundenwerkzeug", "d11-kundenwerkzeug-freigabe",
+                "d12-reihenfolge", "d13-doppel-in-listen"}
+ANB_ALLE = [eintrag("anb-a", KL3)]
 
 
 # (name, rules, description, vorgabe, [(request, (expected reason, expected effective class))])
@@ -398,7 +455,169 @@ UNGUELTIG = [
 ]
 
 
+# ---------------------------------------------------------------- addendum A194 (rule D16, block modellklassen)
+
+ROUTEN = [route("cloud-a", "cloud", "kundendaten"), route("cloud-i", "cloud", "intern"),
+          route("lokal-a", "lokal", "kundendaten")]
+KUNDEN = [kunde("k-a", erlaubt=["cloud-a", "cloud-i", "lokal-a"]), kunde("k-b", erlaubt=["cloud-a", "lokal-a"])]
+V_LEER = {"klassen": KL3, "routen": ROUTEN, "kunden": KUNDEN, "kundendaten_an_cloud": freigaben(("cloud-a", "k-a"))}
+V_AUSWAHL = dict(V_LEER, modellklassen=[eintrag("anb-a", ["oeffentlich", "kundendaten"], "modell-x"),
+                                        eintrag("anb-a", ["oeffentlich", "intern"], "modell-y")])
+V_ANBIETER = dict(V_LEER, modellklassen=[eintrag("anb-a", ["oeffentlich", "intern", "kundendaten"]),
+                                         eintrag("anb-a", ["oeffentlich"], "modell-eng")])
+V_LOKAL_ENG = dict(V_LEER, modellklassen=[eintrag("wb-lokal", ["oeffentlich", "intern"], "lokal-klein")])
+V_ALT = {"klassen": KL3, "routen": ROUTEN, "kunden": KUNDEN,
+         "kundendaten_an_cloud": freigaben(("cloud-a", "k-a"), ("cloud-a", "k-b"))}
+
+FAELLE += [
+    ("a194-ohne-eintrag-cloud", ["D16", "A194", "A50"],
+     "Ohne Eintrag sieht ein Cloud-Modell keine Kundendaten, auch mit Freigabe und Route der höchsten Klasse; intern geht.",
+     V_LEER, [
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-x"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("intern", "cloud-a", None, "anb-a", "modell-x"), ("frei", "intern")),
+         (anf("kundendaten", "lokal-a", "k-a", "wb-lokal", "lokal-klein"), ("frei", "kundendaten")),
+     ]),
+    ("a194-auswahl-statt-hoechstklasse", ["D16", "A194"],
+     "Die Auswahl ist eine Menge: modell-x sieht kundendaten, aber nicht intern; modell-y desselben Anbieters sieht intern, aber keine Kundendaten.",
+     V_AUSWAHL, [
+         (anf("intern", "cloud-a", None, "anb-a", "modell-x"), ("klasse-nicht-fuer-modell", "intern")),
+         (anf("oeffentlich", "cloud-a", None, "anb-a", "modell-x"), ("frei", "oeffentlich")),
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-x"), ("frei", "kundendaten")),
+         (anf("intern", "cloud-a", None, "anb-a", "modell-y"), ("frei", "intern")),
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-y"), ("klasse-nicht-fuer-modell", "kundendaten")),
+     ]),
+    ("a194-route-enger-als-modell", ["D6", "D16", "A34"],
+     "Der strengere Wert gewinnt: modell-x darf kundendaten, die Route cloud-i aber nur bis intern; umgekehrt sperrt das Modell auf der weiten Route.",
+     V_AUSWAHL, [
+         (anf("kundendaten", "cloud-i", "k-a", "anb-a", "modell-x"), ("klasse-ueber-route", "kundendaten")),
+         (anf("intern", "cloud-i", None, "anb-a", "modell-x"), ("klasse-nicht-fuer-modell", "intern")),
+         (anf("oeffentlich", "cloud-i", None, "anb-a", "modell-x"), ("frei", "oeffentlich")),
+     ]),
+    ("a194-modell-enger-als-route", ["D16", "A194"],
+     "Ein lokales Modell mit eigenem Eintrag ist enger als seine Route; ein anderes Modell derselben Route bleibt bei der Vorgabe.",
+     V_LOKAL_ENG, [
+         (anf("kundendaten", "lokal-a", "k-a", "wb-lokal", "lokal-klein"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("intern", "lokal-a", None, "wb-lokal", "lokal-klein"), ("frei", "intern")),
+         (anf("kundendaten", "lokal-a", "k-a", "wb-lokal", "lokal-gross"), ("frei", "kundendaten")),
+     ]),
+    ("a194-vorgabe-des-anbieters", ["D16", "A194", "A196"],
+     "Der Eintrag ohne Modell ist die Vorgabe des Anbieters für jedes Modell ohne eigenen Eintrag; ein eigener Eintrag ersetzt sie.",
+     V_ANBIETER, [
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-neu"), ("frei", "kundendaten")),
+         (anf("intern", "cloud-a", None, "anb-a", "modell-eng"), ("klasse-nicht-fuer-modell", "intern")),
+         (anf("oeffentlich", "cloud-a", None, "anb-a", "modell-eng"), ("frei", "oeffentlich")),
+         (anf("kundendaten", "cloud-a", "k-a", "anb-b", "modell-neu"), ("klasse-nicht-fuer-modell", "kundendaten")),
+     ]),
+    ("a194-modell-oder-anbieter-fehlt", ["D16", "D14", "A194"],
+     "Fehlt das Modell, gilt der Schnitt aus Vorgabe des Anbieters und allen Modelleinträgen; fehlt der Anbieter, der Schnitt über alles samt sicherer Vorgabe. Leerer Text zählt wie null.",
+     V_ANBIETER, [
+         (anf("intern", "cloud-a", None, "anb-a", None), ("klasse-nicht-fuer-modell", "intern")),
+         (anf("oeffentlich", "cloud-a", None, "anb-a", FEHLT), ("frei", "oeffentlich")),
+         (anf("oeffentlich", "cloud-a", None, None, "modell-neu"), ("frei", "oeffentlich")),
+         (anf("intern", "cloud-a", None, FEHLT, FEHLT), ("klasse-nicht-fuer-modell", "intern")),
+         (anf("kundendaten", "lokal-a", "k-a", "", ""), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-a", "ANB-A", "modell-neu"), ("klasse-nicht-fuer-modell", "kundendaten")),
+     ]),
+    ("a194-lockerung-je-kunde", ["D16", "D10", "D11", "A50", "A194"],
+     "Das Modell darf Kundendaten (Vorgabe des Anbieters); geliefert wird nur an den Kunden mit Freigabe für die Route.",
+     V_ANBIETER, [
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-neu"), ("frei", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-b", "anb-a", "modell-neu"), ("kundendaten-an-cloud", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-c", "anb-a", "modell-neu"), ("kunde-ohne-eintrag", "kundendaten")),
+         (anf("kundendaten", "cloud-a", None, "anb-a", "modell-neu"), ("kunde-fehlt", "kundendaten")),
+     ]),
+    ("a194-alte-datei", ["D16", "A194", "A50"],
+     "Eine Vorgabe ohne Block modellklassen (alte Datei) wird gelesen; Freigaben je Route und Kunde allein reichen nicht mehr für die Cloud.",
+     V_ALT, [
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-x"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-a"), ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("intern", "cloud-a"), ("frei", "intern")),
+         (anf("kundendaten", "lokal-a", "k-b"), ("frei", "kundendaten")),
+     ]),
+    # Addendum A199: a list of recipients; every recipient must have the class (the advisor has no rule of its own)
+    ("a199-zwei-empfaenger-einer-ohne-klasse", ["D16", "A199"],
+     "Zwei Empfänger: modell-x arbeitet und darf kundendaten, modell-y berät und darf es nicht; das Tor sperrt. Leere Liste: gesperrt.",
+     V_AUSWAHL, [
+         (anf("kundendaten", "cloud-a", "k-a", empfaenger=[empf("anb-a", "modell-x"), empf("anb-a", "modell-y", "beraet")]),
+          ("klasse-nicht-fuer-modell", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-a", empfaenger=[empf("anb-a", "modell-x")]), ("frei", "kundendaten")),
+         (anf("oeffentlich", "cloud-a", None, empfaenger=[empf("anb-a", "modell-x"), empf("anb-a", "modell-y", "beraet")]),
+          ("frei", "oeffentlich")),
+         (anf("oeffentlich", "lokal-a", None, empfaenger=[]), ("klasse-nicht-fuer-modell", "oeffentlich")),
+     ]),
+    ("a199-zwei-empfaenger-mit-klasse", ["D16", "A199", "A196"],
+     "Zwei Empfänger mit der Klasse in ihrer Auswahl (Vorgabe des Anbieters): das Tor erlaubt; die alte Form gilt wie ein Empfänger mit rolle arbeitet.",
+     V_ANBIETER, [
+         (anf("kundendaten", "cloud-a", "k-a", empfaenger=[empf("anb-a", "modell-neu"), empf("anb-a", "modell-zwei", "beraet")]),
+          ("frei", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-a", "anb-a", "modell-neu"), ("frei", "kundendaten")),
+         (anf("kundendaten", "cloud-a", "k-a", empfaenger=[empf("anb-a", "modell-neu"), empf("anb-a", "modell-eng", "beraet")]),
+          ("klasse-nicht-fuer-modell", "kundendaten")),
+     ]),
+]
+
+
+def ungueltig_mit(name, beschreibung, mk):
+    v = json.loads(json.dumps(V_LEER))
+    v["modellklassen"] = mk
+    return (name, ["D13", "A194"], beschreibung,
+            {"name": name, "vorgabe": v, "anfragen": [anf("intern", "cloud-a", None, "anb-a", "modell-x")]})
+
+
+UNGUELTIG += [
+    ungueltig_mit("a194-u-klasse-unbekannt", "Eine Klasse der Auswahl steht nicht in klassen.",
+                  [eintrag("anb-a", ["geheim"])]),
+    ungueltig_mit("a194-u-klasse-doppelt", "Eine Klasse steht zweimal in der Auswahl.",
+                  [eintrag("anb-a", ["intern", "intern"])]),
+    ungueltig_mit("a194-u-eintrag-doppelt", "Zwei Einträge für dasselbe Paar aus Anbieter und Modell.",
+                  [eintrag("anb-a", ["intern"], "m"), eintrag("anb-a", ["oeffentlich"], "m")]),
+    ungueltig_mit("a194-u-vorgabe-doppelt", "Zwei Vorgaben desselben Anbieters (Einträge ohne Modell).",
+                  [eintrag("anb-a", ["intern"]), eintrag("anb-a", [])]),
+    ungueltig_mit("a194-u-anbieter-form", "Der Anbieter hat nicht die Schlüsselform.",
+                  [eintrag("Anb-A", ["intern"])]),
+    ungueltig_mit("a194-u-modell-form", "Das Modell verletzt die Namensregel von Vertrag 1.",
+                  [eintrag("anb-a", ["intern"], "modell x")]),
+    ungueltig_mit("a194-u-modell-null", "modell null ist kein gültiger Wert; ohne Modell fehlt das Feld.",
+                  [{"anbieter": "anb-a", "modell": None, "klassen": ["intern"]}]),
+    ungueltig_mit("a194-u-feld-unbekannt", "Ein Eintrag mit unbekanntem Feld.",
+                  [{"anbieter": "anb-a", "klassen": ["intern"], "route": "cloud-a"}]),
+    ungueltig_mit("a194-u-klassen-fehlt", "Ein Eintrag ohne klassen.", [{"anbieter": "anb-a"}]),
+    ungueltig_mit("a194-u-block-objekt", "modellklassen ist keine Liste.", {"anb-a": ["intern"]}),
+    ungueltig_mit("a194-u-block-null", "modellklassen null ist kein gültiger Wert.", None),
+    ("a194-u-anfrage-anbieter-zahl", ["A194"], "anbieter in der Anfrage ist weder Text noch null.",
+     {"name": "x", "vorgabe": V_LEER, "anfragen": [anf("intern", "cloud-a", None, 7, "m")]}),
+    ("a194-u-anfrage-modell-liste", ["A194"], "modell in der Anfrage ist weder Text noch null.",
+     {"name": "x", "vorgabe": V_LEER, "anfragen": [anf("intern", "cloud-a", None, "anb-a", ["m"])]}),
+    ("a199-u-rolle-unbekannt", ["A199"], "Ein Empfänger mit einer Rolle außer arbeitet und beraet.",
+     {"name": "x", "vorgabe": V_LEER, "anfragen": [anf("intern", "cloud-a", empfaenger=[empf("anb-a", "m", "prueft")])]}),
+    ("a199-u-beide-formen", ["A199"], "Eine Anfrage mit empfaenger und zugleich anbieter.",
+     {"name": "x", "vorgabe": V_LEER, "anfragen": [anf("intern", "cloud-a", None, "anb-a", empfaenger=[empf("anb-a")])]}),
+]
+
+
+
 # ---------------------------------------------------------------- reference (only to check the tables above)
+
+def modellklassen_gueltig(mk, klassen):
+    """The block modellklassen of the addendum A194, point 1."""
+    if not isinstance(mk, list) or len(mk) > 256 or not isinstance(klassen, list):
+        return False
+    gesehen = set()
+    for e in mk:
+        if not isinstance(e, dict) or not set(e) <= {"anbieter", "modell", "klassen"} or not {"anbieter", "klassen"} <= set(e):
+            return False
+        if not isinstance(e["anbieter"], str) or SCHLUESSEL.fullmatch(e["anbieter"]) is None:
+            return False
+        if "modell" in e and (not isinstance(e["modell"], str) or MODELL.fullmatch(e["modell"]) is None):
+            return False
+        kl = e["klassen"]
+        if not isinstance(kl, list) or not all(isinstance(x, str) and x in klassen for x in kl) or len(kl) != len(set(kl)):
+            return False
+        if (e["anbieter"], e.get("modell")) in gesehen:
+            return False
+        gesehen.add((e["anbieter"], e.get("modell")))
+    return True
+
 
 def gueltig(v):
     """True if the vorgabe is valid by rust/spec/VERTRAEGE.md, section 2."""
@@ -408,7 +627,10 @@ def gueltig(v):
     def einmalig(xs):
         return len(xs) == len(set(xs))
 
-    if not isinstance(v, dict) or not set(v) <= {"klassen", "vorgabestufe", "routen", "kunden", "kundendaten_an_cloud"}:
+    if not isinstance(v, dict) or not set(v) <= {"klassen", "vorgabestufe", "routen", "kunden", "kundendaten_an_cloud",
+                                                 "modellklassen"}:
+        return False
+    if "modellklassen" in v and not modellklassen_gueltig(v["modellklassen"], v.get("klassen")):
         return False
     if not {"klassen", "routen", "kunden"} <= set(v):
         return False
@@ -461,6 +683,27 @@ def gueltig(v):
     return True
 
 
+def auswahl(v, art, anbieter, modell):
+    """The classes the model may see (addendum A194, point 3), before the class of the route."""
+    kl = v["klassen"]
+    sicher = set(kl) if art == "lokal" else set(kl[:-1])
+    mk = v.get("modellklassen", [])
+    if anbieter is None:
+        s = set(sicher)
+        for e in mk:
+            s &= set(e["klassen"])
+        return s
+    eigene = [e for e in mk if e["anbieter"] == anbieter]
+    vorgabe = next((set(e["klassen"]) for e in eigene if "modell" not in e), sicher)
+    if modell is None:
+        s = set(vorgabe)
+        for e in eigene:
+            if "modell" in e:
+                s &= set(e["klassen"])
+        return s
+    return next((set(e["klassen"]) for e in eigene if e.get("modell") == modell), vorgabe)
+
+
 def referenz(v, a):
     """(reason, effective class) by rust/spec/VERTRAEGE.md, section 4."""
     kl = v["klassen"]
@@ -488,6 +731,10 @@ def referenz(v, a):
         return "einheit-ohne-klasse", wirksam
     if kl.index(wirksam) > kl.index(r["klasse"]):
         return "klasse-ueber-route", wirksam
+    # A199: the class must be in the selection of every recipient; no recipient at all frees nothing (fail closed)
+    empfaenger = empfaenger_von(a)
+    if not empfaenger or any(wirksam not in auswahl(v, r["art"], an, mo) for an, mo in empfaenger):
+        return "klasse-nicht-fuer-modell", wirksam
     if k_ is not None or wirksam == top:
         if k_ is None:
             return "kunde-fehlt", wirksam
@@ -524,9 +771,13 @@ def main():
     for name, regeln, beschreibung, v, paare in FAELLE:
         assert name not in namen, name
         namen.add(name)
+        if name in MIT_ANBIETER:
+            v = dict(v, modellklassen=ANB_ALLE)
+            paare = [(dict(a, anbieter="anb-a"), erw) for a, erw in paare]
         assert gueltig(v), f"{name}: Vorgabe ungueltig"
         anfragen, antworten = [], []
         for a, (grund, klasse) in paare:
+            assert anfrage_form_gueltig(a), (name, a)
             ref = referenz(v, a)
             assert ref == (grund, klasse), f"{name}: {a} erwartet {(grund, klasse)}, Referenz {ref}"
             anfragen.append(a)
@@ -550,11 +801,7 @@ def main():
             v = fall.get("vorgabe")
             erwartet_ungueltig = (v is None or not gueltig(v) or set(fall) - {"name", "regeln", "beschreibung", "vorgabe", "anfragen"}
                                   or not isinstance(fall.get("anfragen"), list) or tiefe(fall) > 64
-                                  or any(not isinstance(a, dict) or set(a) - {"einheit", "route", "kunde"}
-                                         or not isinstance(a.get("einheit"), dict) or set(a["einheit"]) - {"klasse"}
-                                         or not isinstance(a.get("route"), (str, type(None)))
-                                         or not isinstance(a.get("kunde"), (str, type(None)))
-                                         for a in fall["anfragen"]))
+                                  or any(not anfrage_form_gueltig(a) for a in fall["anfragen"]))
             assert erwartet_ungueltig, f"{name}: Fall waere gueltig"
             roh = json.dumps(fall, ensure_ascii=False).encode() + b"\n"
         dateien[name] = (roh, {"exit": 2, "regeln": regeln, "beschreibung": beschreibung})

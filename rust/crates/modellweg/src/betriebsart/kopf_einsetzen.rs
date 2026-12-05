@@ -1,13 +1,17 @@
 //! Mode 2 `kopf-einsetzen` (contract 8, part C): its options (section 13.5), the fixed answers, the stages of a request
 //! in the tunnel (section 13.2), the head towards the target and the heads of the answer (section 13.3). No I/O here;
-//! the tunnel itself is `crate::tunnel` (Linux).
+//! the tunnel itself is `crate::tunnel` (Linux and Windows). Below: [`weg`], the way of a bound target (to the holder under
+//! Linux, to the service part under Windows), and [`ausgang`], the pure parts of the exit under Windows (section 17a.10).
 
-#[cfg(target_os = "linux")]
+pub mod ausgang;
+pub mod weg;
+
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use super::zielliste::{METHODEN, Ziel};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 use crate::aufruf::{PFAD_MAX, pfad_ok};
 use crate::halter;
 use crate::http::name_ok;
@@ -81,8 +85,9 @@ pub struct Optionen {
 }
 
 impl Optionen {
-    /// Takes the three options out of `werte`; `None` is `mw.aufruf`.
-    #[cfg(target_os = "linux")]
+    /// Takes the three options out of `werte`; `None` is `mw.aufruf`. Under Windows each path has the form of
+    /// `winsys::windows_pfad` (`pfad_ok` of the system, section 17a.10, point 1).
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     pub(crate) fn lies(werte: &mut BTreeMap<String, String>) -> Option<Self> {
         let [zielliste, schluessel, zertifikat] = OPTIONEN.map(|name| werte.remove(name));
         let (zielliste, schluessel, zertifikat) = (zielliste?, schluessel?, zertifikat?);
@@ -120,6 +125,15 @@ pub fn ablehnung(code: &str) -> Option<(u16, &'static str)> {
         "mw.leck_gesperrt" => (502, "Antwort des Ziels gesperrt"),
         "mw.antwort_komprimiert" => (502, "Antwort komprimiert"),
         "mw.zaehlung_fehler" => (503, "Zaehlung nicht schreibbar"),
+        // the exit under Windows (sections 17a.5 and 17a.10): the certificate at CONNECT, the peer of the connection (only in
+        // the line, never as an answer) and the way over the service part
+        "mw.schein_falsch" => (403, "Schein falsch"),
+        "mw.peer_fremde_sitzung" => (403, "Peer aus fremder Sitzung"),
+        "mw.peer_frist" => (403, "Plattformdienst antwortet nicht"),
+        "mw.peer_fehler" => (403, "Peer nicht pruefbar"),
+        "mw.dienstteil_fehler" => (502, "Dienstteil lehnte ab"),
+        "mw.teile_weichen_ab" => (502, "Teile weichen ab"),
+        "mw.protokoll_fremd" => (503, "Protokollordner fremd"),
         _ => return None,
     })
 }
@@ -592,6 +606,21 @@ mod tests {
         let mit = kopf("\r\nAuthorization: Bearer p\r\nX-A: 1");
         let ohne = String::from_utf8(an_ziel(&mit)).expect("ascii");
         assert!(!ohne.contains("Authorization"), "{ohne}");
+    }
+
+    /// The certificate of the run (contract 8, section 17a.3) in the heads of the harness: on the way to the holder of a bound
+    /// target both `authorization` and `x-api-key` fall. An unbound target drops `authorization` and keeps `x-api-key`
+    /// (section 13.2); this mode is built under Linux only, where no certificate exists, so no certificate reaches it.
+    #[test]
+    fn the_certificate_in_the_heads_of_the_harness() {
+        let schein = "wbs_scheinscheinscheinscheinscheinscheinscheins";
+        let k = kopf(&format!(
+            "\r\nAuthorization: Bearer {schein}\r\nX-Api-Key: {schein}\r\nX-A: 1"
+        ));
+        assert_eq!(halterkopf(&k), "/a|-|x-a: 1");
+        let frei = String::from_utf8(an_ziel(&k)).expect("ascii");
+        assert!(!frei.contains(&format!("Bearer {schein}")), "{frei}");
+        assert!(frei.contains(&format!("X-Api-Key: {schein}")), "{frei}");
     }
 
     #[test]

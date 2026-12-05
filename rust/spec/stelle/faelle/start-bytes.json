@@ -42,7 +42,7 @@
       "jetzt_ms": 1795179600001,
       "eingabe": {
         "start": {
-          "b64": "77u/eyJmYXNzdW5nIjoxLCJzaXR6dW5nIjoicy0xIiwiaGFybmVzcyI6ImNsYXVkZSIsIm1vZGVsbCI6ImNsYXVkZS1zb25uZXQtNS01Iiwicm91dGUiOiJjbG91ZC1iZWlzcGllbCIsImt1bmRlIjoiay1iZWlzcGllbCIsImFyYmVpdHNvcmRuZXIiOiIvaG9tZS9iZWlzcGllbC9wcm9qZWt0In0="
+          "b64": "77u/eyJmYXNzdW5nIjoxLCJzaXR6dW5nIjoicy0xIiwiaGFybmVzcyI6ImNsYXVkZSIsIm1vZGVsbCI6ImNsYXVkZS1zb25uZXQtNS01Iiwicm91dGUiOiJjbG91ZC1iZWlzcGllbCIsImt1bmRlIjpudWxsLCJhcmJlaXRzb3JkbmVyIjoiL2hvbWUvYmVpc3BpZWwvcHJvamVrdCJ9"
         }
       },
       "erwartet": {
@@ -65,7 +65,7 @@
       "jetzt_ms": 1795179600002,
       "eingabe": {
         "start": {
-          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":\"k-beispiel\",\"arbeitsordner\":\"/home/beispiel/projekt\"} x"
+          "text": "{\"fassung\":1,\"sitzung\":\"s-1\",\"harness\":\"claude\",\"modell\":\"claude-sonnet-5-5\",\"route\":\"cloud-beispiel\",\"kunde\":null,\"arbeitsordner\":\"/home/beispiel/projekt\"} x"
         }
       },
       "erwartet": {

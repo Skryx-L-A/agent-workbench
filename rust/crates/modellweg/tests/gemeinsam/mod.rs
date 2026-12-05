@@ -170,6 +170,36 @@ pub const ZEIT: i64 = 1_795_186_800_000;
 /// Deadline of every wait in a test, so that a wrong program fails the test instead of hanging it.
 pub const FRIST: Duration = Duration::from_secs(10);
 
+/// The certificate of the run in the tests (an invented value of the form `^wbs_[A-Za-z0-9_-]{43}$`, contract 8, section 17a.3).
+pub const SCHEIN: &str = "wbs_scheinscheinscheinscheinscheinscheinscheins";
+
+/// [`SCHEIN`] as the value the service checks.
+pub fn schein() -> modellweg::schein::Schein {
+    modellweg::schein::Schein::aus(std::ffi::OsStr::new(SCHEIN))
+        .expect("the form of the certificate")
+}
+
+/// The request `roh` with the head `authorization: Bearer <SCHEIN>` after its first line, unless it carries a head
+/// `authorization` or `x-api-key` already (then it stays as it is). For a service with a certificate, which under Windows every
+/// started program has; a request without a first line stays as it is.
+pub fn angemeldet(roh: &[u8]) -> Vec<u8> {
+    let Some(ende) = roh.windows(2).position(|w| w == b"\r\n") else {
+        return roh.to_vec();
+    };
+    let kopf_ende = roh
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .unwrap_or(roh.len());
+    let kopf = String::from_utf8_lossy(&roh[..kopf_ende]).to_ascii_lowercase();
+    if kopf.contains("\r\nauthorization:") || kopf.contains("\r\nx-api-key:") {
+        return roh.to_vec();
+    }
+    let mut v = roh[..ende + 2].to_vec();
+    v.extend_from_slice(format!("authorization: Bearer {SCHEIN}\r\n").as_bytes());
+    v.extend_from_slice(&roh[ende + 2..]);
+    v
+}
+
 /// Held while a test makes a socket pair or starts a child. macOS has no `SOCK_CLOEXEC`: std makes the pair and marks
 /// both ends close-on-exec in a second step, and so it does with the pipes of a child. A child that another test of the
 /// same program starts in between inherits the descriptor and keeps it open until it ends. After the harness shut its
@@ -520,7 +550,27 @@ pub fn dienst_pfad_voll(
     schluessel: &str,
     verbinder: Box<dyn Verbinder>,
 ) -> Arc<Dienst> {
-    dienst_voll(w, ziel, modell, schluessel, verbinder, None, true)
+    dienst_voll(w, ziel, modell, schluessel, verbinder, None, true, None)
+}
+
+/// As [`dienst`], with the certificate [`SCHEIN`] that every request must carry (contract 8, section 17a.3).
+pub fn dienst_mit_schein(
+    w: &Wegwerf,
+    ziel: &str,
+    modell: &str,
+    schluessel: &str,
+    verbinder: Box<dyn Verbinder>,
+) -> Arc<Dienst> {
+    dienst_voll(
+        w,
+        ziel,
+        modell,
+        schluessel,
+        verbinder,
+        None,
+        false,
+        Some(schein()),
+    )
 }
 
 /// As [`dienst`], with the marker count of a trial run.
@@ -532,10 +582,16 @@ pub fn dienst_mit(
     verbinder: Box<dyn Verbinder>,
     probelauf: Option<modellweg::probelauf::Zaehlung>,
 ) -> Arc<Dienst> {
-    dienst_voll(w, ziel, modell, schluessel, verbinder, probelauf, false)
+    dienst_voll(
+        w, ziel, modell, schluessel, verbinder, probelauf, false, None,
+    )
 }
 
-/// As [`dienst_mit`], with the switch for the whole path.
+/// As [`dienst_mit`], with the switch for the whole path and the certificate.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the helper of the helpers above; each argument is one field of the situation"
+)]
 fn dienst_voll(
     w: &Wegwerf,
     ziel: &str,
@@ -544,6 +600,7 @@ fn dienst_voll(
     verbinder: Box<dyn Verbinder>,
     probelauf: Option<modellweg::probelauf::Zaehlung>,
     pfad_voll: bool,
+    schein: Option<modellweg::schein::Schein>,
 ) -> Arc<Dienst> {
     let datei = w.schluessel(format!("{schluessel}\n").as_bytes());
     #[cfg(unix)]
@@ -563,6 +620,7 @@ fn dienst_voll(
         schluessel,
         probelauf,
         pfad_voll,
+        schein,
     };
     Arc::new(Dienst::neu(lage, verbinder, Box::new(|| ZEIT)))
 }
@@ -1015,8 +1073,8 @@ impl modellweg::eingang::Plattform for Plattformattrappe {
     }
 }
 
-/// The program under Windows in the library, over its real session port (contract 8, section 17a.3): `start::starten` up to
-/// the ready line, the port read from that line, and one thread per listener that accepts and hands each connection to
+/// The program under Windows in the library, over its real session port (contract 8, section 17a.3): `start::starten` with the
+/// certificate [`SCHEIN`] up to the ready line, the port read from that line, and one thread per listener that accepts and hands each connection to
 /// `eingang::verbindung` with the check of the peer against `plattform`, as the program does after readiness. The end
 /// needs no signal: [`Eingangslauf::beende`] (or the drop) stops the threads and tears the running requests down.
 ///
@@ -1025,7 +1083,7 @@ impl modellweg::eingang::Plattform for Plattformattrappe {
 #[cfg(windows)]
 pub struct Eingangslauf {
     pub port: u16,
-    pub dienst: Arc<Dienst>,
+    pub dienst: Arc<dyn modellweg::start::Eingangsdienst>,
     ende: Arc<std::sync::atomic::AtomicBool>,
     faeden: Vec<std::thread::JoinHandle<()>>,
 }
@@ -1039,6 +1097,7 @@ impl Eingangslauf {
         let bereit = ohne_erben(|| {
             modellweg::start::starten(
                 args,
+                schein(),
                 &(Arc::new(modellweg::ziel::system_aufloeser) as Arc<modellweg::ziel::Aufloeser>),
                 modellweg::ziel::FRISTEN,
                 Box::new(modellweg::start::jetzt_ms),
@@ -1078,8 +1137,14 @@ impl Eingangslauf {
         }
     }
 
-    /// One request over the session port on `127.0.0.1`; all bytes of the answer up to the end of the connection.
+    /// One request over the session port on `127.0.0.1`, with the certificate of the run ([`angemeldet`]); all bytes of the
+    /// answer up to the end of the connection.
     pub fn sende(&self, roh: &[u8]) -> Vec<u8> {
+        self.sende_roh(&angemeldet(roh))
+    }
+
+    /// As [`Eingangslauf::sende`], with exactly the bytes `roh` (no certificate is added).
+    pub fn sende_roh(&self, roh: &[u8]) -> Vec<u8> {
         let mut s = TcpStream::connect(("127.0.0.1", self.port)).expect("connect to the port");
         s.set_read_timeout(Some(FRIST)).expect("timeout");
         s.write_all(roh).expect("send");
@@ -1095,8 +1160,8 @@ impl Eingangslauf {
         for f in self.faeden.drain(..) {
             let _ = f.join();
         }
-        self.dienst.abreissen_alle();
-        self.dienst.warte_leer(FRIST)
+        self.dienst.betrieb().abreissen_alle();
+        self.dienst.betrieb().warte_leer(FRIST)
     }
 }
 
@@ -1107,7 +1172,7 @@ impl Drop for Eingangslauf {
     }
 }
 
-/// The accepting loop after readiness, rebuilt in the test after `rust/crates/modellweg/src/start_windows.rs`: `dienen`
+/// The accepting loop after readiness, rebuilt in the test after `rust/crates/modellweg/src/sys/start_windows.rs`: `dienen`
 /// (line 156 on 03.12.2026; one thread per listener, the check against the platform service) and `annehmen` (line 173 on
 /// 03.12.2026). Both are private; a change there does not reach this copy, so a change there must be made here too. Each
 /// connection takes a place among the threads (`Dienst::faden`) before its thread starts, and the thread runs
@@ -1116,7 +1181,7 @@ impl Drop for Eingangslauf {
 #[cfg(windows)]
 fn annehmen(
     horcher: &TcpListener,
-    dienst: &Arc<Dienst>,
+    dienst: &Arc<dyn modellweg::start::Eingangsdienst>,
     pruefer: &Arc<modellweg::eingang::Pruefer>,
     ende: &std::sync::atomic::AtomicBool,
 ) {
@@ -1127,14 +1192,14 @@ fn annehmen(
             continue;
         };
         strom.set_nonblocking(false).expect("blocking");
-        let faden = dienst.faden();
+        let faden = modellweg::betrieb::Faden::nimm(Arc::clone(dienst) as Arc<dyn Server>);
         let (d, p) = (Arc::clone(dienst), Arc::clone(pruefer));
         std::thread::spawn(move || {
             modellweg::eingang::verbindung(
                 strom,
                 &p,
                 |s| faden.bediene(s),
-                |code| d.abweisen(code),
+                |code| d.eingang_abweisen(code),
             );
         });
     }

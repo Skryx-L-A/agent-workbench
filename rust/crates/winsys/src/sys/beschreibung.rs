@@ -103,22 +103,54 @@ mod tests {
         assert_eq!(form(vec![1]), Err(Fehler::Offen));
     }
 
+    /// An own file in the temporary folder of the system, with a name no other test takes; it is removed when the value drops.
+    /// The tests open it instead of a file of the source tree, which a build on another machine does not carry.
+    struct Probedatei(std::path::PathBuf);
+
+    impl Probedatei {
+        fn neu(name: &str) -> Self {
+            let zeit = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let pfad = std::env::temp_dir().join(format!(
+                "winsys-beschreibung-{name}-{}-{zeit}",
+                std::process::id()
+            ));
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&pfad)
+                .expect("create");
+            Self(pfad)
+        }
+
+        fn oeffnen(&self) -> std::fs::File {
+            std::fs::File::open(&self.0).expect("open")
+        }
+    }
+
+    impl Drop for Probedatei {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
     /// Outside Windows an open file gives the fixed error, never bytes.
     #[cfg(not(windows))]
     #[test]
     fn outside_windows_the_fixed_error() {
-        let datei =
-            std::fs::File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).expect("open");
+        let probe = Probedatei::neu("aussen");
+        let datei = probe.oeffnen();
         assert_eq!(beschreibung_von(&datei), Err(Fehler::System));
     }
 
-    /// Under Windows (a case of the VM): the descriptor of a file of the crate has an owner and a list, and its bytes are those
-    /// the reader of this crate takes.
+    /// Under Windows (a case of the VM): the descriptor of an own file in the temporary folder has an owner and a list, and its
+    /// bytes are those the reader of this crate takes.
     #[cfg(windows)]
     #[test]
     fn under_windows_owner_and_list_of_a_file() {
-        let datei =
-            std::fs::File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).expect("open");
+        let probe = Probedatei::neu("windows");
+        let datei = probe.oeffnen();
         let bytes = beschreibung_von(&datei).expect("descriptor");
         let s = crate::liste::beschreibung_lesen(&bytes).expect("form");
         assert!(s.besitzer.is_some());

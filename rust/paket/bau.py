@@ -1848,7 +1848,9 @@ def ist_localsystem(startname):
 # failed with Win32 1722 (measured in the Windows VM, 04.12.2026). Every event of each source carries its line as the first
 # insertion string. alt: "without EventMessageFile (decision of the orchestrator, 04.12.2026)"; before: "the value is the installed
 # path of the program of the source, REG_EXPAND_SZ, and only when the program is part of the build."
-EREIGNISQUELLEN = ("wb-halter", "wb-plattform", "wb-helfer")
+# wb-stelle: the point writes its events under its service name (contract stelle, 16.8, "Ereignisprotokoll"; decision of the contract
+# holder, 05.12.2026), the same key and message file as wb-halter.
+EREIGNISQUELLEN = ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle")
 EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
 EREIGNIS_TYPEN = "7"
 EREIGNIS_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
