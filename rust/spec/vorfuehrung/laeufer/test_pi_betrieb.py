@@ -119,6 +119,42 @@ class RouteLokal(unittest.TestCase):
         finally:
             r.beenden()
 
+    def test_start_und_muster_nehmen_das_modell_der_route(self):
+        # die Konfiguration des Pakets nennt qwen3:8b, die Route traegt ein anderes festes Modell: pi startet mit dem der Route, und das
+        # Merkmal des Eingabefelds (Fusszeile mit dem Modellnamen) sucht dieses
+        self.k["start"] = {"lokal": {"harness": "pi", "modell": MODELL}}
+        self.k["harness"] = {"pi": {"art": "lokal", "eingabefeld_muster": ["%/.*" + MODELL]}}
+        r = Route(modelle=("qwen4", MODELL))
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell="qwen4"))
+            self.assertEqual(self.pruefe(), (None, None))
+        finally:
+            r.beenden()
+        self.assertEqual(self.k["start"]["lokal"]["modell"], "qwen4")
+        self.assertEqual(self.k["harness"]["pi"]["eingabefeld_muster"], ["%/.*qwen4"])
+
+    def test_gleiches_modell_laesst_start_und_muster_stehen(self):
+        self.k["start"] = {"lokal": {"harness": "pi", "modell": MODELL}}
+        self.k["harness"] = {"pi": {"art": "lokal", "eingabefeld_muster": ["%/.*" + MODELL]}}
+        vorher = copy.deepcopy(self.k)
+        r = Route()
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell=MODELL))
+            self.assertEqual(self.pruefe(), (None, None))
+        finally:
+            r.beenden()
+        self.assertEqual(self.k, vorher)
+
+    def test_gesperrtes_modell_aendert_den_start_nicht(self):
+        self.k["start"] = {"lokal": {"harness": "pi", "modell": MODELL}}
+        r = Route(modelle=("anderes-modell",))
+        try:
+            self.route(route_lokal(ziel=r.ziel(), modell="qwen4"))
+            self.assertEqual(self.pruefe(), ("gateway.modell-gesperrt", None))
+        finally:
+            r.beenden()
+        self.assertEqual(self.k["start"]["lokal"]["modell"], MODELL)
+
     def test_modell_fehlt_in_der_liste(self):
         r = Route(modelle=("anderes-modell",))
         try:

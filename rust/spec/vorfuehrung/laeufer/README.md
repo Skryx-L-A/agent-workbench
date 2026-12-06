@@ -306,8 +306,10 @@ werkbank-probelauf --ergebnis <datei> --pi        # fragt weder die Adresse noch
 ```
 
 **Voraussetzung.** Die Einstellungsdatei des Laufs trägt die Route `lokal` mit `ziel` (`http://127.0.0.1:<port>/v1` oder `http://localhost:<port>/v1`,
-Art `lokal`) und `modell`, und diese Route antwortet. Das feste Modell der lokalen Sitzung steht wie bisher in `start.lokal.modell` der
-Konfiguration, Harness `pi`. Eine neue Konfigurationsdatei oder ein neuer Block ist nicht nötig: `start.lokal` und der Harness-Block `pi`
+Art `lokal`) und `modell`, und diese Route antwortet. Die Konfiguration nennt wie bisher `start.lokal` mit Harness `pi` und einem Modell.
+Trägt die Route ein anderes festes Modell, startet die lokale Sitzung mit dem Modell der Route: Nach bestandener Prüfung ersetzt der Läufer
+`start.lokal.modell` und den Modellnamen in `harness.pi.eingabefeld_muster` durch das Modell der Route und schreibt dazu eine Zeile auf die
+Konsole. Sonst startete pi mit einem Modell, das die Route nicht anbietet, und das Merkmal des Eingabefelds suchte einen falschen Namen. Eine neue Konfigurationsdatei oder ein neuer Block ist nicht nötig: `start.lokal` und der Harness-Block `pi`
 gab es schon. Die Prüfung `ablauf.pruefe_route_lokal` fragt `GET <ziel>/models` ohne Proxy und ohne einem Weiterleiter zu folgen; ein Ziel
 außerhalb des eigenen Rechners fragt der Läufer nie. Erreichbar heißt Status 200, 401 oder 403; bei 200 mit Liste muss das feste Modell darin
 stehen. Ob `lauf` das Modell beim Start auch anbietet, misst `lauf` selbst (Schritt 4b, Liste am Ziel der Route; `rust/crates/lauf/src/ablauf.rs`

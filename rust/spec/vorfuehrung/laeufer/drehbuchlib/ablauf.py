@@ -108,7 +108,26 @@ def pruefe_route_lokal(k, frist_s=ROUTE_FRIST_S):
     if namen is not None and modell not in namen:
         print(SATZ_MODELL_LOKAL)
         return "gateway.modell-gesperrt", None
+    modell_der_route_nehmen(k, modell)
     return None, None
+
+
+def modell_der_route_nehmen(k, modell):
+    """pi-Betrieb: Die Sitzungen starten mit dem festen Modell der Route `lokal`, nicht mit `start.lokal.modell` der Konfiguration (das Paket
+    nennt dort ein Beispiel, die Route kann ein anderes Modell tragen). Das Merkmal des Eingabefelds von pi nennt das Modell in der Fusszeile
+    (`eingabefeld_muster`, etwa `%/.*qwen3:8b`); darin wird das alte Modell durch das der Route ersetzt, sonst bliebe das Eingabefeld unerkannt."""
+    import re
+    lokal = k.get("start", {}).get("lokal") if isinstance(k.get("start"), dict) else None
+    if not isinstance(lokal, dict):
+        return
+    alt = lokal.get("modell")
+    if alt == modell:
+        return
+    lokal["modell"] = modell
+    h = k.get("harness", {}).get(lokal.get("harness"), {})
+    if isinstance(alt, str) and alt and isinstance(h.get("eingabefeld_muster"), list):
+        h["eingabefeld_muster"] = [m.replace(alt, re.escape(modell)) if isinstance(m, str) else m for m in h["eingabefeld_muster"]]
+    print("Modell der lokalen Route: %s (statt des Modells der Konfiguration)" % modell)
 
 
 def _einstellungen_lesen(k):
