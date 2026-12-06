@@ -825,7 +825,8 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   „Einrichtung durch den Installer“, Punkt 6) mit der Liste `einrichten::RECHTE_PLATTFORM`. Für `wb-halter` gilt dasselbe mit
   `einrichten::RECHTE_HALTER` (Entscheid des Orchestrators, 03.12.2026; gemessen am 03.12.2026 in der Windows-VM: der Halter als
   Dienst mit nur `SeChangeNotifyPrivilege` beantwortete 100 von 100 Verbindungen mit Peer-Messung, Halter-Vertrag Abschnitt 2.2a,
-  „Dienstlauf“, und OPEN 48). Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) bleibt unverändert und gilt nur für einen
+  „Dienstlauf“, und OPEN 48). Für `wb-stelle` gilt dasselbe mit `einrichten::RECHTE_STELLE` (Vertrag `stelle`, Abschnitt 16.2;
+  gebaut, in der VM noch nicht gemessen). Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) bleibt unverändert und gilt nur für einen
   Dienst des Rahmens, den `--einrichten` nicht einrichtet. alt: „Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) gilt für
   jeden anderen Dienst des Rahmens unverändert.“ Ursache für `wb-plattform`, gemessen am 02.12.2026 in der Windows-VM: `ImpersonateNamedPipeClient` vor dem ersten Lesen endet mit 1368 (`ERROR_CANNOT_IMPERSONATE`), mit und ohne
   `SeImpersonatePrivilege`. 1368 heißt „erst nach dem Lesen“, nicht „Recht fehlt“. Nach dem Lesen gelingt die Impersonation
@@ -2151,8 +2152,10 @@ Halter-Vertrag führt.“
    `wb-plattform.exe --einrichten` mit diesen zwei Funktionen“), nicht über `ServiceConfig` von WiX; jede Zeile in `MsiServiceConfig` oder `MsiServiceConfigFailureActions` ist im
    Tabellentor rot (Entscheid des Orchestrators, 02.12.2026, Punkt 1; Paket-Vertrag, Nachtrag „Dienste, Custom Action und
    Ereignisquellen (Teil B3)“). Der Dienst liest seine Werte beim Start weiter selbst zurück. Die Quelle der MSI hat `ServiceInstall`
-   für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er gebaut ist,
-   setzt der Installer beides nicht, und die MSI ist nicht installierbar. alt: „Stand 02.12.2026 setzt der Installer beides nicht: Das
+   für `wb-halter`, `wb-plattform`, `wb-helfer` und `wb-stelle`, alle mit Start `auto` (`bau.py`, `DIENSTE`); `--einrichten`
+   rahmt davon `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`), nicht den Admin-Helfer, der als LocalSystem läuft.
+   alt: „für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er
+   gebaut ist, setzt der Installer beides nicht, und die MSI ist nicht installierbar.“ alt: „Stand 02.12.2026 setzt der Installer beides nicht: Das
    Paket hat noch kein `ServiceInstall` (Paket-Vertrag, „Offen für B3 und B4“), und `git grep` auf `RequiredPrivileges`, `failure` und
    `ChangeServiceConfig2` findet im Paket nichts.“
 8. **Reine Teile** (auf jedem System gebaut und getestet): `zustand` (Statuswerte, Antwort des Handlers, Wahl des Exitcodes von
@@ -2285,8 +2288,11 @@ startet das Programm ohne Argumente`.
       und Ereignis nie 0, sondern 1113 (`ERROR_NO_UNICODE_TRANSLATION`, der Endpfad ist kein gültiges UTF-16) oder 13
       (`ERROR_INVALID_DATA`, jeder andere Fehler und ein Code 0); die Prüfung bleibt rot.
    4. `%ProgramData%` aus `winsys::programmdaten`, nie aus der Umgebung.
-   5. Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060), und die SIDs ihrer virtuellen
-      Konten lösen auf (`winsys::konto_sid`).
+   5. Die Dienste `wb-plattform`, `wb-halter` und `wb-stelle` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060; für `wb-stelle`
+      der Schritt `dienst_wb-stelle`, vor dem ersten Ordner), und die SIDs ihrer virtuellen Konten lösen auf (`winsys::konto_sid`).
+      Die Listen der Ordner nehmen nur die SIDs von `wb-plattform` und `wb-halter`; von `wb-stelle` zählt nur der Eintrag (Vertrag
+      `stelle`, Abschnitt 16.2). alt: „Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit
+      1060), und die SIDs ihrer virtuellen Konten lösen auf (`winsys::konto_sid`).“
    6. Nur mit `--erst`: die Ebene und ihre vier Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
    7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
       `protokoll\`, `halter\` und `admin\`, je ohne Reparse-Punkt geöffnet, als Ordner, nicht umgelenkt (`winsys::nicht_umgelenkt`),
@@ -2301,7 +2307,8 @@ startet das Programm ohne Argumente`.
       der Lauf sonst mit 0, nennen Zeile und Ereignis das Anlegen mit dem Code 0, dem Schritt `protokoll_angelegt` und der Zahl 2
       (`wb-plattform --einrichten: 0 plattform.einrichten_protokoll_angelegt (Fehler 2)`); jeder spätere Fehler geht vor.
    8. `halter.json` nach Punkt 5.
-   9. Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.
+   9. Für die drei Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`) die Rahmenwerte nach Punkt 6,
+      gesetzt und zurückgelesen. alt: „Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“
    10. Die fünf Einträge der Filter-Engine nach Punkt 7.
    11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
        71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
@@ -2335,11 +2342,12 @@ startet das Programm ohne Argumente`.
    Plattformdienstes“). Die Rechte sind für `wb-plattform` genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_PLATTFORM`;
    Zuordnung des Orchestrators, 03.12.2026; Grund im Nachtrag „Startform des Plattformdienstes“, Rechte des Dienstes) und für
    `wb-halter` ebenso genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_HALTER`; Entscheid des Orchestrators, 03.12.2026;
-   gemessen am 03.12.2026 in der Windows-VM, Halter-Vertrag Abschnitt 2.2a, „Dienstlauf“, und OPEN 48). alt: „für `wb-halter` die
+   gemessen am 03.12.2026 in der Windows-VM, Halter-Vertrag Abschnitt 2.2a, „Dienstlauf“, und OPEN 48) und für `wb-stelle` ebenso
+   genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_STELLE`; Vertrag `stelle`, Abschnitt 16.2). alt: „für `wb-halter` die
    Liste des Rahmens (`dienstrahmen::konfig::RECHTE`, Nachtrag „Dienstrahmen“, Punkt 5)“. Zurückgelesen werden die
    Rechte (`QueryServiceConfig2W` mit `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau die Liste des Dienstes, in beliebiger
    Reihenfolge; `rahmen_gleich`), Rücksetzzeit, Aktionen und Schalter (`dienstrahmen::sys::wiederanlauf_lesen`) und der SID-Typ.
-   Jede Abweichung ist 70, auch die alte Liste mit `SeImpersonatePrivilege` bei einem der beiden Dienste. Damit setzt der Installer
+   Jede Abweichung ist 70, auch die alte Liste mit `SeImpersonatePrivilege` bei einem der Dienste. Damit setzt der Installer
    die Werte, die Punkt 7 des Nachtrags „Dienstrahmen“ verlangt, mit der Liste je Dienst für die Rechte. alt: „Jede Abweichung ist
    70, auch die alte Liste mit `SeImpersonatePrivilege` bei `wb-plattform`. Damit setzt der Installer die Werte, die Punkt 7 des
    Nachtrags „Dienstrahmen“ verlangt, mit dieser einen Ausnahme für die Rechte von `wb-plattform`.“
@@ -3111,7 +3119,7 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
     oder mit dem Recht zur Wiederherstellung kann diesen Besitzer setzen. Bis zur Messung gilt der Weg aus Punkt 19.
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-stelle`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*
