@@ -1,0 +1,111 @@
+#!/usr/bin/env -S /usr/bin/python3 -I
+# wb-qwen4-ersetzt — schaltet die Eintraege der entfernten lokalen Modelle in der LEBENDEN Registry ab und die
+# Proxy-Eintraege der entfernten Motoren (Ziel 6, Nachtrag 2, qwen4-fern, 05.12.2026).
+#
+# der Nutzer (05.12.2026): "entferne in pi alle modelle die nicht mehr gebraucht werden und deinstalliere sie".
+#
+#   wb-qwen4-ersetzt plan [--mit-qwen38]       zeigt, was abgeschaltet wuerde (schreibt nichts)
+#   wb-qwen4-ersetzt anwenden [--mit-qwen38]   Snapshot nach ~/.local/trash-snapshots/<Datum>-qwen4-ersetzt/, dann
+#                                              `wb-state models set <id> enabled false` und `disabledReason` je Eintrag
+#
+# WAS ABGESCHALTET WIRD (nur Eintraege, die noch enabled sind; die Registry liest dieses Skript nur):
+#   - qwen3.8 ueber MLX und oMLX: provider mlx-lokal oder omlx-lokal mit qwen38/qwen35 im modelRef, alles unter
+#     ~/AI/mlx-models/qwen38*, qwen35* und ~/.omlx/models/pyros-vault/
+#   - qwen3.6 (Alias qwen) bei Ollama: modelRef qwen3.6:* in jedem Harness (auch mit Vorsatz ollama/ oder local/)
+#   - die Ollama-Stufen mit Kontextsuffix: ornith:9b-(32|64|128|256)k, qwen3-vl:8b-256k,
+#     huihui_ai/qwen3-abliterated:4b-41k
+#   - splash-lokal mit mlx-community/Qwen3.8-27B-4bit (nur Gewichte-Eintrag)
+#   - mit --mit-qwen38 zusaetzlich qwen38-27b (Splash); erst nach der Auslieferung, wenn seine Gewichte entfernt sind
+# Es bleiben: ornith:9b, qwen3-vl:8b, qwen3-abliterated:4b, gemma4:12b und alles, was nicht in dieser Liste steht.
+#
+# PROXY (~/.config/wb-modell-proxy/backends.json): die Eintraege 8079 (omlx) und 8080 (mlx) bekommen `abgeschaltet`
+# mit Grund (der Proxy schliesst die Verbindung dann sofort, ohne ensureCmd). Der Proxy liest die Datei beim Start:
+# danach `launchctl kickstart -k gui/$(id -u)/agent-workbench.modell-proxy` (macht der Aufrufer, nicht dieses Skript).
+import datetime, json, os, pathlib, re, shutil, subprocess, sys
+
+HOME = pathlib.Path(os.environ.get("HOME", "/"))
+REGISTRY = HOME / ".claude/workbench/models.json"
+PROXY = HOME / ".config/wb-modell-proxy/backends.json"
+GRUND = "decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert"
+OLLAMA_STUFEN = re.compile(r"^(?:ollama/|local/)?(?:ornith:9b-(?:32|64|128|256)k|qwen3-vl:8b-256k|huihui_ai/qwen3-abliterated:4b-41k)$")
+OLLAMA_QWEN36 = re.compile(r"^(?:ollama/|local/)?qwen3\.6:")
+
+
+def entfernt(m, mit_qwen38):
+    ref = str(m.get("modelRef") or "")
+    prov = m.get("provider")
+    if m.get("id") == "qwen38-27b":
+        return mit_qwen38
+    if prov in ("mlx-lokal", "omlx-lokal") and re.search(r"qwen3[\w.-]*8|qwen35|qwen38|pyros-vault", ref, re.I):
+        return True
+    if "/AI/mlx-models/qwen38" in ref or "/AI/mlx-models/qwen35" in ref or "/.omlx/models/pyros-vault/" in ref:
+        return True
+    if prov == "ollama" and (OLLAMA_QWEN36.match(ref) or OLLAMA_STUFEN.match(ref)):
+        return True
+    if prov == "splash-lokal" and ref == "mlx-community/Qwen3.8-27B-4bit":
+        return True
+    return False
+
+
+def plan_registry(mit_qwen38):
+    if not REGISTRY.exists():
+        return []
+    d = json.load(open(REGISTRY))
+    return [m["id"] for m in d.get("models", []) if isinstance(m, dict) and m.get("enabled") is not False and entfernt(m, mit_qwen38)]
+
+
+def plan_proxy():
+    if not PROXY.exists():
+        return []
+    d = json.load(open(PROXY))
+    return [(port, text) for port, text in (("8079", "omlx: qwen3.8 (oMLX) ist entfernt, decision 2026-12-05, qwen4 ersetzt"),
+                                            ("8080", "mlx: qwen3.8/grug ueber MLX ist entfernt, decision 2026-12-05, qwen4 ersetzt"))
+            if port in d.get("backends", {}) and not d["backends"][port].get("abgeschaltet")]
+
+
+def main(argv):
+    mit_qwen38 = "--mit-qwen38" in argv
+    argv = [a for a in argv if a != "--mit-qwen38"]
+    if len(argv) != 1 or argv[0] not in ("plan", "anwenden"):
+        print("Usage: wb-qwen4-ersetzt {plan|anwenden} [--mit-qwen38]", file=sys.stderr)
+        return 2
+    ids, proxy = plan_registry(mit_qwen38), plan_proxy()
+    if not ids and not proxy:
+        print("nichts zu tun: die Eintraege sind schon abgeschaltet.")
+        return 0
+    print(f"Registry: {len(ids)} Eintraege wuerden abgeschaltet:" if argv[0] == "plan" else f"Registry: {len(ids)} Eintraege:")
+    for i in ids:
+        print(f"  {i}")
+    for port, _ in proxy:
+        print(f"Proxy {PROXY}: Eintrag {port} wird abgeschaltet")
+    if argv[0] == "plan":
+        print("(plan: nichts geschrieben)")
+        return 0
+    snap = HOME / ".local/trash-snapshots" / f"{datetime.date.today().isoformat()}-qwen4-ersetzt"
+    snap.mkdir(parents=True, exist_ok=True)
+    for p in (REGISTRY, PROXY):
+        if p.exists() and not (snap / p.name).exists():
+            shutil.copy2(p, snap / p.name)
+    ws = HOME / ".local/bin/wb-state"
+    ws = str(ws) if ws.exists() else "wb-state"
+    fehler = 0
+    for i in ids:
+        for feld, wert in (("enabled", "false"), ("disabledReason", GRUND)):
+            r = subprocess.run([ws, "models", "set", i, feld, wert], capture_output=True, text=True, timeout=60)
+            if r.returncode != 0:
+                fehler += 1
+                print(f"FEHLER: models set {i} {feld}: {(r.stderr or r.stdout).strip()[:200]}", file=sys.stderr)
+    if proxy:
+        d = json.load(open(PROXY))
+        for port, text in proxy:
+            d["backends"][port]["abgeschaltet"] = text
+        tmp = PROXY.with_name(PROXY.name + ".wb-neu")
+        tmp.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        json.load(open(tmp))
+        os.replace(tmp, PROXY)
+    print(f"fertig ({fehler} Fehler); Snapshot: {snap}")
+    return 1 if fehler else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

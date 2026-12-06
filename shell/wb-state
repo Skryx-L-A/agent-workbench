@@ -2173,6 +2173,10 @@ CLASS_LABEL = {
     # codex kann Websuche nur mit --search, aider gar nicht. Wer recherchieren oder eine
     # Seite auslesen laesst, waehlt nach diesem Kriterium — nicht nach Coding-Staerke.
     "recherche":    "Recherche / Web / Seiten auslesen",
+    # qwen38u-27b (Abliteriertes Qwen3.8, seit 289bc972b) trug diese Klasse, sie stand aber nie in dieser Liste: jede
+    # Aenderung an dem Eintrag (auch nur `enabled`) brach mit "workerClass 'uncensored' ungueltig" ab, weil die Pruefung
+    # den ganzen Eintrag liest (Befund 06.12.2026, wb-qwen4-ersetzt anwenden).
+    "uncensored":   "Unzensiert / Aufgaben, an denen ein aligntes Modell ablehnt",
 }
 CLASSES = list(CLASS_LABEL)
 
