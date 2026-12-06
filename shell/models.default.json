@@ -4276,7 +4276,7 @@
         "contextWindow": 262144,
         "parallel": 1,
         "kvTyp": "q8_0",
-        "notes": "Ziel 6 C (decision 2026-12-05: 'bei pi und opencode auch als extraoption qwen4 mit maximal moeglichem kontext als fernmodell von peer am mac'). Nur fuer Menschensitzungen in pi und opencode am Mac, feste Adresse 127.0.0.1:18085 ueber 'wb-qwen4-fern max'. contextWindow ist VORLAEUFIG: gemessen 05.12.2026 (peer): Start mit 262144 je Strom bei einem Strom und KV q8_0 in 30 s, GPU 11158 von 12282 MiB; Geschwindigkeit und langer Prompt sind noch nicht gemessen. Laeuft nur, wenn auf peer kein anderer Qwen4-Strom und kein Block (Tafel peer-gpu) laeuft; sonst eine Zeile mit Grund, nie ein Umschalten. Nie KV q4_0."
+        "notes": "Ziel 6 C (decision 2026-12-05: 'bei pi und opencode auch als extraoption qwen4 mit maximal moeglichem kontext als fernmodell von peer am mac'). Nur fuer Menschensitzungen in pi und opencode am Mac, feste Adresse 127.0.0.1:18085 ueber 'wb-qwen4-fern max'. contextWindow 262144 gemessen 06.12.2026 auf peer (ein Strom, KV q8_0, MTP Tiefe 1): Start in 11 s; Prompt mit 234985 Token beantwortet (Prefill 537 tok/s, Decode 24,8 tok/s in der Tiefe, 444 s); 129774 Token: Prefill 600, Decode 24,5 tok/s; kurzer Prompt Decode 42-46 tok/s; GPU 11,4 von 12,3 GiB. Zum Vergleich 131072: 116632 Token Prefill 1409, Decode 34,1 tok/s, kurz 49,6 tok/s, GPU 10,8 GiB. Laeuft nur, wenn auf peer kein anderer Qwen4-Strom und kein Block (Tafel peer-gpu) laeuft; sonst eine Zeile mit Grund, nie ein Umschalten. Nie KV q4_0."
       },
       "machines": [
         "peer",

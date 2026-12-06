@@ -52,7 +52,7 @@ PROVIDER_FERN = "qwen4-fern"
 STAND = "forward.json"
 STAND_MAX = "forward-max.json"   # die Weiterleitung auf der FESTEN Adresse (Befehl max), unabhaengig von der freien
 PORT_MAX = 18085                 # feste Mac-Adresse des Fernmodells mit dem groessten Kontext (pi/opencode-Konfiguration)
-KONTEXT_MAX = 262144             # vorlaeufige Obergrenze fuer EINEN Strom (gemessen: Start 30 s, 11158/12282 MiB, q8_0)
+KONTEXT_MAX = 262144             # Obergrenze fuer EINEN Strom (gemessen 06.12.2026: Prompt mit 234985 Token beantwortet, 11,4/12,3 GiB, q8_0)
 
 
 def err(*a):

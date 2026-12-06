@@ -292,7 +292,8 @@ def cmd_serve(argv):
         import re
         m = re.search(r"unter der Kennung ([0-9a-f]+)", out)
         kennung = m.group(1) if m else ""
-    (st / "aktuell.json").write_text(json.dumps({**p, "kennung": kennung, "start": time.strftime("%Y-%m-%dT%H:%M:%S%z")},
+    (st / "aktuell.json").write_text(json.dumps({**p, "kennung": kennung, "servePid": os.getpid(),
+                                                  "start": time.strftime("%Y-%m-%dT%H:%M:%S%z")},
                                                  ensure_ascii=False, indent=1))
     log = open(st / "server.log", "ab")
     proc = subprocess.Popen(p["args"], stdout=log, stderr=subprocess.STDOUT)
@@ -304,8 +305,13 @@ def cmd_serve(argv):
                 proc.wait(30)
             except subprocess.TimeoutExpired:
                 proc.kill(); proc.wait()
-    signal.signal(signal.SIGTERM, lambda s, f: (ende(), None))
-    signal.signal(signal.SIGINT, lambda s, f: (ende(), None))
+    def beende(signum, frame):
+        # Motor beenden und SOFORT aus der Schleife: sonst schlaeft serve noch bis zum naechsten Takt (30 s), das
+        # Kind bleibt bis dahin defunct und die Buchung offen (Befund 06.12.2026, Umschalten von 262144 auf 131072).
+        ende()
+        raise SystemExit(0)
+    signal.signal(signal.SIGTERM, beende)
+    signal.signal(signal.SIGINT, beende)
     try:
         frist = time.time() + 600
         while proc.poll() is None and not health(port) and time.time() < frist:
@@ -317,7 +323,12 @@ def cmd_serve(argv):
         idle_s = float(cfg["idleMin"]) * 60
         zuletzt = time.time()
         while proc.poll() is None:
-            time.sleep(float(os.environ.get("WB_QWEN4_TAKT_S", "30")))
+            try:   # wait statt sleep: endet der Motor von aussen, merkt serve es sofort und raeumt das Kind ab
+                proc.wait(float(os.environ.get("WB_QWEN4_TAKT_S", "30")))
+            except subprocess.TimeoutExpired:
+                pass
+            if proc.poll() is not None:
+                break
             if aktiv_seit(port):
                 zuletzt = time.time()
             elif idle_s > 0 and time.time() - zuletzt >= idle_s:
@@ -390,21 +401,85 @@ def cmd_ensure(argv):
     return 0
 
 
+def _ist_serve(pid):
+    try:
+        teile = pathlib.Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+        return any(t.endswith(b"wb-qwen4-server") for t in teile) and b"serve" in teile
+    except Exception:
+        return False
+
+
+def _lebt(pid):
+    """Prozess da und nicht defunct."""
+    try:
+        zeile = pathlib.Path(f"/proc/{pid}/stat").read_text()
+        return zeile.rsplit(")", 1)[1].split()[0] != "Z"
+    except Exception:
+        return False
+
+
+def _serve_pid(cfg, aktuell):
+    pid = int(aktuell.get("servePid") or 0)
+    if pid and _ist_serve(pid):
+        return pid
+    motor = port_pid(cfg["port"])
+    if motor:   # Motor ohne servePid-Eintrag (alter Stand): sein Vater ist serve
+        try:
+            vater = int(pathlib.Path(f"/proc/{motor}/stat").read_text().rsplit(")", 1)[1].split()[1])
+            if _ist_serve(vater):
+                return vater
+        except Exception:
+            pass
+    return None
+
+
+def _buchung_offen(kennung):
+    """True/False, None wenn nicht pruefbar."""
+    if not kennung:
+        return False
+    rc, out = belegung("wer")
+    if rc == 127:
+        return None
+    return kennung in out
+
+
 def cmd_stop(argv):
+    """Stoppt den Server und kehrt erst zurueck, wenn serve beendet ist (kein defunct-Kind), der Port frei ist und die
+    Buchung zurueckgegeben ist, hoechstens WB_QWEN4_STOP_FRIST_S (90) Sekunden. Sonst nennt es ehrlich, was noch offen
+    ist, und endet mit 1. Ein sofortiges ensure mit anderem Kontext geht danach (Befund 06.12.2026: stop kehrte nach dem
+    SIGTERM an den Motor zurueck, serve schlief noch bis zum Takt, die Buchung blieb 30 bis 60 s offen)."""
     cfg = lade_config()
+    port = cfg["port"]
+    try:
+        aktuell = json.loads((state_dir() / "aktuell.json").read_text())
+    except Exception:
+        aktuell = {}
+    kennung = aktuell.get("kennung") or ""
+    serve = _serve_pid(cfg, aktuell)
     if unit_installiert():
         subprocess.run(["systemctl", "--user", "stop", UNIT])
-    pid = port_pid(cfg["port"])
-    if pid and ist_motor(pid):
-        os.kill(pid, signal.SIGTERM)
-        for _ in range(60):
-            if not port_pid(cfg["port"]):
-                break
-            time.sleep(0.5)
-    if port_pid(cfg["port"]):
-        err(f"Port {cfg['port']} ist weiterhin belegt.")
+    if serve and _lebt(serve):
+        os.kill(serve, signal.SIGTERM)    # serve beendet den Motor, wartet auf ihn und gibt die Buchung zurueck
+    else:
+        pid = port_pid(port)
+        if pid and ist_motor(pid):
+            os.kill(pid, signal.SIGTERM)
+    frist = time.time() + float(os.environ.get("WB_QWEN4_STOP_FRIST_S", "90"))
+    while True:
+        offen = []
+        if serve and _lebt(serve):
+            offen.append(f"serve (PID {serve}) laeuft noch")
+        if port_pid(port):
+            offen.append(f"Port {port} ist weiterhin belegt")
+        if _buchung_offen(kennung):
+            offen.append(f"die Buchung {kennung} ist noch nicht zurueckgegeben")
+        if not offen or time.time() >= frist:
+            break
+        time.sleep(0.5)
+    if offen:
+        err("nicht vollstaendig gestoppt: " + "; ".join(offen) + ".")
         return 1
-    err("gestoppt, Port frei.")
+    err("gestoppt, Port frei" + (", Buchung frei." if kennung else "."))
     return 0
 
 
