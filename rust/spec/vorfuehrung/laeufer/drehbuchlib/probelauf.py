@@ -505,6 +505,20 @@ def offen_codes(r):
     return aus[:OFFEN_MAX]
 
 
+def rote_teile_notieren(ergebnisse):
+    """Je roter Teilpruefung eine Zeile in der Diagnosedatei: `teil.<schritt>.<n>` mit Art und festem Namen der Teilpruefung, dazu die
+    Messwerte des Schritts. Nur dort, nie in Ergebnisdatei oder Konsole (die Konsole nennt die Zahl der roten Teile); so steht nach
+    einem roten Lauf fest, welche Teilpruefung scheiterte."""
+    for r in ergebnisse:
+        teile = r.get("teile") or []
+        rot = [(i, t_) for i, t_ in enumerate(teile, 1) if not t_.get("ok")]
+        for i, t_ in rot:
+            messen.diagnose_notiere("teil.%s.%d" % (str(r.get("schritt", "")).lower(), i), "%s: %s" % (t_.get("art"), t_.get("name")))
+        if rot:
+            werte = {"messwerte": r.get("messwerte") or {}, "gegenprobe_messwerte": r.get("gegenprobe_messwerte") or {}}
+            messen.diagnose_notiere("werte.%s" % str(r.get("schritt", "")).lower(), json.dumps(werte, sort_keys=True, default=str))
+
+
 def konsole_schritte(d, ergebnisse):
     """Die Zeilen der Konsole je Schritt: `ok`/`FEHL` mit dem Fehlercode, danach je offenem Grund `<schritt> offen: <code>` (dieselbe
     Liste wie `offen` in der Datei) und, wenn der Schritt Teile hat, `<schritt> teile: <n> gruen, <m> rot`. Nur Codes und Zahlen."""
@@ -1060,6 +1074,7 @@ def lauf(k, arbeit, ergebnis_pfad, hier, fehler=(), nur=(), browser=None):
     if "ergebnis-leck" in fehler:  # Mutationsprobe des Falls: ein Marker gelangt in die Datei
         d["versionen"]["paket"] = k["marker"]["nk"]
     schreibe(ergebnis_pfad, d)
+    rote_teile_notieren(ergebnisse)
     messen.diagnose_schreibe(ergebnis_pfad)  # nur wenn es veraenderlichen Text gibt; die Konsole nennt nur die feste Zeile (`probelauf`)
     if voraus is not None:
         return 3, d, ergebnisse, meldungen + hinweise

@@ -970,7 +970,9 @@ def e4_lokal(L):
             return e.code
         except OSError:
             return None
-    if g.get("url") and g.get("weiterreicher_url"):
+    if k.get("umfang") == "pi":
+        pass  # pi-Betrieb: kein Gateway der Firma und kein Schluessel; die Gegenprobe ausserhalb des Einschlusses hat keinen Gegenstand
+    elif g.get("url") and g.get("weiterreicher_url"):
         c_dir, c_wr = post(g["url"]), post(g["weiterreicher_url"])
         s.gegen("Ausserhalb: das Gateway lehnt ohne Schluessel ab, der Weiterreicher mit Schluessel gelingt",
                 c_dir in (401, 403) and c_wr == 200, gateway_ohne_schluessel=c_dir, weiterreicher=c_wr)

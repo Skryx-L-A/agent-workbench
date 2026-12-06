@@ -417,5 +417,39 @@ class Lauf(unittest.TestCase):
         self.assertEqual((code, d["voraussetzung"], d["umfang"]), (3, "modellwahl.nicht_geprueft", "voll"), aus)
 
 
+class RoteTeile(unittest.TestCase):
+    """`probelauf.rote_teile_notieren`: je rote Teilpruefung Nummer, Art und fester Name in der Diagnosedatei, gruene Schritte nicht."""
+
+    def setUp(self):
+        from drehbuchlib import messen
+        self.messen = messen
+        messen.diagnose_leeren()
+        self.ordner = tempfile.mkdtemp(prefix="qrt")
+
+    def tearDown(self):
+        self.messen.diagnose_leeren()
+        shutil.rmtree(self.ordner, ignore_errors=True)
+
+    def test_rote_teile_stehen_in_der_diagnose(self):
+        ergebnisse = [
+            {"schritt": "S5", "teile": [{"art": "haupt", "name": "eins", "ok": True}, {"art": "haupt", "name": "zwei", "ok": False},
+                                        {"art": "gegen", "name": "drei", "ok": False}], "messwerte": {"n": 1}, "gegenprobe_messwerte": {}},
+            {"schritt": "E6", "teile": [{"art": "haupt", "name": "vier", "ok": True}], "messwerte": {"m": 2}, "gegenprobe_messwerte": {}},
+        ]
+        probelauf.rote_teile_notieren(ergebnisse)
+        pfad = os.path.join(self.ordner, "erg.json")
+        self.assertEqual(self.messen.diagnose_schreibe(pfad), "angelegt")
+        with open(pfad + ".diagnose", encoding="utf-8") as f:
+            zeilen = f.read().splitlines()
+        self.assertIn("teil.s5.2: haupt: zwei", zeilen)
+        self.assertIn("teil.s5.3: gegen: drei", zeilen)
+        self.assertFalse(any(z.startswith("teil.s5.1") or z.startswith("teil.e6") or z.startswith("werte.e6") for z in zeilen), zeilen)
+        self.assertTrue(any(z.startswith("werte.s5: ") and '"n": 1' in z for z in zeilen), zeilen)
+
+    def test_ohne_rote_teile_keine_datei(self):
+        probelauf.rote_teile_notieren([{"schritt": "S5", "teile": [{"art": "haupt", "name": "eins", "ok": True}], "messwerte": {}}])
+        self.assertIsNone(self.messen.diagnose_schreibe(os.path.join(self.ordner, "erg.json")))
+
+
 if __name__ == "__main__":
     unittest.main()
