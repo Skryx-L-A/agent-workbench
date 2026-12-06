@@ -1108,6 +1108,55 @@ def brew_untrusted(text: str) -> bool:
     return "untrusted tap" in t or "brew trust" in t
 
 
+def brew_trust_stand(h: Harness) -> tuple[dict[str, str], str]:
+    """The trust entries Homebrew holds for this formula, read from its own list (`brew trust --json=v1`):
+    {"--formula": <formula>} and/or {"--tap": <tap>}, keyed by the flag that sets them again.  A formula without
+    a tap prefix and a Homebrew without the command `trust` have none.  Second value: why the list could not be
+    read, else empty."""
+    teile = h.package.split("/")
+    if len(teile) < 3 or teile[0] == "homebrew":
+        return {}, ""
+    p = run(("brew", "trust", "--json=v1"), timeout=60)
+    if p.returncode != 0:
+        if "unknown command" in ((p.stderr or "") + (p.stdout or "")).lower():
+            return {}, ""
+        return {}, "brew trust --json=v1: " + tail_text(p)
+    try:
+        data = json.loads(p.stdout)
+        formeln = [str(x) for x in data.get("formulae") or []]
+        taps = [str(x) for x in data.get("taps") or []]
+    except (ValueError, AttributeError, TypeError) as exc:
+        return {}, f"brew trust --json=v1 unlesbar: {exc}"
+    tap = "/".join(teile[:2])
+    stand: dict[str, str] = {}
+    if h.package in formeln:
+        stand["--formula"] = h.package
+    if tap in taps:
+        stand["--tap"] = tap
+    return stand, ""
+
+
+def brew_trust_zurueck(h: Harness, vorher: dict[str, str]) -> str:
+    """Put back the trust entries that held before the uninstall and are gone after it (06.12.2026 09:30Z:
+    `brew uninstall` of the new keg removed incoai/tap/splash from trust.json, and the link of the old keg was
+    refused).  Only entries that held before come back; the tool never trusts anything new.  Returns an error
+    text, empty on success."""
+    if not vorher:
+        return ""
+    nachher, fehler = brew_trust_stand(h)
+    if fehler:
+        return fehler
+    for flag, ziel in vorher.items():
+        if flag in nachher:
+            continue
+        p = run(("brew", "trust", flag, ziel), timeout=120)
+        if p.returncode != 0:
+            return f"brew trust {flag} {ziel}: " + tail_text(p)
+        append_log(f"{h.id}: Vertrauen nach brew uninstall wiederhergestellt: brew trust {flag} {ziel} "
+                   f"(stand vor der Ruecksetzung)")
+    return ""
+
+
 def brew_link_moeglich(h: Harness) -> tuple[bool, str]:
     """Whether `brew link` of this formula can run at all, asked before anything is removed: Homebrew loads the
     formula (`brew info`) and a dry run of the link passes.  A tap nobody trusted fails both (05.12.2026)."""
@@ -1166,10 +1215,18 @@ def engine_rollback(h: Harness, before: str, rejected: str | None = None,
     link_ok, link_detail = brew_link_moeglich(h)
     if not link_ok:
         return False, f"nichts entfernt, {rejected} bleibt aktiv: brew link ginge nicht ({link_detail[-200:]})"
-    for command in (("brew", "uninstall", "--ignore-dependencies", h.package), ("brew", "link", "--overwrite", h.package)):
-        p = run(command, timeout=900)
-        if p.returncode != 0:
-            return False, " ".join(command) + ": " + tail_text(p)
+    vertrauen, trust_fehler = brew_trust_stand(h)
+    if trust_fehler:
+        return False, f"nichts entfernt, {rejected} bleibt aktiv: Vertrauensstand nicht lesbar ({trust_fehler[-200:]})"
+    p = run(("brew", "uninstall", "--ignore-dependencies", h.package), timeout=900)
+    if p.returncode != 0:
+        return False, f"brew uninstall --ignore-dependencies {h.package}: " + tail_text(p)
+    trust_fehler = brew_trust_zurueck(h, vertrauen)
+    if trust_fehler:
+        return False, "Vertrauen nach brew uninstall nicht wiederhergestellt: " + trust_fehler
+    p = run(("brew", "link", "--overwrite", h.package), timeout=900)
+    if p.returncode != 0:
+        return False, f"brew link --overwrite {h.package}: " + tail_text(p)
     restored = installed(h)
     if restored.version != before:
         return False, f"Version nach Ruecksetzung {restored.version or 'unbekannt'} statt {before}"

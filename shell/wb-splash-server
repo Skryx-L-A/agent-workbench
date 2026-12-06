@@ -955,7 +955,7 @@ cmd_status() {
 # Exit 0 bestanden (mit --darf: eine Probe ist jetzt moeglich), 75 jetzt nicht
 # pruefbar, sonst gescheitert.
 # WANN NICHT (Nachtrag 10.10.2026): die Probe laedt ein
-# 27B-Modell und laeuft auch im automatischen Lauf beim App-Start. Sie laeuft nur,
+# grosses Modell (seit 06.12.2026 das eingeschaltete, siehe probe_modell) und laeuft auch im automatischen Lauf beim App-Start. Sie laeuft nur,
 # wenn mac-gpu UND mac-ruhe auf der Tafel frei sind und kein fremdes grosses Modell
 # im Speicher liegt -- gemessen (Prozesse, Ollama-Ladungen) und gebucht
 # (wb-belegung). Sonst 75: der Updater merkt vor und aktualisiert nicht.
@@ -989,6 +989,20 @@ for m in d.get("ollama_loaded") or []:
 ' "$PROBE_GROSS_MIB"
   "$WBB" wer 2>/dev/null | sed -n 's/^Offene Belegungen: \([1-9][0-9]*\).*/Belegungsbuch: \1 offen/p'
 }
+# Welches Modell die Probe ohne Angabe nimmt (06.12.2026): das eingeschaltete Splash-Modell der Registry, die
+# Werkbank-Vorgabe (workerModel) zuerst, wenn sie eines ist, sonst das erste in der Registry. Bis dahin stand hier
+# fest qwen38; nach dessen Abschaltung lud die Probe 16 GB Gewichte neu und scheiterte an der Frist. Ein
+# abgeschaltetes Modell (enabled: false) laedt die Probe nie, auch nicht mit ausdruecklicher Angabe.
+probe_modell() {
+  local liste vorgabe vid
+  liste="$($HOME/.local/bin/wb-state models list --provider splash-lokal 2>/dev/null)"
+  vorgabe="$($HOME/.local/bin/wb-state settings get workerModel 2>/dev/null || true)"
+  if [ -n "$vorgabe" ]; then
+    vid="$($HOME/.local/bin/wb-state models get "$vorgabe" --field id 2>/dev/null)"
+    if [ -n "$vid" ] && grep -qxF -- "$vid" <<<"$liste"; then printf '%s' "$vid"; return 0; fi
+  fi
+  printf '%s\n' "$liste" | sed -n '/^[A-Za-z0-9][A-Za-z0-9._-]*$/{p;q;}'
+}
 cmd_probe() {
   local darf="" eingabe=""
   while [ $# -gt 0 ]; do
@@ -997,7 +1011,15 @@ cmd_probe() {
       *) [ -z "$eingabe" ] && eingabe="$1"; shift ;;
     esac
   done
-  resolve "${eingabe:-qwen38}" || return 1
+  if [ -z "$eingabe" ]; then
+    eingabe="$(probe_modell)"
+    [ -n "$eingabe" ] || { err "wb-splash-server probe: jetzt keine Probe — kein eingeschaltetes Splash-Modell in der Registry."; return 75; }
+  fi
+  resolve "$eingabe" || return 1
+  if [ "$($HOME/.local/bin/wb-state models get "$RES_ID" --field enabled 2>/dev/null)" = false ]; then
+    err "wb-splash-server probe: '$RES_ID' ist abgeschaltet — die Probe laedt kein abgeschaltetes Modell."
+    return 1
+  fi
   [ -x "$SPLASH" ] || { err "splash nicht gefunden ($SPLASH)."; return 1; }
   if lsof -nP -iTCP:"$PROBE_PORT" -sTCP:LISTEN -t >/dev/null 2>&1; then
     err "wb-splash-server probe: Port $PROBE_PORT ist belegt."; return 75
@@ -1008,6 +1030,13 @@ cmd_probe() {
     err "wb-splash-server probe: jetzt keine Probe — $(printf '%s' "$hindernis" | tr '\n' ';' | sed 's/;$//')"
     return 75
   fi
+  # Speicherstufen (06.12.2026): die Probe nimmt wie ein Start die erste Stufe, die wb-belegung bei ihrem
+  # Kontext (8192) zulaesst; passt keine, ist jetzt keine Probe moeglich.
+  if ! waehle_stufe 8192 8192 0; then
+    err "wb-splash-server probe: jetzt keine Probe — keine Speicherstufe passt (${WAHL_PROTOKOLL:-?})."
+    return 75
+  fi
+  [ "$STUFE_N" -gt 1 ] && err "wb-splash-server probe: Speicherstufe '$RES_STUFE_NAME' (Grundsatz ${RES_GRUND:-?} GiB)."
   local TAFEL="$HOME/.local/bin/wb-tafel"
   if [ -n "$darf" ]; then
     local BUCHUNG=()
