@@ -34,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, replace
@@ -1077,31 +1078,94 @@ GRUPPE = os.environ.get("WB_HARNESS_UPDATE_GRUPPE", "leitung")
 
 
 def melde_leitung(text: str) -> None:
-    """Loud report for the group leitung; a failed delivery stays in the log."""
+    """Loud report for the group leitung.  When leitung refuses it (a run started by the app has no pane and
+    no measured human as sender, measured 05.12.2026), the same text goes to the orchestrator over wb-inbox
+    (pane from WB_HARNESS_UPDATE_MELDEZIEL, default %0).  A delivery that fails both ways stays in the log."""
     p = run(("wb-gruppe", "schreib", GRUPPE, "--art", "meldung", text), timeout=60)
-    if p.returncode != 0:
-        append_log("Meldung an " + GRUPPE + " nicht zugestellt: " + (p.stderr.strip() or p.stdout.strip() or f"Exit {p.returncode}")[-200:])
+    if p.returncode == 0:
+        return
+    append_log("Meldung an " + GRUPPE + " nicht zugestellt: " + (p.stderr.strip() or p.stdout.strip() or f"Exit {p.returncode}")[-200:])
+    ziel = os.environ.get("WB_HARNESS_UPDATE_MELDEZIEL", "%0")
+    try:
+        ordner = log_file().parent / "wb-harness-update-meldungen"
+        ordner.mkdir(parents=True, exist_ok=True)
+        datei = ordner / (dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ") + ".md")
+        datei.write_text(text + "\n", encoding="utf-8")
+    except OSError as exc:
+        append_log(f"Meldung an {ziel} nicht zugestellt: Datei nicht schreibbar ({exc})")
+        return
+    q = run(("wb-inbox", "sende", ziel, str(datei)), timeout=60)
+    if q.returncode == 0:
+        append_log(f"Meldung an {ziel} ueber wb-inbox zugestellt ({datei})")
+    else:
+        append_log(f"Meldung an {ziel} nicht zugestellt: " + tail_text(q)[-200:])
+
+
+def brew_untrusted(text: str) -> bool:
+    """True when Homebrew refused a formula because nobody trusted its tap (`Refusing to load formula ... from
+    untrusted tap ...`, Homebrew 7, measured 05.12.2026)."""
+    t = text.lower()
+    return "untrusted tap" in t or "brew trust" in t
+
+
+def brew_link_moeglich(h: Harness) -> tuple[bool, str]:
+    """Whether `brew link` of this formula can run at all, asked before anything is removed: Homebrew loads the
+    formula (`brew info`) and a dry run of the link passes.  A tap nobody trusted fails both (05.12.2026)."""
+    for command in (("brew", "info", "--json=v2", h.package), ("brew", "link", "--dry-run", "--overwrite", h.package)):
+        p = run(command, timeout=120)
+        text = (p.stderr or "") + (p.stdout or "")
+        if p.returncode != 0 or brew_untrusted(text):
+            return False, " ".join(command) + ": " + tail_text(p)
+    return True, ""
 
 
 def tail_text(p: subprocess.CompletedProcess[str]) -> str:
     return ((p.stderr or "").strip() or (p.stdout or "").strip() or f"Exit {p.returncode}")[-400:]
 
 
+def probe_mit_warten(h: Harness) -> subprocess.CompletedProcess[str]:
+    """The engine probe after an update.  Answers it "not now" (EXIT_VERSCHOBEN, a Tafel place is taken), the
+    update waits: every WB_HARNESS_UPDATE_PROBE_TAKT_S seconds (default 30) the question `--darf` is asked again,
+    and when it passes the probe runs again, at most WB_HARNESS_UPDATE_PROBE_WARTE_S seconds (default 1800)."""
+    probe = run(h.probe, timeout=1800)
+    try:
+        frist = float(os.environ.get("WB_HARNESS_UPDATE_PROBE_WARTE_S", "1800"))
+        takt = float(os.environ.get("WB_HARNESS_UPDATE_PROBE_TAKT_S", "30"))
+    except ValueError:
+        frist, takt = 1800.0, 30.0
+    ende = time.monotonic() + max(frist, 0.0)
+    while probe.returncode == EXIT_VERSCHOBEN and time.monotonic() < ende:
+        time.sleep(max(min(takt, ende - time.monotonic()), 0.0))
+        if run(h.probe + ("--darf",), timeout=120).returncode == 0:
+            probe = run(h.probe, timeout=1800)
+    if probe.returncode == EXIT_VERSCHOBEN:
+        append_log(f"{h.id}: Probe nach Update nach {int(frist)} s Warten weiter nicht moeglich")
+    return probe
+
+
 def engine_rollback(h: Harness, before: str, rejected: str | None = None,
-                    reason: str = "", source: str = "wb-harness-update: engine_rollback") -> tuple[bool, str]:
+                    reason: str = "", source: str = "wb-harness-update: engine_rollback",
+                    sperren: bool = True) -> tuple[bool, str]:
     """Restore the engine keg kept by HOMEBREW_NO_INSTALL_CLEANUP: remove the new
-    keg (`brew uninstall` without --force leaves the other versions) and link the old."""
+    keg (`brew uninstall` without --force leaves the other versions) and link the old.
+    sperren=False puts the old keg back without blocking the new version (a probe that could not run
+    says nothing against it).  Nothing is removed unless `brew link` of the formula can run (05.12.2026:
+    the uninstall went through, the link was refused for an untrusted tap, and the engine was gone)."""
     rejected = rejected or installed(h).version
     if not rejected or rejected == before or not reason.strip():
         return False, "abgelehnte Version und Messgrund fuer Ruecksetzung sind Pflicht"
     # Persist before touching the package, even if restoration itself fails.
-    record_engine_decision(h, rejected, reason, source)
+    if sperren:
+        record_engine_decision(h, rejected, reason, source)
     if h.catalog != "brew":
         return False, "kein Rueckweg fuer diesen Installationsweg"
     cellar = run(("brew", "--cellar", h.package), timeout=60)
     old_keg = Path(cellar.stdout.strip()) / before if cellar.returncode == 0 and cellar.stdout.strip() else None
     if old_keg is None or not old_keg.is_dir():
         return False, f"alte Fassung {before} liegt nicht mehr im Cellar ({old_keg or tail_text(cellar)})"
+    link_ok, link_detail = brew_link_moeglich(h)
+    if not link_ok:
+        return False, f"nichts entfernt, {rejected} bleibt aktiv: brew link ginge nicht ({link_detail[-200:]})"
     for command in (("brew", "uninstall", "--ignore-dependencies", h.package), ("brew", "link", "--overwrite", h.package)):
         p = run(command, timeout=900)
         if p.returncode != 0:
@@ -1161,6 +1225,19 @@ def record_for(h: Harness, allow_network: bool, apply: bool, release: bool = Fal
         return rec, True
     newest, error = latest(h)
     rec["latest"] = newest or None
+    if error and h.catalog == "brew" and brew_untrusted(error):
+        # Homebrew refuses a formula of a tap nobody trusted (seit Homebrew 7, 05.12.2026): neither the update
+        # nor a later `brew link` of the old keg would work.  Trusting a tap is a decision of the human, so
+        # report it and leave the package alone.
+        rec["pending"] = True
+        rec["status"] = "vorgemerkt: Tap nicht vertraut, kein Update (" + error[-160:] + ")"
+        rec["notes"] = [error]
+        prev = next((x for x in read_previous().get("harnesses", []) if x.get("harness") == h.id), {})
+        if not str(prev.get("status", "")).startswith("vorgemerkt: Tap nicht vertraut"):
+            append_log(f"{h.id}: {rec['status']}")
+            melde_leitung(f"wb-harness-update: {h.id} wird nicht aktualisiert, Homebrew vertraut dem Tap nicht. "
+                          f"Ob der Tap vertraut wird, entscheidet der Mensch. {error[-200:]}")
+        return rec, True
     if error or not newest:
         rec["status"] = "Katalogabfrage fehlgeschlagen"
         rec["notes"] = [error or "keine Version im Katalog"]
@@ -1245,7 +1322,29 @@ def record_for(h: Harness, allow_network: bool, apply: bool, release: bool = Fal
     finally:
         release_lock(package_lock)
     if h.engine and h.probe:
-        probe = run(h.probe, timeout=1800)
+        probe = probe_mit_warten(h)
+        if probe.returncode == EXIT_VERSCHOBEN:
+            # The probe could not run (05.12.2026: mac-ruhe was taken between the question and the probe).
+            # That says nothing against the new version: no block; the old keg comes back only where `brew link`
+            # can run, and the update is offered again by the next run, as before it.
+            detail = f"Probe nach Update {before} -> {after} nicht moeglich: {tail_text(probe)}"
+            restored, restore_detail = engine_rollback(h, before, after, detail,
+                                                       "wb-harness-update: Probe nicht moeglich", sperren=False)
+            rec["notes"] = [detail]
+            if restored:
+                rec["pending"] = True
+                rec["status"] = f"vorgemerkt: Probe nach Update nicht moeglich, auf {before} zurueckgesetzt (ohne Sperre)"
+                rec["installedAfter"] = before
+                rec["notes"].append("Vorherige Version wiederhergestellt: " + restore_detail)
+                append_log(f"{h.id}: {rec['status']}; {detail}")
+                return rec, True
+            rec["status"] = f"Update ohne Probe: {after} bleibt aktiv, Ruecksetzung nicht moeglich"
+            rec["notes"].append("Ruecksetzung nicht moeglich: " + restore_detail)
+            append_log(f"{h.id}: FEHLER: {detail}; Ruecksetzung nicht moeglich ({restore_detail})")
+            melde_leitung(f"wb-harness-update: {h.id} {before} -> {after} ist ohne Probe aktiv (die Probe konnte "
+                          f"nicht laufen), die Ruecksetzung auf {before} ging nicht ({restore_detail[-200:]}). "
+                          f"{detail[-200:]}")
+            return rec, False
         if probe.returncode != 0:
             detail = f"Probe nach Update {before} -> {after} gescheitert: {tail_text(probe)}"
             restored, restore_detail = engine_rollback(h, before, after, detail,
@@ -1263,8 +1362,10 @@ def record_for(h: Harness, allow_network: bool, apply: bool, release: bool = Fal
                 rec["notes"].append("Ruecksetzung fehlgeschlagen: " + restore_detail)
                 append_log(f"{h.id}: FEHLER: {detail}; Ruecksetzung fehlgeschlagen ({restore_detail})")
                 melde_leitung(f"wb-harness-update: {h.id} {before} -> {after} bestand die Probe NICHT, und die "
-                              f"Ruecksetzung auf {before} scheiterte ({restore_detail[-200:]}). Engine ist kaputt: "
-                              f"{detail[-300:]}")
+                              f"Ruecksetzung auf {before} scheiterte ({restore_detail[-200:]}). "
+                              + (f"{after} bleibt aktiv, obwohl die Probe scheiterte: "
+                                 if restore_detail.startswith("nichts entfernt") else "Engine ist kaputt: ")
+                              + f"{detail[-300:]}")
             return rec, False
         rec["status"] = "aktualisiert"
         rec["notes"] = ["Probe bestanden"]
