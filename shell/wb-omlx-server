@@ -114,6 +114,11 @@ cmd_ensure() {
   done
   [ -n "$eingabe" ] || { err "kein Modell angegeben."; return 1; }
   resolve "$eingabe" || return 1
+  # decision 2026-12-05: qwen4 ersetzt qwen3.8, die oMLX-Gewichte sind entfernt. Eine klare Meldung statt eines Fehlers
+  # tief im Start (das Verzeichnis, nicht der Registry-Eintrag, ist der Beleg).
+  case "$RES_REF" in
+    /*) [ -d "$RES_REF" ] || { err "wb-omlx-server: das Modellverzeichnis '$RES_REF' fehlt — qwen3.8 (oMLX) ist entfernt (decision 2026-12-05, qwen4 ersetzt). Kein Start. Stattdessen: wb-splash-server ensure qwen4-35b-a3b."; return 1; } ;;
+  esac
 
   # GEBUCHTER Kontext (nicht der native Max): der KV-Cache waechst linear mit
   # dem Kontext, die volle native Laenge (262144) zu buchen laesst wb-belegung

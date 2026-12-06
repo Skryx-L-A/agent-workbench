@@ -124,6 +124,10 @@ done
 
 case "$unterbefehl" in
   ensure)
+    if [ ! -d "$MODEL_PATH" ]; then
+      echo "grug-server: das Modellverzeichnis '$MODEL_PATH' fehlt — qwen3.8 ueber MLX ist entfernt (decision 2026-12-05, qwen4 ersetzt). Kein Start. Stattdessen: wb-splash-server ensure qwen4-35b-a3b." >&2
+      exit 1
+    fi
     set -- ensure "$MODEL_PATH" --frist "$BELEGUNG_FRIST_MIN"
     [ -n "$PARALLEL" ] && set -- "$@" --parallel "$PARALLEL"
     exec "$HOME/.local/bin/wb-mlx-server" "$@" ;;

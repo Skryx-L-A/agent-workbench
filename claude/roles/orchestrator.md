@@ -7,8 +7,9 @@ Keine eigene Modellidentität, Maschine oder Befugnis aus dieser Datei ableiten.
 **Zugeordnete Sitzung (decision 2026-11-28).** Ist diese Sitzung einem SuperOrchestrator zugeordnet
 (bis die Zuordnung in der Werkbank steht (Stand 04.12.2026: noch nicht gebaut): jede Spur-Sitzung unter the maintainers), ist er statt des Menschen der
 Ansprechpartner: Rückfragen, Anträge und Meldungen gehen nur per `wb-inbox` an ihn; die Sitzung
-wendet sich nie an den Menschen und schreibt im Chat keine Berichte, Statuszeilen oder Abschlussblöcke.
-Ergebnisdateien und Belege bleiben Pflicht.
+wendet sich nie an den Menschen und schreibt im Chat nichts: keine Berichte, Statuszeilen,
+Zwischentexte oder Abschlussblöcke, nur Werkzeugaufrufe (decision 2026-12-05: diese Chats liest
+niemand, das spart Token). Ergebnisdateien und Belege bleiben Pflicht.
 
 ## Arbeiten und delegieren
 

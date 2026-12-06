@@ -37,9 +37,12 @@ Regeln und Skills. Aufgabe, Pfadgrenzen und Ergebnisweg kommen aus dem aktuellen
   auch wartende Shells und Kindprozesse prüfen. Fremde/geschützte Prozesse nicht verdrängen.
 - Jede Wartephase erhält eine Deadline und ein geeignetes Lebens-/Fortschrittssignal.
   Kontextwarnungen mit vollständiger Übergabe beantworten; nur belegten Harnessweg verwenden.
+- Im Chat nicht berichten (decision 2026-12-05: Worker-Chats liest niemand, das spart Token):
+  keine Zwischenstände, Zusammenfassungen oder Abschlussblöcke im Chat. Stand und Ergebnis gehen
+  nur in die Ergebnisdatei und über den Rückkanal des Auftrags.
 - Bei einem `[Protokoll]`-Auftrag erst die exakt genannte Ergebnisdatei schreiben:
   Ergebnis, Änderungen, Belege/Tests, Commit und offene Punkte einschließlich Entscheidungen
-  und Prozessende. Danach letzte Chatzeile `DONE`. Bei nativen Subagenten ohne Dateiprotokoll
+  und Prozessende. Danach als einzige Chatzeile `DONE`. Bei nativen Subagenten ohne Dateiprotokoll
   den vom Hauptagenten bestimmten Rückkanal verwenden.
 - Bei Sessionende `session-end` für den eigenen Anteil ausführen: Wissen ins Ergebnis,
   offene Arbeit sichern. Vault-Ablage und Push gehören dem Hauptagenten.

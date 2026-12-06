@@ -11,6 +11,17 @@
 #                         `ssh peer wb-qwen4-server ensure` (bucht auf peer selbst), danach die
 #                         Weiterleitung 127.0.0.1:<Port> -> peer:127.0.0.1:8085 sicherstellen und
 #                         durch sie /health pruefen. --ausgabe druckt "<Kontextgrenze> <Port>".
+#   wb-qwen4-fern max [--kontext <token>] [--port <fester Port>] [--halter <pid>] [--ausgabe]
+#                         Fernmodell mit dem groessten Kontext, den peer fuer EINEN Strom traegt (KV q8_0, nie q4_0), auf
+#                         einer FESTEN Mac-Adresse 127.0.0.1:<Port> (Vorgabe 18085; pi/opencode tragen sie fest in ihre
+#                         Konfiguration). Nur, wenn peer dafuer frei ist; sonst Exit 4 und EINE Zeile mit dem Grund:
+#                           - ein anderer Qwen4-Strom laeuft (Panes qwen4-fern am Mac, qwen4-lokal auf peer),
+#                           - peer-gpu steht auf der Tafel von peer (VM-Block) oder die Tafel ist nicht lesbar,
+#                           - der Server auf peer laeuft mit kleinerem Kontext (KEIN Profilwechsel, KEIN Neustart),
+#                           - der Server laeuft nicht und ein Start ist noetig, wenn die Tafel peer-gpu nicht frei meldet.
+#                         Laeuft der Server schon mit mindestens diesem Kontext, schliesst sich max ihm an (nichts Neues
+#                         wird gestartet). --halter <pid>: der Prozess einer Menschensitzung (pi, opencode) haelt die
+#                         Weiterleitung, auch ohne tmux-Pane; sie endet 120 s nach dem letzten lebenden Halter.
 #   wb-qwen4-fern pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>
 #                         wie bei wb-qwen4-server, nur mit dem Port der Weiterleitung
 #   wb-qwen4-fern strome mac|peer
@@ -31,13 +42,17 @@
 #
 # Eine Buchung in wb-belegung gibt es hier nicht: die Weiterleitung belegt keinen Speicher. Den Speicher
 # bucht `wb-qwen4-server` auf peer selbst.
-import json, os, pathlib, shutil, signal, socket, subprocess, sys, time, urllib.request
+import json, os, pathlib, re, shutil, signal, socket, subprocess, sys, time, urllib.request
 
 HOME = pathlib.Path(os.environ.get("HOME", "/"))
 SELF = os.path.abspath(__file__)
 MAX_MAC = 4
 MAX_PEER = 2
 PROVIDER_FERN = "qwen4-fern"
+STAND = "forward.json"
+STAND_MAX = "forward-max.json"   # die Weiterleitung auf der FESTEN Adresse (Befehl max), unabhaengig von der freien
+PORT_MAX = 18085                 # feste Mac-Adresse des Fernmodells mit dem groessten Kontext (pi/opencode-Konfiguration)
+KONTEXT_MAX = 262144             # vorlaeufige Obergrenze fuer EINEN Strom (gemessen: Start 30 s, 11158/12282 MiB, q8_0)
 
 
 def err(*a):
@@ -204,15 +219,15 @@ def health(port, timeout=5):
         return False
 
 
-def lies_stand():
+def lies_stand(name=STAND):
     try:
-        return json.loads((state_dir() / "forward.json").read_text())
+        return json.loads((state_dir() / name).read_text())
     except Exception:
         return None
 
 
-def lebender_halter():
-    s = lies_stand()
+def lebender_halter(name=STAND):
+    s = lies_stand(name)
     if s and isinstance(s.get("pid"), int) and isinstance(s.get("port"), int) \
             and lebt(s["pid"]) and ist_halter(s["pid"]) and port_offen(s["port"]):
         return s
@@ -267,11 +282,13 @@ class Sperre:
             pass
 
 
-def remote_ensure(kontext):
+def remote_ensure(kontext, parallel=None):
     """`ssh peer wb-qwen4-server ensure`; gibt die Kontextgrenze je Strom zurueck. Der Server bucht auf peer selbst."""
     befehl = "$HOME/.local/bin/wb-qwen4-server ensure"
     if kontext:
         befehl += f" --kontext {int(kontext)}"
+    if parallel:
+        befehl += f" --parallel {int(parallel)}"
     befehl += " --kontext-ausgabe"
     frist = float(os.environ.get("WB_QWEN4_FERN_ENSURE_FRIST_S", "660"))
     try:
@@ -290,23 +307,82 @@ def remote_ensure(kontext):
     return int(zeilen[-1])
 
 
-def forward_sicherstellen():
-    with Sperre("forward.lock"):
-        s = lebender_halter()
-        if s:
-            return s["port"]
-        nohup = werkzeug("wb-nohup")
-        if not nohup:
-            raise RuntimeError("wb-nohup fehlt — die Weiterleitung braucht einen eingetragenen Eigentuemer")
-        port = frei_port()
-        log = state_dir() / "forward.log"
-        rc, out, e = lauf([nohup, "qwen4-fern", "--log", str(log), "--", sys.executable, "-I", SELF, "halte", str(port)], 30)
+def startzeit(pid):
+    rc, out, _ = lauf(["ps", "-o", "lstart=", "-p", str(pid)], 10)
+    return out.strip() if rc == 0 else ""
+
+
+def halter_dir():
+    d = state_dir() / "halter-max"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def halter_eintragen(pid):
+    """Der Prozess einer Menschensitzung haelt die feste Weiterleitung (auch ohne tmux-Pane)."""
+    z = startzeit(pid)
+    if z:
+        (halter_dir() / str(int(pid))).write_text(f"{int(pid)}\t{z}\n")
+
+
+def halter_lebende():
+    """Eingetragene Halter, deren Prozess lebt und noch derselbe ist (Startzeit gleich; ein wiederverwendetes pid
+    zaehlt nicht). Tote Eintraege werden entfernt."""
+    lebend = []
+    for f in halter_dir().iterdir():
+        try:
+            pid, z = f.read_text().rstrip("\n").split("\t", 1)
+            gleich = startzeit(int(pid)) == z
+        except (OSError, ValueError):
+            gleich = False
+        if gleich:
+            lebend.append(int(pid))
+        else:
+            try:
+                f.unlink()
+            except OSError:
+                pass
+    return lebend
+
+
+def forward_starten(port, fest, log):
+    """Startet `halte` abgeloest; gibt die PID zurueck. Die feste Weiterleitung einer Menschensitzung hat oft keinen
+    tmux-Pane, den wb-nohup als Eigentuemer annimmt; dann startet sie ohne Eintrag dort (sie beendet sich selbst,
+    sobald der letzte Halter weg ist)."""
+    cmd = [sys.executable, "-I", SELF, "halte", str(port)] + (["--fest"] if fest else [])
+    nohup = werkzeug("wb-nohup")
+    if nohup:
+        rc, out, e = lauf([nohup, "qwen4-fern-max" if fest else "qwen4-fern", "--log", str(log), "--"] + cmd, 30)
         pid = out.strip().splitlines()[-1].strip() if out.strip() else ""
-        if rc != 0 or not pid.isdigit():
+        if rc == 0 and pid.isdigit():
+            return int(pid)
+        if not fest:
             raise RuntimeError(f"Weiterleitung nicht gestartet (wb-nohup Exit {rc}): {e.strip()[:300]}")
-        pid = int(pid)
-        (state_dir() / "forward.json").write_text(json.dumps({"pid": pid, "port": port, "start": time.strftime("%Y-%m-%dT%H:%M:%S%z")}))
-        (state_dir() / "letzter-port").write_text(str(port))
+    elif not fest:
+        raise RuntimeError("wb-nohup fehlt — die Weiterleitung braucht einen eingetragenen Eigentuemer")
+    with open(log, "ab") as lf:
+        return subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=lf, stderr=subprocess.STDOUT,
+                                start_new_session=True).pid
+
+
+def forward_sicherstellen(fest=None, halter=None):
+    name = STAND_MAX if fest else STAND
+    with Sperre("forward-max.lock" if fest else "forward.lock"):
+        if fest and halter:
+            halter_eintragen(halter)
+        s = lebender_halter(name)
+        if s and (not fest or s["port"] == fest):
+            return s["port"]
+        if s:
+            raise RuntimeError(f"die feste Weiterleitung laeuft auf Port {s['port']}, nicht auf {fest}")
+        port = fest if fest else frei_port()
+        if fest and port_offen(port):
+            raise RuntimeError(f"Port {port} ist belegt (nicht von wb-qwen4-fern max) — die feste Adresse ist nicht frei")
+        log = state_dir() / ("forward-max.log" if fest else "forward.log")
+        pid = forward_starten(port, bool(fest), log)
+        (state_dir() / name).write_text(json.dumps({"pid": pid, "port": port, "start": time.strftime("%Y-%m-%dT%H:%M:%S%z")}))
+        if not fest:
+            (state_dir() / "letzter-port").write_text(str(port))
         frist = time.time() + float(os.environ.get("WB_QWEN4_FERN_FRIST_S", "20"))
         while time.time() < frist:
             if not lebt(pid):
@@ -355,11 +431,96 @@ def cmd_ensure(argv):
     return 0
 
 
+def remote_status():
+    """Kontext je Strom des laufenden Servers auf peer, oder None, wenn er nicht laeuft. Nur Lesen."""
+    try:
+        r = subprocess.run(ssh_basis() + [host(), "$HOME/.local/bin/wb-qwen4-server status"], capture_output=True,
+                           text=True, timeout=40)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"'ssh {host()} wb-qwen4-server status' antwortet nicht")
+    except OSError as e:
+        raise RuntimeError(f"ssh nicht startbar: {e}")
+    if r.returncode == 0:
+        m = re.search(r"Kontext je Strom (\d+)", r.stdout)
+        return int(m.group(1)) if m else 0
+    if r.returncode == 1 and "laeuft nicht" in r.stdout:
+        return None
+    grund = "peer nicht erreichbar" if r.returncode == 255 else f"Exit {r.returncode}"
+    raise RuntimeError(f"'ssh {host()} wb-qwen4-server status' fehlgeschlagen ({grund})")
+
+
+def max_hindernis(kontext):
+    """(Grund, kante): Grund, warum das Fernmodell mit dem groessten Kontext jetzt nicht darf, sonst None. Ist der Server
+    schon mit mindestens diesem Kontext da, ist kante seine Grenze (dann startet nichts Neues)."""
+    n = strome_peer()
+    if n > 0:
+        return f"auf peer läuft schon ein anderer Qwen4-Strom ({n}); der größte Kontext gehört einem einzelnen Strom", None
+    kante = remote_status()
+    if kante is not None:
+        if kante <= 0:
+            return "der Server auf peer läuft, seine Kontextgrenze ist nicht lesbar", None
+        if kante < kontext:
+            return (f"der Server auf peer läuft mit Kontext {kante} je Strom, verlangt sind {kontext}; ein Profilwechsel "
+                    "geschieht nicht (der Server endet nach 20 Minuten Leerlauf von selbst)"), None
+        return None, kante
+    tafel = werkzeug("wb-tafel")
+    if not tafel:
+        return "wb-tafel fehlt am Mac: ob peer-gpu frei ist, lässt sich nicht prüfen", None
+    rc, out, _ = lauf([tafel, "--maschine", "peer", "frei", "peer-gpu"], 60)
+    if rc == 1:
+        halter = " ".join(out.split())[:160]
+        return "peer-gpu steht auf der Tafel von peer" + (f" ({halter})" if halter else "") + ": dort läuft ein Block", None
+    if rc != 0:
+        return f"die Tafel von peer ist nicht lesbar (Exit {rc}); ohne sie startet der Server dort nicht", None
+    return None, None
+
+
+def cmd_max(argv):
+    kontext, port, halter, ausgabe = KONTEXT_MAX, PORT_MAX, None, False
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--kontext", "--port", "--halter") and i + 1 < len(argv) and argv[i + 1].isdigit():
+            if argv[i] == "--kontext":
+                kontext = int(argv[i + 1])
+            elif argv[i] == "--port":
+                port = int(argv[i + 1])
+            else:
+                halter = int(argv[i + 1])
+            i += 2; continue
+        if argv[i] == "--ausgabe":
+            ausgabe = True; i += 1; continue
+        err(f"unbekannte Option '{argv[i]}'"); return 2
+    try:
+        grund, kante = max_hindernis(kontext)
+        if grund:
+            err("abgelehnt: " + grund)
+            return 4
+        if kante is None:
+            kante = remote_ensure(kontext, parallel=1)
+        port = forward_sicherstellen(fest=port, halter=halter)
+    except (RuntimeError, OSError) as e:
+        err(str(e))
+        return 1
+    frist = time.time() + float(os.environ.get("WB_QWEN4_FERN_HEALTH_FRIST_S", "15"))
+    while not health(port):
+        if time.time() > frist:
+            err(f"Weiterleitung steht auf Port {port}, /health des Servers auf peer antwortet durch sie nicht.")
+            return 1
+        time.sleep(0.3)
+    if ausgabe:
+        print(f"{kante} {port}")
+    else:
+        err(f"Qwen4 von peer erreichbar auf 127.0.0.1:{port}, Kontext je Strom {kante}, ein Strom.")
+    return 0
+
+
 def cmd_halte(argv):
     """Vordergrundprozess der Weiterleitung (nur ueber wb-nohup gestartet)."""
-    if len(argv) != 1 or not argv[0].isdigit():
-        err("halte <port> ist ein interner Befehl"); return 2
+    fest = argv[1:] == ["--fest"]
+    if not argv or not argv[0].isdigit() or (len(argv) > 1 and not fest):
+        err("halte <port> [--fest] ist ein interner Befehl"); return 2
     port = int(argv[0])
+    name = STAND_MAX if fest else STAND
     karenz = float(os.environ.get("WB_QWEN4_FERN_KARENZ_S", "120"))
     takt = float(os.environ.get("WB_QWEN4_FERN_TAKT_S", "5"))
     cmd = ssh_basis() + ["-o", "ExitOnForwardFailure=yes", "-o", "ServerAliveInterval=15",
@@ -384,7 +545,7 @@ def cmd_halte(argv):
             if ssh.poll() is not None:
                 grund = f"ssh beendet (Exit {ssh.returncode}) — die Verbindung ist weg, der Port {port} ist zu"
                 break
-            if panes(PROVIDER_FERN, True) > 0:
+            if halter_lebende() if fest else panes(PROVIDER_FERN, True) > 0:
                 leer_seit = None
             else:
                 leer_seit = leer_seit or time.time()
@@ -393,10 +554,10 @@ def cmd_halte(argv):
                     break
     finally:
         ende()
-        s = lies_stand()
+        s = lies_stand(name)
         if s and s.get("pid") == os.getpid():
             try:
-                (state_dir() / "forward.json").unlink()
+                (state_dir() / name).unlink()
             except OSError:
                 pass
     err(grund)
@@ -444,7 +605,7 @@ def cmd_status(argv):
 
 
 def cmd_stop(argv):
-    s = lies_stand()
+    s = lies_stand(STAND_MAX if argv == ["--max"] else STAND)
     if not s or not lebt(s["pid"]) or not ist_halter(s["pid"]):
         err("keine Weiterleitung von diesem Werkzeug."); return 1
     os.kill(s["pid"], signal.SIGTERM)
@@ -454,16 +615,20 @@ def cmd_stop(argv):
         time.sleep(0.1)
     if lebt(s["pid"]):
         err(f"PID {s['pid']} lebt noch."); return 1
+    try:
+        (state_dir() / (STAND_MAX if argv == ["--max"] else STAND)).unlink()
+    except OSError:
+        pass
     err("Weiterleitung beendet.")
     return 0
 
 
-BEFEHLE = {"wahl": cmd_wahl, "strome": cmd_strome, "ensure": cmd_ensure, "halte": cmd_halte,
+BEFEHLE = {"wahl": cmd_wahl, "strome": cmd_strome, "ensure": cmd_ensure, "max": cmd_max, "halte": cmd_halte,
            "pi-agent-kontext": cmd_pi_agent_kontext, "benutzer": cmd_benutzer, "status": cmd_status, "stop": cmd_stop}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in BEFEHLE:
         print(__doc__ if __doc__ else "", end="")
-        print("Usage: wb-qwen4-fern {wahl|ensure|strome mac|peer|pi-agent-kontext|benutzer <pane>|status|stop}", file=sys.stderr)
+        print("Usage: wb-qwen4-fern {wahl|ensure|max|strome mac|peer|pi-agent-kontext|benutzer <pane>|status|stop [--max]}", file=sys.stderr)
         sys.exit(2)
     sys.exit(BEFEHLE[sys.argv[1]](sys.argv[2:]))

@@ -171,7 +171,8 @@ FILES=(
   # geschriebenen Hook-Eintraege rufen. Auf dem Mac nimmt wb-ausrollen sie ueber install_map mit.
   ".local/bin/werkzeuge_dateien.py" ".local/bin/werkzeuge_hookbruecke.py" ".local/bin/wb-hook-bruecke"
   ".local/bin/pi-wb-hub.ts" ".local/bin/pi-wb-hooks.ts" ".local/bin/opencode-wb-hooks.ts"
-  ".local/bin/pi-wb-anweisung.ts" ".local/bin/werkbank-prompts/budget.md"
+  ".local/bin/pi-wb-anweisung.ts" ".local/bin/pi-wb-qwen4.ts" ".local/bin/pi-wb-footer.ts" ".local/bin/opencode-wb-qwen4.ts" ".local/bin/opencode-wb-tokens.ts" ".local/bin/wb-qwen4-start"
+  ".local/bin/werkbank-prompts/budget.md"
   ".local/bin/crushrc.default"
   # NICHT hier: wb-shot (macOS `screencapture` plus Swift-Helfer, im Skript selbst als
   # MAC-ONLY vermerkt), <ein eigenes Mailwerkzeug> (macOS-spezifischer Versandweg),

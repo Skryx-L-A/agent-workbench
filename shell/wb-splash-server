@@ -57,6 +57,7 @@
 #
 # Usage:
 #   wb-splash-server ensure <alias|id> [--frist <minuten>] [--kontext <token>] [--kontext-ausgabe] [--bild]
+#                           [--rolle R --sitzung S --pane P] [--halter <pid>] [--ohne-verdraengen]   (Halter: siehe halter_eintragen)
 #   wb-splash-server stufe [<alias|id>] [--kontext <token>] [--bild]   (welche Stufe ein Start jetzt bekaeme; nur `darf`)
 #   wb-splash-server pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>
 #   wb-splash-server probe [--darf] [<alias|id>]   (Updater-Probe, eigener Port, siehe cmd_probe)
@@ -416,7 +417,7 @@ except Exception: print("")' 2>/dev/null
 }
 
 # --- ensure ------------------------------------------------------------------
-cmd_ensure() {
+cmd_ensure_innen() {
   local eingabe="" frist="$FRIST_VORGABE" kontext="" rolle="unbekannt" sitzung="unbekannt" pane="unbekannt" setzer_zeit="" kontext_ausgabe="" bild=0
   # Das Modell braucht Speicher: untaetige Sitzungen schlafen legen (wb-schlaf,
   # 25.09.2026). Im Hintergrund und gedrosselt; ensure wartet nicht darauf.
@@ -775,11 +776,91 @@ splash_lebende_stroeme() {
   printf '%s\n' "$liste" | awk -F'|' '$1=="splash-lokal" && $2=="0" && $3=="" {print "  " $6 " Pane " $4 " in " $5}'
 }
 
+# HALTER (Ziel 6, qwen4-fern, 05.12.2026; der Nutzer: pi starten, auch ausserhalb der Werkbank, mit qwen4 und 256k).
+# Wer `pi` oder `opencode` im Terminal startet, hat keinen Pane mit @wb_lokal_provider=splash-lokal; die
+# Leerlaufwache haette den Server nach 20 min ohne Anfrage unter der offenen Sitzung weggenommen. `ensure
+# --halter <pid>` traegt den Prozess der Sitzung in $STATEDIR/halter/<pid> ein (Zeile: pid, Startzeit laut ps,
+# Rolle, Sitzung, Zeit). Ein Halter zaehlt, solange der Prozess lebt UND seine Startzeit noch stimmt (ein
+# wiederverwendetes pid zaehlt nicht); tote Eintraege raeumt der naechste Aufruf weg. Ein Halter ersetzt weder
+# Stromzaehlung noch Buchung: er sagt nur "hier sitzt noch jemand davor".
+HALTERDIR="$STATEDIR/halter"
+halter_startzeit() { ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//; s/ *$//'; }
+halter_eintragen() {  # <pid> <rolle> <sitzung>
+  local pid="$1" rolle="$2" sitzung="$3" st
+  case "$pid" in ''|*[!0-9]*) err "wb-splash-server: --halter braucht eine Prozessnummer, nicht '$pid'."; return 1 ;; esac
+  st="$(halter_startzeit "$pid")"
+  [ -n "$st" ] || { err "wb-splash-server: --halter $pid: kein lebender Prozess — kein Halter eingetragen."; return 1; }
+  mkdir -p "$HALTERDIR" || return 1
+  printf '%s\t%s\t%s\t%s\t%s\n' "$pid" "$st" "$rolle" "$sitzung" "$(date '+%F %T')" > "$HALTERDIR/$pid.tmp.$$" \
+    && mv "$HALTERDIR/$pid.tmp.$$" "$HALTERDIR/$pid"
+}
+halter_lebende() {  # eine Zeile je lebendem Halter: "  <rolle> <sitzung> (pid N)"; tote werden entfernt
+  local f pid st rolle sitzung zeit jetzt
+  [ -d "$HALTERDIR" ] || return 0
+  for f in "$HALTERDIR"/*; do
+    [ -f "$f" ] || continue
+    case "$f" in *.tmp.*) continue ;; esac
+    IFS=$'\t' read -r pid st rolle sitzung zeit < "$f" || true
+    jetzt="$(halter_startzeit "${pid:-x}")"
+    if [ -n "${pid:-}" ] && [ -n "$jetzt" ] && [ "$jetzt" = "$st" ]; then
+      printf '  %s %s (pid %s)\n' "$rolle" "$sitzung" "$pid"
+    else
+      rm -f "$f"
+    fi
+  done
+}
+
+# `ensure` mit den Optionen fuer eine Menschensitzung (Ziel 6):
+#   --halter <pid>        nach einem Erfolg (Exit 0 oder 3) den Halter eintragen
+#   --ohne-verdraengen    laeuft ein ANDERES Modell und davor sitzen lebende Stroeme oder Halter, wird es nicht
+#                         gestoppt: Exit 4 mit Meldung (ein Mensch am Terminal nimmt einem Orchestrator den
+#                         Server nicht weg). Ohne die Option bleibt das bisherige Verhalten (Wechsel stoppt).
+cmd_ensure() {
+  local halter="" ohne_verdraengen="" rest=() eingabe="" rolle="mensch" sitzung="unbekannt"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --halter) halter="${2:-}"; shift 2 ;;
+      --ohne-verdraengen) ohne_verdraengen=1; shift ;;
+      --frist|--kontext|--pane) rest+=("$1" "${2:-}"); shift 2 ;;
+      --rolle) rolle="${2:-}"; rest+=("$1" "${2:-}"); shift 2 ;;
+      --sitzung) sitzung="${2:-}"; rest+=("$1" "${2:-}"); shift 2 ;;
+      -*) rest+=("$1"); shift ;;
+      *) [ -z "$eingabe" ] && eingabe="$1"; rest+=("$1"); shift ;;
+    esac
+  done
+  if [ -n "$ohne_verdraengen" ] && [ -n "$eingabe" ]; then
+    local pid0 laufref0 fremd
+    pid0="$(laeuft_pid)"
+    if [ -n "$pid0" ]; then
+      resolve "$eingabe" || return 1
+      laufref0="$(served_ref)"
+      if [ -n "$laufref0" ] && [ "$laufref0" != "$RES_REF" ]; then
+        fremd="$(splash_lebende_stroeme; halter_lebende)"
+        if [ -n "$fremd" ]; then
+          err "wb-splash-server: auf Port $PORT laeuft '$laufref0', und davor sitzen noch:"
+          err "$fremd"
+          err "wb-splash-server: '$RES_REF' verdraengt es nicht — Exit 4. Erst die Sitzungen beenden oder ein anderes Modell waehlen."
+          return 4
+        fi
+      fi
+    fi
+  fi
+  cmd_ensure_innen "${rest[@]+"${rest[@]}"}"
+  local rc=$?
+  if [ -n "$halter" ] && { [ "$rc" -eq 0 ] || [ "$rc" -eq 3 ]; }; then
+    halter_eintragen "$halter" "$rolle" "$sitzung" || true
+  fi
+  return "$rc"
+}
+
 # Lebt noch ein Pane, der ueber Splash arbeitet? pi-worker und wb-code
 # markieren solche Panes mit @wb_lokal_provider=splash-lokal; ein toter Pane
 # (pane_dead=1) zaehlt nicht. Ohne tmux-Server gibt es auch keine Panes -- dann
 # ist die Antwort ehrlich "nein", und die Wache raeumt wie vorgesehen auf.
 splash_panes_leben() {
+  # Eine offene Menschensitzung ausserhalb von tmux (pi oder opencode im Terminal, Ziel 6) haelt den Server ueber
+  # einen Halter (--halter bei ensure), nicht ueber eine Pane-Markierung.
+  [ -n "$(halter_lebende)" ] && return 0
   command -v tmux >/dev/null 2>&1 || return 1
   # Ein schlafender Pane (wb-schlaf) haelt den Server nicht: schlafen alle, darf die
   # Leerlaufwache ihn stoppen; das Wecken faehrt ihn ueber den Modell-Proxy wieder hoch.
@@ -1044,5 +1125,5 @@ case "${1:-}" in
                   printf '%s{"name": "%s", "grundsatzGib": %s, "bild": %s}' "$([ "$si" -gt 0 ] && echo ', ')" \
                     "${STUFE_NAME[$si]}" "${STUFE_GRUND[$si]:-null}" "$([ "${STUFE_BILD[$si]}" = 1 ] && echo true || echo false)"
                 done)" ;;
-  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe] [--bild]|stufe [<alias|id>] [--kontext <token>] [--bild]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
+  *) err "Usage: wb-splash-server {ensure <alias|id> [--frist <min>] [--kontext <token>] [--kontext-ausgabe] [--bild] [--halter <pid>] [--ohne-verdraengen]|stufe [<alias|id>] [--kontext <token>] [--bild]|pi-agent-kontext <quelle> <ziel> <provider> <modell> <token>|probe [--darf] [<alias|id>]|stop|status|arbeitssatz|buchung [<alias|id>]}"; exit 2 ;;
 esac

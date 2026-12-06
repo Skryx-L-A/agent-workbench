@@ -49,6 +49,12 @@
 # "lies Datei X"), fuehrt der Agent mit allen Rechten des Kontos aus. Die Markierung WB_PERSON
 # sagt dem Agenten, wer vor ihm sitzt; sie ist eine Anweisung, keine Rechtegrenze.
 #
+# NUR BESTIMMTE BEFEHLE (05.12.2026, der Nutzer fuer eines Mitnutzers PC: "nur die sitzungen von dort sehen [...]
+# er darf aber mit den sitzungen von dort schreiben"): `--nur liste,vorschau,anhaengen,schreiben` in der
+# command=-Zeile erlaubt nur diese Befehle (Kanonnamen, Komma-Liste); `hilfe` geht immer. Alles andere --
+# auch `neu`, `schliessen` und `git-receive-pack` -- lehnt das Tor ab, bevor es etwas startet. Ohne
+# `--nur` gilt die volle Liste wie bisher (Laptop-Zeile unveraendert).
+#
 # Jede Nutzung landet als JSON-Zeile in ~/.local/state/wb-gast-tor/<person>.log.
 # Die Konfiguration steht ausschliesslich in der command=-Zeile: der Gast kann weder Argumente
 # noch Umgebungsvariablen setzen (restrict, PermitUserEnvironment no).
@@ -288,7 +294,13 @@ class Tor:
 
     # ---------------------------------------------------------------- Befehle
     def cmd_hilfe(self, _args):
-        print(__doc_hilfe__.replace('<person>', self.person))
+        zeilen = __doc_hilfe__.replace('<person>', self.person).splitlines()
+        nur = getattr(self, 'nur', None)
+        if nur is not None:
+            # Nur die freigegebenen Befehle zeigen; die git-Zeile, wenn einer der beiden git-Befehle frei ist.
+            frei = {HILFE_ZEILE[b] for b in nur if b in HILFE_ZEILE}
+            zeilen = [zeilen[0]] + [z for z in zeilen[1:] if z.split()[0] in frei]
+        print('\n'.join(zeilen))
         return 0
 
     def cmd_liste(self, args):
@@ -838,6 +850,18 @@ __doc_hilfe__ = """wb-gast-tor -- Zugang fuer <person> (keine Shell).
 
 DIREKT_ZWEIG = 'refs/heads/main'
 
+# Kanonname je Befehlswort (englische Aliase), fuer --nur.
+KANON_BEFEHLE = {
+    'hilfe': 'hilfe', 'help': 'hilfe', 'liste': 'liste', 'list': 'liste',
+    'anhaengen': 'anhaengen', 'attach': 'anhaengen', 'schreiben': 'schreiben', 'send': 'schreiben',
+    'vorschau': 'vorschau', 'preview': 'vorschau', 'neu': 'neu', 'new': 'neu',
+    'schliessen': 'schliessen', 'close': 'schliessen',
+    'git-upload-pack': 'git-upload-pack', 'git-receive-pack': 'git-receive-pack',
+}
+# Zeile der Hilfe je Kanonname (git teilen sich eine Zeile).
+HILFE_ZEILE = {'liste': 'liste', 'anhaengen': 'anhaengen', 'schreiben': 'schreiben', 'vorschau': 'vorschau',
+               'neu': 'neu', 'schliessen': 'schliessen', 'git-upload-pack': 'git', 'git-receive-pack': 'git'}
+
 
 def _push_optionen():
     try:
@@ -904,6 +928,7 @@ def main():
     ap.add_argument('--hook-dir', default='/usr/local/lib/wb-gast-tor/hooks')
     ap.add_argument('--tmux', default='tmux')
     ap.add_argument('--wb-bin')
+    ap.add_argument('--nur', help='Komma-Liste erlaubter Befehle (Kanonnamen); hilfe geht immer')
     a = ap.parse_args()
     if not re.fullmatch(r'[a-z][a-z0-9_-]{0,31}', a.person):
         print('wb-gast-tor: ungueltige --person.', file=sys.stderr)
@@ -944,6 +969,16 @@ def main():
         'git-upload-pack': tor.cmd_upload_pack,
         'git-receive-pack': tor.cmd_receive_pack,
     }
+    if a.nur is not None:
+        erlaubt = {b.strip() for b in a.nur.split(',') if b.strip()}
+        unbekannt = erlaubt - set(KANON_BEFEHLE)
+        if unbekannt:
+            # Tippfehler des Betreibers: lieber gar nichts erlauben als still eine falsche Liste.
+            print('wb-gast-tor: --nur kennt ' + ', '.join(sorted(unbekannt)) + ' nicht.', file=sys.stderr)
+            return 64
+        erlaubt.add('hilfe')
+        befehle = {k: v for k, v in befehle.items() if KANON_BEFEHLE.get(k, k) in erlaubt}
+        tor.nur = erlaubt
     if not teile:
         teile = ['hilfe']
     fn = befehle.get(teile[0])

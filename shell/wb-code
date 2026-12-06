@@ -684,7 +684,9 @@ if [ "$HARNESS" = "pi" ] && [ -z "$PI_FERN" ]; then
   # Provider-specific ensure calls happen later in the shared context block.
   PIPROVIDER=ollama
   case "$MODEL" in
-    qwen)    PIMODEL="qwen3.6:35b-a3b-coding-nvfp4" ;;
+    qwen)
+      echo "wb-code: qwen3.6 (Alias qwen) ist entfernt (decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert). Start mit '--model qwen4'." >&2
+      exit 1 ;;
     ornith9) PIMODEL="ornith:9b" ;;
     qwen38)
       # UMGESTELLT AUF SPLASH AM 2026-09-20 (Entscheidung des Nutzers nach eigener
@@ -694,9 +696,8 @@ if [ "$HARNESS" = "pi" ] && [ -z "$PI_FERN" ]; then
       PIMODEL="incoai/Qwen3.8-27B-Splash"
       ;;
     qwen38mlx|qwen38-mlx)
-      PIPROVIDER=mlx-lokal
-      PIMODEL="$HOME/AI/mlx-models/qwen38-27b-mlx-4bit"
-      ;;
+      echo "wb-code: qwen3.8 ueber MLX ist entfernt (decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert). Start mit '--model qwen4'." >&2
+      exit 1 ;;
     *)
       # Befund aus dem Betrieb, 19.08.2026 abends (der Nutzer, 400er "invalid model
       # name" beim Start mit 'qwen38-27b"): die fuenf Kurzaliase oben sind

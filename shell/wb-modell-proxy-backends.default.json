@@ -26,6 +26,7 @@
   "backends": {
     "8080": {
       "name": "mlx",
+      "abgeschaltet": "mlx: qwen3.8/grug ueber MLX ist entfernt, decision 2026-12-05, qwen4 ersetzt",
       "socketName": "grug",
       "backendHost": "127.0.0.1",
       "backendPort": 8081,

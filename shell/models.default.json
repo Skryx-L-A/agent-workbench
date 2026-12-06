@@ -979,7 +979,9 @@
           "dateien": [
             "wb-inbox.ts",
             "brain-kontext.ts",
-            "wb-hub.ts"
+            "wb-hub.ts",
+            "wb-qwen4.ts",
+            "wb-footer.ts"
           ],
           "gemessen": "2026-10-13/quelle",
           "beleg": "~/.pi/agent/extensions/ 5 Dateien; pi install/list/remove"
@@ -1655,10 +1657,14 @@
           "beleg": "Binary-Doku: Global commands ~/.config/opencode/command(s)/<name>.md"
         },
         "plugins": {
-          "weg": "nur-pruefen",
+          "weg": "dateien",
           "ziel": "~/.config/opencode/plugin/",
+          "dateien": [
+            "wb-qwen4.ts",
+            "wb-tokens.ts"
+          ],
           "gemessen": "2026-10-13/quelle",
-          "beleg": "~/.config/opencode/plugin/ mit brain-kontext.ts, wb-inbox.ts"
+          "beleg": "~/.config/opencode/plugin/ mit brain-kontext.ts, wb-inbox.ts; wb-qwen4.ts aus opencode-wb-qwen4.ts, wb-tokens.ts aus opencode-wb-tokens.ts (Ziel 6)"
         },
         "rechte": {
           "ziel": "~/.config/opencode/opencode.json",
@@ -4260,6 +4266,18 @@
       "kontextStufen": {
         "normal": 65536
       },
+      "fernMax": {
+        "id": "qwen4-peer-max",
+        "name": "Qwen4 von peer, groesster Kontext (ein Strom, KV q8_0)",
+        "provider": "qwen4-fern-max",
+        "modelRef": "qwen4",
+        "baseUrl": "http://127.0.0.1:18085/v1",
+        "port": 18085,
+        "contextWindow": 262144,
+        "parallel": 1,
+        "kvTyp": "q8_0",
+        "notes": "Ziel 6 C (decision 2026-12-05: 'bei pi und opencode auch als extraoption qwen4 mit maximal moeglichem kontext als fernmodell von peer am mac'). Nur fuer Menschensitzungen in pi und opencode am Mac, feste Adresse 127.0.0.1:18085 ueber 'wb-qwen4-fern max'. contextWindow ist VORLAEUFIG: gemessen 05.12.2026 (peer): Start mit 262144 je Strom bei einem Strom und KV q8_0 in 30 s, GPU 11158 von 12282 MiB; Geschwindigkeit und langer Prompt sind noch nicht gemessen. Laeuft nur, wenn auf peer kein anderer Qwen4-Strom und kein Block (Tafel peer-gpu) laeuft; sonst eine Zeile mit Grund, nie ein Umschalten. Nie KV q4_0."
+      },
       "machines": [
         "peer",
         "mac"
@@ -4435,7 +4453,8 @@
       ],
       "goodFor": "RUECKFALLWEG seit 2026-09-20: gleicher Modellstand wie qwen38, aber über den alten MLX-Server (wb-mlx-server, Port 8081, Vorgabeweg mtp-kopf). Nur nehmen, wenn Splash ausfaellt oder ein Vergleich gemessen werden soll. SIEHT: nimmt Bild UND Video auf (config.json fuehrt vision_config, image_token_id, video_token_id). Damit kann das lokale Modell etwas, das Claude Opus nicht kann -- bei visuellen Aufgaben also erst recht hier anfangen. VORGABE-MODELL für Worker (decision 2026-08-27): erst pruefen, ob Qwen3.8 lokal für die Aufgabe reicht; ein Cloud-Modell kommt erst, wenn es das nicht tut. Token-frei, kein Kontingent, kein Datenabfluss -- der Punkt wiegt schwer, seit am 25.08. beim Vermessen freier Cloud-Modelle echte Projektdaten abgeflossen sind. Token-freier Default-Coder seit 2026-08-19 (Entscheidung des Nutzers, siehe GEMEINSAME-FAKTEN.md / Auftrag A-C 'lokales Modell als Orchestrator + waehlbares Kontextfenster'), Ersatz fuer geloeschte Mac-Coder grug und ornith:35b; Standardweg ist Splash. Dieselbe Bauform wie grug-27b-mlx-q4 (config.json: model_type qwen3_5, Qwen3_5ForConditionalGeneration, 4bit/group_size 64, 64 Lagen, full_attention_interval 4 -- 16 volle Attention-Lagen, num_key_value_heads 4, head_dim 256) -- also derselbe KV-Bedarf je Token (0,0625 MiB, angenommen aus der Architektur, nicht lastgetestet, siehe wb-belegung kv liste 'qwen38-27b-mlx-4bit'). 262144 Kontext-Token nativ (max_position_embeddings). Gewichte rund 16,05 GB (drei safetensors-Dateien). GEMESSEN am echten Gardener-Extraktionspfad (dieselben 15 Einheiten, vier gleichzeitige Buendel, 2026-08-15/16, Laeufe unter ~/Knowledge/_meta/messungen/strecken/modellvergleich/laeufe/2026-08-15-*.json, siehe gardener/dream/config.py Zeilen 388-414): mit Denkstufe 'low' (Gardeners gewaehlte Einstellung) 129 gefundene Aussagen bei 62,2 s/Einheit, 36,7 Tok/s, Ablehnungsquote des Zitattors nur 19,4 % (gegen 31,1 % bei grug); mit Denken aus 99 Aussagen bei 29,5 s/Einheit, 37,0 Tok/s, Ablehnungsquote 31,7 %. Rechengeschwindigkeit praktisch gleich wie grug (37 Tok/s) -- qwen3.8 findet WENIGER Aussagen, ist aber je gefundener Aussage deutlich belastbarer, und langsamer je Einheit, weil es mit Denkstufe 'low' mehr schreibt. Gardener wechselte deshalb am 16.08.2026 von grug auf qwen3.8 (mit reasoning_effort='low') als Extraktionsmodell.",
       "notFor": "Latenzkritisches -- laeuft langsamer als jede Cloud-Spur (Erwartung, nicht eigens gemessen). Braucht vor dem Start 20 GB freien Speicher (wb-mlx-server ensure prueft das) und laeuft nicht dauerhaft -- bewusst kein LaunchAgent, damit Bild-/Videoerzeugung denselben Speicher weiter bekommt. DENKSTUFEN-FALLE (GEMESSEN 2026-08-19, siehe gardener/dream/config.py Zeilen 415-420): ohne gesetzten reasoning_effort waehlt Qwen3.8s eigene Chat-Vorlage xhigh, und eine einzelne Anfrage kann dann ueber 28 Minuten statt rund einer Minute brauchen. pi gibt --thinking NICHT an den Server weiter (gemessen: der Anfragekoerper im DEBUG-Log von mlx_lm.server enthaelt kein chat_template_kwargs/reasoning_effort-Feld) -- wb-mlx-server setzt deshalb serverseitig chatTemplateArgs={\"reasoning_effort\":\"low\"} aus diesem Registry-Eintrag (--chat-template-args beim Start von mlx_lm.server), unabhaengig davon, was der Aufrufer schickt. Nicht fuer lange mehrstufige Arbeit mit Zweideutigkeit und nicht fuer Design-Deliverables; dort bleibt ein grosses Cloud-Modell die richtige Wahl. Und nie neben einem zweiten grossen Modell starten: 48 GB gemeinsamer Speicher, vorher check-resources.",
-      "enabled": true,
+      "enabled": false,
+      "disabledReason": "decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert",
       "supportsEffort": true,
       "notes": "Server bedarfsweise über wb-mlx-server ensure qwen38 (shell/wb-mlx-server, Nachfolger von grug-server -- ein Server für mehrere MLX-Modelle, der Legacy-grug-Weg ist deaktiviert; qwen38mlx bleibt ein eigener MLX-Weg), gestartet via wb-nohup; davor sitzt wb-modell-proxy auf 8080, der bei der ersten Anfrage selbst hochfaehrt und nach 20 Minuten Leerlauf wieder stoppt. supportsEffort=true, weil pi --thinking als eigenen CLI-Schalter annimmt -- GEMESSEN 2026-08-19: pi gibt --thinking NICHT als chat_template_kwargs/reasoning_effort an den mlx-lokal-Provider weiter (Anfragekoerper im DEBUG-Log von mlx_lm.server ohne dieses Feld). Die Denkintensitaet dieses Modells wird deshalb ausschliesslich über den Server-Start gesteuert, siehe chatTemplateArgs und die Denkstufen-Falle in notFor. Nur auf dem Mac installiert (MLX/Metal, unified memory) -- nicht auf peer (CUDA).",
       "buendelung": {
@@ -4477,7 +4496,8 @@
       "goodFor": "Abliterierte (uncensored) Fassung von Qwen3.8-27B (Quelle orcarouter/Qwen3.8-27B-Uncensored, oMLX oQ4e Mixed-Precision). SIEHT: Bild und Video (VLM). Nativer MTP-Kopf, ueber omlx serve als Lightning MTP IMMER AN (model_settings.json mtp_enabled=true) -- GEMESSEN 2026-09-01: 28,9 statt 16,7 Tok/s = 1,73x, Ausgabequalitaet unveraendert. Looping-/Werkzeugtest 0/16 geloopt, 16/16 korrekt. NUR wenn eine Aufgabe wirklich ein unzensiertes Modell braucht -- fuer normale Arbeit ist qwen38 (aligned) die Vorgabe. Token-frei, lokal, kein Datenabfluss.",
       "notFor": "Kein Ersatz fuer qwen38 im Alltag -- abliterierte Modelle koennen bei Standardaufgaben leicht schwaecher sein und geben ungefiltert aus. Laeuft ueber wb-omlx-server (Port 8079), NICHT ueber wb-mlx-server -- das oQ4e-Format laedt nur ueber omlx serve. Braucht rund 16 GB frei; nie neben einem zweiten grossen Modell (check-resources, wb-belegung). Nur Mac (oMLX/Metal).",
       "notes": "Serving getrennt von qwen38: wb-omlx-server ensure qwen38u startet omlx serve auf 8079 (Belegung + check-resources + Probeanfrage + 20-min-Leerlauf-Stopp wie wb-mlx-server, aber isoliert). pi-worker ruft es selbst (Provider omlx-lokal). MTP ist nativ im Modell und ueber ~/.omlx/model_settings.json immer an -- kein vorhersage-Block wie bei qwen38 noetig. model_alias in model_settings.json = der modelRef-Pfad, damit pi's --model aufloest. Getestet 2026-09-01, Testgeruest ~/AI/mlx-models/ablit-ab.",
-      "enabled": true,
+      "enabled": false,
+      "disabledReason": "decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert",
       "supportsEffort": true
     },
     {

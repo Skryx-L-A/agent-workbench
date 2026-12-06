@@ -57,6 +57,11 @@ QUELLEN = {
     "wb-hub.ts": "pi-wb-hub.ts",
     "wb-inbox.ts": "inbox/pi-wb-inbox.ts",
     "wb-anweisung.ts": "pi-wb-anweisung.ts",
+    "wb-qwen4.ts": "pi-wb-qwen4.ts",
+    "wb-footer.ts": "pi-wb-footer.ts",
+    # Je Harness eine eigene Quelle fuer denselben Zieldateinamen: Schluessel "<harness>:<name>" gewinnt.
+    "opencode:wb-qwen4.ts": "opencode-wb-qwen4.ts",
+    "opencode:wb-tokens.ts": "opencode-wb-tokens.ts",
 }
 # hooks-Zellen mit diesen Wegen sind eine ganze Datei (Quelle im Feld `quelle` der Zelle), Eintrag hooks.wb-hooks.
 HOOK_WEGE = ("pi-erweiterung", "plugin-bruecke")
@@ -208,7 +213,7 @@ def _eintrag(harness, art, name, ziel, ordner, state, extra=None, rel=None):
         if _prompt_eintrag(r, name, extra, ordner) is None:
             return r
         return _vergleichen(r, harness, art, name, state)
-    rel = rel or QUELLEN.get(os.path.basename(datei))
+    rel = rel or QUELLEN.get("%s:%s" % (harness, os.path.basename(datei))) or QUELLEN.get(os.path.basename(datei))
     r["wert"] = rel
     if rel is None:
         r["grund"] = GRUND_OHNE_QUELLE

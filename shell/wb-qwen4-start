@@ -1,0 +1,250 @@
+#!/usr/bin/env -S /usr/bin/python3 -I
+# wb-qwen4-start — Serverstart von qwen4 fuer eine Menschensitzung in pi oder opencode (Ziel 6, qwen4-fern, 05.12.2026).
+#
+# der Nutzer (05.12.2026): "ich will auch das qwen4 standartmodell bei pi ist wenn ich pi starte, auch ausserhalb der
+# werkbank mit 256k kontext" und "auch in opencode soll qwen4 mit 256k kontext verfuegbar sein".
+#
+# EIN Werkzeug fuer beide Clients: die pi-Erweiterung (pi-wb-qwen4.ts) und das opencode-Plugin (opencode-wb-qwen4.ts)
+# sind duenn und rufen dieses Programm; die Entscheidungen stehen hier und sind einmal getestet.
+#
+#   wb-qwen4-start pruefe <provider> <modell>
+#       Eine Zeile: "mac", wenn <provider>/<modell> das Splash-qwen4 der Registry ist (Provider und modelRef aus
+#       `wb-state models get qwen4-35b-a3b`; nur am Mac); "fern-max", wenn es das Fernmodell von peer mit dem groessten
+#       Kontext ist (Feld fernMax von `qwen4-35b-a3b-peer`; nur am Mac); "peer", wenn es das qwen4 des Servers auf peer
+#       ist (qwen4-35b-a3b-peer, Provider qwen4-lokal; nur unter Linux); sonst "nein". Nur Lesen.
+#       In einer Worker-Sitzung (PI_CODING_AGENT_DIR unter ~/.pi-workers/sessions/) immer "nein": pi-worker und wb-pi
+#       haben den Server dort schon mit ihrem eigenen Anspruch gestartet.
+#   wb-qwen4-start fern-max [--harness pi|opencode] [--sitzung <id>] [--halter <pid>]
+#       `wb-qwen4-fern max --kontext <fernMax.contextWindow> --port <fernMax.port> --halter <pid> --ausgabe`: der Server
+#       auf peer fuer EINEN Strom mit dem groessten Kontext (KV q8_0, nie q4_0) auf der festen Adresse 127.0.0.1:<port>.
+#       Er startet nur, wenn auf peer kein anderer Qwen4-Strom und kein Block (Tafel peer-gpu) laeuft; sonst "abgelehnt"
+#       mit dem Grund und OHNE Umschalten oder Profilwechsel. Ein schon laufender Server mit genug Kontext wird nur genutzt.
+#   wb-qwen4-start peer [--harness pi|opencode] [--sitzung <id>] [--halter <pid>]
+#       Unter Linux (peer): `wb-qwen4-server ensure --kontext <contextWindow von qwen4-35b-a3b-peer> --kontext-ausgabe`
+#       (Port 8085, Vorgabe 65536). Ein laufender Server behaelt sein Profil; eine kleinere Grenze als verlangt: "warnung".
+#   wb-qwen4-start mac [--harness pi|opencode] [--sitzung <id>] [--halter <pid>]
+#       `wb-splash-server ensure qwen4-35b-a3b --kontext <contextWindow der Registry> --rolle mensch --sitzung
+#       <harness>-<id> --halter <pid> --ohne-verdraengen`. Die Speicherleiter (Ziel 5) waehlt die Stufe; das Werkzeug
+#       setzt weder WB_SPLASH_OHNE_BELEGUNG noch sonst eine Notluke: kein Start, der den Mac in Speichernot bringt.
+#       Ausgabe: GENAU EINE JSON-Zeile {"status": ..., "zeile": ...}; die Zeile ist fuer den Menschen bestimmt.
+#         bereit     Server laeuft mit der geforderten Obergrenze (Stufe und Grund in der Zeile)
+#         warnung    Server laeuft, aber mit kleinerer Obergrenze (lebende Stroeme verhindern den Neustart; Exit 3)
+#         abgelehnt  kein Start: keine Speicherstufe passt, oder ein anderes Modell hat noch Sitzungen (Exit 4),
+#                    oder der Start scheiterte; die Zeile nennt den Grund und die Auswege
+#         nichts     das Werkzeug kann hier nichts tun (kein Mac, wb-splash-server oder Registry fehlt); keine Zeile
+#
+# ROLLE UND SITZUNG: Rolle "mensch" (wb-splash-server nennt sie im Stand als Setzer), Sitzung "<harness>-<id>"; ohne
+# tmux-Pane. Der Leerlaufwaechter von wb-splash-server nimmt dem Server einer offenen Menschensitzung nichts weg, weil
+# --halter den Prozess der Sitzung eintraegt (siehe halter_eintragen dort). Eine Sitzung ohne --halter hielte ihn nicht.
+import json, os, pathlib, platform, shutil, subprocess, sys
+
+HOME = pathlib.Path(os.environ.get("HOME", "/"))
+MODELL_ID = "qwen4-35b-a3b"
+PEER_ID = "qwen4-35b-a3b-peer"
+FRIST_S = float(os.environ.get("WB_QWEN4_START_FRIST_S", "900"))
+
+
+def werkzeug(name):
+    p = HOME / ".local/bin" / name
+    if os.access(p, os.X_OK):
+        return str(p)
+    return shutil.which(name)
+
+
+def lauf(cmd, timeout=30):
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        return r.returncode, r.stdout, r.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", "Zeitablauf"
+    except OSError as e:
+        return 127, "", str(e)
+
+
+def feld(name, modell=MODELL_ID):
+    ws = werkzeug("wb-state")
+    if not ws:
+        return None
+    rc, out, _ = lauf([ws, "models", "get", modell, "--field", name], 20)
+    out = out.strip()
+    return out if rc == 0 and out else None
+
+
+def fern_max():
+    """Das Feld fernMax von qwen4-35b-a3b-peer als Wörterbuch (id, provider, modelRef, port, contextWindow, ...), sonst None."""
+    roh = feld("fernMax", PEER_ID)
+    try:
+        d = json.loads(roh) if roh else None
+    except ValueError:
+        return None
+    if isinstance(d, dict) and all(k in d for k in ("provider", "modelRef", "port", "contextWindow")):
+        return d
+    return None
+
+
+def antwort(status, zeile=""):
+    print(json.dumps({"status": status, "zeile": zeile}, ensure_ascii=False))
+    return 0
+
+
+def cmd_pruefe(argv):
+    if len(argv) != 2:
+        print("Usage: wb-qwen4-start pruefe <provider> <modell>", file=sys.stderr)
+        return 2
+    provider, modell = argv
+    if "/.pi-workers/sessions/" in os.environ.get("PI_CODING_AGENT_DIR", ""):
+        # Eine Worker-Sitzung (pi-worker, wb-pi): ihr Start hat den Server schon mit seinem eigenen Anspruch gestartet.
+        print("nein")
+        return 0
+    if platform.system() == "Linux":
+        reg_provider, reg_ref = feld("provider", PEER_ID), feld("modelRef", PEER_ID)
+        print("peer" if reg_provider and reg_ref and provider == reg_provider and modell == reg_ref else "nein")
+        return 0
+    reg_provider, reg_ref = feld("provider"), feld("modelRef")
+    fm = fern_max()
+    if reg_provider and reg_ref and provider == reg_provider and modell == reg_ref:
+        print("mac")
+    elif fm and provider == fm["provider"] and modell == fm["modelRef"]:
+        print("fern-max")
+    else:
+        print("nein")
+    return 0
+
+
+def auswege(harness):
+    wahl = "/model" if harness == "pi" else "/models"
+    return (f"Auswege: das Fernmodell qwen4-peer-max wählen ({wahl}; Server auf peer, nur wenn dort nichts anderes läuft) "
+            "oder ein Claude-Modell; oder die anderen lokalen Sitzungen beenden und neu starten.")
+
+
+def aktuell():
+    try:
+        return json.load(open(HOME / ".local/state/wb-splash-server/aktuell.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def optionen(argv):
+    """(harness, sitzung, halter) oder None bei einem Fehler (Meldung ist ausgegeben)."""
+    harness, sitzung, halter = "pi", str(os.getpid()), None
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("--harness", "--sitzung", "--halter") and i + 1 < len(argv):
+            if argv[i] == "--harness":
+                harness = argv[i + 1]
+            elif argv[i] == "--sitzung":
+                sitzung = argv[i + 1]
+            else:
+                halter = argv[i + 1]
+            i += 2
+            continue
+        print(f"wb-qwen4-start: unbekannte Option '{argv[i]}'", file=sys.stderr)
+        return None
+    if harness not in ("pi", "opencode"):
+        print("wb-qwen4-start: --harness ist pi oder opencode", file=sys.stderr)
+        return None
+    return harness, sitzung, halter
+
+
+def cmd_fern_max(argv):
+    o = optionen(argv)
+    if o is None:
+        return 2
+    harness, _sitzung, halter = o
+    if platform.system() != "Darwin":
+        return antwort("nichts")
+    fern, fm = werkzeug("wb-qwen4-fern"), fern_max()
+    if not fern or not fm or not str(fm["contextWindow"]).isdigit() or not str(fm["port"]).isdigit():
+        return antwort("nichts")
+    kontext, port = str(fm["contextWindow"]), str(fm["port"])
+    cmd = [fern, "max", "--kontext", kontext, "--port", port, "--ausgabe"] + (["--halter", halter] if halter else [])
+    rc, out, err = lauf(cmd, FRIST_S)
+    zeilen = [z.strip() for z in err.splitlines() if z.strip()]
+    if rc == 0:
+        zahlen = out.split()
+        kante = zahlen[0] if zahlen and zahlen[0].isdigit() else kontext
+        return antwort("bereit", f"qwen4 von peer bereit (Fernmodell): {kante} Token Kontext für einen Strom, KV q8_0, "
+                       f"erreichbar auf 127.0.0.1:{port}. Der Server auf peer endet nach 20 Minuten Leerlauf von selbst.")
+    if rc == 4:
+        grund = next((z.split("abgelehnt:", 1)[1].strip() for z in reversed(zeilen) if "abgelehnt:" in z), "peer ist dafür nicht frei")
+        wahl = "/model" if harness == "pi" else "/models"
+        return antwort("abgelehnt", f"qwen4-peer-max startet nicht: {grund}. Es wurde nichts umgeschaltet und nichts "
+                       f"gestoppt. Auswege: das Modell qwen4 (Mac, 262144 Kontext) wählen ({wahl}), später erneut "
+                       "versuchen oder ein Claude-Modell.")
+    grund = next((z for z in reversed(zeilen) if z), f"Exit {rc}")
+    return antwort("abgelehnt", f"qwen4-peer-max startet nicht (Exit {rc}): {grund}")
+
+
+def cmd_peer(argv):
+    o = optionen(argv)
+    if o is None:
+        return 2
+    if platform.system() != "Linux":
+        return antwort("nichts")
+    srv, kontext = werkzeug("wb-qwen4-server"), feld("contextWindow", PEER_ID)
+    if not srv or not kontext or not kontext.isdigit():
+        return antwort("nichts")
+    rc, out, err = lauf([srv, "ensure", "--kontext", kontext, "--kontext-ausgabe"], FRIST_S)
+    zeilen = [z.strip() for z in err.splitlines() if z.strip()]
+    if rc == 0:
+        letzte = out.strip().splitlines()[-1] if out.strip() else ""
+        if letzte.isdigit() and int(letzte) < int(kontext):
+            return antwort("warnung", f"qwen4 läuft auf peer nur mit {letzte} Token je Strom statt {kontext}: ein laufender "
+                           "Server behält sein Profil. Früh kompaktieren oder den Server beenden (wb-qwen4-server stop).")
+        return antwort("bereit", f"qwen4 auf peer bereit: {letzte or kontext} Token Kontext je Strom (wb-qwen4-server, Port 8085).")
+    grund = next((z for z in reversed(zeilen) if z), f"Exit {rc}")
+    return antwort("abgelehnt", f"qwen4 startet auf peer nicht (Exit {rc}): {grund}")
+
+
+def cmd_mac(argv):
+    o = optionen(argv)
+    if o is None:
+        return 2
+    harness, sitzung, halter = o
+    if platform.system() != "Darwin":
+        return antwort("nichts")
+    splash = werkzeug("wb-splash-server")
+    kontext = feld("contextWindow")
+    if not splash or not kontext or not kontext.isdigit():
+        return antwort("nichts")
+    cmd = [splash, "ensure", MODELL_ID, "--kontext", kontext, "--rolle", "mensch",
+           "--sitzung", f"{harness}-{sitzung}", "--ohne-verdraengen"]
+    if halter:
+        cmd += ["--halter", halter]
+    rc, out, err = lauf(cmd, FRIST_S)
+    zeilen = [z.strip() for z in err.splitlines() if z.strip()]
+    if rc == 0:
+        a = aktuell()
+        stufe = a.get("speicherStufe") or "voll"
+        k = a.get("kontext") or kontext
+        zeile = f"qwen4 auf dem Mac bereit: Speicherstufe {stufe}, Obergrenze {k} Token."
+        if a.get("stufenGrund"):
+            zeile += f" {a['stufenGrund']}"
+        if str(k) != kontext:
+            zeile += f" (verlangt waren {kontext}; die Grenze kommt von der Stufe.)"
+        return antwort("bereit", zeile)
+    if rc == 3:
+        kante = out.strip().splitlines()[-1] if out.strip() else "?"
+        return antwort("warnung", f"qwen4 läuft auf dem Mac nur mit Obergrenze {kante} statt {kontext}: lebende Ströme "
+                       "anderer Sitzungen verhindern den Neustart. Früh kompaktieren oder die anderen Sitzungen beenden.")
+    if rc == 4:
+        grund = " ".join(z for z in zeilen if not z.startswith("wb-splash-server:") or "laeuft" in z or "sitzen" in z) or "ein anderes Modell hat Sitzungen"
+        return antwort("abgelehnt", f"qwen4 startet nicht, das laufende Modell wird nicht verdrängt: {grund} {auswege(harness)}")
+    if rc in (124, 127):
+        return antwort("abgelehnt", f"qwen4 startet nicht: wb-splash-server ensure ohne Antwort ({err.strip()[:120] or rc}). {auswege(harness)}")
+    grund = next((z for z in zeilen if "keine Speicherstufe passt" in z), None) \
+        or next((z for z in reversed(zeilen) if z), f"Exit {rc}")
+    return antwort("abgelehnt", f"qwen4 startet nicht (Exit {rc}): {grund} Es gibt keinen Start, der den Mac in Speichernot bringt. {auswege(harness)}")
+
+
+def main(argv):
+    befehle = {"pruefe": cmd_pruefe, "mac": cmd_mac, "fern-max": cmd_fern_max, "peer": cmd_peer}
+    if not argv or argv[0] not in befehle:
+        print("Usage: wb-qwen4-start {pruefe <provider> <modell>|mac|fern-max|peer [--harness pi|opencode] [--sitzung <id>] [--halter <pid>]}",
+              file=sys.stderr)
+        return 2
+    return befehle[argv[0]](argv[1:])
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

@@ -588,6 +588,27 @@ redirect_deleted_mac_model() {
       echo "grug ist gelöscht, qwen4 übernimmt" >&2
       MODEL=qwen4 ;;
   esac
+  # decision 2026-12-05.. Am Mac
+  # sind qwen3.6 (Alias qwen), qwen3.8 ueber MLX und oMLX (Gewichte verschoben) und der Kurzalias qwen38 ersetzt.
+  # Die Kennung qwen38-27b (Splash) bleibt startbar, bis ihre Gewichte entfernt sind (Registry: enabled).
+  # Auf peer gelten diese Namen unveraendert (qwen38 fuehrt dort unten zu qwen4-35b-a3b-peer).
+  if [ "${WB_PI_MASCHINE:-$(uname -s)}" = Darwin ]; then
+    case "$MODEL" in
+      qwen|qwen3.6|qwen3.6:*|qwen3.6-*|ollama/qwen3.6:*)
+        echo "qwen3.6 ist entfernt (Alias qwen), qwen4 übernimmt" >&2
+        MODEL=qwen4 ;;
+      qwen38mlx|qwen38-mlx|qwen38-27b-mlx|qwen38u|qwen38u-27b)
+        echo "qwen3.8 über MLX und oMLX ist entfernt (Alias $MODEL), qwen4 übernimmt" >&2
+        MODEL=qwen4 ;;
+      qwen38)
+        # Der Kurzalias folgt der Registry: ist qwen38-27b (Splash) abgeschaltet, uebernimmt qwen4; vorher bleibt der
+        # Splash-Weg unveraendert (Entscheid decision 2026-12-05: qwen38-27b bleibt enabled, bis die Auslieferung gemeldet ist).
+        if [ "$("$HOME/.local/bin/wb-state" models get qwen38-27b --field enabled 2>/dev/null || true)" = false ]; then
+          echo "qwen3.8 ist entfernt (Alias qwen38), qwen4 übernimmt" >&2
+          MODEL=qwen4
+        fi ;;
+    esac
+  fi
 }
 redirect_deleted_mac_model
 # Ein Worker-Start braucht Speicher: untaetige Sitzungen jedes Harness schlafen legen
