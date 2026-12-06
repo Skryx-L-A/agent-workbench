@@ -31,7 +31,24 @@
  * Matcher der Quelle ("Write|Edit", "Read|Grep|Glob", "*") unveraendert gelten.
  *
  * NUR EIN EXPORT: opencode ruft jeden Export einer Plugin-Datei als Plugin auf; Hilfsfunktionen bleiben
- * deshalb unexportiert.
+ * deshalb unexportiert. Seit 20.11.2026 ist das ein Default-Export fuer opencode 1 UND 2 (Doku
+ * opencode.ai/v2/docs/build/plugins/migrate-v1, Abschnitt "Support V1 and V2 from one package"):
+ * opencode 1 (ab 1.18.29) ruft server(), opencode 2 ruft setup(). Kein Laufzeit-Import von
+ * @opencode/plugin: Plugin.define ist dort die Identitaet (dist/promise/plugin.js 2.3.2), und ohne
+ * Import laedt die Datei auch auf Maschinen, deren Konfigurationsordner nur @opencode-ai/plugin hat.
+ *
+ * OPENCODE 2 (gemessen 20.11.2026 mit 2.3.2, eigenes HOME, Stub-Modell, --standalone):
+ *   PreToolUse        ctx.tool.hook("execute.before")   Ereignis {tool, sessionID, input}; Fehler blockiert
+ *   PostToolUse       ctx.tool.hook("execute.after")    {status, result.content[].text | error}
+ *   UserPromptSubmit  ctx.session.hook("prompt")        {sessionID, messageID, prompt: {text, files}}
+ *   Stop              Ereignis session.execution.succeeded (v2 sendet kein session.idle mehr)
+ * Werkzeuge heissen in v2 anders: shell (v1 bash), subagent (v1 task), Dateiargument path (v1
+ * filePath). V2_NAMEN und v2Eingabe bilden das auf die v1-Form ab, BEVOR die Bruecke laeuft. So gilt
+ * die Zuordnung der Registry (toolAdapter.hooks.bruecke.werkzeuge: bash -> Bash, filePath -> file_path)
+ * unveraendert, und die Gates (bash-guard, testschutz-gate ...) laufen auch unter v2. Ohne diese
+ * Abbildung kaeme "shell" an, kein Matcher "Bash" traefe, und die Gates entfielen still.
+ * Die Erinnerung haengt v2 an den Prompt-Text an: v2 kennt im Prompt-Hook nur {text, files}, keine
+ * versteckten synthetischen Teile wie v1. Sie ist deshalb in der Nachricht sichtbar.
  *
  * FEHLERVERHALTEN wie Claude Code: nur Exit 2 oder eine ausdrueckliche Ablehnung blockiert. Ein
  * Hook, der abstuerzt, die Frist ueberschreitet oder nicht startet, blockiert nichts.
@@ -172,7 +189,69 @@ function teilId(): string {
   return "prt_" + zeit + r;
 }
 
-export const WbHooks = async ({ directory }: any) => {
+/** opencode 2: Werkzeugnamen auf die v1-Namen, die die Registry-Zuordnung kennt. */
+const V2_NAMEN: Record<string, string> = { shell: "bash", subagent: "task" };
+
+/** opencode 2: Dateiargument path heisst in v1 filePath; beide Felder bleiben erhalten. */
+function v2Eingabe(eingabe: unknown): Record<string, unknown> {
+  const e = eingabe && typeof eingabe === "object" ? { ...(eingabe as Record<string, unknown>) } : {};
+  if (typeof e.path === "string" && e.filePath === undefined) e.filePath = e.path;
+  return e;
+}
+
+function v2Ausgabe(ev: any): string {
+  if (ev?.status === "error") return String(ev?.error?.message ?? ev?.error ?? "");
+  const teile: any[] = Array.isArray(ev?.result?.content) ? ev.result.content : [];
+  return teile.filter((t) => t?.type === "text").map((t) => t.text).join("");
+}
+
+const wbHooksV2 = {
+  id: "werkbank.wb-hooks",
+  async setup(ctx: any) {
+    // opencode 1.19 ruft setup() ZUSAETZLICH zu server(), mit einem Kontext ohne tool, session und event (gemessen
+    // 06.12.2026); dann arbeitet nur server(), sonst liefe jeder Hook doppelt.
+    if (typeof ctx?.tool?.hook !== "function" || typeof ctx?.session?.hook !== "function") return;
+    const cwd = ctx?.location?.directory || process.cwd();
+    await ctx.tool.hook("execute.before", (ev: any) => {
+      const tool = V2_NAMEN[ev.tool] ?? ev.tool;
+      const grund = ausfuehren("PreToolUse", tool, {
+        session_id: ev.sessionID, cwd, tool_input: v2Eingabe(ev.input),
+      });
+      if (grund !== null) throw new Error(grund);
+    });
+    await ctx.tool.hook("execute.after", (ev: any) => {
+      const tool = V2_NAMEN[ev.tool] ?? ev.tool;
+      ausfuehren("PostToolUse", tool, {
+        session_id: ev.sessionID, cwd, tool_input: v2Eingabe(ev.input),
+        tool_response: { output: v2Ausgabe(ev) },
+      });
+    });
+    await ctx.session.hook("prompt", (ev: any) => {
+      const prompt = String(ev?.prompt?.text ?? "");
+      const erinnerung = erinnerungHolen(ev.sessionID);
+      if (erinnerung && ev?.prompt && typeof ev.prompt.text === "string") {
+        ev.prompt.text = `${ev.prompt.text}\n\n${erinnerung}`;
+      }
+      ausfuehren("UserPromptSubmit", null, { session_id: ev.sessionID, cwd, prompt });
+    });
+    const ende = new AbortController();
+    void (async () => {
+      try {
+        for await (const e of ctx.event.subscribe({ signal: ende.signal })) {
+          // v2-Ereignisse tragen die Nutzlast in data (gemessen 2.3.2: id, created, type, durable, data).
+          if (e?.type === "session.execution.succeeded") {
+            ausfuehren("Stop", null, { session_id: e.data?.sessionID, cwd });
+          }
+        }
+      } catch {
+        /* Strom beendet (Abbau oder Abbruch): kein Stop-Hook mehr */
+      }
+    })();
+    return () => ende.abort();
+  },
+};
+
+const wbHooksV1 = async ({ directory }: any) => {
   const cwd = directory || process.cwd();
   return {
     "tool.execute.before": async (input: any, output: any) => {
@@ -205,3 +284,5 @@ export const WbHooks = async ({ directory }: any) => {
     },
   };
 };
+
+export default { ...wbHooksV2, server: wbHooksV1 };

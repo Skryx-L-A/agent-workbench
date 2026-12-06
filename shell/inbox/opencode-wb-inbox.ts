@@ -31,6 +31,20 @@
  *
  * <inbox> ist $WB_INBOX_DIR, sonst ~/.claude/workbench/inbox. Ohne $TMUX_PANE meldet sich
  * das Plugin nicht an.
+ *
+ * OPENCODE 1 UND 2 (20.11.2026): Ein Default-Export; opencode 1 (ab 1.18.29) ruft server(),
+ * opencode 2 ruft setup() (Doku opencode.ai/v2/docs/build/plugins/migrate-v1). Kein Laufzeit-Import
+ * von @opencode/plugin. Unterschiede in v2 (gemessen mit 2.3.2, eigenes HOME, Stub-Modell):
+ *   - Plugins laufen im Server, nicht in der TUI. Ohne Schalter teilt sich jede TUI den
+ *     Hintergrunddienst `opencode serve --service`; der gehoert keinem Pane. Dort meldet sich das
+ *     Plugin NICHT an (Pane und PID waeren falsch). Mit `--standalone` laeuft je TUI ein eigener
+ *     Server (`serve --stdio`) mit der Umgebung der TUI; dort gilt alles wie in v1.
+ *   - Zustellung ueber ctx.session.prompt mit delivery "queue": v2 haelt die Nachricht selbst bis
+ *     zur Zuggrenze zurueck. Die Sitzung behaelt in v2 ihr Modell; nur eine neue Sitzung bekommt
+ *     das Modell aus $WB_HARNESS_MODEL.
+ *   - Ziel ist die letzte Hauptsitzung (ohne parentID), die einen Prompt bekam.
+ *   - Eine neu angelegte Sitzung kann das Plugin der TUI nicht zeigen: der v2-Plugin-Kontext hat
+ *     kein tui.publish. Der Zug laeuft, die TUI wechselt aber nicht von selbst (OFFEN).
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -47,7 +61,161 @@ const FERTIG = path.join(ORDNER, "zugestellt");
 // gehoert aber dem Prozess.
 const g = globalThis as any;
 
-export const WbInbox = async ({ client }: any) => {
+/** Datei <inbox>/<pid>.json schreiben (atomar per rename). */
+function anmeldungSchreiben(pane: string, sitzung: string, busy: boolean) {
+  const daten = {
+    version: 1,
+    pid: PID,
+    harness: "opencode",
+    pane,
+    tmux: process.env.TMUX || "",
+    cwd: process.cwd(),
+    status: busy ? "busy" : "idle",
+    seit: new Date().toISOString(),
+    sitzung,
+  };
+  const tmp = `${ANMELDUNG}.${PID}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(daten) + "\n", { mode: 0o600 });
+    fs.renameSync(tmp, ANMELDUNG);
+  } catch {}
+}
+
+function abmeldenDatei() {
+  try { fs.rmSync(ANMELDUNG, { force: true }); } catch {}
+  try { fs.rmSync(ORDNER, { recursive: true, force: true }); } catch {}
+}
+
+/** Alle neuen Dateien abholen (nach zugestellt/ verschieben); gibt ihre Texte zurueck. */
+function dateienAbholen(): string[] {
+  let namen: string[] = [];
+  try {
+    namen = fs.readdirSync(NEU).filter((n) => n.endsWith(".json")).sort();
+  } catch {
+    return [];
+  }
+  const texte: string[] = [];
+  for (const n of namen) {
+    const quelle = path.join(NEU, n);
+    let text = "";
+    try {
+      const d = JSON.parse(fs.readFileSync(quelle, "utf8"));
+      text = typeof d?.text === "string" ? d.text : "";
+    } catch {
+      continue;
+    }
+    try { fs.mkdirSync(FERTIG, { recursive: true, mode: 0o700 }); } catch {}
+    try {
+      fs.renameSync(quelle, path.join(FERTIG, n));
+    } catch {
+      continue;
+    }
+    if (text.trim()) texte.push(text);
+  }
+  return texte;
+}
+
+/** "<provider>/<modell>" aus $WB_HARNESS_MODEL; der Provider endet am ERSTEN Schraegstrich. */
+function bestelltesModell(): { providerID: string; modelID: string } | undefined {
+  const ref = (process.env.WB_HARNESS_MODEL || "").trim();
+  const i = ref.indexOf("/");
+  return i > 0 && i < ref.length - 1 ? { providerID: ref.slice(0, i), modelID: ref.slice(i + 1) } : undefined;
+}
+
+const wbInboxV2 = {
+  id: "werkbank.wb-inbox",
+  async setup(ctx: any) {
+    const pane = process.env.TMUX_PANE || "";
+    // opencode 1.19 ruft setup() ZUSAETZLICH zu server(), mit einem Kontext ohne session und event (gemessen 06.12.2026);
+    // dann arbeitet nur server(), und setup darf den gemeinsamen Merker nicht belegen.
+    if (typeof ctx?.session?.hook !== "function" || typeof ctx?.event?.subscribe !== "function") return;
+    // Gemeinsamer Hintergrunddienst: gehoert keinem Pane, also keine Anmeldung.
+    if (!pane || g.__wbInboxAktiv || process.argv.includes("--service")) return;
+    g.__wbInboxAktiv = true;
+
+    let sitzung = "";
+    const beschaeftigt = new Set<string>();
+    const warteschlange: string[] = [];
+    let laeuft = false;
+    const anmelden = () => anmeldungSchreiben(pane, sitzung, !!sitzung && beschaeftigt.has(sitzung));
+
+    const hauptsitzung = async (id: string) => {
+      if (!id || id === sitzung) return;
+      try {
+        const s = await ctx.session.get({ sessionID: id });
+        if (s && !s.parentID) {
+          sitzung = id;
+          anmelden();
+        }
+      } catch {}
+    };
+
+    const zustellen = async () => {
+      if (laeuft) return;
+      laeuft = true;
+      try {
+        while (warteschlange.length) {
+          if (!sitzung) {
+            const b = bestelltesModell();
+            const neu = await ctx.session.create(b ? { model: { providerID: b.providerID, id: b.modelID } } : {});
+            sitzung = neu?.id ?? "";
+            if (!sitzung) return;
+            anmelden();
+          }
+          const text = warteschlange[0];
+          await ctx.session.prompt({ sessionID: sitzung, text, delivery: "queue" });
+          warteschlange.shift();
+        }
+      } catch {
+        // Beim naechsten Takt erneut; der Text bleibt vorn in der Schlange.
+      } finally {
+        laeuft = false;
+      }
+    };
+
+    const abholen = () => {
+      warteschlange.push(...dateienAbholen());
+      if (warteschlange.length) void zustellen();
+    };
+
+    await ctx.session.hook("prompt", (ev: any) => { void hauptsitzung(String(ev?.sessionID ?? "")); });
+
+    const ende = new AbortController();
+    void (async () => {
+      try {
+        for await (const e of ctx.event.subscribe({ signal: ende.signal })) {
+          // v2-Ereignisse tragen die Nutzlast in data (gemessen 2.3.2: id, created, type, durable, data).
+          const id = e?.data?.sessionID;
+          if (!id) continue;
+          if (e.type === "session.execution.started") beschaeftigt.add(id);
+          else if (e.type === "session.execution.succeeded" || e.type === "session.execution.failed"
+            || e.type === "session.execution.interrupted") beschaeftigt.delete(id);
+          else continue;
+          if (id === sitzung) anmelden();
+        }
+      } catch {}
+    })();
+
+    try { fs.mkdirSync(NEU, { recursive: true, mode: 0o700 }); } catch {}
+    anmelden();
+    let beobachter: fs.FSWatcher | undefined;
+    try { beobachter = fs.watch(NEU, () => abholen()); } catch {}
+    const takt = setInterval(abholen, 1000);
+    (takt as any).unref?.();
+    process.on("exit", abmeldenDatei);
+    abholen();
+
+    return () => {
+      ende.abort();
+      clearInterval(takt);
+      beobachter?.close();
+      abmeldenDatei();
+      g.__wbInboxAktiv = false;
+    };
+  },
+};
+
+const wbInboxV1 = async ({ client }: any) => {
   const pane = process.env.TMUX_PANE || "";
   if (!pane || g.__wbInboxAktiv) return {};
   g.__wbInboxAktiv = true;
@@ -201,3 +369,5 @@ export const WbInbox = async ({ client }: any) => {
     },
   };
 };
+
+export default { ...wbInboxV2, server: wbInboxV1 };

@@ -24,14 +24,21 @@
  * HALTER: der Aufruf traegt process.pid ein; die Leerlaufwache von wb-splash-server nimmt dem Server einer offenen
  * Sitzung nichts weg. Fehlt das Programm (nicht ausgerollt), tut das Plugin nichts.
  *
- * NUR EIN EXPORT: opencode ruft jeden Export einer Plugin-Datei als Plugin auf.
+ * NUR EIN EXPORT, FUER OPENCODE 1 UND 2 (06.12.2026): opencode 1 ruft jeden Export einer Plugin-Datei als Plugin auf;
+ * opencode 2 laedt nur einen Default-Export {id, setup} und meldet sonst "Plugin must export a default definition with
+ * an id and an effect or setup function" (das Plugin fehlt dann still). Darum ein einziger Default-Export: opencode 1
+ * (ab 1.18.29) ruft dessen server(), opencode 2 dessen setup() (wie opencode-wb-hooks.ts). Kein doppelter Lauf.
+ *   v1: Hook chat.message {sessionID, model: {providerID, modelID}}; Hinweis per client.tui.showToast
+ *   v2: ctx.session.hook("context") und ("compaction"), Ereignis {sessionID, model: {id, providerID}} (gemessen mit
+ *       opencode 2.3.2 und Stub-Modell: "context" laeuft vor jedem Schritt einer Sitzung); setup hat keine
+ *       Toast-Schnittstelle, Hinweise gehen auf stderr.
  */
 import { spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 
-export const WbQwen4 = async ({ client }: any) => {
+const kern = (client: any) => {
   const programm = () => process.env.WB_QWEN4_START || path.join(os.homedir(), ".local", "bin", "wb-qwen4-start");
   const rufen = (args: string[], fristMs: number): Promise<{ aus: string; ok: boolean }> =>
     new Promise((fertig) => {
@@ -56,7 +63,8 @@ export const WbQwen4 = async ({ client }: any) => {
     if (!zeile) return;
     const variant = status === "bereit" ? "info" : status === "warnung" ? "warning" : "error";
     try {
-      await client?.tui?.showToast?.({ body: { message: zeile, variant, duration: status === "bereit" ? 8000 : 30000 } });
+      if (typeof client?.tui?.showToast !== "function") throw new Error("kein Toast"); // opencode 2: stderr
+      await client.tui.showToast({ body: { message: zeile, variant, duration: status === "bereit" ? 8000 : 30000 } });
     } catch {
       console.error(`wb-qwen4: ${zeile}`);
     }
@@ -97,14 +105,37 @@ export const WbQwen4 = async ({ client }: any) => {
     return v;
   };
 
+  // Ein Fehler hier darf die Nachricht oder die Modellanfrage nie verhindern.
+  const vorAnfrage = async (sitzung: unknown, provider: unknown, modell: unknown) => {
+    try {
+      if (!fs.existsSync(programm())) return;
+      if (!provider || !modell) return;
+      await starten(String(sitzung ?? "ohne"), String(provider), String(modell));
+    } catch { /* siehe oben */ }
+  };
+  return { vorAnfrage };
+};
+
+const wbQwen4V1 = async ({ client }: any) => {
+  const { vorAnfrage } = kern(client);
   return {
     "chat.message": async (input: any) => {
-      try {
-        if (!fs.existsSync(programm())) return;
-        const m = input?.model;
-        if (!m?.providerID || !m?.modelID) return;
-        await starten(String(input?.sessionID ?? "ohne"), String(m.providerID), String(m.modelID));
-      } catch { /* ein Fehler hier darf die Nachricht nie verhindern */ }
+      await vorAnfrage(input?.sessionID, input?.model?.providerID, input?.model?.modelID);
     },
   };
 };
+
+const wbQwen4V2 = {
+  id: "werkbank.wb-qwen4",
+  async setup(ctx: any) {
+    // opencode 1.19 ruft setup() ZUSAETZLICH zu server(), mit einem Kontext ohne session (gemessen 06.12.2026); dann
+    // arbeitet nur server().
+    if (typeof ctx?.session?.hook !== "function") return;
+    const { vorAnfrage } = kern(undefined);
+    const hook = async (ev: any) => { await vorAnfrage(ev?.sessionID, ev?.model?.providerID, ev?.model?.id); };
+    await ctx.session.hook("context", hook);
+    await ctx.session.hook("compaction", hook);
+  },
+};
+
+export default { ...wbQwen4V2, server: wbQwen4V1 };

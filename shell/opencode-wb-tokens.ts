@@ -18,25 +18,40 @@
  * kein Fuss-Element (PluginModule.tui ist `never`); der einzige belegte Weg zur Oberflaeche ist
  * client.tui.showToast. Darum ein kurzer Hinweis nach jeder abgeschlossenen Antwort statt einer festen Zeile.
  *
- * NUR EIN EXPORT: opencode ruft jeden Export einer Plugin-Datei als Plugin auf.
+ * NUR EIN EXPORT, FUER OPENCODE 1 UND 2 (06.12.2026): opencode 1 ruft jeden Export einer Plugin-Datei als Plugin auf;
+ * opencode 2 laedt nur einen Default-Export {id, setup} und meldet sonst "Plugin must export a default definition with
+ * an id and an effect or setup function" (das Plugin fehlt dann still). Darum ein einziger Default-Export: opencode 1
+ * (ab 1.18.29) ruft dessen server(), opencode 2 dessen setup() (wie opencode-wb-hooks.ts). Kein doppelter Lauf.
+ * OPENCODE 2 (gemessen 06.12.2026 mit 2.3.2 und Stub-Modell, Ereignisse aus ctx.event.subscribe, Zeit in `created`):
+ *   session.step.started      {sessionID, assistantMessageID, model: {id, providerID}, started}
+ *   session.step.first-token  {sessionID, assistantMessageID}                     -> erster Token
+ *   session.step.ended        {sessionID, assistantMessageID, finish, tokens {input, output, reasoning, cache}}
+ * Die Rechnung ist dieselbe (created = started, completed = created von step.ended). setup hat keine
+ * Toast-Schnittstelle; die Zeile geht auf stderr.
  */
-export const WbTokens = async ({ client }: any) => {
+const fmt = (n: number) => (n < 1000 ? `${Math.round(n)}` : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`);
+
+/** Die Anzeigezeile einer abgeschlossenen Antwort, oder "" wenn sich nichts messen laesst. */
+function zeile(modell: string | undefined, tok: any, angelegt: number | undefined, erster: number | undefined,
+               fertig: number | undefined): string {
+  tok = tok ?? {};
+  const out = (tok.output ?? 0) + (tok.reasoning ?? 0);
+  const teile: string[] = [];
+  if (erster && fertig && out > 0 && fertig - erster > 200) teile.push(`Decode ${fmt(out / ((fertig - erster) / 1000))} tok/s`);
+  const pre = erster && angelegt ? (erster - angelegt) / 1000 : 0;
+  if ((tok.input ?? 0) >= 64 && pre >= 0.3) teile.push(`Prefill ${fmt(tok.input / pre)} tok/s (${pre.toFixed(pre < 10 ? 1 : 0)} s)`);
+  return teile.length ? `${modell ?? "Modell"}: ${teile.join(" · ")}` : "";
+}
+
+const wbTokensV1 = async ({ client }: any) => {
   const erster = new Map<string, number>(); // messageID -> frueheste Startzeit eines Teils
   const gezeigt = new Set<string>();
-  const fmt = (n: number) => (n < 1000 ? `${Math.round(n)}` : `${(n / 1000).toFixed(n < 10000 ? 1 : 0)}k`);
 
   const zeige = async (info: any) => {
-    const tok = info.tokens ?? {};
-    const out = (tok.output ?? 0) + (tok.reasoning ?? 0);
-    const start = erster.get(info.id);
-    const ende = info.time?.completed;
-    const teile: string[] = [];
-    if (start && ende && out > 0 && ende - start > 200) teile.push(`Decode ${fmt(out / ((ende - start) / 1000))} tok/s`);
-    const pre = start && info.time?.created ? (start - info.time.created) / 1000 : 0;
-    if ((tok.input ?? 0) >= 64 && pre >= 0.3) teile.push(`Prefill ${fmt(tok.input / pre)} tok/s (${pre.toFixed(pre < 10 ? 1 : 0)} s)`);
-    if (!teile.length) return;
+    const text = zeile(info.modelID, info.tokens, info.time?.created, erster.get(info.id), info.time?.completed);
+    if (!text) return;
     try {
-      await client?.tui?.showToast?.({ body: { message: `${info.modelID ?? "Modell"}: ${teile.join(" · ")}`, variant: "info", duration: 6000 } });
+      await client?.tui?.showToast?.({ body: { message: text, variant: "info", duration: 6000 } });
     } catch { /* Anzeige darf nie die Sitzung stoeren */ }
   };
 
@@ -62,3 +77,40 @@ export const WbTokens = async ({ client }: any) => {
     },
   };
 };
+
+const wbTokensV2 = {
+  id: "werkbank.wb-tokens",
+  async setup(ctx: any) {
+    // opencode 1.19 ruft setup() ZUSAETZLICH zu server(), mit einem Kontext ohne event (gemessen 06.12.2026); dann
+    // arbeitet nur server(), sonst kaeme jede Zeile doppelt.
+    if (typeof ctx?.event?.subscribe !== "function") return;
+    const schritte = new Map<string, { modell?: string; angelegt?: number; erster?: number }>();
+    const ende = new AbortController();
+    void (async () => {
+      try {
+        for await (const e of ctx.event.subscribe({ signal: ende.signal })) {
+          try {
+            const d = e?.data ?? {};
+            const id = String(d.assistantMessageID ?? "");
+            if (!id) continue;
+            if (e.type === "session.step.started") {
+              schritte.set(id, { modell: d.model?.id, angelegt: typeof d.started === "number" ? d.started : e.created });
+            } else if (e.type === "session.step.first-token") {
+              const s = schritte.get(id);
+              if (s && s.erster === undefined && typeof e.created === "number") s.erster = e.created;
+            } else if (e.type === "session.step.ended" || e.type === "session.step.failed") {
+              const s = schritte.get(id);
+              schritte.delete(id);
+              if (!s || e.type === "session.step.failed") continue;
+              const text = zeile(s.modell, d.tokens, s.angelegt, s.erster, e.created);
+              if (text) console.error(`wb-tokens: ${text}`);
+            }
+          } catch { /* ein Fehler hier darf nie eine Sitzung stoeren */ }
+        }
+      } catch { /* Strom beendet (Abbau oder Abbruch) */ }
+    })();
+    return () => ende.abort();
+  },
+};
+
+export default { ...wbTokensV2, server: wbTokensV1 };
