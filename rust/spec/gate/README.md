@@ -696,6 +696,14 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
   `input.tool`, `output.args.filePath`, Wurf als Sperre im Beispiel; Kontext mit `directory`.
 - Vertrag `start`: Werkzeuglisten von pi 1.6.1 und opencode 1.19.5; die Schalter `OPENCODE_DISABLE_PROJECT_CONFIG` und `OPENCODE_PURE`.
 - `rust/gates.sh`: Die Liste der Sicherheits-Crates ist `MUTANTS_PFLICHT`.
+- **Fehlendes Programm in `exec` (Linux):** Messung vom 04.12.2026 mit copilot 1.0.116, ohne Konto offline über BYOK
+  (`COPILOT_OFFLINE=true`, Modell-Attrappe auf 127.0.0.1), im bwrap-Einschluss ohne Netz. Die Policy war wörtlich die Vorlage
+  `rust/paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json`, `/usr/lib/werkbank/werkbank-gate` fehlte. copilot lädt die Datei
+  (`Loaded policy hooks from /etc/github-copilot/policy.d/wb-gate.json`) und sperrt jeden Werkzeugaufruf: preToolUse meldet
+  `Error in preToolUse hook from "/etc/github-copilot/policy.d/wb-gate.json" (fail-closed): Error: spawn /usr/lib/werkbank/werkbank-gate
+  ENOENT`, das Modell sieht `Denied by preToolUse hook from "/etc/github-copilot/policy.d/wb-gate.json" (hook errored)`, die Datei des
+  Werkzeugs `create` entsteht nicht. sessionStart scheitert ebenso mit `fail-closed` und `spawn … ENOENT`; die Sitzung läuft ohne
+  Werkzeuge weiter und endet mit rc 0. Unter Windows ist das nicht gemessen; es folgt mit der Messung E2 in der Windows-VM.
 
 **Hergeleitet** (nicht gemessen):
 

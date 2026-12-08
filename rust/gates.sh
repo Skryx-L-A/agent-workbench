@@ -38,15 +38,24 @@
 #                         if a positive list cannot be read; green with a note if no platform has such a line; then the unit tests
 #                         of the package build (`paket/test_bau.py`, red if missing or not exit 0; decision of the orchestrator,
 #                         02.12.2026; alt: only the checkers). Part of `all`, after `vertraege`.
+#   ./gates.sh advisories  the merge mode: `cargo deny check advisories` against the pinned local copy of the RustSec database
+#                         in $CARGO_HOME/advisory-dbs, without network (tools/advisories-erneuern.sh renews it, with network,
+#                         outside the gate); a finding is a report: YELLOW (exit 10, one line) when a vulnerability is found or
+#                         the copy is missing or fetched more than 14 days ago; red only when the copy is tampered with (the pin
+#                         does not fit), an exception in deny.toml lacks reason and date, or the check does not give a result;
+#                         the last gate of `all`, whose exit code a yellow result does not change
+#   ./gates.sh advisories-streng  the mode of the delivery build (paket.sh) and the export (publish/baue-repo.sh): a vulnerability,
+#                         a missing, old or tampered copy is red; unmaintained, unsound, notice and yanked are listed, never red
+#   ./gates.sh advisories-pin  not a gate: only the checks of the copy against its pin, no cargo-deny run
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
 #   ./gates.sh all        every gate in this order; prints one line per gate
 #   ./gates.sh tools      not a gate: checks the tool folder (~/.local/share/wb-rust-werkzeuge), the toolchain
 #                         and the three tools in their pinned versions; every gate makes the same checks first
 #
-# Exit codes: 0 green; the exit code of the failing tool for a single gate (at least 1);
+# Exit codes: 0 green; 10 yellow (only `advisories`, a report, not red); the exit code of the failing tool for a single gate (at least 1);
 # 1 for `all` when any gate is red; 64 usage error; 127 the tool folder, the toolchain or a required tool
-# is missing or has another version than pinned.
+# is missing or has another version than pinned (for `advisories-streng` and `advisories-pin`: the database copy or its pin is missing).
 # The script works from its own directory and writes only below it (target/, sbom/).
 # The notices gate writes only its cargo build (target/) there; its scratch files live in a mktemp directory, as do those of the
 # unit tests of the gate paket.
@@ -63,6 +72,11 @@ GATES="fmt clippy test licenses notices mutants"
 GATES="$GATES vertraege"
 # The gate `paket` follows `vertraege` in `all` (decision of the orchestrator, 01.12.2026); its own line, as above.
 GATES="$GATES paket"
+# The gate `advisories` is the last one in `all`; again its own line.
+GATES="$GATES advisories"
+# Test seam: WB_GATES_LISTE replaces the list of `all` only while WB_TESTUMGEBUNG=1 (tools/advisories-gegenprobe.sh runs `all` with the
+# one gate `advisories` to see that a yellow result does not turn `all` red).
+if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_GATES_LISTE:-}" ]; then GATES="$WB_GATES_LISTE"; fi
 
 # ---- tool place -----------------------------------------------------------
 # The gates run only with the tools of one fixed folder, never with a cargo found in PATH (Homebrew, mise,
@@ -373,6 +387,227 @@ gate_licenses() {
   done
   echo "gates.sh: SBOM written for $count crates in sbom/"
 }
+
+# ---- advisories gate ------------------------------------------------------
+# Known vulnerabilities and unmaintained notices of the packages in Cargo.lock: `cargo deny check advisories`
+# against a pinned local copy of the RustSec advisory database (https://github.com/rustsec/advisory-db), without
+# network. Why a gate of its own and not a part of `licenses`: the licence gate must stay green when the copy is
+# missing or old (it also runs on machines that never fetch the database), and the copy has its own renewal.
+#
+# The copy lies in $CARGO_HOME/advisory-dbs of the tool folder (deny.toml: db-path = "$CARGO_HOME/advisory-dbs"),
+# next to the file `pin`. Only tools/advisories-erneuern.sh writes both, once, with network. The pin holds
+# the commit, the number of files and a SHA-256 over the content of all tracked files (every file's SHA-256, sorted
+# by path, then one SHA-256 over that list), plus the time of the fetch. The gate is red (fail closed) when
+#   - the folder or the pin is missing (exit 127: nothing to check against),
+#   - the pin is malformed, names another URL than deny.toml, or the copy is not the pinned commit,
+#   - a file of the copy differs from the pin, or the copy holds a file that git does not track (exit 1),
+#   - the fetch is older than ADVISORIES_FRIST_TAGE days (exit 1).
+# The limit of 14 days: measured on 2026-12-01, the database had 954 commits since 2026-01-01 and a longest gap
+# of 5.8 days between two commits, so 14 days is more than twice the longest quiet time and still renews the pin
+# at least every second week. Then cargo-deny runs with `--offline`; it never fetches in the gate.
+ADVISORIES_FRIST_TAGE=14
+# Why the last check of the copy failed: fehlt (folder, pin or copy missing), alt (older than the limit), eingriff (anything else).
+ADVISORIES_GRUND=eingriff
+ADVISORIES_URL="https://github.com/rustsec/advisory-db"
+
+advisories_sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi
+}
+
+advisories_sha256_files() {
+  if command -v sha256sum >/dev/null 2>&1; then xargs -0 sha256sum; else xargs -0 shasum -a 256; fi
+}
+
+# advisories_baum_summe <repo>: prints "<files> <sha256>" for the tracked files of the work tree.
+advisories_baum_summe() {
+  local repo="$1" n sum
+  n="$(git -C "$repo" -c core.quotePath=false ls-files -z | tr -dc '\0' | wc -c | tr -d ' ')" || return 1
+  sum="$(cd "$repo" && git -c core.quotePath=false ls-files -z | LC_ALL=C sort -z | advisories_sha256_files | advisories_sha256_stdin)" || return 1
+  [ -n "$sum" ] && [ "$n" -gt 0 ] || return 1
+  printf '%s %s\n' "$n" "$sum"
+}
+
+# advisories_pin_value <pin file> <key>: the value of the one line key=value; fails when the key is absent or repeated.
+advisories_pin_value() {
+  local n
+  n="$(grep -c "^$2=" "$1")"
+  [ "$n" = 1 ] || return 1
+  grep "^$2=" "$1" | sed "s/^$2=//"
+}
+
+# ./gates.sh advisories-pin: not a gate; checks the copy of the database against the pin, no cargo-deny run.
+gate_advisories_pin() {
+  tools_prepare || return
+  local dir="$CARGO_HOME/advisory-dbs" pin url verz commit zeit geholt dateien summe repo n now age ist ist_n ist_sum ist_commit ist_zeit
+  pin="$dir/pin"
+  ADVISORIES_GRUND=eingriff
+  if [ ! -d "$dir" ] || [ ! -f "$pin" ]; then
+    ADVISORIES_GRUND=fehlt
+    echo "gates.sh: advisories: the pinned database copy is missing ($dir, file pin); fetch it once with network: bash $HERE/tools/advisories-erneuern.sh" >&2
+    return 127
+  fi
+  url="$(advisories_pin_value "$pin" url)" && verz="$(advisories_pin_value "$pin" verzeichnis)" \
+    && commit="$(advisories_pin_value "$pin" commit)" && zeit="$(advisories_pin_value "$pin" commit_zeit)" \
+    && geholt="$(advisories_pin_value "$pin" geholt)" && dateien="$(advisories_pin_value "$pin" dateien)" \
+    && summe="$(advisories_pin_value "$pin" sha256)" || {
+    echo "gates.sh: advisories: $pin lacks one of the keys url, verzeichnis, commit, commit_zeit, geholt, dateien, sha256, or repeats one" >&2
+    return 1
+  }
+  if ! printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$' || ! printf '%s\n' "$summe" | grep -Eq '^[0-9a-f]{64}$' \
+    || ! printf '%s\n' "$geholt" | grep -Eq '^[0-9]{9,11}$' || ! printf '%s\n' "$dateien" | grep -Eq '^[0-9]{1,6}$' \
+    || ! printf '%s\n' "$verz" | grep -Eq '^advisory-db-[0-9a-f]{16}$'; then
+    echo "gates.sh: advisories: $pin holds a value in a wrong form" >&2
+    return 1
+  fi
+  if [ "$(printf '%s' "$url" | tr 'A-Z' 'a-z')" != "$ADVISORIES_URL" ] || ! grep -Fq "db-urls = [\"$ADVISORIES_URL\"]" deny.toml; then
+    echo "gates.sh: advisories: the pin names '$url'; the gate and deny.toml name $ADVISORIES_URL only" >&2
+    return 1
+  fi
+  repo="$dir/$verz"
+  if [ ! -d "$repo/.git" ]; then
+    ADVISORIES_GRUND=fehlt
+    echo "gates.sh: advisories: the pinned copy $repo is missing; renew it: bash $HERE/tools/advisories-erneuern.sh" >&2
+    return 127
+  fi
+  n="$(find "$dir" -mindepth 1 -maxdepth 1 -name 'advisory-db-*' | wc -l | tr -d ' ')"
+  if [ "$n" != 1 ]; then
+    echo "gates.sh: advisories: $dir holds $n copies named advisory-db-*, exactly one (the pinned) is allowed" >&2
+    return 1
+  fi
+  ist_commit="$(git -C "$repo" rev-parse HEAD 2>/dev/null)"
+  if [ "$ist_commit" != "$commit" ]; then
+    echo "gates.sh: advisories: the copy is at ${ist_commit:-no commit}, the pin says $commit" >&2
+    return 1
+  fi
+  ist_zeit="$(git -C "$repo" log -1 --format=%cI "$commit" 2>/dev/null)"
+  if [ "$ist_zeit" != "$zeit" ]; then
+    echo "gates.sh: advisories: the commit time of the copy is '$ist_zeit', the pin says '$zeit'" >&2
+    return 1
+  fi
+  if [ -n "$(git -C "$repo" status --porcelain --ignored 2>&1)" ]; then
+    echo "gates.sh: advisories: the copy has changed, untracked or ignored files (git status --porcelain --ignored is not empty)" >&2
+    return 1
+  fi
+  if ! ist="$(advisories_baum_summe "$repo")"; then
+    echo "gates.sh: advisories: the checksum of the copy could not be computed" >&2
+    return 1
+  fi
+  ist_n="${ist%% *}"
+  ist_sum="${ist#* }"
+  if [ "$ist_n" != "$dateien" ] || [ "$ist_sum" != "$summe" ]; then
+    echo "gates.sh: advisories: the content of the copy differs from the pin: $ist_n files, sha256 $ist_sum; the pin says $dateien files, $summe" >&2
+    return 1
+  fi
+  now="$(date +%s)"
+  age=$((now - geholt))
+  if [ "$age" -lt -3600 ]; then
+    echo "gates.sh: advisories: the pin is dated in the future (fetch time $geholt, now $now)" >&2
+    return 1
+  fi
+  if [ "$age" -gt $((ADVISORIES_FRIST_TAGE * 86400)) ]; then
+    ADVISORIES_GRUND=alt
+    echo "gates.sh: advisories: the copy was fetched $((age / 86400)) days ago, the limit is $ADVISORIES_FRIST_TAGE days; renew it: bash $HERE/tools/advisories-erneuern.sh" >&2
+    return 1
+  fi
+  ADVISORIES_GRUND=""
+  echo "advisories: copy ok: commit ${commit:0:12} of $zeit, $dateien files, sha256 ${summe:0:12}, fetched $((age / 86400)) days ago (limit $ADVISORIES_FRIST_TAGE)"
+}
+
+# Exceptions only for vulnerabilities, only with a reason and a date (decision of the orchestrator of the Werkbank, 04.12.2026):
+# every entry of `ignore` in [advisories] of deny.toml is one line `{ id = "RUSTSEC-YYYY-NNNN", reason = "DD.MM.YYYY: <why>" },`.
+# A bare string, an entry without the date or with a reason shorter than ten characters, two entries on one line: red (exit 1).
+# WB_ADVISORIES_DENY_TOML replaces the file only while WB_TESTUMGEBUNG=1 (test seam of tools/advisories-gegenprobe.sh).
+advisories_ausnahmen_pruefen() {
+  local datei="deny.toml" bad
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_ADVISORIES_DENY_TOML:-}" ]; then datei="$WB_ADVISORIES_DENY_TOML"; fi
+  bad="$(awk '
+    /^\[/ { im_abschnitt = ($0 == "[advisories]"); in_liste = 0; next }
+    !im_abschnitt { next }
+    /^[ \t]*#/ || /^[ \t]*$/ { next }
+    in_liste && /^[ \t]*\]/ { in_liste = 0; next }
+    in_liste {
+      if ($0 !~ /^[ \t]*\{ id = "RUSTSEC-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9]", reason = "[0-9][0-9]\.[0-9][0-9]\.[0-9][0-9][0-9][0-9]: [^"][^"][^"][^"][^"][^"][^"][^"][^"][^"]+" \},[ \t]*(#.*)?$/) print NR ": " $0
+      next
+    }
+    /^ignore[ \t]*=[ \t]*\[[ \t]*\]/ { next }
+    /^ignore[ \t]*=[ \t]*\[[ \t]*$/ { in_liste = 1; next }
+    /^ignore[ \t]*=/ { print NR ": " $0 }
+    /^ignore[-_]yanked[ \t]*=/ { print NR ": " $0 }
+  ' "$datei")" || { echo "gates.sh: advisories: cannot read $datei" >&2; return 1; }
+  if [ -n "$bad" ]; then
+    echo "gates.sh: advisories: an exception in [advisories] of $datei has no reason with a date, or is not one entry per line:" >&2
+    printf '%s\n' "$bad" | sed 's/^/  /' >&2
+    echo "  the form: { id = \"RUSTSEC-YYYY-NNNN\", reason = \"DD.MM.YYYY: <why, at least ten characters>\" }," >&2
+    return 1
+  fi
+}
+
+# The advisories gate, two modes (decision of the orchestrator of the Werkbank, 04.12.2026; alt: one mode, red on every finding
+# and on a missing copy, which made the merge depend on a copy of the database that only one machine renews):
+#   bericht  (./gates.sh advisories, in `all`): the merge. A finding is a report. Yellow (exit 10, one line "advisories: YELLOW")
+#            when the copy is missing or older than the limit (nothing was checked) and when a vulnerability is found (the
+#            delivery build and the export would be blocked). Red when the copy was tampered with (the pin does not fit) or the
+#            check itself fails. No other gate turns red because of a yellow one, and the licence gate does not look at it.
+#   streng   (./gates.sh advisories-streng): the delivery build (paket.sh) and the export (publish/baue-repo.sh). A vulnerability
+#            is red (exit 1); a missing, old or tampered copy is red too: nothing is delivered that was not checked.
+# Only a vulnerability blocks. Unmaintained, unsound and notice advisories and yanked packages are listed and never block
+# (decision of the orchestrator of the Werkbank, 04.12.2026, after a measurement of development: 3 unmaintained notices of the
+# Linux graph, no safe upgrade, and one yanked package). cargo-deny 0.21 has no level "warn" for unmaintained and unsound, only a
+# scope, so tools/advisories-urteil.py reads the JSON output and sorts by the code of each finding.
+ADVISORIES_GELB=10
+advisories_lauf() {
+  local modus="$1" rc=0 tmp drc urc was
+  need cargo || return
+  need_subcommand deny || return
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "gates.sh: python3 not found (see README.md, section Tools)" >&2
+    return 127
+  fi
+  advisories_ausnahmen_pruefen || return
+  gate_advisories_pin || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    case "$ADVISORIES_GRUND" in
+      fehlt) was="missing" ;;
+      alt) was="older than $ADVISORIES_FRIST_TAGE days" ;;
+      *) was="tampered with or not readable" ;;
+    esac
+    if [ "$modus" = bericht ] && [ "$ADVISORIES_GRUND" != eingriff ]; then
+      echo "advisories: YELLOW (exit $ADVISORIES_GELB): the pinned database copy is $was; nothing was checked, this is a report and no gate is red; the delivery build and the export stay red until the copy is renewed (bash tools/advisories-erneuern.sh)"
+      return "$ADVISORIES_GELB"
+    fi
+    echo "advisories: RED (exit $rc): the pinned database copy is $was; nothing was checked"
+    return "$rc"
+  fi
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-advisories.XXXXXX")" || return 64
+  cargo deny --locked --offline --all-features --format json check advisories > "$tmp/stdout" 2> "$tmp/deny.json"
+  drc=$?
+  python3 -I -B "$HERE/tools/advisories-urteil.py" "$tmp/deny.json" "$drc"
+  urc=$?
+  if [ "$urc" -ne 0 ] && [ "$urc" -ne 3 ]; then
+    echo "advisories: cargo-deny exit $drc, first lines of its output:" >&2
+    head -n 5 "$tmp/deny.json" | cut -c1-300 >&2
+    # cargo-deny runs `cargo metadata --offline`: a crate of Cargo.lock that is not in the local cargo registry ends the check
+    # without a result. Name that cause on a line of its own (the export shows only lines that start with "advisories: ").
+    if grep -q -e 'but --offline was specified' "$tmp/deny.json"; then
+      echo "advisories: a crate of Cargo.lock is not in the local cargo registry (cargo-deny runs offline); fetch it once with network: cargo fetch --locked" >&2
+    fi
+  fi
+  case "$tmp" in "${TMPDIR:-/tmp}"/gates-advisories.??????) rm -rf -- "$tmp" ;; esac
+  case "$urc" in
+    0) echo "advisories: green: no vulnerability in Cargo.lock ($modus)"; return 0 ;;
+    3)
+      if [ "$modus" = bericht ]; then
+        echo "advisories: YELLOW (exit $ADVISORIES_GELB): a vulnerability is in Cargo.lock; this is a report and no gate is red; the delivery build and the export are blocked until it is gone"
+        return "$ADVISORIES_GELB"
+      fi
+      echo "advisories: RED (exit 1): a vulnerability is in Cargo.lock; the delivery build and the export are blocked"
+      return 1 ;;
+    *) echo "advisories: RED (exit 1): the check did not give a result"; return 1 ;;
+  esac
+}
+
+gate_advisories() { advisories_lauf bericht; }
+gate_advisories_streng() { advisories_lauf streng; }
 
 # ---- notices gate ---------------------------------------------------------
 # Why a gate of its own: deny.toml ignores the workspace crates (`private.ignore`), and cargo-cyclonedx writes
@@ -2824,6 +3059,9 @@ run_gate() {
     clippy) gate_clippy ;;
     test) gate_test ;;
     licenses) gate_licenses ;;
+    advisories) gate_advisories ;;
+    advisories-streng) gate_advisories_streng ;;
+    advisories-pin) gate_advisories_pin ;;
     notices) gate_notices ;;
     mutants) gate_mutants run ;;
     vertraege) gate_vertraege ;;
@@ -2846,14 +3084,22 @@ if [ "$1" != "all" ]; then
 fi
 
 summary=""
+gelb=""
 failed=0
 for gate in $GATES; do
   echo "==> gate $gate"
   rc=0
   run_gate "$gate" || rc=$?
+  if [ "$gate" = advisories ] && [ "$rc" -eq "$ADVISORIES_GELB" ]; then
+    # Yellow is a report, never red: the exit code of `all` stays 0 because of it (decision of the orchestrator of the Werkbank, 04.12.2026).
+    summary="${summary}gate $gate exit $rc (YELLOW: report, no gate is red)"$'\n'
+    gelb="$gelb $gate"
+    continue
+  fi
   summary="${summary}gate $gate exit $rc"$'\n'
   [ "$rc" -eq 0 ] || failed=1
 done
 echo "==> summary"
 printf '%s' "$summary"
+[ -z "$gelb" ] || echo "yellow:$gelb"
 exit "$failed"

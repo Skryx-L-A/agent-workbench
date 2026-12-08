@@ -138,6 +138,7 @@ Der Bauhost ist ein Ubuntu 26.04 auf x86_64 (gleiche Serie wie das Ziel, damit d
 | 1 | Werkzeug-Ordner, Toolchain und `dpkg-deb` prüfen | Exit 127 |
 | 2 | `cargo build --release --locked --target x86_64-unknown-linux-gnu`, nur mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder `test*`; danach der **statische Bau** der Programme aus „Statischer Bau“ (zweiter Aufruf mit `RUSTFLAGS="-C target-feature=+crt-static"` und eigenem `--target-dir target/statisch`) | Exit 70 |
 | 3 | `./gates.sh licenses`, die SBOM nach `usr/share/werkbank/sbom.cdx.json` | Exit 65 oder der Code des Tors |
+| 3a | `./gates.sh advisories-streng`: die Bibliotheken in `Cargo.lock` gegen die gepinnte Kopie der RustSec-Datenbank (Abschnitt „Prüfung der Bibliotheken auf bekannte Schwachstellen“; alt: keine Prüfung der Advisories im Lieferbau) | Exit 1 bei einer Schwachstelle, einer alten oder verfälschten Kopie, Exit 127 bei fehlender Kopie; kein Paket entsteht |
 | 4 | Baum stufen, die Gegenprobe des Lieferumfangs (Abschnitt „Positivliste und Ausschlussliste“), die Prüfung jeder Profildatei (Abschnitt „Das AppArmor-Profil“), die Prüfung, dass die Programme aus „Statischer Bau“ statisch sind, und die Modi: der Bau-Befehl setzt `umask 022`, `bau.py` setzt den Modus jedes Eintrags der Stufe fest (Ordner 0755, Programme 0755, Daten 0644), danach prüft Stufe 9 der Gegenprobe, dass nichts für Gruppe oder Welt schreibbar ist | Exit 65, ein `paket.*`-Code |
 | 5 | `DEBIAN/control` schreiben (`Depends` aus `dpkg-shlibdeps` plus die festen sechs) und prüfen | Exit 65, ein `paket.steuer_*`-Code |
 | 6 | `usr/share/werkbank/manifest.json` schreiben und prüfen | Exit 65, ein `paket.*`-Code |
@@ -1618,10 +1619,15 @@ Vorgabe von `C:\ProgramData`: Ein Benutzer darf dort Ordner anlegen und besitzt 
 vor der IT angelegt, könnte er sonst `policy.d` umbenennen oder ersetzen. Die Zeile `/setowner` nimmt ihm den Besitz. Die Wirkung der
 ACL in copilot misst A66 am Firmenlaptop.
 
-**Entfernen.** Die IT löscht `wb-gate.json` aus dem Policy-Ordner. Ein Entfernen des Pakets entfernt die Vorlage unter
+**Entfernen.** Die IT löscht zuerst `wb-gate.json` aus dem Policy-Ordner und entfernt danach das Paket. Ein Entfernen des Pakets
+entfernt nur die Vorlage unter `/usr/share/werkbank/vorlage/` bzw. im Produktordner, nie die gesetzte Datei im Policy-Ordner: Diese
+Datei gehört der IT. Bleibt die Datei, zeigt `exec` auf ein fehlendes Programm. Unter Linux sperrt copilot dann jeden
+Werkzeugaufruf (`fail-closed`, `spawn /usr/lib/werkbank/werkbank-gate ENOENT`); copilot läuft weiter, aber ohne Werkzeuge. Gemessen
+am 04.12.2026 mit copilot 1.0.116 ohne Konto im Einschluss (Vertrag `gate`, Abschnitt 14). Unter Windows ist das nicht gemessen.
+alt: „Die IT löscht `wb-gate.json` aus dem Policy-Ordner. Ein Entfernen des Pakets entfernt die Vorlage unter
 `/usr/share/werkbank/vorlage/` bzw. im Produktordner, nie die gesetzte Datei im Policy-Ordner: Diese Datei gehört der IT. Danach
 zeigt `exec` auf ein fehlendes Programm. Wie copilot einen Hook behandelt, dessen Programm fehlt, ist nicht gemessen. Die IT
-entfernt die Datei darum zusammen mit dem Paket.
+entfernt die Datei darum zusammen mit dem Paket.“
 
 ### Anleitung für die IT: bekannte Grenzen im Pilot (Entscheid des Orchestrators, 04.12.2026)
 
@@ -1966,6 +1972,7 @@ Schritte in fester Reihenfolge:
 | 2 | `cargo-xwin build --release --locked --target x86_64-pc-windows-msvc` ohne eigene `RUSTFLAGS`, also mit dynamischer C-Laufzeit, für die Programme der Positivliste mit dem Ziel msvc; für die Programme mit dem Ziel gnu (Absatz „Ziel je Programm“, heute nur `modellweg`) `cargo build --release --locked --target x86_64-pc-windows-gnu` mit dem Linker `x86_64-w64-mingw32-gcc`, ebenfalls ohne eigene `RUSTFLAGS` (Entscheid des Orchestrators, 05.12.2026) (Abschnitt „Kreuzbau für msvc und C-Laufzeit“; alt: `cargo build --release --locked --target x86_64-pc-windows-msvc`; alt: mit `RUSTFLAGS="-C target-feature=+crt-static"`, aufgehoben mit Option B); **nur** mit den Merkmalen der Positivliste der Merkmale (Abschnitt „Merkmale im Auslieferungsbau“; heute keines), also nie mit `pruefbau`, `ohne_filter`, `geruest`, `attrappe` oder einem Merkmal mit dem Anfang `test`. Die Prüfung `bau.py crt` über die Programme läuft in Schritt 7 vor WiX (Entscheid des Orchestrators, 02.12.2026; alt: „Danach `python3 -I rust/paket/bau.py crt <programm> …` über jedes gebaute Programm“) | Exit 70 (alt: „Exit 70; Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch` oder `crt_pe_form`“; die Codes stehen jetzt bei Schritt 7) |
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
+| 3a | `./gates.sh advisories-streng` wie im deb (Abschnitt „Prüfung der Bibliotheken auf bekannte Schwachstellen“; alt: keine Prüfung der Advisories im Lieferbau) | Exit 1 oder 127 wie im deb; kein Paket entsteht |
 | 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen; ein Programm mit dem Ziel gnu aus dem Ordner des gnu-Baus (`--bindir-gnu`, Absatz „Ziel je Programm“) | Exit 65, `paket.quelle_fehlt` oder `paket.ziel_unbekannt` |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
 | 6 | `manifest.json` schreiben (Abschnitt „Manifest“) und nach diesem Vertrag prüfen | Exit 65, ein `paket.*`-Code |
@@ -2074,6 +2081,17 @@ macOS kennt kein `apt purge`. Das Paket bringt `/Library/Werkbank/bin/werkbank-e
 Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag startet nichts.
 
 ## Gemeinsam: Manifest, Lieferumfang und Stückliste
+
+### Prüfung der Bibliotheken auf bekannte Schwachstellen (Nachtrag 04.12.2026)
+
+Herkunft: Entscheid des Orchestrators der Werkbank, 04.12.2026, nach einer Messung an development (`cargo deny check advisories`: drei Hinweise `unmaintained`, ein zurückgezogenes Paket, keine Schwachstelle).
+
+- **Wann.** Der Lieferbau jedes Pakets (deb, MSI, pkg) ruft vor dem Stufen des Baums `./gates.sh advisories-streng` (Schritt 3a). Die Prüfung liest `Cargo.lock` gegen eine gepinnte lokale Kopie der RustSec-Datenbank im Werkzeugordner, ohne Netz (Beschreibung in `rust/README.md`, Zeile `./gates.sh advisories`).
+- **Was sperrt.** Nur eine Schwachstelle (`vulnerability`) in einer Bibliothek von `Cargo.lock`. Sie beendet den Bau mit Exit 1, es entsteht kein Paket. Hinweise `unmaintained`, `unsound` und `notice` und ein zurückgezogenes Paket (`yanked`) stehen im Bericht des Laufs und sperren nie; für sie gibt es keine Ausnahmeliste je Kennung.
+- **Fehlende Prüfung sperrt.** Eine fehlende Kopie oder Pin-Datei (Exit 127), eine Kopie, die älter als 14 Tage ist, eine Kopie, die nicht zum Pin passt, und eine Prüfung ohne Ergebnis beenden den Bau ebenfalls: Ausgeliefert wird nichts, das nicht geprüft wurde (alt: eine alte Kopie genügte).
+- **Im Merge nur Bericht.** Das Tor `advisories` des Gesamtlaufs meldet dieselben Funde als gelb (Exit 10, eine Zeile `advisories: YELLOW`), nie als rot, und macht kein anderes Tor rot; ein Netzfehler beim Erneuern der Kopie macht es gelb, nie das Lizenztor rot. Nur eine verfälschte Kopie ist auch dort rot (alt: das Tor war bei jedem Fund rot).
+- **Ausnahmen** gibt es nur für Schwachstellen, in `rust/deny.toml`, je Eintrag mit Grund und Datum; das Tor ist rot für einen Eintrag in anderer Form.
+
 
 ### Manifest
 

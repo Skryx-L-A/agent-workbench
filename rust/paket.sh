@@ -4,7 +4,7 @@
 #   ./paket.sh deb [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--schritt 1|2]
 #
 # The host is an Ubuntu 26.04 on x86_64 (the linked libraries must match the target; the deb is built where it will run).
-# Steps (contract, "Der Befehl zum Bauen"): 1 tools, 2 cargo build (and the static build of the starter and the forwarder of the enclosure), 3 licence gate and bill of materials, 4 stage the tree and
+# Steps (contract, "Der Befehl zum Bauen"): 1 tools, 2 cargo build (and the static build of the starter and the forwarder of the enclosure), 3 licence gate and bill of materials, 3a advisories check of the libraries (strict: a vulnerability, or a missing, old or tampered copy of the database, stops the build), 4 stage the tree and
 # check the lists and the profiles, 5 control file, 6 manifest, 7 dpkg-deb, 7a group of each setgid file, 7b gate on the deb, 8 checksum.
 # `--geruest` builds the skeleton: it holds the programs that exist on this branch, names the missing ones in the report
 # `werkbank_<version>_amd64.bericht.json` and is a test build (`bau: test`); a skeleton is never for the company laptop.
@@ -113,6 +113,14 @@ fi
 ./gates.sh licenses
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
+
+# ---- step 3a: known vulnerabilities of the libraries ------------------------------------------------------------------
+# A vulnerability in Cargo.lock stops the build, and so does a missing, old or tampered copy of the RustSec database: nothing is
+# delivered that was not checked (decision of the orchestrator of the Werkbank, 04.12.2026; alt: no check of the advisories in the
+# build). Unmaintained notices and yanked packages are listed and never stop it. The merge only reports the same finding.
+./gates.sh advisories-streng
+rc=$?
+[ "$rc" -eq 0 ] || { echo "paket.sh: the advisories check is red (exit $rc); no package is built" >&2; exit "$rc"; }
 
 # ---- steps 4 to 6: stage, check lists, profiles, bill of materials, control file and manifest ---------------------------
 mkdir -p "$AUSGABE" || exit 70

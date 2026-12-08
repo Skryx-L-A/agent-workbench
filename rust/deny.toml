@@ -1,5 +1,7 @@
-# cargo-deny configuration: licences, bans and sources of every dependency.
-# Run through ./gates.sh licenses; the gate does not fetch the advisory database (see README.md).
+# cargo-deny configuration: licences, bans, sources and advisories of every dependency.
+# Licences, bans and sources run through ./gates.sh licenses. Advisories run through ./gates.sh advisories (the merge: a report) and
+# ./gates.sh advisories-streng (delivery build and export: a vulnerability blocks), against a pinned local copy of the RustSec
+# database, without network (see [advisories] below and README.md).
 
 [graph]
 all-features = true
@@ -114,6 +116,35 @@ skip = [
     { crate = "rustix@0.38.44", reason = "winit 0.30 unter eframe 0.37: calloop 0.13.0 (winit 0.30.13) uses rustix 0.38; alacritty_terminal 0.26.0 and the rest use 1.1. Linux only" },
     { crate = "smithay-client-toolkit@0.19.2", reason = "winit 0.30 unter eframe 0.37: winit 0.30.13 uses smithay-client-toolkit 0.19; smithay-clipboard 0.7.3 (arboard 3.7.0) uses 0.20. Linux only" },
     { crate = "windows-sys@0.52.0", reason = "winit 0.30 unter eframe 0.37: glutin 0.32.3 (eframe 0.37.0) uses windows-sys 0.52; alacritty_terminal 0.26.0 uses 0.59, the rest 0.61. Windows only, not compiled on macOS or Linux" },
+]
+
+[advisories]
+# The copy of the database is not in the repository. It lies in the tool folder, in $CARGO_HOME/advisory-dbs
+# (CARGO_HOME is set by gates.sh to <tool folder>/cargo); tools/advisories-erneuern.sh fetches it once with network
+# and writes the file `pin` next to it. The gate checks the copy against the pin and runs cargo-deny with --offline,
+# so cargo-deny never fetches. cargo-deny names the folder of the copy advisory-db-<hash of the URL> itself.
+# gates.sh requires this exact line for db-urls; another URL makes the gate red.
+db-path = "$CARGO_HOME/advisory-dbs"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+# Second line behind the 14 day limit of gates.sh (which counts from the fetch): cargo-deny itself refuses a database
+# whose newest commit is older than this. The upstream longest quiet time in 2026 was 5.8 days.
+maximum-db-staleness = "P30D"
+# Levels (decision of the orchestrator of the Werkbank, 04.12.2026): only a vulnerability blocks the delivery build and the export.
+# cargo-deny 0.21 reports every advisory as an error and has no level "warn" for unmaintained and unsound (these two take only a
+# scope), so these levels keep the findings in the report and tools/advisories-urteil.py, called by gates.sh, decides what blocks:
+# a vulnerability does, an unmaintained or unsound advisory, a notice and a yanked package are listed and never block. The report
+# of 04.12.2026 on development: RUSTSEC-2026-0370, -0371 and -0372 (zvariant, zbus_names and zvariant_derive, unmaintained, merged
+# into zbus 6, no safe upgrade, Linux graph only, through fenster -> eframe 0.37.0 -> accesskit_unix) and pin-project-lite 0.2.17
+# (yanked, through dioxus-core and ansicht). No exception per ID stands here for them. On 05.12.2026 Cargo.lock moved
+# pin-project-lite to 0.2.19: the index of crates.io marks every version from 0.2.1 to 0.2.18 as yanked, 0.2.19 is not, and
+# its rust-version (1.37) is the same. The three zbus advisories stay in the report until accesskit_unix moves to zbus 6.
+unmaintained = "all"
+unsound = "workspace"
+yanked = "warn"
+# Exceptions are only for vulnerabilities, each on one line with the reason and the date of the entry; gates.sh is red for an
+# entry in another form. An entry that matches no package is reported by cargo-deny as unused.
+#   { id = "RUSTSEC-YYYY-NNNN", reason = "DD.MM.YYYY: why this vulnerability does not reach the product, and when it goes" },
+ignore = [
 ]
 
 [sources]
