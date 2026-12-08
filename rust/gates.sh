@@ -756,7 +756,7 @@ gate_notices() {
 # mutate it (decision of the orchestrator on E5, 03.12.2026).
 # gate is in the list because the hook program wb-gate decides about every tool call of an agent before it runs (contract
 # rust/spec/gate, E7; decision of the orchestrator, 04.12.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate"
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate anker"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""

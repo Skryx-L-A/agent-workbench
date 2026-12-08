@@ -969,6 +969,11 @@ impl System for WinSystem {
         let _ = writeln!(io::stderr(), "{zeile}");
     }
 
+    fn ereignis(&self, ereignis: &ereignis::Ereignis) {
+        // contract, network boundary per AppContainer SID, point 22: the line of the core, without the brake
+        ereignis_schreiben(ereignis);
+    }
+
     fn faehigkeit_sid(&self, name: &str) -> Option<String> {
         faehigkeit_von(name)
     }

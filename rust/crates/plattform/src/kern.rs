@@ -24,6 +24,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::antwort::{Antwort, Code, Zustand};
+use crate::ereignis::{self, Anlass};
 use crate::form::{Anfrage, Ordner, Peer, Sitzung};
 use crate::steuerpipe::{Aufrufer, Bediener};
 use crate::tabelle::{Schluessel, Tabelle};
@@ -165,6 +166,10 @@ pub trait System {
     /// Writes the one protocol line of a stage-12 rejection by [`agent_frisch`] ([`stufe12_zeile`]): only measured numbers, no
     /// contents (decision of the orchestrator, 02.12.2026, point 5).
     fn protokoll_stufe12(&self, kennzahlen: &Kennzahlen, abstand: u64, wechsel: u32);
+    /// Writes one line of [`crate::ereignis`] that is no refusal, such as event 130 ([`crate::ereignis::erlaubnis_bleibt`]),
+    /// into the Application log, source `wb-plattform`, without the flood brake. The core decides the line; a failed write
+    /// changes no decision.
+    fn ereignis(&self, ereignis: &ereignis::Ereignis);
     /// The SID of the capability `name` (`DeriveCapabilitySidsFromName`); `None` if it cannot be formed.
     fn faehigkeit_sid(&self, name: &str) -> Option<String>;
     /// The listeners on `port`; `None` if the tables cannot be read.
@@ -476,15 +481,24 @@ impl<S: System> Kern<S> {
     /// One call of the filter engine with the one repetition of a busy lock (point 8 of the addendum): fails the start of the
     /// transaction with `FWP_E_TIMEOUT`, the service waits [`wfp::WIEDERHOLUNG`] and tries once more. Every error is
     /// `dienst.intern`, also a stop of the service during the wait.
-    fn engine<T>(&self, mut lauf: impl FnMut() -> Result<T, wfp::Fehler>) -> Result<T, Code> {
+    fn engine<T>(&self, lauf: impl FnMut() -> Result<T, wfp::Fehler>) -> Result<T, Code> {
+        self.engine_fehler(lauf).map_err(wfp::Fehler::antwort)
+    }
+
+    /// [`Kern::engine`] with the error of the engine itself: the step and the code of the last attempt; a stop of the service
+    /// during the wait gives the error of the first attempt.
+    fn engine_fehler<T>(
+        &self,
+        mut lauf: impl FnMut() -> Result<T, wfp::Fehler>,
+    ) -> Result<T, wfp::Fehler> {
         match lauf() {
             Err(f) if f.schritt == wfp::Schritt::Beginn && wfp::wiederholen(f.code) => {
                 if !self.system.schlafen(wfp::WIEDERHOLUNG) {
-                    return Err(Code::Intern);
+                    return Err(f);
                 }
-                lauf().map_err(wfp::Fehler::antwort)
+                lauf()
             }
-            ende => ende.map_err(wfp::Fehler::antwort),
+            ende => ende,
         }
     }
 
@@ -610,16 +624,23 @@ impl<S: System> Kern<S> {
     }
 
     /// Takes the permissions `erlaubnis` of an ended run out of the engine (point 5 of the addendum). A failed delete does not
-    /// stop the end of the run; its keys stay as a rest for `projekt_loeschen`, and the end of the process takes them.
-    fn erlaubnis_weg(&self, erlaubnis: Option<Erlaubnis>) {
+    /// stop the end of the run; its keys stay as a rest for `projekt_loeschen`, and the end of the process takes them. With an
+    /// `anlass` (the end by `lauf_ende` or by the emptying of the job) a failed delete also writes the one line of event 130
+    /// (point 22): the delete runs in one transaction, so every permission of the run still stands. The line comes at most once
+    /// per run, since the permissions of a run leave the state once.
+    fn erlaubnis_weg(&self, erlaubnis: Option<Erlaubnis>, anlass: Option<Anlass>) {
         let Some(e) = erlaubnis else {
             return;
         };
-        if self
-            .engine(|| self.system.erlaubnis_weg(&e.schluessel))
-            .is_err()
-            && let Ok(mut st) = self.stand()
+        let Err(fehler) = self.engine_fehler(|| self.system.erlaubnis_weg(&e.schluessel)) else {
+            return;
+        };
+        if let Some(zeile) =
+            anlass.and_then(|a| ereignis::erlaubnis_bleibt(a, e.schluessel.len(), fehler.code))
         {
+            self.system.ereignis(&zeile);
+        }
+        if let Ok(mut st) = self.stand() {
             st.reste.push(((e.lauf.nutzer, e.ordner), e.schluessel));
         }
     }
@@ -766,7 +787,7 @@ impl<S: System> Kern<S> {
         prozess: (u32, u64),
     ) -> Result<Arc<S::Job>, Code> {
         let Some(job) = self.system.job(agent, id) else {
-            self.erlaubnis_weg(Some(erlaubnis));
+            self.erlaubnis_weg(Some(erlaubnis), None);
             return Err(Code::Intern);
         };
         let job = Arc::new(job);
@@ -787,7 +808,7 @@ impl<S: System> Kern<S> {
                 Ok(job)
             }
             Err(code) => {
-                self.erlaubnis_weg(Some(erlaubnis));
+                self.erlaubnis_weg(Some(erlaubnis), None);
                 Err(code)
             }
         }
@@ -833,7 +854,7 @@ impl<S: System> Kern<S> {
                         None
                     }
                 });
-                self.erlaubnis_weg(erlaubnis);
+                self.erlaubnis_weg(erlaubnis, Some(Anlass::JobLeer));
             }
             None => self.schliessen(id),
         }
@@ -853,7 +874,8 @@ impl<S: System> Kern<S> {
         if let Some(job) = job {
             self.system.beenden(&job);
         }
-        self.erlaubnis_weg(erlaubnis);
+        // point 22 of the addendum names no `anlass` for this end, so a failed delete writes no line of event 130
+        self.erlaubnis_weg(erlaubnis, None);
     }
 
     fn lauf_ende(&self, sitzung: &Sitzung, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
@@ -871,7 +893,7 @@ impl<S: System> Kern<S> {
         };
         // outside the lock: every process of the job ends, and the job closes when its last clone goes; then its permissions go
         self.system.beenden(&job);
-        self.erlaubnis_weg(erlaubnis);
+        self.erlaubnis_weg(erlaubnis, Some(Anlass::LaufEnde));
         Ok(Antwort::Ok)
     }
 
@@ -977,7 +999,8 @@ impl<S: System> Kern<S> {
             // outside the lock: every process of the job ends, and the job closes with its last clone
             self.system.beenden(&job);
         }
-        self.erlaubnis_weg(erlaubnis);
+        // point 22 of the addendum names no `anlass` for this end, so a failed delete writes no line of event 130
+        self.erlaubnis_weg(erlaubnis, None);
     }
 }
 
@@ -1046,6 +1069,9 @@ mod vergiftung {
             unreachable!()
         }
         fn protokoll_stufe12(&self, _kennzahlen: &Kennzahlen, _abstand: u64, _wechsel: u32) {
+            unreachable!()
+        }
+        fn ereignis(&self, _ereignis: &ereignis::Ereignis) {
             unreachable!()
         }
         fn faehigkeit_sid(&self, _name: &str) -> Option<String> {

@@ -33,6 +33,17 @@ fn notiz(titel: &str, front: &str, text: &str) -> String {
     format!("---\ntitle: \"{titel}\"\ntype: \"note\"\n{front}---\n\n{text}\n")
 }
 
+/// The last 4000 characters of what a child wrote to its stderr. Read only when a check of the test fails.
+fn stderr_ende(pfad: &Path) -> String {
+    let text = match fs::read(pfad) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(e) => format!("(stderr file not readable: {e})"),
+    };
+    let zeichen = text.chars().count();
+    let ende: String = text.chars().skip(zeichen.saturating_sub(4000)).collect();
+    format!("child stderr:\n{ende}")
+}
+
 /// A folder under `/tmp`: vault, settings, an index database and one log folder for both processes.
 struct Welt {
     root: PathBuf,
@@ -106,10 +117,23 @@ impl Welt {
         self.root.join(rel)
     }
 
+    /// The file in the folder of this test that takes the stderr of process `nr`.
+    fn stderr_datei(&self, nr: usize) -> PathBuf {
+        self.pfad(&format!("stderr-{nr}.txt"))
+    }
+
+    /// The stderr of both processes of `runde`, for the message of a failed check.
+    fn fehlerausgabe(&self) -> String {
+        [1, 2]
+            .map(|nr| stderr_ende(&self.stderr_datei(nr)))
+            .join("\n")
+    }
+
     /// Starts one process with its own socket and session on the shared log folder; waits for the readiness line.
     fn starten(&self, nr: usize, ollama: &str) -> Lauf {
         let p = |rel: &str| self.pfad(rel).to_string_lossy().into_owned();
         let sock = self.pfad(&format!("s{nr}.sock"));
+        let stderr = self.stderr_datei(nr);
         let mut kind = Command::new(BIN)
             .current_dir(&self.root)
             .env_clear()
@@ -139,13 +163,20 @@ impl Welt {
             ])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::from(fs::File::create(&stderr).expect("stderr file")))
             .spawn()
             .expect("program starts");
         let mut stdout = BufReader::new(kind.stdout.take().expect("stdout is piped"));
         let mut zeile = String::new();
-        stdout.read_line(&mut zeile).expect("a line");
-        assert_eq!(zeile, "{\"bereit\":true}\n", "readiness line");
+        stdout
+            .read_line(&mut zeile)
+            .unwrap_or_else(|e| panic!("a line: {e}\n{}", stderr_ende(&stderr)));
+        assert_eq!(
+            zeile,
+            "{\"bereit\":true}\n",
+            "readiness line\n{}",
+            stderr_ende(&stderr)
+        );
         Lauf { kind, sock }
     }
 
@@ -241,9 +272,12 @@ fn runde(nr: usize) {
         .collect();
     for faden in faeden {
         assert_eq!(
-            faden.join().expect("the searches end"),
+            faden
+                .join()
+                .unwrap_or_else(|_| panic!("the searches end\n{}", welt.fehlerausgabe())),
             Vec::<Value>::new(),
-            "round {nr}: every answer falls back without an error"
+            "round {nr}: every answer falls back without an error\n{}",
+            welt.fehlerausgabe()
         );
     }
     drop(laeufe);
@@ -252,17 +286,20 @@ fn runde(nr: usize) {
     assert_eq!(
         zeilen.len(),
         2 * (SUCHEN / 2 * 2 + SUCHEN / 2),
-        "round {nr}"
+        "round {nr}\n{}",
+        welt.fehlerausgabe()
     );
     let mut vorher = formate::kette::NULL_HASH.to_owned();
     for (i, zeile) in zeilen.iter().enumerate() {
-        let objekt: Value = serde_json::from_slice(zeile).expect("a JSON line");
+        let objekt: Value = serde_json::from_slice(zeile)
+            .unwrap_or_else(|e| panic!("a JSON line: {e}\n{}", welt.fehlerausgabe()));
         assert_eq!(
             objekt["vorher"],
             vorher,
-            "round {nr}, line {}: the chain breaks ({})",
+            "round {nr}, line {}: the chain breaks ({})\n{}",
             i + 1,
-            objekt["aktionsname"]
+            objekt["aktionsname"],
+            welt.fehlerausgabe()
         );
         vorher = formate::kette::sha256_hex(zeile);
     }
@@ -270,16 +307,23 @@ fn runde(nr: usize) {
         .iter()
         .filter(|z| z.windows(17).any(|w| w == b"\"suche.rueckfall\""))
         .count();
-    assert_eq!(rueckfaelle, 2 * SUCHEN, "round {nr}: one line per answer");
+    assert_eq!(
+        rueckfaelle,
+        2 * SUCHEN,
+        "round {nr}: one line per answer\n{}",
+        welt.fehlerausgabe()
+    );
     let ausgang = formate::kette::befehl(&[
         OsString::from("pruefe-quelle"),
         welt.pfad("protokoll").into_os_string(),
         OsString::from("brain"),
     ]);
     assert_eq!(
-        ausgang.exit, 0,
-        "round {nr}: kette pruefe-quelle {}",
-        ausgang.stdout
+        ausgang.exit,
+        0,
+        "round {nr}: kette pruefe-quelle {}\n{}",
+        ausgang.stdout,
+        welt.fehlerausgabe()
     );
 }
 

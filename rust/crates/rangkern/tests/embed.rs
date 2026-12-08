@@ -962,6 +962,17 @@ fn watch() {
     }
 }
 
+/// The last 4000 characters of what a child wrote to its stderr. Read only when a check of the test fails.
+fn stderr_ende(pfad: &Path) -> String {
+    let text = match fs::read(pfad) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(e) => format!("(stderr file not readable: {e})"),
+    };
+    let zeichen = text.chars().count();
+    let ende: String = text.chars().skip(zeichen.saturating_sub(4000)).collect();
+    format!("child stderr:\n{ende}")
+}
+
 /// Waits for a program to end; kills it and fails the test after `secs` seconds.
 fn wait_or_kill(child: &mut std::process::Child, secs: u64) -> std::process::ExitStatus {
     let end = Instant::now() + Duration::from_secs(secs);
@@ -2474,6 +2485,7 @@ fn the_program_reads_no_environment_variable_for_the_address() {
     // A proxy variable must change nothing: the call goes straight to the loopback address.
     let scratch = scratch_with_vectors("env");
     let fake = Fake::start(vec![Act::Vector]);
+    let stderr = scratch.0.join("suche-stderr.txt");
     let mut child = start_program(
         std::process::Command::new(env!("CARGO_BIN_EXE_rangkern"))
             .args(["search", &scratch.vault(), "beet", "--today", "2026-01-01"])
@@ -2483,7 +2495,9 @@ fn the_program_reads_no_environment_variable_for_the_address() {
             .env("ALL_PROXY", "http://127.0.0.1:9")
             .env("no_proxy", "")
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null()),
+            .stderr(std::process::Stdio::from(
+                fs::File::create(&stderr).expect("stderr file"),
+            )),
     )
     .expect("program runs");
     let status = wait_or_kill(&mut child, 8);
@@ -2495,9 +2509,13 @@ fn the_program_reads_no_environment_variable_for_the_address() {
         .read_to_string(&mut stdout)
         .expect("output");
     let calls = fake.finish();
-    assert_eq!(status.code(), Some(0));
-    assert_eq!(calls.len(), 1);
-    assert!(stdout.starts_with("{\"fallback\":false"), "{stdout}");
+    assert_eq!(status.code(), Some(0), "{}", stderr_ende(&stderr));
+    assert_eq!(calls.len(), 1, "{}", stderr_ende(&stderr));
+    assert!(
+        stdout.starts_with("{\"fallback\":false"),
+        "{stdout}\n{}",
+        stderr_ende(&stderr)
+    );
 }
 
 #[test]
@@ -2505,6 +2523,7 @@ fn the_program_on_pipes_embeds_every_request_and_leaves_no_connection_open() {
     watchdog();
     let scratch = scratch_with_vectors("pipes");
     let fake = Fake::start(vec![Act::Vector]);
+    let stderr = scratch.0.join("serve-stderr.txt");
     let mut child = start_program(
         std::process::Command::new(env!("CARGO_BIN_EXE_rangkern"))
             .args([
@@ -2517,7 +2536,9 @@ fn the_program_on_pipes_embeds_every_request_and_leaves_no_connection_open() {
             ])
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null()),
+            .stderr(std::process::Stdio::from(
+                fs::File::create(&stderr).expect("stderr file"),
+            )),
     )
     .expect("program starts");
     let mut stdin = child.stdin.take().expect("stdin");
@@ -2541,20 +2562,38 @@ fn the_program_on_pipes_embeds_every_request_and_leaves_no_connection_open() {
         let Ok(line) = receive.recv_timeout(Duration::from_secs(8)) else {
             let _ = child.kill();
             let _ = child.wait();
-            panic!("the program answers in time");
+            panic!("the program answers in time\n{}", stderr_ende(&stderr));
         };
         let line = line.expect("answer");
-        assert!(line.starts_with("{\"fallback\":false"), "{line}");
+        assert!(
+            line.starts_with("{\"fallback\":false"),
+            "{line}\n{}",
+            stderr_ende(&stderr)
+        );
         // The process is still running and the connection of this request is already closed.
         fake.wait_closed(round);
-        assert_eq!(fake.count(), round);
+        assert_eq!(fake.count(), round, "{}", stderr_ende(&stderr));
         let closed = fake.calls.lock().expect("lock")[round - 1].client_closed;
-        assert_eq!(closed, Some(true), "round {round}");
-        assert!(child.try_wait().expect("status").is_none());
+        assert_eq!(
+            closed,
+            Some(true),
+            "round {round}\n{}",
+            stderr_ende(&stderr)
+        );
+        assert!(
+            child.try_wait().expect("status").is_none(),
+            "still running in round {round}\n{}",
+            stderr_ende(&stderr)
+        );
     }
     drop(stdin);
-    assert_eq!(wait_or_kill(&mut child, 8).code(), Some(0));
-    assert_eq!(fake.finish().len(), 3);
+    assert_eq!(
+        wait_or_kill(&mut child, 8).code(),
+        Some(0),
+        "{}",
+        stderr_ende(&stderr)
+    );
+    assert_eq!(fake.finish().len(), 3, "{}", stderr_ende(&stderr));
 }
 
 /// The measurement behind the check of `finish`: a listener of this program counts, a copy of it in a program this one

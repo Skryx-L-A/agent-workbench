@@ -113,6 +113,49 @@ pub fn vergiftet() -> Ereignis {
     }
 }
 
+/// The id of the line of a permission that stays after the end of its run (contract, network boundary per `AppContainer` SID,
+/// point 22). It is no refusal and has no stage, so it lies outside 101 to 118.
+pub const ID_ERLAUBNIS_BLEIBT: u32 = 130;
+/// The most permissions of one run: four ports, each with the pair V4 and V6 ([`crate::wfp::erlaubnisse`]).
+pub const ERLAUBNISSE_JE_LAUF: usize = 8;
+
+/// What ended the run whose permissions stay: the request `lauf_ende` or the emptying of its job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anlass {
+    /// The request `lauf_ende`.
+    LaufEnde,
+    /// The emptying of the job.
+    JobLeer,
+}
+
+impl Anlass {
+    /// The word of the line.
+    #[must_use]
+    pub const fn text(self) -> &'static str {
+        match self {
+            Anlass::LaufEnde => "lauf_ende",
+            Anlass::JobLeer => "job_leer",
+        }
+    }
+}
+
+/// The line of event 130: `erlaubnis_bleibt anlass=lauf_ende rest=2 fehler=0x80070005`, a warning. `rest` is the number of the
+/// permissions of the run that still stand after the failed delete, `fehler` the code of the first failed call of the engine,
+/// eight upper hex digits. Only fixed words and numbers: no SID, no path, no name, no session and no key of a filter. `None`
+/// when nothing stands (`rest` 0) or `rest` is above [`ERLAUBNISSE_JE_LAUF`], which no run has. The flood brake does not hold
+/// this line: the core writes it at most once per run, at its end, and a run needs a `lauf_start` that passed.
+#[must_use]
+pub fn erlaubnis_bleibt(anlass: Anlass, rest: usize, fehler: u32) -> Option<Ereignis> {
+    (1..=ERLAUBNISSE_JE_LAUF).contains(&rest).then(|| Ereignis {
+        id: ID_ERLAUBNIS_BLEIBT,
+        schwere: Schwere::Warnung,
+        text: format!(
+            "erlaubnis_bleibt anlass={} rest={rest} fehler=0x{fehler:08X}",
+            anlass.text()
+        ),
+    })
+}
+
 /// The collective line: `dienst.port_fremd unterdrueckt=7 fenster=60s`, or `alle unterdrueckt=7 fenster=60s`.
 fn sammel(wer: &str, anzahl: u32) -> Ereignis {
     Ereignis {
@@ -256,6 +299,88 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn die_zeile_der_bleibenden_erlaubnis() {
+        assert_eq!(
+            erlaubnis_bleibt(Anlass::LaufEnde, 2, 0x8007_0005),
+            Some(Ereignis {
+                id: 130,
+                schwere: Schwere::Warnung,
+                text: "erlaubnis_bleibt anlass=lauf_ende rest=2 fehler=0x80070005".to_owned()
+            })
+        );
+        // eight hex digits, upper case, with leading zeros
+        assert_eq!(
+            erlaubnis_bleibt(Anlass::JobLeer, 8, 0x0000_00ab).map(|e| e.text),
+            Some("erlaubnis_bleibt anlass=job_leer rest=8 fehler=0x000000AB".to_owned())
+        );
+        assert_eq!(
+            erlaubnis_bleibt(Anlass::JobLeer, 1, u32::MAX).map(|e| e.text),
+            Some("erlaubnis_bleibt anlass=job_leer rest=1 fehler=0xFFFFFFFF".to_owned())
+        );
+        assert_eq!(
+            erlaubnis_bleibt(Anlass::LaufEnde, 3, 0).map(|e| e.text),
+            Some("erlaubnis_bleibt anlass=lauf_ende rest=3 fehler=0x00000000".to_owned())
+        );
+        // nothing stands, or more than a run can have: no line
+        assert_eq!(erlaubnis_bleibt(Anlass::LaufEnde, 0, 5), None);
+        assert_eq!(erlaubnis_bleibt(Anlass::JobLeer, 9, 5), None);
+        assert_eq!(ERLAUBNISSE_JE_LAUF, 8);
+        // 130 meets no id of a refusal and no other fixed id
+        for c in Code::ALLE {
+            assert_ne!(id(c), ID_ERLAUBNIS_BLEIBT);
+        }
+        assert!(![ID_STUFE12, ID_VERGIFTET, ID_UNTERDRUECKT].contains(&ID_ERLAUBNIS_BLEIBT));
+    }
+
+    #[test]
+    fn die_bleibende_erlaubnis_nennt_nur_worte_und_zahlen() {
+        for anlass in [Anlass::LaufEnde, Anlass::JobLeer] {
+            for rest in 1..=ERLAUBNISSE_JE_LAUF {
+                for fehler in [0, 5, 0x8007_0005, 0x8032_0001, u32::MAX] {
+                    let e = erlaubnis_bleibt(anlass, rest, fehler).expect("line");
+                    let z = e.text;
+                    // the form of the contract: four fields, each a fixed word or a number
+                    let teile: Vec<&str> = z.split(' ').collect();
+                    assert_eq!(teile.len(), 4, "{z}");
+                    assert_eq!(teile[0], "erlaubnis_bleibt", "{z}");
+                    assert_eq!(teile[1], format!("anlass={}", anlass.text()), "{z}");
+                    assert_eq!(teile[2], format!("rest={rest}"), "{z}");
+                    let hex = teile[3].strip_prefix("fehler=0x").expect("fehler");
+                    assert_eq!(hex.len(), 8, "{z}");
+                    assert!(
+                        hex.bytes()
+                            .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b)),
+                        "{z}"
+                    );
+                    assert_eq!(u32::from_str_radix(hex, 16), Ok(fehler), "{z}");
+                    // no SID, no path, no name
+                    assert!(
+                        !z.to_ascii_lowercase().contains("s-1-")
+                            && !z.contains('\\')
+                            && !z.contains('/')
+                            && !z.contains(':'),
+                        "{z}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn die_bleibende_erlaubnis_kennt_keine_bremse() {
+        // more lines than the cap of a code and of all codes: each comes, and the brake of the refusals counts none of them
+        let t0 = Instant::now();
+        let mut b = Bremse::default();
+        for n in 0..=GESAMT {
+            assert!(erlaubnis_bleibt(Anlass::LaufEnde, 2, n).is_some(), "{n}");
+        }
+        for _ in 0..JE_CODE {
+            assert_eq!(b.melden(t0, Code::Intern, None).len(), 1);
+        }
+        assert_eq!(b.melden(t0, Code::Intern, None), NICHTS);
     }
 
     #[test]

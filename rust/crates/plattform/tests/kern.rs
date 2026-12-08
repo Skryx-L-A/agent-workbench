@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use plattform::ereignis::{Ereignis, Schwere};
 use plattform::kern::{
     ANGEHALTEN_WARTEN, Eintrag, Hoerer, JOB_GRENZEN, JOB_VERBOTEN, Kennzahlen, Kern, Prozessdaten,
     RECHTE_AGENT, RECHTE_AUFRUFER, RECHTE_PEER, RECHTE_VERBOTEN, System, Token, ZUSTAND_WARTEN,
@@ -116,6 +117,8 @@ struct Probe {
     io_fehler: bool,
     /// The lines of a stage-12 rejection: (measured values, distance, switches).
     protokoll: Mutex<Vec<(Kennzahlen, u64, u32)>>,
+    /// The lines of the core that are no refusal (event 130).
+    ereignisse: Mutex<Vec<Ereignis>>,
     /// The filter engine of the dummy, with its two handles over the same objects.
     engine: Mutex<Filterwelt>,
     /// The admin helper of the dummy: its list of the loopback exceptions and how it answers.
@@ -144,7 +147,7 @@ struct Filterwelt {
     belegt: usize,
     /// Every start of a transaction over handle A answers an error (the lasting objects cannot be had).
     dauerhaft_kaputt: bool,
-    /// Every start of a transaction over handle B answers an error.
+    /// Every start of a transaction over handle B answers an error (`E_ACCESSDENIED`, the code of the case of point 22).
     dynamisch_kaputt: bool,
     /// Starts of a transaction, per handle: (lasting, dynamic).
     beginne: (usize, usize),
@@ -163,10 +166,11 @@ impl Engine for Griff<'_> {
         } else {
             self.w.beginne.1 += 1;
         }
-        if (self.dauerhaft && self.w.dauerhaft_kaputt)
-            || (!self.dauerhaft && self.w.dynamisch_kaputt)
-        {
+        if self.dauerhaft && self.w.dauerhaft_kaputt {
             return Err(5);
+        }
+        if !self.dauerhaft && self.w.dynamisch_kaputt {
+            return Err(0x8007_0005);
         }
         if self.w.belegt > 0 {
             self.w.belegt -= 1;
@@ -422,6 +426,13 @@ impl System for Probe {
             .lock()
             .expect("protokoll")
             .push((*kennzahlen, abstand, wechsel));
+    }
+
+    fn ereignis(&self, ereignis: &Ereignis) {
+        self.ereignisse
+            .lock()
+            .expect("ereignisse")
+            .push(ereignis.clone());
     }
 
     fn faehigkeit_sid(&self, name: &str) -> Option<String> {
@@ -1090,8 +1101,14 @@ fn nachher(name: &str, k: &K) {
             assert_eq!(s.erlaubnisse(), [50201, 50201], "{name}");
             assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
         }
-        // the run ends, its two permissions stay (point 22); the line of event 130 is the part of the core that calls it
+        // the run ends, its two permissions stay, and exactly one line of event 130 names them without SID, path or name
+        // (point 22)
         "steuer-lauf-ende-erlaubnis-loeschen-scheitert" => {
+            assert_eq!(
+                *s.ereignisse.lock().expect("ereignisse"),
+                [bleibt("lauf_ende", 2)],
+                "{name}"
+            );
             assert_eq!(s.erlaubnisse(), [50101, 50101], "{name}");
             assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}");
             assert_eq!(*s.beendet.lock().expect("beendet"), [1], "{name}");
@@ -2386,6 +2403,10 @@ fn erlaubnis_rest_geht_mit_projekt_loeschen() {
     assert_eq!(frage(&k, &wer(ICH), &ende("s-1")), Antwort::Ok);
     assert_eq!(*k.system().beendet.lock().expect("beendet"), [1]);
     assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+    assert_eq!(
+        *k.system().ereignisse.lock().expect("ereignisse"),
+        [bleibt("lauf_ende", 4)]
+    );
     // while the engine fails, the delete of the project fails before the helper is asked
     assert_eq!(
         frage(&k, &wer(ICH), &loeschen()),
@@ -2396,6 +2417,84 @@ fn erlaubnis_rest_geht_mit_projekt_loeschen() {
     assert_eq!(frage(&k, &wer(ICH), &loeschen()), Antwort::Ok);
     assert_eq!(k.system().erlaubnisse(), [0_u16; 0]);
     assert_eq!(k.system().sperren(PROJEKT), (0, 0));
+}
+
+/// The line of event 130 in the dummy: a warning with `anlass` and `rest`, the code of the failed start of the transaction over
+/// handle B.
+fn bleibt(anlass: &str, rest: usize) -> Ereignis {
+    Ereignis {
+        id: 130,
+        schwere: Schwere::Warnung,
+        text: format!("erlaubnis_bleibt anlass={anlass} rest={rest} fehler=0x80070005"),
+    }
+}
+
+/// Point 22 of the addendum: the emptying of the job is the second end of a run that writes event 130, with `job_leer`. A later
+/// `lauf_ende` of the same run and a second message write nothing more: at most one line per run.
+#[test]
+fn erlaubnis_bleibt_beim_leeren_des_jobs_einmal() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    lauf(&k);
+    k.system().engine.lock().expect("engine").dynamisch_kaputt = true;
+    leeren(&k, 1);
+    assert_eq!(
+        frage(&k, &wer(ICH), &zustand("s-1")),
+        Antwort::Zustand(Zustand::Leer)
+    );
+    assert_eq!(
+        *k.system().ereignisse.lock().expect("ereignisse"),
+        [bleibt("job_leer", 4)]
+    );
+    k.null_gemeldet(1);
+    let _ = frage(&k, &wer(ICH), &ende("s-1"));
+    k.null_gemeldet(1);
+    k.aufrufer_beendet(1);
+    assert_eq!(k.system().ereignisse.lock().expect("ereignisse").len(), 1);
+    assert_eq!(k.system().erlaubnisse(), [50101, 50101, 50102, 50102]);
+}
+
+/// Point 22 of the addendum: the line comes only when a delete fails. Every end of a run with a working engine writes nothing,
+/// and so does an end that the contract gives no `anlass`.
+#[test]
+fn erlaubnis_bleibt_nur_wenn_das_loeschen_scheitert() {
+    let enden: [Ende; 4] = [
+        ("lauf_ende", |k| {
+            assert_eq!(frage(k, &wer(ICH), &ende("s-1")), Antwort::Ok);
+        }),
+        ("leer", |k| leeren(k, 1)),
+        ("geschlossen", |k| schliessen(k, 1)),
+        ("aufrufer", |k| k.aufrufer_beendet(1)),
+    ];
+    for (wie, f) in enden {
+        let k = kern(welt());
+        neu(&k, ICH);
+        lauf(&k);
+        f(&k);
+        assert_eq!(k.system().erlaubnisse(), [0_u16; 0], "{wie}");
+        assert!(
+            k.system().ereignisse.lock().expect("ereignisse").is_empty(),
+            "{wie}"
+        );
+    }
+}
+
+/// Point 22 of the addendum: the flood brake does not hold the line. Seven runs whose delete fails, one more than the cap of a
+/// code, write seven lines, one per run.
+#[test]
+fn erlaubnis_bleibt_ohne_flutbremse() {
+    let k = kern(welt());
+    neu(&k, ICH);
+    for n in 0..7 {
+        k.system().engine.lock().expect("engine").dynamisch_kaputt = false;
+        lauf(&k);
+        k.system().engine.lock().expect("engine").dynamisch_kaputt = true;
+        assert_eq!(frage(&k, &wer(ICH), &ende("s-1")), Antwort::Ok, "{n}");
+    }
+    assert_eq!(
+        *k.system().ereignisse.lock().expect("ereignisse"),
+        vec![bleibt("lauf_ende", 4); 7]
+    );
 }
 
 /// The check at the start of the service (O-2, point 17 of the addendum) runs before the first `lauf_start` and, once green,

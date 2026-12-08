@@ -729,25 +729,49 @@ fn a_socket_path_that_is_taken_stays_as_it_is_and_the_start_ends_with_74() {
     assert_eq!(welt.scheitert(&tief), 74);
 }
 
+/// The last 4000 characters of what a child wrote to its stderr. Read only when a check of the test fails.
+fn stderr_ende(pfad: &Path) -> String {
+    let text = match fs::read(pfad) {
+        Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        Err(e) => format!("(stderr file not readable: {e})"),
+    };
+    let zeichen = text.chars().count();
+    let ende: String = text.chars().skip(zeichen.saturating_sub(4000)).collect();
+    format!("child stderr:\n{ende}")
+}
+
 #[test]
 fn stdin_is_not_read_and_its_end_does_not_end_the_process() {
     let welt = Welt::new();
+    let stderr = welt.pfad("stderr.txt");
     let mut kind = welt
         .befehl()
         .args(welt.args("cloud", &[]))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::from(fs::File::create(&stderr).expect("stderr file")))
         .spawn()
         .expect("program starts");
     let mut stdout = BufReader::new(kind.stdout.take().expect("stdout"));
     let mut zeile = String::new();
-    stdout.read_line(&mut zeile).expect("line");
-    assert_eq!(zeile, "{\"bereit\":true}\n");
+    stdout
+        .read_line(&mut zeile)
+        .unwrap_or_else(|e| panic!("line: {e}\n{}", stderr_ende(&stderr)));
+    assert_eq!(
+        zeile,
+        "{\"bereit\":true}\n",
+        "readiness line\n{}",
+        stderr_ende(&stderr)
+    );
     drop(kind.stdin.take());
     std::thread::sleep(Duration::from_millis(300));
-    assert!(kind.try_wait().expect("wait").is_none(), "still running");
-    let strom = UnixStream::connect(welt.sock()).expect("connects");
+    assert!(
+        kind.try_wait().expect("wait").is_none(),
+        "still running\n{}",
+        stderr_ende(&stderr)
+    );
+    let strom = UnixStream::connect(welt.sock())
+        .unwrap_or_else(|e| panic!("connects: {e}\n{}", stderr_ende(&stderr)));
     strom
         .set_read_timeout(Some(Duration::from_secs(LESEFRIST_S)))
         .expect("timeout");
@@ -757,7 +781,9 @@ fn stdin_is_not_read_and_its_end_does_not_end_the_process() {
     };
     assert_eq!(
         verbindung.senden(&json!({"op": "ping"})),
-        json!({"ok": true})
+        json!({"ok": true}),
+        "ping after the end of stdin\n{}",
+        stderr_ende(&stderr)
     );
     kind.kill().expect("kill");
     kind.wait().expect("wait");
