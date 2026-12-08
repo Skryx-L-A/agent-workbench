@@ -39,6 +39,19 @@ pub struct Modellweg<'a> {
     pub protokoll: &'a Path,
     /// The key file of the route (`schluessel` of `lauf.json` for the key of the route), if the configuration names one.
     pub schluessel: Option<&'a Path>,
+    /// The ticket of the run ([`schein_ziehen`]), for `WB_MODELLWEG_SCHEIN` of the check part; never in argv.
+    pub schein: &'a str,
+}
+
+/// The ticket of the run (contract `modellweg`, 17a.3, "Herkunft des Scheins"): drawn once per run from 32 bytes of
+/// randomness of the system ([`HilfeSystem::schein_zufall`]) and held only in memory. The model path gets it in
+/// `WB_MODELLWEG_SCHEIN` ([`modellweg_starten`]), the harness in its variables ([`super::uebergabe::umgebung`]).
+///
+/// # Errors
+/// `lauf.einschluss_fehlt` (69) when the system gives no randomness: without a ticket the check part refuses every request.
+pub fn schein_ziehen<S: HilfeSystem>(sys: &S) -> Result<String, Fehler> {
+    let zufall = sys.schein_zufall().ok_or(Fehler::EinschlussFehlt)?;
+    Ok(crate::schein::aus_zufall(&zufall))
 }
 
 /// The arguments of the model path in mode `openai-lokal` under Windows (contract `modellweg`, section 4, and 17a.3): the Unix
@@ -70,17 +83,19 @@ pub fn modellweg_argumente(m: &Modellweg<'_>) -> Option<Vec<String>> {
     ])
 }
 
-/// Step 7b: the model path in its job, ready with its session port within 10 s. Returns the helper and the port.
+/// Step 7b: the model path in its job with the ticket of the run in `WB_MODELLWEG_SCHEIN`, ready with its session port within
+/// 10 s. Returns the helper and the port.
 ///
 /// # Errors
 /// `lauf.einschluss_fehlt` (69) for every fault (contract windows-einschluss, step 7b): a cloud route (the exit is not built),
-/// a route without target, model or key file, a missing program, no ready line with a port.
+/// a route without target, model or key file, a ticket out of form, a missing program, no ready line with a port.
 pub fn modellweg_starten<S: HilfeSystem>(
     sys: &S,
     m: &Modellweg<'_>,
 ) -> Result<(S::Hilfe, u16), Fehler> {
     let args = modellweg_argumente(m).ok_or(Fehler::EinschlussFehlt)?;
-    let g = starten(sys, m.programm, &args, Bereitform::MitPort)
+    let umgebung = crate::schein::modellweg_umgebung(m.schein).ok_or(Fehler::EinschlussFehlt)?;
+    let g = starten(sys, m.programm, &args, &umgebung, Bereitform::MitPort)
         .map_err(|_| Fehler::EinschlussFehlt)?;
     let port = g.port.ok_or(Fehler::EinschlussFehlt)?;
     Ok((g.hilfe, port))

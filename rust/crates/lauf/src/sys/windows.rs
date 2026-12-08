@@ -452,19 +452,28 @@ impl crate::ablauf_win::hilfe::HilfeSystem for Echt {
         &self,
         programm: &Path,
         args: &[String],
+        umgebung: &[(String, String)],
         frist: std::time::Duration,
     ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
-        hilfe_starten(programm, args, frist)
+        hilfe_starten(programm, args, umgebung, frist)
+    }
+
+    fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
+        let mut b = [0u8; crate::schein::ZUFALL_BYTES];
+        getrandom::fill(&mut b).ok()?;
+        Some(b)
     }
 }
 
 /// The start of a helper (`winsys::im_job_starten`): an empty environment except `SystemRoot`, taken from the system and never
-/// from the own environment (Winsock needs it; derived, measured in the VM set), standard input empty, standard error
-/// discarded, standard output a pipe whose first line a thread reads within `frist`. When the limit passes, the job is dropped
-/// and ends the helper; the thread then reads the end of the pipe and ends too.
+/// from the own environment (Winsock needs it; derived, measured in the VM set), and `umgebung` (the ticket of the run for the
+/// model path), standard input empty, standard error discarded, standard output a pipe whose first line a thread reads within
+/// `frist`. When the limit passes, the job is dropped and ends the helper; the thread then reads the end of the pipe and ends
+/// too.
 fn hilfe_starten(
     programm: &Path,
     args: &[String],
+    umgebung: &[(String, String)],
     frist: std::time::Duration,
 ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
     use crate::ablauf_win::hilfe::{Ausfall, erste_zeile};
@@ -475,6 +484,7 @@ fn hilfe_starten(
         .args(args)
         .env_clear()
         .env("SystemRoot", system)
+        .envs(umgebung.iter().map(|(n, w)| (n, w)))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());

@@ -2510,9 +2510,15 @@ impl super::hilfe::HilfeSystem for Attrappe {
         &self,
         _programm: &Path,
         _args: &[String],
+        _umgebung: &[(String, String)],
         _frist: std::time::Duration,
     ) -> Result<((), Vec<u8>), super::hilfe::Ausfall> {
         self.spur.borrow_mut().push("hilfe".to_owned());
         Err(super::hilfe::Ausfall::NichtBereit)
+    }
+
+    fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
+        self.spur.borrow_mut().push("schein".to_owned());
+        None
     }
 }

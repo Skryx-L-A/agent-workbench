@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::time::Duration;
 
-use super::{Modellweg, modellweg_argumente, modellweg_starten, ziel_text};
+use super::{Modellweg, modellweg_argumente, modellweg_starten, schein_ziehen, ziel_text};
 use crate::ablauf_win::hilfe::{Ausfall, HilfeSystem};
 use crate::fehler::Fehler;
 
@@ -14,17 +14,23 @@ const EINST: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendat
 const PROGRAMM: &str = r"C:\Programme\Werkbank\modellweg.exe";
 const PROTOKOLL: &str = r"C:\Daten\protokoll";
 const SCHLUESSEL: &str = r"C:\Daten\k\lokal";
+/// The ticket of the bytes 0 to 31 (`crate::schein`).
+const SCHEIN: &str = "wbs_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 
 struct Attrappe {
     starts: RefCell<Vec<(String, Vec<String>, Duration)>>,
+    umgebungen: RefCell<Vec<Vec<(String, String)>>>,
     antwort: Result<Vec<u8>, Ausfall>,
+    zufall: Option<[u8; crate::schein::ZUFALL_BYTES]>,
 }
 
 impl Attrappe {
     fn mit(zeile: &str) -> Self {
         Attrappe {
             starts: RefCell::default(),
+            umgebungen: RefCell::default(),
             antwort: Ok(zeile.as_bytes().to_vec()),
+            zufall: Some([7; crate::schein::ZUFALL_BYTES]),
         }
     }
 }
@@ -36,12 +42,17 @@ impl HilfeSystem for Attrappe {
         &self,
         programm: &Path,
         args: &[String],
+        umgebung: &[(String, String)],
         frist: Duration,
     ) -> Result<(&'static str, Vec<u8>), Ausfall> {
         self.starts
             .borrow_mut()
             .push((programm.display().to_string(), args.to_vec(), frist));
+        self.umgebungen.borrow_mut().push(umgebung.to_vec());
         self.antwort.clone().map(|z| ("modellweg", z))
+    }
+    fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
+        self.zufall
     }
 }
 
@@ -62,6 +73,7 @@ fn mw<'a>(
         sitzung: "s1",
         protokoll: Path::new(PROTOKOLL),
         schluessel,
+        schein: SCHEIN,
     }
 }
 
@@ -149,6 +161,8 @@ fn every_fault_of_the_start_is_69() {
     ] {
         let s = Attrappe {
             starts: RefCell::default(),
+            umgebungen: RefCell::default(),
+            zufall: None,
             antwort: antwort.clone(),
         };
         assert_eq!(
@@ -168,4 +182,58 @@ fn the_text_of_a_target() {
         .and_then(|r| r.ziel())
         .expect("target");
     assert_eq!(ziel_text(ziel), "https://modell.example:8443/v1");
+}
+
+#[test]
+fn the_model_path_gets_the_ticket_only_in_its_one_variable_and_never_in_argv() {
+    let e = einst();
+    let s = Attrappe::mit(r#"{"bereit":true,"port":41001}"#);
+    modellweg_starten(&s, &mw(&e, "lokal-beispiel", Some(Path::new(SCHLUESSEL)))).expect("7b");
+    assert_eq!(
+        s.umgebungen.borrow().clone(),
+        [vec![("WB_MODELLWEG_SCHEIN".to_owned(), SCHEIN.to_owned())]]
+    );
+    let starts = s.starts.borrow().clone();
+    assert!(
+        !starts[0].1.iter().any(|a| a.contains("wbs_")),
+        "{starts:?}"
+    );
+    assert!(!starts[0].0.contains("wbs_"));
+}
+
+#[test]
+fn a_ticket_out_of_form_starts_nothing_and_ends_with_69() {
+    let e = einst();
+    for schein in ["", "wbs_kurz", &SCHEIN[1..], format!("{SCHEIN}A").as_str()] {
+        let s = Attrappe::mit(r#"{"bereit":true,"port":41001}"#);
+        let m = Modellweg {
+            schein,
+            ..mw(&e, "lokal-beispiel", Some(Path::new(SCHLUESSEL)))
+        };
+        assert_eq!(
+            modellweg_starten(&s, &m).err(),
+            Some(Fehler::EinschlussFehlt),
+            "{schein}"
+        );
+        assert!(s.starts.borrow().is_empty(), "{schein}");
+    }
+}
+
+#[test]
+fn the_ticket_of_the_run_comes_from_the_randomness_of_the_system() {
+    let mut s = Attrappe::mit("");
+    s.zufall = Some(std::array::from_fn(|i| u8::try_from(i).expect("below 32")));
+    assert_eq!(schein_ziehen(&s).as_deref(), Ok(SCHEIN));
+    s.zufall = Some([7; crate::schein::ZUFALL_BYTES]);
+    let anderer = schein_ziehen(&s).expect("ticket");
+    assert!(crate::schein::form(&anderer));
+    assert_ne!(anderer, SCHEIN);
+    assert!(s.starts.borrow().is_empty());
+}
+
+#[test]
+fn without_randomness_there_is_no_ticket_and_the_start_ends_with_69() {
+    let mut s = Attrappe::mit("");
+    s.zufall = None;
+    assert_eq!(schein_ziehen(&s), Err(Fehler::EinschlussFehlt));
 }

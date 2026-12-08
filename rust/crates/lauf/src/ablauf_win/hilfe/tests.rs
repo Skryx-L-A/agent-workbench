@@ -16,14 +16,18 @@ const PAKET: &str = "S-1-15-2-1-2-3-4-5-6-7";
 /// The stand-in: it records each start and answers with `antwort`.
 struct Attrappe {
     starts: RefCell<Vec<(String, Vec<String>, Duration)>>,
+    umgebungen: RefCell<Vec<Vec<(String, String)>>>,
     antwort: Result<Vec<u8>, Ausfall>,
+    zufall: Option<[u8; crate::schein::ZUFALL_BYTES]>,
 }
 
 impl Attrappe {
     fn mit(zeile: &str) -> Self {
         Attrappe {
             starts: RefCell::default(),
+            umgebungen: RefCell::default(),
             antwort: Ok(zeile.as_bytes().to_vec()),
+            zufall: Some([7; crate::schein::ZUFALL_BYTES]),
         }
     }
 }
@@ -35,12 +39,17 @@ impl HilfeSystem for Attrappe {
         &self,
         programm: &Path,
         args: &[String],
+        umgebung: &[(String, String)],
         frist: Duration,
     ) -> Result<(&'static str, Vec<u8>), Ausfall> {
         self.starts
             .borrow_mut()
             .push((programm.display().to_string(), args.to_vec(), frist));
+        self.umgebungen.borrow_mut().push(umgebung.to_vec());
         self.antwort.clone().map(|z| ("hilfe", z))
+    }
+    fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
+        self.zufall
     }
 }
 
@@ -111,6 +120,7 @@ fn a_helper_starts_with_the_limit_of_the_contract() {
         &s,
         Path::new("p.exe"),
         &["a".to_owned()],
+        &[("N".to_owned(), "w".to_owned())],
         Bereitform::MitPort,
     )
     .expect("ready");
@@ -125,22 +135,28 @@ fn a_helper_starts_with_the_limit_of_the_contract() {
             Duration::from_secs(10)
         )]
     );
+    assert_eq!(
+        s.umgebungen.borrow().clone(),
+        [vec![("N".to_owned(), "w".to_owned())]]
+    );
 }
 
 #[test]
 fn a_line_out_of_form_and_a_failed_start_are_no_readiness() {
     let s = Attrappe::mit(r#"{"bereit":true}"#);
     assert_eq!(
-        starten(&s, Path::new("p.exe"), &[], Bereitform::MitPort).err(),
+        starten(&s, Path::new("p.exe"), &[], &[], Bereitform::MitPort).err(),
         Some(Ausfall::NichtBereit)
     );
     for a in [Ausfall::Fehlt, Ausfall::NichtBereit] {
         let s = Attrappe {
             starts: RefCell::default(),
+            umgebungen: RefCell::default(),
             antwort: Err(a),
+            zufall: None,
         };
         assert_eq!(
-            starten(&s, Path::new("p.exe"), &[], Bereitform::Ohne).err(),
+            starten(&s, Path::new("p.exe"), &[], &[], Bereitform::Ohne).err(),
             Some(a)
         );
     }
@@ -190,6 +206,8 @@ fn the_search_process_gets_the_pipe_and_the_sid_of_the_container() {
     assert_eq!(starts.len(), 1);
     assert_eq!(starts[0].0, r"C:\Programme\wb\bin\rangkern.exe");
     assert_eq!(starts[0].1, such_argumente(&suche(), &pipe));
+    // the search process gets no ticket: only the model path checks it
+    assert_eq!(s.umgebungen.borrow().clone(), [Vec::new()]);
     assert_eq!(
         starts[0].1,
         [
@@ -229,6 +247,8 @@ fn the_codes_of_step_7a() {
     assert!(s.starts.borrow().is_empty());
     let s = Attrappe {
         starts: RefCell::default(),
+        umgebungen: RefCell::default(),
+        zufall: None,
         antwort: Err(Ausfall::Fehlt),
     };
     assert_eq!(
@@ -241,6 +261,8 @@ fn the_codes_of_step_7a() {
     ] {
         let s = Attrappe {
             starts: RefCell::default(),
+            umgebungen: RefCell::default(),
+            zufall: None,
             antwort,
         };
         assert_eq!(

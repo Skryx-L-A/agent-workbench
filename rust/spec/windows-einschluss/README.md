@@ -160,6 +160,10 @@ Sonst Exit 66, `lauf.datei_modus`. Schritte 6 bis 8 sind unter Windows:
 | 8b | `lauf_start` mit den Sitzungsports an den Dienst; erst nach `{"ok":true}` `ResumeThread` | sonst Agent beenden, 69, `lauf.einschluss_fehlt` |
 | 8c | auf das Ende des Agenten warten, dann `lauf_ende`; Exitcode ist der des Agenten | |
 
+Bau-Vermerk: Der Starter zieht den Schein einmal je Lauf vor 7b (32 Byte Zufall des Systems) in der Form des Lauf-Scheins
+`^wbs_[A-Za-z0-9_-]{43}$` (modellweg 17a.3, Schein je Anfrage) und gibt ihn dem Modellweg in `WB_MODELLWEG_SCHEIN`, nie
+in argv, nie in einer Datei. Fehlt Zufall, endet der Start mit 69 `lauf.einschluss_fehlt`.
+
 Windows kennt kein exec. Der Starter bleibt darum als Elternprozess bestehen, bis der Agent endet, und gibt dessen
 Exitcode zurück. Die Prüfreihenfolge der Schritte ist fest. Jeder Fehler in 6a bis 8b ergibt die eine stderr-Zeile
 `lauf.einschluss_fehlt: Einschluss nicht verfuegbar` nach Vertrag 1. Den genauen Code `dienst.*` einer Abweisung an der
@@ -192,6 +196,15 @@ selbst:“
 | `NODE_PRESERVE_SYMLINKS` | `1` (gemessen ist die Option `--preserve-symlinks`; die Variable ist hergeleitet, OPEN 6) |
 
 `SSH_AUTH_SOCK` und jede Variable mit Zugangsdaten außer dem Schein fehlen.
+
+**Nachtrag (Bau des Scheins, Startseite).** Der Starter gibt den Schein dieses Laufs dem Harness auch in
+`ANTHROPIC_API_KEY` und im Schlüssel der OpenAI-Route (Vertrag `modellweg`, 17a.3, „Vorgabe für den Bau“): `pi` und
+`opencode` in `OPENAI_API_KEY`; `pi` liest ihn über `"apiKey":"$OPENAI_API_KEY"` seiner Anbieterdatei, die damit keinen
+Schein enthält; `opencode` trägt ihn als `options.apiKey` in `OPENCODE_CONFIG_CONTENT` (nur Umgebung). `copilot` ohne
+Konto bekäme ihn in `COPILOT_PROVIDER_API_KEY`; mit Konto bekommt copilot keinen Schein. „Jede Variable mit Zugangsdaten
+außer dem Schein fehlt“ gilt weiter. Gemessen ist unter Windows davon noch nichts; das Lesen von `$OPENAI_API_KEY` durch pi
+und opencode prüft der VM-Block des Scheins (hergeleitet bis dahin). copilot hat unter Windows heute keine Form; die Zeile
+gilt erst mit ihr. alt: Tabelle nur mit `ANTHROPIC_AUTH_TOKEN`.
 
 ## Weiterleiter und Sitzungsports
 

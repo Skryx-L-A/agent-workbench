@@ -1097,7 +1097,7 @@ fn modellweg_sid(sys: &mut impl System) -> Result<String, Ende> {
 /// model route check it at their start (both as readers). The list must be exactly [`halter_json_sddl`]: a file made here with
 /// another list read back is 70; an existing one of another list is `abweichung` (70 after `--erst`, 71 otherwise), also one of
 /// the former list with the holder as the one reader ([`halter_json_sddl_alt`]): there is no path of an update of the readers
-/// yet (decision of the orchestrator, 08.12.2026), and a service part that cannot read the file would not start.
+/// yet (decision of the main agent, 08.12.2026), and a service part that cannot read the file would not start.
 fn halter_json_einrichten(
     sys: &mut impl System,
     pd: &Path,

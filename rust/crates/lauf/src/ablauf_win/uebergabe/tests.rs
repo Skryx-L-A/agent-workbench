@@ -1,6 +1,8 @@
 use super::*;
 
 const KIND: &str = r"C:\Program Files\Werkbank\bin\wb-dienst.exe";
+/// The ticket of the bytes 0 to 31 (`crate::schein`).
+const SCHEIN: &str = "wbs_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8";
 const AC: &str = r"C:\Users\p\AppData\Local\Packages\wb.0123456789abcdef0123456789abcdef\AC";
 
 fn orte(programmordner: &[String]) -> Orte<'_> {
@@ -158,7 +160,9 @@ fn the_provider_file_of_pi_names_the_session_port_and_not_the_unix_port() {
     assert!(!t.contains("11434"), "{t}");
     assert_eq!(
         t,
-        crate::harness::pi_anbieter("qwen3:8b", true).replace("11434", "40001")
+        crate::harness::pi_anbieter("qwen3:8b", true)
+            .replace("11434", "40001")
+            .replace("wb-ohne-schluessel", "$OPENAI_API_KEY")
     );
     assert!(
         pi_anbieter("qwen3:8b", false, 40001)
@@ -170,7 +174,7 @@ fn the_provider_file_of_pi_names_the_session_port_and_not_the_unix_port() {
 
 #[test]
 fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
-    let t = opencode_konfig("qwen3:8b", Some("low"), 40001).expect("value of the test");
+    let t = opencode_konfig("qwen3:8b", Some("low"), 40001, SCHEIN).expect("value of the test");
     assert!(
         t.contains("\"baseURL\":\"http://127.0.0.1:40001/v1\""),
         "{t}"
@@ -182,6 +186,10 @@ fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
         crate::harness::opencode_konfig("qwen3:8b", Some("low"))
             .trim_end()
             .replace("11434", "40001")
+            .replace(
+                "\"baseURL\":\"http://127.0.0.1:40001/v1\"",
+                &format!("\"baseURL\":\"http://127.0.0.1:40001/v1\",\"apiKey\":\"{SCHEIN}\"")
+            )
     );
 }
 
@@ -189,10 +197,10 @@ fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
 fn a_model_that_names_the_base_itself_has_no_configuration() {
     let m = crate::harness::LOKAL_BASIS;
     assert_eq!(pi_anbieter(m, false, 40001), None);
-    assert_eq!(opencode_konfig(m, None, 40001), None);
+    assert_eq!(opencode_konfig(m, None, 40001, SCHEIN), None);
     let ordner = [];
     assert_eq!(
-        umgebung("opencode", &orte(&ordner), 40001, m, None, None),
+        umgebung("opencode", &orte(&ordner), 40001, m, None, None, SCHEIN),
         None
     );
 }
@@ -203,8 +211,16 @@ fn the_environment_of_pi_is_exactly_the_list() {
         r"C:\Program Files\Werkbank\bin".to_owned(),
         r"C:\Werkzeuge".to_owned(),
     ];
-    let v = umgebung("pi", &orte(&ordner), 40001, "m", None, Some(r"C:\pi"))
-        .expect("value of the test");
+    let v = umgebung(
+        "pi",
+        &orte(&ordner),
+        40001,
+        "m",
+        None,
+        Some(r"C:\pi"),
+        SCHEIN,
+    )
+    .expect("value of the test");
     let namen: Vec<&str> = v.iter().map(|(n, _)| n.as_str()).collect();
     assert_eq!(
         namen,
@@ -220,6 +236,9 @@ fn the_environment_of_pi_is_exactly_the_list() {
             "HOMEPATH",
             "PI_CODING_AGENT_DIR",
             "PI_OFFLINE",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
         ]
     );
     assert_eq!(
@@ -252,11 +271,12 @@ fn the_environment_of_opencode_carries_its_configuration_and_no_update() {
         "m",
         Some("low"),
         Some(r"C:\pi"),
+        SCHEIN,
     )
     .expect("value of the test");
     assert_eq!(
         wert(&v, "OPENCODE_CONFIG_CONTENT"),
-        opencode_konfig("m", Some("low"), 40001).as_deref()
+        opencode_konfig("m", Some("low"), 40001, SCHEIN).as_deref()
     );
     assert_eq!(wert(&v, "OPENCODE_DISABLE_AUTOUPDATE"), Some("1"));
     assert_eq!(wert(&v, "OPENCODE_DISABLE_MODELS_FETCH"), Some("1"));
@@ -266,39 +286,142 @@ fn the_environment_of_opencode_carries_its_configuration_and_no_update() {
         wert(&v, "PATH"),
         Some(r"C:\Windows\System32;C:\Windows\System32\WindowsPowerShell\v1.0")
     );
-    assert_eq!(v.len(), 12);
+    assert_eq!(v.len(), 15);
 }
 
 #[test]
 fn no_environment_without_a_form() {
     let ordner = [];
     let o = orte(&ordner);
-    assert_eq!(umgebung("pi", &o, 1, "m", None, None), None);
-    assert_eq!(umgebung("copilot", &o, 1, "m", None, Some("x")), None);
+    assert_eq!(umgebung("pi", &o, 1, "m", None, None, SCHEIN), None);
+    assert_eq!(
+        umgebung("copilot", &o, 1, "m", None, Some("x"), SCHEIN),
+        None
+    );
     for c in [r"\\server\ac", r"C:", r"CC\x", r"C:x\y", "", "C"] {
         let o = Orte {
             container: c,
             ..orte(&ordner)
         };
-        assert_eq!(umgebung("pi", &o, 1, "m", None, Some("x")), None, "{c}");
+        assert_eq!(
+            umgebung("pi", &o, 1, "m", None, Some("x"), SCHEIN),
+            None,
+            "{c}"
+        );
     }
 }
 
 #[test]
-fn no_variable_names_access_data_or_the_agent_socket() {
+fn no_variable_names_access_data_or_the_agent_socket_but_the_ticket() {
+    // contract windows-einschluss, "Umgebung des Agenten": every variable with access data is missing but the ticket
     let ordner = [];
     for h in ["pi", "opencode"] {
-        let v = umgebung(h, &orte(&ordner), 1, "m", None, Some("x")).expect("value of the test");
-        for (n, _) in &v {
-            let n = n.to_ascii_uppercase();
-            assert!(
-                !n.contains("KEY")
-                    && !n.contains("TOKEN")
-                    && !n.contains("SSH")
-                    && !n.contains("SECRET"),
-                "{n}"
+        let v = umgebung(h, &orte(&ordner), 1, "m", None, Some("x"), SCHEIN)
+            .expect("value of the test");
+        let mut schein = Vec::new();
+        for (n, w) in &v {
+            let gross = n.to_ascii_uppercase();
+            assert!(!gross.contains("SSH") && !gross.contains("SECRET"), "{n}");
+            if gross.contains("KEY") || gross.contains("TOKEN") {
+                assert_eq!(w, SCHEIN, "{n}");
+                schein.push(n.as_str());
+            }
+        }
+        assert_eq!(
+            schein,
+            [
+                "ANTHROPIC_AUTH_TOKEN",
+                "ANTHROPIC_API_KEY",
+                "OPENAI_API_KEY"
+            ],
+            "{h}"
+        );
+    }
+}
+
+#[test]
+fn each_harness_gets_the_ticket_of_the_run_and_no_other_value_carries_it() {
+    let ordner = [];
+    let pi =
+        umgebung("pi", &orte(&ordner), 1, "m", None, Some("x"), SCHEIN).expect("value of the test");
+    for (n, w) in &pi {
+        let ist_schein = [
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+        ]
+        .contains(&n.as_str());
+        assert_eq!(w.contains("wbs_"), ist_schein, "{n}");
+    }
+    let oc = umgebung("opencode", &orte(&ordner), 1, "m", None, None, SCHEIN)
+        .expect("value of the test");
+    for (n, w) in &oc {
+        let ist_schein = [
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "OPENAI_API_KEY",
+            "OPENCODE_CONFIG_CONTENT",
+        ]
+        .contains(&n.as_str());
+        assert_eq!(w.contains(SCHEIN), ist_schein, "{n}");
+    }
+    let konfig = wert(&oc, "OPENCODE_CONFIG_CONTENT").expect("configuration");
+    let wert: serde_json::Value = serde_json::from_str(konfig).expect("JSON");
+    assert_eq!(
+        wert["provider"]["wb-lokal"]["options"]["apiKey"].as_str(),
+        Some(SCHEIN)
+    );
+    assert_eq!(
+        wert["provider"]["wb-lokal"]["options"]["baseURL"].as_str(),
+        Some("http://127.0.0.1:1/v1")
+    );
+}
+
+#[test]
+fn a_ticket_out_of_form_gives_no_environment_and_no_configuration() {
+    let ordner = [];
+    for schein in [
+        "",
+        "wbs_kurz",
+        &SCHEIN[1..],
+        format!("{SCHEIN}A").as_str(),
+        "wbs_\"}",
+    ] {
+        for h in ["pi", "opencode"] {
+            assert_eq!(
+                umgebung(h, &orte(&ordner), 1, "m", None, Some("x"), schein),
+                None,
+                "{h} {schein}"
             );
         }
+        assert_eq!(opencode_konfig("m", None, 1, schein), None, "{schein}");
+    }
+}
+
+#[test]
+fn the_provider_file_of_pi_names_the_variable_and_never_the_ticket() {
+    for denkt in [false, true] {
+        let t = pi_anbieter("qwen3:8b", denkt, 40001).expect("value of the test");
+        let wert: serde_json::Value = serde_json::from_str(&t).expect("JSON");
+        assert_eq!(
+            wert["providers"]["wb-lokal"]["apiKey"].as_str(),
+            Some("$OPENAI_API_KEY")
+        );
+        assert!(
+            !t.contains("wbs_") && !t.contains("wb-ohne-schluessel"),
+            "{t}"
+        );
+    }
+}
+
+#[test]
+fn no_argv_carries_the_ticket() {
+    for h in ["pi", "opencode"] {
+        let argv = agent_argv(&agent(h, Some("low"))).expect("argv");
+        let starter = starter_argv(Path::new(KIND), "wb.0", r"C:\w", "s1", &[40001], &argv);
+        assert!(!starter.iter().any(|a| a.contains("wbs_")), "{starter:?}");
+        let zeile = crate::harness::zeile(h, "m", Some("low"), "lokal", "s1", &argv).to_string();
+        assert!(!zeile.contains("wbs_"), "{zeile}");
     }
 }
 

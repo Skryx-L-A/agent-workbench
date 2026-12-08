@@ -35,8 +35,9 @@ pub trait HilfeSystem {
     type Hilfe;
 
     /// Starts `programm` with `args` in a job of its own (`winsys::im_job_starten`): standard input empty, standard error
-    /// discarded, standard output a pipe. Returns the helper and its first line on standard output without the LF, read within
-    /// `frist` and at most [`ZEILE_MAX`] bytes before the LF. On every failure the helper has ended already.
+    /// discarded, standard output a pipe, an environment that is empty but for `SystemRoot` and `umgebung`. Returns the helper
+    /// and its first line on standard output without the LF, read within `frist` and at most [`ZEILE_MAX`] bytes before the
+    /// LF. On every failure the helper has ended already.
     ///
     /// # Errors
     /// [`Ausfall`].
@@ -44,8 +45,13 @@ pub trait HilfeSystem {
         &self,
         programm: &Path,
         args: &[String],
+        umgebung: &[(String, String)],
         frist: Duration,
     ) -> Result<(Self::Hilfe, Vec<u8>), Ausfall>;
+
+    /// The 32 bytes of randomness of the system for the ticket of the run (`getrandom`, `ProcessPrng` under Windows). `None`
+    /// when the system gives none.
+    fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]>;
 }
 
 /// The first line of `quelle` without its LF: at most [`ZEILE_MAX`] bytes before the LF. `None` when the source ends before an
@@ -103,7 +109,8 @@ pub struct Gestartet<H> {
     pub port: Option<u16>,
 }
 
-/// Starts the helper `programm` with `args` and requires a ready line of the form `form` within [`BEREIT_FRIST`].
+/// Starts the helper `programm` with `args` and the variables `umgebung` and requires a ready line of the form `form` within
+/// [`BEREIT_FRIST`].
 ///
 /// # Errors
 /// [`Ausfall::Fehlt`] for a missing program; [`Ausfall::NichtBereit`] for no ready line or a line out of form (the helper is
@@ -112,9 +119,10 @@ pub fn starten<S: HilfeSystem>(
     sys: &S,
     programm: &Path,
     args: &[String],
+    umgebung: &[(String, String)],
     form: Bereitform,
 ) -> Result<Gestartet<S::Hilfe>, Ausfall> {
-    let (hilfe, zeile) = sys.hilfe_starten(programm, args, BEREIT_FRIST)?;
+    let (hilfe, zeile) = sys.hilfe_starten(programm, args, umgebung, BEREIT_FRIST)?;
     let port = bereit_lesen(&zeile, form).ok_or(Ausfall::NichtBereit)?;
     Ok(Gestartet { hilfe, port })
 }
@@ -183,13 +191,17 @@ pub fn suche_starten<S: HilfeSystem>(
     zufall: Option<&str>,
 ) -> Result<(S::Hilfe, String), Fehler> {
     let pipe = zufall.and_then(such_pipe).ok_or(Fehler::SucheFehlt)?;
-    let g =
-        starten(sys, s.programm, &such_argumente(s, &pipe), Bereitform::Ohne).map_err(
-            |a| match a {
-                Ausfall::Fehlt => Fehler::SucheFehlt,
-                Ausfall::NichtBereit => Fehler::SucheNichtBereit,
-            },
-        )?;
+    let g = starten(
+        sys,
+        s.programm,
+        &such_argumente(s, &pipe),
+        &[],
+        Bereitform::Ohne,
+    )
+    .map_err(|a| match a {
+        Ausfall::Fehlt => Fehler::SucheFehlt,
+        Ausfall::NichtBereit => Fehler::SucheNichtBereit,
+    })?;
     Ok((g.hilfe, pipe))
 }
 

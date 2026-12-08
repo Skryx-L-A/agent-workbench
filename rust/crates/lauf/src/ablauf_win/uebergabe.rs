@@ -119,8 +119,10 @@ pub fn basis(port: u16) -> String {
 
 /// The environment of the agent (contract windows-einschluss, "Umgebung des Agenten" and "Vorprobe V1", point 4): empty but for
 /// this list. `harness` adds its own variables: `pi` the folder of its provider file `pi_ordner` and `PI_OFFLINE`, `opencode`
-/// its configuration as text. No variable with access data; `SSH_AUTH_SOCK` never. `None` for a harness without a form, a
-/// container folder without a drive, or `pi` without `pi_ordner`.
+/// its configuration as text with the ticket as the key of its route. Then the ticket of the run `schein` in the variables of
+/// the harness (`crate::schein::harness_umgebung`, contract `modellweg`, 17a.3). No other variable with access data;
+/// `SSH_AUTH_SOCK` never. `None` for a harness without a form, a container folder without a drive, `pi` without `pi_ordner`,
+/// or a ticket out of form.
 #[must_use]
 pub fn umgebung(
     harness: &str,
@@ -129,6 +131,7 @@ pub fn umgebung(
     modell: &str,
     effort: Option<&str>,
     pi_ordner: Option<&str>,
+    schein: &str,
 ) -> Option<Vec<(String, String)>> {
     let (laufwerk, pfad) = orte.container.split_at_checked(2)?;
     if !laufwerk.ends_with(':') || !pfad.starts_with('\\') {
@@ -158,13 +161,15 @@ pub fn umgebung(
         "opencode" => {
             v.push((
                 "OPENCODE_CONFIG_CONTENT".to_owned(),
-                opencode_konfig(modell, effort, port)?,
+                opencode_konfig(modell, effort, port, schein)?,
             ));
             v.push(("OPENCODE_DISABLE_AUTOUPDATE".to_owned(), "1".to_owned()));
             v.push(("OPENCODE_DISABLE_MODELS_FETCH".to_owned(), "1".to_owned()));
         }
         _ => return None,
     }
+    // a harness without a ticket in its variables (copilot with an account) has no form under Windows yet
+    v.extend(crate::schein::harness_umgebung(harness, false, schein)?);
     Some(v)
 }
 
@@ -175,19 +180,44 @@ fn mit_basis(text: &str, port: u16) -> Option<String> {
         .then(|| text.replace(crate::harness::LOKAL_BASIS, &basis(port)))
 }
 
-/// The provider file of `pi` (`models.json` in `PI_CODING_AGENT_DIR`): the file of the Unix form with the session port.
-#[must_use]
-pub fn pi_anbieter(modell: &str, denkt: bool, port: u16) -> Option<String> {
-    mit_basis(&crate::harness::pi_anbieter(modell, denkt), port)
+/// `text` with exactly one place of `alt` replaced by `neu`. `None` unless `alt` stands exactly once.
+fn einmal_ersetzen(text: &str, alt: &str, neu: &str) -> Option<String> {
+    (text.matches(alt).count() == 1).then(|| text.replacen(alt, neu, 1))
 }
 
-/// The configuration of `opencode` (`OPENCODE_CONFIG_CONTENT`): the text of the Unix form with the session port, without the
-/// final LF.
+/// The provider file of `pi` (`models.json` in `PI_CODING_AGENT_DIR`): the file of the Unix form with the session port, its key
+/// the reference `$OPENAI_API_KEY` ([`crate::schein::PI_SCHLUESSEL`]) in place of the placeholder. pi resolves it from its
+/// environment, which carries the ticket; the ticket itself never stands in the file.
 #[must_use]
-pub fn opencode_konfig(modell: &str, effort: Option<&str>, port: u16) -> Option<String> {
-    mit_basis(
-        crate::harness::opencode_konfig(modell, effort).trim_end(),
-        port,
+pub fn pi_anbieter(modell: &str, denkt: bool, port: u16) -> Option<String> {
+    einmal_ersetzen(
+        &mit_basis(&crate::harness::pi_anbieter(modell, denkt), port)?,
+        &format!("\"apiKey\":\"{}\"", crate::harness::PI_PLATZHALTER),
+        &format!("\"apiKey\":\"{}\"", crate::schein::PI_SCHLUESSEL),
+    )
+}
+
+/// The configuration of `opencode` (`OPENCODE_CONFIG_CONTENT`): the text of the Unix form with the session port and the ticket
+/// `schein` as `options.apiKey` of its provider, without the final LF. The text goes only into the environment, never into a
+/// file. `None` for a ticket out of form.
+#[must_use]
+pub fn opencode_konfig(
+    modell: &str,
+    effort: Option<&str>,
+    port: u16,
+    schein: &str,
+) -> Option<String> {
+    if !crate::schein::form(schein) {
+        return None;
+    }
+    let eintrag = format!("\"baseURL\":\"{}\"", basis(port));
+    einmal_ersetzen(
+        &mit_basis(
+            crate::harness::opencode_konfig(modell, effort).trim_end(),
+            port,
+        )?,
+        &eintrag,
+        &format!("{eintrag},\"apiKey\":\"{schein}\""),
     )
 }
 

@@ -1450,7 +1450,7 @@ fn dienst_modellweg_fehlt_ist_71_vor_jedem_ordner() {
     }
 }
 
-/// No path of an update of the readers (decision of the orchestrator, 08.12.2026): an installation whose `halter\` or
+/// No path of an update of the readers (decision of the main agent, 08.12.2026): an installation whose `halter\` or
 /// `halter.json` carries the former list with the holder alone ends `--einrichten` with 71, and nothing changes; the new list
 /// goes through; every other list is 71 as well. After `--erst` the same lists are 70.
 #[test]

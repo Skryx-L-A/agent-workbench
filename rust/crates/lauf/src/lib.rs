@@ -53,6 +53,7 @@ pub mod ordnerschritte;
 pub mod paket;
 pub mod plattform;
 pub mod route_pruefung;
+pub mod schein;
 #[cfg(windows)]
 pub mod sys;
 #[cfg(unix)]
