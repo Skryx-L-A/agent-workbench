@@ -839,7 +839,8 @@ Messung der Windows-VM (Schritte G3 und G4, 30.11. und 01.12.2026); das MSI soll
   `einrichten::RECHTE_HALTER` (Entscheid des Orchestrators, 03.12.2026; gemessen am 03.12.2026 in der Windows-VM: der Halter als
   Dienst mit nur `SeChangeNotifyPrivilege` beantwortete 100 von 100 Verbindungen mit Peer-Messung, Halter-Vertrag Abschnitt 2.2a,
   „Dienstlauf“, und OPEN 48). Für `wb-stelle` gilt dasselbe mit `einrichten::RECHTE_STELLE` (Vertrag `stelle`, Abschnitt 16.2;
-  gebaut, in der VM noch nicht gemessen). Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) bleibt unverändert und gilt nur für einen
+  gebaut, in der VM noch nicht gemessen). Für `wb-modellweg` gilt dasselbe mit `einrichten::RECHTE_MODELLWEG =
+  ["SeChangeNotifyPrivilege"]` (Vertrag `modellweg`, 17a.10, Punkt 3, „Rechte“). Gebaut, in der VM nicht gemessen. Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) bleibt unverändert und gilt nur für einen
   Dienst des Rahmens, den `--einrichten` nicht einrichtet. alt: „Die Liste des Rahmens (`dienstrahmen::konfig::RECHTE`) gilt für
   jeden anderen Dienst des Rahmens unverändert.“ Ursache für `wb-plattform`, gemessen am 02.12.2026 in der Windows-VM: `ImpersonateNamedPipeClient` vor dem ersten Lesen endet mit 1368 (`ERROR_CANNOT_IMPERSONATE`), mit und ohne
   `SeImpersonatePrivilege`. 1368 heißt „erst nach dem Lesen“, nicht „Recht fehlt“. Nach dem Lesen gelingt die Impersonation
@@ -2165,9 +2166,12 @@ Halter-Vertrag führt.“
    `wb-plattform.exe --einrichten` mit diesen zwei Funktionen“), nicht über `ServiceConfig` von WiX; jede Zeile in `MsiServiceConfig` oder `MsiServiceConfigFailureActions` ist im
    Tabellentor rot (Entscheid des Orchestrators, 02.12.2026, Punkt 1; Paket-Vertrag, Nachtrag „Dienste, Custom Action und
    Ereignisquellen (Teil B3)“). Der Dienst liest seine Werte beim Start weiter selbst zurück. Die Quelle der MSI hat `ServiceInstall`
-   für `wb-halter`, `wb-plattform`, `wb-helfer` und `wb-stelle`, alle mit Start `auto` (`bau.py`, `DIENSTE`); `--einrichten`
-   rahmt davon `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`), nicht den Admin-Helfer, der als LocalSystem läuft.
-   alt: „für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er
+   für `wb-halter`, `wb-plattform`, `wb-helfer`, `wb-stelle` und `wb-modellweg`, alle mit Start `auto` (`bau.py`, `DIENSTE`);
+   `wb-modellweg` mit dem Argument `--dienstteil` und der Abhängigkeit `wb-halter`. `--einrichten` rahmt davon
+   `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`, `wb-modellweg`), nicht den Admin-Helfer, der als LocalSystem
+   läuft. alt: „für `wb-halter`, `wb-plattform`, `wb-helfer` und `wb-stelle`, alle mit Start `auto` (`bau.py`, `DIENSTE`);
+   `--einrichten` rahmt davon `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`), nicht den Admin-Helfer, der als
+   LocalSystem läuft.“ alt: „für `wb-halter` und `wb-plattform`, beide mit Start `auto`. Den Unterbefehl `--einrichten` gibt es noch nicht; bis er
    gebaut ist, setzt der Installer beides nicht, und die MSI ist nicht installierbar.“ alt: „Stand 02.12.2026 setzt der Installer beides nicht: Das
    Paket hat noch kein `ServiceInstall` (Paket-Vertrag, „Offen für B3 und B4“), und `git grep` auf `RequiredPrivileges`, `failure` und
    `ChangeServiceConfig2` findet im Paket nichts.“
@@ -2303,8 +2307,11 @@ startet das Programm ohne Argumente`.
    4. `%ProgramData%` aus `winsys::programmdaten`, nie aus der Umgebung.
    5. Die Dienste `wb-plattform`, `wb-halter` und `wb-stelle` sind eingetragen (`OpenServiceW`, sonst 71 mit 1060; für `wb-stelle`
       der Schritt `dienst_wb-stelle`, vor dem ersten Ordner), und die SIDs ihrer virtuellen Konten lösen auf (`winsys::konto_sid`).
-      Die Listen der Ordner nehmen nur die SIDs von `wb-plattform` und `wb-halter`; von `wb-stelle` zählt nur der Eintrag (Vertrag
-      `stelle`, Abschnitt 16.2). alt: „Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit
+      Die Listen der Ordner nach Punkt 4 nehmen nur die SIDs von `wb-halter` und `wb-modellweg` (`einrichten::Teil::sddl(halter,
+      modellweg)`; nur die Liste von `halter\` trägt sie, ebenso `halter.json`), keine nimmt die SID von `wb-plattform`; von
+      `wb-stelle` zählt nur der Eintrag (Vertrag `stelle`, Abschnitt 16.2). alt: „Die Listen der Ordner nehmen nur die SIDs von
+      `wb-plattform` und `wb-halter`; von `wb-stelle` zählt nur der Eintrag (Vertrag `stelle`, Abschnitt 16.2).“ Fehlt `wb-modellweg`, endet der Lauf mit 71 `dienst_wb-modellweg`. Seine SID ist der zweite Leser
+      von `halter\` und `halter.json` (Punkt 4 und 5). alt: „Die Dienste `wb-plattform` und `wb-halter` sind eingetragen (`OpenServiceW`, sonst 71 mit
       1060), und die SIDs ihrer virtuellen Konten lösen auf (`winsys::konto_sid`).“
    6. Nur mit `--erst`: die Ebene und ihre vier Ordner nach Punkt 4, gleich nach der Ebene die Marke `erst-offen` (Punkt 9).
    7. Die Ebene mit `winsys::eltern_oeffnen` öffnen, prüfen und bis zum Ende halten; Besitzer und DACL gleich Punkt 4. Dann `lauf\`,
@@ -2320,8 +2327,9 @@ startet das Programm ohne Argumente`.
       der Lauf sonst mit 0, nennen Zeile und Ereignis das Anlegen mit dem Code 0, dem Schritt `protokoll_angelegt` und der Zahl 2
       (`wb-plattform --einrichten: 0 plattform.einrichten_protokoll_angelegt (Fehler 2)`); jeder spätere Fehler geht vor.
    8. `halter.json` nach Punkt 5.
-   9. Für die drei Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`) die Rahmenwerte nach Punkt 6,
-      gesetzt und zurückgelesen. alt: „Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“
+   9. Für die vier Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`, `wb-modellweg`) die Rahmenwerte
+      nach Punkt 6, gesetzt und zurückgelesen. alt: „Für die drei Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`,
+      `wb-stelle`) die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“ alt: „Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“
    10. Die fünf Einträge der Filter-Engine nach Punkt 7.
    11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
        71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
@@ -2335,18 +2343,22 @@ startet das Programm ohne Argumente`.
    | Ebene | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)` (wie `EBENE_SDDL` in `rust/paket/bau.py`) |
    | `lauf\` | `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)` (wie `LAUF_SDDL` in `rust/paket/bau.py`) |
    | `protokoll\` | die Liste von `lauf\` (`PROTOKOLL_SDDL` gleich `LAUF_SDDL` in `rust/crates/plattform/src/einrichten.rs`) |
-   | `halter\` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` (Halter-Vertrag, Abschnitt 2.2a) |
+   | `halter\` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)(A;;0x1200a9;;;<modellweg>)` (Halter-Vertrag, Abschnitt 2.2a); alt: `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` |
    | `admin\` | die Liste der Ebene: geschützt, beim Anlegen gesetzt; Administratoren und `SYSTEM` voll, Nutzer lesen; kein Schreibrecht für Nutzer oder Dienst-SIDs |
 
    Verglichen werden Besitzer und DACL (`ConvertSecurityDescriptorToStringSecurityDescriptorW` mit `OWNER` und `DACL`), nicht die
    Gruppe. Die DACL muss geschützt sein (`P`); das Flag `AI` setzt das System selbst und zählt nicht. Die Einträge zählen in ihrer
    Reihenfolge mit Typ, Flags, Maske und SID; eine Maske gilt gleich, ob sie als Buchstaben (`FA`) oder als Zahl (`0x1f01ff`) steht.
-   Jeder Text, den der Vergleich nicht lesen kann, ist ungleich.
-5. **`halter.json`.** `CreateFileW` mit `CREATE_NEW` und der Beschreibung `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)` beim
-   Anlegen; Inhalt genau die Startform `{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}` (Halter-Vertrag,
+   Jeder Text, den der Vergleich nicht lesen kann, ist ungleich. `<modellweg>` ist die SID von `NT SERVICE\wb-modellweg`. Die alte
+   Liste von `halter\` ist 71 `halter_liste`, wie jede andere Liste.
+5. **`halter.json`.** `CreateFileW` mit `CREATE_NEW` und der Beschreibung `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)(A;;FR;;;<modellweg>)`
+   beim Anlegen (alt: `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)`); Inhalt genau die Startform `{"fassung":1,"konten":{},"rollen":{},"ziele":{},"server":{},"kids":{}}` (Halter-Vertrag,
    `rust/spec/halter/README.md`, Abschnitt 2.2a; ohne Zeilenende). Besteht die Datei, bleibt sie unverändert, auch bei einer
-   Aktualisierung. Danach öffnet der Lauf sie mit `winsys::verwaltet_oeffnen` und der SID des Halters als Leser (die Prüfung des
-   Halters beim Start); eine Verletzung ist 71. Eine gerade angelegte Datei muss zusätzlich genau ihre Liste tragen (sonst 70).
+   Aktualisierung. Danach öffnet der Lauf sie mit `winsys::verwaltet_oeffnen_leser` und den Lesern [Halter, Dienstteil des
+   Modellwegs]. Eine Verletzung ist 71. Die Liste muss genau diese sein. Eine gerade angelegte Datei mit anderer Liste ist 70. Eine
+   vorhandene Datei mit anderer Liste ist 71 `halter_json_liste`, auch mit der alten Liste (kein Update-Pfad; Vertrag `modellweg`,
+   OPEN 55). alt: „Danach öffnet der Lauf sie mit `winsys::verwaltet_oeffnen` und der SID des Halters als Leser (die Prüfung des
+   Halters beim Start); eine Verletzung ist 71. Eine gerade angelegte Datei muss zusätzlich genau ihre Liste tragen (sonst 70).“
    Stand 02.12.2026: Der Leser des Halters verlangt unter Windows mindestens ein Konto in `konten` und endet mit dieser Form mit 78,
    bis er die Startform annimmt (eigener Zug des Halters).
 6. **Rahmenwerte.** Für jeden Dienst: die Rechte je Dienst (`einrichten::rechte_von`; `ChangeServiceConfig2W` mit
@@ -2356,7 +2368,9 @@ startet das Programm ohne Argumente`.
    Zuordnung des Orchestrators, 03.12.2026; Grund im Nachtrag „Startform des Plattformdienstes“, Rechte des Dienstes) und für
    `wb-halter` ebenso genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_HALTER`; Entscheid des Orchestrators, 03.12.2026;
    gemessen am 03.12.2026 in der Windows-VM, Halter-Vertrag Abschnitt 2.2a, „Dienstlauf“, und OPEN 48) und für `wb-stelle` ebenso
-   genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_STELLE`; Vertrag `stelle`, Abschnitt 16.2). alt: „für `wb-halter` die
+   genau `SeChangeNotifyPrivilege` (`einrichten::RECHTE_STELLE`; Vertrag `stelle`, Abschnitt 16.2) und für `wb-modellweg` ebenso genau
+   `SeChangeNotifyPrivilege` (`einrichten::RECHTE_MODELLWEG`; Vertrag `modellweg`, 17a.10, Punkt 3, „Rechte“; alt: ohne `wb-modellweg`).
+   alt: „für `wb-halter` die
    Liste des Rahmens (`dienstrahmen::konfig::RECHTE`, Nachtrag „Dienstrahmen“, Punkt 5)“. Zurückgelesen werden die
    Rechte (`QueryServiceConfig2W` mit `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau die Liste des Dienstes, in beliebiger
    Reihenfolge; `rahmen_gleich`), Rücksetzzeit, Aktionen und Schalter (`dienstrahmen::sys::wiederanlauf_lesen`) und der SID-Typ.
@@ -2398,7 +2412,8 @@ startet das Programm ohne Argumente`.
    eingeschlossen, mit `DELETE` ohne Reparse-Punkt geöffnet, als Ordner und nicht umgelenkt geprüft (Umlenkung 71). Nur ein Ordner,
    dessen Besitzer und DACL genau die Liste aus Punkt 4 tragen, gilt als eigen. Ein eigener, leerer Ordner geht über seinen Griff
    (`SetFileInformationByHandle` mit `FileDispositionInfo`); ein nicht leerer (145) und ein fremder bleiben, ohne Fehler. Ohne
-   auflösbares Konto des Halters bleibt `halter\`. `halter.json` löscht `--entfernen` nie; damit bleiben `halter\` und die Ebene, sobald
+   auflösbares Konto des Halters bleibt `halter\`. `halter\` und `halter.json` gelten mit der neuen und mit der alten Liste als
+   eigen. Ohne auflösbares Konto von `wb-modellweg` gilt nur die alte. `halter.json` löscht `--entfernen` nie; damit bleiben `halter\` und die Ebene, sobald
    die Datei besteht. alt: „Jeder Ordner wird mit `DELETE` ohne Reparse-Punkt geöffnet und geprüft wie in Punkt 3.7“; der Code
    prüfte die Ebene dabei nur wie einen Ordner, ohne das Volume.
 
