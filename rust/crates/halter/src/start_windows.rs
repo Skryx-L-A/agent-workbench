@@ -91,17 +91,18 @@ pub trait System {
     /// # Errors
     /// Any breach of the rule.
     fn eltern(&self, pfad: &Path) -> Result<(), Fehler>;
-    /// The check of the folder of the holder kept by the administrators with `leser` as its reader (`winsys::verwaltet_oeffnen`).
+    /// The check of the folder of the holder kept by the administrators with the readers `leser`
+    /// (`winsys::verwaltet_oeffnen_leser`).
     ///
     /// # Errors
     /// Any breach of the rule.
-    fn verwaltet_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler>;
-    /// The bytes of a file kept by the administrators with `leser` as its reader, at most `max` + 1 bytes
-    /// (`winsys::verwaltet_oeffnen`, then reading).
+    fn verwaltet_ordner(&self, pfad: &Path, leser: &[Sid]) -> Result<(), Fehler>;
+    /// The bytes of a file kept by the administrators with the readers `leser`, at most `max` + 1 bytes
+    /// (`winsys::verwaltet_oeffnen_leser`, then reading).
     ///
     /// # Errors
     /// Any breach of the rule or error of reading.
-    fn verwaltet_lesen(&self, pfad: &Path, leser: &Sid, max: usize) -> Result<Vec<u8>, Fehler>;
+    fn verwaltet_lesen(&self, pfad: &Path, leser: &[Sid], max: usize) -> Result<Vec<u8>, Fehler>;
     /// The check of an own entry (`winsys::eigen_oeffnen` and `winsys::nicht_umgelenkt`).
     ///
     /// # Errors
@@ -149,12 +150,12 @@ impl System for Echt {
         winsys::eltern_oeffnen(pfad).map(drop)
     }
 
-    fn verwaltet_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
-        winsys::verwaltet_oeffnen(pfad, Art::Ordner, leser).map(drop)
+    fn verwaltet_ordner(&self, pfad: &Path, leser: &[Sid]) -> Result<(), Fehler> {
+        winsys::verwaltet_oeffnen_leser(pfad, Art::Ordner, leser).map(drop)
     }
 
-    fn verwaltet_lesen(&self, pfad: &Path, leser: &Sid, max: usize) -> Result<Vec<u8>, Fehler> {
-        let datei = winsys::verwaltet_oeffnen(pfad, Art::Datei, leser)?;
+    fn verwaltet_lesen(&self, pfad: &Path, leser: &[Sid], max: usize) -> Result<Vec<u8>, Fehler> {
+        let datei = winsys::verwaltet_oeffnen_leser(pfad, Art::Datei, leser)?;
         let mut bytes = Vec::new();
         let grenze = u64::try_from(max).unwrap_or(u64::MAX).saturating_add(1);
         datei
@@ -198,8 +199,16 @@ pub struct Bereit {
     pub rollen: BTreeMap<String, Rolle>,
 }
 
-/// Step 2: the level above, the folder and the file kept by the administrators, the form of section 2.2a and the names of the
-/// services resolved. Every breach is [`Startfehler::Konfig`].
+/// The readers of the folder of the holder and of `halter.json`: the holder itself (`eigen`) and the service part of the model
+/// route, `NT SERVICE\wb-modellweg`, whose SID is computed without the system (`winsys::dienst_sid`). The service part reads the
+/// same file with the same two readers (contract modellweg, section 17a.10, point 3, step 2). alt: the holder as the one reader.
+#[must_use]
+pub fn leser(eigen: &Sid) -> [Sid; 2] {
+    [eigen.clone(), winsys::dienst_sid(winsys::MODELLWEG_DIENST)]
+}
+
+/// Step 2: the level above, the folder and the file kept by the administrators with the readers of [`leser`], the form of
+/// section 2.2a and the names of the services resolved. Every breach is [`Startfehler::Konfig`].
 ///
 /// # Errors
 /// [`Startfehler::Konfig`].
@@ -209,10 +218,11 @@ pub fn konfig_pruefen(
     eigen: &Sid,
 ) -> Result<(Konfig, BTreeMap<String, Rolle>), Startfehler> {
     sys.eltern(&orte.eltern).map_err(|_| Startfehler::Konfig)?;
-    sys.verwaltet_ordner(&orte.halter, eigen)
+    let leser = leser(eigen);
+    sys.verwaltet_ordner(&orte.halter, &leser)
         .map_err(|_| Startfehler::Konfig)?;
     let bytes = sys
-        .verwaltet_lesen(&orte.konfig(), eigen, konfig::GROESSE_MAX)
+        .verwaltet_lesen(&orte.konfig(), &leser, konfig::GROESSE_MAX)
         .map_err(|_| Startfehler::Konfig)?;
     konfig::fuer_start_windows(&bytes, &eigen.text(), |name| {
         sys.konto_sid(name).ok().map(|s| s.text())
@@ -363,6 +373,18 @@ mod tests {
     const HALTER: &str = "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801";
     const HUB: &str = "S-1-5-80-2503549882-1562915473-1525734050-821470894-2025607611";
     const PERSON: &str = "S-1-5-21-1000-1000-1000-1001";
+    /// The SID of `NT SERVICE\wb-modellweg` (the rule of `RtlCreateServiceSid`; the same value in the tests of `winsys`).
+    const MODELLWEG: &str = "S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873";
+    /// The administrators and `SYSTEM`.
+    const BA: &str = "S-1-5-32-544";
+    const SY: &str = "S-1-5-18";
+    /// Masks of the lists of section 2.2a: full access, the folder of the holder (`0x1200ad`), reading and traversing a folder
+    /// (`0x1200a9`), reading a file (`FR`, `0x120089`), and changing a file without the list (`0x1301bf`).
+    const FA: u32 = 0x001f_01ff;
+    const ORDNER_HALTER: u32 = 0x0012_00ad;
+    const ORDNER_LESEN: u32 = 0x0012_00a9;
+    const FR: u32 = 0x0012_0089;
+    const AENDERN: u32 = 0x0013_01bf;
     const KONFIG: &str = r#"{"fassung":1,"konten":{"S-1-5-21-1000-1000-1000-1001":{"person":null}},"rollen":{"hub":"NT SERVICE\\wb-hub"},"ziele":{},"server":{},"kids":{}}"#;
 
     /// A stand-in of the system: a set of entries with a fixed answer for some paths, and the log of every call.
@@ -380,6 +402,52 @@ mod tests {
         namen: Vec<String>,
         /// The log: call and path.
         log: RefCell<Vec<String>>,
+        /// The allowing entries (SID, mask) of the folder of the holder and of `halter.json`, judged by [`urteil`]; `None` for
+        /// the lists the setup makes ([`listen_neu`]).
+        listen: Option<Listen>,
+    }
+
+    /// The allowing entries (SID, mask) of one list.
+    type Eintraege = Vec<(&'static str, u32)>;
+    /// The lists of the folder of the holder and of `halter.json`.
+    type Listen = (Eintraege, Eintraege);
+
+    /// The lists of `halter\` and `halter.json` that the setup makes: the holder and the service part of the model route.
+    fn listen_neu() -> Listen {
+        (
+            vec![
+                (BA, FA),
+                (SY, FA),
+                (HALTER, ORDNER_HALTER),
+                (MODELLWEG, ORDNER_LESEN),
+            ],
+            vec![(BA, FA), (SY, FA), (HALTER, FR), (MODELLWEG, FR)],
+        )
+    }
+
+    /// The former lists, with the holder as the one reader.
+    fn listen_alt() -> Listen {
+        (
+            vec![(BA, FA), (SY, FA), (HALTER, ORDNER_HALTER)],
+            vec![(BA, FA), (SY, FA), (HALTER, FR)],
+        )
+    }
+
+    /// The rule of `winsys::verwaltet_oeffnen_leser` on the allowing entries of a protected list without inherited entries, in
+    /// short (the rule itself and its cases stand in `winsys`, `liste.rs`): every entry names the administrators, `SYSTEM` or a
+    /// reader, and no reader holds a right to write, delete or change list or owner (on a file also not `FILE_APPEND_DATA`, the bit
+    /// of `FILE_ADD_SUBDIRECTORY` on a folder).
+    fn urteil(eintraege: &[(&str, u32)], leser: &[Sid], art: Art) -> Result<(), Fehler> {
+        let verboten = 0x5000_0000
+            | 0x0300_0000
+            | 0x000d_0000
+            | 0x0152
+            | if art == Art::Datei { 0x4 } else { 0 };
+        let gut = eintraege.iter().all(|(sid, maske)| {
+            [BA, SY].contains(sid)
+                || (leser.iter().any(|l| l.text() == *sid) && maske & verboten == 0)
+        });
+        if gut { Ok(()) } else { Err(Fehler::Offen) }
     }
 
     impl Attrappe {
@@ -425,14 +493,28 @@ mod tests {
             self.eintrag("eltern", pfad)
         }
 
-        fn verwaltet_ordner(&self, pfad: &Path, leser: &Sid) -> Result<(), Fehler> {
-            assert_eq!(leser.text(), HALTER);
-            self.eintrag("verwaltet", pfad)
+        fn verwaltet_ordner(&self, pfad: &Path, leser: &[Sid]) -> Result<(), Fehler> {
+            self.eintrag("verwaltet", pfad)?;
+            urteil(
+                &self.listen.clone().unwrap_or_else(listen_neu).0,
+                leser,
+                Art::Ordner,
+            )
         }
 
-        fn verwaltet_lesen(&self, pfad: &Path, leser: &Sid, max: usize) -> Result<Vec<u8>, Fehler> {
-            assert_eq!((leser.text().as_str(), max), (HALTER, konfig::GROESSE_MAX));
+        fn verwaltet_lesen(
+            &self,
+            pfad: &Path,
+            leser: &[Sid],
+            max: usize,
+        ) -> Result<Vec<u8>, Fehler> {
+            assert_eq!(max, konfig::GROESSE_MAX);
             self.eintrag("lesen", pfad)?;
+            urteil(
+                &self.listen.clone().unwrap_or_else(listen_neu).1,
+                leser,
+                Art::Datei,
+            )?;
             Ok(self.konfig.clone())
         }
 
@@ -623,6 +705,78 @@ mod tests {
         assert!(a.log.borrow().is_empty());
     }
 
+    /// The readers of `halter\` and `halter.json` (contract modellweg, 17a.10, point 3, step 2): the holder and the service part of
+    /// the model route, in this order; the SID of the service part is computed, as `winsys` computes it.
+    #[test]
+    fn leser_sind_der_halter_und_der_dienstteil() {
+        let eigen = Sid::aus_text(HALTER).expect("sid");
+        assert_eq!(
+            leser(&eigen).map(|s| s.text()),
+            [HALTER.to_owned(), MODELLWEG.to_owned()]
+        );
+        assert_eq!(winsys::MODELLWEG_DIENST, "wb-modellweg");
+    }
+
+    /// The lists of `halter\` and `halter.json` at step 2: the former list (the holder alone) and the new one (with the service part
+    /// of the model route) pass; a third allowing entry, a right to write for the service part, and the new list judged with the
+    /// holder as the one reader (the check before the service part was a reader) are refused with 78 `halter.konfig`.
+    #[test]
+    fn schritt_2_listen_mit_zwei_lesern() {
+        let o = orte();
+        let eigen = Sid::aus_text(HALTER).expect("sid");
+        for (listen, art) in [(listen_neu(), "neu"), (listen_alt(), "alt")] {
+            let mut a = Attrappe::neu();
+            a.listen = Some(listen);
+            assert!(starten(&a, &o).is_ok(), "{art}");
+        }
+        let mut falsch = Vec::new();
+        // a third allowing entry, on the folder and on the file
+        let (mut ordner, datei) = listen_neu();
+        ordner.push((PERSON, ORDNER_LESEN));
+        falsch.push(((ordner, datei), "dritter Leser am Ordner"));
+        let (ordner, mut datei) = listen_neu();
+        datei.push((HUB, FR));
+        falsch.push(((ordner, datei), "dritter Leser an der Datei"));
+        // the service part with a right to write: changing the file, full access, making folders in halter\
+        for maske in [AENDERN, FA] {
+            let (ordner, mut datei) = listen_neu();
+            datei[3] = (MODELLWEG, maske);
+            falsch.push(((ordner, datei), "Dienstteil schreibt die Datei"));
+        }
+        let (mut ordner, datei) = listen_neu();
+        ordner[3] = (MODELLWEG, ORDNER_HALTER | 0x2);
+        falsch.push(((ordner, datei), "Dienstteil schreibt in den Ordner"));
+        for (listen, art) in falsch {
+            let mut a = Attrappe::neu();
+            a.listen = Some(listen);
+            assert_eq!(starten(&a, &o).err(), Some(Startfehler::Konfig), "{art}");
+            assert!(
+                !a.log.borrow().iter().any(|z| z.starts_with("eigen")),
+                "step 3 ran: {art}"
+            );
+        }
+        // the counter-check: with the holder as the one reader (the check before this change) the new list is refused, the
+        // former one passes
+        let (ordner, datei) = listen_neu();
+        assert_eq!(
+            urteil(&ordner, std::slice::from_ref(&eigen), Art::Ordner),
+            Err(Fehler::Offen)
+        );
+        assert_eq!(
+            urteil(&datei, std::slice::from_ref(&eigen), Art::Datei),
+            Err(Fehler::Offen)
+        );
+        let (ordner, datei) = listen_alt();
+        assert_eq!(
+            urteil(&ordner, std::slice::from_ref(&eigen), Art::Ordner),
+            Ok(())
+        );
+        assert_eq!(
+            urteil(&datei, std::slice::from_ref(&eigen), Art::Datei),
+            Ok(())
+        );
+    }
+
     /// Each failure at the store is exit 78 `halter.ablage_rechte`, before the chain.
     #[test]
     fn schritt_3_ablage_gegenproben() {
@@ -686,10 +840,10 @@ mod tests {
             fn eltern(&self, p: &Path) -> Result<(), Fehler> {
                 self.0.eltern(p)
             }
-            fn verwaltet_ordner(&self, p: &Path, l: &Sid) -> Result<(), Fehler> {
+            fn verwaltet_ordner(&self, p: &Path, l: &[Sid]) -> Result<(), Fehler> {
                 self.0.verwaltet_ordner(p, l)
             }
-            fn verwaltet_lesen(&self, p: &Path, l: &Sid, m: usize) -> Result<Vec<u8>, Fehler> {
+            fn verwaltet_lesen(&self, p: &Path, l: &[Sid], m: usize) -> Result<Vec<u8>, Fehler> {
                 self.0.verwaltet_lesen(p, l, m)
             }
             fn eigen(&self, p: &Path, a: Art) -> Result<(), Fehler> {
@@ -894,11 +1048,11 @@ mod tests {
         let sid = Sid::system();
         assert_eq!(System::eltern(&Echt, p), Err(Fehler::System));
         assert_eq!(
-            System::verwaltet_ordner(&Echt, p, &sid),
+            System::verwaltet_ordner(&Echt, p, std::slice::from_ref(&sid)),
             Err(Fehler::System)
         );
         assert_eq!(
-            System::verwaltet_lesen(&Echt, p, &sid, 10),
+            System::verwaltet_lesen(&Echt, p, std::slice::from_ref(&sid), 10),
             Err(Fehler::System)
         );
         assert_eq!(System::eigen(&Echt, p, Art::Ordner), Err(Fehler::System));

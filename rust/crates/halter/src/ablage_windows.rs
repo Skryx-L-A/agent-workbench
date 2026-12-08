@@ -585,13 +585,13 @@ pub(crate) mod probe {
         fn eltern(&self, _pfad: &Path) -> Result<(), Fehler> {
             Err(Fehler::System)
         }
-        fn verwaltet_ordner(&self, _pfad: &Path, _leser: &Sid) -> Result<(), Fehler> {
+        fn verwaltet_ordner(&self, _pfad: &Path, _leser: &[Sid]) -> Result<(), Fehler> {
             Err(Fehler::System)
         }
         fn verwaltet_lesen(
             &self,
             _pfad: &Path,
-            _leser: &Sid,
+            _leser: &[Sid],
             _max: usize,
         ) -> Result<Vec<u8>, Fehler> {
             Err(Fehler::System)

@@ -45,7 +45,7 @@ pub const FILTER: u8 = 74;
 pub const NICHT_SYSTEM: u8 = 77;
 
 /// The services of the frame whose configuration `--einrichten` sets and reads back, in this order.
-pub const DIENSTE: [&str; 3] = ["wb-plattform", "wb-halter", "wb-stelle"];
+pub const DIENSTE: [&str; 4] = ["wb-plattform", "wb-halter", "wb-stelle", "wb-modellweg"];
 /// The required privileges of the service `wb-plattform`: `SeChangeNotifyPrivilege` alone, without `SeImpersonatePrivilege`
 /// (contract, section "Einrichtung durch den Installer", values of the frame of the services; assignment of the orchestrator,
 /// 03.12.2026). The service no longer reads the token of its caller; its `ImpersonateNamedPipeClient` before the first read
@@ -63,21 +63,29 @@ pub const RECHTE_HALTER: [&str; 1] = ["SeChangeNotifyPrivilege"];
 /// this privilege (contract `peerkanal`, section "Messung durch einen Dienst unter `NT SERVICE`", measured 03.12.2026).
 /// alt: [`konfig::RECHTE`].
 pub const RECHTE_STELLE: [&str; 1] = ["SeChangeNotifyPrivilege"];
+/// The required privileges of the service `wb-modellweg`, the service part of the model route: `SeChangeNotifyPrivilege` alone
+/// (contract modellweg, section 17a.10, point 3, "Rechte"). Its pipe impersonates the person only at the level identification,
+/// as the holder does with exactly this privilege. alt: [`konfig::RECHTE`].
+pub const RECHTE_MODELLWEG: [&str; 1] = ["SeChangeNotifyPrivilege"];
 
 /// The required privileges that `--einrichten` sets for the service `dienst` and expects when it reads them back:
-/// [`RECHTE_PLATTFORM`] for `wb-plattform`, [`RECHTE_HALTER`] for `wb-halter`, [`RECHTE_STELLE`] for `wb-stelle`, and
-/// [`konfig::RECHTE`] of the frame for every other service.
+/// [`RECHTE_PLATTFORM`] for `wb-plattform`, [`RECHTE_HALTER`] for `wb-halter`, [`RECHTE_STELLE`] for `wb-stelle`,
+/// [`RECHTE_MODELLWEG`] for `wb-modellweg`, and [`konfig::RECHTE`] of the frame for every other service.
 #[must_use]
 pub fn rechte_von(dienst: &str) -> &'static [&'static str] {
     match dienst {
         "wb-plattform" => &RECHTE_PLATTFORM,
         "wb-halter" => &RECHTE_HALTER,
         "wb-stelle" => &RECHTE_STELLE,
+        "wb-modellweg" => &RECHTE_MODELLWEG,
         _ => &konfig::RECHTE,
     }
 }
 /// The account of the holder; its SID stands in the lists of `halter\` and `halter.json`.
 pub const HALTER_KONTO: &str = r"NT SERVICE\wb-halter";
+/// The account of the service part of the model route; its SID reads `halter\` and `halter.json` (contract modellweg, section
+/// 17a.10, point 3, step 2: the same check as at the holder, with both as readers).
+pub const MODELLWEG_KONTO: &str = r"NT SERVICE\wb-modellweg";
 /// The account of the platform service; its SID gets the five entries of the filter engine.
 pub const PLATTFORM_KONTO: &str = winsys::PLATTFORM_KONTO;
 /// The name of the level below `%ProgramData%`.
@@ -171,14 +179,15 @@ impl Teil {
         }
     }
 
-    /// The access list in SDDL; `halter` is the SID of [`HALTER_KONTO`].
+    /// The access list in SDDL; `halter` is the SID of [`HALTER_KONTO`], `modellweg` the SID of [`MODELLWEG_KONTO`] (both only in
+    /// the list of `halter\`, [`halter_ordner_sddl`]).
     #[must_use]
-    pub fn sddl(self, halter: &str) -> String {
+    pub fn sddl(self, halter: &str, modellweg: &str) -> String {
         match self {
             Teil::Ebene => EBENE_SDDL.to_owned(),
             Teil::Lauf => LAUF_SDDL.to_owned(),
             Teil::Protokoll => PROTOKOLL_SDDL.to_owned(),
-            Teil::Halter => format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})"),
+            Teil::Halter => halter_ordner_sddl(halter, modellweg),
             Teil::Admin => ADMIN_SDDL.to_owned(),
         }
     }
@@ -196,10 +205,56 @@ impl Teil {
     }
 }
 
-/// The access list of `halter.json`; `halter` is the SID of [`HALTER_KONTO`].
+/// The access list of `halter\`: the holder reads, traverses and makes its folders inside (`0x1200ad`); the service part of the
+/// model route reads and traverses (`0x1200a9`, contract modellweg, 17a.10, point 3, step 2). `halter` is the SID of
+/// [`HALTER_KONTO`], `modellweg` the SID of [`MODELLWEG_KONTO`]. alt: [`halter_ordner_sddl_alt`], the holder as the one reader.
 #[must_use]
-pub fn halter_json_sddl(halter: &str) -> String {
+pub fn halter_ordner_sddl(halter: &str, modellweg: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})(A;;0x1200a9;;;{modellweg})")
+}
+
+/// The former list of `halter\` with the holder as its one reader. `--einrichten` refuses it (71, no path of an update; the update
+/// of the readers is open), and a removal takes a folder of this list as own.
+#[must_use]
+pub fn halter_ordner_sddl_alt(halter: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})")
+}
+
+/// The access list of `halter.json`: reading for the holder and for the service part of the model route, writing only for the
+/// administrators and `SYSTEM`. alt: [`halter_json_sddl_alt`], the holder as the one reader.
+#[must_use]
+pub fn halter_json_sddl(halter: &str, modellweg: &str) -> String {
+    format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{halter})(A;;FR;;;{modellweg})")
+}
+
+/// The former list of `halter.json` with the holder as its one reader; handled as [`halter_ordner_sddl_alt`].
+#[must_use]
+pub fn halter_json_sddl_alt(halter: &str) -> String {
     format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{halter})")
+}
+
+/// The lists of `halter\` that a removal takes as own: the list of this setup and the former one. Without the SID of the holder no
+/// list is own, without that of the service part of the model route only the former one.
+fn halter_ordner_eigen(halter: Option<&str>, modellweg: Option<&str>) -> Vec<String> {
+    halter.map_or_else(Vec::new, |h| {
+        let mut v = vec![halter_ordner_sddl_alt(h)];
+        v.extend(modellweg.map(|m| halter_ordner_sddl(h, m)));
+        v
+    })
+}
+
+/// The lists of `halter.json` that a removal takes as own, as [`halter_ordner_eigen`].
+fn halter_json_eigen(halter: Option<&str>, modellweg: Option<&str>) -> Vec<String> {
+    halter.map_or_else(Vec::new, |h| {
+        let mut v = vec![halter_json_sddl_alt(h)];
+        v.extend(modellweg.map(|m| halter_json_sddl(h, m)));
+        v
+    })
+}
+
+/// Whether `ist` is one of the lists `eigen`.
+fn eine_von(ist: &str, eigen: &[String]) -> bool {
+    eigen.iter().any(|s| sddl_gleich(ist, s))
 }
 
 /// The path of `halter.json`.
@@ -224,10 +279,10 @@ pub fn stelle_sddl(stelle: &str) -> String {
 }
 
 /// The access list of `stelle.json` and of the settings of the stelle (contract stelle, 16.5, rule `verwaltet_datei`): the same as
-/// that of `halter.json`, with the SID `stelle` as the reader.
+/// the former list of `halter.json` ([`halter_json_sddl_alt`]), with the SID `stelle` as the one reader.
 #[must_use]
 pub fn stelle_datei_sddl(stelle: &str) -> String {
-    halter_json_sddl(stelle)
+    halter_json_sddl_alt(stelle)
 }
 
 /// The path of `stelle.json` (contract stelle, 16.4, "Ort").
@@ -852,12 +907,12 @@ pub trait System {
     /// # Errors
     /// [`Fehler::Os`].
     fn datei_anlegen(&mut self, pfad: &Path, sddl: &str, inhalt: &[u8]) -> Result<bool, Fehler>;
-    /// Opens the file `pfad` with `winsys::verwaltet_oeffnen` and the reader `leser` (the check of the holder at its start) and
-    /// returns its access list.
+    /// Opens the file `pfad` with `winsys::verwaltet_oeffnen_leser` and the readers `leser` (the check of the holder and of the
+    /// service part of the model route at their start; the stelle with itself alone) and returns its access list.
     ///
     /// # Errors
-    /// The errors of `winsys::verwaltet_oeffnen`.
-    fn datei_lesen(&mut self, pfad: &Path, leser: &str) -> Result<String, Fehler>;
+    /// The errors of `winsys::verwaltet_oeffnen_leser`.
+    fn datei_lesen(&mut self, pfad: &Path, leser: &[&str]) -> Result<String, Fehler>;
     /// Sets the required privileges `rechte`, the restart and the SID type `unrestricted` of the service `name`.
     ///
     /// # Errors
@@ -1031,19 +1086,35 @@ fn stelle_sid(sys: &mut impl System) -> Result<String, Ende> {
         .map_err(|f| Ende::aus("dienst_wb-stelle", f))
 }
 
-/// `halter.json` in the start form when it is missing (holder contract, 2.2a), checked as the holder checks it at its start; a file
-/// made here with another list read back is 70.
-fn halter_json_einrichten(sys: &mut impl System, pd: &Path, halter: &str) -> Result<(), Ende> {
+/// The service part of the model route must be installed before anything is made (71 otherwise, step `dienst_wb-modellweg`);
+/// its SID is the second reader of `halter\` and `halter.json`.
+fn modellweg_sid(sys: &mut impl System) -> Result<String, Ende> {
+    sys.dienst_sid("wb-modellweg")
+        .map_err(|f| Ende::aus("dienst_wb-modellweg", f))
+}
+
+/// `halter.json` in the start form when it is missing (holder contract, 2.2a), checked as the holder and the service part of the
+/// model route check it at their start (both as readers). The list must be exactly [`halter_json_sddl`]: a file made here with
+/// another list read back is 70; an existing one of another list is `abweichung` (70 after `--erst`, 71 otherwise), also one of
+/// the former list with the holder as the one reader ([`halter_json_sddl_alt`]): there is no path of an update of the readers
+/// yet (decision of the orchestrator, 08.12.2026), and a service part that cannot read the file would not start.
+fn halter_json_einrichten(
+    sys: &mut impl System,
+    pd: &Path,
+    (halter, modellweg): (&str, &str),
+    abweichung: u8,
+) -> Result<(), Ende> {
     let json = halter_json_pfad(pd);
-    let soll = halter_json_sddl(halter);
+    let soll = halter_json_sddl(halter, modellweg);
     let neu = sys
         .datei_anlegen(&json, &soll, HALTER_JSON.as_bytes())
         .map_err(|f| Ende::aus("halter_json_anlegen", f))?;
     let ist = sys
-        .datei_lesen(&json, halter)
+        .datei_lesen(&json, &[halter, modellweg])
         .map_err(|f| Ende::aus("halter_json", f))?;
-    if neu && !sddl_gleich(&ist, &soll) {
-        return Err(Ende::mit(SYSTEMAUFRUF, "halter_json_liste", 0));
+    if !sddl_gleich(&ist, &soll) {
+        let code = if neu { SYSTEMAUFRUF } else { abweichung };
+        return Err(Ende::mit(code, "halter_json_liste", 0));
     }
     Ok(())
 }
@@ -1086,7 +1157,7 @@ fn stelle_einrichten(
             .datei_anlegen(&pfad, &datei, inhalt.as_bytes())
             .map_err(|f| Ende::aus(format!("{wort}_anlegen"), f))?;
         let ist = sys
-            .datei_lesen(&pfad, stelle)
+            .datei_lesen(&pfad, &[stelle])
             .map_err(|f| Ende::aus(wort, f))?;
         if neu && !sddl_gleich(&ist, &datei) {
             return Err(Ende::mit(SYSTEMAUFRUF, format!("{wort}_liste"), 0));
@@ -1115,9 +1186,10 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
         .dienst_sid("wb-halter")
         .map_err(|f| Ende::aus("dienst_wb-halter", f))?;
     let stelle = stelle_sid(sys)?;
+    let modellweg = modellweg_sid(sys)?;
     if erst {
         for t in Teil::ANLEGEN {
-            sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter))
+            sys.ordner_anlegen(&t.pfad(&pd), &t.sddl(&halter, &modellweg))
                 .map_err(|f| Ende::aus(format!("{}_anlegen", t.wort()), f))?;
             if t == Teil::Ebene {
                 // the mark of this run, before anything else lands in the level; it stays until the installation went through
@@ -1131,7 +1203,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     let ebene = sys
         .ebene_halten(&Teil::Ebene.pfad(&pd))
         .map_err(|f| Ende::aus("ebene", f))?;
-    if !sddl_gleich(&ebene, &Teil::Ebene.sddl(&halter)) {
+    if !sddl_gleich(&ebene, &Teil::Ebene.sddl(&halter, &modellweg)) {
         return Err(Ende::mit(abweichung, "ebene_liste", 0));
     }
     let mut nachgeholt = None;
@@ -1143,7 +1215,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT))
                 if !erst && Teil::NACHHOLEN.contains(&t) =>
             {
-                let neu = match sys.ordner_anlegen(&p, &t.sddl(&halter)) {
+                let neu = match sys.ordner_anlegen(&p, &t.sddl(&halter, &modellweg)) {
                     Ok(()) => true,
                     Err(Fehler::Besteht) => false,
                     Err(f) => return Err(Ende::aus(format!("{}_anlegen", t.wort()), f)),
@@ -1153,7 +1225,8 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             }
             gelesen => (gelesen.map_err(|f| Ende::aus(t.wort(), f))?, false),
         };
-        if !sddl_gleich(&ist, &t.sddl(&halter)) {
+        // `halter\` of the former list (the holder as the one reader) is a deviation as well: no path of an update yet
+        if !sddl_gleich(&ist, &t.sddl(&halter, &modellweg)) {
             let code = if neu { SYSTEMAUFRUF } else { abweichung };
             return Err(Ende::mit(code, format!("{}_liste", t.wort()), 0));
         }
@@ -1165,7 +1238,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             ));
         }
     }
-    halter_json_einrichten(sys, &pd, &halter)?;
+    halter_json_einrichten(sys, &pd, (&halter, &modellweg), abweichung)?;
     stelle_einrichten(sys, &pd, &stelle, abweichung)?;
     for d in DIENSTE {
         sys.rahmen_setzen(d, rechte_von(d))
@@ -1337,8 +1410,10 @@ fn entfernen(sys: &mut impl System, art: Entfernung) -> Result<Hinweis, Ende> {
 
 /// The folders, the mark and the data of `--entfernen` and `--entfernen --alles`.
 fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> Result<(), Ende> {
-    // without the account of the holder its folder cannot be proven own; it stays (and with it the level)
+    // without the account of the holder its folder cannot be proven own; it stays (and with it the level); without the account of
+    // the service part of the model route only the former lists of `halter\` and `halter.json` are own
     let halter = sys.dienst_sid("wb-halter").ok();
+    let modellweg = sys.dienst_sid("wb-modellweg").ok();
     // `--alles` takes the data of the holder only in an own level, checked before anything goes
     let alles = art == Entfernung::Alles && ebene_eigen(sys, pd)?;
     for t in Teil::ENTFERNEN {
@@ -1347,12 +1422,9 @@ fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> R
                 continue;
             };
             if alles {
-                sys.datei_entfernen(
-                    &halter_json_pfad(pd),
-                    &|ist| sddl_gleich(ist, &halter_json_sddl(h)),
-                    None,
-                )
-                .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
+                let eigen = halter_json_eigen(Some(h), modellweg.as_deref());
+                sys.datei_entfernen(&halter_json_pfad(pd), &|ist| eine_von(ist, &eigen), None)
+                    .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
                 halter_daten_weg(sys, pd, h, &HALTER_DATEN, Modus::Entfernen { art })?;
             }
         }
@@ -1367,7 +1439,7 @@ fn ordner_entfernen_alle(sys: &mut impl System, pd: &Path, art: Entfernung) -> R
             sys.ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
                 .map_err(|f| Ende::aus("marke_entfernen", f))?;
         }
-        ordner_weg(sys, pd, t, halter.as_deref())?;
+        ordner_weg(sys, pd, t, (halter.as_deref(), modellweg.as_deref()))?;
     }
     if art == Entfernung::Alles {
         // the switch asked for everything: a level that stands still (not own, data of another owner, redirected) is named
@@ -1522,15 +1594,21 @@ fn ebene_eigen(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
     }
 }
 
-/// Removes the folder `t` when it is own and empty; `halter` is the SID of the holder (its folder is never own without it).
+/// Removes the folder `t` when it is own and empty; `halter` and `modellweg` are the SIDs of the holder and of the service part
+/// of the model route (`halter\` is never own without the first, and only of the former list without the second,
+/// [`halter_ordner_eigen`]).
 fn ordner_weg(
     sys: &mut impl System,
     pd: &Path,
     t: Teil,
-    halter: Option<&str>,
+    (halter, modellweg): (Option<&str>, Option<&str>),
 ) -> Result<Entfernt, Ende> {
-    let soll = t.sddl(halter.unwrap_or(""));
-    sys.ordner_entfernen(&t.pfad(pd), &|ist| sddl_gleich(ist, &soll))
+    let eigen = if t == Teil::Halter {
+        halter_ordner_eigen(halter, modellweg)
+    } else {
+        vec![t.sddl("", "")]
+    };
+    sys.ordner_entfernen(&t.pfad(pd), &|ist| eine_von(ist, &eigen))
         .map_err(|f| Ende::aus(format!("{}_entfernen", t.wort()), f))
 }
 
@@ -1556,7 +1634,7 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
         Err(f) => return Err(Ende::aus("rollback_marke", f)),
     };
     if !marke {
-        return ordner_weg(sys, pd, Teil::Ebene, None).map(|_| None);
+        return ordner_weg(sys, pd, Teil::Ebene, (None, None)).map(|_| None);
     }
     // the run of `--erst` set the entries of the filter engine, its own objects and the entries of the capability; no
     // installation that went through holds them yet
@@ -1564,7 +1642,7 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
     let wfp = wfp_austragen(sys);
     let einschluss = sys.einschluss_eintraege(false);
     if rollback_mit_marke(sys, pd)? {
-        ordner_weg(sys, pd, Teil::Ebene, None)?;
+        ordner_weg(sys, pd, Teil::Ebene, (None, None))?;
     }
     einschluss.map_err(|f| Ende::aus("einschluss_entfernen", f))?;
     filter_und_wfp(filter, wfp)
@@ -1574,11 +1652,12 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
 fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
     // without the account of the holder neither `halter.json` nor `halter\` can be proven own: both stay, and so the level
     let halter = sys.dienst_sid("wb-halter").ok();
-    let soll = halter.as_deref().map(halter_json_sddl);
+    let modellweg = sys.dienst_sid("wb-modellweg").ok();
+    let eigen = halter_json_eigen(halter.as_deref(), modellweg.as_deref());
     let json = sys
         .datei_entfernen(
             &halter_json_pfad(pd),
-            &|ist| soll.as_deref().is_some_and(|s| sddl_gleich(ist, s)),
+            &|ist| eine_von(ist, &eigen),
             Some(HALTER_JSON.as_bytes()),
         )
         .map_err(|f| Ende::aus("halter_json_entfernen", f))?;
@@ -1588,7 +1667,7 @@ fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
     // the holder ran (its start makes the store and the chain): both go, but only in an own `halter\` (holder contract, W8)
     if let Some(h) = halter.as_deref() {
         let halter_eigen = match sys.ordner_lesen(&Teil::Halter.pfad(pd)) {
-            Ok(ist) => sddl_gleich(&ist, &Teil::Halter.sddl(h)),
+            Ok(ist) => eine_von(&ist, &halter_ordner_eigen(Some(h), modellweg.as_deref())),
             Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => false,
             Err(f) => return Err(Ende::aus("halter_entfernen", f)),
         };
@@ -1607,7 +1686,7 @@ fn rollback_mit_marke(sys: &mut impl System, pd: &Path) -> Result<bool, Ende> {
     let mut alle = true;
     for t in [Teil::Admin, Teil::Protokoll, Teil::Lauf, Teil::Halter] {
         // without the SID of the holder the list of `halter\` names no reader, so the folder is never own and stays
-        let weg = ordner_weg(sys, pd, t, halter.as_deref())?;
+        let weg = ordner_weg(sys, pd, t, (halter.as_deref(), modellweg.as_deref()))?;
         alle &= matches!(weg, Entfernt::Ja | Entfernt::Fehlt);
     }
     // the stelle ran in its start form and made its own folders: they go as those of the holder, then `stelle\` when empty

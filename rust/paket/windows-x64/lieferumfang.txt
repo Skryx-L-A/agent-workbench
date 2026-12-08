@@ -9,7 +9,9 @@
 # Target names: the name of the built program with `.exe`, below `bin/`, except the programs that the person never starts (the holder,
 # Bun), which stand below `lib/` (contract, addendum W10; question 3 for the rest). The file name of a target is also the name of its key
 # below LocalDumps (rust/paket/windows-x64/localdumps.txt): the MSI renames nothing. Kind `dienst` only where the MSI registers a Windows
-# service (wb-plattform, wb-halter, wb-helfer, wb-stelle). The other programs are started by the programs of the start chain, not by the service manager.
+# service (wb-plattform, wb-halter, wb-helfer, wb-stelle, wb-modellweg). The other programs are started by the programs of the start chain, not by the
+# service manager. modellweg.exe is both: the person starts it in its modes, the service manager as `modellweg.exe --dienstteil` (contract
+# modellweg, section 17a.10, point 1: one program; the argument comes from the fourth field of DIENSTE in bau.py).
 # The exclusion list of this package is rust/paket/windows-x64/ausschluss.txt; `python3 -I rust/paket/bau.py lieferliste --rust rust`
 # checks both lists and the LocalDumps list (gate `paket`).
 #
@@ -67,7 +69,7 @@ dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer
 dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle
 # modellweg is built for x86_64-pc-windows-gnu, every other program for x86_64-pc-windows-msvc: the one table PROGRAMM_ZIELE in
 # paket/kreuzbau-crates.py (contract rust/spec/paket, "Ziel je Programm"; decision of the orchestrator, 05.12.2026).
-programm bin/modellweg.exe bin:modellweg:modellweg
+dienst bin/modellweg.exe bin:modellweg:modellweg
 programm bin/such-mcp.exe bin:such-mcp:such-mcp
 programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette

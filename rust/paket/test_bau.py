@@ -6173,6 +6173,8 @@ class LieferlisteEcht(unittest.TestCase):
         self.assertIn(("dienst", "lib/wb-halter.exe", "bin:halter:werkbank-halter"), positiv)
         # the admin helper (contract windows-einschluss, "Admin-Helfer (`helfer`)"): a service below lib/, not a mandatory file
         self.assertIn(("dienst", "lib/wb-helfer.exe", "bin:plattform-helfer:wb-helfer"), positiv)
+        # the service part of the model route (contract modellweg, 17a.10, point 3): the program bin/modellweg.exe is a service
+        self.assertIn(("dienst", "bin/modellweg.exe", "bin:modellweg:modellweg"), positiv)
         fehlend = sorted(p for p in pflicht if p not in {z for _, z, _ in positiv})
         self.assertEqual(fehlend, [], "every mandatory file has a line (bin/wb.exe since the program wb of werkbank-pruefen)")
         self.assertIn(("programm", "bin/wb.exe", "bin:werkbank-pruefen:wb"), positiv)
@@ -7081,13 +7083,15 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
         t["File"].append({"File": bau.msi_id("datei", ziel), "Component_": k, "FileName": f"k{seq}|{teile[-1]}", "FileSize": "1",
                           "Version": "", "Language": "", "Attributes": "512", "Sequence": str(seq)})
         if ziel in bau.DIENSTE:
-            name, start, abhaengig = bau.DIENSTE[ziel]
+            name, start, abhaengig, _ = bau.DIENSTE[ziel]
             t["ServiceInstall"].append({"ServiceInstall": bau.msi_id("installation", name), "Name": name, "DisplayName": name, "ServiceType": "16",
                                         "StartType": {"auto": "2", "demand": "3"}[start], "ErrorControl": "32769", "LoadOrderGroup": "",
                                         "Dependencies": "".join(d + "[~]" for d in abhaengig),
                                         # the admin helper runs as LocalSystem: StartName null (written by hand, not from bau.py)
                                         "StartName": "" if name == "wb-helfer" else "NT SERVICE\\" + name,
-                                        "Password": "", "Arguments": "", "Component_": k, "Description": ""})
+                                        # the service part of the model route runs with exactly --dienstteil (written by hand)
+                                        "Password": "", "Arguments": "--dienstteil" if name == "wb-modellweg" else "", "Component_": k,
+                                        "Description": ""})
             # every service starts on install (163), wb-halter too since it has its service frame (alt: 162 for wb-halter)
             t["ServiceControl"].append({"ServiceControl": bau.msi_id("steuerung", name), "Name": name,
                                         "Event": "163", "Arguments": "", "Wait": "1", "Component_": k})
@@ -7095,7 +7099,7 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     # (OPEN 41) EventMessageFile of every source: REG_EXPAND_SZ `#%` and the fixed message file of the system, never a file of the
     # package. alt: no EventMessageFile (decision of the orchestrator, 04.12.2026)
     quellen = []
-    for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"):
+    for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg"):
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "TypesSupported", "#7"))
         quellen.append(("SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\" + q, "EventMessageFile", "#%" + MSI_MELDUNGSDATEI))
     for schluessel, werte in (("localdumps", [("SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\" + s, "DumpCount", "#0")
@@ -7422,35 +7426,61 @@ class MsiBau(unittest.TestCase):
         for name in ("ServiceConfig", "ServiceConfigFailureActions", "RequiredPrivilege"):
             self.assertEqual(list(wurzel.iter(ns + name)), [], name)
 
-    def test_wxs_service_dependency_comes_from_the_table_of_services(self):
-        # the mechanics of the dependency of the model route on wb-halter, with an entry the positive list does not have yet
-        alt = dict(self.bau.DIENSTE)
-        try:
-            self.bau.DIENSTE["bin/modellweg-dienst.exe"] = ("wb-modellweg", "auto", ("wb-halter",))
-            dateien = sorted(self.arten.items()) + [("bin/modellweg-dienst.exe", "dienst")]
-            _, wurzel = self.wxs(dateien)
-            ns = "{http://wixtoolset.org/schemas/v4/wxs}"
-            s = [s for s in wurzel.iter(ns + "ServiceInstall") if s.get("Name") == "wb-modellweg"]
-            self.assertEqual(len(s), 1)
-            self.assertEqual([d.get("Id") for d in s[0].findall(ns + "ServiceDependency")], ["wb-halter"])
-            t = msi_tabellen(self.bau, MSI_ZIELE + ("bin/modellweg-dienst.exe",))
-            zeile = [r for r in t["ServiceInstall"] if r["Name"] == "wb-modellweg"][0]
-            self.assertEqual(zeile["Dependencies"], "wb-halter[~]")
-            self.assertEqual(self.tor(t, ziele=MSI_ZIELE + ("bin/modellweg-dienst.exe",)), [])
-            zeile["Dependencies"] = ""
-            self.assertEqual(self.tor(t, ziele=MSI_ZIELE + ("bin/modellweg-dienst.exe",)), ["msi_dienst", "msi_dienst"])
-        finally:
-            self.bau.DIENSTE.clear()
-            self.bau.DIENSTE.update(alt)
-        # counter-check: without the entry the same service is foreign
+    def test_wxs_the_service_part_of_the_model_route_with_its_dependency_and_argument(self):
+        # contract modellweg, 17a.10, point 3: service wb-modellweg on the program bin/modellweg.exe, automatic, depends on wb-halter,
+        # command line exactly `--dienstteil` (the same file stays the program of the person, point 1)
+        self.assertEqual(self.bau.DIENSTE["bin/modellweg.exe"], ("wb-modellweg", "auto", ("wb-halter",), "--dienstteil"))
+        self.assertEqual({n: a for n, _, _, a in self.bau.DIENSTE.values() if a}, {"wb-modellweg": "--dienstteil"})
+        self.assertIn("bin:modellweg:modellweg", self.bau.LOCALDUMPS_PFLICHT)
+        self.assertEqual(self.bau.dienst_konto("wb-modellweg"), "NT SERVICE\\wb-modellweg")
+        self.assertEqual(self.bau.dienst_ereignis("wb-modellweg"), "163")
+        ziele = MSI_ZIELE + ("bin/modellweg.exe",)
+        dateien = sorted(self.arten.items()) + [("bin/modellweg.exe", "dienst")]
+        _, wurzel = self.wxs(dateien)
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        s = [s for s in wurzel.iter(ns + "ServiceInstall") if s.get("Name") == "wb-modellweg"]
+        self.assertEqual(len(s), 1)
+        self.assertEqual({a: v for a, v in s[0].attrib.items() if a != "Id"},
+                         {"Name": "wb-modellweg", "DisplayName": "wb-modellweg", "Type": "ownProcess", "Start": "auto",
+                          "ErrorControl": "normal", "Vital": "yes", "Account": "NT SERVICE\\wb-modellweg", "Arguments": "--dienstteil"})
+        self.assertEqual([d.get("Id") for d in s[0].findall(ns + "ServiceDependency")], ["wb-halter"])
+        # every other service has no attribute Arguments
+        self.assertEqual([x.get("Name") for x in wurzel.iter(ns + "ServiceInstall") if "Arguments" in x.attrib], ["wb-modellweg"])
+        t = msi_tabellen(self.bau, ziele)
+        zeile = [r for r in t["ServiceInstall"] if r["Name"] == "wb-modellweg"][0]
+        self.assertEqual((zeile["Dependencies"], zeile["Arguments"], zeile["StartType"]), ("wb-halter[~]", "--dienstteil", "2"))
+        self.assertEqual(self.tor(t, ziele=ziele), [])
+        # counter-checks: without the dependency, without the argument, with another argument, and an argument on another service
+        for spalte, wert, name in (("Dependencies", "", "wb-modellweg"), ("Arguments", "", "wb-modellweg"),
+                                   ("Arguments", "--dienstteil --x", "wb-modellweg"), ("Arguments", "--dienstteil", "wb-halter")):
+            with self.subTest(spalte=spalte, wert=wert, name=name):
+                t = msi_tabellen(self.bau, ziele)
+                [r for r in t["ServiceInstall"] if r["Name"] == name][0][spalte] = wert
+                self.assertEqual(self.tor(t, ziele=ziele), ["msi_dienst", "msi_dienst"])
+        # without bin/modellweg.exe in the tree the same service is foreign
         t = msi_tabellen(self.bau)
         t["ServiceInstall"].append(dict(t["ServiceInstall"][0], ServiceInstall="S_X", Name="wb-modellweg", DisplayName="wb-modellweg",
-                                        StartName="NT SERVICE\\wb-modellweg", Dependencies="wb-halter[~]"))
+                                        StartName="NT SERVICE\\wb-modellweg", Dependencies="wb-halter[~]", Arguments="--dienstteil"))
         self.assertIn("msi_dienst", self.tor(t))
+        # the line `programm` of the program is refused: the program of the model route is a service
+        with self.assertRaises(ValueError) as e:
+            self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [("bin/modellweg.exe", "programm")], list(MSI_LOCALDUMPS))
+        self.assertEqual(e.exception.args[0], ("wxs_dienst", "bin/modellweg.exe programm"))
+
+    def test_the_service_part_of_the_model_route_is_an_event_source_as_the_holder(self):
+        # contract modellweg, 17a.10, point 3, "Ereignisse": source wb-modellweg, with the values of wb-halter
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
+        werte = {q: {(r.get("Name"), r.get("Type"), r.get("Value")) for r in wurzel.iter(ns + "RegistryValue")
+                     if r.get("Key") == quelle + q}
+                 for q in ("wb-halter", "wb-modellweg")}
+        self.assertEqual(werte["wb-modellweg"], werte["wb-halter"])
+        self.assertEqual(len(werte["wb-modellweg"]), 2)
 
     def test_wxs_the_stelle_is_a_service_only_with_its_entry(self):
         # the stelle of contract 6 (section 16.2): service wb-stelle, automatic, no dependency
-        self.assertEqual(self.bau.DIENSTE["lib/werkbank-stelle.exe"], ("wb-stelle", "auto", ()))
+        self.assertEqual(self.bau.DIENSTE["lib/werkbank-stelle.exe"], ("wb-stelle", "auto", (), ""))
         self.assertIn("bin:stelle:werkbank-stelle", self.bau.LOCALDUMPS_PFLICHT)
         # counter-check: without the entry the line `dienst` of the stelle is refused
         alt = dict(self.bau.DIENSTE)
@@ -7573,11 +7603,13 @@ class MsiBau(unittest.TestCase):
         dumps = "SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps\\"
         quelle = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
         soll = {("HKLM", dumps + s, "DumpCount", "integer", "0") for s in MSI_LOCALDUMPS}
-        soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle")}
+        soll |= {("HKLM", quelle + q, "TypesSupported", "integer", "7") for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle",
+                                                                                   "wb-modellweg")}
         # (OPEN 41) EventMessageFile: the fixed message file of the system, expandable, never a program of the package, which the
         # service EventLog would hold (alt: no EventMessageFile, decision of the orchestrator, 04.12.2026)
         soll |= {("HKLM", quelle + q, "EventMessageFile", "expandable", MSI_MELDUNGSDATEI) for q in ("wb-halter", "wb-plattform",
-                                                                                                    "wb-helfer", "wb-stelle")}
+                                                                                                    "wb-helfer", "wb-stelle",
+                                                                                                    "wb-modellweg")}
         self.assertEqual(set(werte), soll)
         self.assertEqual(sorted(v for v in werte.values() if v), ["yes", "yes"])
         # the key path of the event sources stays TypesSupported of wb-halter; every RegistryValue has its own Id
@@ -7587,7 +7619,7 @@ class MsiBau(unittest.TestCase):
         # counter-check: without bin/wb-plattform.exe both sources keep both values; the value names no file of the build
         _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
         namen = {(r.get("Key"), r.get("Name"), r.get("Value")) for r in ohne.iter(ns + "RegistryValue")}
-        for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"):
+        for q in ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg"):
             self.assertIn((quelle + q, "TypesSupported", "7"), namen)
             self.assertIn((quelle + q, "EventMessageFile", MSI_MELDUNGSDATEI), namen)
         self.assertFalse(any("[#" in (r.get("Value") or "") for r in wurzel.iter(ns + "RegistryValue")))
@@ -7630,7 +7662,7 @@ class MsiBau(unittest.TestCase):
     def test_the_stelle_is_an_event_source_as_the_holder(self):
         # contract stelle, 16.8 "Ereignisprotokoll" (decision of the contract holder, 05.12.2026): the source wb-stelle with the
         # values of wb-halter, so that its events (start, diagnosis, refusals) land under its own name
-        self.assertEqual(self.bau.EREIGNISQUELLEN, ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle"))
+        self.assertEqual(self.bau.EREIGNISQUELLEN, ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg"))
         self.assertEqual(self.bau.DIENSTE["lib/werkbank-stelle.exe"][0], "wb-stelle")
         _, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
@@ -7644,8 +7676,8 @@ class MsiBau(unittest.TestCase):
     def test_the_admin_helper_is_the_one_service_under_localsystem(self):
         # contract windows-einschluss, "Admin-Helfer (`helfer`)"; decision of the orchestrator, 04.12.2026
         self.assertEqual(self.bau.DIENST_LOCALSYSTEM, ("wb-helfer",))
-        self.assertEqual(self.bau.DIENSTE["lib/wb-helfer.exe"], ("wb-helfer", "auto", ()))
-        self.assertEqual({n for n, _, _ in self.bau.DIENSTE.values()} & set(self.bau.DIENST_LOCALSYSTEM), {"wb-helfer"})
+        self.assertEqual(self.bau.DIENSTE["lib/wb-helfer.exe"], ("wb-helfer", "auto", (), ""))
+        self.assertEqual({n for n, _, _, _ in self.bau.DIENSTE.values()} & set(self.bau.DIENST_LOCALSYSTEM), {"wb-helfer"})
         self.assertEqual(self.bau.dienst_konto("wb-helfer"), "")
         self.assertEqual(self.bau.dienst_konto("wb-halter"), "NT SERVICE\\wb-halter")
         self.assertEqual(self.bau.dienst_ereignis("wb-helfer"), "163")
@@ -8181,7 +8213,7 @@ class MsiBau(unittest.TestCase):
     def test_msi_checks_modellweg_by_the_rules_of_gnu(self):
         # decision of the orchestrator, 05.12.2026: the target comes from PROGRAMM_ZIELE by the program of the positive list; an msvc
         # build of modellweg stops the build before WiX, the gnu build passes
-        self.arten["bin/modellweg.exe"] = "programm"
+        self.arten["bin/modellweg.exe"] = "dienst"
         code, fehler, aufrufe, arbeit, _ = self.msi_mit_wix_attrappe(inhalte={"bin/modellweg.exe": pe(CrtMergeModule.DYNAMISCH)})
         self.assertEqual(code, 65, fehler)
         self.assertTrue(fehler.startswith("paket.crt_ziel_falsch:"), fehler)
@@ -8199,7 +8231,7 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(code, 65, fehler)
         self.assertTrue(fehler.startswith("paket.crt_ohne_vcruntime:"), fehler)
         self.assertIn("wb-dienst.exe", fehler)
-        paare = [("bin/modellweg.exe", "programm"), ("lib/wb-halter.exe", "dienst")]
+        paare = [("bin/modellweg.exe", "dienst"), ("lib/wb-halter.exe", "dienst")]
         self.assertEqual(self.bau.lieferprogramme_mit_namen(RUST, self.stufe, paare),
                          [(os.path.join(self.stufe, "bin", "modellweg.exe"), "modellweg"),
                           (os.path.join(self.stufe, "lib", "wb-halter.exe"), "werkbank-halter")])

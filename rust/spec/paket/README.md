@@ -2000,8 +2000,8 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter`, `wb-plattform` und `wb-stelle` (alt: ohne `wb-stelle`) unter ihren
-virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter`, `wb-plattform`, `wb-stelle` und `wb-modellweg` (alt: ohne
+`wb-modellweg`; älter: ohne `wb-stelle`) unter ihren virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -2907,9 +2907,12 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    | `bin/wb-plattform.exe` | `wb-plattform` | `NT SERVICE\wb-plattform` | `auto` (2) (Antwort 3; alt: `demand` (3)) | nichts |
    | `lib/wb-helfer.exe` | `wb-helfer` | LocalSystem (Spalte `StartName` leer) | `auto` (2) | nichts |
    | `lib/werkbank-stelle.exe` | `wb-stelle` | `NT SERVICE\wb-stelle` | `auto` (2) | nichts |
+   | `bin/modellweg.exe` | `wb-modellweg` | `NT SERVICE\wb-modellweg` | `auto` (2) | `wb-halter` |
 
-   Für alle vier gilt (alt: „Für alle drei gilt“, ohne `wb-stelle`; älter: „Für beide gilt“, ohne `wb-helfer`): `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
-   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für alle vier Dienste (alt: „alle drei“, ohne `wb-stelle`) mit `Start="install" Stop="both"
+   Für alle fünf gilt (alt: „Für alle vier gilt“, ohne `wb-modellweg`; älter: „Für alle drei gilt“, ohne `wb-stelle`; noch älter:
+   „Für beide gilt“, ohne `wb-helfer`): `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
+   Kennwort, keine Argumente außer `--dienstteil` bei `wb-modellweg` (Spalte `Arguments` von `ServiceInstall`, viertes Feld von
+   `DIENSTE`; das Tor prüft den Wert, `msi_dienst`), keine Gruppe, keine Beschreibung. `ServiceControl` für alle fünf Dienste (alt: „alle vier“, ohne `wb-modellweg`; älter: „alle drei“, ohne `wb-stelle`) mit `Start="install" Stop="both"
    Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1): Der Halter hat den Dienstrahmen (Halter-Vertrag, Abschnitt 2.2a,
    „Dienstrahmen“; OPEN 44, geschlossen), und `DIENST_OHNE_START` ist leer. Das Tor prüft das Ereignis je Dienst; ein Ereignis außer 163
    ist rot (`msi_dienst`, Fälle `halter ohne start`, `halter nur start`, `plattform ohne start`). alt: „**`wb-halter` startet die MSI bei
@@ -2918,10 +2921,10 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    OPEN 44). Das Tor prüft das Ereignis je Dienst; `Start` an `wb-halter` ist rot (`msi_dienst`).“ Älter: „`ServiceControl` mit
    `Start="install" Stop="both" Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1)“ für beide Dienste. Eine Datei der Art `dienst` ohne Eintrag oder ein Eintrag mit anderer Art
    ergibt `wxs_dienst`.
-   Abhängigkeiten stehen als `ServiceDependency` im Eintrag (Spalte `Dependencies`, Trenner `[~]`). Der Dienstteil des Modellwegs
+   Abhängigkeiten stehen als `ServiceDependency` im Eintrag (Spalte `Dependencies`, Trenner `[~]`). Der Eintrag von `wb-modellweg`
+   hängt so an `wb-halter` (Absatz „Der Dienstteil des Modellwegs `wb-modellweg`“ unten). alt: „Der Dienstteil des Modellwegs
    (`NT SERVICE\wb-modellweg`, hängt an `wb-halter`; Halter-Vertrag 2.2a, Vertrag `modellweg` Abschnitt 17a.9) hat noch kein Programm
-   in der Positivliste; sein Eintrag kommt mit der Zeile `dienst` seines Programms (Antwort 5). Fall `test_wxs_service_dependency_comes_from_the_table_of_services`
-   zeigt die Mechanik mit einem Eintrag, den die Liste noch nicht hat.
+   in der Positivliste; sein Eintrag kommt mit der Zeile `dienst` seines Programms (Antwort 5).“
 
    **Der Admin-Helfer `wb-helfer`** (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026). Programm `wb-helfer` des Crates `plattform-helfer`, Zeile
    `dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer` der Positivliste. Er startet `auto` ohne Abhängigkeit, und die MSI startet
@@ -2944,14 +2947,23 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    startet `auto` ohne Abhängigkeit unter `NT SERVICE\wb-stelle`, und die MSI startet sie bei der Installation (Ereignis 163).
    `werkbank-stelle.exe` hat eine Zeile mit Startprüfung in `localdumps.txt` (Punkt 4), die Quelle `wb-stelle` steht in
    `EREIGNISQUELLEN` (Punkt 5).
+
+   **Der Dienstteil des Modellwegs `wb-modellweg`** (Vertrag `modellweg`, 17a.10, Punkt 3; Entscheid des decision 2026-12-08).
+   Er ist das Programm `modellweg` des Crates `modellweg` in der Zeile `dienst bin/modellweg.exe bin:modellweg:modellweg` der
+   Positivliste. Es ist dasselbe Programm wie für die Person, gnu-Bau. Der Dienst startet `auto` mit dem Argument `--dienstteil`
+   unter `NT SERVICE\wb-modellweg` und hängt an `wb-halter`. Die MSI startet ihn bei der Installation (Ereignis 163).
+   `modellweg.exe` hat schon eine Zeile mit Startprüfung in `localdumps.txt` (Punkt 4). Die Quelle `wb-modellweg` steht in
+   `EREIGNISQUELLEN` (Punkt 5). Fälle: `test_wxs_the_service_part_of_the_model_route_with_its_dependency_and_argument` und
+   `test_the_service_part_of_the_model_route_is_an_event_source_as_the_holder`.
 2. **Rahmenwerte des Dienstes** (Rechte nach Punkt 5, Wiederanlauf nach Punkt 6 des Nachtrags „Dienstrahmen“). Sie setzt
    `wb-plattform.exe --einrichten` mit den beiden Rahmenfunktionen, nicht WiX. Der Kern von WiX hätte dafür `ServiceConfig` und
    `ServiceConfigFailureActions` (Tabellen `MsiServiceConfig` und `MsiServiceConfigFailureActions`); gemessen ist nur der Weg über die
    Rahmenfunktionen (`vm_rahmen_dienst`). Darum ist jede Zeile in diesen beiden Tabellen rot (`msi_dienst`). Entschieden (Antwort 1):
    Die Rahmenwerte setzt `--einrichten`, nicht `ServiceConfig`; der Dienst liest seine Werte beim Start weiter selbst zurück
    (`dienstrahmen`). Die Rechte (`RequiredPrivileges`) der Dienste des Rahmens `wb-plattform`, `wb-halter` und `wb-stelle` sind nur
-   `SeChangeNotifyPrivilege` (`RECHTE_PLATTFORM`, `RECHTE_HALTER`, `RECHTE_STELLE` in `rust/crates/plattform/src/einrichten.rs`);
-   `--einrichten` setzt sie, die MSI nicht. alt: ohne `wb-stelle`.
+   `SeChangeNotifyPrivilege` (`RECHTE_PLATTFORM`, `RECHTE_HALTER`, `RECHTE_STELLE`, `RECHTE_MODELLWEG` in
+   `rust/crates/plattform/src/einrichten.rs`); `--einrichten` setzt sie, die MSI nicht. Dasselbe gilt für `wb-modellweg`. alt: ohne
+   `wb-modellweg`; älter: ohne `wb-stelle`.
 3. **Custom Actions.** Zwei Zeilen auf dieselbe Datei, je `Execute="deferred" Impersonate="no" Return="check"`, Typ 3090 = 18 (eine
    installierte Datei als Programm) + 0x400 (im Skript) + 0x800 (ohne Impersonation, also als SYSTEM):
 
@@ -2996,6 +3008,13 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
      Vorgabeform), dann die Datenordner der Stelle über denselben Löschweg wie die des Halters mit dem Ereignis 299 und den
      Ordnernummern 4 (`protokoll`), 5 (`personen`) und 6 (`geheim`), dann `stelle\`, nur eigen und leer. `--entfernen` allein
      lässt alles der Stelle stehen. Die MSI trägt die Ereignisquelle `wb-stelle` mit den Werten von `wb-halter` ein (Punkt 5).
+   - **Der Dienstteil des Modellwegs** (Entscheid des decision 2026-12-08, Option 1). `--einrichten` prüft vor dem ersten
+     Ordner, dass `wb-modellweg` eingetragen ist; sonst endet es mit 71 `dienst_wb-modellweg`. Es legt `halter\` mit
+     `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<SID wb-halter>)(A;;0x1200a9;;;<SID wb-modellweg>)` an. `halter.json` erhält
+     `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID wb-halter>)(A;;FR;;;<SID wb-modellweg>)`. Eine vorhandene Datei oder ein
+     vorhandener Ordner mit anderer Liste ist 71, auch mit der alten Liste mit dem Halter allein (`halter_liste`,
+     `halter_json_liste`; kein Update-Pfad, OPEN 55). `--entfernen --alles` und `--entfernen --rollback` nehmen die neue und die
+     alte Liste als eigen. alt: der Halter als einziger Leser.
    - **Rahmenwerte** jedes Dienstes des Rahmens nach Antwort 1.
 
    **Dienstrahmen des Halters gemessen** (VM, 03.12.2026; Halter-Vertrag, Abschnitt 2.2a, „Dienstlauf“, Stand): `SERVICE_RUNNING` nach
@@ -3015,7 +3034,8 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<schluessel>" Name="DumpCount" Type="integer" Value="0"/>`, alle in
    einer eigenen Komponente unter dem Produktordner (Schlüssel der GUID `registry:localdumps`). `wxs` und `msi-tor` lesen die Liste und
    prüfen sie vorher wie `lieferliste`; ein Schlüssel außerhalb der Form oder doppelt ergibt in `wxs_text` `wxs_localdumps`.
-5. **Ereignisquellen** `wb-halter`, `wb-plattform`, `wb-helfer` und `wb-stelle` (`EREIGNISQUELLEN`; `wb-helfer`: Entscheid des
+5. **Ereignisquellen** `wb-halter`, `wb-plattform`, `wb-helfer`, `wb-stelle` und `wb-modellweg` (`EREIGNISQUELLEN`; `wb-modellweg`:
+   Vertrag `modellweg`, 17a.10, Punkt 3, „Ereignisse“, mit denselben Werten wie `wb-halter`, alt: ohne `wb-modellweg`; `wb-helfer`: Entscheid des
    Orchestrators, 04.12.2026, weil der Admin-Helfer Ereignisse dieser Quelle schreibt; `wb-stelle`: Vertrag `stelle`, Abschnitt 16.8,
    „Ereignisprotokoll“, Entscheid des Vertragsinhabers, 05.12.2026, mit denselben Werten wie `wb-halter`; alt: ohne `wb-stelle`;
    älter: nur `wb-halter` und `wb-plattform`): je ein Wert `<RegistryValue Root="HKLM"
@@ -3091,7 +3111,8 @@ die Punkte oben):
    niemanden bedient (keine Konten, keine Ziele), fail closed. Eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Den
    Inhalt legt der Halter-Vertrag fest, nicht der Code der Plattformschicht. Später entschieden (Entscheid des Orchestrators,
    02.12.2026): die Startform nach Weg (a) aus Halter-Vertrag OPEN 45.
-5. `wb-modellweg` kommt erst mit seiner Zeile in der Positivliste in `DIENSTE`.
+5. `wb-modellweg` kommt erst mit seiner Zeile in der Positivliste in `DIENSTE`. Erledigt am 08.12.2026: Zeile `dienst` in der
+   Positivliste, Eintrag in `DIENSTE` mit `--dienstteil` (Teil B3, Punkt 1).
 6. `EventMessageFile` auf die Meldungsdatei des Systems (Entscheid des Orchestrators, 04.12.2026, Kandidat D; Nachtrag B3, Punkt 5).
    alt (04.12.2026, Option A): „Kein `EventMessageFile` (Entscheid des Orchestrators, 04.12.2026; Grund in Nachtrag B3, Punkt 5).
    OPEN 41 bleibt offen und eine Sperre der Auslieferung.“ Davor: „Vorerst kein `EventMessageFile`. Die Meldungstabelle als
@@ -3113,8 +3134,9 @@ Auslieferung Pflicht (OPEN 42).
    `demand` startet nach einem Neustart niemand. Empfehlung: `auto`.
 4. Start des Halters bei der Installation: Mit `Wait="yes"` bricht die Installation ab, wenn der Halter mit 78 endet (kein gültiges
    `halter.json`, Konto `NT SERVICE\wb-modellweg` unbekannt). Empfehlung: `--einrichten` legt `halter.json` an, bevor `StartServices` läuft.
+   Erledigt: Das Konto `NT SERVICE\wb-modellweg` ist nach `InstallServices` bekannt; `--einrichten` läuft danach.
 5. Dienstteil des Modellwegs: Empfehlung: Zeile `dienst` seines Programms in der Positivliste, sobald es gebaut ist, dann der Eintrag in
-   `DIENSTE` mit `wb-halter` als Abhängigkeit.
+   `DIENSTE` mit `wb-halter` als Abhängigkeit. Beantwortet und gebaut am 08.12.2026 (Antwort 5).
 6. `EventMessageFile`: Empfehlung: vorerst keine; später eine Meldungstabelle als Ressource im eigenen Programm, keine Bibliothek von .NET.
 
 Fälle und Gegenproben: `rust/paket/test_bau.py`, Klasse `MsiBau`: `test_wxs_services_run_under_their_virtual_accounts_with_control`,
@@ -4944,6 +4966,9 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     Werkzeugen (`cargo metadata`, `cargo-deny`): ein Prüfer, der rot wird, wenn ein gelinktes Crate ohne Lizenztext im Paket fehlt.
     Erster Fall: OpenSSL 3.6.3 aus `openssl-src` 300.6.1+3.6.3, statisch in `modellweg.exe` (nur Windows gnu), steht mit seinen
     Texten unter `lizenzen/openssl/` und mit einem Eintrag in `drittkomponenten.txt` (Entscheid des Orchestrators, 05.12.2026).
+55. **Update-Pfad der Leserliste von `halter\` und `halter.json` (Nachtrag 08.12.2026), offen; Pflicht vor der ersten Auslieferung
+    außerhalb der VM.** Kandidat: Setzer am Griff mit Prüfung der alten Liste (plattform oder winsys). Bis dahin endet ein Upgrade
+    über eine Installation mit der alten Liste bei `--einrichten` mit 71 (fail closed). Vertrag `modellweg`, OPEN 55.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

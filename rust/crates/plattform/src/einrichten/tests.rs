@@ -10,6 +10,9 @@ use super::*;
 const HALTER: &str = "S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801";
 const PLATTFORM: &str = "S-1-5-80-1-2-3-4-5";
 const STELLE: &str = "S-1-5-80-6-7-8-9-10";
+const MODELLWEG: &str = "S-1-5-80-11-12-13-14-15";
+/// The former list of `halter.json` with the holder as its one reader ([`halter_json_sddl_alt`] of [`HALTER`]).
+const ALTE_JSON_LISTE: &str = "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801)";
 
 /// The DACL of an object of the filter engine as a fresh system might show it: one explicit and one inherited entry.
 const FILTER_ROH: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;BA)(A;ID;0x1;;;SY)";
@@ -65,6 +68,7 @@ impl Attrappe {
         a.dienste.insert("wb-plattform".into(), PLATTFORM.into());
         a.dienste.insert("wb-halter".into(), HALTER.into());
         a.dienste.insert("wb-stelle".into(), STELLE.into());
+        a.dienste.insert("wb-modellweg".into(), MODELLWEG.into());
         for o in Objekt::ALLE {
             a.filter.insert(o.wort(), FILTER_ROH.to_owned());
         }
@@ -187,11 +191,17 @@ impl System for Attrappe {
         Ok(true)
     }
 
-    fn datei_lesen(&mut self, pfad: &Path, leser: &str) -> Result<String, Fehler> {
-        assert!(leser == HALTER || leser == STELLE, "{leser}");
+    fn datei_lesen(&mut self, pfad: &Path, leser: &[&str]) -> Result<String, Fehler> {
+        assert!(
+            leser == [HALTER, MODELLWEG] || leser == [STELLE],
+            "{leser:?}"
+        );
         let (sddl, _) = self.dateien.get(pfad).ok_or(Fehler::Fehlt)?;
-        // the rule of the holder in short: the file gives the reader no more than reading
-        if sddl.contains(&format!("(A;;FA;;;{leser})")) {
+        // the rule of the holder in short: the file gives no reader more than reading
+        if leser
+            .iter()
+            .any(|l| sddl.contains(&format!("(A;;FA;;;{l})")))
+        {
             return Err(Fehler::Offen);
         }
         Ok(sddl.clone())
@@ -607,14 +617,34 @@ fn pfade_und_listen_der_ebene() {
         halter_json_pfad(&p),
         p.join("agent-workbench").join("halter").join("halter.json")
     );
+    // the holder and the service part of the model route as readers (contract modellweg, 17a.10, point 3, step 2)
     assert_eq!(
-        Teil::Halter.sddl(HALTER),
+        Teil::Halter.sddl(HALTER, MODELLWEG),
+        format!(
+            "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})(A;;0x1200a9;;;{MODELLWEG})"
+        )
+    );
+    assert_eq!(
+        halter_json_sddl(HALTER, MODELLWEG),
+        format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{HALTER})(A;;FR;;;{MODELLWEG})")
+    );
+    // the former lists with the holder alone; the stelle keeps that form with its own SID
+    assert_eq!(
+        halter_ordner_sddl_alt(HALTER),
         format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})")
     );
     assert_eq!(
-        halter_json_sddl(HALTER),
+        halter_json_sddl_alt(HALTER),
         format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{HALTER})")
     );
+    assert_eq!(
+        stelle_datei_sddl(STELLE),
+        format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{STELLE})")
+    );
+    assert!(!sddl_gleich(
+        &halter_json_sddl(HALTER, MODELLWEG),
+        &halter_json_sddl_alt(HALTER)
+    ));
     // the values of the package (rust/paket/bau.py), word for word
     assert_eq!(
         EBENE_SDDL,
@@ -625,8 +655,11 @@ fn pfade_und_listen_der_ebene() {
         "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x100020;;;BU)"
     );
     for t in Teil::ANLEGEN {
-        assert!(sddl_lesen(&t.sddl(HALTER)).is_some(), "{t:?}");
-        assert!(sddl_gleich(&t.sddl(HALTER), &t.sddl(HALTER)), "{t:?}");
+        assert!(sddl_lesen(&t.sddl(HALTER, MODELLWEG)).is_some(), "{t:?}");
+        assert!(
+            sddl_gleich(&t.sddl(HALTER, MODELLWEG), &t.sddl(HALTER, MODELLWEG)),
+            "{t:?}"
+        );
     }
 }
 
@@ -845,10 +878,12 @@ fn rahmen_wie_der_vertrag() {
         assert!(!rahmen_gleich(dienst, &alt), "{dienst}");
         assert!(!rahmen_gleich(dienst, &alt_umgekehrt), "{dienst}");
     }
-    // a service outside the setup keeps the list of the frame, in any order
-    assert!(rahmen_gleich("wb-modellweg", &alt));
-    assert!(rahmen_gleich("wb-modellweg", &alt_umgekehrt));
-    assert!(!rahmen_gleich("wb-modellweg", &gut));
+    // a service outside the setup keeps the list of the frame, in any order (alt: wb-modellweg as the example, before it joined
+    // the setup)
+    assert!(!DIENSTE.contains(&"wb-hub"));
+    assert!(rahmen_gleich("wb-hub", &alt));
+    assert!(rahmen_gleich("wb-hub", &alt_umgekehrt));
+    assert!(!rahmen_gleich("wb-hub", &gut));
     let p = gut.clone();
     let falsch: [fn(&mut Rahmen); 7] = [
         |r| r.rechte.push("SeDebugPrivilege".into()),
@@ -867,6 +902,7 @@ fn rahmen_wie_der_vertrag() {
         ("wb-halter", &gut),
         ("wb-plattform", &p),
         ("wb-stelle", &gut),
+        ("wb-modellweg", &gut),
     ] {
         for f in falsch {
             let mut r = basis.clone();
@@ -892,11 +928,12 @@ fn rechte_je_dienst() {
     assert_eq!(rechte_von("wb-plattform"), ["SeChangeNotifyPrivilege"]);
     assert_eq!(rechte_von("wb-halter"), ["SeChangeNotifyPrivilege"]);
     assert_eq!(rechte_von("wb-stelle"), ["SeChangeNotifyPrivilege"]);
+    assert_eq!(rechte_von("wb-modellweg"), ["SeChangeNotifyPrivilege"]);
     for dienst in DIENSTE {
         assert!(!rechte_von(dienst).contains(&"SeImpersonatePrivilege"));
     }
-    // a service outside the setup, and the list of the frame, are unchanged
-    assert_eq!(rechte_von("wb-modellweg"), konfig::RECHTE);
+    // a service outside the setup, and the list of the frame, are unchanged (alt: wb-modellweg as the example)
+    assert_eq!(rechte_von("wb-hub"), konfig::RECHTE);
     assert_eq!(
         konfig::RECHTE,
         ["SeImpersonatePrivilege", "SeChangeNotifyPrivilege"]
@@ -915,7 +952,7 @@ fn einrichten_setzt_die_rechte_je_dienst() {
     // holder, the same restart (contract stelle, 16.2)
     assert_eq!(
         DIENSTE,
-        ["wb-plattform", "wb-halter", "wb-stelle"],
+        ["wb-plattform", "wb-halter", "wb-stelle", "wb-modellweg"],
         "the services of the setup"
     );
     let stelle = &a.rahmen["wb-stelle"];
@@ -924,6 +961,14 @@ fn einrichten_setzt_die_rechte_je_dienst() {
     assert_eq!(stelle.aktionen.as_slice(), konfig::aktionen().as_slice());
     assert_eq!(stelle.ruecksetzen_s, konfig::RUECKSETZEN_S);
     assert_eq!(a.rahmen["wb-halter"].sid_typ, stelle.sid_typ);
+    // the service part of the model route by name (contract modellweg, 17a.10, point 3, "Rechte"): the privilege alone, the SID
+    // type unrestricted (its SID must stand in its token for the lists of halter\ and halter.json), the restart of the holder
+    let modellweg = &a.rahmen["wb-modellweg"];
+    assert_eq!(modellweg.rechte, ["SeChangeNotifyPrivilege"]);
+    assert_eq!(modellweg.sid_typ, SID_UNBESCHRAENKT);
+    assert_eq!(modellweg.aktionen.as_slice(), konfig::aktionen().as_slice());
+    assert_eq!(modellweg.ruecksetzen_s, konfig::RUECKSETZEN_S);
+    assert!(!modellweg.auch_ohne_absturz);
 }
 
 #[test]
@@ -1028,6 +1073,7 @@ fn erst_legt_alles_an() {
             "rahmen wb-plattform".to_owned(),
             "rahmen wb-halter".to_owned(),
             "rahmen wb-stelle".to_owned(),
+            "rahmen wb-modellweg".to_owned(),
             "filter engine".to_owned(),
             "filter sublayers".to_owned(),
             "filter filters".to_owned(),
@@ -1037,10 +1083,12 @@ fn erst_legt_alles_an() {
     );
     let (sddl, inhalt) = &a.dateien[&halter_json_pfad(&pd())];
     assert_eq!(inhalt.as_slice(), HALTER_JSON.as_bytes());
-    assert!(sddl_gleich(sddl, &halter_json_sddl(HALTER)));
+    assert!(sddl_gleich(sddl, &halter_json_sddl(HALTER, MODELLWEG)));
     assert_eq!(
         a.ordner[&Teil::Halter.pfad(&pd())],
-        format!("O:BAD:PAI(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})")
+        format!(
+            "O:BAD:PAI(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})(A;;0x1200a9;;;{MODELLWEG})"
+        )
     );
     for o in Objekt::ALLE {
         assert_eq!(
@@ -1065,9 +1113,11 @@ fn zweiter_lauf_ohne_erst_ist_gleich() {
             "rahmen wb-plattform",
             "rahmen wb-halter",
             "rahmen wb-stelle",
+            "rahmen wb-modellweg",
             "rahmen wb-plattform",
             "rahmen wb-halter",
-            "rahmen wb-stelle"
+            "rahmen wb-stelle",
+            "rahmen wb-modellweg"
         ]
     );
     assert_eq!((a.ordner, a.dateien, a.filter), (ordner, dateien, filter));
@@ -1080,9 +1130,15 @@ fn vorhandene_halter_json_bleibt() {
     a.dateien.get_mut(&p).expect("file").1 = b"vom Administrator".to_vec();
     assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
     assert_eq!(a.dateien[&p].1, b"vom Administrator");
-    // an existing file with another list that the rule of the holder allows stays as well
-    a.dateien.get_mut(&p).expect("file").0 = format!("O:SYD:P(A;;FA;;;SY)(A;;FR;;;{HALTER})");
-    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    // an existing file with another list that the rule of the holder allows is 71 and stays unchanged (alt: it stayed with 0;
+    // the service part of the model route needs exactly the list of halter_json_sddl)
+    let anders = format!("O:SYD:P(A;;FA;;;SY)(A;;FR;;;{HALTER})");
+    a.dateien.get_mut(&p).expect("file").0.clone_from(&anders);
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "halter_json_liste", 0)
+    );
+    assert_eq!(a.dateien[&p], (anders, b"vom Administrator".to_vec()));
     // one that the rule refuses ends with 71
     a.dateien.get_mut(&p).expect("file").0 = format!("O:BAD:P(A;;FA;;;{HALTER})");
     assert_eq!(
@@ -1252,7 +1308,8 @@ fn update_legt_fehlendes_protokoll_an() {
             format!("anlegen {}", p.display()),
             "rahmen wb-plattform".to_owned(),
             "rahmen wb-halter".to_owned(),
-            "rahmen wb-stelle".to_owned()
+            "rahmen wb-stelle".to_owned(),
+            "rahmen wb-modellweg".to_owned()
         ]
     );
     assert_eq!(a.ordner[&p], Attrappe::wie_system(PROTOKOLL_SDDL));
@@ -1270,7 +1327,8 @@ fn update_legt_fehlendes_protokoll_an() {
         [
             "rahmen wb-plattform",
             "rahmen wb-halter",
-            "rahmen wb-stelle"
+            "rahmen wb-stelle",
+            "rahmen wb-modellweg"
         ]
     );
 }
@@ -1375,6 +1433,155 @@ fn dienst_stelle_fehlt_ist_71_vor_jedem_ordner() {
         );
         assert!(a.protokoll.is_empty() && a.ordner.is_empty());
     }
+}
+
+#[test]
+fn dienst_modellweg_fehlt_ist_71_vor_jedem_ordner() {
+    // by name, apart from the loop over DIENSTE: the service part of the model route is the second reader of halter\, so its
+    // entry is checked before the first folder
+    for m in [ERST, EINRICHTEN] {
+        let mut a = Attrappe::neu();
+        a.dienste.remove("wb-modellweg");
+        assert_eq!(
+            ausfuehren(&mut a, m),
+            Ende::mit(71, "dienst_wb-modellweg", 1060)
+        );
+        assert!(a.protokoll.is_empty() && a.ordner.is_empty() && a.dateien.is_empty());
+    }
+}
+
+/// No path of an update of the readers (decision of the orchestrator, 08.12.2026): an installation whose `halter\` or
+/// `halter.json` carries the former list with the holder alone ends `--einrichten` with 71, and nothing changes; the new list
+/// goes through; every other list is 71 as well. After `--erst` the same lists are 70.
+#[test]
+fn update_mit_der_alten_leserliste_ist_71() {
+    let halter = Teil::Halter.pfad(&pd());
+    let json = halter_json_pfad(&pd());
+    // the new lists go through (a second run changes nothing)
+    let mut a = Attrappe::eingerichtet();
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl(HALTER, MODELLWEG)
+    ));
+    assert!(sddl_gleich(
+        &a.dateien[&json].0,
+        &halter_json_sddl(HALTER, MODELLWEG)
+    ));
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    // the former list of halter\: 71 before halter.json, the frame and the filter engine
+    for (liste, art) in [
+        (halter_ordner_sddl_alt(HALTER), "alt"),
+        (
+            format!(
+                "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})(A;;0x1200ad;;;{MODELLWEG})"
+            ),
+            "modellweg legt an",
+        ),
+        (
+            format!(
+                "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200a9;;;{MODELLWEG})(A;;0x1200ad;;;{HALTER})"
+            ),
+            "andere Folge",
+        ),
+    ] {
+        let mut a = Attrappe::eingerichtet();
+        a.ordner
+            .insert(halter.clone(), Attrappe::wie_system(&liste));
+        let vorher = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, "halter_liste", 0),
+            "{art}"
+        );
+        assert_eq!((a.ordner, a.dateien), vorher, "{art}");
+        assert!(a.protokoll.is_empty(), "{art}");
+    }
+    // the former list of halter.json: 71, the file stays with its list and content
+    for (liste, art) in [
+        (halter_json_sddl_alt(HALTER), "alt"),
+        (
+            format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{MODELLWEG})"),
+            "nur modellweg",
+        ),
+        (
+            format!(
+                "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{HALTER})(A;;FR;;;{MODELLWEG})(A;;FR;;;{STELLE})"
+            ),
+            "dritter Leser",
+        ),
+    ] {
+        let mut a = Attrappe::eingerichtet();
+        a.dateien.get_mut(&json).expect("file").0 = Attrappe::wie_system(&liste);
+        let vorher = a.dateien.clone();
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, "halter_json_liste", 0),
+            "{art}"
+        );
+        assert_eq!(a.dateien, vorher, "{art}");
+        assert!(a.protokoll.is_empty(), "{art}");
+    }
+    // a system that writes the former list at the creation: right after `--erst` that is 70
+    let mut a = Attrappe::neu();
+    a.datei_anders = Some(ALTE_JSON_LISTE);
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(70, "halter_json_liste", 0)
+    );
+}
+
+/// A removal takes `halter\` and `halter.json` as own with the new list and with the former one (an installation made before the
+/// service part of the model route was a reader); without the account of the service part only with the former one.
+#[test]
+fn entfernen_nimmt_die_neue_und_die_alte_leserliste() {
+    let halter = Teil::Halter.pfad(&pd());
+    let json = halter_json_pfad(&pd());
+    for alt in [false, true] {
+        let mut a = Attrappe::eingerichtet();
+        if alt {
+            a.ordner.insert(
+                halter.clone(),
+                Attrappe::wie_system(&halter_ordner_sddl_alt(HALTER)),
+            );
+            a.dateien.get_mut(&json).expect("file").0 =
+                Attrappe::wie_system(&halter_json_sddl_alt(HALTER));
+        }
+        assert_eq!(ausfuehren(&mut a, ALLES), Ende::ok(), "alt {alt}");
+        assert!(a.ordner.is_empty() && a.dateien.is_empty(), "alt {alt}");
+        // the rollback of an open run of `--erst` as well
+        let mut a = Attrappe::erst_offen();
+        if alt {
+            a.ordner.insert(
+                halter.clone(),
+                Attrappe::wie_system(&halter_ordner_sddl_alt(HALTER)),
+            );
+            a.dateien.get_mut(&json).expect("file").0 =
+                Attrappe::wie_system(&halter_json_sddl_alt(HALTER));
+        }
+        assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok(), "alt {alt}");
+        assert!(a.ordner.is_empty() && a.dateien.is_empty(), "alt {alt}");
+    }
+    // without the account of the service part the new lists are not own: halter.json, halter\ and the level stay
+    let mut a = Attrappe::eingerichtet();
+    a.dienste.remove("wb-modellweg");
+    assert_eq!(ausfuehren(&mut a, ALLES), Ende::mit(71, "ebene_bleibt", 0));
+    assert!(a.ordner.contains_key(&halter) && a.dateien.contains_key(&json));
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.clear();
+    a.dienste.remove("wb-modellweg");
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert!(a.ordner.contains_key(&halter));
+    // a list with a third reader is never own
+    let mut a = Attrappe::eingerichtet();
+    a.dateien.clear();
+    a.ordner.insert(
+        halter.clone(),
+        Attrappe::wie_system(&format!(
+            "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})(A;;0x1200a9;;;{MODELLWEG})(A;;0x1200a9;;;{STELLE})"
+        )),
+    );
+    assert_eq!(ausfuehren(&mut a, ENTFERNEN), Ende::ok());
+    assert!(a.ordner.contains_key(&halter));
 }
 
 #[test]

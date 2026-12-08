@@ -1897,7 +1897,7 @@ MSI_PFLICHT_TABELLEN = ("File", "Component", "Directory", "ModuleSignature", "Pr
                         "Upgrade", "Registry", "InstallExecuteSequence")
 MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "System64Folder")
 # Services of the MSI (contract, part B, "Dienste, Custom Action und Ereignisquellen (Teil B3)"): the target of the program of the
-# positive list (art dienst) -> (service name, start type, services it depends on). Each runs under its virtual account
+# positive list (art dienst) -> (service name, start type, services it depends on, arguments of its command line). Each runs under its virtual account
 # `NT SERVICE\<name>` without a password, as its own process (SERVICE_WIN32_OWN_PROCESS 16), error control normal and vital (1 + 0x8000).
 # The halter starts automatically without a dependency (halter contract, 2.2a); the platform service starts automatically too, because
 # the check wfp needs a running service and nobody starts a demand service after a restart (decision of the orchestrator, 02.12.2026,
@@ -1906,11 +1906,18 @@ MSI_STANDARD = ("TARGETDIR", "ProgramFiles64Folder", "CommonAppDataFolder", "Sys
 # automatically without a dependency, because without it the platform service answers projekt_neu with dienst.helfer_fehlt (decision of
 # the orchestrator, 04.12.2026).
 # The stelle starts automatically without a dependency (contract stelle, section 16.2, "Festlegung" of the contract holder, 04.12.2026).
+# The service part of the model route is the program bin/modellweg.exe with the argument `--dienstteil`: it starts automatically at the
+# start of the system and depends on wb-halter (contract modellweg, sections 17a.2 and 17a.10, point 3, "Rechte"; holder contract, 2.2a).
+# The same file stays the program the person starts (17a.10, point 1).
+# The arguments are the column Arguments of the table ServiceInstall, after the path of the program; empty for every service but the
+# service part, which runs only with exactly `--dienstteil` (17a.10, point 3, step 1). Without it the service manager would start the
+# program of the person, which never reaches the service frame.
 DIENSTE = {
-    "lib/wb-halter.exe": ("wb-halter", "auto", ()),
-    "bin/wb-plattform.exe": ("wb-plattform", "auto", ()),
-    "lib/wb-helfer.exe": ("wb-helfer", "auto", ()),
-    "lib/werkbank-stelle.exe": ("wb-stelle", "auto", ()),
+    "lib/wb-halter.exe": ("wb-halter", "auto", (), ""),
+    "bin/wb-plattform.exe": ("wb-plattform", "auto", (), ""),
+    "lib/wb-helfer.exe": ("wb-helfer", "auto", (), ""),
+    "lib/werkbank-stelle.exe": ("wb-stelle", "auto", (), ""),
+    "bin/modellweg.exe": ("wb-modellweg", "auto", ("wb-halter",), "--dienstteil"),
 }
 # The one exception of the account `NT SERVICE\<name>`: the admin helper runs as LocalSystem without a password (contract
 # windows-einschluss, section "Admin-Helfer (`helfer`)"; decision of the orchestrator, 04.12.2026), because it changes the loopback
@@ -1955,7 +1962,9 @@ def ist_localsystem(startname):
 # path of the program of the source, REG_EXPAND_SZ, and only when the program is part of the build."
 # wb-stelle: the point writes its events under its service name (contract stelle, 16.8, "Ereignisprotokoll"; decision of the contract
 # holder, 05.12.2026), the same key and message file as wb-halter.
-EREIGNISQUELLEN = ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle")
+# wb-modellweg: the service part of the model route writes its events under its service name (contract modellweg, 17a.10, point 3,
+# "Ereignisse": source `wb-modellweg`, ID 1 and 2), the same key and message file as wb-halter.
+EREIGNISQUELLEN = ("wb-halter", "wb-plattform", "wb-helfer", "wb-stelle", "wb-modellweg")
 EREIGNIS_SCHLUESSEL = "SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application\\"
 EREIGNIS_TYPEN = "7"
 EREIGNIS_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
@@ -2182,10 +2191,12 @@ def wxs_text(version, dateien, localdumps):
         zeilen.append(f"{einzug}<Component Id=\"{cid}\" Guid=\"{msi_guid('komponente', ziel.lower())}\"" + (f" DiskId=\"{disk}\"" if disk else "") + ">")
         zeilen.append(f"{einzug}  <File Id=\"{msi_id('datei', ziel.lower())}\" Source={quoteattr(quelle)} KeyPath=\"yes\" />")
         if ziel in DIENSTE:
-            name, start, abhaengig = DIENSTE[ziel]
+            name, start, abhaengig, argumente = DIENSTE[ziel]
             zeilen.append(f"{einzug}  <ServiceInstall Id=\"{msi_id('installation', name)}\" Name=\"{name}\" DisplayName=\"{name}\" Type=\"ownProcess\""
                           f" Start=\"{start}\" ErrorControl=\"normal\" Vital=\"yes\""
-                          + (f" Account=\"{dienst_konto(name)}\"" if dienst_konto(name) else "") + (">" if abhaengig else " />"))
+                          + (f" Account=\"{dienst_konto(name)}\"" if dienst_konto(name) else "")
+                          + (f" Arguments={quoteattr(argumente)}" if argumente else "")
+                          + (">" if abhaengig else " />"))
             for dienst in abhaengig:
                 zeilen.append(f"{einzug}    <ServiceDependency Id=\"{dienst}\" />")
             if abhaengig:
@@ -2642,8 +2653,8 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
             probleme.append(("msi_dienst_konto", f"LocalSystem ohne Ausnahme: {name}"))
         elif name in DIENST_LOCALSYSTEM and (konto or "") != "":
             probleme.append(("msi_dienst_konto", f"{name} unter {konto} statt LocalSystem (StartName leer)"))
-    soll = sorted((name, name, DIENST_TYP, DIENST_START[start], DIENST_FEHLER, "", tuple(dep), dienst_konto(name), "", "",
-                   zeile_von(ziel, "Component_"), "") for ziel, name, start, dep in dienste)
+    soll = sorted((name, name, DIENST_TYP, DIENST_START[start], DIENST_FEHLER, "", tuple(dep), dienst_konto(name), "", argumente,
+                   zeile_von(ziel, "Component_"), "") for ziel, name, start, dep, argumente in dienste)
     ist = sorted((s.get("Name"), s.get("DisplayName"), s.get("ServiceType"), s.get("StartType"), s.get("ErrorControl"),
                   s.get("LoadOrderGroup"), abhaengig(s.get("Dependencies")), s.get("StartName"), s.get("Password"), s.get("Arguments"),
                   s.get("Component_"), s.get("Description")) for s in tab.get("ServiceInstall", []))
@@ -2653,7 +2664,7 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
         probleme.append(("msi_dienst", f"ServiceInstall fehlt: {z}"))
     if len(ist) != len(set(ist)):
         probleme.append(("msi_dienst", "ServiceInstall doppelt"))
-    soll = sorted((name, dienst_ereignis(name), "", "1", zeile_von(ziel, "Component_")) for ziel, name, _, _ in dienste)
+    soll = sorted((name, dienst_ereignis(name), "", "1", zeile_von(ziel, "Component_")) for ziel, name, _, _, _ in dienste)
     ist = sorted((s.get("Name"), s.get("Event"), s.get("Arguments"), s.get("Wait"), s.get("Component_")) for s in tab.get("ServiceControl", []))
     if ist != soll:
         probleme.append(("msi_dienst", f"ServiceControl {ist} statt {soll}"))

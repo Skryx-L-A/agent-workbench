@@ -1222,9 +1222,12 @@ impl System for WinEinrichtung {
         Ok(true)
     }
 
-    fn datei_lesen(&mut self, pfad: &Path, leser: &str) -> Result<String, Fehler> {
-        let leser = Sid::aus_text(leser)?;
-        let f = winsys::verwaltet_oeffnen(pfad, Art::Datei, &leser)?;
+    fn datei_lesen(&mut self, pfad: &Path, leser: &[&str]) -> Result<String, Fehler> {
+        let leser = leser
+            .iter()
+            .map(|l| Sid::aus_text(l))
+            .collect::<Result<Vec<_>, _>>()?;
+        let f = winsys::verwaltet_oeffnen_leser(pfad, Art::Datei, &leser)?;
         sddl_von_griff(&f)
     }
 

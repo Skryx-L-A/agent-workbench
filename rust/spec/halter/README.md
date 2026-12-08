@@ -314,7 +314,8 @@ Scheitert das, sendet er nichts und meldet `halter.dienst_unecht`.
 - Kein Geheimnis der Werkbank liegt in DPAPI-CurrentUser der Person (gemessen, Frage 3: jeder Prozess der Person
   entschlüsselt es, auch im AppContainer). Gemessen ist ebenso: Eine Datei mit dieser DACL liest die Person nicht (Fehler 5),
   auch ein Administrator ohne Besitzübernahme nicht (Fehler 5); der Dienst liest sie.
-- Konfiguration: `%ProgramData%\agent-workbench\halter\halter.json`, Schreibrecht nur Administratoren, Leserecht Dienstkonto.
+- Konfiguration: `%ProgramData%\agent-workbench\halter\halter.json`, Schreibrecht nur Administratoren, Leserecht Dienstkonto und
+  Dienstteil des Modellwegs (alt: Leserecht Dienstkonto).
   Sie nennt Ziele, MCP-Server, Konten der Personen, die Dienstnamen der Rollen und die öffentlichen Schein-Schlüssel der Stelle.
   Sie enthält kein Geheimnis. Form, Rechte und Prüfung beim Start: Abschnitt 2.2a. alt: „Rollenprogramme“ statt Dienstnamen.
 - Geheimnisse im Bereich `person` (`anmeldung.*`) liegen in derselben Ablage, je Konto in einem eigenen Ordner (Abschnitt 2.2a).
@@ -399,8 +400,13 @@ an, mit geschützter Liste (D:P) und ohne vererbte Einträge. Sicherheitsbeschre
 
 | Eintrag | SDDL | Bedeutung |
 |---|---|---|
-| Ordner `halter` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` | Administratoren und `SYSTEM` Vollzugriff; das Dienstkonto liest den Ordner, durchquert ihn und legt Unterordner an (`FILE_LIST_DIRECTORY`, `FILE_ADD_SUBDIRECTORY`, `FILE_READ_EA`, `FILE_TRAVERSE`, `FILE_READ_ATTRIBUTES`, `READ_CONTROL`, `SYNCHRONIZE`) |
-| `halter.json` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)` | Schreiben nur Administratoren und `SYSTEM`, Lesen das Dienstkonto |
+| Ordner `halter` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)(A;;0x1200a9;;;<modellweg>)` | Administratoren und `SYSTEM` haben Vollzugriff. Das Dienstkonto liest den Ordner, durchquert ihn und legt Unterordner an (`0x1200ad`: `FILE_LIST_DIRECTORY`, `FILE_ADD_SUBDIRECTORY`, `FILE_READ_EA`, `FILE_TRAVERSE`, `FILE_READ_ATTRIBUTES`, `READ_CONTROL`, `SYNCHRONIZE`). Der Dienstteil des Modellwegs liest und durchquert ihn (`0x1200a9`, ohne `FILE_ADD_SUBDIRECTORY`). |
+| `halter.json` | `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)(A;;FR;;;<modellweg>)` | Schreiben nur Administratoren und `SYSTEM`; Lesen das Dienstkonto und der Dienstteil des Modellwegs |
+
+`<modellweg>` ist die SID von `NT SERVICE\wb-modellweg` und wird nach der Regel von `RtlCreateServiceSid` berechnet
+(`winsys::dienst_sid`). Der Dienstteil liest `halter.json` nach denselben Regeln (Vertrag `modellweg`, 17a.10, Punkt 3, Schritt 2).
+alt: Listen mit dem Halter als einzigem Leser (`O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<halter>)` und `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<halter>)`). Herkunft: Entscheid des
+the maintainers vom 08.12.2026, Option 1, mit Zustimmung von the maintainers.
 
 Beide legt die Custom Action `wb-plattform.exe --einrichten` der MSI an, je mit dieser Beschreibung beim Anlegen, nie nachträglich: den
 Ordner bei der Erstinstallation mit `--erst`, die Datei vor dem Start der Dienste, wenn sie fehlt (Entscheid des Orchestrators,
@@ -411,7 +417,9 @@ Paketschritt nach).“ Die Masken sind hier festgelegt, nicht gemessen (Außente
 
 **Startkonfiguration (Nachtrag Einrichtung, 02.12.2026).** Herkunft: Entscheid des Orchestrators, 02.12.2026, Punkt 4. Fehlt
 `halter.json`, legt `wb-plattform.exe --einrichten` sie vor `StartServices` an: mit `CREATE_NEW` und der Beschreibung der Zeile
-`halter.json` oben beim Anlegen. Eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Der Inhalt ist die kleinste
+`halter.json` oben beim Anlegen. Eine vorhandene Datei bleibt unverändert, auch bei einem Upgrade. Eine vorhandene Installation mit
+der alten Liste nimmt der Halter weiter an. `wb-plattform --einrichten` endet damit mit 71 `halter_liste` beziehungsweise
+`halter_json_liste`, bis der Update-Pfad gebaut ist (Vertrag `modellweg`, OPEN 55). Der Inhalt ist die kleinste
 Konfiguration, die dieser Abschnitt erlaubt und die niemanden bedient, fail closed. Diesen Inhalt legt dieser Vertrag fest, nicht der Code
 der Plattformschicht. Der Inhalt ist genau die Startform, Text in UTF-8 ohne BOM:
 
@@ -857,7 +865,7 @@ die Aufrufe von `winsys`, in den Tests eine Attrappe). Jeder Aufruf des Systems 
 | 0 | `winsys::kernabbild_abschirmen`: Ausschluss aus der Fehlerberichterstattung, dann `DumpCount` `REG_DWORD` 0 unter `LocalDumps\werkbank-halter.exe` (der Dateiname des eigenen Programms, OPEN 37) | 5 `halter.kernabbild` |
 | 1 | kein Argument außer dem Namen des Programms | 64 `halter.aufruf` |
 | — | `%ProgramData%` vom System (`winsys::programmdaten`: der rohe Registrywert mit dem Laufwerk des Windows-Verzeichnisses, Vertrag Windows-Einschluss, Nachtrag „Ort ohne Umgebung“; Entscheid des Orchestrators, 02.12.2026; alt: `SHGetKnownFolderPath`), nie aus der Umgebung; die eigene SID (`winsys::eigene_sid`) | 70 `halter.intern` |
-| 2 | `agent-workbench` mit `winsys::eltern_oeffnen` (Besitzer Administratoren oder `SYSTEM`, kein anderes Konto mit `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_ALL` oder `MAXIMUM_ALLOWED` in einem Eintrag, der für den Ordner selbst gilt); `halter` und `halter.json` mit `winsys::verwaltet_oeffnen` und der eigenen SID als Leser (Regel dieses Abschnitts; der Ordner darf dem Dienstkonto `FILE_ADD_SUBDIRECTORY` geben, die Datei kein Schreibrecht); höchstens 1048576 Byte; Form `$defs/konfig_windows` (`konfig::lesen_als`); Dienstnamen mit `winsys::konto_sid` und den Regeln 1 bis 5 (`konfig::dienstrollen`) | 78 `halter.konfig` |
+| 2 | `agent-workbench` mit `winsys::eltern_oeffnen` (Besitzer Administratoren oder `SYSTEM`, kein anderes Konto mit `DELETE`, `FILE_DELETE_CHILD`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_ALL` oder `MAXIMUM_ALLOWED` in einem Eintrag, der für den Ordner selbst gilt); `halter` und `halter.json` mit `winsys::verwaltet_oeffnen_leser` und den Lesern [eigene SID, SID von `NT SERVICE\wb-modellweg`] (Regel dieses Abschnitts; kein Leser erhält ein Schreibrecht, am Ordner bleibt `FILE_ADD_SUBDIRECTORY` dem Halter; alt: `winsys::verwaltet_oeffnen` mit der eigenen SID als Leser; der Ordner darf dem Dienstkonto `FILE_ADD_SUBDIRECTORY` geben, die Datei kein Schreibrecht); höchstens 1048576 Byte; Form `$defs/konfig_windows` (`konfig::lesen_als`); Dienstnamen mit `winsys::konto_sid` und den Regeln 1 bis 5 (`konfig::dienstrollen`) | 78 `halter.konfig` |
 | 3 | `geheim` mit `winsys::eigen_oeffnen` und `winsys::nicht_umgelenkt`; fehlt er, `winsys::eigen_anlegen` | 78 `halter.ablage_rechte` |
 | 3 (Kette) | `protokoll` wie `geheim`; ein Rest von `.halter-schreibprobe` geht, die Probe entsteht mit `winsys::eigen_anlegen` und geht wieder; jede Datei `halter*.jsonl` (ohne Rücksicht auf Groß- und Kleinschreibung, NTFS unterscheidet sie nicht) mit `winsys::eigen_oeffnen` | 78 `halter.kette_rechte` |
 | 4 | `peerkanal::Server::anlegen` mit Name `wb-halter`, 64 Instanzen und je einer Erlaubnis ohne App-Container für jede SID aus `konten` und jede Dienst-SID der Rollen; `pk.name_belegt` und `pk.anlegen_fehlgeschlagen` | 74 `halter.pipe_belegt` |
