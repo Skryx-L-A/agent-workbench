@@ -4,8 +4,8 @@ Befehle (Aufruf ueber `drehbuch.py`):
   probelauf --ergebnis <datei> [--konfig <datei>] [--arbeit <ordner>] [--nutzer <name>] [--fehler <name,...>]
       Exit 0 alle Schritte bestanden; 1 mindestens ein Schritt nicht bestanden (Datei vollstaendig; mit --nur-cloud nur bei einem roten Schritt); 2 Aufruffehler, keine
       Datei; 3 eine Voraussetzung fehlt (die Datei nennt den Code, kein Schritt laeuft).
-      Mit --pi (pi-Betrieb, nur die lokale Route): Exit 0, wenn S5, E4-lokal, E5 und E6 bestehen (die Schritte der Cloud-Route stehen mit
-      `<schritt>.nur_pi` in der Datei und zaehlen nicht); sonst wie oben. Ohne erreichbare lokale Route Exit 3 `gateway.nicht-erreichbar`.
+      Mit --pi (pi-Betrieb, nur die lokale Route): Exit 0, wenn E4-lokal, E5 und E6 bestehen (die Schritte der Cloud-Route stehen mit
+      `<schritt>.nur_pi` in der Datei und zaehlen nicht; S5 steht mit `s5.pi_ohne_suche` offen und zaehlt nicht, `ablauf.PI_OFFEN`); sonst wie oben. Ohne erreichbare lokale Route Exit 3 `gateway.nicht-erreichbar`.
   pruefe-ergebnis <datei> [--konfig <datei>] [--verboten <wert>]...
       Exit 0, wenn Form und Inhaltsfreiheit stimmen; sonst 1; 2 Aufruffehler.
   selbsttest-ergebnis
@@ -56,7 +56,8 @@ FEHLERCODES = ({"%s.teil%d" % (s.lower(), n) for s in SCHRITTE for n in range(1,
                | {"copilot.start-limit", "cloud.eingaben-limit", "zaehldatei.inhalt", "ca.cli_abgelehnt", "ca.ausgang_blockiert"}
                | {"%s.%s" % (s.lower(), w) for s in ("E4-lokal", "E4-cloud") for w in ("schluessel_suche_unlesbar", "schluessel_suche_fehler")}
                | {"%s.%s" % (s.lower(), w) for s in SCHRITTE for w in ("zaehlung_nicht_vergleichbar", "zaehlung_zu_wenig", "zaehlung_cloud_unbelegt",
-                                                                        "markerliste_abweichend", "nur_attrappe", "nur_cloud", "nur_pi")})
+                                                                        "markerliste_abweichend", "nur_attrappe", "nur_cloud", "nur_pi")}
+               | {"%s.%s" % (s.lower(), c) for s, c in ablauf.PI_OFFEN.items()})
 SYSTEM_BWRAP = ("ubuntu", "gesperrt", "unbekannt")  # Lage des System-bwrap (Nachtrag 20.11., 12): ein Hinweis, kein Fehler
 UBUNTU_PROFIL = ("geladen", "entladen", "unbekannt")  # Lage des Ubuntu-Profils bwrap-userns-restrict (Entscheidung vom 20.11.2026): ein Hinweis
 OHNE_INHALT_FELDER = ("fassung", "art", "beginn", "ende", "versionen", "copilot_starts", "cloud_eingaben", "umfang", "kennzeichnung", "s1_gegenprobe", "browser", "ca",
@@ -64,6 +65,8 @@ OHNE_INHALT_FELDER = ("fassung", "art", "beginn", "ende", "versionen", "copilot_
 UMFANG = ("voll", "nur_cloud", "pi")
 KENNZEICHNUNG = {"voll": None, "nur_cloud": "Teilumfang", "pi": "Pi-Betrieb"}  # Wert von `kennzeichnung` je `umfang`
 PI_SCHRITTE = ablauf.NUR_LOKAL  # Schritte, die im pi-Betrieb laufen; die anderen stehen mit `<schritt>.nur_pi` in der Datei
+# Schritte der lokalen Route, die im pi-Betrieb offen bleiben und nicht zaehlen (S5 ohne Suchwerkzeug): Schritt -> fester Fehlercode
+PI_OFFEN = {s: "%s.%s" % (s.lower(), c) for s, c in ablauf.PI_OFFEN.items()}
 EXIT_TEILUMFANG = 4 # --nur-cloud ohne roten Schritt: ein Teilumfang, nie 0 (kein Probelauf); mit rotem Schritt Exit 1
 
 
@@ -164,18 +167,20 @@ def pruefe_form(d):
             for x in s:
                 if x["schritt"] not in PI_SCHRITTE and (x.get("bestanden") is not False or x.get("fehlercode") != x["schritt"].lower() + ".nur_pi"):
                     fehler.append(x["schritt"] + ".nur_pi")
+                if x["schritt"] in PI_OFFEN and (x.get("bestanden") is not False or x.get("fehlercode") != PI_OFFEN[x["schritt"]]):
+                    fehler.append(PI_OFFEN[x["schritt"]])
     return fehler
 
 
 def _bestanden(umfang, voraus, schritte):
     """`bestanden` der Datei: ohne Voraussetzung und im vollen Umfang jeder Schritt gruen; im pi-Betrieb jeder Schritt der lokalen Route
-    (`PI_SCHRITTE`; die Schritte der Cloud-Route sind dort nie gruen und zaehlen nicht); im Teilumfang `--nur-cloud` nie."""
+    (`PI_SCHRITTE` ohne `PI_OFFEN`; die Schritte der Cloud-Route und S5 sind dort nie gruen und zaehlen nicht); im Teilumfang `--nur-cloud` nie."""
     if voraus is not None:
         return False
     if umfang == "voll":
         return all(x.get("bestanden") is True for x in schritte)
     if umfang == "pi":
-        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") in PI_SCHRITTE)
+        return all(x.get("bestanden") is True for x in schritte if x.get("schritt") in PI_SCHRITTE and x.get("schritt") not in PI_OFFEN)
     return False
 
 

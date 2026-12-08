@@ -214,21 +214,26 @@ class Form(unittest.TestCase):
 
     VERS = {"paket": "1", "laeufer": "1", "copilot_cli": "unbekannt", "ubuntu": "1", "kernel": "1"}
 
+    LAUFEN = tuple(s for s in probelauf.PI_SCHRITTE if s not in probelauf.PI_OFFEN)  # die Schritte, die im pi-Betrieb laufen und zaehlen
+
     def datei(self, bestanden=True, voraus=None, roh=None):
-        schritte = [{"schritt": s, "bestanden": s in probelauf.PI_SCHRITTE and bestanden, "dauer_ms": 1, "offen": [],
-                     "fehlercode": None if (s in probelauf.PI_SCHRITTE and bestanden) else (s.lower() + (".teil1" if s in probelauf.PI_SCHRITTE else ".nur_pi"))}
+        def code(s):
+            if s in self.LAUFEN:
+                return None if bestanden else s.lower() + ".teil1"
+            return probelauf.PI_OFFEN.get(s, s.lower() + ".nur_pi")
+        schritte = [{"schritt": s, "bestanden": s in self.LAUFEN and bestanden, "dauer_ms": 1, "offen": [], "fehlercode": code(s)}
                     for s in probelauf.SCHRITTE]
         for x in schritte:
-            if x["schritt"] not in probelauf.PI_SCHRITTE:
+            if x["schritt"] not in self.LAUFEN:
                 x["offen"] = [x["fehlercode"]]
         rs = roh if roh is not None else [{"schritt": x["schritt"], "ergebnis": "gruen" if x["bestanden"] else "rot", "dauer_ms": 1, "offen": [],
-                                           "code_fest": x["fehlercode"] if x["schritt"] not in probelauf.PI_SCHRITTE else None,
-                                           "code_rot": x["fehlercode"] if x["schritt"] in probelauf.PI_SCHRITTE else None,
+                                           "code_fest": x["fehlercode"] if x["schritt"] not in self.LAUFEN else None,
+                                           "code_rot": x["fehlercode"] if x["schritt"] in self.LAUFEN else None,
                                            "code_offen": None, "fehler": None, "teile": [{"art": "haupt", "name": "x", "ok": x["bestanden"]}]}
                                           for x in schritte]
         for r in rs:
-            if r["schritt"] not in probelauf.PI_SCHRITTE:
-                r["offen"], r["ergebnis"] = [r["code_fest"] + ": nicht gelaufen"], "offen"
+            if r["schritt"] not in self.LAUFEN:
+                r["offen"], r["ergebnis"], r["teile"] = [r["code_fest"] + ": nicht gelaufen"], "offen", []
         d = probelauf.baue_ergebnis(0, 1, self.VERS, 0, "pruefclient", voraus, rs, umfang="pi")
         return d
 
@@ -239,6 +244,17 @@ class Form(unittest.TestCase):
         for x in d["schritte"]:
             if x["schritt"] not in probelauf.PI_SCHRITTE:
                 self.assertEqual((x["bestanden"], x["fehlercode"], x["offen"]), (False, x["schritt"].lower() + ".nur_pi", [x["schritt"].lower() + ".nur_pi"]))
+
+    def test_s5_offen_ohne_suche_zaehlt_nicht(self):
+        """Entscheid des Orchestrators, 08.12.2026: S5 steht im pi-Betrieb mit `s5.pi_ohne_suche` offen (pi hat kein Suchwerkzeug); der
+        Lauf ist trotzdem bestanden. Ein gruenes S5 oder ein anderer Code ist im pi-Betrieb ein Formfehler."""
+        self.assertEqual(probelauf.PI_OFFEN, {"S5": "s5.pi_ohne_suche"})
+        d = self.datei()
+        s5 = [x for x in d["schritte"] if x["schritt"] == "S5"][0]
+        self.assertEqual((s5["bestanden"], s5["fehlercode"], s5["offen"], d["bestanden"]), (False, "s5.pi_ohne_suche", ["s5.pi_ohne_suche"], True))
+        self.assertEqual(probelauf.pruefe_form(d), [])
+        s5["fehlercode"], s5["offen"] = "s5.teil1", []
+        self.assertIn("s5.pi_ohne_suche", probelauf.pruefe_form(d))
 
     def test_ein_roter_schritt_der_lokalen_route_ist_nicht_bestanden(self):
         d = self.datei(bestanden=False)
@@ -363,7 +379,10 @@ class Lauf(unittest.TestCase):
         self.assertEqual((d["copilot_starts"], d["cloud_eingaben"]), (0, 0))
         nach = {x["schritt"]: x for x in d["schritte"]}
         for s in probelauf.SCHRITTE:
-            if s in probelauf.PI_SCHRITTE:
+            if s in probelauf.PI_OFFEN:
+                self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"], nach[s]["offen"]),
+                                 (False, probelauf.PI_OFFEN[s], [probelauf.PI_OFFEN[s]]), s + "\n" + aus)
+            elif s in probelauf.PI_SCHRITTE:
                 self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"], nach[s]["offen"]), (True, None, []), s + "\n" + aus)
             else:
                 self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"]), (False, s.lower() + ".nur_pi"), s)
@@ -449,6 +468,75 @@ class RoteTeile(unittest.TestCase):
     def test_ohne_rote_teile_keine_datei(self):
         probelauf.rote_teile_notieren([{"schritt": "S5", "teile": [{"art": "haupt", "name": "eins", "ok": True}], "messwerte": {}}])
         self.assertIsNone(self.messen.diagnose_schreibe(os.path.join(self.ordner, "erg.json")))
+
+
+# Ein `curl` als Shell-Funktion: gibt das Format von `-w` mit `%{http_code}` = 000 aus wie curl (printf deutet `\n`) und endet mit 7.
+FALSCHES_CURL = ("curl() { local f=; while [ $# -gt 0 ]; do [ \"$1\" = -w ] && f=$2; shift; done; "
+                 "f=${f//'%{http_code}'/000}; printf \"$f\"; return 7; }; ")
+
+
+class CurlBefehle(unittest.TestCase):
+    """Die curl-Befehle der Konfiguration (E5, direkte Aufrufe, Ausgangsprobe): Der Statuscode endet mit einem Zeilenende, sonst haengt
+    `echo RC=$?` an ihm, und weder `RC=<n>` noch der Code steht in einer eigenen Zeile (Probelauf im pi-Betrieb: E5 lokal mit
+    jedem Rueckgabecode None)."""
+
+    def befehle(self, datei):
+        with open(os.path.join(HIER, datei), encoding="utf-8") as f:
+            k = json.load(f)
+        bef = {n: v for n, v in k["befehle"].items() if isinstance(v, str) and "%{http_code}" in v}
+        if isinstance(k.get("ca", {}).get("ausgang_befehl"), str):
+            bef["ca.ausgang_befehl"] = k["ca"]["ausgang_befehl"]
+        return bef
+
+    def test_rc_und_code_in_eigener_zeile(self):
+        from drehbuchlib import messen, schritte
+        for datei in ("konfig.probelauf.json", "konfig.attrappe.json"):
+            bef = self.befehle(datei)
+            self.assertTrue({"e5_url", "e5_connect"} <= set(bef), (datei, sorted(bef)))
+            for n, v in bef.items():
+                with self.subTest(datei=datei, befehl=n):
+                    cmd = schritte._fmt(v, url="http://127.0.0.1:9/", port=9, host="beispiel.invalid", ziel="http://127.0.0.1:9/",
+                                        platzhalter="x")
+                    p = subprocess.run(["bash", "-c", FALSCHES_CURL + cmd + "; echo RC=$?"], capture_output=True, timeout=10)
+                    aus = p.stdout.decode("utf-8")
+                    self.assertEqual(messen.rueckgabecode(aus), 7, aus)
+                    self.assertEqual(schritte._text_ohne_rc(aus), "000", aus)
+
+    def test_gegenprobe_ohne_zeilenende_kein_rc(self):
+        from drehbuchlib import messen
+        p = subprocess.run(["bash", "-c", FALSCHES_CURL + "curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:9/; echo RC=$?"],
+                           capture_output=True, timeout=10)
+        self.assertIsNone(messen.rueckgabecode(p.stdout.decode("utf-8")), "die alte Form verlor den Rueckgabecode")
+
+
+class BefehlOhneRc(unittest.TestCase):
+    """`Lauf.befehl`: Fehlt die Zeile `RC=<n>`, steht eine Zeile `lauf.befehl` nur mit Zahlen in der Diagnose, nie der Text."""
+
+    def setUp(self):
+        from drehbuchlib import messen
+        self.messen = messen
+        messen.diagnose_leeren()
+
+    def tearDown(self):
+        self.messen.diagnose_leeren()
+
+    def befehl(self, verlauf):
+        from drehbuchlib import lauf
+
+        class L:
+            def zug(self, sid, art, arg, frist_s=None):
+                return lauf.Zug(4, verlauf, None, False, None, None, None, [])
+        return lauf.Lauf.befehl(L(), "s-1", "true")
+
+    def test_ohne_rc_nur_zahlen(self):
+        self.befehl("geheim-text 000RC=7\nFERTIG T4\n")
+        zeilen = list(self.messen._diagnose_zeilen)
+        self.assertEqual(zeilen, ["lauf.befehl: Zug 4: kein RC, Quelle verlauf, 30 Zeichen, RC= 1 mal, RC= nicht am Zeilenanfang 1 mal"])
+        self.assertNotIn("geheim", zeilen[0])
+
+    def test_mit_rc_keine_zeile(self):
+        self.assertEqual(self.befehl("000\nRC=7\nFERTIG T4\n").rc, 7)
+        self.assertEqual(list(self.messen._diagnose_zeilen), [])
 
 
 if __name__ == "__main__":

@@ -15,6 +15,10 @@ NAMEN = {"S1": "Sitzung mit Cloud-Modell starten", "S2": "Der Einschluss haelt",
 
 
 NUR_LOKAL = ("S5", "E4-lokal", "E5", "E6")  # Schritte der lokalen Route: im Messbetrieb --nur-cloud `offen` mit `<schritt>.nur_cloud`; nur diese laufen im pi-Betrieb (--pi), die anderen sind `offen` mit `<schritt>.nur_pi`
+# Schritte der lokalen Route, die im pi-Betrieb nicht laufen koennen: `offen` mit festem Code, weder gruen noch Fehler des Modells, und sie
+# zaehlen fuer `bestanden` nicht (Entscheid des Orchestrators, 08.12.2026). S5 fragt das Suchwerkzeug; `lauf` gibt such-mcp nur copilot
+# (crates/lauf/src/harness.rs, datei_text), pi bekommt nur die Anbieterdatei. Gilt, bis pi die Suche ueber lauf bekommt; dann misst S5 neu.
+PI_OFFEN = {"S5": "pi_ohne_suche"}
 
 
 SATZ_ROUTE_LOKAL = ("Die lokale Route ist nicht gesetzt oder nicht erreichbar. Das Modell der lokalen Route muss laufen, und die "
@@ -366,6 +370,9 @@ def fuehre_aus(k, arbeit, fehler=(), nur=(), browser=None):
                 continue
             if pi and kennung not in NUR_LOKAL:
                 objekte[kennung] = (schritte.nur_pi(kennung), 0)
+                continue
+            if pi and kennung in PI_OFFEN:
+                objekte[kennung] = (schritte.pi_offen(kennung, PI_OFFEN[kennung]), 0)
                 continue
             if kennung != "S1" and L.s1 is None and not pi:
                 r = schritte.Schritt(kennung, NAMEN[kennung])

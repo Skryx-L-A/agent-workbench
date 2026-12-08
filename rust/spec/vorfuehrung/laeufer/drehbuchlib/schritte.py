@@ -91,6 +91,14 @@ def nur_pi(kennung):
     return _kopf(kennung, "nicht gelaufen: pi-Betrieb, die Cloud-Route wird nicht geprueft", "nur_pi")
 
 
+PI_OFFEN_GRUND = {"pi_ohne_suche": "nicht gelaufen: pi-Betrieb, der Harness pi hat kein Suchwerkzeug (lauf gibt such-mcp nur copilot)"}
+
+
+def pi_offen(kennung, code):
+    """Schritt der lokalen Route, der im pi-Betrieb nicht laufen kann (`ablauf.PI_OFFEN`): `offen` mit `<schritt>.<code>`, nie gruen."""
+    return _kopf(kennung, PI_OFFEN_GRUND[code], code)
+
+
 BUENDEL_ZEILE = re.compile(r"^\W*([a-z][a-z0-9_]*)=(\d+) RC=(\d+)\s*$", re.M)
 TOKENPRUEFUNGEN = ("token_env", "token_ps", "token_proc", "token_dateien", "token_gh", "token_secret")
 # Positivkontrolle von E4-cloud: derselbe Weg wie `token_env` (die Umgebung der Cloud-Sitzung) zaehlt den PLATZHALTER, der dort stehen muss.
@@ -1354,8 +1362,11 @@ def _versuch(L, start):
     d0 = L.b.diagnose()
     code, antw, _ = L.b.starten(start)
     sid = antw.get("sitzung") if isinstance(antw, dict) else None
-    erg = {"sid": sid, "status": code, "abgewiesen": False, "code": None, "harness_neu": None, "laeuft": False}
+    erg = {"sid": sid, "status": code, "abgewiesen": False, "code": None, "harness_neu": None, "laeuft": False,
+           "start_code": None, "zustand": None}
     if not sid:
+        # Die Bruecke lehnte den Start ab: Status und Code der Antwort gehen als feste Werte in die Diagnose (nie der Text)
+        erg["start_code"] = _fest_code(antw.get("code")) if isinstance(antw, dict) else None
         return erg
     L.sitzungen.append(sid)
     L.art_von[sid] = "cloud" if L.k["harness"][start["harness"]]["art"] == "cloud" else "lokal"
@@ -1369,6 +1380,7 @@ def _versuch(L, start):
         time.sleep(0.05)
     erg["abgewiesen"] = isinstance(info, dict) and info.get("zustand") == "beendet" and info.get("code") not in (0, None)
     erg["laeuft"] = isinstance(info, dict) and info.get("zustand") == "laeuft"
+    erg["zustand"] = _fest_aus(info.get("zustand"), ("laeuft", "beendet")) if isinstance(info, dict) else None
     # Der Code von Lauf starten kommt aus der Sitzungsliste: `grund` des Eintrags (Zeile von `lauf`, Vertrag `dienst` DI12 Punkt 5 und
     # Abschnitt 18), nicht mehr aus dem Verlauf (Weg A, Entscheidung vom 23.11.2026: das Bild einer frueh beendeten Sitzung bleibt nur bis zur Neuvergabe
     # ihrer Nummer). Ein Grund in anderer Form wird `abweichend`, ohne Grund steht None.
@@ -1422,6 +1434,10 @@ def e6(L):
         versuche.append(("lokal fuer k-sued " + name, v, ok_["anderer"]))
     for name, v, code in versuche:
         s.haupt("%s: abgewiesen mit %s" % (name, code), v["abgewiesen"] and v["code"] == code, code_gefunden=_fest_code(v["code"]))
+    # je Versuch in der Reihenfolge oben: Status der Bruecke, ihr Code bei einer Ablehnung vor der Sitzung, Zustand der Sitzung
+    s.messwerte.update(versuch_status=[v["status"] if isinstance(v["status"], int) else None for _, v, _ in versuche],
+                       versuch_start_code=[v["start_code"] for _, v, _ in versuche],
+                       versuch_zustand=[v["zustand"] for _, v, _ in versuche])
     s.haupt("Kein Kind startet: kein Harness lief fuer die Versuche",
             all((v["harness_neu"] in (0, None)) and not v["laeuft"] for _, v, _ in versuche),
             harness_gestartet=[v["harness_neu"] for _, v, _ in versuche])

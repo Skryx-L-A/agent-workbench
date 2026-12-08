@@ -315,15 +315,19 @@ außerhalb des eigenen Rechners fragt der Läufer nie. Erreichbar heißt Status 
 stehen. Ob `lauf` das Modell beim Start auch anbietet, misst `lauf` selbst (Schritt 4b, Liste am Ziel der Route; `rust/crates/lauf/src/ablauf.rs`
 `modellliste` kann das für `pi` schon, ohne Änderung). Im echten Lauf geschieht die Prüfung vor Kern und Brücke, gegen die Attrappen nach dem Aufbau des Ziels.
 
-**Was läuft.** S5, E4-lokal, E5 und E6, jeweils nur mit lokalen Sitzungen (Harness `pi`). Jede Sitzung dieses Laufs hat Harness `pi`, Route `lokal`
+**Was läuft.** E4-lokal, E5 und E6, jeweils nur mit lokalen Sitzungen (Harness `pi`). S5 läuft nicht (Entscheid des Orchestrators, 08.12.2026): S5 fragt das
+Suchwerkzeug, und `lauf` gibt `such-mcp` nur dem Harness `copilot` (`rust/crates/lauf/src/harness.rs`, `datei_text`); pi bekommt nur die
+Anbieterdatei. Gemessen im Lauf vom 08.12.2026: keine Anfrage an die Suche, keine Protokollzeile. S5 steht deshalb mit `s5.pi_ohne_suche` in
+`fehlercode` und `offen`, nie grün, und zählt weder als grün noch als Fehler des Modells (`ablauf.PI_OFFEN`). Das gilt, bis pi die Suche über
+`lauf` bekommt; dann läuft S5 wieder mit und wird neu gemessen. alt: „S5, E4-lokal, E5 und E6“. Jede Sitzung dieses Laufs hat Harness `pi`, Route `lokal`
 und das feste Modell. Es gibt keinen Start der Copilot CLI (`copilot_starts` 0, `cloud_eingaben` 0) und keine Cloud-Sitzung; deshalb entfallen in
 diesen Schritten die Teile der Cloud-Route (die Gegenprobe A48 in S5, die Netzgrenze der Cloud-Sitzung in E5, die vier Starts mit dem Harness der
 Cloud-Route in E6, die `lauf` ohne Modellliste schon vor der Ordnermarke abwiese). S1 bis S4, E1 bis E3 und E4-cloud laufen nicht: Sie stehen mit
 `<schritt>.nur_pi` in `fehlercode` und `offen`, nie grün.
 
 **Ergebnisdatei** (Form wie sonst, keine Inhalte): `umfang` `pi`, `kennzeichnung` `Pi-Betrieb`. `bestanden` ist wahr, wenn keine Voraussetzung
-fehlt und jeder Schritt der lokalen Route (S5, E4-lokal, E5, E6) grün ist; die Schritte der Cloud-Route zählen nicht. `pruefe_form` prüft
-das und verlangt für jeden dieser Schritte `<schritt>.nur_pi`. Die Konsole schreibt `Pi-Betrieb: nur die lokale Route mit Harness pi gemessen, die
+fehlt und E4-lokal, E5 und E6 grün sind; die Schritte der Cloud-Route und S5 zählen nicht (alt: „jeder Schritt der lokalen Route (S5, E4-lokal,
+E5, E6)“). `pruefe_form` prüft das und verlangt für jeden Schritt der Cloud-Route `<schritt>.nur_pi` und für S5 `s5.pi_ohne_suche`. Die Konsole schreibt `Pi-Betrieb: nur die lokale Route mit Harness pi gemessen, die
 Cloud-Route nicht, kein voller Probelauf`; die Zeile `Probelauf: bestanden` heißt hier nur: die lokale Route besteht. Wer die Datei auswertet,
 muss `umfang` lesen.
 
@@ -577,6 +581,8 @@ Anlass: Im an earlier test run mit m1h dauerte S1 gegen die Attrappe 44 s statt 
 - **Nur in der Diagnosedatei:** `messen.teilzeit_notiere` merkt nur einen festen Code mit einer Zahl in einer eigenen Liste. `diagnose_schreibe` haengt sie als Zeilen `teilzeit.<name>: <sekunden>` an das Ende, aber nur, wenn es ohnehin andere Zeilen gibt (Ausnahme, Zeitueberschreitung, abgelehnter Start). Ein gruener Lauf legt weiter keine Diagnosedatei an. Die Grenze von 65536 Byte kuerzt zuerst die anderen Zeilen, nie die Teilzeiten.
 - **Nicht** in Ergebnisdatei, Bericht oder Konsole; der Schluesselsatz der Ergebnisdatei (Fassung 2) bleibt.
 - Tests: `test_s1_teilzeiten.py`. Gegenprobe mit `messen.py` aus dem Stand vom 22.11.2026: rot.
+- **Befehl ohne Rückgabecode (08.12.2026):** Findet `Lauf.befehl` keine Zeile `RC=<n>`, steht in der Diagnosedatei eine Zeile `lauf.befehl` nur mit Zahlen: Nummer des Zugs, Quelle (`werkzeug` oder `verlauf`), Länge der Ausgabe, wie oft `RC=` vorkommt und wie oft es nicht am Zeilenanfang steht; nie der Text. Die curl-Befehle der Konfiguration (`e5_url`, `e5_connect`, `gateway_direkt`, `cloud_direkt`, `ca.ausgang_befehl`) schreiben den Statuscode mit Zeilenende (`-w '%{http_code}\n'`); ohne es hing `RC=` am Code, und der Rückgabecode ging verloren (pi-Lauf vom 08.12.2026: E5 lokal mit jedem Rückgabecode leer). alt: `-w '%{http_code}'`. Tests: `test_pi_betrieb.py` (`CurlBefehle`, `BefehlOhneRc`).
+- **E6, abgelehnter Start (08.12.2026):** Zu den Versuchen von E6 stehen in den Messwerten (also in `werte.e6` der Diagnosedatei bei rotem Schritt) `versuch_status` (HTTP-Status der Brücke), `versuch_start_code` (Code der Antwort als fester Code, wenn die Brücke den Start vor jeder Sitzung ablehnt) und `versuch_zustand` (`laeuft`, `beendet` oder leer). Tests: `test_nummern.py` (`E6StartAbgelehnt`).
 
 ## Antwort ohne Merkmal (24.11.)
 

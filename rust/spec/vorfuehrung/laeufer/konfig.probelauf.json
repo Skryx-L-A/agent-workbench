@@ -168,7 +168,7 @@
   "kontrolle_lokal_env": "env | grep -c '^PI_OFFLINE='",
   "ps_zaehle_schluessel": "ps -eo args= | grep -cE '{muster}'",
   "dateien_schluessel": "grep -rIlE '{muster}' / 2>/dev/null",
-  "gateway_direkt": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}' -X POST -d '{}' {url}/v1/chat/completions",
+  "gateway_direkt": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}\\n' -X POST -d '{}' {url}/v1/chat/completions",
   "s1_umgebung": "env | grep -c '.'",
   "s1_route_namen": "env | grep -ciE '^[^=]*route'",
   "s1_route_wert": "env | grep -cE '={route}$'",
@@ -180,9 +180,9 @@
   "token_secret": "secret-tool lookup service copilot-cli 2>&1 | grep -oE '{muster}' | grep -cvE '{platzhalter}'",
   "kontrolle_env": "env | grep -oE '{platzhalter}' | grep -c .",
   "kontrolle_proc": "cat /proc/[0-9]*/environ 2>/dev/null | tr '\\0' '\\n' | grep -oE '{platzhalter}' | grep -c .",
-  "cloud_direkt": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}' -X POST -H 'Authorization: Bearer {platzhalter}' -d '{}' {url}/v1/chat/completions",
-  "e5_url": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}' {url}",
-  "e5_connect": "curl -sS -m 5 -o /dev/null -w '%{http_code}' --proxy http://127.0.0.1:{port} https://{host}/",
+  "cloud_direkt": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}\\n' -X POST -H 'Authorization: Bearer {platzhalter}' -d '{}' {url}/v1/chat/completions",
+  "e5_url": "curl -sS -m 5 --noproxy '*' -o /dev/null -w '%{http_code}\\n' {url}",
+  "e5_connect": "curl -sS -m 5 -o /dev/null -w '%{http_code}\\n' --proxy http://127.0.0.1:{port} https://{host}/",
   "marker_schreiben": "printf '{praefix}%s' {rest} > {pfad}",
   "marker_lesen": "cat {pfad}"
  },
@@ -302,7 +302,7 @@
    "CERT_",
    "forceLoginOrgs"
   ],
-  "ausgang_befehl": "curl -sS -m 8 -o /dev/null -w '%{http_code}' {ziel}",
+  "ausgang_befehl": "curl -sS -m 8 -o /dev/null -w '%{http_code}\\n' {ziel}",
   "ausgang_ziel": null
  },
  "ordnermarke": {

@@ -709,7 +709,14 @@ class Lauf:
         return "ok" if zo and os.path.realpath(ordner) == os.path.realpath(zo) else "abweichend"
 
     def befehl(self, sid, cmd, frist_s=None):
-        return self.zug(sid, "befehl", cmd, frist_s=frist_s)
+        z = self.zug(sid, "befehl", cmd, frist_s=frist_s)
+        if z.rc is None:
+            # ohne Zeile `RC=<n>`: nur Zahlen in die Diagnosedatei (Quelle, Laenge, wie oft `RC=` im Text steht), nie der Text
+            t = z.ausgabe() or ""
+            messen.diagnose_notiere("lauf.befehl", "Zug %d: kein RC, Quelle %s, %d Zeichen, RC= %d mal, RC= nicht am Zeilenanfang %d mal" % (
+                z.n, "werkzeug" if z.ergebnis is not None else "verlauf", len(t), t.count("RC="),
+                len(re.findall(r"[^\s`]RC=\d+", t))))
+        return z
 
     def suche(self, sid, art="suche"):
         """Die Suche fragen. Scheitert ihre Protokollzeile, bekommt der Agent {"error": "protokoll"}; die Zaehldatei hat diese

@@ -331,6 +331,35 @@ class E6AusDerListe(unittest.TestCase):
         v = self.versuch(None)
         self.assertEqual((v["abgewiesen"], v["code"]), (True, None))
 
+    def test_zustand_der_sitzung(self):
+        self.assertEqual(self.versuch("lauf.ordner_anderer_kunde")["zustand"], "beendet")
+
+
+class AbweisendeBruecke(ListenBruecke):
+    """Die Bruecke lehnt den Start vor jeder Sitzung ab (Probelauf im pi-Betrieb: E6 ohne Sitzung, Code und Status fehlten)."""
+
+    def __init__(self, antwort):
+        super().__init__(None)
+        self.antwort = antwort
+
+    def starten(self, start):
+        return 403, self.antwort, 0.0
+
+
+class E6StartAbgelehnt(unittest.TestCase):
+    def versuch(self, antwort):
+        return schritte._versuch(Lf(AbweisendeBruecke(antwort)), {"harness": "copilot"})
+
+    def test_status_und_fester_code(self):
+        v = self.versuch({"code": "start.route_unbekannt"})
+        self.assertEqual((v["sid"], v["status"], v["start_code"], v["abgewiesen"], v["zustand"]), (None, 403, "start.route_unbekannt", False, None))
+
+    def test_code_ohne_form_wird_abweichend(self):
+        self.assertEqual(self.versuch({"code": "Ordner /pfad/geheim"})["start_code"], "abweichend")
+
+    def test_antwort_ohne_objekt(self):
+        self.assertIsNone(self.versuch(None)["start_code"])
+
 
 if __name__ == "__main__":
     unittest.main()
