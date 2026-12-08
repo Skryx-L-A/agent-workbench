@@ -1,0 +1,33 @@
+{
+ "name": "auswertung-wert-ungueltig-auswertung",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "kosten.auswertung der Firma als Text: ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.auswertung": "an"
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

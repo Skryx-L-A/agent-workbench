@@ -550,6 +550,65 @@ def pruefen_modellklassen(fehler, p_mk):
     return zahl
 
 
+# Kostenauswertung und Budgets (README Abschnitt 15.18, A86): faelle-auswertung/ und erwartet-auswertung/.
+FALL_FELDER_A = {"name", "anforderungen", "beschreibung", "stand"}
+CODES_AUSWERTUNG = {"ebenen.wert_ungueltig"}
+
+
+def pruefen_auswertung(fehler, p_auswertung):
+    """Paarung, Felder, Codes (je Code mindestens ein Fall, dazu ein Ergebnis mit Preisen und eines ohne), A86 in anforderungen, Schema des
+    Ergebnisses, budgets byte-genau nach Art und Kennung aufsteigend ohne Doppel, kunden nach Projekt aufsteigend."""
+    faelle = {p.name for p in (HIER / "faelle-auswertung").glob("*.json")}
+    erwartet = {p.name for p in (HIER / "erwartet-auswertung").glob("*.json")}
+    if not faelle:
+        fehler.append("auswertung: keine Fälle in faelle-auswertung/")
+    for name in sorted(faelle ^ erwartet):
+        fehler.append(f"auswertung {name}: ohne Gegenstück")
+    zahl, codes, arten = 0, set(), set()
+    for name in sorted(faelle & erwartet):
+        zahl += 1
+        try:
+            fall = streng((HIER / "faelle-auswertung" / name).read_text(encoding="utf-8"))
+            text = (HIER / "erwartet-auswertung" / name).read_text(encoding="utf-8")
+            erw = streng(text)
+        except ValueError as e:
+            fehler.append(f"auswertung {name}: {e}")
+            continue
+        if set(fall) != FALL_FELDER_A or fall["name"] + ".json" != name or set(erw) != {"code", "kosten"} \
+                or set(fall["stand"]) - STAND_LAUF_OPTIONAL != STAND_LAUF or "A86" not in fall["anforderungen"]:
+            fehler.append(f"auswertung {name}: Felder des Falls, des Stands oder der Erwartung, Name oder Anforderung falsch")
+            continue
+        if "konto-" in text:
+            fehler.append(f"auswertung {name}: ein Ergebnis nennt ein Konto (S10)")
+        codes.add(erw["code"])
+        if erw["code"] is not None:
+            if erw["code"] not in CODES_AUSWERTUNG or erw["kosten"] is not None:
+                fehler.append(f"auswertung {name}: mit Code nur {sorted(CODES_AUSWERTUNG)} und kosten null")
+            continue
+        k = erw["kosten"]
+        if p_auswertung is not None and not p_auswertung.is_valid(k):
+            fehler.append(f"auswertung {name}: Ergebnis verletzt das Schema: {next(p_auswertung.iter_errors(k)).message}")
+            continue
+        if not isinstance(k, dict) or not isinstance(k.get("budgets"), list) or not isinstance(k.get("kunden"), dict):
+            fehler.append(f"auswertung {name}: Ergebnis hat nicht die Form {{an, budgets, kunden}}")
+            continue
+        schluessel = [(str(b.get("art")).encode(), str(b.get("kennung")).encode()) for b in k["budgets"]]
+        if schluessel != sorted(set(schluessel)):
+            fehler.append(f"auswertung {name}: budgets nicht byte-genau nach Art und Kennung aufsteigend ohne Doppel")
+        projekte = [p.encode() for p in k["kunden"]]
+        if projekte != sorted(projekte):
+            fehler.append(f"auswertung {name}: kunden nicht byte-genau nach Projekt aufsteigend")
+        if (k.get("waehrung") is None) != (k.get("einheit") is None):
+            fehler.append(f"auswertung {name}: waehrung und einheit nicht zugleich gesetzt oder zugleich null")
+        arten.add("ohne Preise" if k.get("waehrung") is None else "mit Preisen")
+    for c in sorted(CODES_AUSWERTUNG - codes) if zahl else []:
+        fehler.append(f"auswertung: kein Fall für den Code {c}")
+    for art in sorted({"mit Preisen", "ohne Preise"} - arten) if zahl else []:
+        fehler.append(f"auswertung: kein Fall {art}")
+    return zahl
+
+
+
 def main():
     try:
         import jsonschema
@@ -559,12 +618,13 @@ def main():
         p_gate = jsonschema.Draft202012Validator({"$ref": "#/$defs/gate_regeldatei", "$defs": p_ebenen.schema["$defs"]})
         p_preis = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_preis", "$defs": p_ebenen.schema["$defs"]})
         p_mk = jsonschema.Draft202012Validator({"$ref": "#/$defs/modellklassen_wirksam", "$defs": p_ebenen.schema["$defs"]})
+        p_auswertung = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_auswertung", "$defs": p_ebenen.schema["$defs"]})
     except ImportError:
         if "--ohne-schema" not in sys.argv[1:]:
             print("pruefen.py: das Modul jsonschema fehlt, das Schema wäre ungeprüft; Exit 2 "
                   "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
             return 2
-        p_ebenen = p_v2 = p_gate = p_preis = p_mk = None
+        p_ebenen = p_v2 = p_gate = p_preis = p_mk = p_auswertung = None
     fehler, zahl, schritte_zahl, nur_bau = [], 0, 0, 0
     faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
@@ -655,8 +715,9 @@ def main():
     zahl_gate = pruefen_gate(fehler, p_gate)
     zahl_kosten = pruefen_kosten(fehler, p_preis)
     zahl_mk = pruefen_modellklassen(fehler, p_mk)
+    zahl_auswertung = pruefen_auswertung(fehler, p_auswertung)
     print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe "
-          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
+          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell und {zahl_auswertung} Fälle zur Kostenauswertung, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if p_ebenen else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}; "
           f"{nur_bau} Ablehnungen erst mit dem Bau prüfbar (Bezug, Befugnis, Lockerung, Ladefehler)")
     for zeile in fehler:

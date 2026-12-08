@@ -1,0 +1,16 @@
+{
+ "code": null,
+ "kosten": {
+  "an": false,
+  "budgets": [
+   {
+    "art": "projekt",
+    "kennung": "p-eins",
+    "grenze": 7
+   }
+  ],
+  "kunden": {},
+  "waehrung": null,
+  "einheit": null
+ }
+}

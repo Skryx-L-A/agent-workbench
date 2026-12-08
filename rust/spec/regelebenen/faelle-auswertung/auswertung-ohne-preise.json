@@ -1,0 +1,39 @@
+{
+ "name": "auswertung-ohne-preise",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "Budgets ohne kosten.preise: waehrung und einheit fehlen (null), kein Fehler; der Befehl meldet ka.budget_ohne_preise (Vertrag kosten-auswertung, Abschnitt 3.1)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.auswertung": true,
+    "kosten.budgets": [
+     {
+      "kunde": "k-eins",
+      "grenze": 100
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

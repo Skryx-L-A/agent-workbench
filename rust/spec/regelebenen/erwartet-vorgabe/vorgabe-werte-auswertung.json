@@ -1,0 +1,37 @@
+{
+ "name": "vorgabe-werte-auswertung",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000,
+  "kosten.auswertung": true,
+  "kosten.budgets": [
+   {
+    "projekt": "p-eins",
+    "grenze": 5000
+   },
+   {
+    "kunde": "k-eins",
+    "grenze": 9000
+   }
+  ],
+  "kosten.kunden": {
+   "p-eins": "k-eins"
+  },
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

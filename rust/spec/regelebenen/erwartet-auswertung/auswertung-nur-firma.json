@@ -1,0 +1,12 @@
+{
+ "code": null,
+ "kosten": {
+  "an": false,
+  "budgets": [],
+  "kunden": {
+   "p-eins": "k-eins"
+  },
+  "waehrung": null,
+  "einheit": null
+ }
+}

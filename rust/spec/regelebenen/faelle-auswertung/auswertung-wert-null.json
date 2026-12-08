@@ -1,0 +1,33 @@
+{
+ "name": "auswertung-wert-null",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "kosten.budgets der Firma ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.budgets": null
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

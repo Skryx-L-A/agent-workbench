@@ -212,6 +212,24 @@
       "herkunft": "firma",
       "aenderbar": true,
       "grund": null
+     },
+     "kosten.auswertung": {
+      "wert": false,
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.budgets": {
+      "wert": [],
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
+     },
+     "kosten.kunden": {
+      "wert": {},
+      "herkunft": "firma",
+      "aenderbar": true,
+      "grund": null
      }
     }
    }

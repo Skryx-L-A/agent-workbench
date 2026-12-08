@@ -848,10 +848,16 @@ KATALOG = {
     # Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20): die Firma
     # lockert, Gruppe und Nutzer engen nur ein (Feldart schnitt). Leser ist das Datentor über regelebenen::modellklassen::wirksam.
     "modellklassen": {"bereich": "admin", "ebenen": ALLE, "typ": ("modellklassen",), "vorgabe": [], "richtung": "schnitt"},
+    # Kostenauswertung und Budgets (A86; README Abschnitt 15.18): nur die Firma; Leser ist der
+    # Auswertungsbefehl über regelebenen::auswertung::kosten.
+    "kosten.auswertung": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": False, "richtung": "nur_firma"},
+    "kosten.budgets": {"bereich": "admin", "ebenen": ("firma",), "typ": ("budgets",), "vorgabe": [], "richtung": "nur_firma"},
+    "kosten.kunden": {"bereich": "admin", "ebenen": ("firma",), "typ": ("kunden",), "vorgabe": {}, "richtung": "nur_firma"},
 }
 MK_MAX = 256
 PREIS_ROUTEN_MAX, PREIS_MODELLE_MAX, PREIS_MAX, EINHEIT_MAX = 64, 16, 1000000, 9
 WAEHRUNG = re.compile(r"[A-Z]{3}")
+BUDGETS_MAX, KUNDEN_MAX, GRENZE_MAX = 256, 256, 10 ** 15
 GATE_SPERR_MAX, GATE_EINTRAG_MAX, GATE_MCP_MAX, GATE_DATEI_MAX = 256, 256, 64, 1048576
 FRISTEN = [s for s in KATALOG if s.startswith("aufsicht.")]
 OPTIONEN = [s for s in KATALOG if s.startswith("optionen.")]
@@ -899,6 +905,22 @@ def preise_gut(wert):
                 return False
             namen.add(m["modell"])
     return True
+def ist_kennung(t):
+    return isinstance(t, str) and SCHLUESSEL.fullmatch(t) is not None
+
+
+def budget(x):
+    """Ein Eintrag von kosten.budgets (Abschnitt 15.18): (art, kennung, grenze) oder None. Genau zwei Schlüssel: einer von
+    projekt oder kunde mit einer Kennung und grenze als Ganzzahl von 1 bis 10^15."""
+    if not isinstance(x, dict) or len(x) != 2 or "grenze" not in x:
+        return None
+    arten = [a for a in ("kunde", "projekt") if a in x]
+    if len(arten) != 1 or not ist_kennung(x[arten[0]]):
+        return None
+    g = x["grenze"]
+    if not ist_ganzzahl(g) or not 1 <= g <= GRENZE_MAX:
+        return None
+    return arten[0], x[arten[0]], g
 
 
 def modellklasse(x, klassen):
@@ -986,6 +1008,14 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
                 and len(set(wert)) == len(wert))
     if art == "preise":
         return preise_gut(wert)
+    if art == "budgets":
+        if not isinstance(wert, list) or len(wert) > BUDGETS_MAX:
+            return False
+        gelesen = [budget(x) for x in wert]
+        return None not in gelesen and len({b[:2] for b in gelesen}) == len(gelesen)
+    if art == "kunden":
+        return (isinstance(wert, dict) and len(wert) <= KUNDEN_MAX
+                and all(ist_kennung(k) and ist_kennung(v) for k, v in wert.items()))
     if art == "leseklassen":
         # Form wie datentor/person Abschnitt 3; bei ebene nutzer steht hier schon das Pseudonym (Abschnitt 15.2).
         if not isinstance(wert, list) or len(wert) > LESE_MAX:
@@ -1757,6 +1787,63 @@ fall_s("kosten-nutzer-ohne-adminrecht", ["A85", "A27", "OF9"],
        stand_lauf(),
        [S(U, "admin", "firma", _KP, PREISE), S(U, "admin", "firma", _KM, False), S(U, "nutzer", "firma", _KM, False)],
        [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.nicht_befugt"), (2, code, "ebenen.bereich_falsch")])
+# Kostenauswertung und Budgets (A86; README Abschnitt 15.18). Alle drei Schlüssel nur auf der
+# Firma; Gruppe und Nutzer sind ebenen.ebene_gesperrt, auch für einen Admin.
+_KA, _KB, _KK = "kosten.auswertung", "kosten.budgets", "kosten.kunden"
+_BUDGETS = [{"projekt": "p-eins", "grenze": 250000}, {"kunde": "k-eins", "grenze": GRENZE_MAX},
+            {"kunde": "p-eins", "grenze": 1}]
+_KUNDEN = {"p-eins": "k-eins", "p-zwei": "k-eins"}
+fall_s("auswertung-admin-angenommen", ["A86"],
+       "ein Admin schaltet die Kostenauswertung an und setzt Budgets und Kunden auf der Firma; ein Projekt und ein Kunde dürfen "
+       "dieselbe Kennung tragen, die Grenzen 1 und 10^15 sind gültig; ein Nutzer sieht die Werte mit Herkunft firma und darf sie "
+       "nicht ändern; null nimmt einen Wert zurück",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _KA, True), S(ADM, "admin", "firma", _KB, _BUDGETS), S(ADM, "admin", "firma", _KK, _KUNDEN),
+        SI(U), SI(ADM), S(ADM, "admin", "firma", _KA, None), SI(U)],
+       [(0, angenommen, True), (1, angenommen, True), (2, angenommen, True),
+        (3, feld(_KA, "wert"), True), (3, feld(_KA, "herkunft"), "firma"), (3, feld(_KA, "aenderbar"), False),
+        (3, feld(_KA, "grund"), "nur_admin"), (3, feld(_KB, "wert"), _BUDGETS), (3, feld(_KB, "grund"), "nur_admin"),
+        (3, feld(_KK, "wert"), _KUNDEN), (3, feld(_KK, "aenderbar"), False),
+        (4, feld(_KB, "aenderbar"), True), (4, feld(_KB, "grund"), None),
+        (5, angenommen, True), (6, feld(_KA, "wert"), False)])
+_VIELE_B = [{"projekt": "p%03d" % i, "grenze": 1} for i in range(BUDGETS_MAX + 1)]
+fall_s("auswertung-budgets-form-ungueltig", ["A86"],
+       "ungültige Formen von kosten.budgets: beide Schlüssel projekt und kunde, keiner, grenze 0, grenze 10^15 + 1, grenze als "
+       "Kommazahl und als Text, ein Doppel (gleiche Art und Kennung), 257 Einträge, eine ungültige Kennung, ein dritter Schlüssel "
+       "(keine eigene Schwelle), kein Eintrag als Objekt, keine Liste; gültig sind 256 Einträge",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _KB, [{"projekt": "p", "kunde": "k", "grenze": 1}]),
+        S(ADM, "admin", "firma", _KB, [{"grenze": 1}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": 0}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": GRENZE_MAX + 1}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": 1.5}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": "1"}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": 1}, {"projekt": "p", "grenze": 2}]),
+        S(ADM, "admin", "firma", _KB, _VIELE_B),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "P-eins", "grenze": 1}]),
+        S(ADM, "admin", "firma", _KB, [{"projekt": "p", "grenze": 1, "schwelle": 80}]),
+        S(ADM, "admin", "firma", _KB, ["p"]),
+        S(ADM, "admin", "firma", _KB, {"projekt": "p", "grenze": 1}),
+        S(ADM, "admin", "firma", _KB, _VIELE_B[:BUDGETS_MAX])],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(12)] + [(12, angenommen, True)])
+_VIELE_K = {"p%03d" % i: "k" for i in range(KUNDEN_MAX + 1)}
+fall_s("auswertung-kunden-form-ungueltig", ["A86"],
+       "ungültige Formen von kosten.kunden: 257 Einträge, ein Projekt oder ein Kunde ohne Kennungsform, ein Kunde als Zahl, keine "
+       "Zuordnung als Objekt; ungültig ist auch kosten.auswertung als Text; gültig sind 256 Einträge",
+       stand_lauf(),
+       [S(ADM, "admin", "firma", _KK, _VIELE_K), S(ADM, "admin", "firma", _KK, {"P-eins": "k-eins"}),
+        S(ADM, "admin", "firma", _KK, {"p-eins": "-k"}), S(ADM, "admin", "firma", _KK, {"p-eins": 1}),
+        S(ADM, "admin", "firma", _KK, [["p-eins", "k-eins"]]), S(ADM, "admin", "firma", _KA, "an"),
+        S(ADM, "admin", "firma", _KK, dict(list(_VIELE_K.items())[:KUNDEN_MAX]))],
+       [(i, code, "ebenen.wert_ungueltig") for i in range(6)] + [(6, angenommen, True)])
+fall_s("auswertung-ebene-gesperrt", ["A86"],
+       "kosten.auswertung, kosten.budgets und kosten.kunden stehen nur auf der Firma: auf einer Gruppe und auf einem Nutzer "
+       "ebenen.ebene_gesperrt, für den Admin wie für den Nutzer selbst",
+       stand_lauf(),
+       [S(ADM, "admin", "gruppe g-eins", _KA, True), S(ADM, "admin", "nutzer", _KA, False), S(U, "admin", "nutzer", _KA, False),
+        S(ADM, "admin", "gruppe g-eins", _KB, []), S(U, "admin", "nutzer", _KB, [{"projekt": "p", "grenze": 1}]),
+        S(ADM, "admin", "gruppe g-eins", _KK, {}), S(ADM, "admin", "nutzer", _KK, {"p": "k"})],
+       [(i, code, "ebenen.ebene_gesperrt") for i in range(7)])
 
 
 # Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026; README Abschnitt 15.20). Die Firma lockert,
@@ -2392,6 +2479,15 @@ fall_v("vorgabe-werte-gate-erlauben", ["A02", "A27"],
        "gate.erlauben kennt der Katalog nicht: Ladefehler", {"gate.erlauben": ["sudo"]}, LADEFEHLER)
 fall_v("vorgabe-werte-gate-ungueltig", ["A02", "A27"],
        "gate.sperrliste mit einem Doppel: Ladefehler", {"gate.sperrliste": ["sudo", "sudo"]}, LADEFEHLER)
+fall_v("vorgabe-werte-auswertung", ["A86"],
+       "kosten.auswertung, kosten.budgets und kosten.kunden in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.18)",
+       {"kosten.auswertung": True, "kosten.budgets": [{"projekt": "p-eins", "grenze": 5000}, {"kunde": "k-eins", "grenze": 9000}],
+        "kosten.kunden": {"p-eins": "k-eins"}}, None)
+fall_v("vorgabe-werte-auswertung-budget-ungueltig", ["A86"],
+       "kosten.budgets mit einem Eintrag, der projekt und kunde zugleich nennt: Ladefehler",
+       {"kosten.budgets": [{"projekt": "p-eins", "kunde": "k-eins", "grenze": 1}]}, LADEFEHLER)
+fall_v("vorgabe-werte-auswertung-kunden-ungueltig", ["A86"],
+       "kosten.kunden mit einem Kunden ohne Kennungsform: Ladefehler", {"kosten.kunden": {"p-eins": "K eins"}}, LADEFEHLER)
 
 fall_v("vorgabe-werte-kosten", ["A85", "A27"],
        "kosten.preise und kosten.mitschreiben in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.16)",
@@ -2840,6 +2936,101 @@ def bauen_modellklassen():
     return fehler, ausgabe
 
 
+# --- Kostenauswertung und Budgets (A86; README Abschnitt 15.18) ---------------------------
+# Referenz von regelebenen::auswertung::kosten. Die Fälle stehen in faelle-auswertung/ und erwartet-auswertung/.
+
+
+def auswertung(stand):
+    """Code oder None und die Auswertung {an, budgets, kunden, waehrung, einheit} aus der Ebene firma. budgets sortiert nach Art
+    (kunde vor projekt) und Kennung, byte-genau; kunden nach Projekt; waehrung und einheit aus kosten.preise (Abschnitt 15.16), ohne
+    Preis (kein Wert oder {}) beide null. Ein ungültiger Wert der Firma ergibt ebenen.wert_ungueltig."""
+    firma = stand["werte"]["firma"]
+    for s in ("kosten.auswertung", "kosten.budgets", "kosten.kunden", "kosten.preise"):
+        if s in firma and not wert_gueltig(KATALOG[s], firma[s], stand["klassen"], stand["gruppen"]):
+            return {"code": "ebenen.wert_ungueltig", "kosten": None}
+    budgets = sorted((budget(x) for x in firma.get("kosten.budgets", [])), key=lambda b: (b[0].encode(), b[1].encode()))
+    kunden = firma.get("kosten.kunden", {})
+    return {"code": None, "kosten": {
+        "an": firma.get("kosten.auswertung", False),
+        "budgets": [{"art": a, "kennung": k, "grenze": g} for a, k, g in budgets],
+        "kunden": {p: kunden[p] for p in sorted(kunden, key=str.encode)},
+        "waehrung": firma.get("kosten.preise", {}).get("waehrung"), "einheit": firma.get("kosten.preise", {}).get("einheit")}}
+
+
+FAELLE_AUSWERTUNG = []
+
+
+def fall_a(name, beschreibung, stand, soll, waehrung=None, einheit=None):
+    if isinstance(soll, dict):
+        soll = dict(soll, waehrung=waehrung, einheit=einheit)
+    FAELLE_AUSWERTUNG.append({"name": name, "anforderungen": ["A86"], "beschreibung": beschreibung, "stand": stand, "_soll": soll})
+
+
+LEER_K = {"an": False, "budgets": [], "kunden": {}}
+fall_a("auswertung-vorgabe", "keine Ebene trägt einen Wert: an ist false, budgets und kunden sind leer", stand_lauf(), LEER_K)
+fall_a("auswertung-gesetzt",
+       "die Firma trägt alle drei Schlüssel: budgets nach Art (kunde vor projekt) und Kennung sortiert, kunden nach Projekt; ein "
+       "Projekt und ein Kunde mit derselben Kennung bleiben zwei Budgets",
+       stand_lauf(firma={"kosten.auswertung": True,
+                         "kosten.budgets": [{"projekt": "p-zwei", "grenze": 20}, {"kunde": "k-eins", "grenze": GRENZE_MAX},
+                                            {"projekt": "p-eins", "grenze": 1}, {"kunde": "p-eins", "grenze": 5}],
+                         "kosten.kunden": {"p-zwei": "k-eins", "p-eins": "k-zwei", "a-projekt": "k-eins"}}),
+       {"an": True,
+        "budgets": [{"art": "kunde", "kennung": "k-eins", "grenze": GRENZE_MAX}, {"art": "kunde", "kennung": "p-eins", "grenze": 5},
+                    {"art": "projekt", "kennung": "p-eins", "grenze": 1}, {"art": "projekt", "kennung": "p-zwei", "grenze": 20}],
+        "kunden": {"a-projekt": "k-eins", "p-eins": "k-zwei", "p-zwei": "k-eins"}})
+fall_a("auswertung-aus-mit-budgets",
+       "kosten.auswertung ist false, Budgets stehen trotzdem: die Funktion gibt sie zurück, der Befehl wertet nichts aus",
+       stand_lauf(firma={"kosten.auswertung": False, "kosten.budgets": [{"projekt": "p-eins", "grenze": 7}]}),
+       {"an": False, "budgets": [{"art": "projekt", "kennung": "p-eins", "grenze": 7}], "kunden": {}})
+fall_a("auswertung-nur-firma",
+       "Werte auf einer Gruppe und einem Nutzer zählen nicht, auch keine ungültigen (nur_firma)",
+       stand_lauf(firma={"kosten.kunden": {"p-eins": "k-eins"}},
+                  gruppen={"g-eins": {"kosten.auswertung": True, "kosten.budgets": "x"}},
+                  nutzer={U: {"kosten.auswertung": True, "kosten.kunden": None}}),
+       {"an": False, "budgets": [], "kunden": {"p-eins": "k-eins"}})
+fall_a("auswertung-ohne-preise",
+       "Budgets ohne kosten.preise: waehrung und einheit fehlen (null), kein Fehler; der Befehl meldet ka.budget_ohne_preise "
+       "(Vertrag kosten-auswertung, Abschnitt 3.1)",
+       stand_lauf(firma={"kosten.auswertung": True, "kosten.budgets": [{"kunde": "k-eins", "grenze": 100}]}),
+       {"an": True, "budgets": [{"art": "kunde", "kennung": "k-eins", "grenze": 100}], "kunden": {}})
+fall_a("auswertung-mit-preisen",
+       "Budgets mit kosten.preise: waehrung und einheit kommen aus kosten.preise der Firma; die Grenzen zählen in 10^-einheit "
+       "dieser Währung (Abschnitt 15.18)",
+       stand_lauf(firma={"kosten.auswertung": True, "kosten.budgets": [{"projekt": "p-eins", "grenze": 5000}],
+                         "kosten.preise": PREISE}),
+       {"an": True, "budgets": [{"art": "projekt", "kennung": "p-eins", "grenze": 5000}], "kunden": {}}, "EUR", 9)
+fall_a("auswertung-preise-leer",
+       "kosten.preise ist {} (kein Preis): waehrung und einheit fehlen wie ohne Wert",
+       stand_lauf(firma={"kosten.budgets": [{"kunde": "k-eins", "grenze": 1}], "kosten.preise": {}}),
+       {"an": False, "budgets": [{"art": "kunde", "kennung": "k-eins", "grenze": 1}], "kunden": {}})
+fall_a("auswertung-preise-nur-firma",
+       "kosten.preise auf einer Gruppe zählt nicht (nur_firma): waehrung und einheit fehlen",
+       stand_lauf(gruppen={"g-eins": {"kosten.preise": PREISE}}), LEER_K)
+fall_a("auswertung-wert-ungueltig-preise", "kosten.preise der Firma mit einheit 10: ebenen.wert_ungueltig",
+       stand_lauf(firma={"kosten.preise": dict(PREISE, einheit=10)}), "ebenen.wert_ungueltig")
+fall_a("auswertung-wert-ungueltig-auswertung", "kosten.auswertung der Firma als Text: ebenen.wert_ungueltig",
+       stand_lauf(firma={"kosten.auswertung": "an"}), "ebenen.wert_ungueltig")
+fall_a("auswertung-wert-ungueltig-budgets", "kosten.budgets der Firma mit einem Doppel: ebenen.wert_ungueltig",
+       stand_lauf(firma={"kosten.budgets": [{"kunde": "k", "grenze": 1}, {"kunde": "k", "grenze": 2}]}), "ebenen.wert_ungueltig")
+fall_a("auswertung-wert-ungueltig-kunden", "kosten.kunden der Firma ohne Kennungsform: ebenen.wert_ungueltig",
+       stand_lauf(firma={"kosten.kunden": {"P": "k"}}), "ebenen.wert_ungueltig")
+fall_a("auswertung-wert-null", "kosten.budgets der Firma ist null: ebenen.wert_ungueltig (setzen speichert nie null)",
+       stand_lauf(firma={"kosten.budgets": None}), "ebenen.wert_ungueltig")
+
+
+def bauen_auswertung():
+    fehler, ausgabe = [], []
+    for f in FAELLE_AUSWERTUNG:
+        erg = auswertung(f["stand"])
+        ist = erg["kosten"] if erg["code"] is None else erg["code"]
+        if ist != f["_soll"]:
+            fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
+        ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
+
 def main():
     fehler = []
     ausgabe = []
@@ -2866,6 +3057,8 @@ def main():
     fehler += fehler_k
     fehler_m, ausgabe_m = bauen_modellklassen()
     fehler += fehler_m
+    fehler_a, ausgabe_a = bauen_auswertung()
+    fehler += fehler_a
     if fehler:
         for z in fehler:
             print("FEHLER", z)
@@ -2906,6 +3099,12 @@ def main():
     for name, sichtbar, erg in ausgabe_m:
         (HIER / "faelle-modellklassen" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-modellklassen" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for ordner in ("faelle-auswertung", "erwartet-auswertung"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_a:
+        (HIER / "faelle-auswertung" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / "erwartet-auswertung" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle", "erwartet"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -2913,7 +3112,7 @@ def main():
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
-          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell geschrieben, "
+          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell und {len(ausgabe_a)} Fälle zur Kostenauswertung geschrieben, "
           "Kernwerte stimmen")
     return 0
 

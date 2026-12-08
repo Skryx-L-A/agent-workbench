@@ -1,0 +1,45 @@
+{
+ "name": "auswertung-nur-firma",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "Werte auf einer Gruppe und einem Nutzer zählen nicht, auch keine ungültigen (nur_firma)",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.kunden": {
+     "p-eins": "k-eins"
+    }
+   },
+   "gruppen": {
+    "g-eins": {
+     "kosten.auswertung": true,
+     "kosten.budgets": "x"
+    }
+   },
+   "nutzer": {
+    "ps_00000000000000000000000000000c01": {
+     "kosten.auswertung": true,
+     "kosten.kunden": null
+    }
+   }
+  }
+ }
+}

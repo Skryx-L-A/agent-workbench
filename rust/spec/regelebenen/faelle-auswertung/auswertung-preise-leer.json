@@ -1,0 +1,39 @@
+{
+ "name": "auswertung-preise-leer",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "kosten.preise ist {} (kein Preis): waehrung und einheit fehlen wie ohne Wert",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.budgets": [
+     {
+      "kunde": "k-eins",
+      "grenze": 1
+     }
+    ],
+    "kosten.preise": {}
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

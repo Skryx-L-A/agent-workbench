@@ -734,6 +734,19 @@ Fassung 4, die das Erststart-Profil (Fassung 2) nicht erreicht.
 - **`modellklassen` bleibt ein unbekannter Schlüssel.** Ein Feld `modellklassen` auf oberster Ebene ist in jeder Fassung
   `einst.schluessel_unbekannt` (Stufe 3). Fälle: `modellklassen-in-fassung-3` und `modellklassen-in-fassung-2`.
 
+## Kostenauswertung und Budgets (Nachtrag 04.12.2026, A86)
+
+**Kein Feld in der Einstellungsdatei.** Die Option „Kostenauswertung und Budgets“ (A86, Vorgabe „aus“) steht in keiner Fassung dieser
+Datei. Ihre Schlüssel `kosten.auswertung`, `kosten.budgets` und `kosten.kunden` stehen im Katalog von `regelebenen`, nur auf der Ebene
+Firma (`rust/spec/regelebenen/README.md`, Abschnitt 15.18). Der Auswertungsbefehl liest sie dort über die Funktion
+`regelebenen::auswertung::kosten(stand)`. So gibt es eine Quelle, die Ebenen, wie beim Block `gate`.
+
+- **Kunde am Projekt.** Diese Datei kennt Kunden nur mit ihren Routen (Feld `kunden`), aber kein Projekt und keinen Kunden je Projekt.
+  Die Zuordnung Projekt zu Kunde steht darum in `kosten.kunden`. Projekte und Kunden tragen dort Kennungen in der Form dieser Datei
+  (Abschnitt „Form“, **Kennung**).
+- **`kosten` bleibt ein unbekannter Schlüssel.** Ein Feld `kosten` auf oberster Ebene ist in jeder Fassung `einst.schluessel_unbekannt`
+  (Stufe 3). Fälle: `auswertung-in-fassung-3` und `auswertung-in-fassung-2`.
+
 ## Vorgabe der Firma für die Netzziele (Nachtrag, 26.11.2026)
 
 **Die Routentabelle mit ihren Netzzielen kommt nur aus der Vorgabe der Firma; die Datei des Nutzers darf Routen, Ziele und Pfade

@@ -13,8 +13,11 @@
 //! - [`gate::regeldatei`]: the loader builds the rule file of the gate (contract `gate`, section 5.4) from the levels (15.15).
 //! - [`kosten::preis`]: the start of a run reads the price per route and model from the level `firma` (15.16, A85).
 //! - [`modellklassen::wirksam`]: the data gate reads the classes per provider and model over the levels (15.20, A194).
+//! - [`auswertung::kosten`]: the evaluation command reads the switch, the budgets and the customer of each project of the level
+//!   `firma` for the cost evaluation (15.18, A86).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
+pub mod auswertung;
 pub mod einstellung;
 pub mod einstellungsdatei;
 pub mod frist;

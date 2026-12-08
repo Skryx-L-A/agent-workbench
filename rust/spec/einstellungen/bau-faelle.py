@@ -979,7 +979,7 @@ def fassung3_code(datei):
     if "gate" in datei:
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Block gate: in keiner Fassung
     if "kosten" in datei:
-        return "einst.schluessel_unbekannt"                                            # Stufe 3, Preis je Route: in keiner Fassung
+        return "einst.schluessel_unbekannt"                                            # Stufe 3, Preis und Kostenauswertung: in keiner Fassung
     if "modellklassen" in datei:
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Datenklassen je Modell: in keiner Fassung
     if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r for r in routen)):
@@ -1157,6 +1157,15 @@ fall3("gate-in-fassung-3", "gate auf oberster Ebene einer Datei der Fassung 3: e
       f3(lambda o: o.update(gate=dict(_GATE))), "einst.schluessel_unbekannt")
 fall3("gate-in-fassung-2", "gate auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld gate (Abschnitt „Block gate“)",
       f2(lambda o: o.update(gate=dict(_GATE))), "einst.schluessel_unbekannt")
+
+# Kostenauswertung und Budgets (A86): kein Feld in der Einstellungsdatei; der Auswertungsbefehl
+# liest die Schlüssel kosten.* aus regelebenen (README dort, Abschnitt 15.18). kosten auf oberster Ebene bleibt ein unbekannter
+# Schlüssel, in jeder Fassung.
+_KOSTEN = {"auswertung": True, "budgets": [{"projekt": "p-eins", "grenze": 1}], "kunden": {"p-eins": "k-beispiel"}}
+fall3("auswertung-in-fassung-3", "kosten auf oberster Ebene einer Datei der Fassung 3: es gibt kein Feld kosten (Abschnitt "
+      "„Kostenauswertung und Budgets“)", f3(lambda o: o.update(kosten=dict(_KOSTEN))), "einst.schluessel_unbekannt")
+fall3("auswertung-in-fassung-2", "kosten auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld kosten (Abschnitt "
+      "„Kostenauswertung und Budgets“)", f2(lambda o: o.update(kosten=dict(_KOSTEN))), "einst.schluessel_unbekannt")
 
 
 # Preis je Route (A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg): kein Feld in der Einstellungsdatei; der Preis ist

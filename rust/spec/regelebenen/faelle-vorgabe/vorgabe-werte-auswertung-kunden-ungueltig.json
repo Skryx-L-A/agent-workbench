@@ -1,0 +1,49 @@
+{
+ "name": "vorgabe-werte-auswertung-kunden-ungueltig",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "kosten.kunden mit einem Kunden ohne Kennungsform: Ladefehler",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "kosten.kunden": {
+    "p-eins": "K eins"
+   }
+  }
+ }
+}

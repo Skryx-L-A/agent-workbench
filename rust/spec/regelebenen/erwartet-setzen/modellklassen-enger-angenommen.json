@@ -178,6 +178,24 @@
      "herkunft": "gruppe g-eins",
      "aenderbar": true,
      "grund": "nur_strenger"
+    },
+    "kosten.auswertung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.budgets": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.kunden": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
     }
    }
   },
@@ -365,6 +383,24 @@
      "herkunft": "nutzer",
      "aenderbar": true,
      "grund": "nur_strenger"
+    },
+    "kosten.auswertung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.budgets": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.kunden": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
     }
    }
   },
@@ -530,6 +566,24 @@
      "herkunft": "firma",
      "aenderbar": true,
      "grund": "nur_strenger"
+    },
+    "kosten.auswertung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.budgets": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "kosten.kunden": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
     }
    }
   },

@@ -1,0 +1,56 @@
+{
+ "name": "auswertung-gesetzt",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "die Firma trägt alle drei Schlüssel: budgets nach Art (kunde vor projekt) und Kennung sortiert, kunden nach Projekt; ein Projekt und ein Kunde mit derselben Kennung bleiben zwei Budgets",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "kosten.auswertung": true,
+    "kosten.budgets": [
+     {
+      "projekt": "p-zwei",
+      "grenze": 20
+     },
+     {
+      "kunde": "k-eins",
+      "grenze": 1000000000000000
+     },
+     {
+      "projekt": "p-eins",
+      "grenze": 1
+     },
+     {
+      "kunde": "p-eins",
+      "grenze": 5
+     }
+    ],
+    "kosten.kunden": {
+     "p-zwei": "k-eins",
+     "p-eins": "k-zwei",
+     "a-projekt": "k-eins"
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

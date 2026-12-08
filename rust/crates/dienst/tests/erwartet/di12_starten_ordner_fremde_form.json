@@ -125,6 +125,24 @@
         "herkunft": "firma",
         "wert": {}
        },
+       "kosten.auswertung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "kosten.budgets": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "kosten.kunden": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
        "kosten.mitschreiben": {
         "aenderbar": false,
         "grund": "nur_admin",

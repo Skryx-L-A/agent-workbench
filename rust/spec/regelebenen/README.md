@@ -31,6 +31,9 @@ Schlüsseln `kosten.preise` und `kosten.mitschreiben` (Abschnitte 15.1 und 15.16
 Nachtrag 04.12.2026 (Fassung 2, Entscheid zu A194, 04.12.2026; Vorschlag im Vertrag `datentor`, Nachtrag A194, Punkt 7): die Datenklassen je Anbieter und
 Modell, Schlüssel `modellklassen` (Abschnitte 5.2, 15.1 und 15.20), und die reine Funktion `modellklassen::wirksam`. Keine neue
 Feldart und kein neuer Code; neu ist OPEN 34.
+Nachtrag 04.12.2026 (Fassung 2, A86): die Schlüssel `kosten.auswertung`,
+`kosten.budgets` und `kosten.kunden` (Abschnitt 15.1) und die Funktion `auswertung::kosten` für den Auswertungsbefehl (Abschnitt 15.18).
+Ein neuer Code entsteht nicht. Seit dem Preis aus A85 liest die Funktion `waehrung` und `einheit` aus `kosten.preise`.
 Grundlage sind A26, A27, A28, A41, A45, A103 sowie A30, A35, A39, A102, A128, A134, A135 und A139 der
 Anforderungsliste. „(V)“ heißt: in diesem Vertrag festgelegt. „(H)“ heißt: aus den Anforderungen hergeleitet.
 
@@ -385,6 +388,7 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `faelle-gate/<name>.json`, `erwartet-gate/<name>.json` | Fälle zur Regeldatei des Gate (Abschnitt 15.15); die Referenz steht in `bau-faelle.py` (`regeldatei`), das Schema der Datei in `regelebenen.schema.json` (`$defs/gate_regeldatei`) |
 | `faelle-kosten/<name>.json`, `erwartet-kosten/<name>.json` | Fälle zum Preis je Route und Modell (Abschnitt 15.16); die Referenz steht in `bau-faelle.py` (`preis`), das Schema des Preises in `regelebenen.schema.json` (`$defs/kosten_preis`) |
 | `faelle-modellklassen/<name>.json`, `erwartet-modellklassen/<name>.json` | Fälle zur wirksamen Auswahl der Datenklassen je Anbieter und Modell (Abschnitt 15.20); die Referenz steht in `bau-faelle.py` (`mk_wirksam`), das Schema der Liste in `regelebenen.schema.json` (`$defs/modellklassen_wirksam`) |
+| `faelle-auswertung/<name>.json`, `erwartet-auswertung/<name>.json` | Fälle zur Funktion `auswertung::kosten` (Abschnitt 15.18); die Referenz steht in `bau-faelle.py` (`auswertung`), das Schema des Ergebnisses in `regelebenen.schema.json` (`$defs/kosten_auswertung`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
 
 ```sh
@@ -614,6 +618,9 @@ aktuellen Wert in der Konsole.
 | `kosten.preise` | admin | firma | `{}` oder genau `{"waehrung", "einheit", "routen"}`: `waehrung` nach `^[A-Z]{3}$`, `einheit` Ganzzahl 0 bis 9, `routen` höchstens 64 Routenschlüssel nach `^[a-z0-9][a-z0-9._-]{0,63}$`, je Route 1 bis 16 Objekte genau `{"modell", "preis_ein", "preis_aus"}` ohne doppeltes Modell; `modell` wie `modell` in Vertrag 1, Preise Ganzzahl 0 bis 1 000 000 je Token in 10^-`einheit` der Währung (Abschnitt 15.16). Ohne Preis in `kosten.preise` entstehen keine Kosten in Geld; die Tokenzahlen stehen ohnehin in der Zeile. | `{}` (kein Preis) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
 | `kosten.mitschreiben` | admin | firma | Wahrheitswert | `true` („an“, A85) | nur_firma | A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg (Abschnitt 15.16) |
 | `modellklassen` | admin | firma, gruppe, nutzer | Liste von höchstens 256 Einträgen genau `{"anbieter", "klassen"}` oder `{"anbieter", "modell", "klassen"}`: `anbieter` nach `^[a-z0-9][a-z0-9._-]{0,63}$`, `modell` wie `modell` in Vertrag 1 (nie `null`), `klassen` Klassen aus `klassen` ohne Doppel, auch leer; kein Paar aus `anbieter` und `modell` doppelt (ein fehlendes `modell` ist ein eigener Wert) (Abschnitt 15.20) | `[]` (kein Eintrag; das Datentor setzt die sichere Vorgabe) | schnitt | A194, A196 b; Entscheid zu A194, 04.12.2026 (Abschnitt 15.20) |
+| `kosten.auswertung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A86 (Abschnitt 15.18) |
+| `kosten.budgets` | admin | firma | Liste von höchstens 256 Einträgen; je Eintrag genau einer der Schlüssel `projekt` oder `kunde` mit einer Kennung (Form von Vertrag 2) und `grenze`, eine Ganzzahl von 1 bis 10^15 in 10^-`einheit` von `kosten.preise`; kein Doppel gleicher Art und Kennung | `[]` | nur_firma | A86 (Abschnitt 15.18) |
+| `kosten.kunden` | admin | firma | Objekt Projekt → Kunde mit höchstens 256 Einträgen, beide Kennungen (Form von Vertrag 2) | `{}` | nur_firma | A86 (Abschnitt 15.18) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
   Dasselbe gilt für `klassen` in `modellklassen` (Abschnitt 15.20).
@@ -629,6 +636,9 @@ aktuellen Wert in der Konsole.
   andere Schlüssel `gate.*` außerhalb dieser Tabelle sind in `setzen` `ebenen.einstellung_unbekannt` (Fall `gate-kein-schalter`) und
   in `werte` der Firmenvorgabe `firmenvorgabe.ladefehler` (Fälle `vorgabe-werte-gate-aus`, `vorgabe-werte-gate-erlauben`). Ein neuer
   Code entsteht dafür nicht. Server je Gruppe kommen nach dem Pilot (E2).
+- **Schlüssel der Kostenauswertung (A86).** `kosten.auswertung`, `kosten.budgets` und
+  `kosten.kunden` stehen nur auf der Firma. Auf einer Gruppe oder einem Nutzer sind sie `ebenen.ebene_gesperrt`, auch für einen Admin
+  (Fall `kosten-ebene-gesperrt`). Form, Grenzen und Leser stehen in Abschnitt 15.18.
 - Neue Schlüssel kommen über eine neue Zeile dieser Tabelle und eine neue Fassung dieses Abschnitts. Weitere Optionen kommen nur auf
   Entscheid des Betreibers dazu.
 
@@ -887,6 +897,8 @@ für den Herstellerzugang den Fall `option-herstellerzugang-fest` (Abschnitt 15.
 des Gate stehen in `faelle-gate/`. Die Fälle zu den Schlüsseln des Preises heißen `kosten-*` (Abschnitt 15.16); die Fälle zur Funktion
 `kosten::preis` stehen in `faelle-kosten/`. Die Fälle zum Schlüssel `modellklassen` heißen `modellklassen-*` (Abschnitt 15.20); die
 Fälle zur Funktion `modellklassen::wirksam` stehen in `faelle-modellklassen/`.
+`kosten::preis` stehen in `faelle-kosten/`. Die Fälle zu den Schlüsseln der Kostenauswertung heißen `auswertung-*` (Abschnitt 15.18);
+die Fälle zur Funktion `auswertung::kosten` stehen in `faelle-auswertung/`.
 
 ### 15.9 Ereignis `EinstellungSetzen` (Ansicht an Dienst)
 
@@ -1350,6 +1362,9 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 | `vorgabe-werte-modellklassen` | `modellklassen` gültig, auch die höchste Klasse für ein Modell (Abschnitt 15.20; Nachtrag 04.12.2026). |
 | `vorgabe-werte-modellklassen-ungueltig` | `modellklassen` mit einer Klasse außerhalb von `klassen`: Ladefehler. |
 | `vorgabe-werte-modellklassen-null` | `modellklassen` ist `null`: Ladefehler. |
+| `vorgabe-werte-auswertung` | `kosten.auswertung`, `kosten.budgets` und `kosten.kunden` gültig (Abschnitt 15.18; Nachtrag 04.12.2026). |
+| `vorgabe-werte-auswertung-budget-ungueltig` | ein Budget mit `projekt` und `kunde` zugleich: Ladefehler. |
+| `vorgabe-werte-auswertung-kunden-ungueltig` | ein Kunde ohne Kennungsform in `kosten.kunden`: Ladefehler. |
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
@@ -1596,6 +1611,105 @@ trägt dafür kein Feld; sein Abschnitt „Preis je Route“ verweist hierher.
   in `kosten.rs`: `a_hit_gives_the_four_fields_of_q2`, `prices_of_zero_are_a_price`, `no_entry_gives_no_price`,
   `nothing_set_gives_no_price_and_the_switch_is_on`, `the_switch_decides`, `only_the_company_counts` und
   `an_invalid_value_is_an_error`; in `katalog.rs`: `kosten_zeilen`, `waehrungen` und `preise_formen`.
+
+### 15.18 Kostenauswertung und Budgets (A86)
+
+Anforderung A86 (`the requirements list`, Zeile 210): „Auswertung, Budgets je Projekt oder Kunde mit Warnung und Export für die
+Projektabrechnung gibt es als Option. Option „Kostenauswertung und Budgets“, Vorgabe „aus“.“ Dieser Abschnitt legt die drei Schlüssel
+der Option und die Funktion fest, die der Auswertungsbefehl aufruft. Die Auswertung selbst, die Warnung und der Export gehören dem
+Befehl, nicht diesem Vertrag. Vertrag 2 trägt kein Feld dafür; sein Abschnitt „Kostenauswertung und Budgets“ verweist hierher.
+
+| Schlüssel | Bedeutung |
+|---|---|
+| `kosten.auswertung` | Die Option „Kostenauswertung und Budgets“. `false` („aus“, A86) heißt: Der Befehl wertet nichts aus. |
+| `kosten.budgets` | Budgets je Projekt oder Kunde. Ein Eintrag ist `{"projekt": "<kennung>", "grenze": <zahl>}` oder `{"kunde": "<kennung>", "grenze": <zahl>}`. |
+| `kosten.kunden` | Der Kunde je Projekt: `{"<projekt>": "<kunde>"}`. Vertrag 2 hat kein Feld Kunde am Projekt, nur Kunden mit Routen. |
+
+- **Nur die Firma.** Alle drei Schlüssel sind `admin`, Ebene `firma`, Richtung `nur_firma`. Budgets und Abrechnung gelten für die
+  Firma, nicht für eine Person oder Gruppe (hergeleitet). Ein Wert auf einer Gruppe oder einem Nutzer ist in `setzen`
+  `ebenen.ebene_gesperrt`; steht er trotzdem in einem Stand, wirkt er nicht, auch kein ungültiger.
+- **Form eines Budgets.** Genau zwei Schlüssel: einer von `projekt` oder `kunde` und `grenze`. Beide, keiner oder ein dritter
+  Schlüssel sind `ebenen.wert_ungueltig`. Die Warnung kommt beim Überschreiten der Grenze; eine eigene Schwelle gibt es nicht, darum
+  auch keinen Schlüssel dafür.
+- **Kennungen** haben die Form von Vertrag 2 (`rust/spec/einstellungen/README.md`, Abschnitt „Form“, **Kennung**:
+  `^[a-z0-9][a-z0-9._-]{0,63}$`), wie Routen und Kunden dort. Ob ein Kunde in Vertrag 2 steht, prüft der Katalog nicht; er kennt die
+  Einstellungsdatei nicht.
+- **Doppel.** Zwei Budgets derselben Art und Kennung sind `ebenen.wert_ungueltig`. Ein Projekt und ein Kunde mit derselben Kennung
+  sind zwei Budgets: Projekte und Kunden sind getrennte Namensräume, wie Routen und Kunden in Vertrag 2 (Stufe 10 dort).
+- **Grenze und Einheit.** `grenze` ist eine Ganzzahl von 1 bis 10^15 (1 000 000 000 000 000) in Einheiten von 10^-`einheit` der Währung
+  von `kosten.preise` (Abschnitt 15.16, Felder `waehrung` und `einheit`; A85). Der Katalog prüft diesen Bezug nicht: Stufe 7 prüft jeden
+  Wert für sich (Abschnitt 15.4). Eine Kommazahl, auch `1.0`, ist keine Ganzzahl. Grund für 10^15: Die Zahl liegt unter 2^53 und
+  bleibt darum in JSON, Python und JavaScript genau (hergeleitet).
+- **Grenzen der Listen.** `kosten.budgets` höchstens 256 Einträge, `kosten.kunden` höchstens 256 Einträge. Ein Schlüssel zweimal in
+  `kosten.kunden` ist schon ein Fehler des strengen Lesers.
+- **Firmenvorgabe.** Alle drei Schlüssel dürfen in `werte` der Firmenvorgabe stehen (Abschnitt 15.12.6). Ein ungültiger Wert ist dort
+  `firmenvorgabe.ladefehler`.
+
+- **Zeitraum.** Der Zeitraum eines Budgets ist der Kalendermonat in UTC (Vertrag `kosten-auswertung`,
+  `rust/spec/VERTRAEGE.md`; Nachtrag des Auswertungsbefehls, 04.12.2026). `kosten.budgets` trägt dafür kein Feld.
+
+**Funktion (Leser).** Leser ist der Auswertungsbefehl `werkbank-kosten` im Crate `kosten` (Vertrag `kosten-auswertung`). Er läuft
+offline, liest die Kostenzeilen und ruft diese Funktion direkt mit dem Stand der Ebenen (Abschnitt 15.3):
+
+```text
+regelebenen::auswertung::kosten(stand) -> Result<Kosten, Kostenfehler>      // Datei rust/crates/regelebenen/src/auswertung.rs
+Kosten { an: bool, budgets: Vec<Budget>, kunden: BTreeMap<String, String>, waehrung: Option<String>, einheit: Option<u8> }
+Budget { art: Budgetart (Kunde | Projekt), kennung: String, grenze: i64 }
+```
+
+- **Ort.** Modul `auswertung` im Crate `regelebenen` (`rust/crates/regelebenen/src/auswertung.rs`), Pfad
+  `regelebenen::auswertung::kosten`. Es bleibt in `regelebenen`, damit der Lader rein bleibt und nicht mit dem Modul von A85
+  (Abschnitt 15.16) zusammenstößt. alt: „Nach dem Merge darf die Funktion dorthin wandern; der Name in diesem Abschnitt zieht dann
+  mit.“
+- **`waehrung` und `einheit`** kommen aus `kosten.preise` der Firma (Abschnitt 15.16, Felder `waehrung` und `einheit`). Die Grenzen
+  der Budgets stehen in derselben Einheit. Ohne gesetztes `kosten.preise` und bei `{}` („kein Preis“) fehlen beide (`None`, im Fall
+  `null`); das ist kein Fehler der Funktion. Der Befehl meldet dann bei mindestens einem Budget `ka.budget_ohne_preise` (Vertrag
+  `kosten-auswertung`, Abschnitt 3.1). Beide sind zugleich gesetzt oder zugleich `null`. Ein Preis auf einer Gruppe oder einem Nutzer
+  zählt nicht (`nur_firma`). Die Routen von `kosten.preise` liest die Funktion nicht; sie gehören zu `kosten::preis` (Abschnitt 15.16).
+- **`an`** ist `kosten.auswertung` der Firma, ohne Wert `false`.
+- **`budgets`** ist `kosten.budgets` der Firma, sortiert nach Art (`kunde` vor `projekt`, die Texte byte-genau) und dann nach Kennung
+  byte-genau, ohne Doppel. Grund der Form: Ein flacher Eintrag aus Art, Kennung und Grenze passt direkt zu einer Kostenzeile mit Projekt
+  oder Kunde. Die feste Reihenfolge gibt bei gleichem Stand dieselbe Ausgabe, also auch denselben Export.
+- **`kunden`** ist `kosten.kunden` der Firma, sortiert nach Projekt byte-genau. Grund: Jedes Projekt hat höchstens einen Kunden; der
+  Befehl sucht nach dem Projekt einer Kostenzeile. So kann er die Kosten eines Projekts dem Budget seines Kunden zurechnen (hergeleitet;
+  wie er zählt, legt der Befehl fest).
+- **Auch bei „aus“** gibt die Funktion `budgets` und `kunden` zurück, wie sie stehen. Ob ausgewertet wird, entscheidet allein `an`.
+  Grund: Die Funktion bildet den Stand ab, und `sicht` zeigt dieselben Werte ohnehin (Abschnitt 15.5). Fall `auswertung-aus-mit-budgets`.
+- **Ohne Werte** ergibt sie `an` `false` und zwei leere Sammlungen. Sie öffnet keine Datei und liest keine Kostenzeile.
+- **Fail closed.** Ein Wert der Firma, der seine Zeile im Katalog verletzt oder `null` ist, ergibt `Kostenfehler::Wert(<schlüssel>)`
+  mit dem Code `ebenen.wert_ungueltig`. Geprüft wird in der Reihenfolge `kosten.auswertung`, `kosten.budgets`, `kosten.kunden`,
+  `kosten.preise`. Der
+  Befehl wertet dann nichts aus. `setzen` speichert so einen Wert nie (Stufe 7); er kann nur über einen fremden Stand kommen. Ein neuer
+  Code entsteht nicht.
+
+**Fälle** in `faelle-auswertung/<name>.json` mit `erwartet-auswertung/<name>.json`. Ein Fall nennt `name`, `anforderungen`,
+`beschreibung` und `stand`. Die Erwartung nennt `code` und `kosten`: ohne Code `{"an", "budgets": [{"art", "kennung", "grenze"}…], "kunden": {…},
+"waehrung", "einheit"}`, mit Code `null`. `pruefen.py` prüft Paarung, Felder, Codes, das Schema des Ergebnisses
+(`$defs/kosten_auswertung`), die Sortierung und je einen Fall mit Preisen und ohne.
+
+| Fall | Inhalt |
+|---|---|
+| `auswertung-vorgabe` | Keine Ebene trägt einen Wert: `an` `false`, beide leer. |
+| `auswertung-gesetzt` | Alle drei Schlüssel: `budgets` nach Art und Kennung sortiert, `kunden` nach Projekt; Projekt und Kunde mit gleicher Kennung bleiben zwei Budgets; Grenze 10^15. |
+| `auswertung-aus-mit-budgets` | `an` `false` mit einem Budget: Das Budget steht im Ergebnis. |
+| `auswertung-nur-firma` | Werte auf Gruppe und Nutzer zählen nicht, auch keine ungültigen. |
+| `auswertung-ohne-preise` | Budgets ohne `kosten.preise`: `waehrung` und `einheit` `null`, kein Fehler. |
+| `auswertung-mit-preisen` | Budgets mit `kosten.preise` der Firma: `waehrung` `EUR` und `einheit` 9 aus `kosten.preise`. |
+| `auswertung-preise-leer` | `kosten.preise` ist `{}` (kein Preis): `waehrung` und `einheit` `null`. |
+| `auswertung-preise-nur-firma` | `kosten.preise` auf einer Gruppe zählt nicht: `waehrung` und `einheit` `null`. |
+| `auswertung-wert-ungueltig-auswertung`, `auswertung-wert-ungueltig-budgets`, `auswertung-wert-ungueltig-kunden`, `auswertung-wert-ungueltig-preise`, `auswertung-wert-null` | `ebenen.wert_ungueltig`. |
+
+Fälle zu `setzen` und `sicht` in `faelle-setzen/`: `auswertung-admin-angenommen` (gültig, Grenzen 1 und 10^15, Sicht des Nutzers mit
+`nur_admin`, Rücknahme mit `null`), `auswertung-budgets-form-ungueltig` (beide Schlüssel, keiner, Grenze 0, 10^15 + 1, Kommazahl, Text,
+Doppel, 257 Einträge, Kennung ungültig, dritter Schlüssel, Eintrag kein Objekt, keine Liste; gültig 256 Einträge),
+`auswertung-kunden-form-ungueltig` (257 Einträge, Projekt oder Kunde ohne Kennungsform, Kunde als Zahl, keine Zuordnung als Objekt,
+`kosten.auswertung` als Text; gültig 256 Einträge) und `auswertung-ebene-gesperrt` (Gruppe und Nutzer). Fälle zur Firmenvorgabe in
+`faelle-vorgabe/`: `vorgabe-werte-auswertung*` (Abschnitt 15.12.6). Fälle in Vertrag 2: `auswertung-in-fassung-3` und `auswertung-in-fassung-2`.
+
+**Tests des Crates.** Außentest `tests/faelle.rs`: `faelle_auswertung` (jeder Fall; ein Ergebnis mit Preisen, eines ohne und jeder
+Code), dazu die neuen Fälle in `faelle_setzen` und `faelle_vorgabe`. Einheitstests in `auswertung.rs`: `without_values_off_and_empty`,
+`values_of_the_company_sorted`, `currency_and_unit_from_the_prices`, `only_the_company_counts` und
+`an_invalid_value_of_the_company_is_an_error`; in `katalog.rs`: `auswertung_zeilen`, `budgets` und `kunden`.
 
 ### 15.20 Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026)
 

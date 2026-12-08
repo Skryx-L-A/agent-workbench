@@ -1,0 +1,16 @@
+{
+ "code": null,
+ "kosten": {
+  "an": true,
+  "budgets": [
+   {
+    "art": "kunde",
+    "kennung": "k-eins",
+    "grenze": 100
+   }
+  ],
+  "kunden": {},
+  "waehrung": null,
+  "einheit": null
+ }
+}

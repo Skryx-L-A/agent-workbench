@@ -1,0 +1,100 @@
+{
+ "name": "auswertung-admin-angenommen",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "ein Admin schaltet die Kostenauswertung an und setzt Budgets und Kunden auf der Firma; ein Projekt und ein Kunde dürfen dieselbe Kennung tragen, die Grenzen 1 und 10^15 sind gültig; ein Nutzer sieht die Werte mit Herkunft firma und darf sie nicht ändern; null nimmt einen Wert zurück",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.auswertung",
+    "wert": true
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.budgets",
+    "wert": [
+     {
+      "projekt": "p-eins",
+      "grenze": 250000
+     },
+     {
+      "kunde": "k-eins",
+      "grenze": 1000000000000000
+     },
+     {
+      "kunde": "p-eins",
+      "grenze": 1
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.kunden",
+    "wert": {
+     "p-eins": "k-eins",
+     "p-zwei": "k-eins"
+    }
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000b01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "kosten.auswertung",
+    "wert": null
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

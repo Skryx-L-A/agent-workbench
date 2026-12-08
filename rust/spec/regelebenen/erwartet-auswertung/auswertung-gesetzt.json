@@ -1,0 +1,35 @@
+{
+ "code": null,
+ "kosten": {
+  "an": true,
+  "budgets": [
+   {
+    "art": "kunde",
+    "kennung": "k-eins",
+    "grenze": 1000000000000000
+   },
+   {
+    "art": "kunde",
+    "kennung": "p-eins",
+    "grenze": 5
+   },
+   {
+    "art": "projekt",
+    "kennung": "p-eins",
+    "grenze": 1
+   },
+   {
+    "art": "projekt",
+    "kennung": "p-zwei",
+    "grenze": 20
+   }
+  ],
+  "kunden": {
+   "a-projekt": "k-eins",
+   "p-eins": "k-zwei",
+   "p-zwei": "k-eins"
+  },
+  "waehrung": null,
+  "einheit": null
+ }
+}

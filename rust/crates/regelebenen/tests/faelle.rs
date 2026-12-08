@@ -14,6 +14,8 @@
 //!   and every code in at least one case; the rules of case G-14 of the contract `gate` from the case `gate-g14-git-push`.
 //! - `faelle-kosten/` with `erwartet-kosten/` (15.16): `kosten::preis` for the state, the route and the model of each case, the bytes
 //!   of the price as a whole; a price, no price and every code in at least one case.
+//! - `faelle-auswertung/` with `erwartet-auswertung/` (15.18): `auswertung::kosten` for the state of each case, the result as a
+//!   whole; a result with prices, one without and every code in at least one case.
 //! - `faelle-modellklassen/` with `erwartet-modellklassen/` (15.20): `modellklassen::wirksam` for the state and the person of each
 //!   case, the list as a whole; an empty list, a selection and every code in at least one case.
 
@@ -23,7 +25,7 @@ use std::path::{Path, PathBuf};
 use regelebenen::katalog::LESEKLASSEN;
 use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
-use regelebenen::{gate, kosten, modellklassen};
+use regelebenen::{auswertung, gate, kosten, modellklassen};
 use serde_json::{Value, json};
 
 const HELFER_UID: u32 = 990;
@@ -529,6 +531,40 @@ fn faelle_kosten() {
     assert_eq!(
         arten, soll,
         "a price, no price and every code in at least one case"
+    );
+}
+
+/// The result of `auswertung::kosten` as in `erwartet-auswertung/`: `{"code", "kosten"}`.
+fn auswertung_von(fall: &Value) -> Value {
+    let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+    match auswertung::kosten(&stand) {
+        Ok(k) => json!({"code": null, "kosten": k.als_wert()}),
+        Err(f) => json!({"code": f.code(), "kosten": null}),
+    }
+}
+
+#[test]
+fn faelle_auswertung() {
+    let alle = faelle("faelle-auswertung", "erwartet-auswertung");
+    assert!(alle.len() >= 10, "{} cases", alle.len());
+    let mut arten: BTreeSet<String> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        assert_eq!(&auswertung_von(fall), soll, "{name}");
+        arten.insert(
+            match (soll["code"].as_str(), soll["kosten"]["waehrung"].is_null()) {
+                (Some(c), _) => c.to_owned(),
+                (None, true) => "ohne Preise".to_owned(),
+                (None, false) => "mit Preisen".to_owned(),
+            },
+        );
+    }
+    let soll: BTreeSet<String> = ["mit Preisen", "ohne Preise", "ebenen.wert_ungueltig"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        arten, soll,
+        "a result with prices, one without and every code in at least one case"
     );
 }
 

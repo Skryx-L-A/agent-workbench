@@ -97,6 +97,11 @@ pub enum Typ {
     Preise,
     /// The data classes per provider and model (15.20, A194): at most 256 entries after [`modellklasse`], no pair twice.
     Modellklassen,
+    /// The budgets of the cost evaluation (15.18): at most 256 objects with exactly one of `projekt` or `kunde` (after
+    /// [`ist_kennung`]) and `grenze` (an integer from 1 to [`GRENZE_MAX`]), no kind and identifier twice; see [`budgets_gut`].
+    Budgets,
+    /// The customer of each project (15.18): an object of at most 256 entries, project to customer, both after [`ist_kennung`].
+    Kundenzuordnung,
 }
 
 /// The default of a key, as a value without a heap.
@@ -219,6 +224,18 @@ pub const EINHEIT_MAX: i64 = 9;
 pub const MODELLKLASSEN: &str = "modellklassen";
 /// Most entries of `modellklassen` on one level (15.20).
 pub const MODELLKLASSEN_MAX: usize = 256;
+/// The key of the switch of the cost evaluation (15.18, A86).
+pub const KOSTEN_AUSWERTUNG: &str = "kosten.auswertung";
+/// The key of the budgets per project or customer (15.18, A86).
+pub const KOSTEN_BUDGETS: &str = "kosten.budgets";
+/// The key of the customer of each project (15.18, A86).
+pub const KOSTEN_KUNDEN: &str = "kosten.kunden";
+/// Most entries of `kosten.budgets` (15.18).
+pub const BUDGETS_MAX: usize = 256;
+/// Most entries of `kosten.kunden` (15.18).
+pub const KUNDEN_MAX: usize = 256;
+/// Largest limit of a budget, 10^15 in units of 10^-einheit of `kosten.preise` (15.18).
+pub const GRENZE_MAX: i64 = 1_000_000_000_000_000;
 
 const ALLE: &[Platz] = &[Platz::Firma, Platz::Gruppe, Platz::Nutzer];
 const NUR_FIRMA: &[Platz] = &[Platz::Firma];
@@ -242,7 +259,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 24] = [
+pub const KATALOG: [Eintrag; 27] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -434,6 +451,30 @@ pub const KATALOG: [Eintrag; 24] = [
         Typ::Modellklassen,
         Vorgabe::Liste,
         Richtung::Schnitt,
+    ), // the cost evaluation and the budgets (15.18, A86): only the company, read by the evaluation command
+    e(
+        KOSTEN_AUSWERTUNG,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::Aus,
+        Richtung::NurFirma,
+    ),
+    e(
+        KOSTEN_BUDGETS,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Budgets,
+        Vorgabe::Liste,
+        Richtung::NurFirma,
+    ),
+    e(
+        KOSTEN_KUNDEN,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Kundenzuordnung,
+        Vorgabe::Objekt,
+        Richtung::NurFirma,
     ),
 ];
 
@@ -718,6 +759,82 @@ fn grenzen_gut(wert: &Value, klassen: &[String]) -> bool {
     true
 }
 
+/// The kind of a budget (15.18): the key that names what the budget is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Budgetart {
+    /// A budget for a customer (`kunde`). Before `Projekt`, as the texts in byte order.
+    Kunde,
+    /// A budget for a project (`projekt`).
+    Projekt,
+}
+
+impl Budgetart {
+    /// The key of the entry, `kunde` or `projekt`.
+    #[must_use]
+    pub fn text(self) -> &'static str {
+        match self {
+            Budgetart::Kunde => "kunde",
+            Budgetart::Projekt => "projekt",
+        }
+    }
+}
+
+/// One entry of `kosten.budgets` read after its form (15.18): kind, identifier and limit; `None` for any other form. The entry has
+/// exactly two keys: one of `projekt` or `kunde` with an identifier after [`ist_kennung`], and `grenze`, an integer from 1 to
+/// [`GRENZE_MAX`] (a number with a fraction, `1.0` too, is no integer).
+#[must_use]
+pub fn budget(x: &Value) -> Option<(Budgetart, &str, i64)> {
+    let o = x.as_object()?;
+    if o.len() != 2 {
+        return None;
+    }
+    let grenze = o
+        .get("grenze")?
+        .as_i64()
+        .filter(|g| (1..=GRENZE_MAX).contains(g))?;
+    let (art, kennung) = match (o.get("projekt"), o.get("kunde")) {
+        (Some(k), None) => (Budgetart::Projekt, k),
+        (None, Some(k)) => (Budgetart::Kunde, k),
+        _ => return None,
+    };
+    let kennung = kennung.as_str().filter(|k| ist_kennung(k))?;
+    Some((art, kennung, grenze))
+}
+
+/// `true` for a value of `kosten.budgets` (15.18): a list of at most 256 entries of the form of [`budget`], no kind and identifier
+/// twice. A project and a customer may have the same identifier, as routes and customers in contract 2.
+#[must_use]
+pub fn budgets_gut(wert: &Value) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    if liste.len() > BUDGETS_MAX {
+        return false;
+    }
+    let mut gesehen: Vec<(Budgetart, &str)> = Vec::with_capacity(liste.len());
+    for x in liste {
+        let Some((art, kennung, _)) = budget(x) else {
+            return false;
+        };
+        if gesehen.contains(&(art, kennung)) {
+            return false;
+        }
+        gesehen.push((art, kennung));
+    }
+    true
+}
+
+/// `true` for a value of `kosten.kunden` (15.18): an object of at most 256 entries, each project and each customer after
+/// [`ist_kennung`]. A key twice is already an error of the strict reader.
+#[must_use]
+pub fn kunden_gut(wert: &Value) -> bool {
+    wert.as_object().is_some_and(|o| {
+        o.len() <= KUNDEN_MAX
+            && o.iter()
+                .all(|(p, k)| ist_kennung(p) && k.as_str().is_some_and(ist_kennung))
+    })
+}
+
 /// The display names of the groups after 3.1 (stages 8, 9, 11, 14a and 14b): at most 256 entries, each key in identifier
 /// form and a key of `gruppen`, each name 1 to 64 characters without a control character (U+0000 to U+001F, U+007F), no name twice
 /// (the same characters, case counts).
@@ -803,6 +920,8 @@ pub fn wert_gueltig(
         Typ::Serverliste => liste_gut(wert, SERVER_MAX, ist_kennung),
         Typ::Preise => preise_gut(wert),
         Typ::Modellklassen => modellklassen_gut(wert, klassen),
+        Typ::Budgets => budgets_gut(wert),
+        Typ::Kundenzuordnung => kunden_gut(wert),
     }
 }
 
@@ -828,7 +947,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 24);
+        assert_eq!(namen.len(), 27);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -1294,6 +1413,117 @@ mod tests {
         }
         // the same model in two routes is no double
         assert!(g(preise(json!({"r": [a.clone()], "s": [a.clone()]}))));
+    }
+
+    #[test]
+    fn auswertung_zeilen() {
+        for (k, vorgabe) in [
+            (KOSTEN_AUSWERTUNG, json!(false)),
+            (KOSTEN_BUDGETS, json!([])),
+            (KOSTEN_KUNDEN, json!({})),
+        ] {
+            let x = eintrag(k).expect("key");
+            assert_eq!(
+                (x.bereich, x.richtung, x.vorgabe.wert()),
+                (Bereich::Admin, Richtung::NurFirma, vorgabe),
+                "{k}"
+            );
+            assert!(x.erlaubt_auf(Platz::Firma), "{k}");
+            assert!(!x.erlaubt_auf(Platz::Gruppe), "{k}");
+            assert!(!x.erlaubt_auf(Platz::Nutzer), "{k}");
+            assert!(!gueltig(k, &json!(null)), "{k}");
+        }
+        assert!(gueltig(KOSTEN_AUSWERTUNG, &json!(true)));
+        assert!(!gueltig(KOSTEN_AUSWERTUNG, &json!("an")));
+        assert_eq!(Budgetart::Kunde.text(), "kunde");
+        assert_eq!(Budgetart::Projekt.text(), "projekt");
+        assert!(Budgetart::Kunde < Budgetart::Projekt);
+    }
+
+    #[test]
+    fn budgets() {
+        let b = |w: Value| gueltig(KOSTEN_BUDGETS, &w);
+        assert!(b(json!([])));
+        assert!(b(json!([
+            {"projekt": "p-eins", "grenze": 1},
+            {"kunde": "k-eins", "grenze": GRENZE_MAX},
+            {"kunde": "p-eins", "grenze": 500}
+        ])));
+        assert_eq!(GRENZE_MAX, 10_i64.pow(15));
+        assert_eq!(
+            budget(&json!({"grenze": 7, "kunde": "k"})),
+            Some((Budgetart::Kunde, "k", 7))
+        );
+        assert_eq!(
+            budget(&json!({"projekt": "p", "grenze": 9})),
+            Some((Budgetart::Projekt, "p", 9))
+        );
+        for w in [
+            json!(null),
+            json!({}),
+            json!({"projekt": "p", "grenze": 1}),
+            json!([null]),
+            json!(["p"]),
+            json!([{"projekt": "p", "kunde": "k", "grenze": 1}]),
+            json!([{"grenze": 1}]),
+            json!([{"projekt": "p"}]),
+            json!([{"projekt": "p", "grenze": 1, "schwelle": 1}]),
+            json!([{"projekt": "p", "schwelle": 1}]),
+            json!([{"projekt": "p", "kunde": "k"}]),
+            json!([{"projekt": "p", "grenze": 0}]),
+            json!([{"projekt": "p", "grenze": -1}]),
+            json!([{"projekt": "p", "grenze": GRENZE_MAX + 1}]),
+            json!([{"projekt": "p", "grenze": 1.0}]),
+            json!([{"projekt": "p", "grenze": 1.5}]),
+            json!([{"projekt": "p", "grenze": "1"}]),
+            json!([{"projekt": "p", "grenze": u64::MAX}]),
+            json!([{"projekt": "P", "grenze": 1}]),
+            json!([{"kunde": "-k", "grenze": 1}]),
+            json!([{"kunde": 1, "grenze": 1}]),
+            json!([{"projekt": null, "grenze": 1}]),
+            json!([{"projekt": "p", "grenze": 1}, {"projekt": "p", "grenze": 2}]),
+            json!([{"kunde": "k", "grenze": 1}, {"kunde": "k", "grenze": 1}]),
+        ] {
+            assert!(!b(w.clone()), "{w}");
+        }
+        let viele: Vec<Value> = (0..=BUDGETS_MAX)
+            .map(|i| json!({"projekt": format!("p{i}"), "grenze": 1}))
+            .collect();
+        assert!(b(Value::Array(viele[..BUDGETS_MAX].to_vec())));
+        assert!(!b(Value::Array(viele)));
+    }
+
+    #[test]
+    fn kunden() {
+        let k = |w: Value| gueltig(KOSTEN_KUNDEN, &w);
+        assert!(k(json!({})));
+        assert!(k(
+            json!({"p-eins": "k-eins", "p-zwei": "k-eins", "0.a_b": "k"})
+        ));
+        for w in [
+            json!(null),
+            json!([]),
+            json!([["p", "k"]]),
+            json!({"P": "k"}),
+            json!({"p": "K"}),
+            json!({"p": ""}),
+            json!({"": "k"}),
+            json!({"p": "-k"}),
+            json!({"p": 1}),
+            json!({"p": null}),
+            json!({"p": ["k"]}),
+            json!({ "p".repeat(65): "k" }),
+        ] {
+            assert!(!k(w.clone()), "{w}");
+        }
+        let viele: Map<String, Value> = (0..=KUNDEN_MAX)
+            .map(|i| (format!("p{i}"), json!("k")))
+            .collect();
+        let mut genug = viele.clone();
+        genug.remove("p0");
+        assert_eq!(genug.len(), KUNDEN_MAX);
+        assert!(k(Value::Object(genug)));
+        assert!(!k(Value::Object(viele)));
     }
 
     #[test]

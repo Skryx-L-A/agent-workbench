@@ -1,0 +1,53 @@
+{
+ "name": "vorgabe-werte-auswertung-budget-ungueltig",
+ "anforderungen": [
+  "A86"
+ ],
+ "beschreibung": "kosten.budgets mit einem Eintrag, der projekt und kunde zugleich nennt: Ladefehler",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "kosten.budgets": [
+    {
+     "projekt": "p-eins",
+     "kunde": "k-eins",
+     "grenze": 1
+    }
+   ]
+  }
+ }
+}
