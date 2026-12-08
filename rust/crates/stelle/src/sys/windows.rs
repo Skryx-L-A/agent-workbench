@@ -15,8 +15,8 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use dienstrahmen::Startfehler;
 use dienstrahmen::ereignis::Ereignistyp;
@@ -46,18 +46,6 @@ const UNKONFIGURIERT: &str =
     "werkbank-stelle: stelle.unkonfiguriert: Startkonfiguration, bedient niemanden";
 /// The wait between two tries of the accept after an error of the system.
 const NACH_FEHLER: Duration = Duration::from_millis(100);
-/// The event of the diagnosis of the start: one per step of 16.8, before the step begins.
-const ID_SCHRITT: u32 = 3;
-/// The time of the first statement of the program, for the milliseconds of [`schritt`].
-static BEGINN: OnceLock<Instant> = OnceLock::new();
-
-/// The diagnosis of the start: the event `ID_SCHRITT` (type warning) `werkbank-stelle: schritt <nr> ms=<since the program began>`,
-/// before step `nr` of 16.8 begins. It goes only to the event log; a failed write changes nothing.
-fn schritt(nr: u8) {
-    let ms = BEGINN.get_or_init(Instant::now).elapsed().as_millis();
-    let zeile = format!("werkbank-stelle: schritt {nr} ms={ms}");
-    let _ = protokoll_ereignis_von(QUELLE, Ereignistyp::Warnung, ID_SCHRITT, &zeile);
-}
 
 /// One line of the operating log: stderr and the event `ID` of the type `typ`. A failed write of the event changes nothing.
 fn melden(typ: Ereignistyp, zeile: &str) {
@@ -208,10 +196,6 @@ impl System for Echt {
         }
         winsys::nicht_umgelenkt(pfad, &griff)?;
         winsys::regel::kette_datei(&winsys::beschreibung_von(&griff)?, eigen)
-    }
-
-    fn schritt(&self, nr: u8) {
-        schritt(nr);
     }
 }
 
@@ -373,7 +357,6 @@ fn kernabbild_schritt(abschirmung: Result<(), winsys::Kernabbildfehler>) -> Resu
 /// Steps 3 to 14 of 16.8; returns at the stop, or with the end of the start.
 fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
     // step 3: the core image, before any read
-    schritt(3);
     kernabbild_schritt(winsys::kernabbild_abschirmen())?;
     // %ProgramData% as the system names it, never from the environment
     let programmdaten = winsys::programmdaten().map_err(|_| (78, "konfig_unsicher"))?;
@@ -381,19 +364,16 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
     // steps 4 to 11
     let Geladen { konfig, zustand } = start::starten(&Echt, &orte, jetzt_ms())?;
     // step 11, the chain itself (`pruefe_quelle`)
-    schritt(11);
     let stelle = Mutex::new(Stelle::neu(zustand, &konfig.protokoll).map_err(|c| (78, c))?);
     let halt = lauf.halt();
     // step 12: the start form serves nobody and waits for the stop
     if konfig.startform() {
-        schritt(12);
         lauf.laeuft();
         melden(Ereignistyp::Warnung, UNKONFIGURIERT);
         while !halt.gestoppt(u32::MAX) {}
         return Ok(());
     }
     // step 13
-    schritt(13);
     let (tx, rx) = mpsc::channel();
     let server = pipes(&konfig, &tx)?;
     // step 14
@@ -405,7 +385,6 @@ fn dienen(lauf: &Lauf) -> Result<(), Abbruch> {
             std::thread::spawn(move || bewacht(|| annehmen(&s, art, &tx, &gestoppt)));
         }
     }
-    schritt(14);
     drop(tx);
     let wache = Arc::clone(&gestoppt);
     std::thread::spawn(move || {
@@ -432,7 +411,6 @@ impl FreierDienst for Dienst {
     const NAME: &'static str = DIENST;
 
     fn laufen(&self, lauf: &Lauf) -> Result<(), Startfehler> {
-        schritt(2);
         dienen(lauf).map_err(|(code, grund)| {
             // the line goes to stderr through the frame, the event (type error) from here
             let zeile = format!("werkbank-stelle: {grund}");
@@ -450,7 +428,6 @@ pub fn programm() -> ExitCode {
     if let Some(code) = dllsuche::haerten("werkbank-stelle") {
         return ExitCode::from(code);
     }
-    BEGINN.get_or_init(Instant::now);
     if std::env::args_os().len() != 1 {
         #[allow(
             clippy::print_stderr,

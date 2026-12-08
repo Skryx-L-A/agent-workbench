@@ -121,8 +121,6 @@ pub trait System {
     /// # Errors
     /// Any breach of the rule.
     fn kette_datei(&self, pfad: &Path, eigen: &Sid) -> Result<(), Fehler>;
-    /// A diagnosis before step `nr` of 16.8 begins; by default nothing.
-    fn schritt(&self, _nr: u8) {}
 }
 
 /// What the start hands on after step 11: the configuration and the loaded state, whose chain `formate` checks next.
@@ -230,7 +228,6 @@ pub fn starten(sys: &impl System, orte: &Orte, jetzt_ms: i64) -> Result<Geladen,
     const UNSICHER: Abbruch = (78, "konfig_unsicher");
     let eigen = sys.eigene_sid().map_err(|_| UNSICHER)?;
     // step 4: the level, the folder `stelle` and `stelle.json` at their handles
-    sys.schritt(4);
     sys.eltern(&orte.eltern).map_err(|_| UNSICHER)?;
     sys.verwaltet_ordner(&orte.stelle, &eigen)
         .map_err(|_| UNSICHER)?;
@@ -238,16 +235,13 @@ pub fn starten(sys: &impl System, orte: &Orte, jetzt_ms: i64) -> Result<Geladen,
         .verwaltet_lesen(&orte.konfig(), &eigen, KONFIG_MAX)
         .map_err(|_| UNSICHER)?;
     // step 5: the form of 16.4 and the place of the own folders
-    sys.schritt(5);
     let konfig = konfig_lesen_windows(&bytes).map_err(|g| (78, g))?;
     let ordner = eigene_ordner(&konfig, &orte.stelle).map_err(|g| (78, g))?;
     // step 6: the own folders, made when missing
-    sys.schritt(6);
     for o in &ordner {
         eigener_ordner(sys, o)?;
     }
     // step 7: the settings of the administrators, and `laden` over them
-    sys.schritt(7);
     let einstellungen = sys
         .verwaltet_lesen(&konfig.einstellungen, &eigen, EINSTELLUNGEN_MAX)
         .ok()
@@ -256,22 +250,18 @@ pub fn starten(sys: &impl System, orte: &Orte, jetzt_ms: i64) -> Result<Geladen,
     laden(&einstellungen, jetzt_ms, Box::new(PrueferH1::neu([0; 32])))
         .map_err(|c| (78, Code::code(c)))?;
     // step 8: the key of `h1`
-    sys.schritt(8);
     let schluessel = schluessel(sys, &konfig.schluessel_h1)?;
     // step 9: the store of contract 9
-    sys.schritt(9);
     let personen = sys
         .speicher(&konfig.personenbezug, sys.zufall(), jetzt_ms)
         .map_err(|g| (78, g))?;
     // step 10: the default of the admins; without a safe one there are no rules
-    sys.schritt(10);
     let regeln = sys
         .verwaltet_lesen(&konfig.vorgabe, &eigen, VORGABE_MAX)
         .ok()
         .and_then(|b| hoechstens(b, VORGABE_MAX))
         .and_then(|b| crate::worker_regeln_lesen(&b));
     // step 11: the lists of the chain (the chain itself is checked by `formate` next)
-    sys.schritt(11);
     kette_pruefen(sys, &konfig.protokoll, &eigen)?;
     let zustand = laden(
         &einstellungen,
