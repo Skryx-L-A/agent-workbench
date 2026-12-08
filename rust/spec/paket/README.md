@@ -2000,7 +2000,8 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
-Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter` und `wb-plattform` unter ihren virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
+Weitere Zusagen der MSI: Sie setzt die Dienste `wb-halter`, `wb-plattform` und `wb-stelle` (alt: ohne `wb-stelle`) unter ihren
+virtuellen Konten und den Admin-Helfer `wb-helfer` als einzigen Dienst unter LocalSystem (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; alt: nur `wb-halter` und `wb-plattform`); sie setzt die fünf ACEs der Filter-Engine für `NT SERVICE\wb-plattform` nach A122 mit einer Custom Action (`wb-plattform.exe --einrichten`, idempotent, als SYSTEM; Annahme 1); sie startet jedes Programm der Positivliste einmal vor, bevor ein Nutzer wartet (A126); sie liest nichts aus dem Netz. Die Deinstallation entfernt Programme, Dienste und die Filtergruppe (Ziel, nicht Stand, bis N1 gebaut ist; mit N1 nimmt `msiexec /x` den eigenen Provider, den eigenen Sublayer und die Filtergruppe, die Sperren je Container bleiben nach A123; Entscheid des Orchestrators, 03.12.2026; alt: ohne diesen Hinweis), aber nicht `%LOCALAPPDATA%\agent-workbench\` (alt: `%LOCALAPPDATA%\Werkbank\`) und nicht die Sperre je Container (A123: Abräumen nur beim Löschen eines Projekts). Was mit `%ProgramData%\agent-workbench\` geschieht, ist offen (OPEN 8; alt: „mit `%ProgramData%\Werkbank\` und `%ProgramData%\agent-workbench\`“). Die MSI setzt für jedes Programm der Liste `LocalDumps` den Schlüssel mit `DumpCount` 0 (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“).
 
 ## Teil C: macOS-Paket (pkg)
 
@@ -2422,7 +2423,8 @@ heute hat die Liste je eine für die Hüllen von pi und opencode (Abschnitt „Q
 Programm mit Startprüfung den Wert `DumpCount` (`REG_DWORD`) 0. Jedes dieser Programme liest beim Start den Schlüssel unter dem Dateinamen
 des eigenen Programms und endet ohne ihn mit Exit 5. Die Liste steht unter `rust/paket/windows-x64/localdumps.txt`: eine Zeile
 `<schluessel> <ziel>` je Programm, Kommentare mit `#`. **Der Schlüssel heißt genau wie die gelieferte Datei** aus der Positivliste; die MSI
-benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute sieben Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten). Fünf Programme haben eine Startprüfung, `wb-plattform.exe` und `wb-helfer.exe` haben keine (alt: „sechs Zeilen“, ohne `wb-helfer.exe`):
+benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt den Vorschlag in Halter-Vertrag OPEN 37). Heute acht Zeilen für Programme des Pakets und eine für ein fremdes Programm (unten; alt: „sieben Zeilen“, ohne
+`werkbank-stelle.exe`). Sechs Programme haben eine Startprüfung (alt: „Fünf“), `wb-plattform.exe` und `wb-helfer.exe` haben keine (alt: „sechs Zeilen“, ohne `wb-helfer.exe`):
 
 | Schlüssel | Ziel | Herkunft der Zeile und der Startprüfung |
 |---|---|---|
@@ -2431,6 +2433,7 @@ benennt nichts um (Entscheid des Orchestrators, 01.12.2026, Punkt 1; schließt d
 | `modellweg.exe` | `bin/modellweg.exe` | Startprüfung; Vertrag `modellweg`, 17a.2 und OPEN 44 a |
 | `wb-dienst.exe` | `bin/wb-dienst.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `dienst`, Abschnitt 16 Punkt 10; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
 | `wb-bruecke.exe` | `bin/wb-bruecke.exe` | Startprüfung; Vertrag `windows-einschluss`, „Kernabbild unter Windows“ (E5); Vertrag `bruecke`, Punkt 15; in der Liste bestätigt (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 2) |
+| `werkbank-stelle.exe` | `lib/werkbank-stelle.exe` | Startprüfung; Vertrag `stelle`, Abschnitt 16.2 „Speicherabbild“ (Zusage W15 des Vertrags `windows-einschluss`) |
 | `wb-plattform.exe` | `bin/wb-plattform.exe` | **keine** Startprüfung; die Zeile setzt nur `DumpCount` 0 (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 1) |
 | `wb-helfer.exe` | `lib/wb-helfer.exe` | **keine** Startprüfung; die Zeile setzt `DumpCount` 0 wie bei `wb-halter.exe`, weil der Helfer unter LocalSystem läuft (Entscheid des Orchestrators, 04.12.2026). Das Programm liest den Schlüssel heute nicht; eine Startprüfung und der Eintrag `bin:plattform-helfer:wb-helfer` in `LOCALDUMPS_PFLICHT` kommen erst mit einem Entscheid dazu |
 
@@ -2903,9 +2906,10 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    | `lib/wb-halter.exe` | `wb-halter` | `NT SERVICE\wb-halter` | `auto` (2) | nichts |
    | `bin/wb-plattform.exe` | `wb-plattform` | `NT SERVICE\wb-plattform` | `auto` (2) (Antwort 3; alt: `demand` (3)) | nichts |
    | `lib/wb-helfer.exe` | `wb-helfer` | LocalSystem (Spalte `StartName` leer) | `auto` (2) | nichts |
+   | `lib/werkbank-stelle.exe` | `wb-stelle` | `NT SERVICE\wb-stelle` | `auto` (2) | nichts |
 
-   Für alle drei gilt (alt: „Für beide gilt“, ohne `wb-helfer`): `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
-   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für alle drei Dienste mit `Start="install" Stop="both"
+   Für alle vier gilt (alt: „Für alle drei gilt“, ohne `wb-stelle`; älter: „Für beide gilt“, ohne `wb-helfer`): `Type="ownProcess"` (16), `ErrorControl="normal"` mit `Vital="yes"` (32769), `DisplayName` gleich dem Namen, kein
+   Kennwort, keine Argumente, keine Gruppe, keine Beschreibung. `ServiceControl` für alle vier Dienste (alt: „alle drei“, ohne `wb-stelle`) mit `Start="install" Stop="both"
    Remove="uninstall" Wait="yes"` (Ereignis 163, Warten 1): Der Halter hat den Dienstrahmen (Halter-Vertrag, Abschnitt 2.2a,
    „Dienstrahmen“; OPEN 44, geschlossen), und `DIENST_OHNE_START` ist leer. Das Tor prüft das Ereignis je Dienst; ein Ereignis außer 163
    ist rot (`msi_dienst`, Fälle `halter ohne start`, `halter nur start`, `plattform ohne start`). alt: „**`wb-halter` startet die MSI bei
@@ -2934,12 +2938,20 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    ist rot. Fälle: `test_the_admin_helper_is_the_one_service_under_localsystem` und `test_tor_positive_lists_of_part_b3` (Fälle
    `konto …` und `helfer …`). Eine Ereignisquelle `wb-helfer` gehört dazu (Punkt 5), denn der Helfer schreibt Ereignisse dieser
    Quelle. `wb-helfer.exe` hat eine Zeile in `localdumps.txt` (Punkt 4).
+
+   **Die Stelle `wb-stelle`** (Vertrag `stelle`, Abschnitt 16.2, „Festlegung“ des Vertragsinhabers, 04.12.2026). Programm
+   `werkbank-stelle` des Crates `stelle`, Zeile `dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle` der Positivliste. Sie
+   startet `auto` ohne Abhängigkeit unter `NT SERVICE\wb-stelle`, und die MSI startet sie bei der Installation (Ereignis 163).
+   `werkbank-stelle.exe` hat eine Zeile mit Startprüfung in `localdumps.txt` (Punkt 4), die Quelle `wb-stelle` steht in
+   `EREIGNISQUELLEN` (Punkt 5).
 2. **Rahmenwerte des Dienstes** (Rechte nach Punkt 5, Wiederanlauf nach Punkt 6 des Nachtrags „Dienstrahmen“). Sie setzt
    `wb-plattform.exe --einrichten` mit den beiden Rahmenfunktionen, nicht WiX. Der Kern von WiX hätte dafür `ServiceConfig` und
    `ServiceConfigFailureActions` (Tabellen `MsiServiceConfig` und `MsiServiceConfigFailureActions`); gemessen ist nur der Weg über die
    Rahmenfunktionen (`vm_rahmen_dienst`). Darum ist jede Zeile in diesen beiden Tabellen rot (`msi_dienst`). Entschieden (Antwort 1):
    Die Rahmenwerte setzt `--einrichten`, nicht `ServiceConfig`; der Dienst liest seine Werte beim Start weiter selbst zurück
-   (`dienstrahmen`).
+   (`dienstrahmen`). Die Rechte (`RequiredPrivileges`) der Dienste des Rahmens `wb-plattform`, `wb-halter` und `wb-stelle` sind nur
+   `SeChangeNotifyPrivilege` (`RECHTE_PLATTFORM`, `RECHTE_HALTER`, `RECHTE_STELLE` in `rust/crates/plattform/src/einrichten.rs`);
+   `--einrichten` setzt sie, die MSI nicht. alt: ohne `wb-stelle`.
 3. **Custom Actions.** Zwei Zeilen auf dieselbe Datei, je `Execute="deferred" Impersonate="no" Return="check"`, Typ 3090 = 18 (eine
    installierte Datei als Programm) + 0x400 (im Skript) + 0x800 (ohne Impersonation, also als SYSTEM):
 
@@ -2974,6 +2986,16 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
      Halter-Vertrag OPEN 45, Weg (a)). Mit ihr besteht der Halter Schritt 2, legt keine Pipe an, bedient niemanden und schreibt die Zeile
      `halter.unkonfiguriert` (Halter-Vertrag, Abschnitt 2.2a, „Startform“); `wb pruefen` meldet das rot mit `pruef.halter_unkonfiguriert`.
      alt: „Bis der Halter die Startform annimmt, endet er damit in Schritt 2 mit 78 (Halter-Vertrag, OPEN 45).“ alt: „Dort ist er offen: Der Entscheid verlangt eine Datei ohne Konten, der Halter verlangt unter Windows mindestens ein Konto“.
+   - **Die Stelle** (Entscheid des Vertragsinhabers, 05.12.2026): `--einrichten` (mit und ohne `--erst`) legt vor `StartServices`
+     an, nur wenn es fehlt, und überschreibt nie: den Ordner `%ProgramData%\agent-workbench\stelle` mit
+     `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;<SID wb-stelle>)`, darin `stelle.json` in der Startform (Vertrag `stelle`, 16.4)
+     und `einstellungen.json` in der Vorgabeform, beide mit `O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID wb-stelle>)` beim Anlegen.
+     Eine angelegte Datei oder ein angelegter Ordner mit anderer Liste ist 70 (`stelle_liste`, `stelle_json_liste`,
+     `stelle_einstellungen_liste`); ein vorhandener Ordner anderer Liste ist 71 ohne `--erst`. `--entfernen --alles` (eigene Ebene)
+     und `--entfernen --rollback` (eigene Marke) nehmen `stelle.json` und `einstellungen.json` (der Rollback nur in Startform und
+     Vorgabeform), dann die Datenordner der Stelle über denselben Löschweg wie die des Halters mit dem Ereignis 299 und den
+     Ordnernummern 4 (`protokoll`), 5 (`personen`) und 6 (`geheim`), dann `stelle\`, nur eigen und leer. `--entfernen` allein
+     lässt alles der Stelle stehen. Die MSI trägt die Ereignisquelle `wb-stelle` mit den Werten von `wb-halter` ein (Punkt 5).
    - **Rahmenwerte** jedes Dienstes des Rahmens nach Antwort 1.
 
    **Dienstrahmen des Halters gemessen** (VM, 03.12.2026; Halter-Vertrag, Abschnitt 2.2a, „Dienstlauf“, Stand): `SERVICE_RUNNING` nach
@@ -2993,8 +3015,10 @@ Tabellen ist hergeleitet. Erweiterungen von WiX braucht keiner der Teile: Alles 
    Key="SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\<schluessel>" Name="DumpCount" Type="integer" Value="0"/>`, alle in
    einer eigenen Komponente unter dem Produktordner (Schlüssel der GUID `registry:localdumps`). `wxs` und `msi-tor` lesen die Liste und
    prüfen sie vorher wie `lieferliste`; ein Schlüssel außerhalb der Form oder doppelt ergibt in `wxs_text` `wxs_localdumps`.
-5. **Ereignisquellen** `wb-halter`, `wb-plattform` und `wb-helfer` (`EREIGNISQUELLEN`; `wb-helfer`: Entscheid des Orchestrators,
-   04.12.2026, weil der Admin-Helfer Ereignisse dieser Quelle schreibt; alt: nur `wb-halter` und `wb-plattform`): je ein Wert `<RegistryValue Root="HKLM"
+5. **Ereignisquellen** `wb-halter`, `wb-plattform`, `wb-helfer` und `wb-stelle` (`EREIGNISQUELLEN`; `wb-helfer`: Entscheid des
+   Orchestrators, 04.12.2026, weil der Admin-Helfer Ereignisse dieser Quelle schreibt; `wb-stelle`: Vertrag `stelle`, Abschnitt 16.8,
+   „Ereignisprotokoll“, Entscheid des Vertragsinhabers, 05.12.2026, mit denselben Werten wie `wb-halter`; alt: ohne `wb-stelle`;
+   älter: nur `wb-halter` und `wb-plattform`): je ein Wert `<RegistryValue Root="HKLM"
    Key="SYSTEM\CurrentControlSet\Services\EventLog\Application\<name>" Name="TypesSupported" Type="integer" Value="7"/>`, alle in
    einer eigenen Komponente (`registry:ereignisquellen`, Schlüsselpfad `TypesSupported` von `wb-halter`). Der Schlüssel trägt die Quelle
    im Protokoll „Application“ ein; `util:EventSource` aus der Erweiterung Util entfällt.
@@ -4929,7 +4953,7 @@ Die Quellen zur Wahl der WiX-Fassung (selbst geladen, mit Datum) stehen im Absch
 - MSIX und Dienste: [desktop6:Service](https://learn.microsoft.com/en-us/uwp/schemas/appxpackage/uapmanifestschema/element-desktop6-service), [Convert an installer that includes services](https://learn.microsoft.com/en-us/windows/msix/packaging-tool/convert-an-installer-with-services), [Restricted Capabilities (Revenera)](https://docs.revenera.com/installshield/helplibrary/IHelpRestricted_Capabilities.htm).
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-hub`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-hub` `wb-stelle`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*
