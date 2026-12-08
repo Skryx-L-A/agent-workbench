@@ -1,0 +1,79 @@
+{
+ "beschreibung": "ein Konto dienst hat wb-bruecke als Hauptgruppe (es hielte die Rolle in jedem Prozess): preinst endet mit 24 und ändert nichts",
+ "form": "systemnutzer",
+ "vorher": {
+  "konten": [
+   {
+    "name": "nutzer1",
+    "uid": 1000,
+    "gruppe": "nutzer1",
+    "heim": "/srv/beispiel/heim/nutzer1",
+    "shell": "/bin/bash"
+   },
+   {
+    "name": "dienst",
+    "uid": 1002,
+    "gruppe": "wb-bruecke",
+    "heim": "/srv/beispiel/dienst",
+    "shell": "/usr/sbin/nologin"
+   }
+  ],
+  "gruppen": [
+   {
+    "name": "nutzer1",
+    "gid": 1000,
+    "mitglieder": []
+   },
+   {
+    "name": "sudo",
+    "gid": 27,
+    "mitglieder": [
+     "nutzer1"
+    ]
+   },
+   {
+    "name": "wb-bruecke",
+    "gid": 996,
+    "mitglieder": []
+   }
+  ]
+ },
+ "nachher": {
+  "konten": [
+   {
+    "name": "nutzer1",
+    "uid": 1000,
+    "gruppe": "nutzer1",
+    "heim": "/srv/beispiel/heim/nutzer1",
+    "shell": "/bin/bash"
+   },
+   {
+    "name": "dienst",
+    "uid": 1002,
+    "gruppe": "wb-bruecke",
+    "heim": "/srv/beispiel/dienst",
+    "shell": "/usr/sbin/nologin"
+   }
+  ],
+  "gruppen": [
+   {
+    "name": "nutzer1",
+    "gid": 1000,
+    "mitglieder": []
+   },
+   {
+    "name": "sudo",
+    "gid": 27,
+    "mitglieder": [
+     "nutzer1"
+    ]
+   },
+   {
+    "name": "wb-bruecke",
+    "gid": 996,
+    "mitglieder": []
+   }
+  ]
+ },
+ "preinst_rc": 24
+}

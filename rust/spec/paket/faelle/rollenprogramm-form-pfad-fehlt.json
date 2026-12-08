@@ -1,0 +1,8 @@
+{
+ "beschreibung": "der Stand nennt den Pfad der Liste nicht",
+ "form": "rollenprogramm",
+ "vorher": [],
+ "nachher": [],
+ "journal": "",
+ "postinst_rc": 0
+}

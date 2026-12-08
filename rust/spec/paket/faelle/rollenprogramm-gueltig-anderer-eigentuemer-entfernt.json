@@ -1,0 +1,24 @@
+{
+ "beschreibung": "die Datei gehört nutzer1: 0755 und Code 22",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "nutzer1",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "nutzer1",
+   "gruppe": "wb-bruecke",
+   "modus": "0755"
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

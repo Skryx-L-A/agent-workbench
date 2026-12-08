@@ -1,0 +1,38 @@
+{
+ "beschreibung": "ein Pfad außerhalb der setgid-Liste",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/bin/werkbank-pruefen",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  },
+  {
+   "pfad": "usr/bin/werkbank-pruefen",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  }
+ ],
+ "journal": "",
+ "postinst_rc": 0
+}

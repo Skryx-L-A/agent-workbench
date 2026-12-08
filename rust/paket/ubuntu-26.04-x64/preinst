@@ -3,6 +3,9 @@
 # install and upgrade: the system account werkbank-vorgabe of the write helper of the company default, before the files are unpacked.
 # An existing account or group of that name in another form stops the installation with the fixed code 25 and changes nothing
 # (fail closed): a foreign account of this name is never taken over. No other account and no other group changes.
+# Step II (contract part A2, "Konto und Gruppen (`preinst`)"): also the system account wb-halter with its own group and the three role groups
+# wb-hub, wb-bruecke and wb-oberflaeche, before dpkg unpacks the setgid role programs of the archive. A name of these five in another form
+# stops the installation with the fixed code 24 and changes nothing.
 case "$1" in
     install | upgrade) ;;
     *) exit 0 ;;
@@ -57,5 +60,102 @@ vorgabe_konto() {
 }
 # --- vorgabe-konto end
 
+
+# The step of the package (contract part A2): `bau.py stufen --schritt 2` writes SCHRITT=2 into the staged copy of this line. In step I
+# preinst makes no account and no group of part A2: the role program gets its bit from dpkg-statoverride in postinst (part A, step 1b).
+SCHRITT=1
+
+# --- systemnutzer begin
+SN_KONTO=wb-halter
+SN_ROLLEN="wb-hub wb-bruecke wb-oberflaeche"
+SN_PASSWD=/etc/passwd
+SN_GROUP=/etc/group
+
+sn_fremd() {
+    echo "werkbank: Konto oder Gruppe wb-* besteht in fremder Form, Code 24" >&2
+    logger -t werkbank-installation "werkbank: Konto oder Gruppe wb-* besteht in fremder Form, Code 24" 2>/dev/null || true
+    exit 24
+}
+
+# sn_zahl <text>: succeeds for a number from 100 to 999 without a leading zero (the system range of adduser).
+sn_zahl() {
+    case "$1" in "" | *[!0-9]* | 0*) return 1 ;; esac
+    [ "$1" -ge 100 ] && [ "$1" -le 999 ]
+}
+
+# sn_gruppe <name> [<account>]: 0 for the form (one entry, gid 100 to 999, no member, password field x, !, * or empty, and the primary
+# group of no account except <account>), 1 for another form, 2 when the group does not exist.
+sn_gruppe() {
+    sn_z=$(grep "^$1:" "$SN_GROUP" 2>/dev/null)
+    [ -n "$sn_z" ] || return 2
+    [ "$(printf '%s\n' "$sn_z" | wc -l)" -eq 1 ] || return 1
+    sn_pw=$(printf '%s' "$sn_z" | cut -d: -f2)
+    sn_gid=$(printf '%s' "$sn_z" | cut -d: -f3)
+    sn_mitglieder=$(printf '%s' "$sn_z" | cut -d: -f4-)
+    sn_zahl "$sn_gid" && [ -z "$sn_mitglieder" ] || return 1
+    case "$sn_pw" in x | "!" | "*" | "") ;; *) return 1 ;; esac
+    # an account with this primary group would hold the group in every process
+    ! awk -F: -v g="$sn_gid" -v k="${2:-}" '$4 == g && $1 != k { f = 1 } END { exit !f }' "$SN_PASSWD" 2>/dev/null || return 1
+    return 0
+}
+
+# sn_konto: 0 for the form (one entry, uid 100 to 999, primary group wb-halter, home /nonexistent, shell /usr/sbin/nologin), 1 for another
+# form, 2 when the account does not exist.
+sn_konto() {
+    sn_p=$(grep "^$SN_KONTO:" "$SN_PASSWD" 2>/dev/null)
+    [ -n "$sn_p" ] || return 2
+    [ "$(printf '%s\n' "$sn_p" | wc -l)" -eq 1 ] || return 1
+    sn_uid=$(printf '%s' "$sn_p" | cut -d: -f3)
+    sn_pgid=$(printf '%s' "$sn_p" | cut -d: -f4)
+    sn_heim=$(printf '%s' "$sn_p" | cut -d: -f6)
+    sn_shell=$(printf '%s' "$sn_p" | cut -d: -f7-)
+    sn_hg=$(grep "^$SN_KONTO:" "$SN_GROUP" 2>/dev/null | cut -d: -f3)
+    sn_zahl "$sn_uid" && [ -n "$sn_hg" ] && [ "$sn_pgid" = "$sn_hg" ] && [ "$sn_heim" = /nonexistent ] && [ "$sn_shell" = /usr/sbin/nologin ] || return 1
+    return 0
+}
+
+systemnutzer() {
+    [ "$SCHRITT" = 2 ] || return 0
+    # First the check of all five names, then the changes: a foreign form stops before anything is made.
+    sn_konto
+    sn_k=$?
+    [ "$sn_k" -ne 1 ] || sn_fremd
+    # (sn_konto already counts an account wb-halter without its group as another form)
+    sn_gruppe "$SN_KONTO" "$SN_KONTO"
+    sn_h=$?
+    [ "$sn_h" -ne 1 ] || sn_fremd
+    for sn_r in $SN_ROLLEN; do
+        sn_gruppe "$sn_r"
+        [ $? -ne 1 ] || sn_fremd
+    done
+    if [ "$sn_k" -eq 2 ]; then
+        if [ "$sn_h" -eq 2 ]; then
+            adduser --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin "$SN_KONTO" >/dev/null 2>&1
+        else
+            # the group wb-halter exists in the form without the account: the account gets it as its primary group
+            adduser --system --ingroup "$SN_KONTO" --no-create-home --home /nonexistent --shell /usr/sbin/nologin "$SN_KONTO" >/dev/null 2>&1
+        fi || {
+            echo "werkbank: Konto wb-halter nicht angelegt" >&2
+            exit 1
+        }
+    fi
+    for sn_r in $SN_ROLLEN; do
+        sn_gruppe "$sn_r"
+        [ $? -eq 2 ] || continue
+        addgroup --system "$sn_r" >/dev/null 2>&1 || {
+            echo "werkbank: Rollengruppe $sn_r nicht angelegt" >&2
+            exit 1
+        }
+    done
+    sn_konto || sn_fremd
+    sn_gruppe "$SN_KONTO" "$SN_KONTO" || sn_fremd
+    for sn_r in $SN_ROLLEN; do
+        sn_gruppe "$sn_r" || sn_fremd
+    done
+    return 0
+}
+# --- systemnutzer end
+
 vorgabe_konto
+systemnutzer
 exit 0

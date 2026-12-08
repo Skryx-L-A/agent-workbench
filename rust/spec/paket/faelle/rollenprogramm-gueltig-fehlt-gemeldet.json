@@ -1,0 +1,24 @@
+{
+ "beschreibung": "die Datei fehlt: Code 22",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "fehlt",
+   "eigentuemer": "",
+   "gruppe": "",
+   "modus": ""
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "fehlt",
+   "eigentuemer": "",
+   "gruppe": "",
+   "modus": ""
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

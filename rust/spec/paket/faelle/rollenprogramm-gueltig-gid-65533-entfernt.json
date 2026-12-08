@@ -1,0 +1,24 @@
+{
+ "beschreibung": "die Gruppe fehlte beim Entpacken (gid 65533 aus dem Archiv, L-8): postinst setzt 0755 und meldet Code 22",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "0755"
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

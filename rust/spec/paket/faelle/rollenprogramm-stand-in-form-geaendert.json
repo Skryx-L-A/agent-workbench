@@ -1,0 +1,24 @@
+{
+ "beschreibung": "die Datei war in Form, und postinst nimmt ihr setgid",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "0755"
+  }
+ ],
+ "journal": "",
+ "postinst_rc": 0
+}

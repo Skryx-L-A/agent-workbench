@@ -1,0 +1,24 @@
+{
+ "beschreibung": "an dem Pfad liegt ein Verweis: postinst folgt ihm nicht, ändert nichts und meldet Code 22",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "verweis",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "0777"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "verweis",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "0777"
+  }
+ ],
+ "journal": "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22\n",
+ "postinst_rc": 0
+}

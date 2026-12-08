@@ -44,6 +44,11 @@ PLATTFORM = "ubuntu-26.04-x64"
 FEST = ("python3", "bubblewrap", "apparmor", "ca-certificates", "systemd", "libssl3t64", "debconf")
 # `debconf` is no part of the six dependencies of the contract (referenz.STEUER_ABHAENGIGKEITEN): the package asks one question (templates, config) and its
 # scripts source the confmodule of debconf. The build adds it to the control file; test_bau.py checks that.
+# `Pre-Depends: adduser` (contract part A2, "Konto und Gruppen"; OPEN 30 d): preinst calls adduser and addgroup before dpkg unpacks the files
+# (the account werkbank-vorgabe of part A3 in every step, wb-halter and the role groups in step II), so adduser must be configured before.
+VORAB = "adduser"
+# The line of preinst and postinst that names the step of the package; `stufen --schritt 2` writes SCHRITT=2 into the staged copy.
+SCHRITT_ZEILE = "\nSCHRITT=1\n"
 GERUEST_ENDUNG = "~geruest"
 BESCHREIBUNG_GERUEST = (
     " Skeleton build (Geruest) of the werkbank trial package. It holds only the programs that exist so far and is\n"
@@ -430,6 +435,7 @@ def befehl_stufen(a):
         "Section: utils\n"
         "Priority: optional\n"
         f"Installed-Size: {groesse}\n"
+        f"Pre-Depends: {VORAB}\n"
         f"Depends: {abhaengig}\n"
         "Description: werkbank trial package for Ubuntu 26.04\n"
         + (BESCHREIBUNG_GERUEST if a.geruest else BESCHREIBUNG_VOLL)
@@ -442,6 +448,16 @@ def befehl_stufen(a):
     for skript in ("preinst", "postinst", "prerm", "postrm", "config"):
         shutil.copyfile(os.path.join(ordner, skript), os.path.join(debian, skript))
         os.chmod(os.path.join(debian, skript), 0o755)
+    # Step II: preinst makes the account and the role groups, postinst checks every file of the setgid list (contract part A2). Both scripts
+    # carry the line SCHRITT=1 exactly once; a script without it stops the build (exit 70), so a step II deb never runs the scripts of step I.
+    for skript in ("preinst", "postinst"):
+        pfad = os.path.join(debian, skript)
+        text = lesen(pfad)
+        if text.count(SCHRITT_ZEILE) != 1:
+            fehler("bau", "the script has not exactly one line SCHRITT=1", [skript], 70)
+        if a.schritt == 2:
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(text.replace(SCHRITT_ZEILE, SCHRITT_ZEILE.replace("1", "2")))
     shutil.copyfile(os.path.join(ordner, "templates"), os.path.join(debian, "templates"))
     os.chmod(os.path.join(debian, "templates"), 0o644)
 

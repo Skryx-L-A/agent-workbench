@@ -1,0 +1,24 @@
+{
+ "beschreibung": "gid 65533: setgid ist entfernt, aber das Journal nennt Code 22 nicht (still)",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "2755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "65533",
+   "modus": "0755"
+  }
+ ],
+ "journal": "",
+ "postinst_rc": 0
+}

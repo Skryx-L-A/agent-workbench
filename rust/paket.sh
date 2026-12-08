@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # paket.sh -- builds the package of the Rust workspace (contract rust/spec/paket, part A: the deb for Ubuntu 26.04).
 #
-#   ./paket.sh deb [--version <a.b.c>] [--ausgabe <folder>] [--geruest]
+#   ./paket.sh deb [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--schritt 1|2]
 #
 # The host is an Ubuntu 26.04 on x86_64 (the linked libraries must match the target; the deb is built where it will run).
 # Steps (contract, "Der Befehl zum Bauen"): 1 tools, 2 cargo build (and the static build of the starter and the forwarder of the enclosure), 3 licence gate and bill of materials, 4 stage the tree and
@@ -9,11 +9,14 @@
 # `--geruest` builds the skeleton: it holds the programs that exist on this branch, names the missing ones in the report
 # `werkbank_<version>_amd64.bericht.json` and is a test build (`bau: test`); a skeleton is never for the company laptop.
 # Without `--geruest` a missing source stops the build (exit 65).
+# `--schritt` picks the form of the package (contract, part A2, "Schritt I und Schritt II"): 2 (default) builds step II with the
+# setgid role program and preinst for wb-halter and the role groups; 1 builds step I for comparison and the way back. The value goes
+# to `bau.py stufen` and `bau.py deb-tor`; any other value ends with exit 2 before any build step.
 #
 # Result in --ausgabe (default target/paket-ausgabe, below the ignored build folder):
 #   werkbank_<version>_amd64.deb, .deb.sha256, .manifest.json, .stueckliste.tsv, .bericht.json
 #   (with --geruest the version in every name is <a.b.c>~geruest, as in the control file)
-# Exit codes: 0 built and checked; 64 usage error; 65 the package violates the contract (a `paket.*` code on stderr);
+# Exit codes: 0 built and checked; 2 a value of --schritt other than 1 or 2; 64 usage error; 65 the package violates the contract (a `paket.*` code on stderr);
 # 70 build error; 127 a tool is missing or has another version than pinned.
 
 set -u
@@ -25,8 +28,12 @@ HERE="$(cd "$(dirname "$0")" && pwd)" || exit 64
 cd "$HERE" || exit 64
 
 usage() {
-  echo "usage: ./paket.sh deb [--version <a.b.c>] [--ausgabe <folder>] [--geruest]" >&2
+  echo "usage: ./paket.sh deb [--version <a.b.c>] [--ausgabe <folder>] [--geruest] [--schritt 1|2]" >&2
   exit 64
+}
+schritt_fehler() {
+  echo "paket.sh: --schritt takes 1 or 2" >&2
+  exit 2
 }
 
 [ "${1:-}" = "deb" ] || usage
@@ -34,14 +41,20 @@ shift
 VERSION="0.1.0"
 AUSGABE="$HERE/target/paket-ausgabe"
 GERUEST=0
+SCHRITT=2
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) [ $# -ge 2 ] || usage; VERSION="$2"; shift 2 ;;
     --ausgabe) [ $# -ge 2 ] || usage; AUSGABE="$2"; shift 2 ;;
     --geruest) GERUEST=1; shift ;;
+    --schritt) [ $# -ge 2 ] || schritt_fehler; SCHRITT="$2"; shift 2 ;;
     *) usage ;;
   esac
 done
+case "$SCHRITT" in
+  1 | 2) ;;
+  *) schritt_fehler ;;
+esac
 case "$VERSION" in
   *[!0-9.]* | "" | .* | *. | *..*) usage ;;
 esac
@@ -106,7 +119,7 @@ mkdir -p "$AUSGABE" || exit 70
 OPT=""
 [ "$GERUEST" -eq 1 ] && OPT="--geruest"
 # shellcheck disable=SC2086
-python3 -I paket/bau.py stufen --rust "$HERE" --bindir "$BINDIR" --bindir-statisch "$BINDIR_STATISCH" --stufe "$STUFE" --ausgabe "$AUSGABE" --version "$VERSION" $OPT \
+python3 -I paket/bau.py stufen --rust "$HERE" --bindir "$BINDIR" --bindir-statisch "$BINDIR_STATISCH" --stufe "$STUFE" --ausgabe "$AUSGABE" --version "$VERSION" --schritt "$SCHRITT" $OPT \
   > "$AUSGABE/bau-bericht.json"
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
@@ -125,7 +138,7 @@ python3 -I paket/bau.py deb-setgid --rust "$HERE" --stufe "$STUFE" --deb "$AUSGA
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
 # step 7b: the gate after dpkg-deb reads the finished deb: every other entry is root/root, setgid only as the list says.
-python3 -I paket/bau.py deb-tor --rust "$HERE" --deb "$AUSGABE/$DEB" >&2
+python3 -I paket/bau.py deb-tor --rust "$HERE" --deb "$AUSGABE/$DEB" --schritt "$SCHRITT" >&2
 rc=$?
 [ "$rc" -eq 0 ] || exit "$rc"
 

@@ -148,6 +148,33 @@ rollengruppe() {
 # --- rollengruppe end
 rollengruppe
 
+# The step of the package (contract part A2): `bau.py stufen --schritt 2` writes SCHRITT=2 into the staged copy of this line.
+SCHRITT=1
+
+# Step 1c (step II only, contract part A2, "Die gid im Archiv"): every file of the setgid list must be a regular file root:<group of the list>
+# with mode 2755. A file with gid 65533 (its group was missing when dpkg unpacked it) or with another owner, group or mode is an error with
+# the fixed code 22: postinst removes setgid (mode 0755) and writes the journal line. It never goes on silently, and it never stops the
+# installation (decision 7); without its group the role program has no role.
+# --- setgid begin
+SETGID_LISTE="/usr/lib/werkbank/werkbank-modellweg:wb-bruecke"
+
+setgid_pruefen() {
+    [ "$SCHRITT" = 2 ] || return 0
+    for sg_e in $SETGID_LISTE; do
+        sg_pfad=${sg_e%%:*}
+        sg_gruppe=${sg_e#*:}
+        sg_ist=$(LC_ALL=C stat -c '%U:%G %a %F' "$sg_pfad" 2>/dev/null)
+        [ "$sg_ist" = "root:$sg_gruppe 2755 regular file" ] && continue
+        if [ -f "$sg_pfad" ] && [ ! -L "$sg_pfad" ]; then
+            chmod 0755 "$sg_pfad" 2>/dev/null || true
+        fi
+        log "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22"
+    done
+    return 0
+}
+# --- setgid end
+setgid_pruefen
+
 # Step 2: the folder of the user with its sub folders; copy the templates once (never over an existing file).
 nutzerordner() {
     install -d -m 0755 -o root -g root "$DATEN" || return 0

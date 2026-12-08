@@ -162,6 +162,40 @@ class Bau(unittest.TestCase):
         for name in ("config", "templates"):
             self.assertEqual(lesen(os.path.join(debian, name)), lesen(os.path.join(HIER, PLATTFORM, name)))
 
+    def test_adduser_is_a_pre_dependency(self):
+        r = self.stufen("--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        zeilen = lesen(os.path.join(self.stufe, "DEBIAN", "control")).split("\n")
+        self.assertEqual([z for z in zeilen if z.startswith("Pre-Depends:")], ["Pre-Depends: adduser"])
+        self.assertLess(zeilen.index("Pre-Depends: adduser"), [i for i, z in enumerate(zeilen) if z.startswith("Depends:")][0])
+
+    def test_step_two_writes_schritt_2_into_preinst_and_postinst_only(self):
+        for extra, wert in (((), "1"), (("--schritt", "2"), "2")):
+            with self.subTest(wert):
+                shutil.rmtree(self.stufe, ignore_errors=True)
+                shutil.rmtree(self.ausgabe, ignore_errors=True)
+                r = self.stufen("--geruest", *extra)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                for skript in ("preinst", "postinst"):
+                    quelle = lesen(os.path.join(HIER, PLATTFORM, skript))
+                    gestuft = lesen(os.path.join(self.stufe, "DEBIAN", skript))
+                    self.assertEqual(gestuft, quelle.replace("\nSCHRITT=1\n", f"\nSCHRITT={wert}\n"))
+                    self.assertEqual(os.stat(os.path.join(self.stufe, "DEBIAN", skript)).st_mode & 0o7777, 0o755)
+                for skript in ("prerm", "postrm", "config"):
+                    self.assertEqual(lesen(os.path.join(self.stufe, "DEBIAN", skript)), lesen(os.path.join(HIER, PLATTFORM, skript)))
+
+    def test_a_script_without_one_line_schritt_stops_the_build(self):
+        pfad = os.path.join(self.rust, "paket", PLATTFORM, "postinst")
+        quelle = lesen(pfad)
+        for text in (quelle.replace("\nSCHRITT=1\n", "\n"), quelle + "SCHRITT=1\n"):
+            with self.subTest(len(text)):
+                with open(pfad, "w", encoding="utf-8") as f:
+                    f.write(text)
+                shutil.rmtree(self.stufe, ignore_errors=True)
+                shutil.rmtree(self.ausgabe, ignore_errors=True)
+                r = self.stufen("--geruest", "--schritt", "2")
+                self.assertEqual((r.returncode, r.stderr.split(":")[0]), (70, "bau"), r.stderr)
+
     def test_feste_abhaengigkeit_libssl_steht_einmal(self):
         r = self.stufen("--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -3724,6 +3758,296 @@ def _referenz():
     sys.path.insert(0, os.path.join(RUST, "spec", "paket"))
     import referenz
     return referenz
+
+
+def _stand(passwd, group):
+    """The form `systemnutzer` of rust/spec/paket from the texts of passwd and group."""
+    gruppen = [z.split(":") for z in group.splitlines() if z]
+    namen = {g[2]: g[0] for g in gruppen}
+    konten = [{"name": f[0], "uid": int(f[2]), "gruppe": namen.get(f[3], f[3]), "heim": f[5], "shell": f[6]}
+              for f in (z.split(":") for z in passwd.splitlines() if z)]
+    return {"konten": konten, "gruppen": [{"name": g[0], "gid": int(g[2]), "mitglieder": [m for m in g[3].split(",") if m]} for g in gruppen]}
+
+
+class Systemnutzer(unittest.TestCase):
+    """Part A2, "Konto und Gruppen (`preinst`)": the block systemnutzer of preinst against made-up passwd and group files. The stubs of adduser
+    and addgroup write the lines that the real tools would write; each result is judged by referenz.systemnutzer_code as well."""
+
+    PERSON_P = "root:x:0:0:root:/root:/bin/sh\nnutzer1:x:1000:1000::/srv/beispiel/heim/nutzer1:/bin/bash\n"
+    PERSON_G = "root:x:0:\nsudo:x:27:nutzer1\nnutzer1:x:1000:\n"
+    HALTER_P = "wb-halter:x:998:998::/nonexistent:/usr/sbin/nologin\n"
+    HALTER_G = "wb-halter:x:998:\n"
+    ROLLEN_G = "wb-hub:x:997:\nwb-bruecke:x:996:\nwb-oberflaeche:x:995:\n"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = _referenz()
+        cls.block = _block("preinst", "systemnutzer")
+
+    def lauf(self, passwd, group, schritt=2, adduser_rc=0):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            p, g, aufrufe, journal = (os.path.join(t, n) for n in ("passwd", "group", "aufrufe", "journal"))
+            for pfad, inhalt in ((p, passwd), (g, group)):
+                with open(pfad, "w") as d:
+                    d.write(inhalt)
+            # adduser --system --group: account 998 with group 998; --ingroup: the gid of that group. addgroup --system: the next free gid
+            # from 997 down.
+            kopf = _journal_kopf(journal) + (
+                f"P={shlex.quote(p)}; G={shlex.quote(g)}; A={shlex.quote(aufrufe)}\n"
+                f"adduser() {{ echo \"adduser $*\" >> \"$A\"; [ {adduser_rc} -eq 0 ] || return {adduser_rc}; for n; do :; done; "
+                "case \" $* \" in *' --ingroup '*) h=$(grep \"^$n:\" \"$G\" | cut -d: -f3) ;; "
+                "*) h=998; printf '%s:x:998:\\n' \"$n\" >> \"$G\" ;; esac; "
+                "printf '%s:x:998:%s::/nonexistent:/usr/sbin/nologin\\n' \"$n\" \"$h\" >> \"$P\"; }\n"
+                "addgroup() { echo \"addgroup $*\" >> \"$A\"; for n; do :; done; i=997; "
+                "while cut -d: -f3 \"$G\" | grep -qx $i; do i=$((i - 1)); done; printf '%s:x:%s:\\n' \"$n\" $i >> \"$G\"; }\n"
+                f"SCHRITT={schritt}\n")
+            block = self.block.replace("SN_PASSWD=/etc/passwd", "SN_PASSWD=\"$P\"").replace("SN_GROUP=/etc/group", "SN_GROUP=\"$G\"")
+            r = subprocess.run(["sh", "-c", kopf + block + "systemnutzer\necho fertig"], capture_output=True, text=True, check=False)
+            return r, _journal(aufrufe), _journal(journal), lesen(p), lesen(g)
+
+    def urteil(self, vorher_p, vorher_g, r, p, g):
+        return self.ref.systemnutzer_code({"vorher": _stand(vorher_p, vorher_g), "nachher": _stand(p, g), "preinst_rc": r.returncode})
+
+    def test_installation_makes_the_account_and_the_three_role_groups(self):
+        r, aufrufe, journal, p, g = self.lauf(self.PERSON_P, self.PERSON_G)
+        self.assertEqual((r.returncode, r.stdout), (0, "fertig\n"), r.stderr)
+        self.assertEqual(aufrufe, ["adduser --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin wb-halter",
+                                   "addgroup --system wb-hub", "addgroup --system wb-bruecke", "addgroup --system wb-oberflaeche"])
+        self.assertEqual((p, g), (self.PERSON_P + self.HALTER_P, self.PERSON_G + self.HALTER_G + self.ROLLEN_G))
+        self.assertEqual(journal, [])
+        self.assertIsNone(self.urteil(self.PERSON_P, self.PERSON_G, r, p, g))
+
+    def test_an_account_and_groups_in_the_form_stay_unchanged(self):
+        vp, vg = self.PERSON_P + self.HALTER_P, self.PERSON_G + self.HALTER_G + self.ROLLEN_G
+        r, aufrufe, journal, p, g = self.lauf(vp, vg)
+        self.assertEqual((r.returncode, aufrufe, journal, p, g), (0, [], [], vp, vg), r.stderr)
+        self.assertIsNone(self.urteil(vp, vg, r, p, g))
+
+    def test_a_role_group_of_step_one_is_taken_and_the_rest_made(self):
+        vg = self.PERSON_G + "wb-bruecke:x:996:\n"
+        r, aufrufe, _, p, g = self.lauf(self.PERSON_P, vg)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("addgroup --system wb-bruecke", aufrufe)
+        self.assertEqual(aufrufe[1:], ["addgroup --system wb-hub", "addgroup --system wb-oberflaeche"])
+        self.assertIsNone(self.urteil(self.PERSON_P, vg, r, p, g))
+
+    def test_the_group_wb_halter_without_the_account_becomes_its_primary_group(self):
+        vg = self.PERSON_G + self.HALTER_G
+        r, aufrufe, _, p, g = self.lauf(self.PERSON_P, vg)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(aufrufe[0], "adduser --system --ingroup wb-halter --no-create-home --home /nonexistent --shell /usr/sbin/nologin wb-halter")
+        self.assertIn(self.HALTER_P, p)
+        self.assertIsNone(self.urteil(self.PERSON_P, vg, r, p, g))
+
+    def test_a_foreign_form_stops_with_24_and_changes_nothing(self):
+        zeile = "werkbank: Konto oder Gruppe wb-* besteht in fremder Form, Code 24"
+        hp, hg, rg = self.HALTER_P, self.HALTER_G, self.ROLLEN_G
+        faelle = [
+            ("shell", hp.replace("/usr/sbin/nologin", "/bin/bash"), hg + rg),
+            ("home", hp.replace("/nonexistent", "/var/lib/wb-halter"), hg + rg),
+            ("uid 1001", hp.replace(":998:998:", ":1001:998:"), hg + rg),
+            ("uid 99", hp.replace(":998:998:", ":99:998:"), hg + rg),
+            ("uid 0998", hp.replace(":998:998:", ":0998:998:"), hg + rg),
+            ("primary group nogroup", hp.replace(":998:998:", ":998:65534:"), hg + rg + "nogroup:x:65534:\n"),
+            ("account without its group", hp, rg),
+            ("account twice", hp + hp, hg + rg),
+            ("member of wb-hub", hp, hg + rg.replace("wb-hub:x:997:", "wb-hub:x:997:nutzer1")),
+            ("member of wb-halter", hp, hg.replace(":998:", ":998:nutzer1") + rg),
+            ("gid of wb-oberflaeche 1003", hp, hg + rg.replace(":995:", ":1003:")),
+            ("password of wb-bruecke", hp, hg + rg.replace("wb-bruecke:x:", "wb-bruecke:$6$a$b:")),
+            ("group twice", hp, hg + rg + "wb-hub:x:994:\n"),
+            ("role group alone, but with a member", "", rg.replace("wb-bruecke:x:996:", "wb-bruecke:x:996:nutzer1")),
+            ("primary group of another account", hp + "dienst:x:1002:996::/srv/beispiel/d:/usr/sbin/nologin\n", hg + rg),
+            ("wb-halter as primary group of another account", hp + "dienst:x:1002:998::/srv/beispiel/d:/usr/sbin/nologin\n", hg + rg),
+        ]
+        for grund, extra_p, extra_g in faelle:
+            with self.subTest(grund):
+                vp, vg = self.PERSON_P + extra_p, self.PERSON_G + extra_g
+                r, aufrufe, journal, p, g = self.lauf(vp, vg)
+                self.assertEqual((r.returncode, r.stdout, r.stderr.strip()), (24, "", zeile))
+                self.assertEqual((aufrufe, journal, p, g), ([], [zeile], vp, vg))
+                if grund not in ("account twice", "group twice", "password of wb-bruecke", "uid 0998"):
+                    # the form `systemnutzer` has no password field and no double names; there the shell check alone holds
+                    self.assertIsNone(self.urteil(vp, vg, r, p, g), grund)
+
+    def test_a_failed_adduser_is_exit_1_and_makes_no_group(self):
+        r, aufrufe, journal, p, g = self.lauf(self.PERSON_P, self.PERSON_G, adduser_rc=1)
+        self.assertEqual((r.returncode, r.stderr.strip()), (1, "werkbank: Konto wb-halter nicht angelegt"))
+        self.assertEqual(len(aufrufe), 1)
+        self.assertEqual((p, g), (self.PERSON_P, self.PERSON_G))
+        self.assertEqual(self.urteil(self.PERSON_P, self.PERSON_G, r, p, g), "konto_fehlt")
+
+    def test_step_one_makes_nothing(self):
+        r, aufrufe, journal, p, g = self.lauf(self.PERSON_P, self.PERSON_G, schritt=1)
+        self.assertEqual((r.returncode, aufrufe, journal, p, g), (0, [], [], self.PERSON_P, self.PERSON_G), r.stderr)
+
+    def test_preinst_carries_step_one_and_calls_the_block_after_part_a3(self):
+        text = lesen(os.path.join(HIER, PLATTFORM, "preinst"))
+        self.assertEqual(text.count("\nSCHRITT=1\n"), 1)
+        self.assertTrue(text.endswith("\nvorgabe_konto\nsystemnutzer\nexit 0\n"))
+        self.assertEqual(self.ref.PREINST_FREMD, 24)
+        self.assertEqual(self.ref.SYSTEMGRUPPEN, ("wb-halter", "wb-hub", "wb-bruecke", "wb-oberflaeche"))
+        self.assertIn('SN_ROLLEN="wb-hub wb-bruecke wb-oberflaeche"', self.block)
+
+
+class Rollenprogramm(unittest.TestCase):
+    """Part A2, "Die gid im Archiv": step 1c of postinst checks every file of the setgid list (stat and chmod are stubs); each result is judged
+    by referenz.rollenprogramm_code as well."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ref = _referenz()
+        cls.block = _block("postinst", "setgid")
+
+    def lauf(self, art, eigentuemer="root", gruppe="wb-bruecke", modus="2755", schritt=2):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            pfad, aufrufe, journal = (os.path.join(t, n) for n in ("werkbank-modellweg", "aufrufe", "journal"))
+            if art == "datei":
+                with open(pfad, "w") as d:
+                    d.write("x")
+            elif art == "verweis":
+                os.symlink("/bin/sh", pfad)
+            typ = {"datei": "regular file", "verweis": "symbolic link"}.get(art)
+            stat_text = f"{eigentuemer}:{gruppe} {int(modus, 8):o} {typ}" if typ else ""
+            kopf = _journal_kopf(journal) + (
+                f"stat() {{ echo \"stat $*\" >> {shlex.quote(aufrufe)}; [ -n {shlex.quote(stat_text)} ] || return 1; "
+                f"printf '%s\\n' {shlex.quote(stat_text)}; }}\n"
+                f"chmod() {{ echo \"chmod $*\" >> {shlex.quote(aufrufe)}; }}\nSCHRITT={schritt}\n")
+            block = self.block.replace("/usr/lib/werkbank/werkbank-modellweg", pfad)
+            r = subprocess.run(["sh", "-c", kopf + block + "setgid_pruefen\necho fertig"], capture_output=True, text=True, check=False)
+            self.assertEqual((r.returncode, r.stdout), (0, "fertig\n"), r.stderr)
+            aufrufe = [z.replace(pfad, "P") for z in _journal(aufrufe)]
+            return aufrufe, _journal(journal)
+
+    def urteil(self, art, eigentuemer, gruppe, modus, aufrufe, journal):
+        vor = {"pfad": "usr/lib/werkbank/werkbank-modellweg", "art": art, "eigentuemer": eigentuemer, "gruppe": gruppe, "modus": modus}
+        nach = dict(vor, modus="0755") if "chmod 0755 P" in aufrufe else dict(vor)
+        return self.ref.rollenprogramm_code({"vorher": [vor], "nachher": [nach], "journal": "".join(z + "\n" for z in journal), "postinst_rc": 0})
+
+    def test_a_file_in_the_form_stays_and_nothing_is_written(self):
+        aufrufe, journal = self.lauf("datei")
+        self.assertEqual((aufrufe, journal), (["stat -c %U:%G %a %F P"], []))
+        self.assertIsNone(self.urteil("datei", "root", "wb-bruecke", "2755", aufrufe, journal))
+
+    def test_every_other_file_loses_setgid_with_code_22(self):
+        for eigentuemer, gruppe, modus in (("root", "UNKNOWN", "2755"), ("root", "wb-hub", "2755"), ("root", "wb-bruecke", "2750"),
+                                           ("nutzer1", "wb-bruecke", "2755"), ("root", "wb-bruecke", "0755"), ("root", "wb-bruecke", "6755")):
+            with self.subTest(f"{eigentuemer}:{gruppe} {modus}"):
+                aufrufe, journal = self.lauf("datei", eigentuemer, gruppe, modus)
+                self.assertEqual(aufrufe, ["stat -c %U:%G %a %F P", "chmod 0755 P"])
+                self.assertEqual(journal, [self.ref.ROLLENPROGRAMM_ZEILE])
+                self.assertIsNone(self.urteil("datei", eigentuemer, gruppe, modus, aufrufe, journal))
+
+    def test_a_link_or_a_missing_file_is_not_touched_but_reported(self):
+        for art in ("verweis", "fehlt"):
+            with self.subTest(art):
+                aufrufe, journal = self.lauf(art, modus="0777")
+                self.assertEqual((aufrufe, journal), (["stat -c %U:%G %a %F P"], [self.ref.ROLLENPROGRAMM_ZEILE]))
+                leer = art == "fehlt"
+                self.assertIsNone(self.urteil(art, "" if leer else "root", "" if leer else "wb-bruecke", "" if leer else "0777", aufrufe, journal))
+
+    def test_step_one_checks_nothing(self):
+        self.assertEqual(self.lauf("datei", gruppe="UNKNOWN", schritt=1), ([], []))
+
+    def test_the_list_of_postinst_is_the_setgid_list_of_the_reference(self):
+        zeile = next(z for z in self.block.splitlines() if z.startswith("SETGID_LISTE="))
+        liste = dict(e.split(":") for e in zeile.split("=", 1)[1].strip('"').split())
+        self.assertEqual(liste, {"/" + p: g for p, g in self.ref.SETGID_LISTE.items()})
+        text = lesen(os.path.join(HIER, PLATTFORM, "postinst"))
+        self.assertEqual(text.count("\nSCHRITT=1\n"), 1)
+        self.assertIn("# --- setgid end\nsetgid_pruefen\n", text)
+        self.assertLess(text.index("\nrollengruppe\n"), text.index("\nsetgid_pruefen\n"))
+        self.assertIn('"werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22"', self.block)
+
+
+class PaketShSchritt(unittest.TestCase):
+    """`paket.sh --schritt 1|2` (default 2) hands the step to `bau.py stufen` and `bau.py deb-tor`; any other value ends with exit 2
+    before any build step (project decision, 04.12.2026). A copy of paket.sh runs in a temporary folder with stand-ins for
+    gates.sh, bau.py and the tools; each stand-in writes its call into one log."""
+
+    BAU_ATTRAPPE = (
+        "import os, sys\n"
+        "with open(os.environ['WB_TEST_LOG'], 'a') as f: f.write('bau ' + ' '.join(sys.argv[1:]) + '\\n')\n"
+        "art = sys.argv[1]\n"
+        "if art == 'crates': print('-p werkbank')\n"
+        "elif art == 'version': print('0.1.0')\n"
+        "elif art == 'stufen': print('{}')\n"
+    )
+
+    def setUp(self):
+        self.ort = tempfile.mkdtemp(prefix="wb-paketsh-")
+        self.addCleanup(shutil.rmtree, self.ort, True)
+        self.hier = os.path.join(self.ort, "rust")
+        os.makedirs(os.path.join(self.hier, "paket"))
+        shutil.copy2(os.path.join(RUST, "paket.sh"), self.hier)
+        with open(os.path.join(self.hier, "paket", "bau.py"), "w", encoding="utf-8") as f:
+            f.write(self.BAU_ATTRAPPE)
+        self.log = os.path.join(self.ort, "aufrufe.log")
+        werkzeuge = os.path.join(self.ort, "werkzeuge")
+        os.makedirs(werkzeuge)
+        skripte = {
+            os.path.join(self.hier, "gates.sh"): 'echo "gates $*" >> "$WB_TEST_LOG"',
+            os.path.join(werkzeuge, "cargo"): 'echo "cargo $*" >> "$WB_TEST_LOG"',
+            os.path.join(werkzeuge, "dpkg-deb"): 'echo "dpkg-deb $*" >> "$WB_TEST_LOG"; for a; do z="$a"; done; : > "$z"',
+            os.path.join(werkzeuge, "dpkg-shlibdeps"): "exit 0",
+            os.path.join(werkzeuge, "sha256sum"): 'echo "0  $1"',
+            os.path.join(werkzeuge, "uname"): "echo x86_64",
+        }
+        for pfad, rumpf in skripte.items():
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write("#!/bin/sh\n" + rumpf + "\n")
+            os.chmod(pfad, 0o755)
+        self.env = dict(os.environ, WB_TEST_LOG=self.log, HOME=self.ort,
+                        PATH=werkzeuge + os.pathsep + os.environ.get("PATH", ""))
+
+    def lauf(self, *argumente):
+        r = subprocess.run(["bash", os.path.join(self.hier, "paket.sh"), "deb", "--ausgabe", os.path.join(self.ort, "aus"), *argumente],
+                           cwd=self.ort, env=self.env, capture_output=True, text=True, timeout=60, check=False)
+        zeilen = []
+        if os.path.exists(self.log):
+            with open(self.log, encoding="utf-8") as f:
+                zeilen = f.read().splitlines()
+        return r, zeilen
+
+    def schritt_von(self, zeilen, art):
+        treffer = [shlex.split(z) for z in zeilen if z.startswith("bau " + art + " ")]
+        self.assertEqual(len(treffer), 1, zeilen)
+        a = treffer[0]
+        self.assertEqual(a.count("--schritt"), 1, a)
+        return a[a.index("--schritt") + 1]
+
+    def test_default_is_step_two(self):
+        r, zeilen = self.lauf()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.schritt_von(zeilen, "stufen"), "2")
+        self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "2")
+
+    def test_step_two_is_handed_on(self):
+        r, zeilen = self.lauf("--schritt", "2")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.schritt_von(zeilen, "stufen"), "2")
+        self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "2")
+
+    def test_step_one_is_handed_on(self):
+        r, zeilen = self.lauf("--schritt", "1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.schritt_von(zeilen, "stufen"), "1")
+        self.assertEqual(self.schritt_von(zeilen, "deb-tor"), "1")
+        self.assertTrue(any(z.startswith("bau deb-setgid ") for z in zeilen), zeilen)
+
+    def test_any_other_value_ends_with_2_before_any_build_step(self):
+        for wert in (["3"], ["0"], ["02"], [""], ["2 "], ["zwei"], []):
+            with self.subTest(wert=wert):
+                if os.path.exists(self.log):
+                    os.remove(self.log)
+                r, zeilen = self.lauf("--schritt", *wert)
+                self.assertEqual(r.returncode, 2, r.stderr)
+                self.assertIn("paket.sh: --schritt takes 1 or 2", r.stderr)
+                self.assertEqual(zeilen, [])
+                self.assertFalse(os.path.exists(os.path.join(self.ort, "aus")))
+                self.assertFalse(os.path.exists(os.path.join(self.hier, "target")))
 
 
 class Vorgabe(unittest.TestCase):

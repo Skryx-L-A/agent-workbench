@@ -1338,6 +1338,11 @@ def _systemnutzer_form(stand):
     return len(set(namen_k)) == len(namen_k) and len(set(namen_g)) == len(namen_g)
 
 
+def _hauptgruppe_fremd(stand):
+    """Wahr, wenn ein Konto eine der vier Gruppen als Hauptgruppe trägt, außer `wb-halter` mit der Gruppe `wb-halter`."""
+    return any(k["gruppe"] in SYSTEMGRUPPEN and not (k["name"] == SYSTEMNUTZER and k["gruppe"] == SYSTEMNUTZER) for k in stand["konten"])
+
+
 def systemnutzer_code(fall):
     """Fall der Form `systemnutzer`: Konten und Gruppen vor und nach `preinst install|upgrade` und dessen Rückgabe."""
     vorher, nachher = fall["vorher"], fall["nachher"]
@@ -1347,7 +1352,10 @@ def systemnutzer_code(fall):
     vg = {g["name"]: g for g in vorher["gruppen"]}
     nk = {k["name"]: k for k in nachher["konten"]}
     ng = {g["name"]: g for g in nachher["gruppen"]}
-    fremd = (SYSTEMNUTZER in vk and not _konto_gut(vk[SYSTEMNUTZER])) or any(n in vg and not _gruppe_gut(vg[n]) for n in SYSTEMGRUPPEN)
+    # Ein Konto mit einer der vier Gruppen als Hauptgruppe hielte sie in jedem Prozess (wie ein Mitglied); erlaubt ist nur `wb-halter` mit der
+    # Gruppe `wb-halter`. Ein Konto `wb-halter` ohne seine Gruppe ist ebenso eine fremde Form.
+    fremd = (SYSTEMNUTZER in vk and not _konto_gut(vk[SYSTEMNUTZER])) or any(n in vg and not _gruppe_gut(vg[n]) for n in SYSTEMGRUPPEN) \
+        or _hauptgruppe_fremd(vorher) or (SYSTEMNUTZER in vk and SYSTEMNUTZER not in vg)
     if fremd:
         # fail closed: ein fremdes Konto oder eine fremde Gruppe dieses Namens wird nie übernommen und nie geändert
         return None if (fall["preinst_rc"] == PREINST_FREMD and nachher == vorher) else "konto_fremd"
@@ -1355,7 +1363,7 @@ def systemnutzer_code(fall):
         return "konto_fehlt"
     if not _konto_gut(nk[SYSTEMNUTZER]) or any(not SYS_UID_MIN <= ng[n]["gid"] <= SYS_UID_MAX for n in SYSTEMGRUPPEN):
         return "konto_form"
-    if any(ng[n]["mitglieder"] for n in SYSTEMGRUPPEN):
+    if any(ng[n]["mitglieder"] for n in SYSTEMGRUPPEN) or _hauptgruppe_fremd(nachher):
         return "rollengruppe_mitglied"
     if any(nk.get(n) != k for n, k in vk.items()) or any(ng.get(n) != g for n, g in vg.items()):
         return "konto_verloren"
@@ -1412,6 +1420,54 @@ def umzug_code(fall):
         return "umzug_code_fehlt"
     if not gescheitert and UMZUG_ZEILE in fall["journal"]:
         return "umzug_code_falsch"
+    return None
+
+
+# ---------------------------------------------------------------------------------------------------- Schritt II: Rollenprogramme (postinst, Schritt 1c)
+
+ROLLENPROGRAMM_ZEILE = "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22"
+ROLLENPROGRAMM_ARTEN = ("datei", "verweis", "fehlt")
+ROLLENPROGRAMM_SCHLUESSEL = {"pfad", "art", "eigentuemer", "gruppe", "modus"}
+
+
+def _rollenprogramm_form(liste):
+    if not isinstance(liste, list):
+        return False
+    for e in liste:
+        if not isinstance(e, dict) or set(e) != ROLLENPROGRAMM_SCHLUESSEL or e["art"] not in ROLLENPROGRAMM_ARTEN \
+                or not all(isinstance(e[k], str) for k in ("pfad", "eigentuemer", "gruppe", "modus")):
+            return False
+        if e["art"] == "fehlt":
+            if (e["eigentuemer"], e["gruppe"], e["modus"]) != ("", "", ""):
+                return False
+        elif not re.fullmatch(r"[0-7]{4}", e["modus"]) or not e["eigentuemer"] or not e["gruppe"]:
+            return False
+    pfade = [e["pfad"] for e in liste]
+    return len(set(pfade)) == len(pfade) and set(pfade) == set(SETGID_LISTE)
+
+
+def rollenprogramm_code(fall):
+    """Fall der Form `rollenprogramm` (Schritt II, `postinst` Schritt 1c): je Pfad der setgid-Liste der Stand nach dem Entpacken (`vorher`) und
+    nach `postinst configure` (`nachher`), dazu Journal und Rückgabe. In Form ist eine reguläre Datei `root:<Gruppe der Liste>` mit 2755. Jede
+    andere Lage ist ein Fehler mit Code 22: eine Datei verliert setgid (Modus 0755, Eigentümer und Gruppe bleiben), ein Verweis oder eine
+    fehlende Datei bleibt, wie sie ist. Eine Datei in Form bleibt unverändert."""
+    if not _rollenprogramm_form(fall["vorher"]) or not _rollenprogramm_form(fall["nachher"]) or not ist_ganz(fall["postinst_rc"]) \
+            or not isinstance(fall["journal"], str):
+        return "rollenprogramm_form"
+    if fall["postinst_rc"] != 0:
+        return "rollenprogramm_abbruch"  # Entscheidung 7: die Prüfung bricht die Installation nicht ab
+    nachher = {e["pfad"]: e for e in fall["nachher"]}
+    fremd = False
+    for e in fall["vorher"]:
+        gut = e["art"] == "datei" and (e["eigentuemer"], e["gruppe"], e["modus"]) == ("root", SETGID_LISTE[e["pfad"]], "2755")
+        erwartet = dict(e) if gut or e["art"] != "datei" else dict(e, modus="0755")
+        fremd = fremd or not gut
+        if nachher[e["pfad"]] != erwartet:
+            return "rollenprogramm_stand"
+    if fremd and ROLLENPROGRAMM_ZEILE not in fall["journal"].split("\n"):
+        return "rollenprogramm_code_fehlt"
+    if not fremd and ROLLENPROGRAMM_ZEILE in fall["journal"].split("\n"):
+        return "rollenprogramm_code_falsch"
     return None
 
 

@@ -1,0 +1,24 @@
+{
+ "beschreibung": "der Modus ist keine Oktalzahl mit vier Stellen",
+ "form": "rollenprogramm",
+ "vorher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "755"
+  }
+ ],
+ "nachher": [
+  {
+   "pfad": "usr/lib/werkbank/werkbank-modellweg",
+   "art": "datei",
+   "eigentuemer": "root",
+   "gruppe": "wb-bruecke",
+   "modus": "755"
+  }
+ ],
+ "journal": "",
+ "postinst_rc": 0
+}

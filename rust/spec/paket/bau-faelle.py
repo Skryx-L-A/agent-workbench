@@ -1955,6 +1955,67 @@ fall_sysnutzer("verloren-fremde-gruppe", "preinst hat die Person aus der Gruppe 
 fall_sysnutzer("form-feld-fehlt", "ein Konto ohne das Feld shell", "systemnutzer_form",
                nachher=nach(lambda s: konto(s, "wb-halter").pop("shell")))
 
+fall_sysnutzer("gueltig-gruppe-halter-ohne-konto", "Update: die Gruppe wb-halter besteht in Form ohne das Konto; preinst legt das Konto mit ihr als "
+               "Hauptgruppe an (adduser --ingroup)", vorher=stand([PERSON], GRUPPEN_VOR + SYS_GRUPPEN[:1]))
+fall_sysnutzer("gueltig-rollengruppe-aus-schritt1", "Update von Schritt I: wb-bruecke besteht aus postinst Schritt 1b in Form; preinst übernimmt sie und legt "
+               "den Rest an", vorher=stand([PERSON], GRUPPEN_VOR + [SYS_GRUPPEN[2]]))
+FREMD_HAUPT = {"name": "dienst", "uid": 1002, "gruppe": "wb-bruecke", "heim": "/srv/beispiel/dienst", "shell": "/usr/sbin/nologin"}
+fall_sysnutzer("fremd-hauptgruppe-abbruch", "ein Konto dienst hat wb-bruecke als Hauptgruppe (es hielte die Rolle in jedem Prozess): preinst endet mit 24 "
+               "und ändert nichts", vorher=stand([PERSON, FREMD_HAUPT], GRUPPEN_VOR + [SYS_GRUPPEN[2]]),
+               nachher=stand([PERSON, FREMD_HAUPT], GRUPPEN_VOR + [SYS_GRUPPEN[2]]), rc=24)
+fall_sysnutzer("fremd-hauptgruppe-uebernommen", "ein Konto dienst hat wb-bruecke als Hauptgruppe, und preinst legt den Rest daneben an", "konto_fremd",
+               vorher=stand([PERSON, FREMD_HAUPT], GRUPPEN_VOR + [SYS_GRUPPEN[2]]),
+               nachher=stand([PERSON, FREMD_HAUPT, HALTER_KONTO], GRUPPEN_VOR + SYS_GRUPPEN))
+fall_sysnutzer("fremd-konto-ohne-gruppe-abbruch", "das Konto wb-halter besteht in Form, aber ohne seine Gruppe wb-halter: preinst endet mit 24",
+               vorher=stand([PERSON, HALTER_KONTO], GRUPPEN_VOR), nachher=stand([PERSON, HALTER_KONTO], GRUPPEN_VOR), rc=24)
+fall_sysnutzer("mitglied-hauptgruppe", "nach preinst hat die Person wb-hub als Hauptgruppe (sie hielte die Rolle ohne Rollenprogramm)", "rollengruppe_mitglied",
+               nachher=nach(lambda s: konto(s, "nutzer1").update(gruppe="wb-hub")))
+
+# Schritt II, postinst Schritt 1c: Prüfung jeder Datei der setgid-Liste (Form `rollenprogramm`)
+ROLLENPROGRAMM_ZEILE = "werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22"
+RP = {"pfad": "usr/lib/werkbank/werkbank-modellweg", "art": "datei", "eigentuemer": "root", "gruppe": "wb-bruecke", "modus": "2755"}
+
+
+def fall_rollenprogramm(name, beschreibung, code=None, vorher=None, nachher=None, journal="", rc=0):
+    vor = [RP] if vorher is None else vorher
+    fall("rollenprogramm-" + name, {"beschreibung": beschreibung, "form": "rollenprogramm", "vorher": copy.deepcopy(vor),
+                                    "nachher": copy.deepcopy(vor if nachher is None else nachher), "journal": journal, "postinst_rc": rc},
+         {"gueltig": True} if code is None else {"gueltig": False, "code": "paket." + code})
+
+
+def rp(**aenderung):
+    return [dict(RP, **aenderung)]
+
+
+Z22 = ROLLENPROGRAMM_ZEILE + "\n"
+fall_rollenprogramm("gueltig-in-form", "das Rollenprogramm ist root:wb-bruecke mit 2755: nichts ändert sich, keine Journalzeile")
+fall_rollenprogramm("gueltig-gid-65533-entfernt", "die Gruppe fehlte beim Entpacken (gid 65533 aus dem Archiv, L-8): postinst setzt 0755 und meldet Code 22",
+                    vorher=rp(gruppe="65533"), nachher=rp(gruppe="65533", modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-andere-gruppe-entfernt", "die Datei trägt die Gruppe wb-hub: 0755 und Code 22",
+                    vorher=rp(gruppe="wb-hub"), nachher=rp(gruppe="wb-hub", modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-anderer-modus-entfernt", "die Datei hat 2750 statt 2755: 0755 und Code 22",
+                    vorher=rp(modus="2750"), nachher=rp(modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-anderer-eigentuemer-entfernt", "die Datei gehört nutzer1: 0755 und Code 22",
+                    vorher=rp(eigentuemer="nutzer1"), nachher=rp(eigentuemer="nutzer1", modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-ohne-setgid-gemeldet", "die Datei hat 0755 ohne setgid: das Programm hätte keine Rolle, Code 22 (nie still)",
+                    vorher=rp(modus="0755"), journal=Z22)
+fall_rollenprogramm("gueltig-verweis-bleibt", "an dem Pfad liegt ein Verweis: postinst folgt ihm nicht, ändert nichts und meldet Code 22",
+                    vorher=rp(art="verweis", modus="0777"), journal=Z22)
+fall_rollenprogramm("gueltig-fehlt-gemeldet", "die Datei fehlt: Code 22", vorher=rp(art="fehlt", eigentuemer="", gruppe="", modus=""), journal=Z22)
+fall_rollenprogramm("stand-setgid-bleibt", "gid 65533, und die Datei behält 2755", "rollenprogramm_stand", vorher=rp(gruppe="65533"), journal=Z22)
+fall_rollenprogramm("stand-gruppe-geaendert", "gid 65533, und postinst setzt die Gruppe wb-bruecke, statt setgid zu entfernen", "rollenprogramm_stand",
+                    vorher=rp(gruppe="65533"), nachher=rp(modus="0755"), journal=Z22)
+fall_rollenprogramm("stand-in-form-geaendert", "die Datei war in Form, und postinst nimmt ihr setgid", "rollenprogramm_stand", nachher=rp(modus="0755"))
+fall_rollenprogramm("code-fehlt", "gid 65533: setgid ist entfernt, aber das Journal nennt Code 22 nicht (still)", "rollenprogramm_code_fehlt",
+                    vorher=rp(gruppe="65533"), nachher=rp(gruppe="65533", modus="0755"))
+fall_rollenprogramm("code-falsch", "die Datei ist in Form, aber das Journal nennt Code 22", "rollenprogramm_code_falsch", journal=Z22)
+fall_rollenprogramm("abbruch", "gid 65533, und postinst endet mit 1 (Entscheidung 7 verbietet das)", "rollenprogramm_abbruch",
+                    vorher=rp(gruppe="65533"), nachher=rp(gruppe="65533", modus="0755"), journal=Z22, rc=1)
+fall_rollenprogramm("form-pfad-fremd", "ein Pfad außerhalb der setgid-Liste", "rollenprogramm_form",
+                    vorher=[RP, dict(RP, pfad="usr/bin/werkbank-pruefen")])
+fall_rollenprogramm("form-pfad-fehlt", "der Stand nennt den Pfad der Liste nicht", "rollenprogramm_form", vorher=[])
+fall_rollenprogramm("form-modus", "der Modus ist keine Oktalzahl mit vier Stellen", "rollenprogramm_form", vorher=rp(modus="755"))
+
 # Update von Schritt I auf Schritt II: Umzug der Ablage (Form `umzug`)
 UMZUG_ZEILE = "werkbank: Umzug der Ablage gescheitert, Code 21"
 

@@ -122,8 +122,14 @@ wieder (Entscheidung 5). alt: „Der Modellweg liest die Schlüsseldatei des Nut
 ### Der Befehl zum Bauen
 
 ```
-rust/paket.sh deb [--version <a.b.c>] [--ausgabe <ordner>] [--geruest]
+rust/paket.sh deb [--version <a.b.c>] [--ausgabe <ordner>] [--geruest] [--schritt 1|2]
 ```
+
+`--schritt` wählt die Fassung des Pakets (Projektentscheid, 04.12.2026): `2` (Vorgabe) baut Schritt II (Teil A2), `1` baut Schritt I (Teil A) für
+Vergleich und Rückweg. Der Wert geht an `bau.py stufen` und `bau.py deb-tor`. Jeder andere Wert und `--schritt` ohne Wert enden vor
+jedem Bauschritt mit Exit 2 und der Zeile `paket.sh: --schritt takes 1 or 2`. Test: `rust/paket/test_bau.py`, Klasse `PaketShSchritt`
+(Aufruf mit 1, mit 2, ohne die Option und mit 3, 0, 02, leerem Wert, `2 ` und `zwei`; mit Attrappen für `gates.sh`, `bau.py` und die
+Werkzeuge). alt: „rust/paket.sh deb [--version <a.b.c>] [--ausgabe <ordner>] [--geruest]“.
 
 Der Bauhost ist ein Ubuntu 26.04 auf x86_64 (gleiche Serie wie das Ziel, damit die gelinkten Bibliotheken passen; OPEN 4). Die Schritte folgen denen der MSI (Teil B), mit diesen Unterschieden:
 
@@ -664,7 +670,9 @@ Journalzeile `werkbank: Rollengruppe wb-bruecke abgelehnt, Code 25` und fährt f
 keine Rolle, `werkbank-pruefen` meldet es). **Programm.** Danach `dpkg-statoverride --update --add root wb-bruecke 2755
 /usr/lib/werkbank/werkbank-modellweg`, wenn noch kein Eintrag besteht; ein Eintrag genau dieser Form bleibt, ein anderer wird ersetzt
 (`--remove`, dann `--add`). Ein Fehler schreibt `werkbank: Rollenprogramm nicht gesetzt, Code 26` und bricht nicht ab. Kein Konto wird
-Mitglied der Gruppe; `postinst` ruft nie `adduser <nutzer> wb-bruecke` und nie `usermod -aG`.
+Mitglied der Gruppe; `postinst` ruft nie `adduser <nutzer> wb-bruecke` und nie `usermod -aG`. In Schritt II (Teil A2) bleibt der
+Eintrag `dpkg-statoverride` (Projektentscheid, 04.12.2026): Er setzt dieselbe Form, die schon das Archiv trägt, ein zweiter Lauf ändert nichts, und in
+der Wegwerf-VM war er nach beiden Installationen da, ohne dass Schritt 1c eine Abweichung meldete (Teil A2, „Messung am deb“).
 
 `prerm` ändert nichts an Gruppe und Eintrag. `postrm remove` lässt beide liegen (wie `halter.json`). `postrm purge`: zuerst
 `dpkg-statoverride --remove /usr/lib/werkbank/werkbank-modellweg`, nur wenn der Eintrag genau `root wb-bruecke 2755` ist; danach, nur wenn
@@ -977,7 +985,7 @@ Die Außentests AL-5 und AL-6 erzeugen die Listen auf einer echten VM (Dateilist
 
 ### Steuerdatei (`DEBIAN/control`)
 
-Pflichtfelder: `Package`, `Version`, `Architecture`, `Depends`, `Description`. `Package` ist `werkbank`, `Architecture` ist `amd64`, `Version` gleicht der Version des Manifests; beim Gerüstbau (`--geruest`) lautet sie `<Version des Manifests>~geruest` (Fälle `steuerdatei-*geruest*`). `Depends` nennt mindestens `python3`, `bubblewrap`, `apparmor`, `ca-certificates`, `systemd` und `libssl3t64` (mit oder ohne Versionsangabe, auch mit Alternative) und dazu die Bibliotheken aus `dpkg-shlibdeps`. `libssl3t64` ist gemessen: In der Ubuntu-26.04.1-VM bindet `werkbank-modellweg` die Bibliotheken `libssl.so.3` und `libcrypto.so.3`, und `dpkg -S` nennt beide im Paket `libssl3t64` (Ergebnis). `dpkg-shlibdeps` trägt es selbst ein; die feste Liste macht es zur Pflicht, damit ein Bau ohne diese Zeile nie entsteht. Der Name ist genau: `libssl3` ist eine andere Zeile. Dazu trägt der Bau `debconf` ein (das Paket stellt eine Frage, und `postinst`, `config` und `postrm` laden den `confmodule`); die Referenz verlangt es nicht, der Test des Baus (`test_bau.py`) prüft es. Jede Abhängigkeit steht in Ubuntu `main`.
+Pflichtfelder: `Package`, `Version`, `Architecture`, `Depends`, `Description`. `Package` ist `werkbank`, `Architecture` ist `amd64`, `Version` gleicht der Version des Manifests; beim Gerüstbau (`--geruest`) lautet sie `<Version des Manifests>~geruest` (Fälle `steuerdatei-*geruest*`). `Depends` nennt mindestens `python3`, `bubblewrap`, `apparmor`, `ca-certificates`, `systemd` und `libssl3t64` (mit oder ohne Versionsangabe, auch mit Alternative) und dazu die Bibliotheken aus `dpkg-shlibdeps`. `libssl3t64` ist gemessen: In der Ubuntu-26.04.1-VM bindet `werkbank-modellweg` die Bibliotheken `libssl.so.3` und `libcrypto.so.3`, und `dpkg -S` nennt beide im Paket `libssl3t64` (Ergebnis). `dpkg-shlibdeps` trägt es selbst ein; die feste Liste macht es zur Pflicht, damit ein Bau ohne diese Zeile nie entsteht. Der Name ist genau: `libssl3` ist eine andere Zeile. Dazu trägt der Bau `debconf` ein (das Paket stellt eine Frage, und `postinst`, `config` und `postrm` laden den `confmodule`); die Referenz verlangt es nicht, der Test des Baus (`test_bau.py`) prüft es. Jede Abhängigkeit steht in Ubuntu `main`. Seit dem Zug zu OPEN 30 i (Entscheid des Orchestrators, 04.12.2026) schreibt der Bau in jedem Schritt `Pre-Depends: adduser` vor `Depends`: `preinst` ruft `adduser` vor dem Entpacken, in jedem Schritt für das Konto `werkbank-vorgabe` (Teil A3) und in Schritt II für `wb-halter` und die Rollengruppen (Teil A2, OPEN 30 d). Die Referenz verlangt das Feld nicht; `test_bau.py` prüft es (`test_adduser_is_a_pre_dependency`).
 
 | Stufe | Code | Verletzung | Grund (fest) |
 |---|---|---|---|
@@ -1053,13 +1061,24 @@ Form `systemnutzer`: `vorher` und `nachher` mit `konten` (je `name`, `uid`, `gru
 | Stufe | Code | Verletzung | Grund (fest) |
 |---|---|---|---|
 | 1 | `paket.systemnutzer_form` | ein Stand hat nicht die Form (Feld fehlt, Name doppelt, uid keine ganze Zahl) | `Stand der Konten hat falsche Form` |
-| 2 | `paket.konto_fremd` | ein fremdes Konto oder eine fremde Gruppe eines der fünf Namen stand vorher da, und `preinst` endete nicht mit 24 oder hat etwas geändert | `Fremdes Konto uebernommen` |
+| 2 | `paket.konto_fremd` | ein fremdes Konto oder eine fremde Gruppe eines der fünf Namen stand vorher da (auch: ein Konto mit einer der vier Gruppen als Hauptgruppe, außer `wb-halter` mit `wb-halter`, oder das Konto `wb-halter` ohne die Gruppe `wb-halter`), und `preinst` endete nicht mit 24 oder hat etwas geändert | `Fremdes Konto uebernommen` |
 | 3 | `paket.konto_fehlt` | `preinst` endete nicht mit 0, oder nach `preinst` fehlt das Konto oder eine der vier Gruppen | `Konto oder Gruppe fehlt` |
 | 4 | `paket.konto_form` | das Konto oder eine der vier Gruppen hat nach `preinst` nicht die Form aus Schritt 1 | `Konto hat falsche Form` |
-| 5 | `paket.rollengruppe_mitglied` | eine der vier Gruppen hat ein Mitglied | `Rollengruppe hat ein Mitglied` |
+| 5 | `paket.rollengruppe_mitglied` | eine der vier Gruppen hat ein Mitglied oder ist die Hauptgruppe eines Kontos (außer `wb-halter` mit `wb-halter`) | `Rollengruppe hat ein Mitglied` |
 | 6 | `paket.konto_verloren` | ein anderes Konto oder eine andere Gruppe hat sich geändert oder fehlt | `Fremdes Konto veraendert` |
 
 Fälle: `systemnutzer-*`.
+
+alt (Stufe 2): „ein fremdes Konto oder eine fremde Gruppe eines der fünf Namen stand vorher da, und `preinst` endete nicht mit 24 oder hat etwas geändert“. alt (Stufe 5): „eine der vier Gruppen hat ein Mitglied“. Grund der Ergänzung (hergeleitet aus Entscheidung 2 und Teil A, Schritt 1b): Ein Konto mit einer Rollengruppe als Hauptgruppe hält sie in jedem Prozess wie ein Mitglied, und Schritt 1b in Teil A lehnt eine solche Gruppe `wb-bruecke` schon ab. Kein bestehender Fall ändert sich.
+
+**Gebaut (Zug zu OPEN 30 i; Entscheid des Orchestrators, 04.12.2026).** `preinst` trägt den Block `systemnutzer` (`rust/paket/ubuntu-26.04-x64/preinst`). Er läuft nur in Schritt II: Das Skript trägt genau eine Zeile `SCHRITT=1`, und `bau.py stufen --schritt 2` schreibt in die gestufte Kopie `SCHRITT=2` (ebenso in `postinst`). Fehlt die Zeile oder steht sie zweimal, endet der Bau mit Exit 70. In Schritt I legt `preinst` weiter nichts aus Teil A2 an. Der Block läuft nach dem Konto `werkbank-vorgabe` (Teil A3) und in dieser Reihenfolge:
+
+1. Er prüft alle fünf Namen, bevor er etwas ändert. In Form ist das Konto mit genau einem Eintrag in `/etc/passwd`, uid von 100 bis 999 ohne führende Null, der gid der Gruppe `wb-halter` als Hauptgruppe, Heim `/nonexistent` und Shell `/usr/sbin/nologin`. In Form ist eine Gruppe mit genau einem Eintrag in `/etc/group`, gid von 100 bis 999 ohne führende Null, ohne Mitglieder, mit dem Passwortfeld `x`, `!`, `*` oder leer und als Hauptgruppe keines Kontos; nur `wb-halter` darf die Hauptgruppe des Kontos `wb-halter` sein. Ein Konto `wb-halter` ohne die Gruppe `wb-halter` ist nicht in Form. Das Passwortfeld und die Hauptgruppe prüft Schritt 1b in Teil A für `wb-bruecke` schon heute; ohne sie nähme Schritt II eine Gruppe an, die Schritt I ablehnt.
+2. Weicht ein Name ab, schreibt er die Zeile des Codes 24 auf stderr und ins Journal und endet mit 24, ohne etwas zu ändern.
+3. Fehlt das Konto, ruft er `adduser --system --group --no-create-home --home /nonexistent --shell /usr/sbin/nologin wb-halter`. Besteht nur die Gruppe `wb-halter` in Form, ruft er stattdessen `adduser --system --ingroup wb-halter --no-create-home --home /nonexistent --shell /usr/sbin/nologin wb-halter`. Danach ruft er `addgroup --system` für jede fehlende Rollengruppe. Scheitert ein Aufruf, endet `preinst` mit 1 und der Zeile `werkbank: Konto wb-halter nicht angelegt` oder `werkbank: Rollengruppe <name> nicht angelegt` auf stderr; `dpkg` entpackt dann nichts.
+4. Zum Schluss prüft er alle fünf Namen erneut; eine Abweichung ist Code 24.
+
+Eine Rollengruppe, die Schritt 1b aus Teil A angelegt hat, ist in Form und bleibt beim Update auf Schritt II (Fall `systemnutzer-gueltig-rollengruppe-aus-schritt1`). Die Form `systemnutzer` kennt kein Passwortfeld und keine doppelten Namen; diese beiden Prüfungen belegt nur `test_bau.py`, Klasse `Systemnutzer`. Tests: Klasse `Systemnutzer` führt den Block gegen erfundene Dateien `passwd` und `group` aus, mit Attrappen für `adduser` und `addgroup`, und urteilt jedes Ergebnis zusätzlich mit `referenz.systemnutzer_code`. Neue Fälle: `systemnutzer-gueltig-gruppe-halter-ohne-konto`, `systemnutzer-gueltig-rollengruppe-aus-schritt1`, `systemnutzer-fremd-hauptgruppe-abbruch`, `systemnutzer-fremd-hauptgruppe-uebernommen`, `systemnutzer-fremd-konto-ohne-gruppe-abbruch` und `systemnutzer-mitglied-hauptgruppe`.
 
 ### Die Einheit `wb-halter.service` (System-Einheit)
 
@@ -1097,7 +1116,8 @@ In Schritt II hat Stufe 9 der Gegenprobe einen zweiten Teil. Der erste Teil blei
 
 Die Referenz führt die Liste als `referenz.SETGID_LISTE`. Kommt ein Rollenprogramm hinzu, ändert sich die Liste, nicht die Regel. Wie die Gruppe in das Archiv kommt, ist seit dem 04.12.2026 gemessen (L-8, Annahme A2-1): `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen im Archiv, wenn die Gruppe besteht; die gid im Archiv zählt dann nicht. Daraus folgen zwei Pflichten (Entscheid des Orchestrators, 04.12.2026). Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf: Im fertigen deb steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755. `dpkg-deb --root-owner-group` allein genügt dafür nicht, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen); darum schreibt Schritt 7a die Köpfe der setgid-Dateien nach `dpkg-deb` neu, und Schritt 7b prüft das fertige deb (Weg 4, unten; Entscheid des Orchestrators, 04.12.2026). alt: „Erstens schreibt der Bau Gruppennamen und gid jeder setgid-Datei selbst in den tar-Kopf; `dpkg-deb --root-owner-group` ist für diese Dateien verboten, weil es den Gruppennamen verwirft und `root/root` schreibt (gemessen).“ Zweitens legt `preinst` die Rollengruppen vor dem Entpacken an: Fehlt die Gruppe beim Entpacken, setzt `dpkg` still die gid aus dem Archiv, mit Rückgabe 0, ohne Warnung und mit dem Bit 2755 (gemessen). Ein Paketfall prüft im fertigen deb Name, Modus 2755 und Gruppe jeder setgid-Datei (OPEN 30 k, gebaut: Schritte 7a und 7b, unten). alt: „Wie die Gruppe in das Archiv kommt, ist hergeleitet: Der Bau setzt `root:wb-<rolle>` mit 2755 in den gestuften Baum, und `dpkg` setzt beim Entpacken die Gruppe nach ihrem Namen (Annahme A2-1).“ Fälle: `liste-setgid-*`. Der Fall `liste-setgid-schritt1-unveraendert` belegt, dass Teil A setgid nicht prüft (OPEN 30 f).
 
-**Der Weg ins Archiv (Schritte 7a und 7b, gebaut, nicht am deb installiert gemessen; OPEN 30 k).** Dieser Weg genügt dem Zweck des
+**Der Weg ins Archiv (Schritte 7a und 7b, gebaut, am deb gemessen im Zug zu OPEN 30 i; OPEN 30 k).** alt: „(Schritte 7a und 7b,
+gebaut, nicht am deb installiert gemessen; OPEN 30 k)“. Dieser Weg genügt dem Zweck des
 Entscheids „ohne `--root-owner-group`“: Im fertigen deb steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755; 7a
 sichert das, 7b prüft es (Entscheid des Orchestrators, 04.12.2026). `dpkg-deb` baut das deb wie bisher mit `--root-owner-group`. Danach
 schreibt `bau.py deb-setgid` den tar-Kopf jeder setgid-Datei des gestuften Baums neu: Modus 2755, uid 0 mit Name `root`, die Gruppe der
@@ -1117,8 +1137,10 @@ Standardbibliothek von Python; für zstd `compression.zstd` (Python 3.14). Gemes
 `-rwxr-sr-x root/wb-bruecke … ./usr/lib/werkbank/werkbank-modellweg`, mit `--numeric-owner` `0/65533`; jeder andere der 89 Einträge
 trägt `root/root`. Vom ungepackten `data.tar` (22876160 Byte) unterscheiden sich 21 Byte, alle in dem einen Kopf; `control.tar.zst`
 ist byte-gleich. Zwei Läufe mit gleichem Eingang ergeben dasselbe deb (gleiche sha256). Ohne setgid-Datei ist das deb byte-gleich dem
-Eingang. Das neue `data.tar.zst` hat 5507848 Byte, das von `dpkg-deb` 5508256. Nicht gemessen: `dpkg-deb -c` und `dpkg -i` mit diesem
-deb (der Messrechner hat kein `dpkg-deb`, eine VM war nicht Teil der Messung) und ein Lauf von `paket.sh` auf dem Bauhost. Gleiche Bytes
+Eingang. Das neue `data.tar.zst` hat 5507848 Byte, das von `dpkg-deb` 5508256. `dpkg-deb -c`, `dpkg-deb -I`, `dpkg -i` mit und ohne
+Gruppe und ein Lauf von `paket.sh` mit setgid-Datei sind seit dem Zug zu OPEN 30 i in einer Wegwerf-VM gemessen (Abschnitt „Messung am
+deb“). alt: „Nicht gemessen: `dpkg-deb -c` und `dpkg -i` mit diesem deb (der Messrechner hat kein `dpkg-deb`, eine VM war nicht Teil
+der Messung) und ein Lauf von `paket.sh` auf dem Bauhost.“ Gleiche Bytes
 bei gleichem Eingang gelten für dieselbe Fassung der Bibliothek zstd oder xz (hergeleitet). `SOURCE_DATE_EPOCH` setzt `paket.sh` nicht;
 die Zeiten im Archiv kommen weiter aus dem gestuften Baum.
 
@@ -1127,16 +1149,110 @@ setzt `dpkg` still diese gid mit 2755 (L-8). `preinst` legt die Rollengruppen in
 Form mit Code 24, bevor `dpkg` etwas entpackt (Abschnitt „Konto und Gruppen“); der Fall bleibt für eine Gruppe, die zwischen `preinst`
 und dem Entpacken verschwindet, und für Wege ohne `preinst` (hergeleitet). gid 0 hieße dann setgid `root`, das Schlimmste. 65534 ist
 `nogroup`, die Gruppe anderer Dienste. 65533 liegt in Debian Policy 9.2.2 im reservierten Bereich 65000 bis 65533, außerhalb der
-Bereiche von `adduser` (100 bis 999 für Systemgruppen, 1000 bis 59999) und von systemd (`DynamicUser` 61184 bis 65519); keine Gruppe
-eines Rechners nach diesen Regeln trägt sie, und ein Prozess mit ihr erhält keine Rechte einer Gruppe (hergeleitet, nicht auf einem
-Rechner geprüft). Die Bereiche von systemd sind hergeleitet, bis der Zug zu OPEN 30 i sie an der Quelle liest und mit Fundstelle hier
-einträgt. Dazu prüft `postinst` in Schritt II jede setgid-Datei der Liste (OPEN 30 i).
+Bereiche von `adduser` (100 bis 999 für Systemgruppen, 1000 bis 59999) und außerhalb jedes Bereichs, den systemd selbst vergibt
+(gelesen an der Quelle, Tabelle unten). Keine Gruppe eines Rechners nach diesen Regeln trägt sie, und ein Prozess mit ihr erhält keine
+Rechte einer Gruppe (hergeleitet). In der Wegwerf-VM gibt es keine Gruppe und kein Konto 65533 (gemessen, Abschnitt „Messung am deb“).
+Dazu prüft `postinst` in Schritt II jede setgid-Datei der Liste (Schritt 1c, unten). alt: „65533 liegt in Debian Policy 9.2.2 im
+reservierten Bereich 65000 bis 65533, außerhalb der Bereiche von `adduser` (100 bis 999 für Systemgruppen, 1000 bis 59999) und von
+systemd (`DynamicUser` 61184 bis 65519); keine Gruppe eines Rechners nach diesen Regeln trägt sie, und ein Prozess mit ihr erhält keine
+Rechte einer Gruppe (hergeleitet, nicht auf einem Rechner geprüft). Die Bereiche von systemd sind hergeleitet, bis der Zug zu OPEN 30 i
+sie an der Quelle liest und mit Fundstelle hier einträgt. Dazu prüft `postinst` in Schritt II jede setgid-Datei der Liste (OPEN 30 i).“
+
+**Die Bereiche von systemd, an der Quelle gelesen (Zug zu OPEN 30 i; Entscheid des Orchestrators, 04.12.2026).** Quelle 1 ist
+`the previous implementation` von systemd v259 (`https://raw.githubusercontent.com/systemd/systemd/v259/docs/UIDS-GIDS.md`, sha256
+`da75e55ab6455702fa630372abbeaf527dd88c5d81949edae003b994e8b813d7`), Tabelle „Summary“ in den Zeilen 270 bis 292. Quelle 2 ist
+`meson_options.txt` von systemd v259 (gleicher Pfad im Tag, sha256 `6e403f42683c91e5b96152f65b9ca5833599abb75b453432bafb94debd8a2d43`),
+Zeilen 264 bis 277: die Vorgaben, mit denen eine Distribution baut. Quelle 3 ist die Fassung, die Ubuntu 26.04.1 ausliefert:
+`/usr/share/pkgconfig/systemd.pc` aus `systemd-dev_259.9-0ubuntu0.1_all.deb`, in der Wegwerf-VM mit `apt-get download` geholt und nur
+entpackt (gemessen, Abschnitt „Messung am deb“).
+
+| Bereich | UIDS-GIDS.md v259 | meson_options.txt v259 | Ubuntu 26.04.1 (`systemd.pc`) |
+|---|---|---|---|
+| Systemkonten der Distribution | 1…4 und 6…999 (Z. 275, 277) | — | `system_uid_max=999`, `system_gid_max=999` |
+| Konten von `systemd-homed` | 60001…60513 (Z. 279) | — | — |
+| Konten des Wirts in Containern | 60514…60577 (Z. 280) | — | — |
+| Greeter | 60578…60705 (Z. 281) | `greeter-uid-min` 0xECA2, `greeter-uid-max` 0xED21 (Z. 264, 266) | 60578, 60705 |
+| `DynamicUser` | 61184…65519 (Z. 283; Abschnitt Z. 114) | `dynamic-uid-min` 0xEF00, `dynamic-uid-max` 0xFFEF (Z. 268, 270) | 61184, 65519 |
+| unbenutzt | **65520…65533** (Z. 284, „*unused*“) | — | — |
+| `nobody` | 65534 (Z. 285) | — | — |
+| Container (`systemd-nspawn`) | 524288…1879048191 (Z. 289; Abschnitt Z. 128) | `container-uid-base-min` 0x00080000, `container-uid-base-max` 0x6FFF0000 (Z. 272, 274) | Basis 524288 bis 1878982656 (letzte Basis 0x6FFF0000, Ende 1879048191) |
+| Foreign | 2147352576…2147418111 (Z. 291) | `foreign-uid-base` 0x7FFE0000 (Z. 276) | `foreign_uid_base=2147352576` |
+
+**Ergebnis:** gid 65533 liegt außerhalb jedes Bereichs, den systemd vergibt; die Quelle führt 65520 bis 65533 ausdrücklich als
+unbenutzt (UIDS-GIDS.md Z. 284). Ubuntu 26.04.1 baut mit den Vorgaben von v259 (Quelle 3 gleich Quelle 2). Zeile 54 von UIDS-GIDS.md
+nennt „1000…65533“ allgemein als Bereich der Distributionen für reguläre Konten; `adduser` vergibt dort nach seiner Vorgabe nur bis
+59999, und Debian Policy reserviert 65000 bis 65533 (hergeleitet aus `adduser.conf` und Policy 9.2.2; in der VM sind
+`FIRST_SYSTEM_GID` und `LAST_SYSTEM_GID` auskommentiert, also gilt die Vorgabe 100 bis 999, gemessen).
+
+**Schritt 1c von `postinst`: Prüfung der setgid-Liste (gebaut; Entscheid des Orchestrators, 04.12.2026, OPEN 30 i).** In Schritt II
+prüft `postinst configure` nach Schritt 1b jede Datei der setgid-Liste (Block `setgid`, Liste `SETGID_LISTE` im Skript, gleich
+`referenz.SETGID_LISTE`). In Form ist eine reguläre Datei `root:<Gruppe der Liste>` mit Modus 2755, gelesen mit
+`LC_ALL=C stat -c '%U:%G %a %F'` ohne Folgen eines Verweises. Jede andere Lage ist ein Fehler mit dem festen Code 22: gid 65533 (die
+Gruppe fehlte beim Entpacken), eine andere Gruppe, ein anderer Eigentümer, ein anderer Modus, auch 0755 ohne setgid, ein Verweis oder eine
+fehlende Datei. Eine reguläre Datei bekommt dann Modus 0755 (setgid und setuid sind weg, Eigentümer und Gruppe bleiben); einem Verweis
+folgt `postinst` nicht, und er bleibt wie er ist. In jedem Fehlerfall geht die Zeile `werkbank: Rollenprogramm in fremder Form, setgid
+entfernt, Code 22` ins Journal, je Datei einmal. Es geht nie still weiter, und die Installation bricht nicht ab (Entscheidung 7); ohne
+setgid hat das Rollenprogramm keine Rolle, und der Halter gibt dann keine. In Schritt I prüft der Block nichts (dort setzt
+`dpkg-statoverride` das Bit, Schritt 1b). Code 22 ist bestätigt (Projektentscheid, 04.12.2026). alt: „Der Code 22 ist ein Vorschlag dieses Zugs: Der
+Vertrag nannte keinen Code für diesen Fall, und 22 war in „Feste Codes der Skripte in Schritt II“ frei (OPEN 30 i).“
+
+Form `rollenprogramm`: `vorher` (Stand nach dem Entpacken) und `nachher` (nach `postinst configure`), je eine Liste mit einem Eintrag je
+Pfad der setgid-Liste (`pfad`, `art` aus `datei`, `verweis`, `fehlt`, `eigentuemer`, `gruppe`, `modus` als vier Oktalziffern; bei `fehlt`
+sind die drei letzten leer), dazu `journal` und `postinst_rc`. Die Prüfung meldet genau einen Code:
+
+| Stufe | Code | Verletzung | Grund (fest) |
+|---|---|---|---|
+| 1 | `paket.rollenprogramm_form` | ein Stand hat nicht die Form (Feld fehlt, Pfad doppelt, Pfad außerhalb der Liste, ein Pfad der Liste fehlt, Modus keine vier Oktalziffern) | `Stand der Rollenprogramme hat falsche Form` |
+| 2 | `paket.rollenprogramm_abbruch` | `postinst` endete nicht mit 0 | `Pruefung bricht die Installation ab` |
+| 3 | `paket.rollenprogramm_stand` | nach `postinst` ist eine Datei in Form verändert, eine Datei in fremder Form nicht genau auf 0755 gesetzt (mit gleichem Eigentümer und gleicher Gruppe) oder ein Verweis oder eine fehlende Datei verändert | `Rollenprogramm nach postinst falsch` |
+| 4 | `paket.rollenprogramm_code_fehlt` | eine Datei war nicht in Form, und das Journal nennt Code 22 nicht | `Fremde Form ohne Code 22` |
+| 5 | `paket.rollenprogramm_code_falsch` | jede Datei war in Form, und das Journal nennt Code 22 | `Code 22 ohne fremde Form` |
+
+Fälle: `rollenprogramm-*` (17), darunter `rollenprogramm-gueltig-gid-65533-entfernt`, `rollenprogramm-stand-setgid-bleibt` und
+`rollenprogramm-code-fehlt`. Tests: `rust/paket/test_bau.py`, Klasse `Rollenprogramm` (der Block mit Attrappen für `stat` und `chmod`,
+jedes Ergebnis zusätzlich mit `referenz.rollenprogramm_code` geurteilt). Gemessen in der Wegwerf-VM: Abschnitt „Messung am deb“ unten.
+
+**Messung am deb (Zug zu OPEN 30 i, 04.12.2026).** Umgebung: Wegwerf-VM aus dem Cloud-Abbild Ubuntu 26.04.1 LTS, Kernel 7.0.0-43,
+4 vCPU, Netz gedrosselt, Dienste des Wirts gesperrt; nach der Messung gelöscht. Pakete der VM: systemd `259.9-0ubuntu0.1`, adduser
+`3.153ubuntu1`, dpkg `1.23.7ubuntu1`, passwd `1:4.17.4-2ubuntu3`. Gebaut hat `rust/paket/bauhost.sh` in derselben VM aus dem Stand dieses
+Zugs, mit einer Kopie von `paket.sh`, die `--schritt 2` an `bau.py stufen` und `bau.py deb-tor` weiterreicht (nur in der VM, nicht im
+Zweig; „Schritt I und Schritt II“, unten). Jede Zeile ist gemessen:
+
+| Befehl | Ergebnis |
+|---|---|
+| Bau mit setgid-Datei: `bauhost.sh`, das `rust/paket.sh` ruft | Rückgabe 0; `deb-setgid: usr/lib/werkbank/werkbank-modellweg root:wb-bruecke 2755 gid 65533`; `deb-tor: gruen (90 Eintraege, Schritt 2)`; deb sha256 `0601683fb5f504b595b27a89c008c15191e260d8df09e8bb839734d91cfc2937` |
+| `dpkg-deb -I` | `Pre-Depends: adduser` vor `Depends`; Skripte `preinst` (161 Zeilen) und `postinst` (1248 Zeilen) |
+| `dpkg-deb -c` | 90 Einträge; genau einer mit `s` im Modus: `-rwxr-sr-x root/wb-bruecke … ./usr/lib/werkbank/werkbank-modellweg`; jeder andere `root/root` |
+| `dpkg-deb --fsys-tarfile` mit `tar -tv --numeric-owner` | `-rwxr-sr-x 0/65533 … ./usr/lib/werkbank/werkbank-modellweg` |
+| `dpkg-deb -e`, `grep -n '^SCHRITT='` | `preinst:66:SCHRITT=2`, `postinst:152:SCHRITT=2` |
+| `getent group 65533`, `getent passwd 65533` | beide leer |
+| Gegenprobe (AL-15): `useradd -m -s /bin/bash wb-halter`, dann `dpkg -i` | `preinst` endet mit 24 (`subprocess failed with exit status 24`), `dpkg -i` mit 1; Zeile `werkbank: Konto oder Gruppe wb-* besteht in fremder Form, Code 24` auf stderr und im Journal; `getent` vorher und nachher gleich (`wb-halter:x:1001:1001::/home/wb-halter:/bin/bash`, Gruppe `wb-halter:x:1001:`, keine Rollengruppe); Datei nicht entpackt; Status `install ok not-installed` |
+| mit Gruppe: `addgroup --system wb-bruecke` (wie aus Schritt I), dann `apt-get install ./werkbank_0.1.0_amd64.deb` | Rückgabe 0; `wb-halter:x:104:111::/nonexistent:/usr/sbin/nologin`, Gruppen `wb-halter` 111, `wb-hub` 112, `wb-oberflaeche` 113 ohne Mitglieder, `wb-bruecke` bleibt 110; `stat`: `root:wb-bruecke 2755 regular file`; keine Journalzeile mit Code |
+| Reparatur: `chgrp 65533` und `chmod 2755` an `werkbank-modellweg`, dann `dpkg-reconfigure werkbank` | Rückgabe 0; vorher `root:UNKNOWN 65533 2755`, nachher `root:UNKNOWN 65533 755`; Journal: `werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22` |
+| ohne Gruppe: `apt-get purge`, Konto und alle vier Gruppen gelöscht, `dpkg-statoverride` leer, dann `apt-get install ./…deb` | Rückgabe 0; Konto `wb-halter` uid 104, Gruppen 110 bis 113; `stat`: `root:wb-bruecke 112 2755 regular file` (die gid des Systems, nicht 65533); keine Journalzeile mit Code |
+| danach `apt-get install --reinstall ./…deb` | Rückgabe 0; Konto, Gruppen und Datei unverändert; keine Journalzeile mit Code |
+| `shellcheck` 0.11.0 (`-s sh` für `preinst` und `postinst`, `-s bash` für `rust/paket.sh`) | `preinst` 0 Befunde, `rust/paket.sh` 0 Befunde. `postinst` Rückgabe 1: SC2010 (warning) an `ls … \| grep` im Block Node und SC1091 und SC2329 (info) an `confmodule` und den Funktionen `dk_*`; alle Stellen stehen so schon auf development, keine im Block `setgid` |
+
+Folgen (hergeleitet aus den Zeilen oben): L-8 hält auch mit dem deb dieses Zugs. Legt `preinst` die Gruppe vor dem Entpacken an, trägt
+die Datei die gid des Systems und 2755. Die gid 65533 aus dem Archiv kommt nur bei fehlender Gruppe an; dann entfernt Schritt 1c das Bit
+und meldet Code 22. In Schritt II setzt Schritt 1b weiter einen Eintrag `dpkg-statoverride` (`root wb-bruecke 2755`, gemessen in beiden
+Installationen). Nicht gemessen: ein Upgrade von einem Schritt-I-deb auf ein Schritt-II-deb, `purge` in Schritt II (nicht gebaut) und
+`dpkg -i` mit einer Gruppe, die zwischen `preinst` und dem Entpacken verschwindet.
 
 **Schritt I und Schritt II.** `paket.sh` baut heute Schritt I: `bau.py stufen` setzt nie setgid, Schritt 7a ändert nichts, und das Tor
 läuft mit `--schritt 1`. In Schritt I bekommt das Rollenprogramm sein Bit über `dpkg-statoverride` (Teil A). `bau.py stufen --schritt 2`
-setzt jeden Pfad der Liste im Baum auf 2755 und prüft Stufe 9b; `bau.py deb-tor --schritt 2` prüft Schritt II. `paket.sh` reicht
-`--schritt 2` erst mit dem Zug weiter, der `preinst` mit den Rollengruppen in das Paket bringt (OPEN 30 i); ein Archiv mit setgid ohne
-dieses `preinst` hätte genau den Fall der fehlenden Gruppe.
+setzt jeden Pfad der Liste im Baum auf 2755, prüft Stufe 9b und schreibt `SCHRITT=2` in `preinst` und `postinst`; `bau.py deb-tor
+--schritt 2` prüft Schritt II. Die Messung am deb (oben) ist mit `--schritt 2` vollständig grün. `paket.sh` reicht `--schritt 2` trotzdem
+noch nicht weiter: Die Datei `rust/paket.sh` gehörte nicht zu den Pfaden dieses Zugs. Die Änderung ist zwei Zeilen (`--schritt 2` an
+`bau.py stufen` und `bau.py deb-tor`) und liegt als Vorschlag beim Orchestrator (OPEN 30 i). alt: „`paket.sh` reicht `--schritt 2` erst
+mit dem Zug weiter, der `preinst` mit den Rollengruppen in das Paket bringt (OPEN 30 i); ein Archiv mit setgid ohne dieses `preinst`
+hätte genau den Fall der fehlenden Gruppe.“ Mit der Änderung baut `paket.sh` nur noch Schritt II, und ein Schritt-I-deb entsteht nur
+noch über `bau.py` von Hand (hergeleitet); ob das gewollt ist, entscheidet der Orchestrator mit.
+
+**Nachtrag (Projektentscheid, 04.12.2026):** `paket.sh` hat die Option `--schritt 1|2` mit der Vorgabe 2 (Abschnitt „Der Befehl zum Bauen“). Ohne Option
+baut es also Schritt II mit denselben Werten an `bau.py stufen` und `bau.py deb-tor` wie die Kopie aus der Messung am deb; mit
+`--schritt 1` baut es Schritt I wie bisher. Die zwei Sätze davor (ab „`paket.sh` reicht `--schritt 2` trotzdem“) gelten damit nicht
+mehr und bleiben als alte Fassung stehen.
 
 **Das Tor nach `dpkg-deb` (Schritt 7b).** `bau.py deb-tor --rust R --deb DATEI [--schritt 1|2]` liest das `data.tar` des fertigen deb
 (Python, für zstd ohne `compression.zstd` über `dpkg-deb --fsys-tarfile`) und jeden Kopf darin (`referenz.deb_setgid_code`). Jeder
@@ -1275,9 +1391,10 @@ Alle bestehenden Fälle und Erwartungen sind unverändert; `bau-faelle.py` schre
 |---|---|---|---|
 | 21 | `postinst` | kein Abbruch, Journalzeile | `werkbank: Umzug der Ablage gescheitert, Code 21` |
 | 23 | `postrm purge` | kein Abbruch, Journalzeile | `werkbank: Konto wb-halter und Rollengruppen bleiben, Code 23` |
+| 22 | `postinst` (Schritt 1c) | kein Abbruch, Journalzeile, setgid der Datei entfernt | `werkbank: Rollenprogramm in fremder Form, setgid entfernt, Code 22` |
 | 24 | `preinst` | Abbruch vor dem Entpacken, nichts geändert | `werkbank: Konto oder Gruppe wb-* besteht in fremder Form, Code 24` |
 
-Die Nummern 20 und 22 bleiben frei; 20 ist der Rückgabewert des Prüfbefehls (A108).
+Die Nummer 20 bleibt frei; sie ist der Rückgabewert des Prüfbefehls (A108). Code 22 nutzt seit dem Zug zu OPEN 30 i Schritt 1c von `postinst` (Projektentscheid, 04.12.2026). alt: „(Vorschlag des Zugs, OPEN 30 i; kein bestehender Code passte)“. alt: „Die Nummern 20 und 22 bleiben frei; 20 ist der Rückgabewert des Prüfbefehls (A108).“
 
 ### Die Brücke: O1 oder O5 (offen, nichts festgelegt)
 
@@ -4342,7 +4459,7 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     nicht gestartet; (6) Rollengruppen, die aus dem Paket entstanden sind (im Gast bestanden sie schon). alt: „(b) Die
     Messungen L-1 bis L-8 und die Außentests AL-15 bis AL-18.“ (c) Die Hauptgruppe `wb-halter` ist eine vierte Systemgruppe neben den drei Rollengruppen; der
     Entscheid nennt sie nicht ausdrücklich. Ohne sie gälte `--ingroup nogroup`, und die Ablage gehörte `wb-halter:nogroup`.
-    (d) `Pre-Depends: adduser` in der Steuerdatei; Alternative: Gruppen erst in `postinst` und setgid über `dpkg-statoverride`
+    (d) `Pre-Depends: adduser` in der Steuerdatei (gebaut im Zug zu OPEN 30 i, Entscheid des Orchestrators, 04.12.2026; gemessen mit `dpkg-deb -I`); Alternative: Gruppen erst in `postinst` und setgid über `dpkg-statoverride`
     statt über das Archiv (dann prüft Stufe 9 einen Baum ganz ohne setgid und die Liste in `postinst`). (e) Folgen im
     Prüfbefehl ohne Fälle: Einheit des Halters als System-Einheit, Prüfung `copilot` am Ort `/var/lib/wb-halter/geheim`
     (nur mit root lesbar, ohne root `nicht_pruefbar`, oder über `schluessel.vorhanden`), neue Prüfung „kein Konto in einer
@@ -4355,18 +4472,41 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     bis dahin ist die Angabe zu systemd hergeleitet. (2) `postinst` prüft jede setgid-Datei der Liste auf die Gruppe der Liste und
     auf 2755. Eine Datei mit gid 65533 oder einer anderen Gruppe ist ein Fehler mit Code; dann entfernt `postinst` setgid (Modus
     0755). Es geht nie still weiter. (3) Die Messung des deb mit `dpkg-deb -c`, `dpkg-deb -I` und `dpkg -i`, mit und ohne Gruppe.
+    **Stand nach dem Zug zu OPEN 30 i (Entscheid des Orchestrators, 04.12.2026):** `preinst` (Block `systemnutzer`, Abschnitt „Konto
+    und Gruppen“), `Pre-Depends: adduser` und die Schaltung `SCHRITT=1`/`SCHRITT=2` im Bau sind gebaut, mit Fällen `systemnutzer-*`.
+    Pflicht (1) ist erfüllt: Die Bereiche stehen mit Fundstelle in „Die gid im Archiv“; 65533 liegt außerhalb jedes Bereichs von
+    systemd. Pflicht (2) ist gebaut: Schritt 1c von `postinst`, Code 22 (Vorschlag dieses Zugs), Form `rollenprogramm`, Fälle
+    `rollenprogramm-*`. Pflicht (3) ist gemessen und grün (Abschnitt „Messung am deb“). Offen: (i-1) **Erledigt:** Code 22 ist
+    bestätigt (Projektentscheid, 04.12.2026); alt: „Code 22 bestätigt der Orchestrator oder nennt einen anderen.“ (i-2) **Erledigt:** `rust/paket.sh`
+    hat `--schritt 1|2` mit Vorgabe 2 (Projektentscheid, 04.12.2026, „Der Befehl zum Bauen“); alt: „`rust/paket.sh` reicht `--schritt 2` noch nicht
+    weiter; die Datei lag außerhalb der Pfade dieses Zugs, die Änderung liegt als Vorschlag beim Orchestrator („Schritt I und Schritt
+    II“).“ (i-3) Die Form `systemnutzer`
+    führt weder das Passwortfeld der Gruppe noch `gshadow`; `preinst` prüft das Passwortfeld trotzdem (Stufe 1 des Blocks). (i-4) **Entschieden:**
+    Der Eintrag `dpkg-statoverride` aus Schritt 1b bleibt in Schritt II (Projektentscheid, 04.12.2026; Satz unter Schritt 1b in Teil A); alt: „In
+    Schritt II setzt Schritt 1b weiter einen Eintrag `dpkg-statoverride` für das Rollenprogramm; ob er in Schritt II entfällt, ist
+    nicht entschieden.“ (i-5) `tmpfiles.d`, die System-Einheit des Halters, der Umzug der Ablage und `purge` in Schritt II sind nicht
+    gebaut. (i-6) `shellcheck` meldet in `postinst` SC2010 und drei Hinweise an Stellen, die schon auf development stehen. alt: „(i)
+    Code, Positivliste, `preinst`, `tmpfiles.d` und die Einheit folgen in eigenen Zügen; Halter 2.3 Fassung 2 folgt mit Zug 3.“ (der
+    Satz davor bleibt gültig für alles außer `preinst`).
     (j) Die Startprüfung des Halters für Rollenordner (2750) und Socket (0660, Gruppe `wb-<rolle>`): fester Fehlercode, Fälle
     für beides und der Neustartfall aus L-2 als Fall in der VM; mit Zug 3 im Halter-Vertrag (Entscheid des Orchestrators,
-    04.12.2026). (k) **Gebaut, nicht am deb installiert gemessen:** Schritt 7a (`bau.py deb-setgid`) schreibt nach `dpkg-deb` Modus 2755, `root`, Gruppennamen und
+    04.12.2026). (k) **Gebaut und am deb gemessen (Zug zu OPEN 30 i, Entscheid des Orchestrators, 04.12.2026; alt: „Gebaut, nicht am deb installiert gemessen:“):** Schritt 7a (`bau.py deb-setgid`) schreibt nach `dpkg-deb` Modus 2755, `root`, Gruppennamen und
     gid jeder setgid-Datei in ihren tar-Kopf; Schritt 7b (`bau.py deb-tor`, Code `paket.deb_setgid`) prüft im fertigen deb Name, Modus
     2755, Gruppe und gid jeder setgid-Datei und `root/root` für jeden anderen Eintrag (Teil A2, „Die setgid-Liste“). Beleg: Klasse
     `DebSetgid` in `rust/paket/test_bau.py`; Messung mit dem deb eines Bauhosts am 04.12.2026 (dort). Die gid im Archiv ist 65533
     (Entscheid des Orchestrators, 04.12.2026). Weg 4 genügt dem Zweck des Entscheids „ohne `--root-owner-group`“: Im fertigen deb
     steht der Gruppenname, und keine setgid-Datei trägt `root/root` mit 2755; 7a sichert das, 7b prüft es (Entscheid des
-    Orchestrators, 04.12.2026). Offen: (1) Die Messung mit `dpkg-deb -c`, `dpkg-deb -I` und `dpkg -i`, mit und ohne Gruppe, und ein
-    Lauf von `paket.sh` mit setgid-Datei auf dem Bauhost gehören in den Zug zu OPEN 30 i. (2) `compression.zstd` unter Python 3.14
-    auf Ubuntu 26.04 ist hergeleitet, nicht gemessen. (3) `shellcheck` für `paket.sh` lief nicht. (4) `paket.sh` reicht `--schritt 2`
-    erst mit `preinst` für die Rollengruppen weiter (OPEN 30 i). alt: „Offen: (1) Die gid im Archiv ist 65533 (Entscheid offen beim
+    Orchestrators, 04.12.2026). Offen: (1) **Erledigt im Zug zu OPEN 30 i (Entscheid des Orchestrators, 04.12.2026):** `dpkg-deb -c`,
+    `dpkg-deb -I`, `dpkg -i` mit und ohne Gruppe und ein Lauf von `paket.sh` mit setgid-Datei sind in einer Wegwerf-VM gemessen und
+    grün (Teil A2, „Messung am deb“). alt: „(1) Die Messung mit `dpkg-deb -c`, `dpkg-deb -I` und `dpkg -i`, mit und ohne Gruppe, und
+    ein Lauf von `paket.sh` mit setgid-Datei auf dem Bauhost gehören in den Zug zu OPEN 30 i.“ (2) `compression.zstd` unter Python 3.14
+    auf Ubuntu 26.04 ist hergeleitet, nicht gemessen. Im Zug zu OPEN 30 i lief Schritt 7a auf dem Bauhost unter Python 3.14.4 mit
+    Rückgabe 0; welches Glied `data.tar` dort hatte, ist nicht gelesen. (3) **Erledigt im Zug zu OPEN 30 i:** `shellcheck` 0.11.0
+    meldet für `paket.sh` 0 Befunde (`-s bash`). alt: „(3) `shellcheck` für `paket.sh` lief nicht.“ (4) Die Bedingung ist erfüllt:
+    `preinst` mit den Rollengruppen ist gebaut und am deb gemessen, und `paket.sh` baut ohne Option Schritt II (`--schritt 1|2`,
+    Vorgabe 2; Projektentscheid, 04.12.2026). alt: „`paket.sh` reicht `--schritt 2` trotzdem noch nicht weiter, weil `rust/paket.sh` außerhalb der
+    Pfade des Zugs lag (OPEN 30 i, Punkt i-2).“ alt: „(4) `paket.sh` reicht `--schritt 2` erst mit
+    `preinst` für die Rollengruppen weiter (OPEN 30 i).“ alt: „Offen: (1) Die gid im Archiv ist 65533 (Entscheid offen beim
     Orchestrator). (2) `--root-owner-group` bleibt für den Baum; die Köpfe der setgid-Dateien schreibt der Bau danach selbst. Ob das
     dem Entscheid „ohne `--root-owner-group`“ genügt, entscheidet der Orchestrator. (3) `dpkg-deb -c`, `dpkg -i` und ein Lauf von
     `paket.sh` mit setgid-Datei auf dem Bauhost sind nicht gemessen.“ alt: „(k) Der Bau schreibt Gruppennamen und gid jeder setgid-Datei
