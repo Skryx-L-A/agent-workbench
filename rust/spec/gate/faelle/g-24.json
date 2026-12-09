@@ -1,0 +1,91 @@
+{
+  "fall": "G-24",
+  "titel": "Protokollzeile: copilot erlaubt",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "view-im-arbeitsordner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
+      }
+    },
+    {
+      "name": "write-snake-case",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"session_id\":\"s-1\",\"hook_event_name\":\"PreToolUse\",\"cwd\":\"/home/beispiel/projekt\",\"tool_name\":\"Write\",\"tool_input\":{\"path\":\"a.txt\",\"content\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"Write\",\"werkzeugklasse\":\"schreiben\"}\n"
+      }
+    },
+    {
+      "name": "bash-erlaubt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"ls\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "ask-user",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"ask_user\",\"toolArgs\":{\"question\":\"geheim\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"ask_user\",\"werkzeugklasse\":\"sonst\"}\n"
+      }
+    }
+  ]
+}

@@ -4,8 +4,10 @@
 //! folder of the person (held open through step 6a, [`Personenordner`]), the own configuration and the settings file, steps 4 to 4b with the checks of [`crate::route_pruefung`] (the default of the firm
 //! from [`vorgabe_lesen`], the list of a worker from [`WinSystem::modellliste`]), steps 5 to 6b with the chain
 //! [`schritte_5_bis_6b`] (the working folder and its mark, the enclosure file, the working folder against the project roots and
-//! the data folders), steps 6c and 6d up to the grants ([`steuer`]), then the end at the first part whose Windows form is
-//! missing ([`crate::plattform::luecke`], the grants of step 6d).
+//! the data folders), steps 6c and 6d up to the grants ([`steuer`]), the grants of step 6d and steps 7a to 8 ([`sitzung`]: the
+//! search process, the model path, the argv and the environment of the starter), and the start of the starter of `wb-dienst`
+//! in the form `geerbt` ([`uebergabe::uebergeben`]), whose exit code is the end. alt: the end at the grants of step 6d
+//! (`crate::plattform::luecke`, 69).
 //!
 //! The order runs against the trait [`WinSystem`]: under Windows `sys::windows::Echt` with the calls of `winsys`, in the tests a
 //! stand-in. So the order, the code of every refusal and each counter probe are tested on every machine. This module holds no
@@ -18,7 +20,6 @@ use std::path::Path;
 use std::time::Duration;
 
 use crate::fehler::Fehler;
-use crate::plattform::{System, luecke};
 
 /// The time limit for writing the one line of the report. The line has at most 69 bytes and the service reads the socket at
 /// the end of the child, so the write does not wait for the service (derived; the contract names no limit).
@@ -92,6 +93,8 @@ pub trait WinSystem:
     + crate::einschlussdatei::EinschlussSystem
     + steuer::SteuerSystem
     + hilfe::HilfeSystem
+    + sitzung::SitzungSystem
+    + uebergabe::StarterSystem
 {
     /// The connection of the report.
     type Klient: Meldeweg;
@@ -183,79 +186,160 @@ pub trait WinSystem:
 }
 
 /// The whole program under Windows against the system `sys`. `args` are the arguments without the program name, `namen` the
-/// names of the own environment. Returns the fault that ends the start; there is no other way out yet. With `--meldung` and a
-/// connection, exactly one line of the fault goes to the service; without a connection the fault is `lauf.meldung_fehlt` and
-/// only the line on standard error remains (the caller writes it).
+/// names of the own environment. Returns the end: a fault before the starter, or the exit code of the starter
+/// ([`uebergabe::Ende`]). With `--meldung` and a connection, exactly one line goes to the service: the line of the fault, or
+/// `laeuft` once the process of the starter is there ([`uebergabe::uebergeben`]); without a connection the fault is
+/// `lauf.meldung_fehlt` and only the line on standard error remains (the caller writes the line of every fault).
 #[must_use]
-pub fn lauf<S, I, N>(sys: &S, args: &[OsString], namen: I) -> Fehler
+pub fn lauf<S, I, N>(sys: &S, args: &[OsString], namen: I) -> uebergabe::Ende
 where
     S: WinSystem,
     I: IntoIterator<Item = N>,
     N: AsRef<OsStr>,
 {
+    use uebergabe::Ende;
     // step 0, before everything else
     if crate::tls_gesetzt(namen) {
-        return Fehler::TlsUmgebung;
+        return Ende::Fehler(Fehler::TlsUmgebung);
     }
     // step 1: the arguments, before any file or connection
     let (meldung_pfad, worker, startdatei) = match crate::aufruf::aufruf_lesen(args) {
         Ok(a) => a,
-        Err(f) => return f,
+        Err(f) => return Ende::Fehler(f),
     };
     // step 1: the report, the first step after the arguments
     let mut klient = match meldung_pfad {
         None => None,
         Some(p) => match sys.verbinden(p) {
             Some(k) => Some(k),
-            None => return Fehler::MeldungFehlt,
+            None => return Ende::Fehler(Fehler::MeldungFehlt),
         },
     };
-    let fehler = pruefen(sys, Path::new(startdatei), worker);
-    // no start reaches the starter yet: every fault here is one before the start
-    if let Some(k) = klient.as_mut() {
-        k.schreiben(crate::meldezeile::zeile(&fehler).as_bytes());
-    }
-    fehler
-}
-
-/// Steps 2 to 6d; with `worker` step 4b reads the list of the harness ([`WinSystem::modellliste`]).
-fn pruefen<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Fehler {
-    match bis_6b(sys, startdatei, worker) {
-        Err(f) => f,
-        Ok((personenordner, bis)) => {
-            // steps 6c and 6d up to the grants ([`steuer::schritte_6c_6d`]), with the folder key of step 6b
-            let f = match steuer::schritte_6c_6d(sys, &bis.schluessel) {
-                Err(f) => f,
-                // the grants of step 6d lack their Windows form. Fail closed: a Windows form that is there one day changes
-                // `luecke`, never this fallback. The handles of steps 5 to 6b and the folder of the person of step 3 stay
-                // open up to here.
-                Ok(_) => luecke(System::Windows).unwrap_or(Fehler::Intern),
-            };
-            drop(bis);
-            drop(personenordner);
-            f
+    match vorbereiten(sys, Path::new(startdatei), worker) {
+        Err(fehler) => {
+            // a fault before the starter: its one line
+            if let Some(k) = klient.as_mut() {
+                k.schreiben(crate::meldezeile::zeile(&fehler).as_bytes());
+            }
+            Ende::Fehler(fehler)
+        }
+        Ok(bereit) => {
+            // step 8: the starter in the working folder; the helpers, the connection of step 6c and the handles of steps 5
+            // to 6b stay open until it ends
+            let ende = uebergabe::uebergeben(
+                sys,
+                &bereit.gestartet.argv,
+                Path::new(&bereit.bis.ordner.endpfad),
+                &bereit.gestartet.umgebung,
+                klient,
+            );
+            drop(bereit);
+            ende
         }
     }
 }
 
-pub mod hilfe;
-pub mod modellweg;
-pub mod steuer;
-pub mod uebergabe;
-
-/// What steps 2 to 6b leave: the folder of the person of step 3, held open, and the answer of steps 5 to 6b.
-type BisSechsB<S> = (
-    Personenordner<<S as WinSystem>::LaufOrdner>,
-    Bis6b<
+/// What the start holds while the starter runs: the helpers of steps 7a and 7b with the argv and the environment of step 8,
+/// the connection of step 6c, and the open working folder and the open folders of the enclosure file of steps 5 to 6b. The
+/// fields end in this order.
+struct Bereit<S: WinSystem> {
+    /// Steps 7a to 8.
+    gestartet: sitzung::Gestartet<<S as hilfe::HilfeSystem>::Hilfe>,
+    /// The connection of step 6c.
+    _steuer: <S as steuer::SteuerSystem>::Steuer,
+    /// Steps 5 to 6b.
+    bis: Bis6b<
         <S as crate::ordnerschritte::OrdnerSystem>::Griff,
         <S as einschluss::konfig_windows::Ordner>::Griff,
     >,
-);
+}
+
+/// Steps 2 to 8 up to the start of the starter; with `worker` step 4b reads the list of the harness
+/// ([`WinSystem::modellliste`]). After steps 2 to 6b ([`bis_6b`]) come steps 6c and 6d with the folder key of step 6b
+/// ([`steuer::schritte_6c_6d`]), the grants of step 6d ([`sitzung::freigaben_setzen`]) for the SID of the project on the final
+/// path of the working folder and the program folders of the enclosure file, and steps 7a to 8
+/// ([`sitzung::schritte_7a_bis_8`]). The folder of the person of step 3 stays open up to the end of the grants, the last
+/// check; the handles of steps 5 to 6b stay open with the answer.
+///
+/// # Errors
+/// The fault of the first step that refuses.
+fn vorbereiten<S: WinSystem>(
+    sys: &S,
+    startdatei: &Path,
+    worker: bool,
+) -> Result<Bereit<S>, Fehler> {
+    let Lage {
+        personenordner,
+        konfig,
+        gelesen,
+        geprueft,
+        bis,
+    } = bis_6b(sys, startdatei, worker)?;
+    // steps 6c and 6d up to the grants
+    let (steuer, projekt) = steuer::schritte_6c_6d(sys, &bis.schluessel)?;
+    // step 6d, the grants
+    sitzung::freigaben_setzen(
+        sys,
+        &projekt.sid,
+        &bis.ordner.endpfad,
+        &bis.einschluss.datei.programmordner,
+    )?;
+    // the end of the checks
+    drop(personenordner);
+    let start = &geprueft.start;
+    let route = {
+        use start::Startform;
+        gelesen.einst.route(start.route()).ok_or(Fehler::Intern)?
+    };
+    // steps 7a to 8; the randomness of the search pipe comes from the source of the marks of step 5b
+    let gestartet = sitzung::schritte_7a_bis_8(
+        sys,
+        &sitzung::Eingabe {
+            konfig: &konfig,
+            start,
+            einst: &gelesen.einst,
+            route,
+            projekt: &projekt,
+            arbeitsordner: &bis.ordner.endpfad,
+            programmordner: &bis.einschluss.datei.programmordner,
+        },
+        crate::ordnerschritte::OrdnerSystem::zufall(sys).as_deref(),
+    )?;
+    Ok(Bereit {
+        gestartet,
+        _steuer: steuer,
+        bis,
+    })
+}
+
+pub mod hilfe;
+pub mod modellweg;
+pub mod sitzung;
+pub mod steuer;
+pub mod uebergabe;
+
+/// What steps 2 to 6b leave: the folder of the person of step 3, held open, the own configuration, the settings, the checked
+/// start, and the answer of steps 5 to 6b.
+struct Lage<S: WinSystem> {
+    /// The folder of the person of step 3.
+    personenordner: Personenordner<<S as WinSystem>::LaufOrdner>,
+    /// The own configuration of step 3.
+    konfig: crate::konfig_form::Konfig,
+    /// The settings of step 3.
+    gelesen: crate::konfig_form::GeleseneEinstellungen,
+    /// The start of steps 4 to 4b.
+    geprueft: crate::route_pruefung::Geprueft,
+    /// Steps 5 to 6b.
+    bis: Bis6b<
+        <S as crate::ordnerschritte::OrdnerSystem>::Griff,
+        <S as einschluss::konfig_windows::Ordner>::Griff,
+    >,
+}
 
 /// Steps 2 to 6b in order: the start file, the folder of the person, the own configuration and the settings file, steps 4 to
 /// 4b, then the chain [`schritte_5_bis_6b`] with the input of step 5 from the checked start. The folder of the person stays
 /// open through step 6a, which reads `einschluss.json` from it.
-fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisSechsB<S>, Fehler> {
+fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<Lage<S>, Fehler> {
     use start::Startform;
     // step 2
     let text = startdatei_lesen(sys, startdatei)?;
@@ -289,7 +373,13 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<BisS
         crate::marke_win::SPERR_FRIST,
         &orte,
     )?;
-    Ok((personenordner, bis))
+    Ok(Lage {
+        personenordner,
+        konfig,
+        gelesen,
+        geprueft,
+        bis,
+    })
 }
 
 // ---- Before step 3: the drive of the system and the places of stage 11 and step 6b ------------------------------------------

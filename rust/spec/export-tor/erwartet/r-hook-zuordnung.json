@@ -1,0 +1,66 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "zugeordnet-ticket-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  },
+  {
+   "name": "zugeordnet-gut",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "schluessel-gross-klein",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  },
+  {
+   "name": "ohne-zuordnung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.projekt_unbekannt",
+   "funde": []
+  },
+  {
+   "name": "ohne-zuordnung-kein-zielrepo",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.projekt_unbekannt",
+   "funde": []
+  },
+  {
+   "name": "sitzung-gewinnt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "liste-leer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "liste-leer-fremde-ziele-erlaubt",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "ohne-zuordnung: Kopf des Remotes unveraendert, stderr nennt et.projekt_unbekannt",
+  "liste-leer: ohne Zielrepos ist kein Ziel eingetragen; Stufe 8 des Hooks lehnt jeden Push ab",
+  "liste-leer-fremde-ziele-erlaubt: der Hook lehnt ohne Zuordnung nicht ab, wenn keine Zielrepos eingetragen sind"
+ ]
+}

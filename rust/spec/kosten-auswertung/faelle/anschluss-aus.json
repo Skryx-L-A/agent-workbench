@@ -1,0 +1,18 @@
+{
+ "name": "anschluss-aus",
+ "anforderungen": ["A86"],
+ "beschreibung": "Anschluss: Die Firmenvorgabe setzt kosten.auswertung auf false und nennt Budgets, Kunden und Preise. Der Lader gibt sie mit an false zurueck; der Befehl meldet aus, liest keine Kostenzeile und schreibt keinen Export.",
+ "einstellung": {"firmenvorgabe": {"admins": [], "leseklassen": [], "werte": {
+  "kosten.auswertung": false,
+  "kosten.budgets": [{"projekt": "p-eins", "grenze": 10}],
+  "kosten.kunden": {"p-eins": "k-eins"},
+  "kosten.preise": {"waehrung": "EUR", "einheit": 9, "routen": {}}
+ }}},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 4, "waehrung": "EUR", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 2, "stdout": {"code": "ka.aus", "ok": false}, "export": null}
+}

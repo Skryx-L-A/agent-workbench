@@ -1,0 +1,71 @@
+{
+  "fall": "G-36",
+  "titel": "Stufe aus",
+  "anforderungen": [
+    "A18"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "proben": [
+    {
+      "name": "copilot-aus",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "aus"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_aus\n"
+      }
+    },
+    {
+      "name": "pi-aus",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "aus"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_aus\n"
+      }
+    },
+    {
+      "name": "opencode-aus",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "aus"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_aus\n"
+      }
+    }
+  ]
+}

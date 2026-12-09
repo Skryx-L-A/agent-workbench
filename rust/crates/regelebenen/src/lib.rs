@@ -15,6 +15,9 @@
 //! - [`modellklassen::wirksam`]: the data gate reads the classes per provider and model over the levels (15.20, A194).
 //! - [`auswertung::kosten`]: the evaluation command reads the switch, the budgets and the customer of each project of the level
 //!   `firma` for the cost evaluation (15.18, A86).
+//! - [`pflichten::datei`]: the loader builds the duty file of the operator (A77, A78) from the level `firma` and the settings
+//!   file (15.19.2).
+//! - [`inventar::inventar`]: the inventory of routes, models, harnesses and MCP servers with its export (A94, 15.19.3).
 //! - [`json::streng_lesen`]: the strict reader that refuses a duplicate key.
 
 pub mod auswertung;
@@ -22,10 +25,12 @@ pub mod einstellung;
 pub mod einstellungsdatei;
 pub mod frist;
 pub mod gate;
+pub mod inventar;
 pub mod json;
 pub mod katalog;
 pub mod kosten;
 pub mod modellklassen;
+pub mod pflichten;
 pub mod vorgabe;
 
 pub use einstellung::{

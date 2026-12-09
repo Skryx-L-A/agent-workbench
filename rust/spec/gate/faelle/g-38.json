@@ -1,0 +1,112 @@
+{
+  "fall": "G-38",
+  "titel": "unbekannter Harness",
+  "anforderungen": [
+    "A18",
+    "A171"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "proben": [
+    {
+      "name": "claude",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "claude",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.harness_unbekannt\n"
+      }
+    },
+    {
+      "name": "codex",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "codex",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.harness_unbekannt\n"
+      }
+    },
+    {
+      "name": "leer",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.harness_unbekannt\n"
+      }
+    },
+    {
+      "name": "gross",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "Copilot",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.harness_unbekannt\n"
+      }
+    },
+    {
+      "name": "claude-aus",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "claude",
+        "--stufe",
+        "aus"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.harness_unbekannt\n"
+      }
+    }
+  ]
+}

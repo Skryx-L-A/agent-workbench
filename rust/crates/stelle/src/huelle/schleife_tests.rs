@@ -28,7 +28,7 @@ struct Ordner(PathBuf);
 
 impl Ordner {
     fn neu(name: &str) -> Self {
-        let p = std::env::temp_dir().join(format!("swsl{}{name}", std::process::id()));
+        let p = testordner::basis().join(format!("swsl{}{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).expect("dir");
         Self(p)

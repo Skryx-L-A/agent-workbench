@@ -1,8 +1,8 @@
 //! "Lauf starten" under Windows (contract 1, "Plattformen in Fassung 1"): the order of [`crate::ablauf_win`] against the system
-//! [`Echt`], whose every call goes through `winsys` (step 4b through `modellwahl`). Steps 0 to 6b run, then steps 6c and 6d up to
-//! the grants; the start ends at the first part whose Windows form is missing, the grants of step 6d
-//! ([`crate::plattform::luecke`]). The only files of its own are those of the folder mark of step 5b;
-//! this program makes no folder of its own and starts no child.
+//! [`Echt`], whose every call goes through `winsys` (step 4b through `modellwahl`). Steps 0 to 6b run, then steps 6c and 6d with
+//! the grants, the helpers of steps 7a and 7b in their jobs, and the starter of step 8, whose exit code ends the program. The
+//! only files of its own are those of the folder mark of step 5b. alt: the start ended at the grants of step 6d
+//! (`crate::plattform::luecke`) and started no child.
 //!
 //! Each step lays its calls of the system into functions of its own below [`Echt`], in a section of its own before the tests,
 //! so that steps built side by side touch different places.
@@ -11,12 +11,11 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use crate::ablauf_win::{Meldeweg, Oeffnen, WinSystem};
-use crate::fehler::Fehler;
 
 /// The whole program under Windows. `args` are the arguments without the program name, `namen` the names of the own
-/// environment. Returns the fault that ends the start; there is no other way out.
+/// environment. Returns the end: the fault before the starter, or the exit code of the starter.
 #[must_use]
-pub fn lauf<I>(args: &[OsString], namen: I) -> Fehler
+pub fn lauf<I>(args: &[OsString], namen: I) -> crate::ablauf_win::uebergabe::Ende
 where
     I: IntoIterator<Item = OsString>,
 {
@@ -527,6 +526,38 @@ impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
     }
 }
 
+// ---- Step 6d, the grants, and the places of step 8 ----------------------------------------------------------------------------
+
+impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
+    fn ordner_freigeben(&self, sid: &str, arbeitsordner: &Path, programmordner: &[&Path]) -> bool {
+        winsys::Sid::aus_text(sid)
+            .and_then(|s| winsys::freigaben_setzen(&s, arbeitsordner, programmordner))
+            .is_ok()
+    }
+
+    fn fenster_freigeben(&self, sid: &str) -> bool {
+        winsys::Sid::aus_text(sid)
+            .and_then(|s| winsys::fensterfreigabe_setzen(&s))
+            .is_ok()
+    }
+
+    fn plaetze(&self, sid: &str) -> Option<crate::ablauf_win::sitzung::Plaetze> {
+        plaetze(sid)
+    }
+}
+
+/// The places of the environment of the agent: the folder of Windows, the folder of the app container `sid` and
+/// `%LOCALAPPDATA%` of the person, each from `winsys` and never from the own environment.
+fn plaetze(sid: &str) -> Option<crate::ablauf_win::sitzung::Plaetze> {
+    let text = |p: std::path::PathBuf| p.into_os_string().into_string().ok();
+    let sid = winsys::Sid::aus_text(sid).ok()?;
+    Some(crate::ablauf_win::sitzung::Plaetze {
+        system: text(winsys::windows_ordner().ok()?)?,
+        container: text(winsys::containerordner(&sid).ok()?)?,
+        lokal: text(winsys::lokale_appdaten().ok()?)?,
+    })
+}
+
 #[cfg(test)]
 mod tests_vm;
 
@@ -560,10 +591,19 @@ mod tests_6a {
 mod tests {
     use std::ffi::OsString;
 
-    use super::{lauf, oeffnen_von, verweigert_von};
+    use super::{oeffnen_von, verweigert_von};
     use crate::ablauf_win::Oeffnen;
+    use crate::ablauf_win::uebergabe::Ende;
     use crate::fehler::Fehler;
     use crate::ordnerschritte::Verweigert;
+
+    /// The program of [`super::lauf`] for the cases below, each of which ends with a fault before the starter.
+    fn lauf(args: &[OsString], namen: Vec<OsString>) -> Fehler {
+        match super::lauf(args, namen) {
+            Ende::Fehler(f) => f,
+            Ende::Agent(code) => panic!("no starter in these cases, ended with {code}"),
+        }
+    }
 
     /// Every error of `winsys::ordner_oeffnen` has its refusal of step 5: a redirection ends with 69, every other error with 65.
     #[test]

@@ -1,0 +1,242 @@
+{
+  "fall": "R-6",
+  "titel": "ungueltige Eingabe",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "route",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"x\",\"route\":\"cloud\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "cwd",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"x\",\"cwd\":\"/srv/beispiel\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "fremdes-feld",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"x\",\"k\":3}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "doppelter-schluessel",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"x\",\"text\":\"y\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "fassung-2",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":2,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"x\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "harness-copilot",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"copilot\",\"ereignis\":\"prompt\",\"text\":\"x\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "ereignis-start",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"start\",\"text\":\"x\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "kein-json",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "leer",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": ""
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "kein-utf8",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "hex": "7bff7d"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    }
+  ]
+}

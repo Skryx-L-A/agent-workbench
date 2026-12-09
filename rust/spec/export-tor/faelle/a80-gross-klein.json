@@ -1,0 +1,79 @@
+{
+ "beschreibung": "Namen und Ordner zaehlen ohne Gross- und Kleinschreibung",
+ "anforderungen": [
+  "A80"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.agentendatei",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "push",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "doku/agents.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".Claude/notiz.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "Skill.MD",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

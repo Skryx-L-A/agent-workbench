@@ -18,6 +18,10 @@ pub enum Tat {
     Einfuegen,
     /// Continue the chosen session (B11).
     Fortsetzen,
+    /// Pause the chosen session (B81, E10).
+    Pausieren,
+    /// Switch the chosen session off (B82, E11).
+    Abschalten,
     /// Rename the chosen session (B12).
     Umbenennen,
     /// Close the chosen session (B15).
@@ -38,13 +42,15 @@ pub enum Tat {
 
 impl Tat {
     /// Every entry, for the ids of the menu bar.
-    pub const ALLE: [Tat; 14] = [
+    pub const ALLE: [Tat; 16] = [
         Tat::Einstellungen,
         Tat::Beenden,
         Tat::NeueSitzung,
         Tat::Kopieren,
         Tat::Einfuegen,
         Tat::Fortsetzen,
+        Tat::Pausieren,
+        Tat::Abschalten,
         Tat::Umbenennen,
         Tat::Schliessen,
         Tat::Loeschen,

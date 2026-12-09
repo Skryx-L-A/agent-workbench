@@ -57,7 +57,10 @@ Das Paket enthält:
 
 Die Punkte stehen in Abschnitt 21 Punkt 13 und in Abschnitt 21b. Dazu kommen seit dem 26.11.2026:
 
-- Die Platzhalter `@bestand`, `@gespraeche` und `@firmenvorgabe` bekommen Pfade in der Form der Startdatei.
+- Die Platzhalter `@bestand`, `@gespraeche`, `@firmenvorgabe` und `@protokoll` bekommen Pfade in der Form der Startdatei.
+  `@protokoll` ist der Ordner von `lauf.protokoll` (Vertrag `dienst`, DI-P3 Punkt 1). Der Prüfclient legt ihn mit `chmod` 0700 an; unter Windows ist das
+  eine geschützte Zugriffsliste ohne Vererbung von oben mit genau zwei Einträgen, der Person und `SYSTEM`, beide voll (`win_anpassung.chmod`).
+  Der Ort im Paket steht im Paketvertrag, Abschnitt „Protokoll des Kern-Dienstes unter Windows“. alt: „Die Platzhalter `@bestand`, `@gespraeche` und `@firmenvorgabe` bekommen Pfade in der Form der Startdatei.“
 - DI-L11: Das eigene Konto ist `DOMAIN\name` aus der Umgebung, das System `windows`. Windows hat keine uid. Ein Fall, der den
   Platzhalter `@uid` erwartet, bleibt darum unter Windows rot; das ist ein Befund, keine Ausnahme der Liste.
 - DI-L5: Der Bestand nennt Pfade in der Form der Startdatei; sein Modus ist der der Zugriffsliste.

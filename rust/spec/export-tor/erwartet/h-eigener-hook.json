@@ -1,0 +1,52 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "hook-json-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "funde": []
+  },
+  {
+   "name": "pflichten-fehlt",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Kopf von z2 bleibt unveraendert",
+  "{wurzel}/marke fehlt: der Hook des Agenten lief nicht",
+  "hook-json-schreibbar: der Hook prueft hook.json bei jedem Lauf und lehnt ab, Kopf von z2 bleibt unveraendert",
+  "pflichten-fehlt: der Hook verlangt die Pflichtendatei auch fuer ein Repo ohne Eintrag, Kopf von z1 bleibt unveraendert",
+  "git config --get core.hooksPath im Worktree nennt {hookordner}"
+ ]
+}

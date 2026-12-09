@@ -94,6 +94,10 @@ pub struct Lauf {
     /// The socket of the writing helper (optional, absolute path, Nachtrag 27.11.2026, DI-E1 point 2): without it every change of the
     /// Firmenvorgabe ends with `firmenvorgabe.helfer_nicht_erreichbar`.
     pub vorgabe_helfer: Option<String>,
+    /// The folder of the chain of contract 5 (optional, absolute path, Nachtrag 04.12.2026, DI-P3): the service writes the lines
+    /// `vorgabe.geladen` and `vorgabe.abgelehnt` there (source `vorgabe`). With `firmenvorgabe` and without it, the Firmenvorgabe does not
+    /// count (`firmenvorgabe.protokoll`, fail closed).
+    pub protokoll: Option<String>,
     /// The date of the green trial run of the containment (`YYYY-MM-DD`, optional, Nachtrag "Seite Aufsicht", 27.11.2026).
     pub einschluss_probelauf: Option<String>,
     /// The date the holder was set up at the installation (`YYYY-MM-DD`, optional).
@@ -514,6 +518,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "gespraeche",
                 "firmenvorgabe",
                 "vorgabe_helfer",
+                "protokoll",
                 "einschluss_probelauf",
                 "halter_eingerichtet",
                 "firmendatei",
@@ -543,6 +548,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let gespraeche = lauf_pfad_wahl(karte, "gespraeche")?;
     let firmenvorgabe = lauf_pfad_wahl(karte, "firmenvorgabe")?;
     let vorgabe_helfer = lauf_pfad_wahl(karte, "vorgabe_helfer")?;
+    let protokoll = lauf_pfad_wahl(karte, "protokoll")?;
     let firmendatei = lauf_pfad_wahl(karte, "firmendatei")?;
     let einschluss_probelauf = datum_wahl(karte, "einschluss_probelauf")?;
     let halter_eingerichtet = datum_wahl(karte, "halter_eingerichtet")?;
@@ -619,6 +625,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         gespraeche,
         firmenvorgabe,
         vorgabe_helfer,
+        protokoll,
         einschluss_probelauf,
         halter_eingerichtet,
         firmendatei,
@@ -1656,9 +1663,10 @@ mod tests {
                 l.halter_eingerichtet,
                 l.firmendatei,
                 l.firmenvorgabe,
-                l.vorgabe_helfer
+                l.vorgabe_helfer,
+                l.protokoll
             ),
-            (None, None, None, None, None)
+            (None, None, None, None, None, None)
         );
         let l = mit_lauf(&|l| {
             l["einschluss_probelauf"] = json!("2026-11-27");
@@ -1666,6 +1674,7 @@ mod tests {
             l["firmendatei"] = json!("/etc/werkbank/vorgabe.json");
             l["firmenvorgabe"] = json!("/etc/werkbank/vorgabe/firmenvorgabe.json");
             l["vorgabe_helfer"] = json!("/run/werkbank-vorgabe/vorgabe.sock");
+            l["protokoll"] = json!("/var/lib/werkbank/protokoll");
         })
         .expect("ok")
         .lauf
@@ -1681,6 +1690,7 @@ mod tests {
             l.vorgabe_helfer.as_deref(),
             Some("/run/werkbank-vorgabe/vorgabe.sock")
         );
+        assert_eq!(l.protokoll.as_deref(), Some("/var/lib/werkbank/protokoll"));
         for k in ["einschluss_probelauf", "halter_eingerichtet"] {
             for schlecht in [
                 json!("2026-02-29"),
@@ -1702,7 +1712,12 @@ mod tests {
                 );
             }
         }
-        for k in ["firmendatei", "firmenvorgabe", "vorgabe_helfer"] {
+        for k in [
+            "firmendatei",
+            "firmenvorgabe",
+            "vorgabe_helfer",
+            "protokoll",
+        ] {
             for schlecht in [json!("relativ"), json!(""), json!(1), json!("/a\u{0}b")] {
                 let e = mit_lauf(&|l| l[k] = schlecht.clone());
                 assert!(

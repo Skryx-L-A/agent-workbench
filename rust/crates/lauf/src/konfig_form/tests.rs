@@ -102,6 +102,35 @@ fn a_valid_windows_configuration_is_read_into_its_fields() {
 }
 
 #[test]
+fn the_wait_for_ready_is_a_key_of_the_test_build_only_and_has_bounds() {
+    assert_eq!(
+        lesen_text_windows(gut().as_bytes()).map(|k| k.bereit_frist),
+        Some(None),
+        "without the key the fixed limit"
+    );
+    for (wert, ms) in [
+        ("10000", Some(10_000)),
+        ("60000", Some(60_000)),
+        ("120000", Some(120_000)),
+        ("9999", None),
+        ("120001", None),
+        ("0", None),
+        ("-1", None),
+        ("60000.0", None),
+        ("\"60000\"", None),
+        ("18446744073709551616", None),
+    ] {
+        let k = lesen_text_windows(text(None, None, Some(("bereit_frist_ms", wert))).as_bytes());
+        // the delivered build refuses the key with every value
+        let erwartet = ms
+            .filter(|_| cfg!(feature = "pruefbau"))
+            .map(std::time::Duration::from_millis);
+        assert_eq!(k.as_ref().and_then(|k| k.bereit_frist), erwartet, "{wert}");
+        assert_eq!(k.is_some(), erwartet.is_some(), "{wert}");
+    }
+}
+
+#[test]
 fn every_missing_key_is_refused() {
     for (k, _) in FELDER {
         let t = text(Some(k), None, None);
@@ -120,9 +149,10 @@ fn every_unknown_key_is_refused() {
         ("unbekannt", "1"),
         ("bwrap", r#""C:\\Programme\\bwrap.exe""#),
         ("ohne_fortsetzen", "[]"),
+        ("bereit_frist_ms", "60000"),
     ] {
         let t = text(None, None, Some(dazu));
-        // the two keys of the test build are known only there
+        // the three keys of the test build are known only there
         let erwartet = cfg!(feature = "pruefbau") && dazu.0 != "unbekannt";
         assert_eq!(
             lesen_text_windows(t.as_bytes()).is_some(),

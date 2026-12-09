@@ -3,7 +3,7 @@
 //!
 //! A pure function: it takes the state and hands back the switch, the budgets, the customer of each project and the currency and unit
 //! of `kosten.preise` (section 15.16). It opens no file and reads no cost line. The period of a budget is the calendar month in UTC
-//! (contract `rust/spec/VERTRAEGE.md`); the settings carry no period.
+//! (contract `rust/spec/kosten-auswertung/README.md`); the settings carry no period.
 
 use std::collections::BTreeMap;
 

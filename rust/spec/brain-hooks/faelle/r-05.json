@@ -1,0 +1,159 @@
+{
+  "fall": "R-5",
+  "titel": "Socket, Frist und Antwort",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "socket-fehlt",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": null,
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.socket\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "schliesst-ohne-zeile",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "art": "schliesst"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.socket\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "stumm",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "art": "stumm"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.frist\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      },
+      "hoechstens_ms": 2500
+    },
+    {
+      "name": "error",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"error\":\"unreadable\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.antwort\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "kein-json",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "kaputt"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.antwort\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "hits-kein-array",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"hits\":{}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.antwort\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    }
+  ]
+}

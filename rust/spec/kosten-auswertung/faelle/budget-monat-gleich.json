@@ -1,0 +1,25 @@
+{
+ "name": "budget-monat-gleich",
+ "anforderungen": ["A86"],
+ "beschreibung": "Fall zu budget-monatswechsel: dieselben zwei Betraege 6 und 6 im selben Monat. Laufende Summe 6, 12: Warnung an Zeile 2.",
+ "einstellung": {"an": true, "budgets": [{"projekt": "p-eins", "grenze": 10}], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:00.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 6, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-31T23:59:59.999Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 6, "waehrung": "EUR", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-11", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["budgets", "warnungen"],
+  "stdout": {
+   "budgets": [
+    {"grenze": "10", "kunde": null, "monat": "2026-11", "projekt": "p-eins", "summe": "0", "ueberschritten": false},
+    {"grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "12", "ueberschritten": true}
+   ],
+   "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "grenze": "10", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "12", "zeile": 2, "zeit": "2026-12-31T23:59:59.999Z"}]
+  },
+  "export": null
+ }
+}

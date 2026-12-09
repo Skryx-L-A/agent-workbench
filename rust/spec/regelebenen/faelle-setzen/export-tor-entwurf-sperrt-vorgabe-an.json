@@ -1,0 +1,80 @@
+{
+ "name": "export-tor-entwurf-sperrt-vorgabe-an",
+ "anforderungen": [
+  "A78",
+  "A26"
+ ],
+ "beschreibung": "ohne Wert sperrt ein nicht abgenommener Entwurf (Vorgabe an); ein Admin schaltet auf der Gruppe und auf seiner Ebene ab, ein Nutzer auf seiner Ebene (Ebene gesperrt) und auf der Firma (nicht befugt); der Wert bleibt an",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "export_tor.entwurf_sperrt",
+    "wert": false
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "export_tor.entwurf_sperrt",
+    "wert": false
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "export_tor.entwurf_sperrt",
+    "wert": false
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "export_tor.entwurf_sperrt",
+    "wert": false
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

@@ -4,27 +4,34 @@ Beispielwerte und die Fallnamen im README.
 
 Aufruf: <python mit jsonschema> -I rust/spec/export-tor/pruefen.py
 Ohne jsonschema endet es mit Exit 2 und einer Zeile auf stderr. Mit --ohne-schema prüft es bewusst ohne Schema und sagt das
-in der Ausgabe. Exit 0 nur bei 0 Fehlern. Die Fälle selbst sind erst mit dem Bau prüfbar; sie liegen in
-faelle-ausstehend/ und erwartet-ausstehend/ und werden gezählt.
+in der Ausgabe. Exit 0 nur bei 0 Fehlern. Die gebauten Fälle liegen in faelle/ und erwartet/ (das Crate exporttor besteht sie,
+tests/faelle.rs); die Fälle, deren Anschluss noch nicht gebaut ist, in faelle-ausstehend/ und erwartet-ausstehend/. Beide
+Paare gehen durch dieselbe Prüfung und werden gezählt.
 """
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
-FAELLE, ERWARTET = HIER / "faelle-ausstehend", HIER / "erwartet-ausstehend"
+# Je Paar (Ordner der Fälle, Ordner der Erwartungen) und ob der Bau sie schon erfüllt.
+PAARE = [(HIER / "faelle", HIER / "erwartet", True), (HIER / "faelle-ausstehend", HIER / "erwartet-ausstehend", False)]
 
 # Prüfreihenfolge (README, Abschnitt Prüfreihenfolge). Die Inhaltsstufen sammeln; die übrigen entscheiden allein.
 PUSH = ["et.aufruf", "et.vorgabe_ungueltig", "et.eingabe_gross", "et.eingabe", "et.projekt_unbekannt", "et.zweig_gesperrt",
         "et.freigabe_ungueltig", "et.freigabe_verbraucht", "et.zweig_modell", "et.ticket_fehlt", "et.pflichten_ungueltig",
         "et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
         "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer", "et.intern"]
+# Der Hook prüft hook.json und den Hookordner bei jedem Lauf wie die Startprüfung (Bau-Vermerk in 13.3); im Push kommen darum
+# auch ihre drei Codes vor. alt: nur auf der Seite einrichtung.
+# Stufe 8 des Hooks: ein nicht eingetragenes Ziel lehnt nur der Hook ab (13.3); pruefe antwortet nicht_eingetragen.
+HOOK = ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.ziel_nicht_eingetragen"]
 INHALT = ["et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
           "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]
 GATE = ["gate.push_git_config_env", "gate.push_hookpfad", "gate.push_no_verify", "gate.push_unklar"]
 CODES = {
-    "push": PUSH,
+    "push": PUSH + HOOK,
     "export": [c for c in PUSH if c not in ("et.zweig_gesperrt", "et.freigabe_ungueltig", "et.freigabe_verbraucht",
                                             "et.zweig_modell", "et.ticket_fehlt", "et.agentendatei", "et.projekt_unbekannt",
                                             "et.identitaet", "et.trailer")],
@@ -49,7 +56,10 @@ HOST = re.compile(r"://(?:[^/@\s\"]*@)?([^/:\s\"]+)")
 HEX = re.compile(r"[0-9a-f]{32,}")
 GEHEIM = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), re.compile(r"\.ssh[/\\]"),
           re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{10,}"), re.compile(r"github_pat_"),
-          re.compile(r"glpat-"), re.compile(r"xox[abpr]-"), re.compile(r"AKIA[0-9A-Z]{16}"), re.compile(r"sk-ant-")]
+          re.compile(r"glpat-"), re.compile(r"xox[abpr]-"), re.compile(r"(?:AKIA|ASIA)[0-9A-Z]{16}"), re.compile(r"sk-ant-")]
+# Die Namen der Forges und ihre Aliase (13.3, H2): echte Hosts, die die Fälle der Normalform brauchen; nie ein Zugang.
+FORGES = {"github.com", "www.github.com", "ssh.github.com", "web.github.com", "gitlab.com", "www.gitlab.com",
+          "altssh.gitlab.com", "bitbucket.org", "www.bitbucket.org", "altssh.bitbucket.org"}
 README_NAME = re.compile(r"`((?:a[0-9]+|s|v|p|g|h|e|i|r)-[a-z0-9-]+)`")
 # Die einzige Domain fuer Mailadressen in Beispielwerten (README, Schema, Erzeuger, Faelle).
 BEISPIEL_DOMAIN = "example.invalid"
@@ -77,10 +87,72 @@ def text_von(inhalt):
         return inhalt["text"]
     if "teile" in inhalt:
         return "".join(inhalt["teile"])
+    roh = bytes.fromhex(inhalt.get("hex", ""))
     try:
-        return bytes.fromhex(inhalt.get("hex", "")).decode("utf-8")
+        return roh.decode("utf-8")
     except (ValueError, UnicodeDecodeError):
-        return None
+        pass
+    # UTF-16 mit BOM ist Text (README 9.5, G2); ohne BOM nicht.
+    for bom, kodierung in ((b"\xff\xfe", "utf-16-le"), (b"\xfe\xff", "utf-16-be")):
+        if roh.startswith(bom):
+            return roh[2:].decode(kodierung, errors="replace")
+    return None
+
+
+# Kommentar- und Zitatzeichen am Anfang einer Folgezeile (README 9.4, S3 und D1); die laengeren zuerst.
+ANFANGSZEICHEN = ("<!--", "///", "//!", "/**", "/*!", "/*", "//", "--", "#", ";", "*", ">")
+
+
+def ohne_format(text):
+    """Ohne jedes Zeichen der Kategorie Cf (README 9.4, D2)."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
+def ohne_anfangszeichen(zeile):
+    rest = zeile.lstrip()
+    while True:
+        z = next((z for z in ANFANGSZEICHEN if rest.startswith(z)), None)
+        if z is None:
+            return rest
+        rest = rest[len(z):].lstrip()
+
+
+def vergleichsform(text, skelett=False):
+    """Die Form, in der die Sperrliste vergleicht (README 9.4): je Zeile NFC (Skelettform, N1: NFD ohne Zeichen der Kategorie
+    Mn), dann Faltung (hier casefold), ohne Zeichen ohne Breite; am Anfang einer Folgezeile zaehlen Kommentar- und Zitatzeichen
+    als Leerraum (S3); Leerraum mit hoechstens einem Zeilenumbruch ist ein Leerzeichen, mit zwei oder mehr ein LF."""
+    aus, lauf = [], None
+    for i, zeile in enumerate(text.split("\n")):
+        if i > 0:
+            lauf = (lauf or 0) + 1
+        if zeile.endswith("\r"):
+            zeile = zeile[:-1]
+        zeile = ohne_format(zeile)
+        if i > 0:
+            zeile = ohne_anfangszeichen(zeile)
+        if skelett:
+            zeile = "".join(c for c in unicodedata.normalize("NFD", zeile) if unicodedata.category(c) != "Mn")
+        else:
+            zeile = unicodedata.normalize("NFC", zeile)
+        for c in zeile.casefold():
+            if c.isspace():
+                lauf = lauf or 0
+                continue
+            if lauf is not None and aus:
+                aus.append("\n" if lauf >= 2 else " ")
+            lauf = None
+            aus.append(c)
+    return "".join(aus)
+
+
+def sperr_trifft(wert, text):
+    return vergleichsform(wert) in vergleichsform(text) or vergleichsform(wert, True) in vergleichsform(text, True)
+
+
+def ist_loeschen(eingabe):
+    """Ein Loeschpush (README 6.2): genau ein Commit mit dem Null-Hash, ohne Aenderung."""
+    cs = eingabe.get("commits") or []
+    return len(cs) == 1 and set(cs[0].get("hash", "x")) == {"0"} and not eingabe.get("aenderungen")
 
 
 def beispiel_hex(lauf):
@@ -102,7 +174,7 @@ def werte_pruefen(name, roh, fehler, mit_host=True):
         for m in HOST.finditer(roh):
             h = m.group(1).lower()
             # Ohne Punkt ist ein Name nie ein öffentlicher Host; IP-Adressen prüft IPV4 oben.
-            if "." in h and not (h.endswith((".invalid", ".example")) or IPV4.fullmatch(h)):
+            if "." in h and not (h.endswith((".invalid", ".example")) or IPV4.fullmatch(h) or h in FORGES):
                 fehler.append(f"{name}: Host {h} ist kein Beispielhost (.invalid, .example)")
         # Inhalte in "hex" sind kodierter Text der Fälle, keine Kennung; sie prüft die Regel GEHEIM nach dem Dekodieren.
         for m in re.finditer(r'"hex": "([0-9a-f]*)"', roh):
@@ -132,8 +204,15 @@ def optionen_von(fall, schritt):
     return schritt.get("optionen", fall.get("optionen")) or {}
 
 
+def sortiert_bytes(liste, schluessel=lambda x: x):
+    """Die Reihenfolge des Laders (regelebenen::tore): Byte fuer Byte nach dem UTF-8-Text; eintrag zaehlt in dieser Liste."""
+    return sorted(liste, key=lambda x: tuple(t.encode("utf-8") for t in schluessel(x)))
+
+
 def sperrliste(fall, schritt):
-    return ((optionen_von(fall, schritt).get("export_tor") or {}).get("sperrliste")) or []
+    """Die Sperrliste in der Reihenfolge des Laders: nach dem Text von art, dann nach wert, Byte fuer Byte."""
+    roh = ((optionen_von(fall, schritt).get("export_tor") or {}).get("sperrliste")) or []
+    return sortiert_bytes(roh, lambda e: (e["art"], e["wert"]))
 
 
 def ascii_klein(text):
@@ -164,7 +243,7 @@ def trailer_funde(nachricht, liste):
     anfang = ende
     while anfang - 1 in nummer:
         anfang -= 1
-    klein = [ascii_klein(x) for x in liste]
+    klein = [ascii_klein(x) for x in sortiert_bytes(liste, lambda x: (x,))]
     funde = []
     for i in range(anfang, ende + 1):
         m = TRAILER_ZEILE.match(zeilen[i - 1])
@@ -212,26 +291,50 @@ def funde_pruefen(name, fall, schritt, erw, fehler):
     liste = sperrliste(fall, schritt)
     vorher = None
     for f in funde:
-        pos = (INHALT.index(f["stufe"]), 0 if f["aenderung"] is not None else 1,
-               f["aenderung"] if f["aenderung"] is not None else (f["commit"] or 0), f["zeile"] or 0, f["eintrag"] or 0)
+        # Aenderungen vor Commits vor dem Ziel; im Commit die Zeilen der Nachricht vor Autor und Committer (zeile null).
+        if f["aenderung"] is not None:
+            pos = (INHALT.index(f["stufe"]), 0, f["aenderung"], f["zeile"] or 0, f["eintrag"] or 0)
+        elif f["commit"] is not None:
+            pos = (INHALT.index(f["stufe"]), 1, f["commit"], f["zeile"] or 10 ** 9, f["eintrag"] or 0)
+        else:
+            pos = (INHALT.index(f["stufe"]), 2, 0, 0, f["eintrag"] or 0)
         if vorher is not None and pos < vorher:
             fehler.append(f"{name}/{erw['name']}: Funde nicht in fester Reihenfolge")
         vorher = pos
-        if (f["aenderung"] is None) == (f["commit"] is None):
-            fehler.append(f"{name}/{erw['name']}: ein Fund nennt genau eine Änderung oder einen Commit")
+        if f["aenderung"] is not None and f["commit"] is not None:
+            fehler.append(f"{name}/{erw['name']}: ein Fund nennt hoechstens eine Änderung oder einen Commit")
+            continue
+        if f["aenderung"] is None and f["commit"] is None:
+            # Ein Treffer der Sperrliste im Zweig- oder Ref-Namen des Ziels (README 6.3, S2).
+            # Dazu der Name im Kopf eines Tag-Objekts, das der Schritt anlegt (README 6.2, D3).
+            namen = [(eingabe.get("ziel") or {}).get("zweig") or ""]
+            if isinstance(schritt.get("tag_objekt"), str):
+                namen.append("refs/tags/" + schritt["tag_objekt"])
+            if f["stufe"] != "et.sperrliste" or f["datei"] is not None or f["zeile"] is not None \
+                    or f["eintrag"] is None or f["eintrag"] > len(liste) \
+                    or not any(sperr_trifft(liste[f["eintrag"] - 1]["wert"], n) for n in namen):
+                fehler.append(f"{name}/{erw['name']}: ein Fund ohne Änderung und Commit nur fuer die Sperrliste im Zweig")
             continue
         if f["commit"] is not None:
             if f["commit"] >= len(commits) or f["datei"] is not None:
                 fehler.append(f"{name}/{erw['name']}: Commit-Fund ungültig")
                 continue
-            text = commits[f["commit"]]["nachricht"]
+            c = commits[f["commit"]]
+            if f["stufe"] == "et.sperrliste" and f["zeile"] is None:
+                # Name und Anschrift von Autor und Committer (README 9.4, S2).
+                personen = [c[w][k] for w in ("autor", "committer") for k in ("name", "mail")]
+                if f["eintrag"] is None or f["eintrag"] > len(liste) \
+                        or not any(sperr_trifft(liste[f["eintrag"] - 1]["wert"], t) for t in personen):
+                    fehler.append(f"{name}/{erw['name']}: Commit-Fund ohne Zeile trifft weder Autor noch Committer")
+                continue
+            text = c["nachricht"]
         else:
             if f["aenderung"] >= len(aend):
                 fehler.append(f"{name}/{erw['name']}: Änderung {f['aenderung']} fehlt")
                 continue
             a = aend[f["aenderung"]]
             if f["datei"] is None:
-                treffer = [e for e in liste if e["wert"].casefold() in a["pfad"].casefold()]
+                treffer = [e for e in liste if sperr_trifft(e["wert"], a["pfad"])]
                 if f["stufe"] != "et.sperrliste" or not treffer:
                     fehler.append(f"{name}/{erw['name']}: datei null nur bei einem Treffer der Sperrliste im Pfad")
             elif f["datei"] != a["pfad"]:
@@ -248,8 +351,12 @@ def funde_pruefen(name, fall, schritt, erw, fehler):
             e = liste[f["eintrag"] - 1]
             if e["art"] != f["art"]:
                 fehler.append(f"{name}/{erw['name']}: art ungleich der Art des Eintrags")
-            if f["zeile"] is not None and e["wert"].casefold() not in text.splitlines()[f["zeile"] - 1].casefold():
-                fehler.append(f"{name}/{erw['name']}: Zeile {f['zeile']} enthält den Eintrag nicht")
+            # Ein Treffer darf ueber einen einfachen Zeilenumbruch reichen; er beginnt in seiner Zeile.
+            if f["zeile"] is not None:
+                ab = text.split("\n")[f["zeile"] - 1:]
+                if not sperr_trifft(e["wert"], "\n".join(ab[:2])) \
+                        or vergleichsform(ab[0]) == "":
+                    fehler.append(f"{name}/{erw['name']}: Zeile {f['zeile']} enthält den Eintrag nicht")
         elif f["stufe"] == "et.trailer":
             if f["art"] != "trailer" or f["commit"] is None or f["zeile"] is None or f["eintrag"] is None:
                 fehler.append(f"{name}/{erw['name']}: Fund et.trailer braucht art trailer, commit, zeile und eintrag")
@@ -263,7 +370,7 @@ def funde_pruefen(name, fall, schritt, erw, fehler):
     # Stufe 18 (Identitaet und Trailer): die Funde der Erwartung sind genau die, die die Regeln des README aus der Eingabe
     # ergeben. Das gilt, wenn das Tor fuer das Zielrepo an ist und keine Stufe vor den Inhaltsstufen entschieden hat.
     if commits and "weitere" not in erw and erw.get("entscheidung") != "nicht_eingetragen" \
-            and (code is None or code in INHALT):
+            and (code is None or code in INHALT) and not ist_loeschen(eingabe):
         soll = stufe_18_erwartet(optionen_von(fall, schritt), commits)
         ist = [(f["stufe"], f["art"], f["commit"], f["zeile"], f["eintrag"]) for f in funde
                if f["stufe"] in ("et.identitaet", "et.trailer")]
@@ -289,20 +396,30 @@ def main():
             return jsonschema.Draft202012Validator({"$ref": f"#/$defs/{teil}", "$defs": schema["$defs"]})
 
     fehler, arten, erwartet_codes, gegenproben, kriterien, faelle = [], {}, set(), set(), set(), {}
-    namen_f = {p.name for p in FAELLE.glob("*.json")}
-    namen_e = {p.name for p in ERWARTET.glob("*.json")}
-    for n in sorted(namen_f ^ namen_e):
-        fehler.append(f"{n}: ohne Gegenstück")
-    for datei in sorted(namen_f & namen_e):
+    namen_f, namen_e, eintraege, gebaut = set(), set(), [], set()
+    for ordner_f, ordner_e, ist_gebaut in PAARE:
+        nf = {p.name for p in ordner_f.glob("*.json")}
+        ne = {p.name for p in ordner_e.glob("*.json")}
+        for n in sorted(nf ^ ne):
+            fehler.append(f"{ordner_f.name}/{n}: ohne Gegenstück")
+        for n in sorted((nf & ne) & (namen_f & namen_e)):
+            fehler.append(f"{n}: in beiden Ordnerpaaren")
+        namen_f |= nf
+        namen_e |= ne
+        for datei in sorted(nf & ne):
+            eintraege.append((ordner_f, ordner_e, datei))
+            if ist_gebaut:
+                gebaut.add(datei[:-5])
+    for ordner_f, ordner_e, datei in sorted(eintraege, key=lambda x: x[2]):
         name = datei[:-5]
         if not re.match(r"^[a-z0-9][a-z0-9-]{0,63}$", name):
             fehler.append(f"{datei}: Name nicht in Kennungsform")
         try:
-            fall, erw = streng(FAELLE / datei), streng(ERWARTET / datei)
+            fall, erw = streng(ordner_f / datei), streng(ordner_e / datei)
         except (ValueError, UnicodeDecodeError) as art:
             fehler.append(f"{datei}: JSON ungültig ({art})")
             continue
-        for ordner in (FAELLE, ERWARTET):
+        for ordner in (ordner_f, ordner_e):
             werte_pruefen(f"{ordner.name}/{datei}", (ordner / datei).read_text(encoding="utf-8"), fehler)
         teile_pruefen(name, fall, fehler)
         faelle[name] = fall
@@ -351,6 +468,10 @@ def main():
                 continue
             if code is not None:
                 erwartet_codes.add(code)
+            if "ohne_ssh_g" in e:
+                alt = e["ohne_ssh_g"]
+                if "ssh" not in s or alt.get("entscheidung") != "abgelehnt" or alt.get("code") not in INHALT:
+                    fehler.append(f"{name}/{e.get('name')}: ohne_ssh_g nur fuer einen ssh-Schritt und nur als Inhaltspruefung")
             if "gate_code" in e:
                 erwartet_codes.add(e["gate_code"])
                 if "befehl" not in s:
@@ -402,10 +523,11 @@ def main():
         fehler.append(f"README.md: Kriteriumsfall {n} fehlt")
     for datei in ("README.md", "export-tor.schema.json", "bau-faelle.py"):
         werte_pruefen(datei, (HIER / datei).read_text(encoding="utf-8"), fehler, mit_host=False)
-    zahl = len(namen_f & namen_e)
+    zahl = len(eintraege)
     print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema "
           f"{'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema)'}")
-    print(f"  erst mit dem Bau prüfbar: {zahl} Fälle ({', '.join(f'{a} {n}' for a, n in sorted(arten.items()))}); "
+    print(f"  gebaut {len(gebaut)}, ausstehend {zahl - len(gebaut)}: {zahl} Fälle "
+          f"({', '.join(f'{a} {n}' for a, n in sorted(arten.items()))}); "
           f"abgedeckt: {len(kriterien & ANFORDERUNGEN)} Anforderungen, {len(erwartet_codes)} Codes")
     for zeile in fehler:
         print(f"  FEHLER {zeile}")

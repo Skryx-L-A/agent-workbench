@@ -310,6 +310,7 @@ fn start(w: &Wegwerf, firma: bool) -> Value {
         "stelle": {"ordner": st.to_string_lossy(), "erwartet": {"uid": uid}},
         "firmenvorgabe": datei.to_string_lossy(),
         "vorgabe_helfer": w.0.join("helfer.sock").to_string_lossy(),
+        "protokoll": protokoll(w),
         "einschluss_probelauf": "2026-11-27",
     });
     if firma {
@@ -789,4 +790,13 @@ fn der_letzte_start_ist_gestartet_sobald_lauf_laeuft_schickt() {
     );
     assert_eq!(letzter(&c)["ergebnis"], json!("gestartet"));
     beenden(p);
+}
+
+/// The folder of the chain `<w>/protokoll` with the mode 0700, for `lauf.protokoll` next to every `lauf.firmenvorgabe` (contract, Nachtrag
+/// 04.12.2026, DI-P3: without it the Firmenvorgabe does not count).
+fn protokoll(w: &Wegwerf) -> String {
+    let ordner = w.0.join("protokoll");
+    std::fs::create_dir_all(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    ordner.to_string_lossy().into_owned()
 }

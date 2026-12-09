@@ -1,0 +1,19 @@
+{
+ "name": "export-betrag",
+ "anforderungen": ["A86"],
+ "beschreibung": "Einheit 2 (Cent): 12345 wird 123.45, 7 wird 007 und dann 0.07. Eine Zeile ohne Projekt steht mit leerem Projekt und leerem Kunden zuletzt.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 2},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-2", "projekt": null, "route": "lokal-beispiel", "kosten": 7, "waehrung": "EUR", "einheit": 2}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 12345, "waehrung": "EUR", "einheit": 2}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["export", "einheit"],
+  "stdout": {"export": {"zeilen": 2}, "einheit": 2},
+  "export": "monat;projekt;kunde;art;anzahl;ohne_preis;waehrung;einheit;summe;betrag\r\n2026-12;p-eins;;aufruf;1;0;EUR;2;12345;123.45\r\n2026-12;;;aufruf;1;0;EUR;2;7;0.07\r\n"
+ }
+}

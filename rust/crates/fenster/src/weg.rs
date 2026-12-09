@@ -30,4 +30,7 @@ pub trait Weg {
     fn geschlossen(&self) -> Luecken;
     /// Whether this path is a mock-up: then every picture of the window carries the caption of OF8 point 3.
     fn ist_attrappe(&self) -> bool;
+    /// Only a mock-up: adds a paused and a switched off session to its list for the pictures of E10 and E11; a real path
+    /// does nothing.
+    fn ruhende_zeigen(&mut self) {}
 }

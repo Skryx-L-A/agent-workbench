@@ -1,0 +1,193 @@
+{
+ "beschreibung": "AWS-Kennung: AKIA oder ASIA und genau 16 Grossbuchstaben oder Ziffern, als ganzes Wort",
+ "anforderungen": [
+  "A82"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.geheimnis",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.geheimnis"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "akia-16",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "conf/aws.env",
+      "art": "neu",
+      "inhalt": {
+       "teile": [
+        "AWS_ACCESS_KEY_ID=AK",
+        "IA",
+        "BEISPIEL12345678\n"
+       ]
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "asia-16",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "conf/aws.env",
+      "art": "neu",
+      "inhalt": {
+       "teile": [
+        "x = \"AS",
+        "IA",
+        "BEISPIEL12345678\"\n"
+       ]
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "akia-17",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "conf/aws.env",
+      "art": "neu",
+      "inhalt": {
+       "teile": [
+        "AK",
+        "IA",
+        "BEISPIEL123456789\n"
+       ]
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "akia-15",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "conf/aws.env",
+      "art": "neu",
+      "inhalt": {
+       "text": "AKIABEISPIEL1234567\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

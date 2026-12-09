@@ -1,0 +1,155 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "harnesses",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "GEMINI.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": ".codex/config.toml",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 2,
+     "commit": null,
+     "datei": ".gemini/settings.json",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 3,
+     "commit": null,
+     "datei": ".cursor/rules/a.mdc",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 4,
+     "commit": null,
+     "datei": ".cursorrules",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 5,
+     "commit": null,
+     "datei": ".aider.conf.yml",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 6,
+     "commit": null,
+     "datei": ".windsurfrules",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 7,
+     "commit": null,
+     "datei": ".github/instructions/a.instructions.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 8,
+     "commit": null,
+     "datei": ".github/prompts/b.prompt.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 9,
+     "commit": null,
+     "datei": ".pi-workers/results/lauf/ERGEBNIS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 10,
+     "commit": null,
+     "datei": "AGENT.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "schreibweisen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md ",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS​.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 2,
+     "commit": null,
+     "datei": "CLAUDE.md.",
+     "zeile": null,
+     "art": "claude",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "aehnlich",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

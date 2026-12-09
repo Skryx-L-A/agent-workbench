@@ -1,0 +1,212 @@
+{
+ "name": "inventar-pflege-ungueltig",
+ "anforderungen": [
+  "A94"
+ ],
+ "beschreibung": "ungültige Pflegewerte: Status außerhalb der Liste, Datum ohne Kalendertag, Datum in anderer Form, leerer Zweck, null als Zweck (ein leeres Feld fehlt), Verantwortlicher ohne Kennungsform, Doppel, unbekannter Harness, Modellname mit Leerzeichen, unbekannte Art, klasse als Pflegefeld (die Klasse kommt aus der Konfiguration), art fehlt; je ebenen.wert_ungueltig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "status": "gesperrt"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "pruefdatum": "2026-02-30"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "pruefdatum": "30.11.2026"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "zweck": ""
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "zweck": null
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "verantwortlich": "Max Muster"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel"
+     },
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "status": "aktiv"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "harness",
+      "name": "aider"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "modell",
+      "name": "kein modell"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "gateway",
+      "name": "x"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "klasse": "intern"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "name": "cloud-beispiel"
+     }
+    ]
+   }
+  }
+ ]
+}

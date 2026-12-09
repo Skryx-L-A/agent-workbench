@@ -1,0 +1,313 @@
+{
+ "beschreibung": "Ein annotierter Tag: Nachricht und Tagger laufen durch alle Stufen fuer Nachrichten und Identitaeten",
+ "anforderungen": [
+  "A81",
+  "A160"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.sperrliste",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.sperrliste"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ],
+   "gesperrte_zweige": []
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
+ ],
+ "schritte": [
+  {
+   "name": "tag-objekt",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "refs/tags/v1",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Version fuer Beispielkunde",
+      "autor": {
+       "name": "Erika Beispiel",
+       "mail": "tagger@example.invalid"
+      },
+      "committer": {
+       "name": "Erika Beispiel",
+       "mail": "tagger@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "hook-tag-objekt",
+   "weg": "hook",
+   "befehl": "git push origin v1",
+   "tag_objekt": true,
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "refs/tags/v1",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Version fuer Beispielkunde",
+      "autor": {
+       "name": "Erika Beispiel",
+       "mail": "tagger@example.invalid"
+      },
+      "committer": {
+       "name": "Erika Beispiel",
+       "mail": "tagger@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "hook-tag-sauber",
+   "weg": "hook",
+   "befehl": "git push origin v1",
+   "tag_objekt": true,
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "refs/tags/v1",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Version 1",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "hook-tag-name",
+   "weg": "hook",
+   "befehl": "git push origin beispielkunde-1.0:refs/tags/v1",
+   "tag_objekt": "beispielkunde-1.0",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "refs/tags/v1",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Version 1",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "hook-tag-name-gleich",
+   "weg": "hook",
+   "befehl": "git push origin v1",
+   "tag_objekt": "v1",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "refs/tags/v1",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     },
+     {
+      "hash": "2222222222222222222222222222222222222222",
+      "nachricht": "Version 1",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

@@ -15,9 +15,11 @@
    ]
   }
  },
+ "kette": {},
  "name": "die2_vorgabe_start",
  "regeln": [
-  "DI-E2"
+  "DI-E2",
+  "DI-P3"
  ],
  "schritte": [
   {
@@ -124,7 +126,8 @@
     120,
     14
    ],
-   "programm": "@laufkind"
+   "programm": "@laufkind",
+   "protokoll": "@protokoll"
   },
   "pruefmodus": true,
   "socket": {

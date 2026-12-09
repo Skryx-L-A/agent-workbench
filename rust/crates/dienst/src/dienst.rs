@@ -37,8 +37,8 @@ use crate::json::{ereignis_lesen, unhex};
 use crate::lokal::{Lokal, Neu, Wer};
 use crate::meldung::{Meldeweg, SOCKET_NAME};
 use crate::rahmen::{
-    A_ABLEHNUNG, A_EREIGNIS, A_FEHLER, A_KERNFEHLER, A_NACHRICHT, A_RASTER, A_STUMM, A_UHR,
-    A_ZUSTAND, rahmen,
+    A_ABLEHNUNG, A_EINGANG, A_EREIGNIS, A_FEHLER, A_KERNFEHLER, A_NACHRICHT, A_RASTER, A_STUMM,
+    A_UHR, A_ZUSTAND, rahmen,
 };
 use crate::rechte::{ordner_oeffnen, socket_binden};
 use crate::sitzung::{
@@ -350,13 +350,50 @@ fn ebenen_laden(cfg: &Startdatei) -> crate::ebenen::Ebenen {
         };
         crate::firmenvorgabe::pruefen(pfad, eigner)
     });
-    let klassen = einstellungen_laden(&lauf.einstellungen)
+    // read once: the classes and the notices of the duty file come from the same bytes
+    let roh = crate::starten::einstellungen_roh(&lauf.einstellungen);
+    let klassen = roh
+        .as_deref()
+        .and_then(|r| einstellungen::lesen(r).ok())
         .map(|e| e.klassen().to_vec())
         .unwrap_or_default();
+    // contract 5, section 6.10: `neu` of a file refused after H4 (by the mapping or a value of `werte`) is the checksum of its content
+    let inhalt = geprueft
+        .as_ref()
+        .and_then(|g| g.as_ref().ok())
+        .map(|fv| fv.inhalt.clone());
     let ort = lauf.stelle.as_ref();
-    let eb = crate::ebenen::Ebenen::laden(geprueft, klassen, Vec::new(), ort.is_some(), |konto| {
-        pseudonym_von(ort, konto)
-    });
+    let mut eb = crate::ebenen::Ebenen::laden(
+        geprueft,
+        klassen.clone(),
+        Vec::new(),
+        ort.is_some(),
+        |konto| pseudonym_von(ort, konto),
+    );
+    // Nachtrag 04.12.2026, DI-P3: the line of the chain stands before the effect; without it the Firmenvorgabe does not count
+    if lauf.firmenvorgabe.is_some() {
+        let laden = match (eb.startcode(), &inhalt) {
+            (None, Some(i)) => crate::vorgabezeile::pruefsumme(i)
+                .map(|neu| crate::vorgabezeile::Laden::Geladen { neu }),
+            (Some(code), i) => Some(crate::vorgabezeile::Laden::Abgelehnt {
+                code,
+                neu: i.as_ref().and_then(crate::vorgabezeile::pruefsumme),
+            }),
+            (None, None) => None,
+        };
+        let geschrieben = laden.ok_or_else(String::new).and_then(|l| {
+            crate::vorgabezeile::schreiben(
+                lauf.protokoll.as_deref(),
+                &l,
+                crate::stelle::wanduhr_ms(),
+            )
+        });
+        if geschrieben.is_err() {
+            eb = crate::ebenen::Ebenen::protokoll_fehlt(klassen);
+        }
+    }
+    // the notices of the duty file go to the admins with `Einstellungen` (contract, Nachtrag 04.12.2026: Hinweise der Pflichtendatei)
+    eb.einstellungsdatei = roh;
     if let Some(code) = eb.startcode() {
         use std::io::Write;
         let _ = writeln!(
@@ -660,6 +697,8 @@ impl Dienst {
             s.kind_ende = Some(code.unwrap_or(0));
             s.angaben.ohne_code = code.is_none();
         }
+        // Nachtrag 08.12.2026, DI-R8 point 2: a resting entry stays resting
+        crate::ruhe::aus_bestand(&mut s.angaben, x);
         s.arbeitsordner = Some(PathBuf::from(&s.angaben.ordner));
         s.beendet_als = Some(ende);
         Ok(s)
@@ -746,6 +785,10 @@ impl Dienst {
         self.kill_pruefen();
         self.startfristen_pruefen();
         self.waisen_pruefen();
+        // Nachtrag 08.12.2026 (`ruhe.rs`): wakings and folds change the indexes, so only when no step waits
+        if self.arbeit.is_empty() {
+            self.ruhe_runde();
+        }
         self.entfernte_wegnehmen();
     }
 
@@ -1090,15 +1133,17 @@ impl Dienst {
     /// session `k` itself takes nothing out of the list for it; while more than the limit have ended, the one that ended longest ago
     /// and that no viewer subscribes goes into `entfernt` (it leaves the list at once, the session goes at the end of the turn,
     /// [`Self::entfernte_wegnehmen`]). With every old entry subscribed, the list holds more until a later end.
-    fn beendete_begrenzen(&mut self, k: usize) {
+    pub(crate) fn beendete_begrenzen(&mut self, k: usize) {
         let Some(max) = self.cfg.lauf.as_ref().map(|l| l.beendet_max) else {
             return;
         };
         loop {
             let entfernt = &self.entfernt;
+            // a resting session is never counted and never taken out (Nachtrag 08.12.2026, DI-R8 point 3)
             let beendet = |s: &Sitzung| {
                 s.eintrag.is_some()
                     && s.beendet_als.is_some()
+                    && !s.ruht()
                     && !s.sid.as_ref().is_some_and(|sid| entfernt.contains(sid))
             };
             if self.sitzungen.iter().filter(|s| beendet(s)).count() <= max {
@@ -1414,7 +1459,7 @@ impl Dienst {
 
     /// A protocol error (DI3): the viewer is gone for the core at once; one frame `Fehler` goes behind the frames that wait, then
     /// the connection ends. Nothing more is read from it. Other viewers and the core stay as they are.
-    fn fehler(&mut self, nr: u64, code: &str) {
+    pub(crate) fn fehler(&mut self, nr: u64, code: &str) {
         let Some(b) = self.betrachter.get_mut(&nr) else {
             return;
         };
@@ -1559,6 +1604,16 @@ impl Dienst {
                     self.fehler(nr, weiche::NICHT_ERLAUBT);
                 }
             }
+            // Nachtrag 08.12.2026, DI-R7 point 2: the inbox, in the test mode with `lauf` only
+            A_EINGANG => {
+                if !self.cfg.pruefmodus || self.cfg.lauf.is_none() {
+                    return self.fehler(nr, weiche::NICHT_ERLAUBT);
+                }
+                if let Some(wert) = self.json_nutzlast(nr, nutzlast) {
+                    self.eingang_rahmen(nr, &wert);
+                    self.flush_alle();
+                }
+            }
             _ => self.fehler(nr, "art_unbekannt"),
         }
     }
@@ -1587,6 +1642,7 @@ impl Dienst {
     /// A frame `Ereignis` (DI3): checks in the order of the contract, then gives the event to the core with `betrachter` and `t`.
     /// With `lauf` the events `Starten`, `Beenden`, `Umbenennen`, `Fortsetzen`, `Wiederbeleben` and `Loeschen` are the service's own
     /// (Nachtrag 26.11.2026, DI-L3) and the others go to the core of their session.
+    #[allow(clippy::too_many_lines)] // the checks of DI3 and the switch of DI-E5 in the order of the contract
     fn ereignis_rahmen(&mut self, nr: u64, nutzlast: &[u8]) {
         let Some(wert) = self.ereignis_nutzlast(nr, nutzlast) else {
             return;
@@ -1637,6 +1693,8 @@ impl Dienst {
                 "Umbenennen" => self.umbenennen(nr, objekt),
                 "Fortsetzen" => self.fortsetzen(nr, objekt, false),
                 "Wiederbeleben" => self.fortsetzen(nr, objekt, true),
+                // Nachtrag 08.12.2026 (`ruhe.rs`)
+                "Pausieren" | "Abschalten" | "Wecken" => self.ruhe_ereignis(nr, &art, objekt),
                 _ => self.loeschen(nr, objekt),
             }
             self.flush_alle();
@@ -1937,6 +1995,8 @@ impl Dienst {
             .sitzungen
             .iter()
             .filter(|s| !s.sid.as_ref().is_some_and(|sid| self.entfernt.contains(sid)))
+            // the successor of a waking stays out until its fold (Nachtrag 08.12.2026, DI-R5 point 4)
+            .filter(|s| !self.verborgen(s))
             .filter_map(|s| {
                 let sid = s.sid.as_ref()?;
                 let mut x = json!({"id": sid, "harness": s.meta[0], "modell": s.meta[1], "route": s.meta[2],
@@ -2421,7 +2481,8 @@ impl Dienst {
             .and_then(|k| self.sitzungen.get(k))
             .filter(|o| o.eintrag.is_some())
             .ok_or_else(|| Abgelehnt::fest("orchestrator_unbekannt"))?;
-        if o.ist_beendet() {
+        // a resting session is no running orchestrator (Nachtrag 08.12.2026, DI-R6 point 5)
+        if o.ist_beendet() || o.ruht() {
             return Err(Abgelehnt::fest("orchestrator_beendet"));
         }
         if o.angaben.orchestrator.is_some() {
@@ -2494,6 +2555,10 @@ impl Dienst {
         let Some(k) = self.finde(sid) else {
             return self.ablehnen(nr, &json!({"grund": "sitzung_unbekannt"}));
         };
+        // Nachtrag 08.12.2026, DI-R6 point 1
+        if self.sitzungen[k].ruht() {
+            return self.ruhe_beenden(nr, k);
+        }
         if self.sitzungen[k].ist_beendet() {
             return self.ablehnen(nr, &json!({"grund": "sitzung_beendet"}));
         }
@@ -2674,7 +2739,8 @@ impl Dienst {
         // (a second call, from `drop`, writes the same content again)
         if self.cfg.lauf.as_ref().is_some_and(|l| l.bestand.is_some()) {
             for s in &mut self.sitzungen {
-                if s.eintrag.is_some() && !s.ist_beendet() {
+                // a resting session stays resting (Nachtrag 08.12.2026, DI-R8 point 2)
+                if s.eintrag.is_some() && !s.ist_beendet() && !s.ruht() {
                     s.angaben.ende = Some(crate::verwaltung::EndeArt::Dienstende);
                     s.grund = Some("dienst.ende".to_owned());
                 }

@@ -1913,8 +1913,142 @@ fn every_profile_ends_its_mounts_with_dev_run_and_the_root_read_only() {
             "{}",
             b.harness
         );
-        assert_eq!(a.iter().filter(|x| *x == "--remount-ro").count(), 3);
+        // opencode has one more: its empty folder of settings below the home, long before the end
+        let eigene = usize::from(b.harness == HARNESS_OPENCODE);
+        assert_eq!(
+            a.iter().filter(|x| *x == "--remount-ro").count(),
+            3 + eigene,
+            "{}",
+            b.harness
+        );
     }
+}
+
+// --- the folder of settings of opencode below the home (decision of the orchestrator, 08.12.2026) ---
+
+/// The part of the folder of settings of opencode in a profile with the home `/home/u` (after its `--size`).
+const OC_HEIM: &str = "--perms 0500 --tmpfs /home/u/.opencode --symlink /dev/null /home/u/.opencode/.gitignore \
+                       --remount-ro /home/u/.opencode";
+
+#[test]
+fn opencode_gets_a_read_only_dot_opencode_with_only_its_link_right_after_the_home() {
+    for b in [opencode_muster(), mit_huelle()] {
+        let a = bauen(&b).expect("builds").argumente();
+        let heim = b.heim.to_string_lossy().into_owned();
+        assert_eq!(heim, "/home/u");
+        let teil = format!("--size 16777216 --perms 0700 --tmpfs {heim} --size 16777216 {OC_HEIM}");
+        let stelle = folge(&a, &teil).expect("right after the tmpfs of the home");
+        // before every other mount below the home, and only these three words name the folder
+        let zustand = folge(
+            &a,
+            &format!("--bind /var/tmp/z/s-1 {heim}/.opencode-sitzung"),
+        )
+        .expect("state folder");
+        assert!(stelle < zustand, "{a:?}");
+        let ordner = format!("{heim}/.opencode");
+        assert_eq!(
+            a.iter()
+                .filter(|x| Path::new(x.as_str()).starts_with(&ordner))
+                .count(),
+            3,
+            "{a:?}"
+        );
+        assert_eq!(kopf_pruefen(&kopf(&b), &b.heim, "opencode", 1000), Ok(()));
+    }
+    // no other harness gets it
+    for b in [
+        muster(),
+        pi_muster(),
+        cloud_muster(Verteilung::Ubuntu),
+        mit_policy(),
+    ] {
+        let a = bauen(&b).expect("builds").argumente();
+        assert!(
+            !a.iter()
+                .any(|x| Path::new(x.as_str()).starts_with("/home/u/.opencode")),
+            "{}",
+            b.harness
+        );
+    }
+}
+
+#[test]
+fn the_check_of_the_text_wants_the_read_only_dot_opencode_of_opencode() {
+    let k = kopf(&opencode_muster());
+    let pruef = |k: &[String]| pruefen_als(k, "opencode");
+    assert_eq!(pruef(&k), Ok(()));
+    let fehlt = Err(Fehler::Verboten(
+        "profile of opencode lacks its empty read-only .opencode",
+    ));
+    let genannt = Err(Fehler::Verboten(
+        "a word of the profile names the .opencode of opencode",
+    ));
+    // the part without one of its pieces, with another mode or another link, or in another order: a word that names
+    // the folder outside the whole part, or no part at all
+    for neu in [
+        "",
+        "--perms 0500 --tmpfs /home/u/.opencode --symlink /dev/null /home/u/.opencode/.gitignore",
+        "--perms 0500 --tmpfs /home/u/.opencode --remount-ro /home/u/.opencode",
+        "--symlink /dev/null /home/u/.opencode/.gitignore --remount-ro /home/u/.opencode",
+        "--perms 0700 --tmpfs /home/u/.opencode --symlink /dev/null /home/u/.opencode/.gitignore \
+         --remount-ro /home/u/.opencode",
+        "--perms 0500 --tmpfs /home/u/.opencode --symlink /srv/x /home/u/.opencode/.gitignore \
+         --remount-ro /home/u/.opencode",
+        "--perms 0500 --tmpfs /home/u/.opencode --remount-ro /home/u/.opencode --symlink /dev/null \
+         /home/u/.opencode/.gitignore",
+    ] {
+        let k2 = kopf_ersetzt(&k, OC_HEIM, neu);
+        let r = pruef(&k2);
+        assert!(r == fehlt || r == genannt, "{neu}: {r:?}");
+        assert_ne!(r, Ok(()), "{neu}");
+    }
+    // twice
+    assert_eq!(
+        pruef(&kopf_ersetzt(&k, OC_HEIM, &format!("{OC_HEIM} {OC_HEIM}"))),
+        fehlt
+    );
+    // before the tmpfs of the home, which would hide it
+    let heim = "--size 16777216 --perms 0700 --tmpfs /home/u";
+    let k2 = kopf_ersetzt(&k, &format!("{heim} --size 16777216 {OC_HEIM}"), "");
+    let k2 = kopf_ersetzt(
+        &k2,
+        "--perms 0700 --dir /run/user/1000",
+        &format!("--perms 0700 --dir /run/user/1000 --size 16777216 {OC_HEIM} {heim}"),
+    );
+    assert_eq!(pruef(&k2), fehlt);
+    // any other word at or below the folder: a bind of the working folder there, a file, a link, a folder, a variable
+    for zusatz in [
+        "--bind /home/u/.opencode /home/u/.opencode",
+        "--bind /srv/a /home/u/.opencode/x",
+        "--ro-bind /srv/opencode.json /home/u/.opencode/opencode.json",
+        "--symlink /srv/x /home/u/.opencode/opencode.json",
+        "--tmpfs /home/u/.opencode",
+        "--remount-ro /home/u/.opencode",
+        "--setenv OPENCODE_CONFIG_DIR /home/u/.opencode",
+    ] {
+        let k2 = kopf_ersetzt(&k, OC_HEIM, &format!("{OC_HEIM} {zusatz}"));
+        assert_eq!(pruef(&k2), genannt, "{zusatz}");
+    }
+    // a name that only begins like it is another folder
+    let k2 = kopf_ersetzt(
+        &k,
+        OC_HEIM,
+        &format!("{OC_HEIM} --tmpfs /home/u/.opencode2"),
+    );
+    assert_eq!(pruef(&k2), Ok(()));
+    // for another harness the remount of that place is no part of the read-only end
+    let p = kopf(&pi_muster());
+    let p2 = kopf_ersetzt(
+        &p,
+        "--remount-ro /dev",
+        &format!("--size 16777216 {OC_HEIM} --remount-ro /dev"),
+    );
+    assert_eq!(
+        pruefen_als(&p2, "pi"),
+        Err(Fehler::Verboten(
+            "profile lacks the read-only root at its end"
+        ))
+    );
 }
 
 #[test]

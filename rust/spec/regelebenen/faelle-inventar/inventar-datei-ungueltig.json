@@ -1,0 +1,32 @@
+{
+ "name": "inventar-datei-ungueltig",
+ "anforderungen": [
+  "A94"
+ ],
+ "beschreibung": "die Datei ist kein JSON: ebenen.datei_ungueltig mit dem Code von Vertrag 2",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "datei": "{"
+}

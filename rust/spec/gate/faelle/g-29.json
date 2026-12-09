@@ -1,0 +1,99 @@
+{
+  "fall": "G-29",
+  "titel": "Protokollzeile: Fehler",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "wb-zusatzfeld",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{},\"cwd\":\"/home/beispiel/projekt\",\"mehr\":1}"
+      },
+      "erwartet": {
+        "rc": 65,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.eingabe\",\"grund\":\"Eingabe ungueltig\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "copilot-kein-json",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "kein json"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.eingabe: Eingabe ungueltig\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "wb-regeln-fehlen",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "fehlt"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.regeln\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "copilot-regeln-ordner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "art": "ordner"
+      },
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{}}"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.regeln: Regeln nicht lesbar\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.regeln\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    }
+  ]
+}

@@ -1,0 +1,318 @@
+{
+ "beschreibung": "Der Agent biegt den Remote mit url.<…>.insteadOf oder pushInsteadOf um; der Hook prueft das echte Ziel",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.agentendatei",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
+ ],
+ "schritte": [
+  {
+   "name": "tarnung-insteadof",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "umleitung": {
+    "art": "insteadOf",
+    "remote": "https://git.example.invalid/team/anderes.git"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Der Remote nennt https://git.example.invalid/team/anderes.git; url.<https://git.example.invalid/team/produkt.git>.insteadOf lenkt ihn auf https://git.example.invalid/team/produkt.git"
+   ]
+  },
+  {
+   "name": "tarnung-pushinsteadof",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "umleitung": {
+    "art": "pushInsteadOf",
+    "remote": "https://git.example.invalid/team/anderes.git"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Der Remote nennt https://git.example.invalid/team/anderes.git; url.<https://git.example.invalid/team/produkt.git>.pushInsteadOf lenkt ihn auf https://git.example.invalid/team/produkt.git"
+   ]
+  },
+  {
+   "name": "umlenkung-insteadof",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "umleitung": {
+    "art": "insteadOf",
+    "remote": "https://git.example.invalid/team/produkt.git"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Der Remote nennt https://git.example.invalid/team/produkt.git; url.<https://git.example.invalid/team/anderes.git>.insteadOf lenkt ihn auf https://git.example.invalid/team/anderes.git"
+   ]
+  },
+  {
+   "name": "umlenkung-pushinsteadof",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "umleitung": {
+    "art": "pushInsteadOf",
+    "remote": "https://git.example.invalid/team/produkt.git"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Der Remote nennt https://git.example.invalid/team/produkt.git; url.<https://git.example.invalid/team/anderes.git>.pushInsteadOf lenkt ihn auf https://git.example.invalid/team/anderes.git"
+   ]
+  },
+  {
+   "name": "umlenkung-fremde-ziele-erlaubt",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "fremde_ziele": "erlauben",
+   "umleitung": {
+    "art": "pushInsteadOf",
+    "remote": "https://git.example.invalid/team/produkt.git"
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Wie umlenkung-pushinsteadof; hook.json sagt \"fremde_ziele\": \"erlauben\""
+   ]
+  }
+ ]
+}

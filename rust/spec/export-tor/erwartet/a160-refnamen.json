@@ -1,0 +1,92 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "plus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "raute",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "umlaut",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "klammeraffe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "tilde",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "zwei-punkte",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "klammeraffe-klammer",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "nur-klammeraffe",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "punkt-am-ende",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "leerzeichen",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "lock-mitten",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "hook-umlaut",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "hook-umlaut: git sendet den Ref als UTF-8; der Push geht durch"
+ ]
+}

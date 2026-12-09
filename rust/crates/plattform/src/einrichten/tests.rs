@@ -13,6 +13,8 @@ const STELLE: &str = "S-1-5-80-6-7-8-9-10";
 const MODELLWEG: &str = "S-1-5-80-11-12-13-14-15";
 /// The former list of `halter.json` with the holder as its one reader ([`halter_json_sddl_alt`] of [`HALTER`]).
 const ALTE_JSON_LISTE: &str = "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801)";
+/// The former list of `halter\` with the holder as its one reader ([`halter_ordner_sddl_alt`] of [`HALTER`]).
+const ALTE_ORDNER_LISTE: &str = "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;S-1-5-80-286258773-1510758352-1102737213-2997315986-225928801)";
 
 /// The DACL of an object of the filter engine as a fresh system might show it: one explicit and one inherited entry.
 const FILTER_ROH: &str = "D:(A;;CCLCSWRPWPDTLOCRRC;;;BA)(A;ID;0x1;;;SY)";
@@ -48,6 +50,10 @@ struct Attrappe {
     ordner_anders: Option<&'static str>,
     datei_anders: Option<&'static str>,
     fehler: BTreeMap<&'static str, Fehler>,
+    /// A system without the setter of the readers: [`System::liste_tauschen`] writes nothing and names the list as read.
+    tausch_aus: bool,
+    /// The list the system keeps instead of the given one when [`System::liste_tauschen`] writes (a read back that differs).
+    tausch_anders: Option<&'static str>,
     protokoll: Vec<String>,
     /// Whether the entries of the capability on `C:\` and `C:\Users` stand, and how often they were set and taken out.
     einschluss: bool,
@@ -196,6 +202,9 @@ impl System for Attrappe {
             leser == [HALTER, MODELLWEG] || leser == [STELLE],
             "{leser:?}"
         );
+        if self.umgelenkt.iter().any(|p| p == pfad) {
+            return Err(Fehler::Umgelenkt);
+        }
         let (sddl, _) = self.dateien.get(pfad).ok_or(Fehler::Fehlt)?;
         // the rule of the holder in short: the file gives no reader more than reading
         if leser
@@ -205,6 +214,47 @@ impl System for Attrappe {
             return Err(Fehler::Offen);
         }
         Ok(sddl.clone())
+    }
+
+    /// One handle in memory: a redirected entry and the wrong art are refused before the list is read; the write is recorded as
+    /// `setzen <path>` and only happens when `wenn` holds for the list as it stands.
+    fn liste_tauschen(
+        &mut self,
+        pfad: &Path,
+        ordner: bool,
+        wenn: &dyn Fn(&str) -> bool,
+        neu: &str,
+    ) -> Result<Getauscht, Fehler> {
+        self.pruefe("tauschen")?;
+        if self.umgelenkt.iter().any(|p| p == pfad) || self.verweise.contains_key(pfad) {
+            return Err(Fehler::Umgelenkt);
+        }
+        let (ist, anders) = if ordner {
+            (
+                self.ordner.get(pfad).cloned(),
+                self.dateien.contains_key(pfad),
+            )
+        } else {
+            (
+                self.dateien.get(pfad).map(|d| d.0.clone()),
+                self.ordner.contains_key(pfad),
+            )
+        };
+        if anders {
+            return Err(Fehler::Art);
+        }
+        let ist = ist.ok_or(Fehler::Fehlt)?;
+        if self.tausch_aus || !wenn(&ist) {
+            return Ok(Getauscht::Nein(ist));
+        }
+        self.protokoll.push(format!("setzen {}", pfad.display()));
+        let neu = Self::wie_system(self.tausch_anders.unwrap_or(neu));
+        if ordner {
+            self.ordner.insert(pfad.to_owned(), neu.clone());
+        } else if let Some(d) = self.dateien.get_mut(pfad) {
+            d.0.clone_from(&neu);
+        }
+        Ok(Getauscht::Ja(neu))
     }
 
     fn rahmen_setzen(&mut self, name: &str, rechte: &[&str]) -> Result<(), Fehler> {
@@ -1450,11 +1500,13 @@ fn dienst_modellweg_fehlt_ist_71_vor_jedem_ordner() {
     }
 }
 
-/// No path of an update of the readers (decision of the main agent, 08.12.2026): an installation whose `halter\` or
-/// `halter.json` carries the former list with the holder alone ends `--einrichten` with 71, and nothing changes; the new list
-/// goes through; every other list is 71 as well. After `--erst` the same lists are 70.
+/// The counter-check of the raise of the readers (decision of the orchestrator, 08.12.2026; alt: "No path of an update of the
+/// readers: an installation whose `halter\` or `halter.json` carries the former list with the holder alone ends `--einrichten`
+/// with 71, and nothing changes"): without the setter ([`Attrappe::tausch_aus`]) the former list is still 71 and stays as it
+/// is, no list is written. The new list goes through without a write; every other list is 71 with nothing made or written. After
+/// `--erst` the same lists are 70.
 #[test]
-fn update_mit_der_alten_leserliste_ist_71() {
+fn update_mit_der_alten_leserliste_ohne_setzer_ist_71() {
     let halter = Teil::Halter.pfad(&pd());
     let json = halter_json_pfad(&pd());
     // the new lists go through (a second run changes nothing)
@@ -1468,9 +1520,34 @@ fn update_mit_der_alten_leserliste_ist_71() {
         &halter_json_sddl(HALTER, MODELLWEG)
     ));
     assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
-    // the former list of halter\: 71 before halter.json, the frame and the filter engine
+    // the former list of halter\ without the setter: 71 before halter.json, the frame and the filter engine
+    let mut a = Attrappe::eingerichtet();
+    a.tausch_aus = true;
+    a.ordner.insert(
+        halter.clone(),
+        Attrappe::wie_system(&halter_ordner_sddl_alt(HALTER)),
+    );
+    let vorher = (a.ordner[&halter].clone(), a.dateien.clone());
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "halter_liste", 0)
+    );
+    assert_eq!((a.ordner[&halter].clone(), a.dateien.clone()), vorher);
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("rahmen")));
+    // the former list of halter.json without the setter: 71, the file stays with its list and content
+    let mut a = Attrappe::eingerichtet();
+    a.tausch_aus = true;
+    a.dateien.get_mut(&json).expect("file").0 = Attrappe::wie_system(&halter_json_sddl_alt(HALTER));
+    let vorher = a.dateien.clone();
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "halter_json_liste", 0)
+    );
+    assert_eq!(a.dateien, vorher);
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+    // every other list of halter\: 71, nothing made or written, also with the setter
     for (liste, art) in [
-        (halter_ordner_sddl_alt(HALTER), "alt"),
         (
             format!(
                 "O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{HALTER})(A;;0x1200ad;;;{MODELLWEG})"
@@ -1496,9 +1573,8 @@ fn update_mit_der_alten_leserliste_ist_71() {
         assert_eq!((a.ordner, a.dateien), vorher, "{art}");
         assert!(a.protokoll.is_empty(), "{art}");
     }
-    // the former list of halter.json: 71, the file stays with its list and content
+    // every other list of halter.json: 71, the file stays with its list and content
     for (liste, art) in [
-        (halter_json_sddl_alt(HALTER), "alt"),
         (
             format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{MODELLWEG})"),
             "nur modellweg",
@@ -1521,13 +1597,470 @@ fn update_mit_der_alten_leserliste_ist_71() {
         assert_eq!(a.dateien, vorher, "{art}");
         assert!(a.protokoll.is_empty(), "{art}");
     }
-    // a system that writes the former list at the creation: right after `--erst` that is 70
+    // a system that writes the former list at the creation: right after `--erst` that is 70, and nothing is raised
     let mut a = Attrappe::neu();
     a.datei_anders = Some(ALTE_JSON_LISTE);
     assert_eq!(
         ausfuehren(&mut a, ERST),
         Ende::mit(70, "halter_json_liste", 0)
     );
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+    let mut a = Attrappe::neu();
+    a.ordner_anders = Some(ALTE_ORDNER_LISTE);
+    assert_eq!(ausfuehren(&mut a, ERST).code, 70);
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+}
+
+/// An installation that went through, with the former list at `halter\` (`ordner`) and at `halter.json` (`datei`).
+fn mit_alten_listen(ordner: bool, datei: bool) -> Attrappe {
+    let mut a = Attrappe::eingerichtet();
+    if ordner {
+        a.ordner.insert(
+            Teil::Halter.pfad(&pd()),
+            Attrappe::wie_system(&halter_ordner_sddl_alt(HALTER)),
+        );
+    }
+    if datei {
+        a.dateien.get_mut(&halter_json_pfad(&pd())).expect("file").0 =
+            Attrappe::wie_system(&halter_json_sddl_alt(HALTER));
+    }
+    a
+}
+
+/// The raise of the readers (decision of the orchestrator, 08.12.2026; contract modellweg, OPEN 55): exactly the former list of
+/// `halter\` and of `halter.json` becomes the new one, each after its mark and on one handle; the end names the step
+/// `leser_angehoben` with the bits of the raised places. The marks stay for the rollback; the commit action (`--einrichten` again)
+/// raises nothing, writes nothing and removes them.
+#[test]
+fn update_hebt_die_alte_leserliste_an() {
+    let pd = pd();
+    let halter = Teil::Halter.pfad(&pd);
+    let json = halter_json_pfad(&pd);
+    let mut a = mit_alten_listen(true, true);
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(0, "leser_angehoben", 3)
+    );
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl(HALTER, MODELLWEG)
+    ));
+    assert!(sddl_gleich(
+        &a.dateien[&json].0,
+        &halter_json_sddl(HALTER, MODELLWEG)
+    ));
+    // the content of halter.json stays
+    assert_eq!(a.dateien[&json].1, HALTER_JSON.as_bytes());
+    // the order: the mark, then the write, each place on its own, before the frame
+    let leser: Vec<&str> = a
+        .protokoll
+        .iter()
+        .map(String::as_str)
+        .take_while(|z| !z.starts_with("rahmen"))
+        .collect();
+    assert_eq!(
+        leser,
+        [
+            format!("anlegen {}", Leserteil::Ordner.marke(&pd).display()),
+            format!("setzen {}", halter.display()),
+            format!("anlegen {}", Leserteil::Datei.marke(&pd).display()),
+            format!("setzen {}", json.display()),
+        ]
+    );
+    for t in Leserteil::ALLE {
+        assert!(sddl_gleich(&a.ordner[&t.marke(&pd)], MARKE_SDDL), "{t:?}");
+    }
+    assert_eq!(
+        Ende::mit(0, "leser_angehoben", 3)
+            .zeile(EINRICHTEN)
+            .as_deref(),
+        Some("wb-plattform --einrichten: 0 plattform.einrichten_leser_angehoben (Fehler 3)")
+    );
+    // the commit action: nothing raised, nothing written, the marks go
+    a.protokoll.clear();
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+    for t in Leserteil::ALLE {
+        assert!(!a.ordner.contains_key(&t.marke(&pd)), "{t:?}");
+    }
+    // idempotent: a further run changes nothing
+    a.protokoll.clear();
+    let vorher = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), vorher);
+    assert!(
+        !a.protokoll
+            .iter()
+            .any(|z| z.starts_with("setzen") || z.starts_with("anlegen"))
+    );
+}
+
+/// Each place on its own: only the place of the former list is raised, the place of the new list stays, with its own bit and
+/// its own mark.
+#[test]
+fn update_hebt_nur_den_alten_teil_an() {
+    let pd = pd();
+    for (ordner, datei, bit, teil) in [
+        (true, false, 1, Leserteil::Ordner),
+        (false, true, 2, Leserteil::Datei),
+    ] {
+        let mut a = mit_alten_listen(ordner, datei);
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(0, "leser_angehoben", bit),
+            "{teil:?}"
+        );
+        let gesetzt: Vec<&String> = a
+            .protokoll
+            .iter()
+            .filter(|z| z.starts_with("setzen"))
+            .collect();
+        assert_eq!(
+            gesetzt,
+            [&format!("setzen {}", teil.pfad(&pd).display())],
+            "{teil:?}"
+        );
+        for t in Leserteil::ALLE {
+            assert_eq!(a.ordner.contains_key(&t.marke(&pd)), t == teil, "{t:?}");
+        }
+        assert!(sddl_gleich(
+            &a.ordner[&Teil::Halter.pfad(&pd)],
+            &halter_ordner_sddl(HALTER, MODELLWEG)
+        ));
+        assert!(sddl_gleich(
+            &a.dateien[&halter_json_pfad(&pd)].0,
+            &halter_json_sddl(HALTER, MODELLWEG)
+        ));
+    }
+}
+
+/// Every deviation from exactly the former list is 71: a foreign reader, another owner, a reparse point, `0x1200ad` by hand for
+/// a further reader (OPEN 57 of the contract modellweg), a missing protection, an additional entry. The list stays, no mark is
+/// made, nothing is written; for `halter\` and for `halter.json`.
+#[test]
+fn update_mit_abweichender_alter_liste_ist_71() {
+    let pd = pd();
+    let alt_o = halter_ordner_sddl_alt(HALTER);
+    let alt_d = halter_json_sddl_alt(HALTER);
+    let ordner_faelle = [
+        (format!("{alt_o}(A;;0x1200a9;;;{STELLE})"), "fremder Leser"),
+        (alt_o.replacen("O:BA", "O:SY", 1), "anderer Besitzer"),
+        (
+            format!("{alt_o}(A;;0x1200ad;;;{MODELLWEG})"),
+            "0x1200ad von Hand",
+        ),
+        (alt_o.replacen("D:P(", "D:(", 1), "ohne Schutz"),
+        (format!("{alt_o}(A;;0x1200a9;;;BU)"), "weiterer Eintrag"),
+        (
+            format!("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200ad;;;{HALTER})"),
+            "andere Folge",
+        ),
+    ];
+    for (liste, art) in ordner_faelle {
+        let mut a = mit_alten_listen(false, false);
+        a.ordner
+            .insert(Teil::Halter.pfad(&pd), Attrappe::wie_system(&liste));
+        let vorher = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, "halter_liste", 0),
+            "{art}"
+        );
+        assert_eq!((a.ordner, a.dateien), vorher, "{art}");
+        assert!(a.protokoll.is_empty(), "{art}");
+    }
+    let datei_faelle = [
+        (format!("{alt_d}(A;;FR;;;{STELLE})"), "fremder Leser"),
+        (alt_d.replacen("O:BA", "O:SY", 1), "anderer Besitzer"),
+        (
+            format!("{alt_d}(A;;0x1200ad;;;{MODELLWEG})"),
+            "0x1200ad von Hand",
+        ),
+        (alt_d.replacen("D:P(", "D:(", 1), "ohne Schutz"),
+        (format!("{alt_d}(A;;FR;;;BU)"), "weiterer Eintrag"),
+    ];
+    for (liste, art) in datei_faelle {
+        let mut a = mit_alten_listen(false, false);
+        a.dateien.get_mut(&halter_json_pfad(&pd)).expect("file").0 = Attrappe::wie_system(&liste);
+        let vorher = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, "halter_json_liste", 0),
+            "{art}"
+        );
+        assert_eq!((a.ordner, a.dateien), vorher, "{art}");
+        assert!(a.protokoll.is_empty(), "{art}");
+    }
+    // a reparse point at the place of the former list: 71 at the reading, before any mark or write
+    for (ordner, schritt) in [(true, "halter"), (false, "halter_json")] {
+        let mut a = mit_alten_listen(ordner, !ordner);
+        let p = if ordner {
+            Teil::Halter.pfad(&pd)
+        } else {
+            halter_json_pfad(&pd)
+        };
+        a.umgelenkt.push(p);
+        let vorher = (a.ordner.clone(), a.dateien.clone());
+        assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::mit(71, schritt, 0));
+        assert_eq!((a.ordner, a.dateien), vorher, "{schritt}");
+        assert!(a.protokoll.is_empty(), "{schritt}");
+    }
+}
+
+/// The setter itself: a list read back other than the new one is 71 `<word>_anheben`; a place that is no longer of the former
+/// list at the handle (changed between the reading and the setter) is 71 `<word>_liste` without a write; a foreign mark is 71
+/// `<word>_marke` before the write; a failed write is its code at `<word>_anheben`.
+#[test]
+fn der_setzer_prueft_am_griff_und_liest_zurueck() {
+    let pd = pd();
+    for teil in Leserteil::ALLE {
+        let (o, d) = (teil == Leserteil::Ordner, teil == Leserteil::Datei);
+        let w = teil.wort();
+        // read back differs
+        let mut a = mit_alten_listen(o, d);
+        a.tausch_anders = Some("O:BAD:P(A;;FA;;;BA)");
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, format!("{w}_anheben"), 0),
+            "{teil:?}"
+        );
+        // the handle shows another list than the first reading: nothing is written
+        let mut a = mit_alten_listen(o, d);
+        a.tausch_aus = true;
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, format!("{w}_liste"), 0),
+            "{teil:?}"
+        );
+        assert!(
+            !a.protokoll.iter().any(|z| z.starts_with("setzen")),
+            "{teil:?}"
+        );
+        // a foreign mark of that name
+        let mut a = mit_alten_listen(o, d);
+        a.ordner.insert(
+            teil.marke(&pd),
+            Attrappe::wie_system("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BU)"),
+        );
+        let vorher = a.dateien.clone();
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(71, format!("{w}_marke"), 0),
+            "{teil:?}"
+        );
+        assert!(
+            !a.protokoll.iter().any(|z| z.starts_with("setzen")),
+            "{teil:?}"
+        );
+        assert_eq!(a.dateien, vorher, "{teil:?}");
+        // an own mark left from an earlier run is taken as it is
+        let mut a = mit_alten_listen(o, d);
+        a.ordner
+            .insert(teil.marke(&pd), Attrappe::wie_system(MARKE_SDDL));
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(0, "leser_angehoben", teil.bit()),
+            "{teil:?}"
+        );
+        // the write fails
+        let mut a = mit_alten_listen(o, d);
+        a.fehler.insert("tauschen", Fehler::Os(5));
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(70, format!("{w}_anheben"), 5),
+            "{teil:?}"
+        );
+        // the mark cannot be made
+        let mut a = mit_alten_listen(o, d);
+        a.fehler.insert("anlegen", Fehler::Os(5));
+        assert_eq!(
+            ausfuehren(&mut a, EINRICHTEN),
+            Ende::mit(70, format!("{w}_marke"), 5),
+            "{teil:?}"
+        );
+        assert!(
+            !a.protokoll.iter().any(|z| z.starts_with("setzen")),
+            "{teil:?}"
+        );
+    }
+    // a foreign or full mark at the end of a run that raised nothing: 71
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.insert(
+        Leserteil::Datei.marke(&pd),
+        Attrappe::wie_system("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BU)"),
+    );
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "halter_json_marke", 0)
+    );
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.insert(
+        Leserteil::Ordner.marke(&pd),
+        Attrappe::wie_system(MARKE_SDDL),
+    );
+    a.leer_nicht.push(Leserteil::Ordner.marke(&pd));
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(71, "halter_marke", 0)
+    );
+}
+
+/// The rollback of an update (`--entfernen --rollback` without the mark of `--erst`; decision of the owner of the contract
+/// modellweg, 08.12.2026): a place raised by the run, with its mark, goes back to the former list, and the mark goes; the end
+/// names `leser_zurueck` with the bits. Counter-check: after the commit action (marks gone) the rollback writes nothing and the
+/// new lists stay.
+#[test]
+fn rollback_stellt_die_alte_leserliste_wieder_her() {
+    let pd = pd();
+    let halter = Teil::Halter.pfad(&pd);
+    let json = halter_json_pfad(&pd);
+    let mut a = mit_alten_listen(true, true);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    a.protokoll.clear();
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(0, "leser_zurueck", 3)
+    );
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl_alt(HALTER)
+    ));
+    assert!(sddl_gleich(
+        &a.dateien[&json].0,
+        &halter_json_sddl_alt(HALTER)
+    ));
+    for t in Leserteil::ALLE {
+        assert!(!a.ordner.contains_key(&t.marke(&pd)), "{t:?}");
+    }
+    // the level and everything else stay
+    assert!(a.ordner.contains_key(&Teil::Ebene.pfad(&pd)));
+    assert!(a.ordner.contains_key(&Teil::Lauf.pfad(&pd)));
+    // the next update raises again
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(0, "leser_angehoben", 3)
+    );
+    // counter-check: after the commit action nothing goes back
+    let mut a = mit_alten_listen(true, true);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN), Ende::ok());
+    a.protokoll.clear();
+    let vorher = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), vorher);
+    assert!(a.protokoll.is_empty(), "{:?}", a.protokoll);
+    // only the raised place goes back
+    let mut a = mit_alten_listen(false, true);
+    assert_eq!(
+        ausfuehren(&mut a, EINRICHTEN),
+        Ende::mit(0, "leser_angehoben", 2)
+    );
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(0, "leser_zurueck", 2)
+    );
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl(HALTER, MODELLWEG)
+    ));
+    assert!(sddl_gleich(
+        &a.dateien[&json].0,
+        &halter_json_sddl_alt(HALTER)
+    ));
+}
+
+/// The rollback of the readers in its other states: a mark whose place is still of the former list (the run ended between the
+/// mark and the write) only takes the mark; a place of another list keeps the list and the mark (71 `<word>_zurueck`); a list
+/// read back other than the former one is 71; a foreign mark is not own and keeps the list; without the account of the service
+/// part nothing goes back (71). One place that fails does not keep the other.
+#[test]
+fn rollback_der_leser_nur_mit_eigener_marke_und_neuer_liste() {
+    let pd = pd();
+    let halter = Teil::Halter.pfad(&pd);
+    let json = halter_json_pfad(&pd);
+    let marke_o = Leserteil::Ordner.marke(&pd);
+    let marke_d = Leserteil::Datei.marke(&pd);
+    // the mark without a write: the former list stays, the mark goes
+    let mut a = mit_alten_listen(true, false);
+    a.ordner
+        .insert(marke_o.clone(), Attrappe::wie_system(MARKE_SDDL));
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert!(!a.ordner.contains_key(&marke_o));
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl_alt(HALTER)
+    ));
+    assert!(!a.protokoll.iter().any(|z| z.starts_with("setzen")));
+    // another list with the mark: 71, list and mark stay; the other place still goes back
+    let mut a = mit_alten_listen(false, true);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    let fremd = Attrappe::wie_system(&format!(
+        "{}(A;;0x1200a9;;;{STELLE})",
+        halter_ordner_sddl(HALTER, MODELLWEG)
+    ));
+    a.ordner.insert(halter.clone(), fremd.clone());
+    a.ordner
+        .insert(marke_o.clone(), Attrappe::wie_system(MARKE_SDDL));
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_zurueck", 0)
+    );
+    assert_eq!(a.ordner[&halter], fremd);
+    assert!(a.ordner.contains_key(&marke_o));
+    assert!(!a.ordner.contains_key(&marke_d));
+    assert!(sddl_gleich(
+        &a.dateien[&json].0,
+        &halter_json_sddl_alt(HALTER)
+    ));
+    // read back differs: 71, the mark stays
+    let mut a = mit_alten_listen(true, true);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    a.tausch_anders = Some("O:BAD:P(A;;FA;;;BA)");
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_zurueck", 0)
+    );
+    assert!(a.ordner.contains_key(&marke_o) && a.ordner.contains_key(&marke_d));
+    // a foreign mark: not own, nothing goes back
+    let mut a = Attrappe::eingerichtet();
+    a.ordner.insert(
+        marke_o.clone(),
+        Attrappe::wie_system("O:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;BU)"),
+    );
+    let vorher = (a.ordner.clone(), a.dateien.clone());
+    assert_eq!(ausfuehren(&mut a, ROLLBACK), Ende::ok());
+    assert_eq!((a.ordner, a.dateien), vorher);
+    // without the account of the service part: 71, list and mark stay
+    let mut a = mit_alten_listen(true, false);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    a.dienste.remove("wb-modellweg");
+    let vorher = a.ordner[&halter].clone();
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_zurueck", 0)
+    );
+    assert_eq!(a.ordner[&halter], vorher);
+    assert!(a.ordner.contains_key(&marke_o));
+    // a missing place with its mark: 71
+    let mut a = mit_alten_listen(true, false);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    a.fehler.insert("tauschen", Fehler::Fehlt);
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_zurueck", 0)
+    );
+    // the mark cannot be removed: 71 at the mark, after the list went back
+    let mut a = mit_alten_listen(true, false);
+    assert_eq!(ausfuehren(&mut a, EINRICHTEN).schritt, "leser_angehoben");
+    a.leer_nicht.push(marke_o.clone());
+    assert_eq!(
+        ausfuehren(&mut a, ROLLBACK),
+        Ende::mit(71, "halter_marke", 0)
+    );
+    assert!(sddl_gleich(
+        &a.ordner[&halter],
+        &halter_ordner_sddl_alt(HALTER)
+    ));
 }
 
 /// A removal takes `halter\` and `halter.json` as own with the new list and with the former one (an installation made before the

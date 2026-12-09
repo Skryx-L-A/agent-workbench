@@ -310,20 +310,20 @@ fn opencode_gets_its_model_of_the_provider_and_its_effort_only_in_its_file() {
         Some(".opencode-sitzung/config/opencode/opencode.json")
     );
     assert_eq!(
-        opencode_konfig("qwen3:8b", None),
+        opencode_konfig("qwen3:8b", None, None),
         "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}}}\n"
     );
     assert_eq!(
-        opencode_konfig("qwen3:8b", Some("low")),
+        opencode_konfig("qwen3:8b", Some("low"), None),
         "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}}}\n"
     );
     assert_eq!(
         datei_text("opencode", "m", Path::new("/x"), Some("max"), true),
-        Some(opencode_konfig("m", Some("max")))
+        Some(opencode_konfig("m", Some("max"), Some(Path::new("/x"))))
     );
     for text in [
-        opencode_konfig("a\"b", Some("x\"y")),
-        opencode_konfig("m", None),
+        opencode_konfig("a\"b", Some("x\"y"), Some(Path::new("/p\"q"))),
+        opencode_konfig("m", None, None),
     ] {
         assert!(
             einstellungen::json::lesen(text.as_bytes()).is_ok(),
@@ -331,7 +331,47 @@ fn opencode_gets_its_model_of_the_provider_and_its_effort_only_in_its_file() {
         );
     }
     // no key of any kind in the file: the model path needs none (contract 1, E4)
-    assert!(!opencode_konfig("m", Some("low")).contains("apiKey"));
+    assert!(!opencode_konfig("m", Some("low"), Some(Path::new("/x"))).contains("apiKey"));
+}
+
+#[test]
+fn opencode_gets_the_search_as_its_only_mcp_server() {
+    let such = Path::new("/usr/lib/werkbank/such-mcp");
+    let text = datei_text("opencode", "qwen3:8b", such, Some("low"), false).expect("file");
+    assert_eq!(
+        text,
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
+    );
+    assert_eq!(
+        opencode_konfig("qwen3:8b", None, Some(such)),
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
+    );
+    // read as JSON: one server, the program of the session without arguments, and nothing of the model path in it
+    let wert: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+    let server = wert["mcp"].as_object().expect("mcp");
+    assert_eq!(server.len(), 1);
+    assert_eq!(
+        server["such-mcp"]["command"],
+        serde_json::json!(["/usr/lib/werkbank/such-mcp"])
+    );
+    let block = server["such-mcp"].to_string();
+    assert!(
+        !block.contains(LOKAL_BASIS) && !block.contains("baseURL"),
+        "{block}"
+    );
+    // a path with a quote stays one string of the list
+    let schraeg = opencode_konfig("m", None, Some(Path::new("/p\"q")));
+    let wert: serde_json::Value = serde_json::from_str(&schraeg).expect("JSON");
+    assert_eq!(
+        wert["mcp"]["such-mcp"]["command"],
+        serde_json::json!(["/p\"q"])
+    );
+    // no other harness gets the entry, and opencode without the search has none
+    for h in ["pi", "copilot"] {
+        let t = datei_text(h, "m", such, None, false).expect("file");
+        assert!(!t.contains("\"mcp\":"), "{h}");
+    }
+    assert!(!opencode_konfig("m", None, None).contains("mcp"));
 }
 
 #[test]

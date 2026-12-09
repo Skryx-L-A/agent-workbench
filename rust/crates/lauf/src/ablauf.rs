@@ -768,7 +768,7 @@ fn such_starten(lage: &Lage, sockel: &Path) -> Result<Kind, Fehler> {
         &lage.konfig.programme.kind,
         &lage.konfig.programme.rangkern,
         &args,
-        BEREIT_FRIST,
+        lage.konfig.bereit_frist.unwrap_or(BEREIT_FRIST),
     )
     .map_err(|a| match a {
         Ausfall::Fehlt => Fehler::SucheFehlt,
@@ -848,7 +848,7 @@ fn modellweg_starten(
         &lage.konfig.programme.kind,
         &lage.konfig.programme.modellweg,
         &args,
-        BEREIT_FRIST,
+        lage.konfig.bereit_frist.unwrap_or(BEREIT_FRIST),
     )
     .map_err(|a| match a {
         Ausfall::Fehlt => Fehler::ModellwegFehlt,
@@ -1037,7 +1037,10 @@ fn beschreibung_bauen(
     let k = &lage.konfig;
     let harness_name = lage.start.harness();
     let programm = k.harness.get(harness_name).ok_or(Fehler::HarnessFehlt)?;
-    if !ausfuehrbar(programm) || !gate_bereit(&k.gate, harness_name) {
+    if !ausfuehrbar(programm)
+        || !gate_bereit(&k.gate, harness_name)
+        || !such_mcp_bereit(&k.programme.such_mcp, harness_name)
+    {
         return Err(Fehler::HarnessFehlt);
     }
     let sitzung = k.sitzungen.join(lage.start.sitzung());
@@ -1156,17 +1159,34 @@ fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<
 /// (checked with `lstat`, no link); for `pi` also the sha256 of its shell is [`crate::gate::Gate::pi_sha256`]. A missing
 /// gate ends the start as `lauf.harness_fehlt` (A165).
 fn gate_bereit(gate: &crate::gate::Gate, harness: &str) -> bool {
+    gate.datei(harness).is_none_or(|datei| {
+        datei_ohne_verweis_gut(&gate.programm, true) && datei_ohne_verweis_gut(datei, false)
+    }) && (harness != einschluss::HARNESS_PI
+        || huelle_summe(&gate.pi_huelle).is_some_and(|s| s == gate.pi_sha256))
+}
+
+/// A file of step 8 read with `lstat` (no link followed) after [`crate::gate::datei_gut`]; `programm` also asks for the
+/// bit to execute of its owner.
+fn datei_ohne_verweis_gut(pfad: &Path, programm: bool) -> bool {
     use std::os::unix::fs::MetadataExt;
     let eigen = rustix::process::geteuid().as_raw();
-    let gut = |pfad: &Path, programm: bool| {
-        std::fs::symlink_metadata(pfad).is_ok_and(|m| {
-            crate::gate::datei_gut(m.file_type().is_file(), m.mode(), m.uid(), eigen, programm)
-        })
-    };
-    gate.datei(harness)
-        .is_none_or(|datei| gut(&gate.programm, true) && gut(datei, false))
-        && (harness != einschluss::HARNESS_PI
-            || huelle_summe(&gate.pi_huelle).is_some_and(|s| s == gate.pi_sha256))
+    std::fs::symlink_metadata(pfad).is_ok_and(|m| {
+        crate::gate::datei_gut(m.file_type().is_file(), m.mode(), m.uid(), eigen, programm)
+    })
+}
+
+/// Step 8, the program of the search tool (contract 1, "Programm der Wissenssuche in Schritt 8"): for `pi`, `opencode`
+/// and `copilot` the program `programme.such_mcp` of the configuration must be a program after the rule of the gate
+/// program ([`datei_ohne_verweis_gut`]: `lstat`, regular file, no link, executable for its owner). `true` for every other
+/// harness. A missing program ends the start as `lauf.harness_fehlt` before anything is handed over.
+fn such_mcp_bereit(such_mcp: &Path, harness: &str) -> bool {
+    ![
+        einschluss::HARNESS_PI,
+        einschluss::HARNESS_OPENCODE,
+        einschluss::HARNESS_COPILOT,
+    ]
+    .contains(&harness)
+        || datei_ohne_verweis_gut(such_mcp, true)
 }
 
 /// The sha256 of the shell at `pfad` in lower-case hex, read without following a link and at most

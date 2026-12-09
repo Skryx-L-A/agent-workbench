@@ -15,6 +15,11 @@
 //!   existing folder.
 //! - `--zurueck <ordner>`, the rollback of `--anlegen`: it removes the folder only when it is empty, no reparse point, and
 //!   carries exactly the owner and list of [`ORDNER_RECHTE`]; every other folder stays.
+//! - `--angleichen <ordner> <sha256>` right after `InstallFiles`, only at an upgrade (decision of the orchestrator, 08.12.2026,
+//!   after the measurement of an upgrade from a version with an inherited list): the installer sets [`ORDNER_RECHTE`] on the
+//!   folder alone, and the folders below it keep the old entries as a protected copy. This mode sets the list of the folder and
+//!   of every entry below it by handle, checks the whole tree and every file of `manifest.json`, whose sha256 the MSI gives
+//!   ([`angleichen`]). Any deviation stops the upgrade.
 //!
 //! This module is the pure part: the call, the rules of a path and of a manifest, the reading and the comparison of the
 //! descriptors in SDDL, SHA-256, and the course of the three modes over a system part ([`System`]). The system part under
@@ -28,6 +33,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
+use std::fmt::Write as _;
 use std::io::Write as _;
 use std::process::ExitCode;
 
@@ -91,7 +97,7 @@ pub(crate) const BESTEHT_ZAHL: u32 = 183;
 pub(crate) const EREIGNIS_BASIS: u32 = 200;
 
 /// The line of an unknown call, without its LF.
-pub(crate) const FALSCH_ZEILE: &str = "wb-ordner: unbekannter Aufruf; erlaubt sind --anlegen <ordner>, --pruefen <ordner> und --zurueck <ordner>";
+pub(crate) const FALSCH_ZEILE: &str = "wb-ordner: unbekannter Aufruf; erlaubt sind --anlegen <ordner>, --pruefen <ordner>, --zurueck <ordner> und --angleichen <ordner> <sha256>";
 /// The line outside Windows, without its LF.
 #[cfg(not(windows))]
 pub(crate) const NICHT_WINDOWS_ZEILE: &str =
@@ -108,6 +114,9 @@ pub(crate) enum Modus {
     Pruefen,
     /// `--zurueck`: the rollback of `--anlegen`.
     Zurueck,
+    /// `--angleichen <ordner> <sha256>`: at an upgrade, set the list of the folder and of every entry below it, then check the
+    /// whole tree and every file of `manifest.json`, whose sha256 the MSI gives in the call.
+    Angleichen([u8; 32]),
 }
 
 impl Modus {
@@ -118,6 +127,7 @@ impl Modus {
             Modus::Anlegen => "--anlegen",
             Modus::Pruefen => "--pruefen",
             Modus::Zurueck => "--zurueck",
+            Modus::Angleichen(_) => "--angleichen",
         }
     }
 }
@@ -168,17 +178,24 @@ pub(crate) fn ziel(text: &str) -> Option<Ziel> {
     })
 }
 
-/// The mode and the folder of the arguments after the name of the program; `None` for every other call, also for an argument
+/// The mode and the folder of the arguments after the name of the program: a mode and the folder, for `--angleichen` also the
+/// sha256 of `manifest.json` (64 hex digits in lower case, [`hex_lesen`]); `None` for every other call, also for an argument
 /// that is no UTF-8.
 #[must_use]
 pub(crate) fn aufruf(argumente: &[OsString]) -> Option<(Modus, Ziel)> {
-    let [modus, pfad] = argumente else {
-        return None;
-    };
-    let modus = match modus.to_str()? {
-        "--anlegen" => Modus::Anlegen,
-        "--pruefen" => Modus::Pruefen,
-        "--zurueck" => Modus::Zurueck,
+    let (modus, pfad) = match argumente {
+        [modus, pfad] => (
+            match modus.to_str()? {
+                "--anlegen" => Modus::Anlegen,
+                "--pruefen" => Modus::Pruefen,
+                "--zurueck" => Modus::Zurueck,
+                _ => return None,
+            },
+            pfad,
+        ),
+        [modus, pfad, sha] if modus.to_str()? == "--angleichen" => {
+            (Modus::Angleichen(hex_lesen(sha.to_str()?)?), pfad)
+        }
         _ => return None,
     };
     Some((modus, ziel(pfad.to_str()?)?))
@@ -196,7 +213,7 @@ pub(crate) struct Fehler {
     pub schritt: &'static str,
     /// The Win32 code or the `NTSTATUS` of a failed call, or 0.
     pub zahl: u32,
-    /// The entry, relative to the product folder; never in the event.
+    /// The entry, relative to the product folder; in the event only at `--angleichen` ([`Fehler::ereignis_text`]).
     pub pfad: Option<String>,
 }
 
@@ -242,9 +259,15 @@ impl Fehler {
         )
     }
 
-    /// The text of the event: as [`Fehler::zeile`], without the path (every logged-in user reads the log).
+    /// The text of the event: as [`Fehler::zeile`], without the path (every logged-in user reads the log). One exception: at
+    /// `--angleichen` the event names the path, as [`anzeige`] shortens it, so that the IT finds the entry that stops the
+    /// upgrade (an entry of another owner, a changed file; decision of the orchestrator, 08.12.2026). The MSI log shows only
+    /// the exit code of the action.
     #[must_use]
     pub(crate) fn ereignis_text(&self, modus: Modus) -> String {
+        if matches!(modus, Modus::Angleichen(_)) {
+            return self.zeile(modus);
+        }
         format!(
             "wb-ordner {}: {} ordner.{} (Fehler {})",
             modus.wort(),
@@ -550,14 +573,7 @@ pub(crate) fn wurzel_pruefen(sddl: &str) -> Result<(), &'static str> {
 /// # Errors
 /// As [`wurzel_pruefen`].
 pub(crate) fn kind_pruefen(sddl: &str, ordner: bool) -> Result<(), &'static str> {
-    let sd = sddl_lesen(sddl).ok_or("liste")?;
-    if !sd
-        .besitzer
-        .as_deref()
-        .is_some_and(|b| BESITZER_ORDNER.contains(&b))
-    {
-        return Err("besitzer");
-    }
+    let sd = besitzer_pruefen(sddl)?;
     if !ohne_ai(&sd.schalter).is_empty()
         || !sd.aces.iter().all(|a| a.schalter.iter().any(|s| s == "ID"))
     {
@@ -585,6 +601,42 @@ pub(crate) fn kind_pruefen(sddl: &str, ordner: bool) -> Result<(), &'static str>
     } else {
         Err("liste")
     }
+}
+
+/// The owner of an entry below the product folder: `SY` or `BA`. Returns the read descriptor.
+///
+/// # Errors
+/// `liste` for a text that cannot be read, `besitzer` for another owner or none.
+pub(crate) fn besitzer_pruefen(sddl: &str) -> Result<Sd, &'static str> {
+    let sd = sddl_lesen(sddl).ok_or("liste")?;
+    if sd
+        .besitzer
+        .as_deref()
+        .is_some_and(|b| BESITZER_ORDNER.contains(&b))
+    {
+        Ok(sd)
+    } else {
+        Err("besitzer")
+    }
+}
+
+/// The DACL in SDDL that `--angleichen` sets on an entry below the product folder: `AI`, not protected, exactly the entries of
+/// [`ORDNER_RECHTE`] as inherited ones (`ID`), for a folder (`ordner`) with their flags `OI` and `CI`, for a file without them.
+/// It is the list a new entry gets from the folder, so [`kind_pruefen`] accepts it; no owner, the owner stays.
+///
+/// # Errors
+/// `liste` for an empty or unreadable [`ORDNER_RECHTE`] ([`soll`]).
+pub(crate) fn kind_sddl(ordner: bool) -> Result<String, &'static str> {
+    let mut text = String::from("D:AI");
+    for a in soll()? {
+        let schalter = if ordner {
+            a.schalter.concat()
+        } else {
+            String::new()
+        };
+        let _ = write!(text, "({};{schalter}ID;0x{:x};;;{})", a.art, a.maske, a.sid);
+    }
+    Ok(text)
 }
 
 /// Whether `sid` (short form) may hold a right of [`GEFAEHRLICH`] on a folder on the way: `SYSTEM`, the administrators,
@@ -938,6 +990,18 @@ pub(crate) trait System {
     fn loeschen(&mut self, ordner: &Self::Griff, name: &str) -> Result<(), u32>;
     /// Deletes the empty folder of the handle `griff` from [`System::anlegen`] over that handle (`FILE_DISPOSITION_INFO`), no path.
     fn verwerfen(&mut self, griff: Self::Griff) -> Result<(), u32>;
+    /// The entry `name` of the open folder `ordner`, opened to change its descriptor (`WRITE_DAC`, `WRITE_OWNER`, the descriptor
+    /// and the attributes, for a folder (`ist_ordner`) also its listing), sharing reading and writing (never deletion), never
+    /// following a reparse point. A file is opened without access to its data, so an open of another never stops it.
+    fn oeffnen_setzen(
+        &mut self,
+        ordner: &Self::Griff,
+        name: &str,
+        ist_ordner: bool,
+    ) -> Result<Self::Griff, u32>;
+    /// Sets the descriptor `sddl` on the open entry `griff`, over the handle (no path, no walk of the system below it): with
+    /// `wurzel` owner, group and a protected DACL, otherwise only the DACL, not protected.
+    fn setzen(&mut self, griff: &Self::Griff, sddl: &str, wurzel: bool) -> Result<(), u32>;
 }
 
 /// The handles from the drive down to the parent of the product folder, each checked by [`eltern_pruefen`], not a reparse
@@ -1040,7 +1104,13 @@ fn wurzel_oeffnen<S: System>(
 ) -> Result<(Vec<S::Griff>, S::Griff), Fehler> {
     let weg = weg(sys, ziel)?;
     let eltern = weg.last().ok_or_else(|| Fehler::system("weg", 0))?;
-    let g = sys.oeffnen(eltern, name(ziel)).map_err(|c| match c {
+    let g = sys.oeffnen(eltern, name(ziel)).map_err(oeffnen_fehler)?;
+    Ok((weg, g))
+}
+
+/// The error of a failed open of the product folder: a missing one is `fehlt`, every other `oeffnen`.
+fn oeffnen_fehler(c: u32) -> Fehler {
+    match c {
         FEHLT_DATEI | FEHLT_WEG => Fehler {
             code: ORT,
             schritt: "fehlt",
@@ -1048,8 +1118,7 @@ fn wurzel_oeffnen<S: System>(
             pfad: Some(String::new()),
         },
         c => Fehler::system("oeffnen", c),
-    })?;
-    Ok((weg, g))
+    }
 }
 
 /// The state of a walk of `--pruefen`.
@@ -1060,8 +1129,8 @@ struct Gang<'a> {
     zahl: usize,
 }
 
-/// One entry below the product folder, opened: no reparse point, the kind of the listing, [`kind_pruefen`].
-fn kind_ansehen<S: System>(
+/// One entry below the product folder, opened: no reparse point at the handle and the kind `ordner`.
+fn art_ansehen<S: System>(
     sys: &mut S,
     g: &S::Griff,
     rel: &str,
@@ -1074,6 +1143,17 @@ fn kind_ansehen<S: System>(
     if (info.attribute & ATTR_ORDNER != 0) != ordner {
         return Err(Fehler::ort("art", rel));
     }
+    Ok(info)
+}
+
+/// One entry below the product folder, opened: [`art_ansehen`], then [`kind_pruefen`].
+fn kind_ansehen<S: System>(
+    sys: &mut S,
+    g: &S::Griff,
+    rel: &str,
+    ordner: bool,
+) -> Result<Info, Fehler> {
+    let info = art_ansehen(sys, g, rel, ordner)?;
     let sddl = sys.sddl(g).map_err(|c| Fehler::system("sddl", c))?;
     kind_pruefen(&sddl, ordner).map_err(|s| Fehler::ort(s, rel))?;
     Ok(info)
@@ -1155,11 +1235,37 @@ fn gehen<S: System>(
 pub(crate) fn pruefen<S: System>(sys: &mut S, ziel: &Ziel) -> Result<(), Fehler> {
     let (_weg, w) = wurzel_oeffnen(sys, ziel)?;
     wurzel_ansehen(sys, &w)?;
-    let m = sys.oeffnen_datei(&w, MANIFEST).map_err(|c| match c {
+    let (_, dateien) = manifest_von(sys, &w, true)?;
+    let mut gang = Gang {
+        ordner: ordner_von(&dateien),
+        dateien: &dateien,
+        gesehen: BTreeSet::new(),
+        zahl: 0,
+    };
+    gehen(sys, &mut gang, &w, "", 0)?;
+    if let Some(p) = dateien.keys().find(|p| !gang.gesehen.contains(*p)) {
+        return Err(Fehler::ort("fehlt", p));
+    }
+    Ok(())
+}
+
+/// The data and the files of `manifest.json` of the open product folder `w`: a file with one name, no reparse point, with
+/// `liste` also an inherited list ([`kind_ansehen`], otherwise [`art_ansehen`]: before `--angleichen` sets the lists the file
+/// still has the list of the older version), at most [`MANIFEST_HOECHSTENS`] bytes, [`manifest_lesen`].
+fn manifest_von<S: System>(
+    sys: &mut S,
+    w: &S::Griff,
+    liste: bool,
+) -> Result<(Vec<u8>, Dateien), Fehler> {
+    let m = sys.oeffnen_datei(w, MANIFEST).map_err(|c| match c {
         FEHLT_DATEI | FEHLT_WEG => Fehler::ort("fehlt", MANIFEST),
         c => Fehler::system("oeffnen", c),
     })?;
-    let info = kind_ansehen(sys, &m, MANIFEST, false)?;
+    let info = if liste {
+        kind_ansehen(sys, &m, MANIFEST, false)?
+    } else {
+        art_ansehen(sys, &m, MANIFEST, false)?
+    };
     if info.verweise != 1 {
         return Err(Fehler::ort("verweis", MANIFEST));
     }
@@ -1170,15 +1276,44 @@ pub(crate) fn pruefen<S: System>(sys: &mut S, ziel: &Ziel) -> Result<(), Fehler>
         .lesen(&m, MANIFEST_HOECHSTENS)
         .map_err(|c| Fehler::system("lesen", c))?;
     let dateien = manifest_lesen(&roh).map_err(|()| Fehler::ort("manifest", MANIFEST))?;
-    let mut gang = Gang {
-        ordner: ordner_von(&dateien),
-        dateien: &dateien,
-        gesehen: BTreeSet::new(),
-        zahl: 0,
+    Ok((roh, dateien))
+}
+
+/// One file `rel` of the manifest below the open product folder `w`, opened step by step relative to the handle before
+/// (folders over [`System::oeffnen`], the file over [`System::oeffnen_datei`], sharing only reading): a file with the size
+/// `groesse` and the sha256 `sha`; a missing step is `fehlt`. Every step is checked at its open handle: no reparse point
+/// (`umgelenkt`, with the path of the step), a folder before the file and a file with one name at the end. A file that cannot be
+/// opened, hashed or read ends the call; nothing is skipped.
+fn datei_pruefen<S: System>(
+    sys: &mut S,
+    w: &S::Griff,
+    rel: &str,
+    groesse: u64,
+    sha: &[u8; 32],
+) -> Result<(), Fehler> {
+    let fehlt = |c| match c {
+        FEHLT_DATEI | FEHLT_WEG => Fehler::ort("fehlt", rel),
+        c => Fehler::system("oeffnen", c),
     };
-    gehen(sys, &mut gang, &w, "", 0)?;
-    if let Some(p) = dateien.keys().find(|p| !gang.gesehen.contains(*p)) {
-        return Err(Fehler::ort("fehlt", p));
+    let teile: Vec<&str> = rel.split('/').collect();
+    let (datei, ordner) = teile
+        .split_last()
+        .ok_or_else(|| Fehler::ort("manifest", rel))?;
+    let mut griffe: Vec<S::Griff> = Vec::new();
+    for (i, t) in ordner.iter().enumerate() {
+        let g = sys.oeffnen(griffe.last().unwrap_or(w), t).map_err(fehlt)?;
+        art_ansehen(sys, &g, &teile[..=i].join("/"), true)?;
+        griffe.push(g);
+    }
+    let k = sys
+        .oeffnen_datei(griffe.last().unwrap_or(w), datei)
+        .map_err(fehlt)?;
+    let info = art_ansehen(sys, &k, rel, false)?;
+    if info.verweise != 1 {
+        return Err(Fehler::ort("verweis", rel));
+    }
+    if info.groesse != groesse || sys.hash(&k).map_err(|c| Fehler::system("hash", c))? != *sha {
+        return Err(Fehler::ort("hash", rel));
     }
     Ok(())
 }
@@ -1208,6 +1343,147 @@ pub(crate) fn zurueck<S: System>(sys: &mut S, ziel: &Ziel) -> Result<(), Fehler>
         .map_err(|c| Fehler::system("loeschen", c))
 }
 
+/// The three walks of `--angleichen` over the tree below the product folder.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gang3 {
+    /// Before any change: every entry is its own object of an allowed owner ([`besitzer_pruefen`]).
+    Vorher,
+    /// Sets [`kind_sddl`] on every entry, each folder before its entries.
+    Setzen,
+    /// The check of the result: [`kind_pruefen`] on every entry.
+    Nachher,
+}
+
+/// One walk of `--angleichen` over the folder `g` at the relative path `praefix` (`""` or ending with `/`) at the depth `tiefe`,
+/// and everything below it. For every entry, at its open handle: a good name, no reparse point (in the listing and at the
+/// handle), the kind of the listing, a file with exactly one name; then the step of `gang`. A folder is handled before its
+/// entries. `zahl` counts the entries of the walk against [`EINTRAEGE_HOECHSTENS`].
+fn baum<S: System>(
+    sys: &mut S,
+    g: &S::Griff,
+    praefix: &str,
+    tiefe: usize,
+    zahl: &mut usize,
+    gang: Gang3,
+) -> Result<(), Fehler> {
+    let liste = sys.eintraege(g).map_err(|c| Fehler::system("liste", c))?;
+    for (roh, attribute) in liste {
+        *zahl += 1;
+        if *zahl > EINTRAEGE_HOECHSTENS {
+            return Err(Fehler::ort("zu_viele", praefix));
+        }
+        let name = String::from_utf16(&roh)
+            .ok()
+            .filter(|n| stufe_gut(n))
+            .ok_or_else(|| {
+                Fehler::ort(
+                    "name",
+                    &format!("{praefix}{}", String::from_utf16_lossy(&roh)),
+                )
+            })?;
+        let rel = format!("{praefix}{name}");
+        if attribute & ATTR_UMLENKUNG != 0 {
+            return Err(Fehler::ort("umgelenkt", &rel));
+        }
+        let ordner = attribute & ATTR_ORDNER != 0;
+        let k = if gang == Gang3::Setzen {
+            sys.oeffnen_setzen(g, &name, ordner)
+        } else {
+            sys.oeffnen(g, &name)
+        }
+        .map_err(|c| Fehler::system("oeffnen", c))?;
+        let info = sys.info(&k).map_err(|c| Fehler::system("info", c))?;
+        if info.attribute & ATTR_UMLENKUNG != 0 {
+            return Err(Fehler::ort("umgelenkt", &rel));
+        }
+        if (info.attribute & ATTR_ORDNER != 0) != ordner {
+            return Err(Fehler::ort("art", &rel));
+        }
+        if !ordner && info.verweise != 1 {
+            return Err(Fehler::ort("verweis", &rel));
+        }
+        match gang {
+            Gang3::Setzen => {
+                let soll = kind_sddl(ordner).map_err(|s| Fehler::ort(s, &rel))?;
+                sys.setzen(&k, &soll, false)
+                    .map_err(|c| Fehler::system("setzen", c))?;
+            }
+            Gang3::Vorher | Gang3::Nachher => {
+                let sddl = sys.sddl(&k).map_err(|c| Fehler::system("sddl", c))?;
+                if gang == Gang3::Vorher {
+                    besitzer_pruefen(&sddl).map_err(|s| Fehler::ort(s, &rel))?;
+                } else {
+                    kind_pruefen(&sddl, ordner).map_err(|s| Fehler::ort(s, &rel))?;
+                }
+            }
+        }
+        if ordner {
+            if tiefe + 1 >= TIEFE_HOECHSTENS {
+                return Err(Fehler::ort("zu_viele", &rel));
+            }
+            baum(sys, &k, &format!("{rel}/"), tiefe + 1, zahl, gang)?;
+        }
+    }
+    Ok(())
+}
+
+/// `--angleichen`, at an upgrade after `InstallFiles`: the folders on the way ([`weg`]), the product folder opened to change
+/// its descriptor (no reparse point, a folder). Then three walks over the whole tree ([`baum`]): first without a change (an
+/// entry that is no own object or has another owner stops before anything is set), followed by the content check
+/// ([`inhalt_pruefen`]) that only reads, so a changed file stops before anything is set; then [`ORDNER_RECHTE`] on the folder
+/// and [`kind_sddl`] on every entry below it, top down, then the check of the folder ([`wurzel_pruefen`]) and of every entry
+/// ([`kind_pruefen`]). Last the content again: `manifest.json` has the sha256 `sha` the MSI gives in
+/// the call (so its list is the one of the MSI, not one a user wrote under an older version), and every file it names is there
+/// with its size and sha256 ([`datei_pruefen`]); this second check closes the gap between the first one and the setting.
+/// Entries the manifest does not name stay allowed when owner and list are right: the files of the older
+/// version are still there until the installer removes that version after this action. A tree that already has the lists
+/// passes unchanged in its result.
+///
+/// # Errors
+/// [`ORT`] for a deviation, with the path relative to the folder; [`SYSTEMAUFRUF`] for a failed call.
+pub(crate) fn angleichen<S: System>(
+    sys: &mut S,
+    ziel: &Ziel,
+    sha: &[u8; 32],
+) -> Result<(), Fehler> {
+    let weg = weg(sys, ziel)?;
+    let eltern = weg.last().ok_or_else(|| Fehler::system("weg", 0))?;
+    let w = sys
+        .oeffnen_setzen(eltern, name(ziel), true)
+        .map_err(oeffnen_fehler)?;
+    let info = sys.info(&w).map_err(|c| Fehler::system("info", c))?;
+    if info.attribute & ATTR_UMLENKUNG != 0 {
+        return Err(Fehler::ort("umgelenkt", ""));
+    }
+    if info.attribute & ATTR_ORDNER == 0 {
+        return Err(Fehler::ort("art", ""));
+    }
+    baum(sys, &w, "", 0, &mut 0, Gang3::Vorher)?;
+    inhalt_pruefen(sys, &w, sha)?;
+    sys.setzen(&w, ORDNER_RECHTE, true)
+        .map_err(|c| Fehler::system("setzen", c))?;
+    baum(sys, &w, "", 0, &mut 0, Gang3::Setzen)?;
+    wurzel_ansehen(sys, &w)?;
+    baum(sys, &w, "", 0, &mut 0, Gang3::Nachher)?;
+    inhalt_pruefen(sys, &w, sha)
+}
+
+/// The content of the open product folder `w` against the MSI, only reading: `manifest.json` ([`manifest_von`] without the
+/// check of its list: the walks of [`baum`] check the lists) has the sha256 `sha`, then every file it names has its size and
+/// sha256 ([`datei_pruefen`]).
+fn inhalt_pruefen<S: System>(sys: &mut S, w: &S::Griff, sha: &[u8; 32]) -> Result<(), Fehler> {
+    let (roh, dateien) = manifest_von(sys, w, false)?;
+    let mut h = Sha256::default();
+    h.dazu(&roh);
+    if h.ende() != *sha {
+        return Err(Fehler::ort("hash", MANIFEST));
+    }
+    for (rel, (groesse, datei_sha)) in &dateien {
+        datei_pruefen(sys, w, rel, *groesse, datei_sha)?;
+    }
+    Ok(())
+}
+
 /// Runs `modus` for `ziel` over the system part.
 ///
 /// # Errors
@@ -1217,6 +1493,7 @@ pub(crate) fn ausfuehren<S: System>(sys: &mut S, modus: Modus, ziel: &Ziel) -> R
         Modus::Anlegen => anlegen(sys, ziel),
         Modus::Pruefen => pruefen(sys, ziel),
         Modus::Zurueck => zurueck(sys, ziel),
+        Modus::Angleichen(sha) => angleichen(sys, ziel, &sha),
     }
 }
 

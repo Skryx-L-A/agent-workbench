@@ -5,8 +5,9 @@
 //! - `wb pruefen`: the check command of Windows with its six checks ([`pruefen`]).
 //! - `wb lizenzen`: the bill of materials from `lizenzen\sbom.cdx.json` of the product folder ([`lizenzen`]).
 //! - `wb stelle einrichten`: hands over to the program of the decision point; that program is not built for Windows yet.
-//! - `wb laufordner anlegen <konto>`: the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person, for the
-//!   administrators ([`laufordner`]).
+//! - `wb laufordner anlegen <konto>`: the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person and, next to it, the
+//!   folder `%ProgramData%\agent-workbench\protokoll\<SID>\` of the log of the core service, for the administrators
+//!   ([`laufordner`]).
 //!
 //! The decisions are pure and stand here; what reads or changes the machine goes through the trait [`System`]. Its real form
 //! [`Echt`] uses `winsys` only. Every building block that is still missing ends the call with a fixed code (fail closed), never
@@ -62,8 +63,12 @@ pub enum Ende {
     /// level or a folder below it lies on another volume than the folder of Windows (`winsys::Fehler::Volume`); nothing is made
     /// (exit 69; decision of the orchestrator, 02.12.2026).
     OrtFremd,
-    /// The folder of the person exists already (exit 73).
+    /// The folder of the person exists already (exit 73). With the log folder: both folders exist already.
     Besteht,
+    /// The log folder `%ProgramData%\agent-workbench\protokoll\<SID>` of the person cannot be made as the contract says: its
+    /// parent `protokoll\` is missing, or the list read back after the creation is not the list of the contract; nothing is written
+    /// over (exit 69; decision of the orchestrator, 05.12.2026).
+    Protokollordner,
     /// A building block is missing (exit 69).
     Baustein(Baustein),
     /// A call of the system failed (exit 70).
@@ -88,6 +93,7 @@ impl Ende {
             | Ende::KontoNichtPruefbar
             | Ende::PaketordnerFehlt
             | Ende::PaketordnerUnsicher
+            | Ende::Protokollordner
             | Ende::OrtFremd => 69,
             Ende::System => 70,
             Ende::StuecklisteFehlt => 66,
@@ -125,6 +131,10 @@ impl Ende {
             }
             Ende::Besteht => {
                 "wb.laufordner_besteht: Der Laufordner der Person besteht schon.".to_owned()
+            }
+            Ende::Protokollordner => {
+                "wb.protokollordner: Der Protokollordner der Person fehlt im Paket oder seine Liste weicht ab; nichts ist ueberschrieben."
+                    .to_owned()
             }
             Ende::Baustein(b) => format!(
                 "wb.baustein_fehlt: Ein Baustein fehlt unter Windows noch ({}).",
@@ -192,6 +202,14 @@ pub trait System {
     /// # Errors
     /// The ends of [`anlegen_fehler`].
     fn laufordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende>;
+    /// Makes the log folder `pfad` of the person `person` (`%ProgramData%\agent-workbench\protokoll\<SID>`) with `winsys`, which
+    /// alone builds and checks its list (package contract, step 5b); `wb` has no list and no SDDL text of its own. Its parent must
+    /// exist; it is never made here. A folder that exists already is checked, never written over: [`Ende::Besteht`] when its list
+    /// is the one of the contract, [`Ende::Protokollordner`] otherwise. Nothing of the folder stays open after the return.
+    ///
+    /// # Errors
+    /// The ends of [`protokoll_fehler`].
+    fn protokollordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende>;
     /// The bytes of `lizenzen\sbom.cdx.json` of the product folder.
     ///
     /// # Errors
@@ -294,6 +312,41 @@ pub fn anlegen_fehler(f: winsys::Fehler) -> Ende {
     }
 }
 
+/// The end of an error of the creation of the log folder (step 5b of `wb laufordner anlegen`). The parent `protokoll\` is checked
+/// as `lauf\` is: missing is [`Ende::Protokollordner`] (the MSI of an older package made no such folder), a redirection, another
+/// owner or an open list is [`Ende::PaketordnerUnsicher`], another volume is [`Ende::OrtFremd`]; a list read back that is not the one
+/// of the contract is [`Ende::Protokollordner`], and the new folder is removed again by the call of `winsys`. Every other error is
+/// [`Ende::System`].
+#[must_use]
+pub fn protokoll_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Besteht => Ende::Besteht,
+        winsys::Fehler::Fehlt | winsys::Fehler::Zurueckgelesen => Ende::Protokollordner,
+        winsys::Fehler::Umgelenkt | winsys::Fehler::Fremd | winsys::Fehler::Offen => {
+            Ende::PaketordnerUnsicher
+        }
+        winsys::Fehler::Volume => Ende::OrtFremd,
+        _ => Ende::System,
+    }
+}
+
+/// The end of an error of `winsys::protokoll_oeffnen`, the check of a log folder that exists already (`winsys::protokoll_anlegen`
+/// ended with [`winsys::Fehler::Besteht`]). The folder is judged by its list alone: another owner, another list, a folder that
+/// vanished meanwhile, or a list that is not the one of the contract is [`Ende::Protokollordner`]; a redirection is
+/// [`Ende::PaketordnerUnsicher`], another volume is [`Ende::OrtFremd`]; every other error is [`Ende::System`]. Nothing is written
+/// over: the folder stays as it is.
+#[must_use]
+pub fn protokoll_oeffnen_fehler(f: winsys::Fehler) -> Ende {
+    match f {
+        winsys::Fehler::Fremd | winsys::Fehler::Offen | winsys::Fehler::Fehlt => {
+            Ende::Protokollordner
+        }
+        winsys::Fehler::Umgelenkt => Ende::PaketordnerUnsicher,
+        winsys::Fehler::Volume => Ende::OrtFremd,
+        _ => Ende::System,
+    }
+}
+
 /// The end of an error of `winsys::eltern_oeffnen` for the level `%ProgramData%\agent-workbench`: a missing level is
 /// [`Ende::PaketordnerFehlt`]; a reparse point, a redirection, an entry that is no folder, another owner and an open list are
 /// [`Ende::PaketordnerUnsicher`]; a level on another volume than the folder of Windows is [`Ende::OrtFremd`]; every other error is
@@ -361,6 +414,24 @@ impl System for Echt {
         Ok(())
     }
 
+    fn protokollordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
+        let pfad = std::path::Path::new(pfad);
+        match winsys::protokoll_anlegen(pfad, person) {
+            // The handle of the new folder is closed before the end of the call.
+            Ok(griff) => {
+                drop(griff);
+                Ok(())
+            }
+            // The folder exists: it is opened and its owner and list are checked, never written over. A folder with exactly the
+            // list of the contract is `Besteht`, any other one is `Protokollordner`.
+            Err(winsys::Fehler::Besteht) => {
+                winsys::protokoll_oeffnen(pfad, person).map_err(protokoll_oeffnen_fehler)?;
+                Err(Ende::Besteht)
+            }
+            Err(f) => Err(protokoll_fehler(f)),
+        }
+    }
+
     fn stueckliste_lesen(&self) -> Result<Vec<u8>, Ende> {
         use std::io::Read;
         // bin\wb.exe -> the product folder -> lizenzen\sbom.cdx.json
@@ -408,6 +479,13 @@ pub(crate) mod probe {
         /// The levels checked through `ebene_pruefen`.
         pub(crate) ebene_gefragt: RefCell<Vec<String>>,
         pub(crate) anlegen: Result<(), Ende>,
+        /// The answer of the creation of the log folder.
+        pub(crate) protokoll: Result<(), Ende>,
+        /// The log folders made through `protokollordner_anlegen` (path, SID in text form), in order, with the run folders in
+        /// `ablauf`.
+        pub(crate) protokoll_angelegt: RefCell<Vec<(String, String)>>,
+        /// Every creation, in the order of the calls: `lauf` or `protokoll` with the path.
+        pub(crate) ablauf: RefCell<Vec<String>>,
         pub(crate) stueckliste: Result<Vec<u8>, Ende>,
         pub(crate) angelegt: RefCell<Vec<(String, String)>>,
         /// The names looked up through `konto_person`.
@@ -426,6 +504,9 @@ pub(crate) mod probe {
                 ebene: Ok(()),
                 ebene_gefragt: RefCell::new(Vec::new()),
                 anlegen: Ok(()),
+                protokoll: Ok(()),
+                protokoll_angelegt: RefCell::new(Vec::new()),
+                ablauf: RefCell::new(Vec::new()),
                 stueckliste: Err(Ende::StuecklisteFehlt),
                 angelegt: RefCell::new(Vec::new()),
                 gefragt: RefCell::new(Vec::new()),
@@ -457,7 +538,15 @@ pub(crate) mod probe {
             self.angelegt
                 .borrow_mut()
                 .push((pfad.to_owned(), person.text()));
+            self.ablauf.borrow_mut().push(format!("lauf {pfad}"));
             self.anlegen
+        }
+        fn protokollordner_anlegen(&self, pfad: &str, person: &Sid) -> Result<(), Ende> {
+            self.protokoll_angelegt
+                .borrow_mut()
+                .push((pfad.to_owned(), person.text()));
+            self.ablauf.borrow_mut().push(format!("protokoll {pfad}"));
+            self.protokoll
         }
         fn stueckliste_lesen(&self) -> Result<Vec<u8>, Ende> {
             self.stueckliste.clone()
@@ -549,6 +638,13 @@ mod tests {
                 "S-1-5-21-1-2-3-1001".to_owned()
             )]
         );
+        assert_eq!(
+            s.protokoll_angelegt.borrow().as_slice(),
+            &[(
+                "C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001".to_owned(),
+                "S-1-5-21-1-2-3-1001".to_owned()
+            )]
+        );
     }
 
     #[test]
@@ -582,6 +678,7 @@ mod tests {
             (Ende::KontoNichtPruefbar, 69),
             (Ende::PaketordnerFehlt, 69),
             (Ende::PaketordnerUnsicher, 69),
+            (Ende::Protokollordner, 69),
             (Ende::Baustein(Baustein::Stelle), 69),
             (Ende::System, 70),
             (Ende::StuecklisteFehlt, 66),
@@ -637,8 +734,10 @@ mod tests {
             Ende::Baustein(Baustein::Stelle).zeile(),
             Ende::PaketordnerUnsicher.zeile(),
             Ende::OrtFremd.zeile(),
+            Ende::Protokollordner.zeile(),
         ];
         assert!(z[4].starts_with("wb.ort_fremd: "), "{}", z[4]);
+        assert!(z[5].starts_with("wb.protokollordner: "), "{}", z[5]);
         assert_eq!(Ende::OrtFremd.rc(), 69);
         assert!(z.iter().all(|l| l.is_ascii()));
         let verschieden: std::collections::BTreeSet<&String> = z.iter().collect();
@@ -704,6 +803,88 @@ mod tests {
         ] {
             assert_eq!(anlegen_fehler(f), Ende::System, "{f:?}");
         }
+    }
+
+    #[test]
+    fn the_errors_of_the_check_of_an_existing_log_folder_have_their_end() {
+        // another owner, another list or a folder that vanished: the list is not the one of the contract
+        for f in [
+            winsys::Fehler::Fremd,
+            winsys::Fehler::Offen,
+            winsys::Fehler::Fehlt,
+        ] {
+            assert_eq!(protokoll_oeffnen_fehler(f), Ende::Protokollordner, "{f:?}");
+            assert_eq!(protokoll_oeffnen_fehler(f).rc(), 69, "{f:?}");
+        }
+        assert_eq!(
+            protokoll_oeffnen_fehler(winsys::Fehler::Umgelenkt),
+            Ende::PaketordnerUnsicher
+        );
+        assert_eq!(
+            protokoll_oeffnen_fehler(winsys::Fehler::Volume),
+            Ende::OrtFremd
+        );
+        // counter-checks: no folder, a wrong form, a failed call and the answer of the creation are no answer about the list
+        for f in [
+            winsys::Fehler::Art,
+            winsys::Fehler::Form,
+            winsys::Fehler::System,
+            winsys::Fehler::Besteht,
+            winsys::Fehler::Zurueckgelesen,
+            winsys::Fehler::Os(5),
+        ] {
+            assert_eq!(protokoll_oeffnen_fehler(f), Ende::System, "{f:?}");
+        }
+    }
+
+    #[test]
+    fn the_errors_of_the_log_folder_have_their_end() {
+        assert_eq!(protokoll_fehler(winsys::Fehler::Besteht), Ende::Besteht);
+        // the parent `protokoll\` is missing, or the list read back is not the one of the contract (decision of the orchestrator,
+        // 05.12.2026: one fixed code for both)
+        for f in [winsys::Fehler::Fehlt, winsys::Fehler::Zurueckgelesen] {
+            assert_eq!(protokoll_fehler(f), Ende::Protokollordner, "{f:?}");
+            assert_eq!(protokoll_fehler(f).rc(), 69, "{f:?}");
+        }
+        for f in [
+            winsys::Fehler::Umgelenkt,
+            winsys::Fehler::Fremd,
+            winsys::Fehler::Offen,
+        ] {
+            assert_eq!(protokoll_fehler(f), Ende::PaketordnerUnsicher, "{f:?}");
+        }
+        assert_eq!(protokoll_fehler(winsys::Fehler::Volume), Ende::OrtFremd);
+        // counter-checks: no folder, a wrong form, no elevation (1307) and a failed call are no answer about the list
+        for f in [
+            winsys::Fehler::Art,
+            winsys::Fehler::Form,
+            winsys::Fehler::System,
+            winsys::Fehler::Os(1307),
+        ] {
+            assert_eq!(protokoll_fehler(f), Ende::System, "{f:?}");
+        }
+        // the run folder keeps its own mapping: a list read back wrong there is still `wb.system`
+        assert_eq!(anlegen_fehler(winsys::Fehler::Zurueckgelesen), Ende::System);
+    }
+
+    /// Outside Windows the real machine has no log folder to make: `winsys::protokoll_anlegen` ends with `Fehler::System`, and
+    /// the call ends with 70, makes nothing and never ends as a missing building block (the answer of the run folder is the same).
+    #[cfg(not(windows))]
+    #[test]
+    fn outside_windows_the_real_machine_makes_no_log_folder() {
+        let sid = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("sid");
+        assert_eq!(
+            Echt.protokollordner_anlegen(
+                "C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001",
+                &sid
+            ),
+            Err(Ende::System)
+        );
+        // counter-check: a path without the form of the contract is no answer of the system either
+        assert_eq!(
+            Echt.protokollordner_anlegen("protokoll\\S-1-5-21-1-2-3-1001", &sid),
+            Err(Ende::System)
+        );
     }
 
     #[test]
@@ -776,9 +957,27 @@ mod tests {
         assert_eq!(fall(&s, "niemand").rc, 67);
         assert!(s.angelegt.borrow().is_empty());
 
+        // 73 only when both folders exist; a run folder alone that exists is no end (its counter-check)
         let mut s = Probe::gut();
         s.anlegen = Err(Ende::Besteht);
+        s.protokoll = Err(Ende::Besteht);
         assert_eq!(fall(&s, "beispiel").rc, 73);
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        assert_eq!(fall(&s, "beispiel").rc, 0);
+
+        let mut s = Probe::gut();
+        s.protokoll = Err(Ende::Protokollordner);
+        let e = fall(&s, "beispiel");
+        assert_eq!(e.rc, 69);
+        assert_eq!(e.zeilen, vec![Ende::Protokollordner.zeile()]);
+        assert_eq!(s.angelegt.borrow().len(), 1);
+
+        let mut s = Probe::gut();
+        s.protokoll = Err(Ende::PaketordnerUnsicher);
+        let e = fall(&s, "beispiel");
+        assert_eq!(e.rc, 69);
+        assert_eq!(e.zeilen, vec![Ende::PaketordnerUnsicher.zeile()]);
 
         let mut s = Probe::gut();
         s.anlegen = Err(Ende::PaketordnerFehlt);

@@ -3,6 +3,8 @@
 //! What it does is written in the file `<program>.verhalten` next to its own path (the children get an empty
 //! environment, so a variable cannot carry it). It records its arguments in `<program>.argv` and its PID in
 //! `<program>.pid`. Behaviours:
+//! - `ohne_spur:<behaviour>`: records neither arguments nor PID, then behaves as `<behaviour>`; it stands for a child that
+//!   writes no file before its ready line, as the real model path and search process do;
 //! - `taub:<behaviour>`: first clears its death signal (`PR_SET_PDEATHSIG` 0), then behaves as `<behaviour>`; it stands for
 //!   a child to which the kernel does not deliver the signal (`AppArmor` `signal` denied to the starter);
 //! - `bereit`: binds the Unix socket named after `--socket`, writes the ready line and waits for ever;
@@ -288,6 +290,10 @@ pub fn main() -> std::process::ExitCode {
     }
     let verhalten = std::fs::read_to_string(neben(".verhalten")).unwrap_or_default();
     let verhalten = verhalten.trim_end_matches('\n');
+    let (verhalten, spur) = match verhalten.strip_prefix("ohne_spur:") {
+        Some(rest) => (rest, false),
+        None => (verhalten, true),
+    };
     let verhalten = match verhalten.strip_prefix("taub:") {
         Some(rest) => {
             // only Linux has a death signal of the parent; elsewhere there is nothing to switch off
@@ -308,8 +314,10 @@ pub fn main() -> std::process::ExitCode {
         }
         None => verhalten,
     };
-    let _ = std::fs::write(neben(".argv"), args.join("\n") + "\n");
-    let _ = std::fs::write(neben(".pid"), format!("{}\n", std::process::id()));
+    if spur {
+        let _ = std::fs::write(neben(".argv"), args.join("\n") + "\n");
+        let _ = std::fs::write(neben(".pid"), format!("{}\n", std::process::id()));
+    }
     let mut aus = std::io::stdout();
     if let Some(rest) = verhalten.strip_prefix("probe") {
         let teile: Vec<&str> = rest.split_whitespace().collect();

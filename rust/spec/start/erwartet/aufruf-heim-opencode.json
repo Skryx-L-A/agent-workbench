@@ -1,0 +1,9 @@
+{
+ "exec": "opencode",
+ "heim_im_einschluss": {
+  "home": "<heim>",
+  "tmpfs": "<heim>",
+  "unter_heim_nur": ".opencode-sitzung",
+  "unter_heim_leer_nur_lesend": ".opencode"
+ }
+}

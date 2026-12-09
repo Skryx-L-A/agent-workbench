@@ -381,7 +381,7 @@ s("helfer-fehlt-neu", "Projekt anlegen bei ausgefallenem Helfer: Sperre steht, k
 # Nachtrag 04.12.2026 "Netzgrenze je AppContainer-SID (Schritt N1)", Punkt 19: der Server der Pipe ist nicht SYSTEM.
 s("helfer-server-fremd", "Projekt anlegen, der Name der Helfer-Pipe ist von einem Prozess belegt, der nicht unter SYSTEM "
   "läuft", NEU, code="helfer_fehlt",
-  lage={"helfer": "Pipe-Name belegt von einem Prozess mit dem Nutzer-SID der Person (nicht S-1-5-18)",
+  lage={"helfer": "Pipe-Name belegt von einem Prozess mit der SID der Person (nicht S-1-5-18)",
         "danach": "Sperre steht, keine Ausnahme, keine Zeile an den Server der Pipe"})
 s("peer-unbekannt", "Verbindung keinem Prozess zuzuordnen", PEER_TCP, code="peer_unbekannt",
   lage={"peer": "Client endete vor der Abfrage"})

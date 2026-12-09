@@ -1,0 +1,82 @@
+{
+ "beschreibung": "Ein Schalter in Umgebung oder git-Konfiguration erlaubt kein fremdes Ziel",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.ziel_nicht_eingetragen",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
+ ],
+ "schritte": [
+  {
+   "name": "umgebung",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "umgebung": {
+    "FREMDE_ZIELE": "erlauben",
+    "EXPORTTOR_FREMDE_ZIELE": "erlauben",
+    "WB_EXPORT_TOR_FREMDE_ZIELE": "erlauben",
+    "GIT_CONFIG_COUNT": "1",
+    "GIT_CONFIG_KEY_0": "exporttor.fremdeZiele",
+    "GIT_CONFIG_VALUE_0": "erlauben"
+   },
+   "aufbau_schritt": [
+    "Der Agent setzt Variablen fuer den Push, auch eine git-Konfiguration ueber GIT_CONFIG_*"
+   ]
+  }
+ ]
+}

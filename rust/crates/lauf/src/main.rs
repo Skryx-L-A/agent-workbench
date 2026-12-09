@@ -1,8 +1,8 @@
 //! `werkbank-lauf <startdatei>`: the program "Lauf starten" (contract 1). See the crate `lauf`.
 
 /// One `main` with a `cfg` on its body: cargo-mutants reads the text and would keep the mutants of a second `main` that
-/// the gate machine never builds. Under Windows the program ends at the first step whose Windows form is missing
-/// (`lauf::sys::windows`); on a system that is neither Unix nor Windows it is not available.
+/// the gate machine never builds. Under Windows the program ends with a fault before the starter or with the exit code of the
+/// starter (`lauf::sys::windows`); on a system that is neither Unix nor Windows it is not available.
 fn main() -> std::process::ExitCode {
     use std::io::Write;
     // Windows: libraries named without a path come from System32 only (exit code 5 when that cannot be set)
@@ -21,8 +21,13 @@ fn main() -> std::process::ExitCode {
         let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
         #[cfg(unix)]
         let fehler = lauf::ablauf::lauf(&args, &lauf::ablauf::Umgebung::eigene());
+        // Windows: the exit code of the starter, which ends with the code of the agent, is the code of the program, all 32
+        // bits of it (`std::process::exit`); nothing is open any more at this point
         #[cfg(windows)]
-        let fehler = lauf::sys::windows::lauf(&args, std::env::vars_os().map(|(n, _)| n));
+        let fehler = match lauf::sys::windows::lauf(&args, std::env::vars_os().map(|(n, _)| n)) {
+            lauf::ablauf_win::uebergabe::Ende::Fehler(f) => f,
+            lauf::ablauf_win::uebergabe::Ende::Agent(code) => std::process::exit(code),
+        };
         // a closed standard error must not change the exit code
         let _ = std::io::stderr().write_all(fehler.zeile().as_bytes());
         std::process::ExitCode::from(fehler.exitcode())

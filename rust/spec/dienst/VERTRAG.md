@@ -743,6 +743,10 @@ Zwei Mutanten sind wegen des Zeitverhaltens zu zwei Läufen gedacht und verlasse
 - **`protokoll`, `an_stelle`, `abfragen`** des Kerns gibt der Dienst nicht weiter (Gateway, Stelle und Abfrage sind nicht im Umfang).
 - **Träger in der Referenz.** Die Referenz benutzt ein kleines Modell statt `alacritty_terminal` (Abschnitt 7 DI8). Die Stichprobe gegen die Rust-Referenz des Trägers steht im Messbericht.
 - **Pflicht der Start-Kennung** (Nachtrag „Start-Kennung“, 29.11.2026): Ohne `kennung` bleibt `Starten` ein eigener Start je Ereignis. Ob die Kennung Pflicht wird, entscheidet das Projekt, sobald jeder Client sie sendet.
+- **`neu` nach einer Ablehnung in H4 (Nachtrag 04.12.2026, DI-P3 Punkt 9).** Der Inhalt fehlt dem Dienst, `neu` ist dann `null`; die
+  Änderung gehört dem Crate `vorgabe-leser`.
+- **Pflichtendatei schreiben (Nachtrag 04.12.2026, DI-P2).** Wartet auf G4 des Vertrags `gate`, der den Ort der Regeldatei des Gate
+  festlegt; die Pflichtendatei liegt daneben (Entscheid P1).
 - **Plattform.** Der Fall `fremder Besitzer` braucht einen Ordner mit 0700 eines anderen Benutzers (`/var/audit` am Mac, `/var/lib/private` auf Linux; die Liste steht im Fall) und läuft nicht als `root`. Der Prüfclient braucht `lsof`. Windows ist nicht Teil.
 
 ## 11. Pflichten des Baus außerhalb der Außentests
@@ -1627,7 +1631,8 @@ Die Felder legen `rust/spec/regelebenen/README.md` Abschnitt 15 und `rust/spec/s
      Eingangs; die nächste beginnt erst nach dem Ausgang der vorigen. Die Antwort des Helfers ist genau ein JSON-Objekt mit einem
      Zeilenende; ohne Zeilenende ist sie `firmenvorgabe.zustand_unklar`.
    - **Zeile.** Der Dienst hat keinen Schreiber nach Vertrag 5. Er schreibt die Zeile von 15.6 darum als `wb-dienst: regel <JSON>` nach
-     stderr, nur mit Pseudonymen und Prüfsummen.
+     stderr, nur mit Pseudonymen und Prüfsummen. Für das Laden der Firmenvorgabe schreibt er seit dem Nachtrag 04.12.2026 die Zeilen von
+     Vertrag 5, Abschnitt 6.10, in die Kette (DI-P3); für 15.6 gilt der Satz davor weiter.
    - **Tor.** Der Dienst kennt das Crate `datentor` nicht und baut kein Tor (Punkt 8 ist nicht gebaut). Nichts im Dienst braucht heute das
      Tor.
    - **Startwahl.** Punkt 3 ist nicht gebaut: `Startwahl` bleibt Fassung 1 und gemeinsam für alle.
@@ -1921,7 +1926,7 @@ Die neue Regel heißt DI-E5. Wo dieser Abschnitt nichts sagt, gelten DI1 bis DI1
    | `RaumWechsel` | angenommen | angenommen | `nicht_im_lauf` | `nicht_im_lauf` | `nicht_im_lauf` |
    | `EinstellungSetzen` | angenommen | angenommen | `nicht_im_lauf`, nach dem Bau von L4 und L10 angenommen | wie links | wie links |
    | `Freigabe` | `freigabe_nur_lokal` | `stelle_nicht_erreichbar` | `freigabe_nur_lokal` | `stelle_nicht_erreichbar` | angenommen |
-   | `Starten`, `Beenden`, `Umbenennen`, `Loeschen`, `Fortsetzen`, `Wiederbeleben` | `art_nicht_erlaubt` | `art_nicht_erlaubt` | angenommen | angenommen | angenommen |
+   | `Starten`, `Beenden`, `Umbenennen`, `Loeschen`, `Fortsetzen`, `Wiederbeleben`, (08.12.) `Pausieren`, `Abschalten`, `Wecken` (DI-R8 Punkt 4) | `art_nicht_erlaubt` | `art_nicht_erlaubt` | angenommen | angenommen | angenommen |
    | jede andere Art | `art_nicht_erlaubt` | `art_nicht_erlaubt` | `art_nicht_erlaubt` | `art_nicht_erlaubt` | `art_nicht_erlaubt` |
 
    Der Katalog einer Verbindung sind die Arten, die dort nicht `art_nicht_erlaubt` ergeben. `ERLAUBT` (DI3) bleibt die Liste der Arten, die zu
@@ -2780,6 +2785,278 @@ dieser Nachtrag nichts sagt, gilt der Vertrag unverändert.
     Die Testprogramme, die Efforts prüfen, laufen schon im Prüfmodus (`tests/gemeinsam`, `pruefmodus: true`). Sie legen eine gültige
     Firmenvorgabe in ihren Wegwerf-Ordner; sie gehört der Kennung des Tests (Eignerregel des Prüfmodus, DI9). Ein neues Feld der
     Startdatei gibt es dafür nicht.
+
+## Nachtrag 04.12.2026: Betreiberpflichten im Dienst (A77, A78; `regelebenen` 15.19)
+
+Grundlage: `regelebenen` 15.19.2, „Weg des Hinweises“: Der Dienst gibt die Hinweise von `pflichten::datei` den Admins mit der Nachricht
+`Einstellungen` weiter, das Feld legt dieser Vertrag fest. Auftrag: Projektentscheid, 04.12.2026. Name und Form des Felds sind ein
+Vorschlag des Baus. Neu, ohne alte Fassung.
+
+### DI-P1 Hinweise der Pflichtendatei in `Einstellungen`
+
+1. **Feld.** Die Nachricht `Einstellungen` (Fassung 2, `regelebenen` 15.10) trägt für einen Admin das optionale Feld `pflichtenhinweise`:
+   eine Liste von `{"code": "ebenen.kunde_unbekannt", "index": <i>}`, je Kunde von `optionen.ki_kennzeichnung` ohne Gegenstück in
+   `kunden` der Einstellungsdatei, in der Reihenfolge von `pflichten::datei` (`index` aufsteigend). Der Hinweis nennt nie den Namen des
+   Kunden (Entscheid P3). Beispiel: `{"art": "Einstellungen", "fassung": 2, "admin": true, "werte": {…}, "pflichtenhinweise":
+   [{"code": "ebenen.kunde_unbekannt", "index": 2}]}`.
+2. **Wann es fehlt.** Das Feld fehlt für jeden Betrachter, der kein Admin ist (`admin` `false`), wenn es keinen Hinweis gibt, ohne
+   lesbare Einstellungsdatei und wenn `pflichten::datei` mit einem Fehler endet. Ein Fehler ist kein Hinweis: Er erscheint nicht im Feld.
+   Wer die Pflichtendatei schreibt und den Fehler meldet, folgt mit DI-P2.
+3. **Quelle.** Der Dienst baut das Feld bei jeder Nachricht `Einstellungen` aus dem jetzigen Stand und den Bytes von
+   `lauf.einstellungen`. Die Bytes liest er beim Start einmal, zusammen mit `klassen` (Nachtrag 27.11.2026, Punkt 9 „Stand“), vor der
+   Arbeitskopie. Eine spätere Änderung der Datei wirkt erst nach einem Neustart, wie bei der Firmenvorgabe (DI-E2 Punkt 3).
+4. **Fälle.** Ein Fall kann einem Betrachter kein Pseudonym geben, also hat kein Fall einen Admin (Nachtrag 27.11.2026, „Admin ohne
+   Fall“). Darum ändert sich keine Erwartung, und die Referenz `dienst_ref.py` bleibt gleich. Den Weg prüft der Test
+   `ein_admin_bekommt_die_hinweise_der_pflichtendatei_ohne_namen` in `rust/crates/dienst/src/ebenen/tests.rs`: zwei Hinweise in der
+   Reihenfolge der Kunden, kein Name, kein Feld für einen Nichtadmin und ohne Pseudonym, kein Feld ohne Hinweis, ohne Datei und mit einer
+   Datei, die Vertrag 2 nicht besteht.
+
+### DI-P2 Pflichtendatei schreiben (OPEN)
+
+Offen (Projektentscheid, 04.12.2026). Der Dienst schreibt die Pflichtendatei noch nicht. Entscheid P1 legt sie neben die Regeldatei des
+Gate (`regelebenen` 15.19.2), und deren Ort ist nicht festgelegt: Der Vertrag `gate` nennt nur „als nur lesende Datei der Sitzung, so wie
+`models.json`“ und überlässt Ort und Bindung G4 und G7 (`rust/spec/gate/README.md` Abschnitt 5.4, „Wer die Datei schreibt“;
+`regelebenen` OPEN 33). Ein Ort, den dieser Vertrag vorab wählt, nähme G4 vorweg. Darum wartet der Bau auf G4. Bis dahin findet der Leser
+keine Datei, und die Prüfung gilt, wenn das Gate an ist (fail closed, Entscheid P1).
+
+### DI-P3 Zeilen `vorgabe.geladen` und `vorgabe.abgelehnt` beim Laden der Firmenvorgabe
+
+Grundlage: Vertrag 5, Abschnitt 6.10 (`rust/spec/protokollzeile/README.md`, Nachtrag 04.12.2026). Entscheide 1 bis 3: Projektentscheid,
+04.12.2026. Neu, ohne alte Fassung.
+
+1. **Ordner (Entscheid 1).** Neuer optionaler Schlüssel `lauf.protokoll` der Startdatei, in beiden Betriebsarten: ein absoluter Pfad, geprüft
+   wie `lauf.bestand` (Text von 1 bis 4096 Byte, ohne NUL; sonst Exitcode 2 mit der Zeile `lauf.protokoll muss ein absoluter Pfad sein`).
+   Der Ordner ist der Ordner der Kette nach Vertrag 5, Abschnitt 5. Der Dienst legt ihn nicht an. Der Grund für die Startdatei: Der Dienst
+   liest Pfade nur aus ihr (Abschnitt 11).
+2. **Quelle (Entscheid 2).** Die Zeilen stehen in der eigenen Quelle `vorgabe` (`vorgabe-<JJJJ-MM>.jsonl`, Anker `vorgabe.anker.jsonl`). Nur
+   diese zwei Arten stehen dort. Die letzte Zeile der beiden Arten ist darum die letzte Zeile der Quelle (Vertrag 5, 5.7, leerer Filter).
+   Ein Bruch in einer anderen Quelle sperrt das Laden nicht.
+3. **Ablauf beim Start.** Nach der Prüfung nach DI-E2 Punkt 1 und dem Aufbau des Stands, vor dem ersten Betrachter und vor der
+   Arbeitskopie, nur mit `lauf.firmenvorgabe`:
+   - Der Dienst liest mit `letzte_zeile_der_art` die letzte Zeile der Quelle und die letzte Zeile `vorgabe.geladen`, `vorher` 64 Nullen.
+   - Er entscheidet nach 6.10, „Wer schreibt wann“: `vorgabe.geladen`, wenn `neu` von `neu` der letzten Zeile `vorgabe.geladen` abweicht;
+     `vorgabe.abgelehnt`, wenn die letzte Zeile nicht schon dieselbe Ablehnung mit demselben `code` und demselben `neu` ist. Sonst schreibt
+     er nichts; ein unveränderter Neustart schreibt also nichts.
+   - Er hängt die Zeile mit `anhaengen_zeile` an, `zeit` aus der Wanduhr, auch im Prüfmodus (DI7 gilt für die Uhr der Sitzungen, nicht
+     für die Kette).
+   - `code` ist der Startcode der Firmenvorgabe (`firmenvorgabe.datei_unsicher` oder `firmenvorgabe.ladefehler`). `neu` ist sha256 über
+     RFC 8785 des ganzen Inhalts, `werte` eingeschlossen. Eine Datei, die H3 ablehnt, liest der Dienst nicht; `neu` ist dann `null`.
+4. **Fail closed (Entscheid 3).** Fehlt `lauf.protokoll`, ist der Ordner oder die Kette nicht lesbar, ist die Kette gebrochen (auch
+   hinter der letzten Zeile der beiden Arten) oder scheitert das Anhängen, gilt die Firmenvorgabe nicht: Startcode
+   `firmenvorgabe.protokoll`, kein Admin, kein Wert der Firma, kein Tor. Es gelten die eingebauten Vorgaben, also auch
+   `export_tor.entwurf_sperrt` `true`. Die Zeile `wb-dienst: firmenvorgabe nicht geladen: firmenvorgabe.protokoll` geht nach stderr, wie
+   DI-E2 Punkt 2, ohne Pfad und Inhalt. Der Code ersetzt einen Code der Prüfung: Kann der Dienst eine Ablehnung nicht in die Kette
+   schreiben, nennt der Zustand `firmenvorgabe.protokoll`. Sitzungen, Liste und Ansicht laufen weiter; der Exitcode ändert sich nicht.
+   Grund: Für Kunden ist die Vorgabe sehr sicher, und ohne Firmenvorgabe gelten die eingebauten Vorgaben (Projektentscheid, 04.12.2026).
+5. **Was bleibt.** Die Zeilen `wb-dienst: firmenvorgabe nicht geladen: <code>` und `wb-dienst: firmenvorgabe hinweis: <code>` auf stderr
+   bleiben (DI-E2 Punkt 2). Sie ersetzen die Zeile der Kette nicht. Übernimmt der Dienst eine eigene Änderung nach DI-E1 Punkt 5, ist das
+   kein Laden; dafür gilt 6.6.
+6. **Paket.** Damit die Firmenvorgabe im Pilot gilt, trägt das Paket `lauf.protokoll` neben `lauf.firmenvorgabe` ein. Wert: der absolute
+   Pfad desselben Ordners, den `lauf.json` als `protokoll` nennt (die Kette von `lauf`, Quelle `gateway`); der Ordner gehört dem Konto
+   des Dienstes und hat den Modus 0700. Das Paket baut diese Spur nicht; die Arbeit an Linux und Windows ist getrennt vergeben.
+7. **Fälle.** Geändert: die fünf `die2_vorgabe_start*` tragen `lauf.protokoll` und `ende.vorgabe_kette`. Neu:
+   - `dip3_ohne_protokoll`: gültige Datei ohne `lauf.protokoll`, Code `firmenvorgabe.protokoll`.
+   - `dip3_kette_ordner_fehlt`: der Ordner fehlt, Code `firmenvorgabe.protokoll`.
+   - `dip3_kette_gleich`: unveränderter Neustart, keine Zeile.
+   - `dip3_kette_geaendert`: andere Datei, eine Zeile `vorgabe.geladen` mit `alt`.
+   - `dip3_werte_sperre_aus`: die IT schaltet `export_tor.entwurf_sperrt` in `werte` ab, eine Zeile `vorgabe.geladen`.
+   - `dip3_abgelehnt_gleich`: dieselbe Ablehnung noch einmal, keine Zeile.
+   - `dip3_kette_bruch`: `vorher` der ersten Zeile falsch, Code `firmenvorgabe.protokoll`, nichts angehängt.
+   - `dip3_kette_art_unbekannt`: eine Zeile der Art `vorgabe.unbekannt` steht in der Quelle. Sie ist nicht im Register von Vertrag 5
+     (`formate`, `REGISTER_FREMD`; dort stehen `vorgabe.geladen` und `vorgabe.abgelehnt` seit dem 04.12.2026 als „angemeldet, Form noch
+     nicht geprüft“). Die Kette gilt als gebrochen, Code `firmenvorgabe.protokoll`, nichts angehängt.
+   Einheitstests: `rust/crates/dienst/src/vorgabezeile.rs` (Entscheidung, Prüfsumme, Kette über `formate`) und der Schlüssel in
+   `startdatei.rs`. Die Rust-Tests mit Firmenvorgabe (`tests/aufsicht.rs`, `tests/anfordern.rs`, `tests/modellwahl.rs`) legen
+   `<wegwerf>/protokoll` mit 0700 an.
+8. **Prüfmittel.** Der Prüfclient kennt das Fallfeld `kette` `{"fehlt", "vorher", "bruch"}` (nicht `protokoll`: `"protokoll": true` bleibt das Fallfeld von DI5 für die stderr-Zeilen in `ende.protokoll`, und kein Fall trägt beide Bedeutungen unter einem Namen) und den Platzhalter `@protokoll`
+   (`<base>/protokoll`, 0700). `vorher` sind Zeilen ohne `fassung`, `vorher` und `zeit`; der Prüfclient schreibt sie als gültige Kette in
+   `vorgabe-2026-11.jsonl`. `bruch` setzt `vorher` der ersten Zeile auf 64 mal `f`. Mit dem Fallfeld steht in `ende` das Feld
+   `vorgabe_kette`: die Zeilen der Quelle in der Folge der Kette, je nur `aktionsname`, `alt`, `code` und `neu`; `null` ohne Ordner.
+   Die Referenz `dienst_ref.py` schreibt dieselben Zeilen. Sie prüft die Kette über `vorher`, `fassung` und das Register: In der Quelle
+   `vorgabe` nimmt sie nur die zwei Arten an, andere eingetragene Arten bildet sie nicht nach. Einen Anker schreibt sie nicht.
+9. **Abweichung von 6.10, offen.** Lehnt H4 die Datei ab (Größe, JSON, Form), gibt `vorgabe_leser::pruefen` den Inhalt nicht zurück. `neu`
+   ist dann `null`, obwohl die Datei ein lesbares JSON-Objekt sein kann. 6.10 verlangt dort die Prüfsumme. Die Änderung gehört dem Crate
+   `vorgabe-leser`. Eine Ablehnung nach H4 (Zuordnung, Wert in `werte`) trägt die Prüfsumme.
+10. **Quelle in `formate`.** `formate` nimmt `vorgabe` als sechste Quelle an (`rust/crates/formate/src/kette.rs`, `quelle_ok`, und die
+    Liste von `kette pruefe-quelle`; Projektentscheid, 04.12.2026). Der Satz dazu in Vertrag 5, 5.3 und 5.4, folgt beim Eigentümer von
+    Vertrag 5. Die Referenz prüft den Namen der Quelle nicht.
+
+### Gegenproben des Nachtrags 04.12.2026
+
+| Mutant | Regel | Änderung |
+|---|---|---|
+| `vorgabe_ohne_kette` | DI-P3 | der Dienst lädt die Firmenvorgabe ohne Zeile in der Kette und ohne `lauf.protokoll` |
+
+## Nachtrag 08.12.2026: Pausieren, Abschalten, Wecken und Eingang (E10, E11)
+
+Grundlage sind die Entscheide E10 („Pausieren“) und E11 („Abschalten“) des Betreibers vom 06.12.2026 (Vertrag `seite`, `rust/spec/VERTRAEGE.md`,
+Nachtrag 08.12.2026) und drei Antworten des Orchestrators vom 08.12.2026 (Projektentscheid, 08.12.2026): Der Dienst führt je Sitzung einen
+Eingang (Frage 1, A); Aufwachen ist ein Fortsetzen mit neuer Kennung, und der Dienst faltet den Vorgänger erst nach der Zeile `laeuft` in die
+neue Sitzung (Frage 2, A); die Faltung schreibt eine feste Zeile ins Journal des Dienstes (Frage 3, A). Die neuen Regeln heißen DI-R1 bis
+DI-R8. Wo dieser Abschnitt nichts sagt, gelten DI1 bis DI12 und die Nachträge davor unverändert. Den Code trägt `src/ruhe.rs`.
+
+### DI-R1 Zustände (E10, E11)
+
+1. Eine Sitzung von `Starten` ist `laeuft`, `pausiert`, `aus` oder `beendet`. `pausiert` (E10) und `aus` (E11) heißen **ruhend**: Ihr Kind ist
+   beendet oder endet gerade, das Gespräch bleibt unter ihrer Kennung fortsetzbar. Eine ruhende Sitzung ist nie `beendet`.
+2. `pausiert` wacht von selbst auf: mit `Wecken` (DI-R4, der Klick der Ansicht) und mit einer direkten Nachricht in den Eingang (DI-R7).
+   `aus` wacht nie von selbst auf, nur mit `Fortsetzen` (DI-R5).
+3. Die Sitzung aus `kind` (ohne Start-Struktur) ruht nie.
+
+### DI-R2 `Pausieren` (E10)
+
+`{"art": "Pausieren", "sitzung": "<id>"}`, ein Ereignis des Dienstes im Lauf wie `Beenden`; kein Kern sieht es. Prüffolge, die erste Verletzung
+antwortet mit einer `Ablehnung` nur an den Sender, mit nur `grund` (wie `Beenden`):
+
+1. Form: genau die Schlüssel `art` und `sitzung`, `sitzung` ein Text; sonst `pausieren_form`.
+2. Unbekannt: `sitzung_unbekannt`.
+3. Schon pausiert: `schon_pausiert`; aus: `sitzung_aus`.
+4. Beendet: `sitzung_beendet`.
+5. Nicht fortsetzbar: keine gespeicherte Start-Struktur (die Sitzung aus `kind`), eine Start-Struktur der Fassung 1 oder der Harness `opencode`:
+   `nicht_fortsetzbar`. Grund: Eine Sitzung, deren Gespräch sich nicht fortsetzen lässt, käme aus der Ruhe nicht zurück (DI-L3 Punkt 2,
+   Projektentscheid 27.11.2026 zu opencode).
+6. Schon 64 ruhende Sitzungen (`RUHEND_MAX`): `zu_viele_ruhend`. Grund: Ruhende Sitzungen fallen nie aus der Liste (DI-R8 Punkt 3), die Grenze
+   hält Liste und Bestand endlich.
+
+Wirkung: Die Sitzung ist ab sofort `pausiert`. Der Dienst beendet ihr Kind wie bei `Beenden` (SIGHUP, bis 1 s, SIGKILL; DI12 Punkt 6) und
+zählt das Ende als Ende durch den Dienst (`abgestuerzt` nie wahr). Die Liste geht an alle, dahinter `Agenten`, wenn sich die Worker geändert
+haben, dann der Bestand. Das Kindende räumt auf wie jedes Ende (DI12 Punkt 12, P26 Teil 1); Eintrag, Kern, letztes Bild und Rasternummer
+bleiben.
+
+### DI-R3 `Abschalten` (E11)
+
+`{"art": "Abschalten", "sitzung": "<id>"}`, wie `Pausieren`. Prüffolge: Form (`abschalten_form`); unbekannt (`sitzung_unbekannt`); schon aus
+(`schon_aus`); beendet (`sitzung_beendet`); ein Aufwachen der Sitzung wartet oder läuft (DI-R5): `schon_fortgesetzt`; bei einer laufenden
+Sitzung dann `nicht_fortsetzbar` und `zu_viele_ruhend` wie in DI-R2. Wirkung: Die Sitzung ist ab sofort `aus`. Eine laufende Sitzung endet
+wie in DI-R2; eine pausierte bleibt ohne Kind. Die Liste, `Agenten` und der Bestand gehen wie in DI-R2.
+
+### DI-R4 `Wecken` (E10)
+
+`{"art": "Wecken", "sitzung": "<id>"}`: der Klick der Ansicht auf eine pausierte Sitzung (Vertrag `seite`, Nachtrag 08.12.2026 Punkt 6).
+Prüffolge: Form (`wecken_form`); unbekannt (`sitzung_unbekannt`); aus: `sitzung_aus` (E11: kein Aufwachen von selbst); beendet:
+`sitzung_beendet`; läuft: `sitzung_laeuft`. Eine Ablehnung trägt `grund`, `code` und `text` wie `Fortsetzen`. Wartet oder läuft schon ein
+Aufwachen der Sitzung, ändert `Wecken` nichts und bekommt keine Antwort; Grund: Ein zweiter Klick auf dieselbe Zeile ist kein Fehler. Sonst
+weckt der Dienst die Sitzung nach DI-R5. Grund für ein eigenes Ereignis: Der Dienst, nicht die Ansicht, entscheidet, dass `aus` auf einen
+Klick nicht aufwacht.
+
+### DI-R5 Aufwachen und Faltung (E10, E11)
+
+1. **Auslöser.** `Wecken` (DI-R4) und eine direkte Nachricht (DI-R7) wecken eine pausierte Sitzung P. `Fortsetzen` (DI-L3 Punkt 2) weckt eine
+   pausierte und eine ausgeschaltete P; dabei gilt die Prüffolge von DI-L3 Punkt 2 mit zwei Änderungen: Eine ruhende P gilt nicht als
+   laufend, auch wenn ihr Kind noch endet, und `schon_fortgesetzt` heißt: ein Aufwachen wartet oder läuft.
+2. **Warten auf das Kindende.** Endet das Kind von P noch, wartet das Aufwachen bis zu seinem Ende und beginnt am Ende der Runde, in der
+   `Kindende` kam. Die Antworten gehen an den Betrachter, der es auslöste, wenn er noch verbunden ist.
+3. **Start.** Das Aufwachen ist der Weg von `Fortsetzen` ab DI-L3 Punkt 2 mit der gespeicherten Start-Struktur, dem Orchestrator und der Rolle
+   von P: alle Prüfungen von `Starten` mit den Einstellungen von jetzt, eine neue Kennung S, ein neuer Ordner, ein neues Kind; `start.json` mit
+   `fortsetzung_von` P. Grund für die neue Kennung: `lauf` lehnt einen zweiten Lauf unter derselben Kennung ab (`lauf.sitzung_belegt`, Vertrag
+   `start`, Schritte 5d.5 und 5d.6). S bekommt `fortsetzung_von` P und den Namen von P; P bekommt `fortgesetzt_als` S. Der Sender bekommt
+   `Gestartet` mit S, eine Ablehnung des Startwegs mit `grund`, `code` und `text`; dann bleibt P unverändert.
+4. **Verborgen bis zur Faltung.** Bis zur Faltung (Punkt 5) und nach einem Ende nach Punkt 6 steht S nicht in der `Sitzungsliste` und nicht
+   in `Agenten`; P steht dort mit seinem Zustand. `Pausieren`, `Abschalten`, `Wecken` und der Rahmen `Eingang` kennen S bis dahin nicht
+   (`sitzung_unbekannt`); jedes andere Ereignis erreicht S wie jede Sitzung (der Sender kennt S aus `Gestartet`). Der Bestand führt beide, damit
+   ein Absturz des Dienstes die Verbindung nicht verliert.
+5. **Faltung.** Hat S die Zeile `laeuft` gemeldet (Abschnitt 18, Nachtrag 28.11.2026; auch wenn der Dienst sie erst beim Kindende liest),
+   faltet der Dienst am Ende der Runde P in S:
+   - S steht an der Stelle von P in Liste und Bestand, mit dem Namen von P; `fortsetzung_von` von S nennt weiter P;
+   - jeder Worker mit `orchestrator` P bekommt `orchestrator` S, jede Sitzung mit `fortgesetzt_als` P bekommt S;
+   - der Eingang von P gilt als übergeben (DI-R7 Punkt 5);
+   - P verschwindet wie nach `Loeschen` ohne Gespräch (DI-L3 Punkt 5): Eintrag, Kern, Träger, jedes Abo; die Rasternummer ist frei, die
+     Kennung wird nie wieder vergeben; ein Ereignis mit P ergibt danach `sitzung_unbekannt`;
+   - stderr bekommt genau eine Zeile `wb-dienst: gefaltet <P> <S>`, nur mit den zwei Kennungen;
+   - die Liste geht an alle, dahinter `Agenten`, wenn sich die Worker geändert haben, dann der Bestand.
+6. **Gescheitert vor dem Kind.** Endet S vor `laeuft` mit einem Grund von `lauf` (DI-L3 Punkt 2, Nachtrag 27.11.2026), verliert P
+   `fortgesetzt_als` wie bisher und bleibt in seinem Zustand. P bekommt `weckfehler` `{"code": <Code von S>, "grund": "<Grund von S>"}`. S
+   verschwindet am Ende der Runde aus Dienst und Bestand, ohne je in der Liste gestanden zu haben. P lässt sich erneut wecken.
+7. **Fail closed.** Endet S ohne `laeuft` und ohne gültigen Grund von `lauf`, ist offen, ob ein Kind lief. P behält `fortgesetzt_als` und
+   bekommt `weckfehler` mit dem Code von S (und `grund`, wenn S einen hat); S steht danach als `beendet` in der Liste. Ein weiteres Aufwachen
+   von P ergibt `schon_fortgesetzt` (ein `Wecken` bleibt ohne Antwort), `Abschalten` ebenso; P lässt sich nur noch schließen (DI-R6). Der Code in
+   `weckfehler` ist höchstens 255. Punkte 6 und 7 gelten nur für ein Ende von S in diesem Lauf des Dienstes; ein S, das beim Neustart noch lief,
+   bekommt kein `weckfehler` (DI-R8 Punkt 2).
+
+### DI-R6 Andere Ereignisse an eine ruhende Sitzung (E10, E11)
+
+1. **`Beenden`** einer ruhenden Sitzung: Sie wird `beendet` (Ende durch `Beenden`, `abgestuerzt` falsch), ein wartendes Aufwachen, der
+   Eingang und `weckfehler` verfallen. Läuft ein Aufwachen schon (S wartet auf eine Messung oder die Stelle, oder S ist gestartet und weder
+   gefaltet noch ohne `laeuft` beendet): `schon_fortgesetzt`. Endet ihr Kind noch (DI-R2): `sitzung_endet`; Grund: Die Zeile zeigte sonst bis
+   zum Kindende wieder „läuft“. Die Ablehnungen tragen nur `grund`. Danach zählt sie zu den beendeten Sitzungen von P26 mit dem Platz ihres
+   Kindendes. Grund für `Beenden`: B15 „Sitzung schließen“ wirkt bei jeder Sitzung, die nicht beendet ist (Vertrag `seite`).
+2. **`Loeschen`**: Nach `nicht_loeschbar` kommt `sitzung_ruht`. Löschen bleibt beendeten Sitzungen vorbehalten. Ein ruhender Worker hält
+   `Loeschen` seines Orchestrators wie ein laufender auf (`worker_laeuft`); Grund: Sein Gespräch lässt sich noch fortsetzen.
+3. **`Umbenennen`**, **`Abo`**, **`Groesse`**: unverändert. Eingaben lehnt der Kern einer ruhenden Sitzung nach ihrem Kindende mit
+   `sitzung_beendet` ab, wie bei jeder Sitzung ohne Kind.
+4. **`Wiederbeleben`** einer ruhenden Sitzung: `nicht_abgestuerzt` mit `grund`, `code` und `text`; eine ruhende Sitzung ist nie abgestürzt.
+5. **Worker:** Eine ruhende Sitzung ist kein laufender Orchestrator: Ein `Starten` mit ihr als `orchestrator` ergibt `orchestrator_beendet`.
+   Ihre Worker laufen weiter. Ein ruhender Worker zählt bei der Zahl der laufenden Worker seines Orchestrators weiter mit (fail closed: er
+   kann jederzeit aufwachen); bei der Grenze von acht laufenden Sitzungen zählt er erst wieder nach dem Aufwachen.
+
+### DI-R7 Eingang (E10, E11)
+
+1. Jede Sitzung von `Starten` hat einen **Eingang**: die Zahl der Nachrichten, die auf sie warten. Der Dienst führt nur die Zahl, nie einen
+   Text; kein Byte einer Nachricht geht in die PTY.
+2. **Einliefern** geht vorerst nur über den Rahmen `Eingang` (0x14) des Prüfmodus (DI9). Nutzlast: `{"sitzung": "<id>", "art": "direkt"}` oder
+   `"info"`, genau diese zwei Schlüssel. Ohne Prüfmodus oder ohne `lauf` ist der Rahmen der Fehler `art_nicht_erlaubt`; eine Nutzlast, die kein
+   JSON ist, ergibt den Fehler `json_ungueltig`; eine andere Form den Fehler `eingang_ungueltig`. Wie bei `uhr_ungueltig` endet die Verbindung
+   nach jedem dieser Fehler.
+3. **Annahme**, sonst eine `Ablehnung` mit nur `grund` an den Sender: unbekannt `sitzung_unbekannt`; beendet `sitzung_beendet`; schon 999
+   wartende Nachrichten `eingang_voll`.
+   - `laeuft`: angenommen, die Zahl bleibt 0 (die Nachricht ginge sofort an die Sitzung; OPEN Punkt 6).
+   - `pausiert` und `direkt`: die Zahl wächst um 1, und die Sitzung wacht auf (DI-R5; die Antworten des Starts gehen an den Sender des
+     Rahmens). Wartet oder läuft schon ein Aufwachen, wächst nur die Zahl (E10).
+   - `pausiert` und `info`: die Zahl wächst um 1, kein Aufwachen (E10: eine Info-Gruppenmeldung weckt nicht).
+   - `aus`: die Zahl wächst um 1, kein Aufwachen, gleich welche Art (E11).
+   Nach jeder Änderung der Zahl gehen die Liste an alle und der Bestand.
+4. **Liste und Bestand** tragen `eingang` (Zahl 1 bis 999) nur, wenn die Zahl größer als 0 ist.
+5. **Was mit der Zahl geschieht:** Mit der Faltung gilt der Eingang als an S übergeben, die Zahl ist 0. Mit `Beenden` verfällt er. Ein
+   Neustart des Dienstes behält ihn (Bestand).
+6. **OPEN:** Der echte Einlieferweg (Nachrichten zwischen Sitzungen und Gruppenmeldungen) kommt mit dem Nachrichtenweg. Er legt fest, wer
+   einliefern darf, wo die Texte warten und wie sie nach dem Aufwachen an die Sitzung gehen. Dieser Nachtrag legt nur die Regel von E10 und
+   E11 und die Zahl fest.
+
+### DI-R8 Liste, Bestand und Grenzen (E10, E11)
+
+1. **Eintrag einer ruhenden Sitzung** in `Sitzungsliste` und `Agenten`: `zustand` `pausiert` oder `aus`, ohne `code`, ohne `grund`, ohne
+   `abgestuerzt`; `nr` wie bisher (das letzte Bild bleibt abonnierbar); dazu `eingang` (DI-R7 Punkt 4) und `weckfehler` (DI-R5 Punkte 6 und 7)
+   nur, wenn sie bestehen. Alle übrigen Felder wie bisher (DI12 Punkt 5, DI-L5).
+2. **Bestand.** Dieselben Felder; `zustand` darf `pausiert` und `aus` sein, `eingang` eine ganze Zahl von 1 bis 999, `weckfehler` ein
+   Objekt mit `code` (ganze Zahl von 0 bis 255) und optional `grund` (Text). Sonst gilt der Bestand als ungültig (Exitcode 2, DI-L5 Punkt 4).
+   Höchstens **328** Einträge (8 laufende, 256 beendete, 64 ruhende); alt: 264. Nach einem Neustart bleibt ein ruhender Eintrag ruhend, ohne
+   `abgestuerzt` und ohne `dienst.neustart`, mit `nr` `null`. Ein Eintrag mit `fortgesetzt_als`, dessen Folgesitzung beim Neustart fehlt,
+   behält das Feld (fail closed, wie DI-L3 Punkt 5). Beim Dienstende bleibt eine ruhende Sitzung ruhend; nur laufende werden `beendet` mit
+   `dienst.ende` (DI-L5 Punkt 2).
+3. **P26.** Ruhende Sitzungen zählen nicht zu den beendeten und fallen nie aus der Liste. Höchstens 64 ruhende (`RUHEND_MAX`, DI-R2 Punkt 6).
+4. **Ereignisliste (DI-E5).** `Pausieren`, `Abschalten` und `Wecken` gehören zu den Ereignissen des Dienstes im Lauf (Zeile „`Starten`,
+   `Beenden`, …“ der Tabelle von DI-E5 Punkt 4): angenommen mit `lauf`, sonst `art_nicht_erlaubt`. Die Liste nennt sie mit `lauf` in Bytefolge.
+   Der Rahmen `Eingang` steht als Rahmen des Prüfmodus nie in der Liste (DI-E5 Punkt 3). Geänderte Erwartungen: Die vier Fälle mit einer Liste
+   mit `lauf` (`die5_liste_einmal`, `die5_liste_lauf`, `die5_liste_lokal_ohne_stelle`, `die5_liste_lokal_stelle`) bekommen in `ereignisse` die
+   drei Namen; die Listen ohne `lauf` und die Fälle `die5_liste_betrieb` und `die5_liste_einzel` ändern sich nicht. Sonst ändert sich kein
+   bestehender Fall.
+
+### Gegenproben des Nachtrags 08.12.2026
+
+| Mutant | Regel | Änderung |
+|---|---|---|
+| `info_weckt` | DI-R7 | eine `info` weckt eine pausierte Sitzung |
+| `aus_weckt` | DI-R7, DI-R4 | eine direkte Nachricht oder `Wecken` weckt eine ausgeschaltete Sitzung |
+| `ruhend_faellt_heraus` | DI-R8 | P26 nimmt eine ruhende Sitzung aus der Liste |
+| `faltung_vor_laeuft` | DI-R5 | der Dienst faltet P schon beim Start von S |
+| `faltung_ohne_stelle` | DI-R5 | S steht nach der Faltung am Ende der Liste statt an der Stelle von P |
+| `weckfehler_fehlt` | DI-R5 | nach einem Ende von S mit Grund von `lauf` fehlt `weckfehler` an P |
+| `pausieren_kind_bleibt` | DI-R2 | `Pausieren` beendet das Kind nicht |
+| `ruhend_mit_code` | DI-R8 | der Eintrag einer ruhenden Sitzung trägt `code` |
+
+### Prüfmittel des Nachtrags 08.12.2026
+
+- Integrationstest `rust/crates/dienst/tests/ruhe.rs` (Feature `pruefbau`, das feste Kind `lauf` mit dem Plan `marke` und der neuen Angabe
+  `"laeuft": true`, die die Zeile `laeuft` auf `meldung.sock` schreibt): jeder Übergang (läuft → pausiert → läuft mit `Wecken` und mit
+  direkter Nachricht; läuft → aus → läuft nur mit `Fortsetzen`; pausiert → aus; ruhend → beendet), jede Ablehnung von DI-R2 bis DI-R7, die
+  Faltung mit Stelle, Name, Worker und Journalzeile, `weckfehler`, die Grenze von P26 und der Bestand über einen Neustart.
+- Einheitstests in `src/ruhe.rs` und `src/bestand.rs` (Form des Bestands mit den neuen Feldern, Grenze 328).
+- Der Prüfclient kennt den Rahmen `Eingang` (`ARTEN` in `pruefclient.py`).
+- OPEN: Die Kettenzeile `sitzung.gefaltet` (Vertrag `protokollzeile`, Zeilenart in `formate::kette`, Schlüssel `lauf.kette` der Startdatei,
+  Abhängigkeit `formate` im Dienst) kommt mit eigener Spur; bis dahin belegt die Zeile im Journal (DI-R5 Punkt 5) die Verbindung beider
+  Kennungen (Projektentscheid, 08.12.2026, Frage 3). Seit dem Nachtrag 04.12.2026 nennt `lauf.protokoll` den Ordner der Kette (DI-P3
+  Punkt 1), und `formate` ist schon eine Abhängigkeit des Dienstes (DI-P3). Die Spur klärt, ob sie diesen Schlüssel statt eines neuen
+  `lauf.kette` nimmt und in welche Quelle die Zeile kommt; die Quelle `vorgabe` trägt nur die zwei Arten von DI-P3 (DI-P3 Punkt 2).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

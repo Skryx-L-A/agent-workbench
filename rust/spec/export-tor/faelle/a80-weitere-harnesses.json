@@ -1,0 +1,241 @@
+{
+ "beschreibung": "Dateien weiterer Harnesses zaehlen als Agenten-Dateien, auch mit Leerraum oder Zeichen ohne Breite",
+ "anforderungen": [
+  "A80"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.agentendatei",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.agentendatei"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "harnesses",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "GEMINI.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".codex/config.toml",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".gemini/settings.json",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".cursor/rules/a.mdc",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".cursorrules",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".aider.conf.yml",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".windsurfrules",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".github/instructions/a.instructions.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".github/prompts/b.prompt.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": ".pi-workers/results/lauf/ERGEBNIS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "AGENT.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "schreibweisen",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "AGENTS.md ",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "AGENTS​.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "CLAUDE.md.",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "aehnlich",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/gemini.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "doku/instructions/a.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "aider.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

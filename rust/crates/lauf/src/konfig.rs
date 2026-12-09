@@ -20,6 +20,7 @@
 //!   "ca_zulassung": "zugelassen" | "offen" | "abgelehnt",
 //!   "bwrap": str,              only in the test build: the bwrap of the direct way
 //!   "ohne_fortsetzen": [str],  only in the test build: harnesses taken as without an option to continue
+//!   "bereit_frist_ms": int,    only in the test build: the wait for the ready line of a child, 10000 to 120000
 //!   "gate": {"programm": str, "copilot_policy": str, "pi": str, "pi_sha256": str, "opencode": str} }
 //!                              optional: the files of the gate and the sha256 of the shell of pi (64 digits of lower-case
 //!                              hex); without the key those of the installation ([`crate::gate`])

@@ -1,0 +1,58 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "le",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/notiz.txt",
+     "zeile": 2,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.frage_an_person",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/notiz.txt",
+     "zeile": 3,
+     "art": "frage",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "be",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/notiz.txt",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "ohne-bom",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "ohne-bom: dieselben Bytes ohne Kennung sind kein Text; die Bytesuche findet den Namen mit NUL dazwischen nicht"
+ ]
+}

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # advisories-gegenprobe.sh -- counter-test of the gate `./gates.sh advisories` (merge mode) and `./gates.sh advisories-streng`
 # (delivery build and export): every mode must give the exit code and the line it promises for a good, a missing, an old and a
-# tampered copy of the database, and for a forged database with a vulnerability, with an unmaintained notice, and with none.
+# tampered copy of the database, and for a forged database with a vulnerability, with an unmaintained notice, with an unsound
+# advisory, and with none.
 #
 #   advisories-gegenprobe.sh        runs every case against a scratch tool folder
 #
@@ -13,9 +14,11 @@
 #
 # Cases (expected exit in brackets):
 #   merge mode  `advisories`:        good copy, no finding [0]; vulnerability [10, YELLOW]; unmaintained only [0, listed];
-#                                    copy missing [10, YELLOW]; copy old [10, YELLOW]; pin or content wrong [1]; `all` with a
-#                                    yellow gate [0, line "yellow:"]
+#                                    unsound only [0, listed with a note]; copy missing [10, YELLOW]; copy old [10, YELLOW];
+#                                    pin or content wrong [1]; `all` with a yellow gate [0, line "yellow:"]
 #   delivery    `advisories-streng`: good copy, no finding [0]; vulnerability [1, RED]; unmaintained only [0, listed];
+#                                    unsound only [1, RED], also of a transitive dependency (decision of the orchestrator,
+#                                    08.12.2026; alt: [0, listed]);
 #                                    copy missing [127]; copy old [1]; pin or content wrong [1]
 #   exceptions in deny.toml: entries without reason or date are red [1]
 # Exit codes: 0 every case behaved as expected; 1 a case did not; 64 usage; 127 the real folder or its pin is missing.
@@ -59,17 +62,26 @@ pin_setzen() {
 }
 
 # ---- the forged database -----------------------------------------------------------------------------------------------
-# Two packages of Cargo.lock that the forged advisories name, and one that is not in it.
+# Packages of Cargo.lock that the forged advisories name, and one that is not in it. One unsound advisory names a direct
+# dependency of a workspace crate, the other one a crate that no workspace crate names (itoa, through serde_json): deny.toml
+# reports unsound advisories with the scope "all", so both must block in the strict mode.
 paket_aus_lock() {
   grep -q "^name = \"$1\"\$" "$RUST_DIR/Cargo.lock" || { echo "advisories-gegenprobe: package $1 is not in Cargo.lock" >&2; exit 64; }
 }
 P_VULN="serde"
 P_WARTUNG="serde_json"
+P_UNSOUND="serde_json"
+P_UNSOUND_T="itoa"
 P_FREMD="paket-das-nicht-im-lock-steht"
 paket_aus_lock "$P_VULN"
 paket_aus_lock "$P_WARTUNG"
+paket_aus_lock "$P_UNSOUND_T"
+# The transitive one must stay transitive: no Cargo.toml of the workspace names it.
+if grep -l -E "^$P_UNSOUND_T( |\.|=)" "$RUST_DIR/Cargo.toml" "$RUST_DIR"/crates/*/Cargo.toml >/dev/null 2>&1; then
+  echo "advisories-gegenprobe: $P_UNSOUND_T is a direct dependency now; choose another transitive package" >&2; exit 64
+fi
 
-# advisory_datei <path> <id> <package> <vuln|unmaintained>: one advisory in the format of the RustSec database.
+# advisory_datei <path> <id> <package> <vuln|unmaintained|unsound>: one advisory in the format of the RustSec database.
 advisory_datei() {
   local pfad="$1" id="$2" paket="$3" art="$4"
   mkdir -p "$(dirname "$pfad")" || exit 64
@@ -80,7 +92,11 @@ advisory_datei() {
     echo "package = \"$paket\""
     echo 'date = "2026-12-01"'
     echo 'url = "https://example.invalid/advisory"'
-    if [ "$art" = vuln ]; then echo 'categories = ["denial-of-service"]'; else echo 'informational = "unmaintained"'; fi
+    case "$art" in
+      vuln) echo 'categories = ["denial-of-service"]' ;;
+      unsound) echo 'informational = "unsound"' ;;
+      *) echo 'informational = "unmaintained"' ;;
+    esac
     echo
     echo '[versions]'
     if [ "$art" = vuln ]; then echo 'patched = [">= 9999.0.0"]'; else echo 'patched = []'; fi
@@ -94,7 +110,7 @@ advisory_datei() {
 sha_stdin() { if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 sha_dateien() { if command -v sha256sum >/dev/null 2>&1; then xargs -0 sha256sum; else xargs -0 shasum -a 256; fi; }
 
-# falsch <clean|vuln|unmaintained|both>: replaces the copy by a forged database (a git repository with one commit and one
+# falsch <clean|vuln|unmaintained|both|unsound|unsound-transitiv>: replaces the copy by a forged database (a git repository with one commit and one
 # advisory per wanted kind) with its own, correct pin, fetched now. The gate must accept it as a copy and judge its content.
 falsch() {
   local art="$1" repo n sum commit zeit url
@@ -105,6 +121,8 @@ falsch() {
   advisory_datei "$repo/crates/$P_FREMD/RUSTSEC-2099-0001.md" RUSTSEC-2099-0001 "$P_FREMD" vuln
   case "$art" in vuln | both) advisory_datei "$repo/crates/$P_VULN/RUSTSEC-2099-0002.md" RUSTSEC-2099-0002 "$P_VULN" vuln ;; esac
   case "$art" in unmaintained | both) advisory_datei "$repo/crates/$P_WARTUNG/RUSTSEC-2099-0003.md" RUSTSEC-2099-0003 "$P_WARTUNG" unmaintained ;; esac
+  case "$art" in unsound) advisory_datei "$repo/crates/$P_UNSOUND/RUSTSEC-2099-0004.md" RUSTSEC-2099-0004 "$P_UNSOUND" unsound ;; esac
+  case "$art" in unsound-transitiv) advisory_datei "$repo/crates/$P_UNSOUND_T/RUSTSEC-2099-0005.md" RUSTSEC-2099-0005 "$P_UNSOUND_T" unsound ;; esac
   git init -q "$repo" || exit 64
   git -C "$repo" remote add origin "$url" || exit 64
   git -C "$repo" add -A || exit 64
@@ -221,7 +239,7 @@ fall "delivery: no finding is green" 0 "advisories: green" advisories-streng
 falsch vuln
 fall "merge: a vulnerability is yellow, not red" 10 "YELLOW (exit 10): a vulnerability is in Cargo.lock" advisories
 fall "merge: the vulnerability is listed" 10 "advisories: vulnerability RUSTSEC-2099-0002 $P_VULN" advisories
-fall "delivery: a vulnerability is red" 1 "RED (exit 1): a vulnerability is in Cargo.lock" advisories-streng
+fall "delivery: a vulnerability is red" 1 "RED (exit 1): a vulnerability or an unsound advisory is in Cargo.lock" advisories-streng
 fall "delivery: the vulnerability is listed" 1 "advisories: vulnerability RUSTSEC-2099-0002 $P_VULN" advisories-streng
 # `all` with the one gate advisories: yellow does not turn it red, and says so in one line.
 out="$(WB_TESTUMGEBUNG=1 WB_RUST_WERKZEUGE_ORT="$ORT" WB_GATES_LISTE=advisories bash "$GATES" all 2>&1)"; rc=$?
@@ -237,7 +255,19 @@ fall "delivery: an unmaintained notice never blocks" 0 "advisories: unmaintained
 
 falsch both
 fall "merge: both kinds: yellow for the vulnerability" 10 "advisories: unmaintained RUSTSEC-2099-0003" advisories
-fall "delivery: both kinds: red for the vulnerability" 1 "advisories: summary: 1 vulnerability, 1 report" advisories-streng
+fall "delivery: both kinds: red for the vulnerability" 1 "advisories: summary: 1 blocking, 1 report" advisories-streng
+
+falsch unsound
+fall "merge: an unsound advisory is only listed (green)" 0 "advisories: unsound RUSTSEC-2099-0004 $P_UNSOUND" advisories
+fall "merge: an unsound advisory gets a note" 0 "advisories: note: 1 unsound advisory(ies)" advisories
+fall_ohne "merge: an unsound advisory is not yellow" 0 "YELLOW" advisories
+fall "delivery: an unsound advisory is red" 1 "RED (exit 1): a vulnerability or an unsound advisory is in Cargo.lock" advisories-streng
+fall "delivery: the unsound advisory is listed and counted" 1 "advisories: summary: 1 blocking, 0 report" advisories-streng
+fall "delivery: the unsound advisory is named" 1 "advisories: unsound RUSTSEC-2099-0004 $P_UNSOUND" advisories-streng
+
+falsch unsound-transitiv
+fall "merge: an unsound advisory of a transitive dependency is only listed" 0 "advisories: unsound RUSTSEC-2099-0005 $P_UNSOUND_T" advisories
+fall "delivery: an unsound advisory of a transitive dependency is red" 1 "advisories: unsound RUSTSEC-2099-0005 $P_UNSOUND_T" advisories-streng
 
 echo "== a forged database that is old or wrong"
 falsch vuln; pin_setzen geholt "$((NOW - 15 * 86400))"

@@ -1,0 +1,58 @@
+{
+ "name": "pflichten-kunde-unbekannt",
+ "anforderungen": [
+  "A77"
+ ],
+ "beschreibung": "Kunde k-x steht nicht in kunden[] der Datei: sein Eintrag wirkt nicht, die übrigen Kunden bleiben; Hinweis ebenen.kunde_unbekannt mit dem Index 2 (Reihenfolge k-k, k-l, k-x), nie mit dem Namen (Entscheid P3)",
+ "datei": "{\n \"fassung\": 2,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud-beispiel\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\",\n   \"modell\": \"gpt-6-luna\",\n   \"netzziele\": [\n    {\n     \"host\": \"api.cloud.example\",\n     \"port\": 443,\n     \"zugriff\": \"verbinden\"\n    }\n   ]\n  },\n  {\n   \"schluessel\": \"lokal-beispiel\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\",\n   \"ziel\": \"http://127.0.0.1:11434/v1\",\n   \"modell\": \"qwen3:8b\",\n   \"netzziele\": []\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-beispiel\",\n   \"erlaubt\": [\n    \"lokal-beispiel\"\n   ],\n   \"verboten\": []\n  },\n  {\n   \"schluessel\": \"k-k\"\n  },\n  {\n   \"schluessel\": \"k-l\"\n  },\n  {\n   \"schluessel\": \"k-m\"\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n },\n \"harness\": {\n  \"copilot\": {\n   \"werkzeuge_ohne_rueckfrage\": []\n  }\n },\n \"mcp\": {\n  \"tickets\": {\n   \"lesen\": [\n    \"get\"\n   ],\n   \"schreiben\": [\n    \"update\"\n   ]\n  }\n }\n}\n",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "optionen.ki_kennzeichnung": {
+     "k-x": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext",
+       "doku"
+      ]
+     },
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext",
+       "doku"
+      ]
+     },
+     "k-l": {
+      "an": false,
+      "text": "Erstellt mit KI-Unterstützung, geprüft von \"Team Nord\".",
+      "orte": [
+       "doku"
+      ]
+     }
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ }
+}

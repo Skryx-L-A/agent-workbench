@@ -1,0 +1,244 @@
+{
+ "beschreibung": "Eine Freigabe gilt nur fuer genau einen Hash, ein Ziel und einen Zweig",
+ "anforderungen": [
+  "A160"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.freigabe_ungueltig",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.freigabe_ungueltig",
+  "et.freigabe_verbraucht"
+ ],
+ "optionen": {},
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "anderer-hash",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "2222222222222222222222222222222222222222",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "anderes-ziel",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/anderes",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "anderer-zweig",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "release"
+    }
+   }
+  },
+  {
+   "name": "ziel-nicht-abbildbar",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "file:///srv/beispiel/z9.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "passt",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "1111111111111111111111111111111111111111",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  }
+ ]
+}

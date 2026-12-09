@@ -511,18 +511,19 @@ pub fn zeile_ordnermarke(o: &Ordnermarke, vorher: &str) -> Result<String, Fehler
     }))
 }
 
-/// One of the five sources: `gateway`, `stelle`, `brain`, `halter` or `ordnermarke`.
+/// One of the six sources: `gateway`, `stelle`, `brain`, `halter`, `ordnermarke` or `vorgabe` (the lines `vorgabe.geladen` and
+/// `vorgabe.abgelehnt` of section 6.10, written by the service; decision of the project, 04.12.2026).
 fn quelle_ok(quelle: &str) -> bool {
     matches!(
         quelle,
-        "gateway" | "stelle" | "brain" | "halter" | "ordnermarke"
+        "gateway" | "stelle" | "brain" | "halter" | "ordnermarke" | "vorgabe"
     )
 }
 
 /// The name of the chain file for a source and a time: `<quelle>-<JJJJ-MM>.jsonl`.
 ///
 /// # Errors
-/// `feld_ungueltig:quelle` when `quelle` is not one of the five sources; `zeit_ungueltig`.
+/// `feld_ungueltig:quelle` when `quelle` is not one of the six sources; `zeit_ungueltig`.
 pub fn abschnitt(quelle: &str, ms: i64) -> Result<String, Fehler> {
     if !quelle_ok(quelle) {
         return Err(Fehler::FeldUngueltig("quelle"));

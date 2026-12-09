@@ -22,8 +22,15 @@ use std::time::{Duration, Instant};
 
 use gemeinsam::{Gesperrt, HAENGESPERRE_MS, Welt, datei, endet_binnen, lebt, nachkommen};
 
-/// How long the test waits for a connection or its end.
-const FRIST: Duration = Duration::from_secs(20);
+/// How long the test waits for a connection, a line or an end: a guard against a hang, not an expected time. Every wait
+/// returns the moment its event comes, so a run that passes does not wait for it.
+///
+/// Measured on a busy build machine (several runs of this file at once beside other builds): the program spent up to
+/// 16.6 s from the connection to `laeuft`, almost all of it in the `fsync` of its own files (state `D`, kernel wait
+/// `wait_log_commit` of btrfs), with 13 ms of CPU and 93 ms in the run queue. All starts of that round waited at the same
+/// moment; the rounds before and after took 0.1 to 0.7 s. The disk, not the program or the test, set the time, and the
+/// former limit of 20 s failed whenever such a stall was longer.
+const FRIST: Duration = Duration::from_secs(60);
 
 /// The service of the test: a socket `m.sock` in the root of the world.
 struct Dienst {
@@ -153,6 +160,23 @@ fn schlafender_bwrap(w: &Welt) {
 /// A `bwrap` whose final call ends with 42.
 fn bwrap_mit_code(w: &Welt) {
     let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
+    datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
+}
+
+/// The file that lets the starter of [`bwrap_mit_code_nach_laeuft`] end.
+const WEITER: &str = "weiter";
+
+/// A `bwrap` whose final call ends with 42 only once the test has read `laeuft` (the file [`WEITER`] in the root of the
+/// world, at most [`FRIST`] later). The holding process writes `laeuft` only while the program lives; a starter that ended
+/// at once could end the program before the holding process reads the end of its pipe, and then nothing comes. Measured:
+/// in a stall of the disk the connection ended empty.
+fn bwrap_mit_code_nach_laeuft(w: &Welt) {
+    let weiter = w.wurzel.join(WEITER);
+    let skript = format!(
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nn=0\nwhile [ ! -e '{}' ] && [ $n -lt {} ]; do sleep 0.05; n=$((n+1)); done\nexit 42\n",
+        weiter.display(),
+        FRIST.as_millis() / 50
+    );
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
@@ -344,16 +368,32 @@ fn a_start_reports_laeuft_and_only_the_holding_process_keeps_the_connection() {
 #[test]
 fn after_laeuft_the_exit_is_the_code_of_the_starter() {
     let w = Welt::neu();
-    bwrap_mit_code(&w);
+    bwrap_mit_code_nach_laeuft(&w);
     let d = Dienst::neu(&w);
-    let lauf = w.lauf(&d.args(&w.lokal()), &[]);
+    let start = w.lokal();
+    let programm = gemeinsam::ohne_fremde_deskriptoren(&w.bin.join("werkbank-lauf"))
+        .args(d.args(&start))
+        .env_clear()
+        .env("TERM", "xterm-256color")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .gesperrt_spawn()
+        .expect("start");
     let mut s = d.annehmen();
     assert_eq!(
-        bis_zum_ende(&mut s, FRIST).as_deref(),
+        genau(&mut s, lauf::anfordern::LAEUFT.len()).as_deref(),
         Some(lauf::anfordern::LAEUFT)
     );
-    assert_eq!(lauf.exit(), Some(42));
-    assert_eq!(lauf.stderr(), "");
+    datei(&w.wurzel.join(WEITER), b"", 0o600);
+    assert_eq!(
+        bis_zum_ende(&mut s, FRIST).as_deref(),
+        Some(&b""[..]),
+        "nothing after laeuft"
+    );
+    let aus = programm.wait_with_output().expect("wait");
+    assert_eq!(aus.status.code(), Some(42));
+    assert_eq!(String::from_utf8_lossy(&aus.stderr), "");
     welt_leer(&w);
 }
 

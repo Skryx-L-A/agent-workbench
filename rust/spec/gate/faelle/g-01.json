@@ -150,7 +150,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {

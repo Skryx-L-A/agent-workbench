@@ -16,7 +16,9 @@ struct Probe(PathBuf);
 
 impl Probe {
     fn neu(name: &str) -> Self {
-        let basis = std::env::temp_dir().canonicalize().expect("tmp");
+        let basis = crate::huelle::testordner::basis()
+            .canonicalize()
+            .expect("tmp");
         let p = basis.join(format!("pb-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join("pb")).expect("dir");

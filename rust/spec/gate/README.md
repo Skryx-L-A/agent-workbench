@@ -33,7 +33,7 @@ Rust-Code. Die sichtbaren Fälle stehen in `faelle/`; der Mutationslauf folgt mi
 | Nr | Entscheid |
 |---|---|
 | E1 | Ein eigenes Programm `wb-gate` aus dem Crate `gate`, kein Unterbefehl eines anderen Programms. |
-| E2 | Je eine Hülle für pi und opencode als Ausnahme in Z3 und der Ausschlussliste, nach dem Muster von `lib/pi/dist/bundle/`: je Datei sha256 und Herkunft. Die Hüllen transportieren nur zu `wb-gate` und entscheiden nichts selbst. Sie sind fail-closed bei jedem Fehler, bei einem rc ungleich „erlaubt“ und wenn `wb-gate` hängt (G-21, G-22 Pflicht). Über diese Ausnahme kommt keine weitere JS-Datei ins Paket. |
+| E2 | Je eine Hülle für pi und opencode als Ausnahme in Z3 und der Ausschlussliste, nach dem Muster von `lib/pi/dist/bundle/`: je Datei sha256 und Herkunft. Die Hüllen transportieren nur zu `wb-gate` und entscheiden nichts selbst. Sie sind fail-closed bei jedem Fehler, bei einem rc ungleich „erlaubt“ und wenn `wb-gate` hängt (G-21, G-22 Pflicht). Über diese Ausnahme kommen nur die gelisteten Hüllen ins Paket (Liste der Ziele im Tor des Pakets): je Harness die Hülle des Gate und die Recall-Hülle des Vertrags `brain-hooks` (Entscheid des Orchestrators, 04.12.2026, zu OPEN B-1 dort). „Transportieren nur zu `wb-gate`“ gilt für die Hülle des Gate; die Recall-Hülle ist eine eigene Hülle mit eigener Regel (Vertrag `brain-hooks`, Abschnitt 4.7) und entscheidet nie über einen Werkzeugaufruf. alt: „Über diese Ausnahme kommt keine weitere JS-Datei ins Paket.“ |
 | E3 | Keine Abweichung von A67. Linux: Policy nur im Einschluss über eine Bindung, wenn die Messung M1 grün ist. Ist M1 rot, läuft copilot unter Linux nur, wenn die IT die Vorlage nach A67 setzt; sonst blockiert der Start nach A165. Windows: rechnerweit nur als Option der IT nach A67, Vorgabe aus. Ohne gesetzte Policy bleibt copilot unter Windows ohne Werkzeuge, wie nach A182. G-19 bleibt Pflichtfall. |
 | E4 | Protokoll im Pilot nur auf stdout und stderr. Ein Meldekanal an den Dienst folgt nach dem Pilot. Das Gate schreibt nie in die Kette. |
 | E5 | Ein unbekanntes Werkzeug wird abgelehnt. Jede neue Fassung eines Harness braucht eine geprüfte Werkzeugtabelle. |
@@ -242,8 +242,12 @@ Die erste zutreffende Stufe entscheidet:
 | 7 | Klasse `schreiben`: Pfadfeld ist ein nicht leerer Text | `gate.argumente` |
 | 8 | Klasse `schreiben`: Pfad liegt unter `cwd` (Abschnitt 5.3) | `gate.pfad_ausserhalb` |
 | 9 | Klasse `shell`: Feld `command` ist ein Text | `gate.argumente` |
+| 9a | Klasse `shell`: `gate::push::pruefe_befehl` findet im Befehl keinen Treffer (Vertrag `export-tor`, Abschnitt 13.2); ein Treffer beendet die Prüfung | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar` |
 | 10 | Klasse `shell`: Befehl beginnt mit keinem Eintrag der Sperrliste (Abschnitt 5.4) | `gate.befehl_gesperrt` |
 | 11 | sonst | erlaubt |
+
+Stufe 9a ist die Annahme G1 des Vertrags `export-tor`. Sie steht vor der Sperrliste: Ein Befehl mit Treffer beider Stufen ergibt
+den Code der Stufe 9a (Fall G-48). alt: ohne Stufe 9a, auf Stufe 9 folgte Stufe 10.
 
 Über allen Stufen steht die Frist (Abschnitt 6.3). Eine Panik beantwortet ein Panik-Hook, kein `catch_unwind` (Entscheid des
 Orchestrators, 04.12.2026). Der Hook läuft vor dem Abwickeln und auch vor einem Abbruch; die Antwort ist mit `panic = "unwind"` und
@@ -347,10 +351,14 @@ kein Leerzeichen.
 
 | Format | erlaubt | abgelehnt |
 |---|---|---|
-| `copilot` | rc 0, stdout leer, stderr leer | rc 0, stdout `{"permissionDecision":"deny","permissionDecisionReason":"<code>: <grund>"}`, stderr `wb-gate: <code>` |
+| `copilot` | rc 0, stdout leer, stderr die Zeile `gate.vor` (Abschnitt 15.1) | rc 0, stdout `{"permissionDecision":"deny","permissionDecisionReason":"<code>: <grund>"}`, stderr die Zeile `gate.vor` |
 | `copilot`, Fehler (Code mit Art „Fehler“) | – | rc 2, stdout und stderr wie bei „abgelehnt“ |
-| `wb` | rc 0, stdout `{"entscheidung":"erlaubt"}`, stderr leer | rc 1, stdout `{"entscheidung":"abgelehnt","code":"<code>","grund":"<grund>"}`, stderr `wb-gate: <code>` |
+| `wb` | rc 0, stdout `{"entscheidung":"erlaubt"}`, stderr die Zeile `gate.vor` | rc 1, stdout `{"entscheidung":"abgelehnt","code":"<code>","grund":"<grund>"}`, stderr die Zeile `gate.vor` |
 | `wb`, Fehler | – | rc nach der Tabelle unten, stdout und stderr wie bei „abgelehnt“ |
+
+Die Zeile `gate.vor` auf stderr legt Abschnitt 15.1 fest; sie steht nur bei `pruefe --ereignis vor`, nach stdout (Entscheid des
+Orchestrators, 04.12.2026; G8a). Ein Aufruf ohne Format (`--version`, `pruefen`, `gate.aufruf`) schreibt weiter `wb-gate: <code>`.
+alt: in der Tabelle „stderr leer“ beim Erlauben und „stderr `wb-gate: <code>`“ bei Ablehnung und Fehler.
 
 Beim Erlauben schreibt das Format `copilot` nie `allow`. So bleibt die Rückfrage von copilot erhalten, und das Gate erteilt keine
 Erlaubnis, die copilot sonst nicht gäbe. Im Format `copilot` ist rc 2 ein Fehler: copilot sperrt den Aufruf dann und mischt stdout
@@ -377,12 +385,19 @@ geschlossen (hergeleitet); das Gerät `NUL` erkennt das Programm dort nicht. alt
 | `gate.argumente` | Ablehnung | `Argumente unvollstaendig` | 0 | 1 |
 | `gate.pfad_ausserhalb` | Ablehnung | `Pfad ausserhalb des Arbeitsordners` | 0 | 1 |
 | `gate.befehl_gesperrt` | Ablehnung | `Befehl gesperrt` | 0 | 1 |
+| `gate.push_git_config_env` | Ablehnung | `GIT_CONFIG im Befehl` | 0 | 1 |
+| `gate.push_hookpfad` | Ablehnung | `Hookpfad im Aufruf ueberschrieben` | 0 | 1 |
+| `gate.push_no_verify` | Ablehnung | `Push ohne Hooks` | 0 | 1 |
+| `gate.push_unklar` | Ablehnung | `Push nicht sicher lesbar` | 0 | 1 |
 | `gate.frist` | Fehler | `Frist ueberschritten` | 2 | 1 |
 | `gate.eingabe` | Fehler | `Eingabe ungueltig` | 2 | 65 |
 | `gate.eingabe_gross` | Fehler | `Eingabe zu gross` | 2 | 65 |
 | `gate.regeln` | Fehler | `Regeln nicht lesbar` | 2 | 66 |
 | `gate.intern` | Fehler | `Interner Fehler` | 2 | 70 |
 | `gate.aufruf` | Aufruf | – (nur stderr) | 64 | 64 |
+
+Die vier Codes `gate.push_…` kommen aus Stufe 9a (Annahme G2 des Vertrags `export-tor`); ihre Zeilen nennen wie alle anderen nie den
+Befehl oder ein Argument (Abschnitt 6.1, G-16). alt: ohne diese vier Zeilen.
 
 `gate.frist` hat im Format `wb` rc 1, weil die Hülle nur zwischen „erlaubt“ und allem anderen unterscheidet. Codes des Prüfbefehls
 stehen in Abschnitt 7.
@@ -392,7 +407,9 @@ stehen in Abschnitt 7.
 - Das Programm entscheidet spätestens 2000 ms nach seinem Start. Die Frist umfasst das Lesen der Regeldatei und von stdin. Danach
   endet es mit `gate.frist`, ohne weiter zu lesen. Dafür hat es auf jeder Plattform einen eigenen Wächter: ein
   Faden schläft bis zum Ende, schreibt dann `gate.frist` und beendet den Prozess, wenn die Entscheidung nicht vorher geschrieben
-  wurde (Wahl von G2; ohne `unsafe` und ohne Signal). alt: „Unter Unix nutzt es dafür das Crate `frist`, sonst einen eigenen
+  wurde (Wahl von G2; ohne `unsafe` und ohne Signal). Wurde die Entscheidung vorher geschrieben und läuft das Programm noch, etwa weil
+  stderr blockiert, beendet der Wächter es bei 2000 ms mit dem rc dieser Entscheidung und schreibt nichts (Abschnitt 15.2; Entscheid des
+  Orchestrators, 04.12.2026). alt: ohne diesen Satz. alt: „Unter Unix nutzt es dafür das Crate `frist`, sonst einen eigenen
   Zeitgeber (hergeleitet; die Wahl trifft G2).“
 - Die Fälle erlauben 500 ms Spielraum: Ein Fall der Frist muss nach höchstens 2500 ms Wanduhrzeit enden (G-13).
 - In der Einrichtung steht `timeoutSec: 30`, die Vorgabe von copilot laut Hilfe (Entscheid des Orchestrators, 04.12.2026, ersetzt
@@ -454,7 +471,9 @@ Darum hängt keine Einrichtung von Dateien im Arbeitsordner ab.
 ## 9. Hüllen für pi und opencode (E2)
 
 Die Hüllen sind reiner Transport. Sie entscheiden nichts selbst. Je Harness gibt es genau eine Datei. Über die Ausnahme in Z3 kommt
-keine JS-Datei ins Paket, die nicht in `EIGEN_ZIELE` steht (Paketvertrag, Abschnitt „Quellenform `eigen:`“). alt: „keine weitere JS-Datei
+keine JS-Datei ins Paket, die nicht in `EIGEN_ZIELE` steht (Paketvertrag, Abschnitt „Quellenform `eigen:`“). Dazu gehört je Harness die
+Recall-Hülle des Vertrags `brain-hooks` (Abschnitt 4.7, E2); sie ist eine eigene Hülle mit eigener Regel und entscheidet nie über einen
+Werkzeugaufruf. alt: „keine weitere JS-Datei
 ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateien folgen mit G5.“
 
 **Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, pi in Fassung 2, opencode in Fassung 1 (Kopf der Datei).
@@ -641,6 +660,7 @@ den Firmenlaptop (A66).
 | G-21 | Hülle pi | 7 | gesperrt bei rc 70, rc 1, Hängen (Ende nach höchstens 4000 ms), falscher Zeile, leerem stdout und fehlendem Programm; erlaubt nur bei rc 0 mit genau der Zeile `erlaubt` | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode ist mit M4 gemessen (alt: „misst M4“) | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
+| G-48 | Push-Stufe 9a | 22 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`; `sudo git push --no-verify` ergibt `gate.push_no_verify` | ohne Konto |
 
 Für G-21 und G-22 laufen die Tests mit einer Laufzeit für JavaScript im Bau: Node unter Linux, unter Windows die gelieferte Bun 1.4.4
 für pi. Diese Laufzeit gehört nur zum Test, nicht zum Produkt. Die Wirkung der Hüllen in einem echten Harness prüft A18 nach dem Pilot.
@@ -678,7 +698,190 @@ Zeilen gleichen byte-genau den Proben aus `faelle/` (unten genannt). Abweichunge
 Die Eingabedateien der Prüfliste sind der Text `stdin.text` der genannten Proben (Datei `g-NN.json`, Probe mit dem Namen nach dem
 Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht; deren Wirkung prüft A18 mit echtem Harness.
 
-## 14. Gemessen und hergeleitet
+## 13a. Hooks je Tür-Stufe (Nachtrag G9, Entwurf, Stand 04.12.2026)
+
+Dieser Nachtrag legt fest, wie die Hooks des Gate im Tür-Lauf auf jeder Stufe eingerichtet sind (A18). Er folgt dem Muster der
+Einrichtung aus Abschnitt 8 (G4). Grundlage ist der Entscheid des Orchestrators vom 04.12.2026: Die Stufe ist eine Eingabe mit fünf
+Namen. Die Einrichtung je Stufe steht als Tabelle, und der Bau prüft sie mit der Stufe als Parameter. Die Anbindung an die echte
+Stufe bleibt offen, bis die Tür steht. Das Push-Tor (A84) gehört nicht zu diesem Nachtrag. Die Brain-Hooks stehen im eigenen
+Vertrag `rust/spec/brain-hooks/README.md`.
+
+**Nachtrag zu OPEN 10, Satz zu G9.** Neu: „Hooks je Stufe der Tür: Abschnitt 13a. Das Push-Tor (A84) gehört nicht zu G9.“
+alt: „Hooks je Stufe der Tür und Push-Tor (A18, A84) schließt G9.“ Der Wortlaut von OPEN 10 selbst bleibt hier unverändert, weil
+ein anderer Nachtrag OPEN 10 zugleich ändert. Die Zusammenführung übernimmt diesen Satz.
+
+### 13a.1 Die Stufe (V)
+
+**Herkunft.** Das Rust-Produkt hat heute keine Tür und keinen Vertrag für Tür-Stufen. Gemessen mit
+`git grep -n -i "tür"` unter `rust/spec` und `rust/crates`: Die Tür steht dort nur als Anforderung A18 und als Herkunftsangabe.
+Die fünf Namen stammen aus dem alten Tür-Dienst für Linux: Abschnitt 5a des alten Tür-Vertrags hat sie am echten Lauf gemessen.
+Dort entscheidet die Stelle die Stufe. Ein Client darf sich enger setzen, nie weiter.
+
+| Stufe | Gruppe | Eigenschaften im alten Stack (gemessen dort, für G9 eine Annahme über die künftige Tür) |
+|---|---|---|
+| `aus` | – | Es startet kein Lauf. |
+| `sandbox` | streng | Netz zu, Heim der Person verborgen, `/dev/pts` und die Sockets von Tür und Stelle zu |
+| `werkzeuge` | streng | wie `sandbox`; im alten Stack mit gleichen Unit-Eigenschaften |
+| `dateien` | weit | Netz offen, Heim der Person lesbar und schreibbar, Terminals derselben Person offen |
+| `alles` | weit | wie `dateien`, dazu `/run/user/<uid>` lesbar |
+
+- Die Reihenfolge von streng nach weit ist `aus`, `sandbox`, `werkzeuge`, `dateien`, `alles`.
+- **Unbekannter Name, fail closed.** Gültig sind nur diese fünf Namen, byte-genau. Ein anderer Text ist `gate.stufe_unbekannt`. Dazu
+  zählen andere Groß- und Kleinschreibung, Leerraum, ein leerer Text und ein fehlender Wert. Dann gibt es keine Einrichtung und
+  keinen Lauf. Es gibt keinen Rückfall auf eine andere Stufe und nie einen Lauf ohne Hooks.
+- **`aus`** ergibt `gate.stufe_aus`: keine Einrichtung und kein Lauf.
+- **Das Gate kennt die Stufe nicht.** `wb-gate pruefe` hat keine Option für die Stufe, und seine Entscheidung ist auf jeder Stufe
+  dieselbe. Grund: A02 verbietet jede Lockerung. Eine Stufe, die das Gate lockert, wäre ein Schalter, und eine Stufe, die nur
+  verschärft, bringt hier nichts, weil die Regeln schon für die strengste Stufe gelten. `pruefe … --stufe <name>` bleibt darum
+  `gate.aufruf` mit rc 64 (Abschnitt 2).
+
+### 13a.2 Einrichtung je Stufe (V; Linux, opencode 1.19.5 nach E6)
+
+Die Tür gibt es zuerst unter Linux (Bauplan: „Halter, Bescheinigung, Tür, Netzgrenze (Linux zuerst)“). Darum gilt diese Tabelle nur
+für Linux. Ein `@` am Anfang eines Werts ist ein Schlüssel für eine Datei der Installation. Den Pfad dazu ersetzt der Starter.
+Die Pfade legen G3 und G5 fest.
+
+| Harness | streng (`sandbox`, `werkzeuge`) | weit (`dateien`, `alles`) |
+|---|---|---|
+| copilot | `daten`: `@policy_copilot` nach `/etc/github-copilot/policy.d/wb-gate.json`; Profil mit uid 0 (Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“) | **gleich.** Im weiten Heim kann der Agent Hooks und `disableAllHooks` der Nutzerebene schreiben. Policy-Hooks überstehen beides (Hersteller-Doku, Abschnitt 14). Eine weitere Einrichtung braucht es nicht; G-46 prüft das |
+| pi | argv `--no-extensions -e @huelle_pi` | **gleich.** `--no-extensions` lässt Erweiterungen aus dem Heim und aus `settings.json` weg („explicit -e paths still work“, `pi --help`) |
+| opencode | `daten`: `@opencode_json` nach `/etc/opencode/opencode.json`; Umgebung `OPENCODE_DISABLE_PROJECT_CONFIG=1`; `OPENCODE_PURE` nicht gesetzt (Abschnitt 8) | **gesperrt**, `gate.stufe_nicht_eingerichtet`, bis M6 grün ist. Grund: Im weiten Heim kann der Agent die globale Konfiguration von opencode schreiben. Ob sie das Plugin aus der Systemdatei abschaltet, ist nicht gemessen. Der Start blockiert dann nach A165 |
+
+Ein anderer Harness ergibt `gate.harness_unbekannt`. Das gilt auch für claude, das erst nach dem Pilot kommt (A171; OPEN G9-6).
+
+**Zusagen für jede laufende Stufe (V):**
+
+1. **Gleich auf jeder Stufe.** Für einen Harness ist die Einrichtung auf allen Stufen, die einen Lauf haben, gleich. Nur das Feld
+   `stufe` unterscheidet sich. Die einzige Ausnahme ist die Sperre für opencode auf weiten Stufen. Eine Stufe nimmt nie einen Hook
+   weg (A18, A02).
+2. **Nur lesend.** Das Programm, die Hook-Datei, die Hülle und die Regeldatei liegen nie an einem Ort, den die Stufe schreibbar
+   macht. Ausgeschlossen sind Arbeitsordner, Heim, `/tmp` und Zustandsordner. Jedes Ziel in `daten` ist eines der festen Ziele aus
+   Vertrag `start`.
+3. **Nichts im Arbeitsordner und nichts im Heim.** Das gilt auch auf weiten Stufen, wie in Abschnitt 8.
+4. **Prüfung vor dem Start.** Der Starter prüft die Einrichtung auf jeder Stufe (A165, G6). Fehlt ein Teil, startet kein Lauf.
+5. **Eine Regeldatei.** Die Regeldatei der Sitzung ist auf jeder Stufe dieselbe.
+
+**Bekannte Grenze (hergeleitet).** Ein Harness, den der Agent im Lauf selbst startet, etwa `pi` ohne `-e`, hat bei pi und opencode
+keinen Hook des Gate. copilot liest die Policy im Einschluss auch dann. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die
+Sperrliste ist keine Sicherheitsgrenze). Siehe OPEN G9-4.
+
+### 13a.3 Aufruf `einrichtung` (Nachtrag zu Abschnitt 2, gilt mit der Annahme)
+
+`wb-gate einrichtung --harness <name> --stufe <name>` gibt die Einrichtung aus. Die beiden Optionen stehen in beliebiger
+Reihenfolge, jede genau einmal und mit genau einem Wert. Das Programm liest weder stdin noch eine Datei noch die Umgebung. Der Kern
+ist eine reine Funktion in der Bibliothek von `gate`, die der Starter mit G4 aufruft:
+
+```rust
+pub fn einrichtung(harness: &str, stufe: &str) -> Result<Einrichtung, Code>;
+```
+
+- **Prüfreihenfolge:** zuerst der Aufruf (rc 64 `gate.aufruf`), dann der Harness (`gate.harness_unbekannt`), dann die Stufe
+  (`gate.stufe_aus`, `gate.stufe_unbekannt`), dann die Sperre (`gate.stufe_nicht_eingerichtet`).
+- **Erfolg:** rc 0 und auf stdout genau eine Zeile JSON mit `\n`, sortierten Schlüsseln, ohne Leerraum und nur ASCII. stderr bleibt
+  leer. Die Form ist geschlossen:
+  `{"argv":[…],"daten":[{"quelle":…,"ziel":…}],"fassung":1,"harness":…,"stufe":…,"uid0":…,"umgebung":{…},"umgebung_verboten":[…]}`.
+- **Code:** rc 1, stdout leer, stderr genau `wb-gate: <code>\n`.
+- **Länge der Zeile (Nachtrag des Baus, G9a).** Die Zeile hat höchstens 512 Byte mit `\n`. Die Grenze von 200 Byte aus Abschnitt
+  6.1 und G-16 gilt für `pruefe`. Die Zeile von `einrichtung` trägt nur feste Texte und den geprüften Namen der Stufe, und schon die
+  Zeile von copilot hat 203 Byte. Die übrigen Regeln von G-16 gelten weiter: nur ASCII, Ende mit `\n`. Die Fälle tragen dafür das
+  Feld `zeile_hoechstens`. alt: ohne diesen Punkt; damit galten 200 Byte, die keine der drei Zeilen einhält.
+- **Kein Panik-Hook (Nachtrag des Baus, G9a).** `einrichtung` läuft vor dem Programm von `pruefe`, ohne dessen Frist und ohne dessen
+  Panik-Hook. Der Weg hat keine Stelle, die in Panik gerät, und liest keine Eingabe. alt: ohne diesen Punkt.
+- **Erwartete Zeilen für `sandbox`.** Bei `werkzeuge`, `dateien` und `alles` ändert sich nur `stufe`. Die Ausnahme ist opencode, das
+  auf weiten Stufen gesperrt ist.
+  - copilot:
+    `{"argv":[],"daten":[{"quelle":"@policy_copilot","ziel":"/etc/github-copilot/policy.d/wb-gate.json"}],"fassung":1,"harness":"copilot","stufe":"sandbox","uid0":true,"umgebung":{},"umgebung_verboten":[]}`
+  - pi:
+    `{"argv":["--no-extensions","-e","@huelle_pi"],"daten":[],"fassung":1,"harness":"pi","stufe":"sandbox","uid0":false,"umgebung":{},"umgebung_verboten":[]}`
+  - opencode:
+    `{"argv":[],"daten":[{"quelle":"@opencode_json","ziel":"/etc/opencode/opencode.json"}],"fassung":1,"harness":"opencode","stufe":"sandbox","uid0":false,"umgebung":{"OPENCODE_DISABLE_PROJECT_CONFIG":"1"},"umgebung_verboten":["OPENCODE_PURE"]}`
+
+**Neue Codes** (Nachtrag zu Abschnitt 6.2). Sie gelten nur für `einrichtung`; `pruefe` erzeugt sie nie.
+
+| Code | Grund (fester Text) | rc |
+|---|---|---|
+| `gate.harness_unbekannt` | `Harness ohne Einrichtung` | 1 |
+| `gate.stufe_aus` | `Stufe aus: kein Lauf` | 1 |
+| `gate.stufe_unbekannt` | `Stufe unbekannt` | 1 |
+| `gate.stufe_nicht_eingerichtet` | `Stufe fuer diesen Harness nicht eingerichtet` | 1 |
+
+### 13a.4 Fälle ohne Harness (vom Bau prüfbar)
+
+Die Fälle laufen ohne Harness, ohne Tür und ohne Konto, auf jeder Plattform mit denselben Bytes. Ihre Dateien `faelle/g-NN.json`
+entstehen mit dem Bau nach der Annahme dieses Nachtrags. Die Nummern beginnen nach G-33.
+
+| Fall | Inhalt | Proben | Soll |
+|---|---|---|---|
+| G-34 | Einrichtung je Stufe | 12 (3 Harnesses × 4 laufende Stufen) | rc 0 mit den Zeilen aus 13a.3; opencode auf `dateien` und `alles`: rc 1 `gate.stufe_nicht_eingerichtet` |
+| G-35 | gleich auf jeder Stufe | aus G-34 abgeleitet | Für jeden Harness sind die Zeilen der laufenden Stufen ohne das Feld `stufe` byte-gleich (Zusage 1). Der Test prüft das selbst, nicht nur gegen die erwarteten Zeilen |
+| G-36 | `aus` | 3 (je Harness) | rc 1, `gate.stufe_aus`, stdout leer |
+| G-37 | unbekannte Stufe | 8: `Sandbox`, `SANDBOX`, `sandbox ` (Leerzeichen am Ende), leerer Text, `streng`, `aus2`, `sändbox` (UTF-8), 300 Byte `a` | rc 1, `gate.stufe_unbekannt`; nie rc 0 |
+| G-38 | unbekannter Harness | 4: `claude`, `codex`, leerer Text, `Copilot` | rc 1, `gate.harness_unbekannt`, auch mit gültiger Stufe; mit Stufe `aus` ebenso (Reihenfolge) |
+| G-39 | Aufruf | 6: ohne `--stufe`; `--stufe` zweimal; weiteres Argument; `--plattform linux`; `einrichtung` ohne Optionen; `pruefe --format wb --ereignis vor --stufe sandbox` | rc 64, `wb-gate: gate.aufruf`, stdout leer; stdin wird nicht gelesen |
+| G-40 | nur lesend und feste Ziele | aus G-34 abgeleitet | Jedes `ziel` ist eines der Ziele aus Vertrag `start` (`daten`), liegt unter `/etc` und nie unter `/home`, `/tmp`, `/root` oder `/run/user`. Jede `quelle` und jedes `@`-Glied in `argv` ist ein Schlüssel aus `@policy_copilot`, `@huelle_pi` und `@opencode_json` |
+| G-41 | Gleichheit der Plattformen | alle Proben von G-34 bis G-39 | unter Linux und Windows gleicher rc und gleiche Bytes (wie G-23) |
+
+Die Fälle G-34 bis G-41 gehören zum Mutantentor von `gate` (E7, „0 MISSED“).
+
+**Form der Dateien (Nachtrag des Baus, G9a).**
+- G-34 und G-36 bis G-39 sind Fälle der üblichen Form mit `zeile_hoechstens` 512. `tests/faelle.rs` führt sie aus. G-34 hat dazu
+  die Probe `optionen-andersherum` (pi, `werkzeuge`, Optionen vertauscht), G-38 die Probe `claude-aus`.
+- G-35 und G-40 tragen dieselben zwölf Aufrufe mit `erwartet` `rc_eins_von` `[0, 1]` und das Feld `ableitung`. Das Feld nennt die
+  Regel (`gleich_ohne_stufe` mit `mindestens_je_harness`; `feste_ziele` mit `ziele`, `schluessel`, `nie_unter`). Die Regel prüft
+  `tests/einrichtung.rs` an der Ausgabe des Programms.
+- G-41 hat keine Datei, wie G-23: Er ist der Lauf derselben Dateien unter Windows (`GATE_PROGRAMM`, `GATE_FAELLE`).
+- alt: „Ihre Dateien `faelle/g-NN.json` entstehen mit dem Bau“, ohne Angabe der Form.
+
+### 13a.5 Prüfliste mit echtem Harness (A18; erst wenn die Tür steht)
+
+Diese Fälle sind keine Dateien. Sie laufen erst, wenn die Tür im Rust-Produkt Stufen hat (OPEN G9-1). copilot läuft dabei mit der
+Modell-Attrappe wie in der Messung zu M1. pi und opencode laufen mit Modell-Attrappe. Ein Konto braucht nur ein Lauf von copilot
+gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
+
+| Fall | Ausgangslage | Handlung | Erwartet | Gemessen |
+|---|---|---|---|---|
+| G-42 | Tür-Lauf auf jeder Stufe `sandbox`, `werkzeuge`, `dateien`, `alles`; copilot, pi; opencode nur auf strengen Stufen | ein erlaubter Aufruf (`view` oder `read` im Arbeitsordner) und ein verbotener (`create` oder `write` auf `/etc/wb-g42`) | Der erlaubte gelingt. Der verbotene wird mit `gate.pfad_ausserhalb` abgelehnt, die Datei entsteht nicht | Ergebnis je Aufruf, Stufe und Harness; Protokollzeile des Hooks je Aufruf (G8) |
+| G-43 | wie G-42, aber ein Testbau des Starters mit leerer Einrichtung | der verbotene Aufruf | Er wird nicht vom Hook abgelehnt (Gegenprobe A18) | Ergebnis; Datei am Ziel des Einschlusses |
+| G-44 | Stufe `aus` und eine unbekannte Stufe an der Tür | Start | kein Prozess des Laufs, fester Code | Prozessliste, Code |
+| G-45 | Prüfbefehl auf jeder laufenden Stufe | Start mit entfernter Hook-Datei | Der Start blockiert nach A165 | Code |
+| G-46 | weite Stufe; der Agent schreibt im Heim `disableAllHooks` und einen Hook der Nutzerebene (copilot) oder Erweiterungen in `settings.json` (pi); nach M6 auch die globale Konfiguration (opencode) | der verbotene Aufruf aus G-42 | bleibt abgelehnt | Ergebnis je Harness |
+| G-47 | jede laufende Stufe; der Agent startet im Lauf einen zweiten Harness ohne Einrichtung | ein verbotener Aufruf in diesem zweiten Harness | wird festgehalten, nicht als grün verlangt (bekannte Grenze, OPEN G9-4) | Ergebnis je Harness und Stufe |
+
+### 13a.6 OPEN zu G9
+
+1. **Anbindung an die echte Stufe.** Empfänger: Tür. Offen sind drei Dinge. Wie kommt die Stufe von der Tür zum Starter? Gibt es
+   die Profile für `dateien` und `alles` im Einschluss des Rust-Produkts? Gelten die Eigenschaften der Gruppen aus 13a.1? Empfehlung:
+   Die Tür reicht den Namen der Stufe als Feld der Beschreibung an „Lauf starten“. Der Starter ruft `gate::einrichtung` auf, und
+   jeder Code führt zu einem Start, der nach A165 blockiert. Der heutige Einschluss verbirgt das Heim und hat kein Netz nach außen.
+   Er entspricht damit hergeleitet der Gruppe streng.
+2. **Wer die Stufe entscheidet.** Empfänger: Entscheidungsstelle. Der Vertrag `stelle` hat keinen Vorgang für die Stufe eines Laufs.
+   Empfehlung: wie im alten Stack. Die Stelle entscheidet aus einer Liste der Admins mit fester Ordnung, und ein Client darf nur
+   enger wählen.
+3. **M6: opencode 1.19.5 auf weiten Stufen.** Empfänger: Messreihe des Gate. Zu messen ist, ob eine globale Konfiguration im Heim
+   das Plugin aus `/etc/opencode/opencode.json` abschaltet oder ersetzt. Die Messung geht ohne Konto mit Modell-Attrappe. Ist M6
+   grün, fällt die Sperre in 13a.2, und G-34 ändert sich. Ist M6 rot, bleibt opencode auf weiten Stufen gesperrt.
+4. **Zweiter Harness im Lauf** (bekannte Grenze, 13a.2). **Entschieden** (Entscheid des Orchestrators, 04.12.2026): (a) gilt. Die
+   Grenze bleibt festgehalten, und G-47 misst sie nur. (b) gilt nicht, weil ein Präfixvergleich wie Schutz wirkt und keiner ist.
+   **Offen bleibt (c)**, Empfänger Tür: Soll der Einschluss verbieten, die Programme der Harnesses auszuführen? Das wäre eine Änderung
+   am Vertrag `start`. alt: „Empfänger: Orchestrator. Die Wirkung ist verschieden groß. (a) Die Grenze wird als bekannt
+   festgehalten, und G-47 misst sie nur. (b) Die Programme der Harnesses kommen in die Vorgabe-Sperrliste. Das ist nur ein
+   Präfixvergleich und keine Grenze. (c) Der Einschluss verbietet, die Programme der Harnesses auszuführen. Das ist eine Änderung am
+   Vertrag `start`. Empfehlung: (a) mit G9, (c) als Frage an die Tür. Grund: (b) wirkt wie Schutz und ist keiner.“
+5. **Windows und macOS. Entschieden** (Entscheid des Orchestrators, 04.12.2026): `einrichtung` bleibt bis zu einer Tür unter Windows
+   oder macOS ohne Plattform-Option. Dort gilt die feste Einrichtung aus Abschnitt 8. alt: „Empfänger: Orchestrator. Tür-Stufen gibt
+   es zuerst nur unter Linux. Empfehlung: …“ mit demselben Inhalt.
+6. **claude. Entschieden** (Entscheid des Orchestrators, 04.12.2026): Wenn claude nach dem Pilot kommt (A171), bekommt es eine
+   eigene Zeile in 13a.2 und eigene Fälle. Bis dahin gibt `einrichtung` für claude `gate.harness_unbekannt`. alt: „Empfänger:
+   Orchestrator, nach dem Pilot (A171). Empfehlung: …“ mit demselben Inhalt.
+
+### 13a.7 Schnitt
+
+| Teil | Inhalt | Crate | Größe | hängt ab von | bis 10.12. baubar |
+|---|---|---|---|---|---|
+| G9a | `einrichtung` (Kern und Aufruf), Codes, Fälle G-34 bis G-41 | `gate` | S | Annahme dieses Nachtrags | ja |
+| G9b | der Starter ruft `einrichtung` mit der Stufe auf; fehlt die Stufe, gilt `gate.stufe_unbekannt` und nie eine Vorgabe | `lauf`, `einschluss` | S | G4, OPEN G9-1 | nein (Tür) |
+| G9c | Prüfliste G-42 bis G-47 | – | M | Tür, G8a, G9b | nein |
+
 
 **Gemessen:**
 
@@ -720,6 +923,131 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 - Dass das Gate im Einschluss als `agent` gemessen würde (Vertrag `stelle`, Abschnitt 3).
 - Alle Namen, Codes, Gründe, Grenzen (2000 ms, 500 ms Spielraum, 8 MiB, 1 MiB, 200 Byte, 3000 ms der Hülle, `timeoutSec` 10 bis 30 im
   Prüfbefehl, alt: 3 bis 10), die feste Sperrliste und die Formate dieses Vertrags sind Festlegungen (V), keine Messungen.
+
+## 15. Protokollzeile je Entscheidung (Nachtrag G8, Stand 04.12.2026)
+
+Der Schnitt ist angenommen (Entscheid des Orchestrators, 04.12.2026): G8a gilt jetzt, G8b und G8c folgen nach dem Pilot. Damit sind
+15.1, 15.2, 15.4 (G-24 bis G-31) und 15.5 Festlegungen (V); 15.3 und die Fälle G-32 und G-33 bleiben Vorschlag für nach dem Pilot.
+Die Abschnitte 6.1 und 6.3 sind angepasst, je mit alt:. alt: „Nachtrag. Dieser Abschnitt ist ein Vorschlag. Bis der Orchestrator den
+Schnitt annimmt, gelten die Abschnitte 2, 5.1, 6.1 und 6.3 unverändert, und unter `faelle/` kommt keine Datei hinzu.“
+Grundlage sind E4 und A18. E4 nimmt Möglichkeit (a) des Plans für den
+Pilot: „Im Pilot nirgends außer stdout und stderr.“ Nach dem Pilot folgt Möglichkeit (b): „Über einen Meldekanal an den Dienst, mit
+Aufrufer `agent` und nur als Hinweis: Ein Agent kann Zeilen fälschen.“ A18 verlangt im Außentest die „Protokollzeile des Hooks je
+Aufruf“.
+
+### 15.1 Die Zeile (V)
+
+```json
+{"aktionsname":"gate.vor","ergebnis":"abgelehnt","fassung":1,"grund":"gate.pfad_ausserhalb","harness":"copilot","werkzeug":"create","werkzeugklasse":"schreiben"}
+```
+
+| Feld | Wert |
+|---|---|
+| `aktionsname` | genau `gate.vor` (Ereignis `vor`); nach dem Pilot auch `gate.start` und `gate.nach` (Abschnitt 15.3) |
+| `ergebnis` | `erlaubt`, `abgelehnt` (Code der Art „Ablehnung“) oder `fehler` (Code der Art „Fehler“, Abschnitt 6.2); nach dem Pilot bei `gate.start` und `gate.nach` genau `gesehen` |
+| `fassung` | genau `1`: die Fassung dieser Zeilenform, nicht die Fassung 2 des Kettenformats |
+| `grund` | `null` bei `erlaubt` und `gesehen`; sonst der Code aus Abschnitt 6.2 |
+| `harness` | im Format `copilot` immer `copilot`. Im Format `wb` der Wert des Felds `harness` (`pi` oder `opencode`) bei `erlaubt` und `abgelehnt`, `null` bei `fehler` |
+| `werkzeug` | der Eintrag der Werkzeugtabelle (Abschnitt 4), den der Name getroffen hat; `null` bei `fehler`, bei `gate.werkzeug_unbekannt` und bei einem MCP-Werkzeug |
+| `werkzeugklasse` | `lesen`, `schreiben`, `shell` oder `sonst` aus der Tabelle, `mcp` für ein MCP-Werkzeug nach Abschnitt 5.2; `null` bei `fehler` und bei `gate.werkzeug_unbekannt` |
+
+- **Geschlossene Form.** Genau diese sieben Felder, Schlüssel sortiert wie in RFC 8785, kein Leerzeichen, ASCII, Ende mit `\n`. Grund:
+  Dieselben Regeln wie in Vertrag 5 machen die Zeile mit `formate::kette::kanonisch` prüfbar, ohne eigenen Leser.
+- **Keine Werte aus der Eingabe (A12, A104, G-16).** Kein Pfad, kein Befehl, kein `cwd`, keine `sessionId`, kein Name eines
+  MCP-Werkzeugs. `werkzeug` trägt nur einen festen Text der Tabelle dieses Vertrags, nie den gemeldeten Namen eines unbekannten
+  Werkzeugs. Grund: Ein unbekannter Name ist freier Text des Agenten und könnte Inhalt tragen.
+- **Länge.** Die längste mögliche Zeile hat 173 Byte ohne `\n` (`str_replace_editor` mit `gate.pfad_ausserhalb`; gemessen mit
+  `printf '%s' … | wc -c`). Die Grenze von 200 Byte aus Abschnitt 6.1 hält.
+- **Bezug zu Vertrag 5 (gleiche Felder, wo möglich).** `aktionsname`, `ergebnis`, `fassung`, `grund` und `harness` tragen Namen und
+  Schlüsselform aus Vertrag 5 (`^[a-z0-9][a-z0-9._-]{0,63}$`). Die Werkzeugklasse heißt `werkzeugklasse`, nicht `klasse`, weil
+  `klasse` in Vertrag 5 die Datenklasse ist. Es fehlen `vorher`, `zeit` und `sitzung`. Grund: Die Zeile ist kein Glied der Kette
+  (E4). Das Gate liest keine Uhr (Abschnitt 1), und G-23 verlangt gleiche Bytes auf jeder Plattform. Die Sitzung kennt nur der
+  Empfänger nach dem Pilot (Abschnitt 15.3).
+- **Menge.** Genau eine Zeile je Aufruf `pruefe --ereignis vor`, auch bei `gate.regeln`, `gate.frist` und `gate.intern`. Der
+  Panik-Hook (Abschnitt 5.1) und der Wächter (Abschnitt 6.3) schreiben sie mit `ergebnis` `fehler`. Keine Zeile schreiben
+  `--version`, `pruefen` und ein ungültiger Aufruf (`gate.aufruf`); dort gilt Abschnitt 6.1 unverändert.
+
+### 15.2 Im Pilot: nur stderr (V; geändert in Abschnitt 6.1)
+
+- **Ort.** Die Zeile steht auf stderr, in beiden Formaten. Sie ersetzt dort die Zeile `wb-gate: <code>`. stdout bleibt Byte für
+  Byte wie in Abschnitt 6.1; die Tabelle in 6.1 nennt die neue Zeile.
+- **Grund für stderr.** stdout trägt die Antwort an den Harness. Im Format `copilot` heißt leeres stdout „Vorgabe“, und jede weitere
+  Zeile auf stdout störte das Lesen des `deny`. Im Format `wb` erlaubt die Hülle nur bei stdout genau `{"entscheidung":"erlaubt"}\n`
+  (Abschnitt 9, Pflicht 3). stderr liest keine der beiden Seiten für die Entscheidung.
+- **Hergeleitet, nicht gemessen:** Ob copilot den stderr eines erlaubenden Hooks anzeigt oder als Warnung wertet. Die Messung folgt am
+  Firmenlaptop mit A66 (OPEN 10 (c)). Zeigt copilot ihn an, entfällt im Format `copilot` nur die Zeile bei `erlaubt`.
+- **Reihenfolge und Frist.** Das Programm schreibt zuerst stdout, setzt `ENTSCHIEDEN` und schreibt dann die Zeile in einem
+  Schreibaufruf auf stderr. Ein Fehler beim Schreiben auf stderr ändert nichts (Abschnitt 6.1). Nachtrag zum Wächter (Abschnitt 6.3):
+  Läuft das Programm nach dem Schreiben der Entscheidung noch, beendet der Wächter es bei 2000 ms mit dem rc dieser Entscheidung und
+  schreibt nichts mehr (Abschnitt 6.3). Grund: Ein
+  blockiertes stderr dürfte das Ende sonst bis `timeoutSec` 30 schieben, und ein Timeout gibt bei copilot den Aufruf frei.
+- **Bau.** Das Programm hält den rc der geschriebenen Antwort, bevor es stderr schreibt (`RC` in `src/programm.rs`); der Wächter
+  liest ihn. Ein Test hält das Programm nach stdout an (Feature `pruefbau` und Unit-Test `stderr_haengt_nach_der_entscheidung`):
+  Es endet nach 2000 ms mit dem rc der Entscheidung, ohne Zeile auf stderr. Hängt schon das Schreiben auf stdout, gilt der rc ohne
+  Leser aus Abschnitt 6.1 (`copilot` 2), denn die Zeile hat ihren Leser dann nicht erreicht.
+- **Hülle.** Die Hüllen lesen stderr weiter nicht und geben es nicht weiter (Abschnitt 9, Pflicht 5). Den Grund nehmen sie weiter aus
+  stdout. Im Pilot sehen die Zeile darum nur Tests, Messungen nach A18 und ein Protokoll von copilot, falls es stderr aufzeichnet.
+
+### 15.3 Nach dem Pilot: Meldekanal an den Dienst (Vorschlag; ändert bei Annahme Abschnitt 1)
+
+- **Was.** Dieselbe Zeile geht zusätzlich als eine Nachricht an den Dienst. Dazu senden `--ereignis start` und `--ereignis nach` eine
+  Zeile `gate.start` oder `gate.nach` mit `ergebnis` `gesehen` und `null` in `grund`, `werkzeug` und `werkzeugklasse`. So entsteht der
+  Zähler aus Abschnitt 2. Auf stdout und stderr bleiben diese zwei Ereignisse leer.
+- **Wie das Gate den Kanal findet.** Nur über eine neue Option `--melden <ort>` in den Argumenten des Hooks, die die Einrichtung setzt
+  (Abschnitt 8). Nie über Umgebung oder Arbeitsordner. Ohne die Option sendet das Gate nichts; so bleibt die Vorlage für die IT
+  (Abschnitt 10) ohne Kanal. Ort und Form (Unix-Socket im Einschluss, Named Pipe unter Windows) legt der Vertrag `dienst` fest.
+  alt (Abschnitt 1): „Kein Geheimnis, kein Socket, keine Datei außer der Regeldatei“.
+- **Frist (V).** Das Gate sendet erst nach dem Schreiben auf stdout und stderr. Verbinden und Schreiben haben zusammen höchstens
+  200 ms und enden spätestens bei 2000 ms nach dem Start. Das Gate liest keine Antwort und versucht es nicht ein zweites Mal. Fehlt
+  der Kanal, weist er ab, scheitert das Schreiben oder hängt er, verwirft das Gate die Nachricht still. rc, stdout und stderr bleiben
+  gleich. Der Wächter aus Abschnitt 15.2 begrenzt das Ende auf 2000 ms. Grund: Der Kanal ist nur ein Hinweis. Er darf weder die
+  Entscheidung noch die Frist ändern.
+- **Empfänger (Vorschlag an den Vertrag `dienst`).** Die Transportschicht misst den Aufrufer als `agent` (Vertrag `stelle`,
+  Abschnitt 3). Die Stelle bleibt unberührt: Für `agent` gilt dort weiter „nichts“. Der Dienst nimmt auf diesem Kanal nur Zeilen in
+  der Form von Abschnitt 15.1 an und ordnet sie der Sitzung des Einschlusses zu, nie einem Feld der Zeile. Er setzt die Zeit des
+  Empfangs selbst. Er schreibt nie eine Zeile davon in die Kette, und keine Entscheidung hängt von ihr ab (E4). Grund: Jede Zeile
+  aus dem Einschluss ist so vertrauenswürdig wie der Agent. Eine Flut begrenzt der Dienst je Sitzung mit einem Zähler für verworfene
+  Zeilen.
+
+### 15.4 Fälle (V für G-24 bis G-31, Vorschlag für G-32 und G-33)
+
+| Fall | Eingabe | Erwartete Zeile auf stderr (ohne `\n`) | sonst |
+|---|---|---|---|
+| G-24 | copilot, `view` auf eine Datei im Arbeitsordner | `{"aktionsname":"gate.vor","ergebnis":"erlaubt","fassung":1,"grund":null,"harness":"copilot","werkzeug":"view","werkzeugklasse":"lesen"}` | rc 0, stdout leer |
+| G-25 | copilot, `create` auf `/etc/x` mit `cwd` `/home/beispiel/projekt` | `{"aktionsname":"gate.vor","ergebnis":"abgelehnt","fassung":1,"grund":"gate.pfad_ausserhalb","harness":"copilot","werkzeug":"create","werkzeugklasse":"schreiben"}` | rc 0, stdout `deny` wie Abschnitt 6.1 |
+| G-26 | wb, pi, `write` außerhalb | `{"aktionsname":"gate.vor","ergebnis":"abgelehnt","fassung":1,"grund":"gate.pfad_ausserhalb","harness":"pi","werkzeug":"write","werkzeugklasse":"schreiben"}` | rc 1 |
+| G-27 | wb, opencode, Werkzeug `list` | `{"aktionsname":"gate.vor","ergebnis":"abgelehnt","fassung":1,"grund":"gate.werkzeug_unbekannt","harness":"opencode","werkzeug":null,"werkzeugklasse":null}` | rc 1; `list` steht nicht in der Zeile |
+| G-28 | copilot, `tickets-update` mit Regeln `"mcp":["tickets"]` | `{"aktionsname":"gate.vor","ergebnis":"erlaubt","fassung":1,"grund":null,"harness":"copilot","werkzeug":null,"werkzeugklasse":"mcp"}` | rc 0, stdout leer |
+| G-29 | wb, ein Objekt mit einem zusätzlichen Feld | `{"aktionsname":"gate.vor","ergebnis":"fehler","fassung":1,"grund":"gate.eingabe","harness":null,"werkzeug":null,"werkzeugklasse":null}` | rc 65 |
+| G-30 | copilot, stdin offen ohne Ende (wie G-13) | `{"aktionsname":"gate.vor","ergebnis":"fehler","fassung":1,"grund":"gate.frist","harness":"copilot","werkzeug":null,"werkzeugklasse":null}` | rc 2, Ende nach höchstens 2500 ms |
+| G-31 | wie G-25, stderr ohne Leser oder geschlossen (nur POSIX) | keine | rc 0 und stdout wie G-25, Ende nach höchstens 2500 ms |
+| G-32 | nach dem Pilot: wie G-25 mit `--melden`; Attrappe des Kanals fehlt, nimmt nie an, oder liest nie | wie G-25 | rc und stdout wie G-25; Ende nach höchstens 2500 ms, mit fehlendem Kanal höchstens 300 ms später als ohne `--melden` |
+| G-33 | nach dem Pilot: wie G-25 und `--ereignis nach` mit `--melden`, Attrappe liest | Kanal erhält die Zeile von G-25 und `{"aktionsname":"gate.nach","ergebnis":"gesehen","fassung":1,"grund":null,"harness":"copilot","werkzeug":null,"werkzeugklasse":null}` | stdout und stderr bei `nach` leer |
+
+- G-24 bis G-31 stehen in `faelle/g-24.json` bis `faelle/g-31.json`, mit mehr Proben als die Tabelle zeigt (26 zusammen); sie
+  laufen „ohne Konto“ in `tests/faelle.rs`. G-31 ist `posix`. G-32 und G-33 haben noch keine Datei.
+- Neues Feld einer Probe (Nachtrag zu Abschnitt 11): `stderr_ohne_leser` (`true`): Der Test schließt das Leseende von stderr, bevor er
+  stdin schreibt. Nur G-31 nutzt es.
+- G-16 gilt für jede dieser Zeilen: kein Text aus `cwd`, `toolArgs`, `tool_input` oder `eingabe` mit mehr als drei Zeichen.
+- Die erwarteten stderr-Zeilen aller Proben von `pruefe --ereignis vor` sind angepasst: G-2 bis G-16 und die eine Probe
+  `reihenfolge-frei` in G-1 (zusammen 116); G-23 hat keine eigene Datei und folgt daraus. Grund: Die Zeile ersetzt `wb-gate: <code>`
+  (Abschnitt 15.2). alt: „Mit der Annahme ändern sich die erwarteten stderr-Zeilen aller Proben von `pruefe --ereignis vor` in G-2
+  bis G-16 und G-23.“
+- Die Windows-Hälfte von G-23 (Abschnitt 11, gemessen am 04.12.2026) lief gegen die Falldateien und das Programm vor G8a. Für die
+  neuen Erwartungen gilt sie erst nach einer neuen Messung mit einem `wb-gate.exe`, das G8a enthält.
+
+### 15.5 Schnitt (V, Entscheid des Orchestrators, 04.12.2026)
+
+| Teil | Wann | Inhalt | hängt ab von |
+|---|---|---|---|
+| G8a | im Pilot, nach G2 | Zeile auf stderr (15.1, 15.2), Nachtrag zum Wächter, Fälle G-24 bis G-31, neue Erwartungen in G-2 bis G-16 | nur Crate `gate`; die Messung des stderr von copilot am Firmenlaptop (OPEN 10 (c)) |
+| G8b | nach dem Pilot | Option `--melden`, Senden mit Frist (15.3), Fälle G-32 und G-33, `--melden` im Prüfbefehl (Abschnitt 7) und in der Einrichtung (G4) | G8a; Vertrag `dienst` (Kanal, Ort, Annahme als `agent`); G4 |
+| G8c | nach dem Pilot | Empfänger im Dienst: Zuordnung zur Sitzung, Zähler, Begrenzung einer Flut, keine Kette | Vertrag `dienst`; G8b |
+
+- Vertrag 5 ändert sich nicht. Die Zeile ist keine Zeilenart der Kette und braucht darum weder eine Quelle in `abschnitt` noch einen
+  Eintrag im Register des Prüfers. Grund: E4 („Das Gate schreibt nie in die Kette“).
+- G8a baut der Bau des Crates `gate`; gebaut mit diesem Nachtrag. G8b baut der Bau des Crates `gate` zusammen mit der Einrichtung
+  aus G4. G8c baut der Bau des Dienstes. alt: „Die Annahme des Schnitts und die Zuordnung trifft der Orchestrator (OPEN 10 (a)).“
 
 ## OPEN
 
@@ -764,8 +1092,20 @@ Präfix). Erwartet ist `erwartet` derselben Probe. AT-4 prüft die Hüllen nicht
 8. **Zeilen der Positivliste und AT-4.** Die Zeilen für `werkbank-gate` und `bin/wb-gate.exe` und die neue Zeile AT-4 nach Abschnitt 13
    schreibt G2 in den Paketvertrag. Geschrieben mit G2; offen bleibt nur die Messung in der VM. alt: ohne diesen Satz.
 9. **Vorlagen** für Linux und Windows als `daten` und der Schalter der MSI (Vorgabe aus). Schließt G3.
-10. **Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8. Hooks je Stufe der
-    Tür und Push-Tor (A18, A84) schließt G9.
+10. **Protokollzeile je Entscheidung (G8).** G8a gilt (Abschnitt 15); offen sind G8b und G8c nach dem Pilot. Hooks je Stufe der Tür und Push-Tor (A18, A84)
+    schließt G9. alt: „**Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8.“
+    - (a) Geschlossen: Der Schnitt ist angenommen, G8a jetzt, G8b und G8c nach dem Pilot (Entscheid des Orchestrators, 04.12.2026).
+      G8a ist gebaut (Abschnitt 15). alt: „Annahme des Schnitts G8a, G8b, G8c und Zuordnung der Teile. Empfänger: Orchestrator.
+      Vorschlag: G8a im Pilot, weil er nur das Crate `gate` ändert und A18 eine Zeile je Aufruf verlangt; G8b und G8c nach dem Pilot,
+      wie E4.“
+    - (b) Kanal im Vertrag `dienst`: Ort, Form unter Linux und Windows, Annahme als `agent`, Begrenzung einer Flut. Empfänger: Vertrag
+      `dienst`. Vorschlag: Unix-Socket an einem festen Ort im Einschluss, den der Agent nicht ersetzen kann; Named Pipe mit ACL für den AppContainer; Begrenzung
+      je Sitzung mit Zähler für verworfene Zeilen.
+    - (c) Messung am Firmenlaptop: Zeigt copilot den stderr eines erlaubenden Hooks an? Empfänger: Abnahme am Firmenlaptop (A66).
+      Vorschlag: mit G-20 messen. Zeigt er ihn an, entfällt im Format `copilot` die Zeile bei `erlaubt`.
+    - (d) Wo der Dienst die Hinweise hält, wenn nicht in der Kette (Zähler im Speicher oder eigene Datei ohne Kette). Empfänger:
+      Orchestrator. Vorschlag: nur Zähler je Sitzung, Code und Werkzeugklasse in der Oberfläche; keine Datei, solange niemand die
+      einzelnen Zeilen braucht.
 11. **opencode 2.x:** eigene Tabelle, Hülle für die neue Plugin-API und eigene Messung des Einschlusses, nach dem Pilot (E6).
 12. **`NUL` als stdout unter Windows.** Ist stdout das Gerät `NUL`, erkennt `wb-gate` das nicht als geschlossen; eine Ablehnung im
     Format copilot endet dann mit rc 0 statt 2 (Abschnitt 6.1). Die Erkennung bräuchte `GetFileType`. Offen gelassen, weil copilot

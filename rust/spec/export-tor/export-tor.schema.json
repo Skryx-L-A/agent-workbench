@@ -20,7 +20,10 @@
   "zweigmuster": {
    "oneOf": [
     {"$ref": "#/$defs/zweig"},
-    {"type": "string", "maxLength": 255, "pattern": "^(?!refs/)(?![./])(?!.*//)(?!.*\\.\\.)(?!.*/\\.)[A-Za-z0-9._/-]*[A-Za-z0-9_-]/\\*$"}
+    {"type": "string", "maxLength": 255, "pattern": "^(?!refs/)(?![./])(?!.*//)(?!.*\\.\\.)(?!.*/\\.)[A-Za-z0-9._/-]*[A-Za-z0-9_-]/\\*$"},
+    {"description": "Ref ausserhalb von refs/heads/ (Z1): refs/ und ein Zweigname oder ein Muster wie oben, nie refs/heads/",
+     "type": "string", "maxLength": 255,
+     "pattern": "^refs/(?!heads/)(?!refs/)(?![./])(?!.*//)(?!.*\\.\\.)(?!.*/\\.)(?:(?!.*\\.lock$)(?!.*/$)[A-Za-z0-9._/-]+|[A-Za-z0-9._/-]*[A-Za-z0-9_-]/\\*)$"}
    ]
   },
   "muster_identitaet": {
@@ -200,7 +203,15 @@
     "optionen_roh": {"oneOf": [
      {"type": "object", "additionalProperties": false, "required": ["text"], "properties": {"text": {"type": "string"}}},
      {"type": "object", "additionalProperties": false, "required": ["art"], "properties": {"art": {"const": "fehlt"}}}]},
-    "aufbau_schritt": {"type": "array", "items": {"type": "string"}}
+    "aufbau_schritt": {"type": "array", "items": {"type": "string"}},
+    "umleitung": {"type": "object", "additionalProperties": false, "required": ["art", "remote"], "properties": {"art": {"enum": ["insteadOf", "pushInsteadOf"]}, "remote": {"type": "string", "minLength": 1}}},
+    "ohne_verbraucht": {"const": true, "description": "hook.json nennt keinen Pfad verbraucht (F1)."},
+    "tag_objekt": {"oneOf": [{"const": true}, {"type": "string", "minLength": 1}], "description": "Der letzte Eintrag von commits ist ein annotierter Tag auf dem Kopf (Nachricht, Autor als Tagger); gepusht wird das Tag-Objekt (T1). Ein Text ist der Name im Kopf des Tag-Objekts (D3), sonst tag-quelle."},
+    "fremde_ziele": {"description": "Wert des Schluessels fremde_ziele in hook.json (jeder JSON-Wert; nur \"erlauben\" erlaubt fremde Ziele)."},
+    "umgebung": {"description": "Variablen fuer den Push des Agenten.", "type": "object", "additionalProperties": {"type": "string"}},
+    "geloescht_danach": {"description": "Die Aenderungen stehen im vorletzten Commit; der letzte loescht ihre Dateien.", "type": "boolean"},
+    "ssh": {"description": "Der Hook bekommt diese ssh-URL; befehl wird core.sshCommand, im_path legt einen ssh-Ersatz vorn in PATH.", "type": "object", "additionalProperties": false, "required": ["url"], "properties": {"url": {"type": "string", "minLength": 1}, "befehl": {"type": "string", "minLength": 1}, "im_path": {"type": "boolean"}}},
+    "sitzung": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["projekt", "kunde"], "properties": {"projekt": {"$ref": "#/$defs/schluessel"}, "kunde": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/schluessel"}]}}}]}
    }
   },
   "fall": {
@@ -249,6 +260,7 @@
     "rc": {"type": ["integer", "null"]},
     "entscheidung": {"enum": ["erlaubt", "abgelehnt", "nicht_eingetragen", null]},
     "code": {"type": ["string", "null"], "pattern": "^(et|gate)\\."},
+    "ohne_ssh_g": {"description": "Erwartung, wo ssh -G seine Konfiguration nicht lesen kann: die Inhaltspruefung (13.3).", "type": "object", "additionalProperties": false, "required": ["rc", "entscheidung", "code", "funde"], "properties": {"rc": {"const": 1}, "entscheidung": {"const": "abgelehnt"}, "code": {"type": "string", "pattern": "^et\\."}, "funde": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/fund"}}}},
     "funde": {"oneOf": [{"type": "null"}, {"type": "array", "maxItems": 100, "items": {"$ref": "#/$defs/fund"}}]},
     "weitere": {"type": "integer", "minimum": 1},
     "ausgeschlossen": {"type": "array", "items": {"type": "object", "additionalProperties": false,

@@ -54,6 +54,8 @@ pub struct Welt {
     pub bwrap: Option<PathBuf>,
     /// The harnesses the test build takes as without an option to continue (key `ohne_fortsetzen`).
     pub ohne_fortsetzen: Vec<String>,
+    /// The wait of the test build for the ready line of a child (key `bereit_frist_ms`); `None` keeps the fixed 10 s.
+    pub bereit_frist_ms: Option<u64>,
     /// Leaves the processes of the world alone at the end (only the counter probe of the clean-up sets it).
     pub ohne_aufraeumen: bool,
     /// The folder of the files of the gate (key `gate`): `werkbank-gate`, `policy.json`, `pi/wb-gate.js` and
@@ -162,6 +164,7 @@ impl Welt {
             gate: wurzel.join("gate"),
             wurzel,
             ohne_fortsetzen: Vec::new(),
+            bereit_frist_ms: None,
             ohne_aufraeumen: false,
         };
         for (p, m) in [
@@ -205,13 +208,18 @@ impl Welt {
         // the bwrap in place of the real one: records the PID of its parent and its arguments, keeps a copy of the
         // provider file of the session (the watcher removes the session folder when this call has ended) and ends with 0
         let log = w.wurzel.join("bwrap.log");
-        // and, for the conversations, a copy of `gespraeche` as it is at the start ([`GESPRAECHE_BEIM_START`])
+        // and, for the conversations, a copy of `gespraeche` as it is at the start ([`GESPRAECHE_BEIM_START`]).
+        // The test run of the profile (last argument `/usr/bin/true`, `einschluss::Profil::vorpruefen`) ends with 0
+        // before it writes anything, as the stand-ins of the other test files do: it runs under the limit of 10 s of
+        // the test run, and a write into the log waits while the page of the log is under writeback. Measured on
+        // btrfs under load: one test run of this script stood 1993 ms in state D (`folio_wait_bit_common`) between
+        // two lines of the log while an fsync next to it took 3.6 s; fsync stalls of 16.6 s were measured before. A
+        // test run killed at the limit ends the start with 69 `lauf.einschluss_fehlt`. Every other call writes its
+        // record through one open of the log.
         let skript = format!(
-            "#!/bin/sh\nprintf 'eltern %s\\n' \"$PPID\" >> '{}'\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do printf 'arg %s\\n' \"$a\" >> '{}'; case \"$a\" in */konfig/models.json) cp \"$a\" '{}';; esac; done\nprintf 'ende\\n' >> '{}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen\\n' >&2;; esac\nexit 0\n",
-            s(&log),
-            s(&log),
-            s(&w.wurzel.join(ANBIETER_KOPIE)),
-            s(&log),
+            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do case \"$a\" in */konfig/models.json) cp \"$a\" '{anbieter}';; esac; done\n{{ printf 'eltern %s\\n' \"$PPID\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; printf 'ende\\n'; }} >> '{log}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen\\n' >&2;; esac\nexit 0\n",
+            log = s(&log),
+            anbieter = s(&w.wurzel.join(ANBIETER_KOPIE)),
             g = s(&w.gespraeche),
             kopie = s(&w.wurzel.join(GESPRAECHE_BEIM_START)),
             vf = s(&w.wurzel.join(VORLAUF_FEHLER)),
@@ -333,6 +341,10 @@ impl Welt {
                 .map(|h| format!("\"{h}\""))
                 .collect();
             format!(",\"ohne_fortsetzen\":[{}]", namen.join(","))
+        };
+        let ohne = match self.bereit_frist_ms {
+            Some(ms) => format!("{ohne},\"bereit_frist_ms\":{ms}"),
+            None => ohne,
         };
         let text = format!(
             "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16\",\"opencode\":\"{}\"}}{bwrap}{ohne}}}",

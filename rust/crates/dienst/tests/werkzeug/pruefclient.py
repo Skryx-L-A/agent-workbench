@@ -12,6 +12,7 @@ The decoder of the viewer is the Python reference of the `rasterauszug` contract
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -52,7 +53,7 @@ VORZEUGE = (
 def ohne_marker(namen):
     """Where the signal is not part of the case (not Linux, no /proc) the markers `*.term` are no part of the result: the case checks the files only."""
     return namen if LINUX else [n for n in namen if not n.endswith(".term")]
-ARTEN = {"Ereignis": 0x01, "Uhr": 0x10, "Stumm": 0x11, "Zustand": 0x12, "Kernfehler": 0x13}
+ARTEN = {"Ereignis": 0x01, "Uhr": 0x10, "Stumm": 0x11, "Zustand": 0x12, "Kernfehler": 0x13, "Eingang": 0x14}
 
 
 class Ungueltig(Exception):
@@ -206,6 +207,7 @@ class Lauf:
         self.ziellisten_vorbereiten()
         self.gespraeche_vorbereiten()
         self.firmenvorgabe_vorbereiten()
+        self.kette_vorbereiten()
         name = ((self.fall.get("start") or {}).get("socket") or {}).get("name", "dienst.sock")
         self.pfad_socket = os.path.join(pfad, name if isinstance(name, str) and "/" not in name and name else "dienst.sock")
 
@@ -304,6 +306,47 @@ class Lauf:
                 h.write(roh)
             os.chmod(self.fv_datei, int(sp.get("modus", "0644"), 8))
         os.chmod(self.fv_dir, int(sp.get("ordner_modus", "0755"), 8))
+
+    def kette_vorbereiten(self):
+        """Nachtrag 04.12.2026, DI-P3: the case field `kette` {"fehlt": bool, "vorher": [<line>, ...], "bruch": bool} makes the folder of
+        lauf.protokoll `<base>/protokoll` with the mode 0700 (placeholder `@protokoll`). `vorher`: lines of the source `vorgabe` from an earlier
+        run, each an object without `fassung`, `vorher` and `zeit`; they go into `vorgabe-2026-11.jsonl` as a valid chain of contract 5
+        (RFC 8785, `vorher` from 64 zeros, `zeit` from 2026-11-15T12:00:00.000Z one second apart). `bruch`: the first line gets a wrong
+        `vorher`. `fehlt`: the folder is not made."""
+        sp = self.fall.get("kette")
+        self.pk_dir = os.path.join(self.base, "protokoll")
+        if sp is None or sp.get("fehlt"):
+            return
+        os.mkdir(self.pk_dir, 0o700)
+        zeilen = sp.get("vorher", [])
+        if not zeilen:
+            return
+        vorher = ("f" if sp.get("bruch") else "0") * 64
+        text = ""
+        for i, z in enumerate(zeilen):
+            z = dict(z, fassung=2, vorher=vorher, zeit="2026-11-15T12:00:%02d.000Z" % i)
+            roh = json.dumps(z, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+            vorher = hashlib.sha256(roh.encode("utf-8")).hexdigest()
+            text += roh + "\n"
+        fd = os.open(os.path.join(self.pk_dir, "vorgabe-2026-11.jsonl"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            h.write(text)
+
+    def kette_lesen(self):
+        """Nachtrag 04.12.2026, DI-P3: the lines of the source `vorgabe` in the order of the chain, each with only `aktionsname`, `alt`,
+        `code` and `neu` (`fassung`, `vorher` and `zeit` depend on the clock); `None` without the folder."""
+        if not os.path.isdir(self.pk_dir):
+            return None
+        aus = []
+        for n in sorted(os.listdir(self.pk_dir)):
+            if not (n.startswith("vorgabe-") and n.endswith(".jsonl")):
+                continue
+            with open(os.path.join(self.pk_dir, n), encoding="utf-8") as h:
+                for z in h.read().split("\n"):
+                    if z:
+                        o = json.loads(z)
+                        aus.append({k: o.get(k) for k in ("aktionsname", "alt", "code", "neu")})
+        return aus
 
     def ziellisten_vorbereiten(self):
         """Ziellisten, Laufzeit, Zaehldateien (addendum of 21.11.2026): the case fields `ziellisten`, `laufzeit` and `marker_zaehl` each make a throw-away folder
@@ -423,6 +466,8 @@ class Lauf:
                 return self.gs_dir
             if x == "@firmenvorgabe":
                 return self.fv_datei
+            if x == "@protokoll":
+                return self.pk_dir
             return x.replace("@ziellisten", self.zl_dir).replace("@laufzeit", self.lz_dir).replace("@marker_zaehl", self.mz_dir).replace("@marker_datei", self.mk_datei).replace("@sitzungen", self.sitz_dir).replace("@ordner", self.pfad_ordner)
         if isinstance(x, list):
             return [self.ersetze(v) for v in x]
@@ -955,6 +1000,9 @@ class Lauf:
                 zz = []
             r["vorgabe_protokoll"] = [mo.group(1) for mo in (re.match(r"wb-dienst: firmenvorgabe nicht geladen: ([a-z0-9_.]+)$", z) for z in zz) if mo]
             r["gespraech_protokoll"] = [mo.group(1) for mo in (re.match(r"wb-dienst: gespraech nicht geloescht: ([a-z0-9_.]+)$", z) for z in zz) if mo]
+        if self.fall.get("kette") is not None:
+            # Nachtrag 04.12.2026, DI-P3: the lines `vorgabe.geladen` and `vorgabe.abgelehnt` of the chain after the end
+            r["vorgabe_kette"] = self.kette_lesen()
         if self.fall.get("kinder_pruefen"):
             # DI12: every child reported with PID= (any session) is gone after the end of the service
             time.sleep(0.3)

@@ -1,0 +1,112 @@
+{
+  "fall": "R-2",
+  "titel": "Schwelle und Marge",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "marge",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/a.md\",\"score\":0.5,\"title\":\"A\",\"snippet\":\"a\",\"match\":\"semantic\",\"cosine\":0.6},{\"rel\":\"betrieb/b.md\",\"score\":0.5,\"title\":\"B\",\"snippet\":\"b\",\"match\":\"semantic\",\"cosine\":0.5},{\"rel\":\"betrieb/c.md\",\"score\":0.5,\"title\":\"C\",\"snippet\":\"c\",\"match\":\"semantic\",\"cosine\":0.499},{\"rel\":\"betrieb/d.md\",\"score\":0.5,\"title\":\"D\",\"snippet\":\"d\",\"match\":\"semantic\",\"cosine\":0.44}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":\"- A: a\\n- B: b\"}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "schwelle-genau",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/a.md\",\"score\":0.5,\"title\":\"A\",\"snippet\":\"a\",\"match\":\"semantic\",\"cosine\":0.44},{\"rel\":\"betrieb/b.md\",\"score\":0.5,\"title\":\"B\",\"snippet\":\"b\",\"match\":\"semantic\",\"cosine\":0.4394}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":\"- A: a\"}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "unter-schwelle",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/a.md\",\"score\":0.5,\"title\":\"A\",\"snippet\":\"a\",\"match\":\"semantic\",\"cosine\":0.43}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "keine-treffer",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    }
+  ]
+}

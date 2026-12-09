@@ -1,0 +1,44 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "erlauben",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "wert-ablehnen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "wert-gross",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "wert-wahr",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "wert-null",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "erlauben: Kopf von z1 ist der neue Commit, das Tor prueft den Inhalt nicht",
+  "wert-…: Kopf von z1 bleibt unveraendert"
+ ]
+}

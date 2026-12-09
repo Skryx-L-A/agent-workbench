@@ -1,0 +1,24 @@
+{
+ "name": "einheit-angleichen",
+ "anforderungen": ["A86"],
+ "beschreibung": "Einheit der Auswertung ist 9 (groesste aus Preisen und Zeilen). Zeile 1 mit Einheit 6 und Kosten 2 zaehlt als 2 * 10^3 = 2000, Zeile 2 mit Einheit 9 als 5. Laufende Summe 2000, 2005; Grenze 2004: Warnung an Zeile 2. Zeile 1 allein (2000) liegt unter der Grenze.",
+ "einstellung": {"an": true, "budgets": [{"projekt": "p-eins", "grenze": 2004}], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 2, "waehrung": "EUR", "einheit": 6}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 5, "waehrung": "EUR", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["einheit", "gesamt", "budgets", "warnungen"],
+  "stdout": {
+   "einheit": 9,
+   "gesamt": {"aufrufe": 1, "aufrufkosten": "5", "ohne_preis": 0, "startlaeufe": 1, "startlast": "2000", "summe": "2005"},
+   "budgets": [{"grenze": "2004", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "2005", "ueberschritten": true}],
+   "warnungen": [{"code": "ka.budget_ueberschritten", "datei": "gateway-2026-12.jsonl", "grenze": "2004", "kunde": null, "monat": "2026-12", "projekt": "p-eins", "summe": "2005", "zeile": 2, "zeit": "2026-12-01T00:00:02.000Z"}]
+  },
+  "export": null
+ }
+}

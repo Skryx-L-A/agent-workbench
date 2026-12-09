@@ -3,7 +3,7 @@
  "form": "steuer",
  "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
  "lage": {
-  "helfer": "Pipe-Name belegt von einem Prozess mit dem Nutzer-SID der Person (nicht S-1-5-18)",
+  "helfer": "Pipe-Name belegt von einem Prozess mit der SID der Person (nicht S-1-5-18)",
   "danach": "Sperre steht, keine Ausnahme, keine Zeile an den Server der Pipe"
  }
 }

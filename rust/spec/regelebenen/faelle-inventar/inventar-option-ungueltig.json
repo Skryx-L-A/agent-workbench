@@ -1,0 +1,34 @@
+{
+ "name": "inventar-option-ungueltig",
+ "anforderungen": [
+  "A94"
+ ],
+ "beschreibung": "optionen.inventar der Firma ist eine Zahl: ebenen.firmenwert_ungueltig vor allem anderen",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "optionen.inventar": 1
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "datei": "{"
+}

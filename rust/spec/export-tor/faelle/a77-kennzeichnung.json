@@ -1,0 +1,121 @@
+{
+ "beschreibung": "Kunde K mit Pflichttext T, Kunde L mit T2",
+ "anforderungen": [
+  "A77"
+ ],
+ "art": "funktion",
+ "seite": "kennzeichnung",
+ "stufe": "et.kennzeichnung_fehlt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.kennzeichnung_fehlt"
+ ],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "vorgabe",
+   "funktion": {
+    "regel": null,
+    "dateien": [
+     {
+      "pfad": "doku/handbuch.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "# Handbuch\n\nInhalt.\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "k-ohne-t",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "doku",
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "doku/handbuch.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "# Handbuch\n\nInhalt.\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "k-mit-t",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "doku",
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "doku/handbuch.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "l-mit-t",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Mit KI-Unterstützung erstellt.",
+     "orte": [
+      "doku",
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "doku/handbuch.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "l-mit-t2",
+   "funktion": {
+    "regel": {
+     "an": true,
+     "text": "Mit KI-Unterstützung erstellt.",
+     "orte": [
+      "doku",
+      "quelltext"
+     ]
+    },
+    "dateien": [
+     {
+      "pfad": "doku/handbuch.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "# Handbuch\n\nInhalt.\nMit KI-Unterstützung erstellt.\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,72 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "gross",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "gemischt-hauptzweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "gross-in-liste",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "anderer-name",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "vollbreit",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "langes-s",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "kelvin",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "scharfes-s",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "scharfes-s-anders",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "vollbreit: MAIN in voller Breite faltet zu einem anderen Namen",
+  "langes-s, kelvin, scharfes-s: volle Faltung wie ein Dateisystem mit Unicode-Faltung (D4)"
+ ]
+}

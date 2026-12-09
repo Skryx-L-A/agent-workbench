@@ -1,0 +1,440 @@
+{
+ "ausgabe": {
+  "datensatz": "A",
+  "ende": {
+   "exitcode": 0,
+   "gespraech_protokoll": [],
+   "kind_beendet": null,
+   "socket_entfernt": true,
+   "vorgabe_kette": [
+    {
+     "aktionsname": "vorgabe.unbekannt",
+     "alt": null,
+     "code": null,
+     "neu": null
+    }
+   ],
+   "vorgabe_protokoll": [
+    "firmenvorgabe.protokoll"
+   ]
+  },
+  "ergebnisse": [
+   {
+    "ok": true
+   },
+   {
+    "abbild": null,
+    "abbild_fehler": [],
+    "ablehnungen": [],
+    "antwort": {
+     "dienst": {
+      "betrachter": {
+       "b1": {
+        "stumm": false,
+        "warteschlange": 0
+       }
+      },
+      "firmenvorgabe": {
+       "code": "firmenvorgabe.protokoll",
+       "gesperrt": false,
+       "sha256": null
+      },
+      "gestartet": 0,
+      "kernbau": 1,
+      "nummern": {}
+     },
+     "kern": {
+      "betrachter": {
+       "b1": {
+        "abos": [],
+        "ausstehend": 0,
+        "person": "anna",
+        "raum": "raum-nord",
+        "rueckstand": {},
+        "verfallen": 0
+       }
+      },
+      "sitzungen": []
+     }
+    },
+    "fehler": [],
+    "getrennt": false,
+    "nachrichten": [
+     {
+      "admin": false,
+      "art": "Einstellungen",
+      "fassung": 2,
+      "werte": {
+       "aufsicht.einloesefrist_ms": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 300000
+       },
+       "aufsicht.freigabefrist_ms": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": 60000
+       },
+       "aussehen.farbsatz": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "grau"
+       },
+       "aussehen.terminal": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "dunkel"
+       },
+       "aussehen.thema": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": "system"
+       },
+       "effort.grenzen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "export_tor.entwurf_sperrt": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "gate.mcp": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "gate.sperrliste": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "harnesses": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "inventar.pflege": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "kosten.auswertung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "kosten.budgets": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "kosten.kunden": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "kosten.mitschreiben": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "kosten.preise": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "leseklassen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "modelle": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "modellklassen": {
+        "aenderbar": true,
+        "grund": "nur_strenger",
+        "herkunft": "firma",
+        "wert": []
+       },
+       "optionen.copilot_eingeschraenktes_token": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.copilot_ohne_rueckfrage": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.copilot_telemetrie": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.entwurfsmarkierung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.herabstufen": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.herstellerzugang": {
+        "aenderbar": false,
+        "grund": "fest",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "optionen.inventar": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "optionen.ki_kennzeichnung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
+       },
+       "optionen.lokale_ca": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
+       "sitzung.effort": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "sitzung.harness": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "sitzung.modell": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": null
+       },
+       "terminal.schriftgroesse": {
+        "aenderbar": true,
+        "grund": null,
+        "herkunft": "firma",
+        "wert": 13
+       }
+      }
+     },
+     {
+      "art": "Routen",
+      "routen": []
+     },
+     {
+      "art": "Sitzungsliste",
+      "sitzungen": []
+     },
+     {
+      "anfragen": [],
+      "art": "Anfragen"
+     },
+     {
+      "agenten": [],
+      "art": "Agenten"
+     },
+     {
+      "art": "Schutzstand",
+      "einschluss": {
+       "probelauf": null
+      },
+      "halter": {
+       "eingerichtet": null
+      },
+      "letzter_start": null,
+      "netzziele": [
+       {
+        "anzahl": 0,
+        "herkunft": "nutzer"
+       }
+      ]
+     },
+     {
+      "art": "Fristen",
+      "fristen": []
+     },
+     {
+      "art": "Startwahl",
+      "fassung": 1,
+      "harness": [
+       {
+        "art": "cloud",
+        "name": "claude",
+        "routenart": "cloud"
+       },
+       {
+        "art": "cloud",
+        "name": "copilot",
+        "routenart": "cloud"
+       },
+       {
+        "art": "lokal",
+        "name": "pi",
+        "routenart": "lokal"
+       },
+       {
+        "art": "lokal",
+        "name": "opencode",
+        "routenart": "lokal"
+       }
+      ],
+      "kunden": [
+       "k-beispiel",
+       null
+      ],
+      "routen": [
+       {
+        "art": "cloud",
+        "klasse": "intern",
+        "modell": null,
+        "schluessel": "cloud-beispiel"
+       },
+       {
+        "art": "lokal",
+        "klasse": "kundendaten",
+        "modell": null,
+        "schluessel": "lokal-beispiel"
+       }
+      ]
+     }
+    ],
+    "ok": true
+   },
+   {
+    "ok": true
+   },
+   {
+    "ok": true
+   },
+   {
+    "ok": true
+   },
+   {
+    "abbild": null,
+    "abbild_fehler": [],
+    "ablehnungen": [],
+    "antwort": {
+     "dienst": {
+      "betrachter": {
+       "b1": {
+        "stumm": false,
+        "warteschlange": 0
+       }
+      },
+      "firmenvorgabe": {
+       "code": "firmenvorgabe.protokoll",
+       "gesperrt": false,
+       "sha256": null
+      },
+      "gestartet": 1,
+      "kernbau": 2,
+      "nummern": {
+       "s-1": 1
+      }
+     },
+     "kern": {
+      "betrachter": {
+       "b1": {
+        "abos": [],
+        "ausstehend": 0,
+        "person": "anna",
+        "raum": "raum-nord",
+        "rueckstand": {},
+        "verfallen": 0
+       }
+      },
+      "sitzungen": [
+       {
+        "bracketed_paste": false,
+        "dialog": null,
+        "groesse": [
+         120,
+         14
+        ],
+        "id": "s-1",
+        "invers": false,
+        "letzte_eingabe": null,
+        "titel": ""
+       }
+      ]
+     }
+    },
+    "fehler": [],
+    "getrennt": false,
+    "nachrichten": [
+     {
+      "art": "Sitzungsliste",
+      "sitzungen": [
+       {
+        "harness": "claude",
+        "id": "s-1",
+        "kunde": "",
+        "modell": "claude-sonnet-5-5",
+        "name": "",
+        "nr": 1,
+        "ordner": "/home/beispiel/pröjekt",
+        "projekt": "pröjekt",
+        "route": "cloud-beispiel",
+        "zustand": "laeuft"
+       }
+      ]
+     },
+     {
+      "art": "Gestartet",
+      "sitzung": "s-1"
+     }
+    ],
+    "ok": true
+   }
+  ],
+  "start": {
+   "netz_sockets": 0,
+   "ok": true,
+   "ordner_modus": "0700",
+   "socket_modus": "0600"
+  }
+ },
+ "exit": 0
+}

@@ -15,7 +15,7 @@ use std::panic;
 use std::path::Path;
 use std::process;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,11 @@ pub const FRIST: Duration = Duration::from_millis(2000);
 
 /// Set by whoever writes the answer first: the decision, the watch or the panic hook.
 static ENTSCHIEDEN: AtomicBool = AtomicBool::new(false);
+
+/// The exit code of the answer that was written or is being written: set to its exit code without a reader before
+/// `ENTSCHIEDEN`, and to its real exit code once stdout has the line. The watch ends the process with it when the program
+/// still runs at the end of the limit after the decision, for example because stderr blocks (section 15.2).
+static RC: AtomicU8 = AtomicU8::new(70);
 
 /// Set by the first panic; a second one waits for the first to end the process.
 static PANIK: AtomicBool = AtomicBool::new(false);
@@ -63,8 +68,8 @@ pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
         } => {
             let ende = start + FRIST;
             if art == Art::Vor {
-                let _ = PANIK_ANTWORT.set(Ausgang::abgelehnt(format, Code::Intern));
-                waechter(ende, Ausgang::abgelehnt(format, Code::Frist));
+                let _ = PANIK_ANTWORT.set(Ausgang::fehler(format, Code::Intern));
+                waechter(ende, Ausgang::fehler(format, Code::Frist));
                 let ausgang = entscheiden(format, regeln.as_deref());
                 abschliessen(&ausgang)
             } else {
@@ -97,6 +102,7 @@ fn panik() -> ! {
         .get()
         .cloned()
         .unwrap_or_else(Ausgang::intern_ohne_format);
+    RC.store(ausgang.rc_verloren, Ordering::SeqCst);
     let rc = if ENTSCHIEDEN.swap(true, Ordering::SeqCst) {
         ausgang.rc_verloren
     } else {
@@ -119,20 +125,24 @@ fn entscheiden(format: Format, regeln: Option<&OsStr>) -> Ausgang {
         None => Regeln::vorgabe(),
         Some(pfad) => match regeln_lesen(Path::new(pfad)) {
             Some(r) => r,
-            None => return Ausgang::abgelehnt(format, Code::Regeln),
+            None => return Ausgang::fehler(format, Code::Regeln),
         },
     };
     let Ok(text) = begrenzt(io::stdin().lock(), eingabe::GRENZE) else {
-        return Ausgang::abgelehnt(format, Code::Eingabe);
+        return Ausgang::fehler(format, Code::Eingabe);
     };
     #[cfg(any(test, feature = "pruefbau"))]
     testpanik("WB_GATE_TESTPANIK_HAUPT");
     if text.len() > eingabe::GRENZE {
-        return Ausgang::abgelehnt(format, Code::EingabeGross);
+        return Ausgang::fehler(format, Code::EingabeGross);
     }
     match eingabe::lesen(format, &text) {
-        Some(e) => Ausgang::entschieden(format, kern::entscheide(&regeln, &e)),
-        None => Ausgang::abgelehnt(format, Code::Eingabe),
+        Some(e) => Ausgang::entschieden(
+            format,
+            kern::einordnen(&regeln, &e),
+            kern::entscheide(&regeln, &e),
+        ),
+        None => Ausgang::fehler(format, Code::Eingabe),
     }
 }
 
@@ -152,7 +162,9 @@ fn begrenzt(quelle: impl Read, grenze: usize) -> io::Result<Vec<u8>> {
     Ok(text)
 }
 
-/// The watch: at `ende` it writes `ausgang` and ends the process, unless the decision came first.
+/// The watch: at `ende` it writes `ausgang` and ends the process, unless the decision came first. When the decision came
+/// first and the program still runs, it ends the process with the exit code of the decision and writes nothing
+/// (section 15.2): a blocked stderr must not move the end towards `timeoutSec`, after which copilot lets the call run.
 fn waechter(ende: Instant, ausgang: Ausgang) {
     thread::spawn(move || {
         #[cfg(any(test, feature = "pruefbau"))]
@@ -160,14 +172,20 @@ fn waechter(ende: Instant, ausgang: Ausgang) {
         if let Some(rest) = frist::rest(ende) {
             thread::sleep(rest);
         }
-        if !ENTSCHIEDEN.swap(true, Ordering::SeqCst) {
-            process::exit(i32::from(schreiben(&ausgang)));
-        }
+        let rc = if ENTSCHIEDEN.swap(true, Ordering::SeqCst) {
+            RC.load(Ordering::SeqCst)
+        } else {
+            schreiben(&ausgang)
+        };
+        process::exit(i32::from(rc));
     });
 }
 
 /// Writes the decision, unless the watch wrote first; then this thread waits for the watch to end the process.
 fn abschliessen(ausgang: &Ausgang) -> u8 {
+    // The exit code without a reader goes to `RC` before `ENTSCHIEDEN`, so the watch never sees `ENTSCHIEDEN` without an
+    // exit code of the answer.
+    RC.store(ausgang.rc_verloren, Ordering::SeqCst);
     if ENTSCHIEDEN.swap(true, Ordering::SeqCst) {
         loop {
             thread::park();
@@ -176,23 +194,37 @@ fn abschliessen(ausgang: &Ausgang) -> u8 {
     schreiben(ausgang)
 }
 
-/// Writes stdout and stderr of `ausgang` and returns its exit code. When the line on stdout reaches no reader (the write
-/// fails, for example a pipe without a reader, or stdout is closed or the null device), it returns `rc_verloren` instead:
-/// 2 for a refusal in the format `copilot` (section 6.1). A failing write on stderr changes nothing.
+/// Test build only: the thread stops here for good when the environment names `stelle`, as a write that never returns.
+#[cfg(any(test, feature = "pruefbau"))]
+fn testhalt(stelle: &str) {
+    while std::env::var_os(stelle).is_some() {
+        thread::park();
+    }
+}
+
+/// Writes stdout and stderr of `ausgang`, in this order, and returns its exit code. When the line on stdout reaches no
+/// reader (the write fails, for example a pipe without a reader, or stdout is closed or the null device), it returns
+/// `rc_verloren` instead: 2 for a refusal in the format `copilot` (section 6.1). The exit code goes to `RC` before stderr
+/// is written; a failing or blocked write on stderr changes nothing (section 15.2).
 fn schreiben(ausgang: &Ausgang) -> u8 {
     let mut aus = io::stdout().lock();
     let angekommen = aus
         .write_all(ausgang.stdout.as_bytes())
         .and_then(|()| aus.flush())
         .is_ok();
-    let mut fehler = io::stderr().lock();
-    let _ = fehler.write_all(ausgang.stderr.as_bytes());
-    let _ = fehler.flush();
-    if angekommen && !sys::stdout_ohne_leser() {
+    drop(aus);
+    let rc = if angekommen && !sys::stdout_ohne_leser() {
         ausgang.rc
     } else {
         ausgang.rc_verloren
-    }
+    };
+    RC.store(rc, Ordering::SeqCst);
+    #[cfg(any(test, feature = "pruefbau"))]
+    testhalt("WB_GATE_TESTHALT_STDERR");
+    let mut fehler = io::stderr().lock();
+    let _ = fehler.write_all(ausgang.stderr.as_bytes());
+    let _ = fehler.flush();
+    rc
 }
 
 #[cfg(test)]
@@ -204,10 +236,12 @@ mod tests {
     use std::ffi::OsString;
     use std::io::Write;
     use std::process::{Command, Stdio};
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
 
     const COPILOT: &str = r#"{"sessionId":"s-1","timestamp":1795179600000,"cwd":"/p","toolName":"view","toolArgs":{"path":"/p/a"}}"#;
     const WB: &str = r#"{"fassung":1,"harness":"pi","werkzeug":"read","eingabe":{},"cwd":"/p"}"#;
+    const COPILOT_INTERN: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n";
+    const WB_INTERN: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n";
 
     /// The child: runs `pruefe --format <f> --ereignis <e>` when `WB_GATE_TESTPANIK_KIND` is `<f>:<e>`; otherwise nothing.
     #[test]
@@ -236,6 +270,7 @@ mod tests {
         .env("WB_GATE_TESTPANIK_KIND", art)
         .env_remove("WB_GATE_TESTPANIK_HAUPT")
         .env_remove("WB_GATE_TESTPANIK_WAECHTER")
+        .env_remove("WB_GATE_TESTHALT_STDERR")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -246,6 +281,12 @@ mod tests {
         let mut ein = k.stdin.take().expect("stdin");
         let _ = ein.write_all(stdin.as_bytes());
         drop(ein);
+        // A child that still runs after 10 s is killed; its case then fails instead of hanging.
+        let start = Instant::now();
+        while k.try_wait().expect("wait").is_none() && start.elapsed() < Duration::from_secs(10) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = k.kill();
         let a = k.wait_with_output().expect("output");
         (
             a.status.code(),
@@ -273,14 +314,14 @@ mod tests {
             &c,
             2,
             "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n",
-            "wb-gate: gate.intern\n",
+            COPILOT_INTERN,
         );
         let w = kind("wb:vor", &["WB_GATE_TESTPANIK_HAUPT"], WB);
         pruefen(
             &w,
             70,
             "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.intern\",\"grund\":\"Interner Fehler\"}\n",
-            "wb-gate: gate.intern\n",
+            WB_INTERN,
         );
     }
 
@@ -297,9 +338,37 @@ mod tests {
                 &c,
                 2,
                 "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n",
-                "wb-gate: gate.intern\n",
+                COPILOT_INTERN,
             );
         }
+    }
+
+    /// stderr blocks after the decision (section 15.2): the watch ends the process at the end of the limit with the exit code
+    /// of the decision, and nothing reaches stderr. A refusal in the format `wb` (rc 1) and one in `copilot` (rc 0).
+    #[test]
+    fn stderr_haengt_nach_der_entscheidung() {
+        let wb = r#"{"fassung":1,"harness":"pi","werkzeug":"write","eingabe":{"path":"/etc/x"},"cwd":"/p"}"#;
+        let start = Instant::now();
+        let w = kind("wb:vor", &["WB_GATE_TESTHALT_STDERR"], wb);
+        let dauer = start.elapsed();
+        pruefen(
+            &w,
+            1,
+            "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
+            "",
+        );
+        assert!(
+            dauer >= super::FRIST && dauer < Duration::from_secs(8),
+            "{dauer:?}"
+        );
+        let copilot = r#"{"cwd":"/p","toolName":"create","toolArgs":{"path":"/etc/x"}}"#;
+        let c = kind("copilot:vor", &["WB_GATE_TESTHALT_STDERR"], copilot);
+        pruefen(
+            &c,
+            0,
+            "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+            "",
+        );
     }
 
     /// Without a panic the child ends normally, so the cases above see the hook and not the test runner.

@@ -53,6 +53,16 @@ pub(crate) struct Angaben {
     pub(crate) ohne_code: bool,
     /// The fallback the service took for this start by the human (Nachtrag "Modellwahl beim Start", point 3); `None` without one.
     pub(crate) modellwahl: Option<crate::rueckfall::Hinweis>,
+    /// `pausiert` or `aus` (Nachtrag 08.12.2026, DI-R1); `None` for a session that runs or ended.
+    pub(crate) ruhe: Option<crate::ruhe::Ruhe>,
+    /// The number of waiting messages (DI-R7), 0 to 999.
+    pub(crate) eingang: u32,
+    /// The failed waking of a resting session (DI-R5 points 6 and 7).
+    pub(crate) weckfehler: Option<crate::ruhe::Weckfehler>,
+    /// The viewer of a waking that waits for the end of the child (DI-R5 point 2).
+    pub(crate) wecken: Option<u64>,
+    /// `lauf` sent the line `laeuft` (kept at the end of the child, when the report path goes).
+    pub(crate) lief: bool,
 }
 
 /// `true` for a text in the form of an identifier of contract 2: `^[a-z0-9][a-z0-9._-]{0,63}$`.
@@ -108,9 +118,10 @@ pub(crate) fn worker_form(
 }
 
 impl Sitzung {
-    /// `beendet` for the list: the child has ended, or the service ended it at its own end (DI-L5 point 2).
+    /// `beendet` for the list: the child has ended, or the service ended it at its own end (DI-L5 point 2). A resting session is never
+    /// `beendet`, although its child ended (Nachtrag 08.12.2026, DI-R1 point 1).
     pub(crate) fn ist_beendet(&self) -> bool {
-        self.kind_ende.is_some() || self.angaben.ende.is_some()
+        !self.ruht() && (self.kind_ende.is_some() || self.angaben.ende.is_some())
     }
 
     /// The code of the end for the list, the workers and the Bestand; none for an entry of the Bestand that still ran.
@@ -146,6 +157,8 @@ impl Sitzung {
         if let Some(h) = a.modellwahl {
             x["modellwahl"] = h.feld();
         }
+        // Nachtrag 08.12.2026, DI-R8 point 1
+        self.ruhe_felder(x);
     }
 }
 
@@ -155,6 +168,7 @@ impl Dienst {
         self.sitzungen
             .iter()
             .filter(|s| !s.sid.as_ref().is_some_and(|sid| self.entfernt.contains(sid)))
+            .filter(|s| !self.verborgen(s))
             .filter_map(|s| {
                 let sid = s.sid.as_ref()?;
                 let orchestrator = s.angaben.orchestrator.as_ref()?;
@@ -163,6 +177,7 @@ impl Dienst {
                 if let Some(code) = s.ende_code() {
                     x["code"] = json!(code);
                 }
+                s.ruhe_felder(&mut x);
                 Some(x)
             })
             .collect()
@@ -235,6 +250,13 @@ impl Dienst {
             return self.start_ablehnen(nr, &Abgelehnt::fest("sitzung_unbekannt"));
         };
         let s = &self.sitzungen[k];
+        // Nachtrag 08.12.2026, DI-R5 point 1 and DI-R6 point 4: `Fortsetzen` wakes a resting session; it never crashed
+        if s.ruht() {
+            if wieder {
+                return self.start_ablehnen(nr, &Abgelehnt::fest("nicht_abgestuerzt"));
+            }
+            return self.ruhe_fortsetzen(nr, k);
+        }
         let grund = if !s.ist_beendet() {
             Some("sitzung_laeuft")
         } else if wieder && !s.abgestuerzt() {
@@ -288,6 +310,9 @@ impl Dienst {
         let s = &self.sitzungen[k];
         let grund = if s.eintrag.is_none() {
             Some("nicht_loeschbar")
+        } else if s.ruht() {
+            // Nachtrag 08.12.2026, DI-R6 point 2
+            Some("sitzung_ruht")
         } else if !s.ist_beendet() {
             Some("sitzung_laeuft")
         } else if ereignis.get("bestaetigung").and_then(Value::as_str) != Some(sid) {
@@ -340,7 +365,7 @@ impl Dienst {
     /// Takes one ended session out of the service (DI-L3 point 5): every subscription on it ends, every connection forgets its raster
     /// number, the number is free (after the numbers never handed out, in the order of the ends), the core and the carrier go.
     /// The loop handles one event at a time: no step waits now, so the indexes of the other sessions may change.
-    fn sitzung_wegnehmen(&mut self, sid: &str) {
+    pub(crate) fn sitzung_wegnehmen(&mut self, sid: &str) {
         let Some(k) = self.finde(sid) else {
             return;
         };

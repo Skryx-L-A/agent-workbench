@@ -1,0 +1,61 @@
+{
+ "name": "inventar-aus",
+ "anforderungen": [
+  "A94",
+  "A30"
+ ],
+ "beschreibung": "die Firma schaltet das Inventar aus: der Befehl meldet ebenen.inventar_aus, kein Inventar und kein Export",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "optionen.inventar": false,
+    "inventar.pflege": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "zweck": "Copilot für interne Arbeit",
+      "verantwortlich": "it-betrieb",
+      "status": "aktiv",
+      "pruefdatum": "2026-11-30"
+     },
+     {
+      "art": "modell",
+      "name": "qwen3:8b",
+      "zweck": "lokales Modell für Kundendaten"
+     },
+     {
+      "art": "mcp",
+      "name": "tickets",
+      "status": "in_pruefung"
+     },
+     {
+      "art": "route",
+      "name": "alt-route",
+      "zweck": "steht nicht in der Konfiguration",
+      "status": "ausser_betrieb"
+     }
+    ]
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "datei": "{\n \"fassung\": 2,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud-beispiel\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\",\n   \"modell\": \"gpt-6-luna\",\n   \"netzziele\": [\n    {\n     \"host\": \"api.cloud.example\",\n     \"port\": 443,\n     \"zugriff\": \"verbinden\"\n    }\n   ]\n  },\n  {\n   \"schluessel\": \"lokal-beispiel\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\",\n   \"ziel\": \"http://127.0.0.1:11434/v1\",\n   \"modell\": \"qwen3:8b\",\n   \"netzziele\": []\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-beispiel\",\n   \"erlaubt\": [\n    \"lokal-beispiel\"\n   ],\n   \"verboten\": []\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n },\n \"harness\": {\n  \"copilot\": {\n   \"werkzeuge_ohne_rueckfrage\": []\n  }\n },\n \"mcp\": {\n  \"tickets\": {\n   \"lesen\": [\n    \"get\"\n   ],\n   \"schreiben\": [\n    \"update\"\n   ]\n  }\n }\n}\n"
+}

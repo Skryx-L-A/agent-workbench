@@ -539,6 +539,34 @@ fall("pfad-form-vor-verbinden", "Form eines Pfads geht vor verbinden_mit_schlues
      kopf([{"methode": "GET", "pfad": "x"}], dazu=[{"host": "dl.cloud.example", "port": 443, "zugriff": "verbinden"}]),
      "einst.pfad_form")
 
+# Stufe 41: kein Tunnel zu einem Git-Host. Grund: Durch einen Tunnel ginge ein git push am Export-Tor vorbei.
+for name, host, port in [("verbinden-git-port-22", "dl.cloud.example", 22), ("verbinden-git-github", "github.com", 443),
+                         ("verbinden-git-github-unterdomaene", "ssh.github.com", 443),
+                         ("verbinden-git-github-stern", "*.github.com", 443),
+                         ("verbinden-git-gitlab-unterdomaene", "altssh.gitlab.com", 443),
+                         # G3 (Nachtrag 08.12.2026): weitere Hosts, jeder Name mit git als erstem Teil, Port 2222.
+                         ("verbinden-git-port-2222", "dl.cloud.example", 2222),
+                         # D6: Bitbucket Server und Gerrit.
+                         ("verbinden-git-port-7999", "dl.cloud.example", 7999),
+                         ("verbinden-git-port-29418", "dl.cloud.example", 29418),
+                         ("verbinden-git-bitbucket", "bitbucket.org", 443),
+                         ("verbinden-git-bitbucket-altssh", "altssh.bitbucket.org", 443),
+                         ("verbinden-git-codeberg", "codeberg.org", 443),
+                         ("verbinden-git-azure", "dev.azure.com", 443),
+                         ("verbinden-git-azure-ssh", "ssh.dev.azure.com", 443),
+                         ("verbinden-git-visualstudio", "vs-ssh.visualstudio.com", 443),
+                         ("verbinden-git-gitea", "gitea.com", 443),
+                         ("verbinden-git-sourcehut", "git.sr.ht", 443),
+                         ("verbinden-git-erster-teil", "git.firma.example", 443)]:
+    fall(name, f"verbinden zu {host}:{port}: ein Git-Host", netzziel(host, port), "einst.verbinden_git_host")
+fall("verbinden-git-github-gross", "verbinden zu GitHub.com: die Form (Stufe 25) geht vor dem Git-Host (Stufe 41)",
+     netzziel("GitHub.com"), "einst.netzziel_form")
+fall("verbinden-git-github-punkt", "verbinden zu github.com. mit Punkt am Ende: die Form geht vor",
+     netzziel("github.com."), "einst.netzziel_form")
+fall("gueltig-kopf-github", "kopf-einsetzen an api.github.com ist kein Tunnel", kopf(host="api.github.com"))
+fall("gueltig-verbinden-aehnlicher-name", "verbinden zu notgithub.com und github.com.example (Port 2200): kein Git-Host",
+     f2(lambda o: o["routen"][0].update(netzziele=[{"host": "notgithub.com", "port": 443, "zugriff": "verbinden"},
+                                                    {"host": "github.com.example", "port": 2200, "zugriff": "verbinden"}])))
 fall("netzziel-port-0", "Port 0", netzziel("api.cloud.example", 0), "einst.netzziel_port")
 fall("netzziel-port-65536", "Port 65536", netzziel("api.cloud.example", 65536), "einst.netzziel_port")
 
@@ -1167,6 +1195,49 @@ fall3("auswertung-in-fassung-3", "kosten auf oberster Ebene einer Datei der Fass
 fall3("auswertung-in-fassung-2", "kosten auf oberster Ebene einer Datei der Fassung 2: es gibt kein Feld kosten (Abschnitt "
       "„Kostenauswertung und Budgets“)", f2(lambda o: o.update(kosten=dict(_KOSTEN))), "einst.schluessel_unbekannt")
 
+# Betreiberpflichten (Auftrag des Orchestrators, 04.12.2026; A77, A78, A94; Abschnitt „Betreiberpflichten“): kein Feld in der
+# Einstellungsdatei. Die Optionen und die Pflegefelder sind Schlüssel von regelebenen; Pflichtendatei und Inventar sind Ausgaben des
+# Laders dort (README von regelebenen, Abschnitt 15.19). Die Fälle standen bis zum Bau in faelle-ausstehend/ und erwartet-ausstehend/;
+# seit dem Bau stehen sie in faelle/ und erwartet/.
+# Sie halten die Grenze fest: kein Schlüssel der Pflichten in der Datei, in keiner Fassung; die Datei des Falls A94 ist gültig.
+AUSSTEHEND = []  # seit dem Bau der Betreiberpflichten leer
+
+
+def fall_aus(name, beschreibung, inhalt, code=None):
+    fall(name, beschreibung, inhalt, code)
+
+
+def inventar_a94(o):
+    """Ausgangslage von A94: 2 Routen, 2 Modelle (an jeder Route eines), 1 Harness (copilot), 1 MCP-Server (tickets)."""
+    o["routen"][0]["modell"] = "gpt-6-luna"
+    o["harness"] = {"copilot": {"werkzeuge_ohne_rueckfrage": []}}
+    o["mcp"] = {"tickets": {"lesen": ["get"], "schreiben": ["update"]}}
+
+
+INVENTAR_A94 = f2(inventar_a94)
+fall_aus("gueltig-inventar-a94", "Ausgangslage von A94 (Fassung 2): 2 Routen, 2 Modelle, 1 Harness, 1 MCP-Server, ohne Pflegefeld; "
+         "regelebenen baut daraus das Inventar (Fall inventar-a94-teils-gepflegt dort)", INVENTAR_A94)
+_PFLICHTEN = {"fassung": 1, "entwurfsmarkierung": False, "ki_kennzeichnung": []}
+fall_aus("pflichten-in-fassung-3", "pflichten auf oberster Ebene einer Datei der Fassung 3: die Pflichtendatei ist eine Ausgabe des "
+         "Laders, kein Feld (Abschnitt „Betreiberpflichten“)", f3(lambda o: o.update(pflichten=dict(_PFLICHTEN))),
+         "einst.schluessel_unbekannt")
+fall_aus("pflichten-in-fassung-2", "pflichten auf oberster Ebene einer Datei der Fassung 2",
+         f2(lambda o: o.update(pflichten=dict(_PFLICHTEN))), "einst.schluessel_unbekannt")
+fall_aus("inventar-in-fassung-3", "inventar auf oberster Ebene einer Datei der Fassung 3: das Inventar ist eine Ausgabe des Laders",
+         f3(lambda o: o.update(inventar={"fassung": 1, "eintraege": []})), "einst.schluessel_unbekannt")
+fall_aus("optionen-in-fassung-3", "ein Block optionen mit ki_kennzeichnung, entwurfsmarkierung und inventar: die Optionen stehen nur "
+         "in den Ebenen", f3(lambda o: o.update(optionen={"ki_kennzeichnung": {}, "entwurfsmarkierung": True, "inventar": True})),
+         "einst.schluessel_unbekannt")
+fall_aus("kunde-mit-kennzeichnung", "Pflichttext und Orte an einem Kunden: sie stehen im Schlüssel optionen.ki_kennzeichnung der Ebene "
+         "firma, nicht in der Datei",
+         f3(lambda o: o["kunden"][0].update(ki_kennzeichnung={"an": True, "text": "Wurde unter Verwendung von KI erstellt.",
+                                                              "orte": ["doku"]})), "einst.schluessel_unbekannt")
+fall_aus("route-mit-zweck", "Pflegefeld zweck an einer Route: die Pflegefelder stehen im Schlüssel inventar.pflege",
+         f2(lambda o: (inventar_a94(o), o["routen"][0].update(zweck="Copilot fuer interne Arbeit"))), "einst.schluessel_unbekannt")
+fall_aus("mcp-mit-verantwortlich", "Pflegefeld verantwortlich an einem MCP-Server",
+         f2(lambda o: (inventar_a94(o), o["mcp"]["tickets"].update(verantwortlich="it-betrieb"))), "einst.schluessel_unbekannt")
+fall_aus("harness-mit-status", "Pflegefeld status am Eintrag copilot des Blocks harness",
+         f2(lambda o: (inventar_a94(o), o["harness"]["copilot"].update(status="aktiv"))), "einst.schluessel_unbekannt")
 
 # Preis je Route (A85; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg): kein Feld in der Einstellungsdatei; der Preis ist
 # eine Ausgabe des Laders von regelebenen (README dort, Abschnitt 15.16). kosten auf oberster Ebene bleibt ein unbekannter Schlüssel.
@@ -1185,7 +1256,12 @@ fall3("modellklassen-in-fassung-2", "modellklassen auf oberster Ebene einer Date
 
 
 def main():
-    for teil in ("faelle", "erwartet"):
+    for teil in ("faelle-ausstehend", "erwartet-ausstehend"):
+        for alt in (HIER / teil).glob("*.json"):
+            alt.unlink()
+        if (HIER / teil).exists():
+            (HIER / teil).rmdir()
+    for teil in ("faelle", "erwartet") + (("faelle-ausstehend", "erwartet-ausstehend") if AUSSTEHEND else ()):
         ordner = HIER / teil
         ordner.mkdir(exist_ok=True)
         for alt in ordner.glob("*.json"):
@@ -1193,9 +1269,12 @@ def main():
     for name, eintrag, erwartet in FAELLE:
         (HIER / "faelle" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
+    for name, eintrag, erwartet in AUSSTEHEND:
+        (HIER / "faelle-ausstehend" / f"{name}.json").write_text(text(eintrag), encoding="utf-8")
+        (HIER / "erwartet-ausstehend" / f"{name}.json").write_text(text(erwartet), encoding="utf-8")
     (HIER / "vorfuehrung.json").write_text(text(VORFUEHRDATEI_MIT_WERKZEUGEN), encoding="utf-8")
     (HIER / "erststart.json").write_text(text(ERSTSTARTDATEI), encoding="utf-8")
-    print(f"{len(FAELLE)} Fälle geschrieben")
+    print(f"{len(FAELLE)} Fälle und {len(AUSSTEHEND)} ausstehende Fälle geschrieben")
 
 
 if __name__ == "__main__":

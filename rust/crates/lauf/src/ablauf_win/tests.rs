@@ -3,13 +3,26 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{Cursor, Read};
 use std::path::Path;
 use std::rc::Rc;
 
-use super::{Meldeweg, Oeffnen, WinSystem, lauf, startdatei_lesen};
+use super::uebergabe::Ende;
+use super::{Meldeweg, Oeffnen, WinSystem, startdatei_lesen};
 use crate::fehler::Fehler;
+
+/// The program of [`super::lauf`] for every case that ends with a fault before the starter.
+fn lauf<I, N>(s: &Attrappe, args: &[OsString], namen: I) -> Fehler
+where
+    I: IntoIterator<Item = N>,
+    N: AsRef<OsStr>,
+{
+    match super::lauf(s, args, namen) {
+        Ende::Fehler(f) => f,
+        Ende::Agent(code) => panic!("the case ends before the starter, not with {code}"),
+    }
+}
 
 const START: &str = r"C:\heim\beispiel\start.json";
 
@@ -57,6 +70,8 @@ impl Meldeweg for Klient {
 }
 
 /// The stand-in: with or without a listener at the socket, what opening the start file gives, and the world of step 3.
+/// Each switch of the world is a field of its own, so a case names the one it changes.
+#[allow(clippy::struct_excessive_bools)]
 struct Attrappe {
     hoerer: bool,
     datei: Result<Option<Vec<u8>>, Oeffnen>,
@@ -106,6 +121,24 @@ struct Attrappe {
     steuer: Spur,
     /// Step 6c: whether the system knows the account of the platform service.
     dienst: bool,
+    /// Steps 6d (the grants) to 8: the calls of the grants, the helpers, the places and the starter, apart from
+    /// [`Attrappe::spur`].
+    sitzung: Spur,
+    /// Step 6d: whether the folder grants succeed. `false` by default, so a valid start of the cases of steps 2 to 6d ends at
+    /// the grants with 69, as before they were built.
+    freigaben: bool,
+    /// Step 6d: whether the grant of window station and desktop succeeds.
+    fenster: bool,
+    /// Steps 7a and 7b: what starting a helper gives, by its program; a program missing here is [`super::hilfe::Ausfall::Fehlt`].
+    hilfen: BTreeMap<String, Result<Vec<u8>, super::hilfe::Ausfall>>,
+    /// Between steps 7a and 7b: the randomness of the system for the ticket of the run, `None`: the system gives none.
+    schein: Option<[u8; crate::schein::ZUFALL_BYTES]>,
+    /// Step 8: whether the places of the system can be read.
+    plaetze: bool,
+    /// Step 8: whether the process of the starter comes into being.
+    starter: bool,
+    /// Step 8: the exit code of the starter, `None`: it has none.
+    code: Option<i32>,
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -151,7 +184,38 @@ impl Attrappe {
             firma: Spur::default(),
             steuer: Spur::default(),
             dienst: true,
+            sitzung: Spur::default(),
+            freigaben: false,
+            fenster: true,
+            hilfen: BTreeMap::from([
+                (RANGKERN.to_owned(), Ok(br#"{"bereit":true}"#.to_vec())),
+                (
+                    MODELLWEG.to_owned(),
+                    Ok(br#"{"bereit":true,"port":40001}"#.to_vec()),
+                ),
+            ]),
+            schein: Some(ZUFALL),
+            plaetze: true,
+            starter: true,
+            code: Some(0),
         }
+    }
+
+    /// The world of a start that reaches the starter: the grants succeed.
+    fn bis_zum_starter(text: &[u8]) -> Self {
+        Attrappe {
+            freigaben: true,
+            ..Attrappe::neu(text)
+        }
+    }
+
+    fn sitzung(&self) -> Vec<String> {
+        self.sitzung.borrow().clone()
+    }
+
+    /// Whether the folder of the person of step 3 is closed already.
+    fn ordner_zu(&self) -> bool {
+        self.halt.borrow().last().map(String::as_str) == Some("ordner zu")
     }
 
     fn halt(&self) -> Vec<String> {
@@ -467,7 +531,8 @@ fn konfig_text() -> String {
             r#""protokoll":"{w}\\protokoll","zustand":"{w}\\zustand","laufzeit":"{w}\\laufzeit","sitzungen":"{w}\\sitzungen","#,
             r#""gespraeche":"{w}\\gespraeche","heim":"C:\\heim\\beispiel","path":"C:\\Windows\\System32","#,
             r#""programme":{{"rangkern":"{p}\\rangkern.exe","modellweg":"{p}\\modellweg.exe","kind":"{p}\\kind.exe","#,
-            r#""such_mcp":"{p}\\such-mcp.exe","weiter":"{p}\\weiter.exe"}},"harness":{{"pi":"{p}\\pi\\cli.js"}},"#,
+            r#""such_mcp":"{p}\\such-mcp.exe","weiter":"{p}\\weiter.exe"}},"#,
+            r#""harness":{{"pi":"{p}\\pi\\cli.js","opencode":"{p}\\opencode.exe"}},"#,
             r#""programmordner":["{p}"],"schluessel":{{"lokal-beispiel":"{w}\\k\\lokal"}},"ca_zulassung":"offen"}}"#
         ),
         w = w,
@@ -2271,7 +2336,9 @@ fn the_folder_of_step_5c_is_the_parent_folder_by_the_windows_rule() {
 #[test]
 fn a_start_file_without_a_parent_folder_fails_step_5c() {
     let s = Attrappe::neu(&pi());
-    let f = super::pruefen(&s, Path::new("start.json"), false);
+    let Err(f) = super::vorbereiten(&s, Path::new("start.json"), false) else {
+        panic!("a fault before the starter");
+    };
     assert_eq!(f, Fehler::StartordnerBelegt);
     assert_eq!(f.exitcode(), 73);
     // the order ends before step 5 opens the folder: nothing of the chain is called
@@ -2465,7 +2532,8 @@ impl super::steuer::SteuerSystem for Attrappe {
 }
 
 /// A valid start runs 6c and 6d with the folder key of step 6b, while the handles of steps 3 to 6b are still open, and ends at
-/// the grants of step 6d with 69 (`plattform::luecke`).
+/// the grants of step 6d with 69 when the stand-in refuses them (its default). alt: the end at the grants by
+/// `plattform::luecke`.
 #[test]
 fn a_valid_start_runs_6c_and_6d_with_the_key_of_6b_and_ends_at_the_grants() {
     let s = Attrappe::neu(&pi());
@@ -2502,23 +2570,447 @@ fn step_6c_runs_only_after_6b_and_ends_without_the_service_with_69() {
     assert!(s.steuer.borrow().is_empty());
 }
 
-/// Steps 7a and 7b are not reached yet (the start ends at the grants of step 6d); the stand-in starts no helper.
+// ---- Steps 6d (the grants) to 8: the helpers, the places and the starter (stand-in) ------------------------------------------
+
+/// The programs of the configuration of the test ([`konfig_text`]).
+const RANGKERN: &str = r"C:\Programme\Werkbank\rangkern.exe";
+const MODELLWEG: &str = r"C:\Programme\Werkbank\modellweg.exe";
+/// The randomness of the stand-in for the ticket of the run.
+const ZUFALL: [u8; crate::schein::ZUFALL_BYTES] = [7; crate::schein::ZUFALL_BYTES];
+
+/// The ticket of the run of a start of the test, drawn from [`ZUFALL`].
+fn schein() -> String {
+    crate::schein::aus_zufall(&ZUFALL)
+}
+const KIND: &str = r"C:\Programme\Werkbank\kind.exe";
+const OPENCODE: &str = r"C:\Programme\Werkbank\opencode.exe";
+/// The name of the app container of the stand-in (its profile, [`super::steuer::SteuerSystem::profil`]).
+const AC_NAME: &str = "wb.0123456789abcdef0123456789abcdef";
+/// The places of the stand-in.
+const SYSTEM: &str = r"C:\Windows";
+const AC_ORDNER: &str =
+    r"C:\Users\beispiel\AppData\Local\Packages\wb.0123456789abcdef0123456789abcdef\AC";
+const LOKAL: &str = r"C:\Users\beispiel\AppData\Local";
+
+/// A helper of the stand-in that runs: when it is dropped, it writes `<program> zu` into [`Attrappe::sitzung`].
+struct Hilfe(Spur, String);
+
+impl Drop for Hilfe {
+    fn drop(&mut self) {
+        self.0.borrow_mut().push(format!("{} zu", self.1));
+    }
+}
+
+impl Attrappe {
+    /// `ordner=zu` once the folder of the person of step 3 is closed, else `ordner=offen`.
+    fn ordner(&self) -> &'static str {
+        if self.ordner_zu() {
+            "ordner=zu"
+        } else {
+            "ordner=offen"
+        }
+    }
+}
+
 impl super::hilfe::HilfeSystem for Attrappe {
-    type Hilfe = ();
+    type Hilfe = Hilfe;
 
     fn hilfe_starten(
         &self,
-        _programm: &Path,
-        _args: &[String],
-        _umgebung: &[(String, String)],
+        programm: &Path,
+        args: &[String],
+        umgebung: &[(String, String)],
         _frist: std::time::Duration,
-    ) -> Result<((), Vec<u8>), super::hilfe::Ausfall> {
-        self.spur.borrow_mut().push("hilfe".to_owned());
-        Err(super::hilfe::Ausfall::NichtBereit)
+    ) -> Result<(Hilfe, Vec<u8>), super::hilfe::Ausfall> {
+        let programm = programm.display().to_string();
+        let umgebung: String = umgebung.iter().fold(String::new(), |mut t, (n, w)| {
+            t.push_str(" mit ");
+            t.push_str(n);
+            t.push('=');
+            t.push_str(w);
+            t
+        });
+        self.sitzung.borrow_mut().push(format!(
+            "hilfe {programm} {} {}{umgebung}",
+            args.join(" "),
+            self.ordner()
+        ));
+        let zeile = self
+            .hilfen
+            .get(&programm)
+            .cloned()
+            .unwrap_or(Err(super::hilfe::Ausfall::Fehlt))?;
+        Ok((Hilfe(Rc::clone(&self.sitzung), programm), zeile))
     }
 
     fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
-        self.spur.borrow_mut().push("schein".to_owned());
-        None
+        self.schein
     }
+}
+
+impl super::sitzung::SitzungSystem for Attrappe {
+    fn ordner_freigeben(&self, sid: &str, arbeitsordner: &Path, programmordner: &[&Path]) -> bool {
+        let programme: Vec<String> = programmordner
+            .iter()
+            .map(|p| p.display().to_string())
+            .collect();
+        self.sitzung.borrow_mut().push(format!(
+            "freigaben {sid} {} {} {}",
+            arbeitsordner.display(),
+            programme.join("|"),
+            self.ordner()
+        ));
+        self.freigaben
+    }
+
+    fn fenster_freigeben(&self, sid: &str) -> bool {
+        self.sitzung.borrow_mut().push(format!("fenster {sid}"));
+        self.fenster
+    }
+
+    fn plaetze(&self, sid: &str) -> Option<super::sitzung::Plaetze> {
+        self.sitzung.borrow_mut().push(format!("plaetze {sid}"));
+        self.plaetze.then(|| super::sitzung::Plaetze {
+            system: SYSTEM.to_owned(),
+            container: AC_ORDNER.to_owned(),
+            lokal: LOKAL.to_owned(),
+        })
+    }
+}
+
+impl super::uebergabe::StarterSystem for Attrappe {
+    type Starter = ();
+
+    fn starter_starten(
+        &self,
+        argv: &[String],
+        ordner: &Path,
+        umgebung: &[(String, String)],
+    ) -> Option<()> {
+        let mut v: Vec<String> = umgebung.iter().map(|(n, w)| format!("{n}={w}")).collect();
+        v.sort();
+        self.sitzung.borrow_mut().push(format!(
+            "starter {} in {} mit {}",
+            argv.join(" "),
+            ordner.display(),
+            v.join(";;")
+        ));
+        self.starter.then_some(())
+    }
+
+    fn starter_warten(&self, (): ()) -> Option<i32> {
+        self.sitzung.borrow_mut().push("warten".to_owned());
+        self.code
+    }
+}
+
+fn opencode() -> Vec<u8> {
+    start_win("opencode", "qwen3:8b", "lokal-beispiel")
+}
+
+/// The call of the search process of a start of the test: the pipe from the randomness of the stand-in, the SID of step 6d.
+fn such_ruf() -> String {
+    format!(
+        r"hilfe {RANGKERN} sitzung C:\heim\beispiel\vault --socket \\.\pipe\wb-such-{} --route lokal-beispiel --sitzung s-1 --einstellungen {EINST_PFAD} --protokoll C:\heim\beispiel\AppData\Local\agent-workbench\protokoll --paket-sid {AC_SID} ordner=zu",
+        "a".repeat(32)
+    )
+}
+
+/// The call of the model path of a local start of the test, with the ticket of the run in its environment.
+fn modellweg_ruf() -> String {
+    format!(
+        r"hilfe {MODELLWEG} --betriebsart openai-lokal --sitzung s-1 --route lokal-beispiel --protokoll C:\heim\beispiel\AppData\Local\agent-workbench\protokoll --ziel http://127.0.0.1:11434/v1 --modell qwen3:8b --schluessel-datei {SCHLUESSEL} ordner=zu mit WB_MODELLWEG_SCHEIN={}",
+        schein()
+    )
+}
+
+fn freigaben_ruf(programme: &str) -> String {
+    format!("freigaben {AC_SID} {ARBEIT} {programme} ordner=offen")
+}
+
+/// The argv of the starter of an `opencode` start of the test: the form `geerbt` with the name of 6d, the working folder, the
+/// session and the port of the model path, then the agent.
+fn starter_argv_soll() -> String {
+    format!(
+        "{KIND} --starter geerbt --einschluss {AC_NAME} {ARBEIT} s-1 40001 -- {OPENCODE} --model wb-lokal/qwen3:8b"
+    )
+}
+
+/// The environment of the starter of an `opencode` start of the test, sorted as the stand-in writes it.
+fn umgebung_soll(programme: &[String]) -> String {
+    let mut v: Vec<String> = super::uebergabe::umgebung(
+        "opencode",
+        &super::uebergabe::Orte {
+            system: SYSTEM,
+            container: AC_ORDNER,
+            lokal: LOKAL,
+            programmordner: programme,
+        },
+        40001,
+        "qwen3:8b",
+        None,
+        None,
+        &schein(),
+    )
+    .expect("value of the test")
+    .into_iter()
+    .map(|(n, w)| format!("{n}={w}"))
+    .collect();
+    v.sort();
+    v.join(";;")
+}
+
+/// A valid `opencode` start runs steps 6d, 7a, 7b and 8 in this order and ends with the exit code of the agent: the folder
+/// grants while the folder of the person is open, then window station and desktop, the folder of the person closed, the search
+/// process with the SID of 6d, the model path, the places with the SID, the starter in the working folder with the argv of the
+/// form `geerbt` and the port of the ready line, and the wait. Both helpers end only after the starter. With the report
+/// exactly the line `laeuft` goes to the service, no line of a fault.
+#[test]
+fn a_valid_start_runs_6d_7a_7b_and_8_in_order_and_ends_with_the_code_of_the_agent() {
+    let s = Attrappe {
+        code: Some(7),
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let ende = super::lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(ende, Ende::Agent(7));
+    let programme = [ARBEIT_PROGRAMM.to_owned()];
+    assert_eq!(
+        s.sitzung(),
+        [
+            freigaben_ruf(ARBEIT_PROGRAMM),
+            format!("fenster {AC_SID}"),
+            such_ruf(),
+            modellweg_ruf(),
+            format!("plaetze {AC_SID}"),
+            format!(
+                "starter {} in {ARBEIT} mit {}",
+                starter_argv_soll(),
+                umgebung_soll(&programme)
+            ),
+            "warten".to_owned(),
+            format!("{MODELLWEG} zu"),
+            format!("{RANGKERN} zu"),
+        ]
+    );
+    let zeilen: Vec<String> = s
+        .spur()
+        .into_iter()
+        .filter(|z| z.starts_with("zeile "))
+        .collect();
+    assert_eq!(zeilen, ["zeile laeuft\n"]);
+    // steps 6c and 6d ran before, with the folder key of 6b
+    assert_eq!(s.steuer.borrow().len(), 3);
+    // one ticket of the run, drawn once: the same value for the model path and the harness, never in an argv
+    let sitzung = s.sitzung();
+    assert!(sitzung[3].ends_with(&format!(" mit WB_MODELLWEG_SCHEIN={}", schein())));
+    assert!(sitzung[5].contains(&format!("OPENAI_API_KEY={};;", schein())));
+    assert!(!starter_argv_soll().contains(&schein()));
+}
+
+/// The exit code of the starter, which ends with the code of the agent, is the end of the program, every 32-bit value; a
+/// starter without a code is 70 `lauf.intern`.
+#[test]
+fn the_exit_code_of_the_starter_is_the_end_of_the_program() {
+    for code in [0, 1, 7, 255, 256, -1_073_741_510] {
+        let s = Attrappe {
+            code: Some(code),
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(code));
+    }
+    let s = Attrappe {
+        code: None,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!((f.exitcode(), f.code()), (70, "lauf.intern"));
+}
+
+/// The grants come after 6d and before 7a: a refused folder grant ends with 69 before the window grant, a refused window
+/// grant ends with 69 too; in both cases no helper and no starter starts, and the line of the fault goes to the service.
+#[test]
+fn a_refused_grant_ends_with_69_before_any_helper() {
+    let s = Attrappe {
+        freigaben: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(s.sitzung(), [freigaben_ruf(ARBEIT_PROGRAMM)]);
+    assert_eq!(
+        s.spur().last().map(String::as_str),
+        Some("zeile 69 lauf.einschluss_fehlt\n")
+    );
+    let s = Attrappe {
+        fenster: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    assert_eq!(
+        s.sitzung(),
+        [freigaben_ruf(ARBEIT_PROGRAMM), format!("fenster {AC_SID}")]
+    );
+    // counter probe: a fault of 6c comes before the grants
+    let s = Attrappe {
+        dienst: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    assert_eq!(s.sitzung(), Vec::<String>::new());
+}
+
+/// Every refusal of steps 7a to 8 ends with its code; a helper started before it ends with it, and no starter starts.
+#[test]
+fn every_refusal_of_steps_7a_to_8_has_its_code_and_ends_the_helpers() {
+    use super::hilfe::Ausfall;
+    let rangkern_zu = format!("{RANGKERN} zu");
+    let modellweg_zu = format!("{MODELLWEG} zu");
+    let vor = [freigaben_ruf(ARBEIT_PROGRAMM), format!("fenster {AC_SID}")];
+    let fall = |anpassen: &dyn Fn(&mut Attrappe), text: Vec<u8>, soll: Fehler, rest: &[String]| {
+        let mut s = Attrappe::bis_zum_starter(&text);
+        anpassen(&mut s);
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, soll, "{rest:?}");
+        assert_eq!(s.sitzung(), mit(vor.to_vec(), rest));
+        assert_eq!(
+            s.spur().last().cloned(),
+            Some(format!("zeile {}", crate::meldezeile::zeile(&soll)))
+        );
+    };
+    // 7a: no program, no readiness, a line out of form
+    fall(
+        &|s: &mut Attrappe| {
+            s.hilfen.remove(RANGKERN);
+        },
+        opencode(),
+        Fehler::SucheFehlt,
+        &[such_ruf()],
+    );
+    // a helper that started and wrote a line out of form ends at once
+    for (zeile, rest) in [
+        (Err(Ausfall::NichtBereit), vec![such_ruf()]),
+        (
+            Ok(br#"{"bereit":false}"#.to_vec()),
+            vec![such_ruf(), rangkern_zu.clone()],
+        ),
+    ] {
+        fall(
+            &|s: &mut Attrappe| {
+                s.hilfen.insert(RANGKERN.to_owned(), zeile.clone());
+            },
+            opencode(),
+            Fehler::SucheNichtBereit,
+            &rest,
+        );
+    }
+    // 7b: no program, a ready line without a port; the search process ends after the model path
+    for (weg, rest) in [
+        (
+            Err(Ausfall::Fehlt),
+            vec![such_ruf(), modellweg_ruf(), rangkern_zu.clone()],
+        ),
+        (
+            Ok(br#"{"bereit":true}"#.to_vec()),
+            vec![
+                such_ruf(),
+                modellweg_ruf(),
+                modellweg_zu.clone(),
+                rangkern_zu.clone(),
+            ],
+        ),
+    ] {
+        fall(
+            &|s: &mut Attrappe| {
+                s.hilfen.insert(MODELLWEG.to_owned(), weg.clone());
+            },
+            opencode(),
+            Fehler::EinschlussFehlt,
+            &rest,
+        );
+    }
+    // between 7a and 7b: the system gives no randomness for the ticket; the search process ran and ends, no model path starts
+    fall(
+        &|s: &mut Attrappe| s.schein = None,
+        opencode(),
+        Fehler::EinschlussFehlt,
+        &[such_ruf(), rangkern_zu.clone()],
+    );
+    // 7b: a cloud route has no model path under Windows (the exit is not built); no model path starts
+    fall(
+        &|_: &mut Attrappe| {},
+        copilot(),
+        Fehler::EinschlussFehlt,
+        &[
+            such_ruf().replace("lokal-beispiel", "cloud-beispiel"),
+            rangkern_zu.clone(),
+        ],
+    );
+    let bis_8 = [such_ruf(), modellweg_ruf(), format!("plaetze {AC_SID}")];
+    // 8: the places cannot be read
+    fall(
+        &|s: &mut Attrappe| s.plaetze = false,
+        opencode(),
+        Fehler::EinschlussFehlt,
+        &mit(bis_8.to_vec(), &[modellweg_zu.clone(), rangkern_zu.clone()]),
+    );
+    // 8: pi has no place for its provider file under Windows yet
+    fall(
+        &|_: &mut Attrappe| {},
+        pi(),
+        Fehler::HarnessFehlt,
+        &mit(bis_8.to_vec(), &[modellweg_zu, rangkern_zu]),
+    );
+}
+
+/// Step 8: when the process of the starter does not come into being, the start ends with 69 `lauf.harness_fehlt`, nobody
+/// waits, and both helpers end after it.
+#[test]
+fn a_starter_that_does_not_come_into_being_ends_with_69_and_ends_the_helpers() {
+    let s = Attrappe {
+        starter: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::HarnessFehlt);
+    let sitzung = s.sitzung();
+    assert!(
+        sitzung[sitzung.len() - 3].starts_with("starter "),
+        "{sitzung:?}"
+    );
+    assert_eq!(
+        sitzung[sitzung.len() - 2..],
+        [format!("{MODELLWEG} zu"), format!("{RANGKERN} zu")]
+    );
+}
+
+/// The grants name the SID of step 6d, the final path of the working folder and every program folder of the enclosure file,
+/// in its order; `winsys::freigaben_setzen` takes the three parent chains from these (the working folder, each program folder,
+/// and the folder of the container of the SID). The same program folders make `PATH` of the agent.
+#[test]
+fn the_grants_name_the_sid_the_working_folder_and_every_program_folder() {
+    let zweiter = r"C:\Programme\Node";
+    let mut s = Attrappe::bis_zum_starter(&opencode());
+    s.einschluss = Some(
+        format!(
+            r#"{{"fassung":1,"projektwurzeln":["C:\\heim\\beispiel"],"programmordner":["C:\\Programme\\Werkbank","{}"],"shell":"powershell"}}"#,
+            zweiter.replace('\\', "\\\\")
+        )
+        .into_bytes(),
+    );
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let sitzung = s.sitzung();
+    assert_eq!(
+        sitzung[0],
+        freigaben_ruf(&format!("{ARBEIT_PROGRAMM}|{zweiter}"))
+    );
+    let programme = [ARBEIT_PROGRAMM.to_owned(), zweiter.to_owned()];
+    assert!(
+        sitzung[5].ends_with(&format!(" mit {}", umgebung_soll(&programme))),
+        "{sitzung:?}"
+    );
+    assert!(
+        sitzung[5].contains(&format!(
+            r"PATH={ARBEIT_PROGRAMM};{zweiter};C:\Windows\System32;"
+        )),
+        "{sitzung:?}"
+    );
 }

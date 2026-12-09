@@ -19,12 +19,13 @@
 //! A process of the person outside the container counts on the level of the person; it can name "Lauf starten" as its parent
 //! (`PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`) and is not told apart from a child of it.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use crate::antwort::{Antwort, Code, Zustand};
-use crate::ereignis::{self, Anlass};
+use crate::ereignis::{self, Anlass, Quelle};
 use crate::form::{Anfrage, Ordner, Peer, Sitzung};
 use crate::steuerpipe::{Aufrufer, Bediener};
 use crate::tabelle::{Schluessel, Tabelle};
@@ -40,6 +41,20 @@ pub const ZUSTAND_SCHRITT: Duration = Duration::from_millis(10);
 pub const ANGEHALTEN_WARTEN: Duration = Duration::from_millis(500);
 /// The step of that wait.
 pub const ANGEHALTEN_SCHRITT: Duration = Duration::from_millis(10);
+
+thread_local! {
+    /// The source of the last `dienst.intern` the core made for the request this thread serves (finding W16, 09.12.2026). The frame
+    /// serves one connection on one thread from the read to the answer, and the core calls the engine and the system part on that
+    /// thread, so the source of one request never meets another. [`Kern::antworten_mit_quelle`] empties it before the request
+    /// and takes it after; only the protocol line of event 118 reads it, never a decision.
+    static QUELLE: Cell<Option<Quelle>> = const { Cell::new(None) };
+}
+
+/// Notes `quelle` as the source of the `dienst.intern` that the caller returns, and gives that code.
+fn intern(quelle: Quelle) -> Code {
+    QUELLE.with(|q| q.set(Some(quelle)));
+    Code::Intern
+}
 
 /// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`: the limits of the security job. Never `JOB_OBJECT_LIMIT_BREAKAWAY_OK` (`0x800`) or
 /// `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK` (`0x1000`): no process of the run may leave the job (W6).
@@ -461,7 +476,7 @@ impl<S: System> Kern<S> {
     fn stand(&self) -> Result<MutexGuard<'_, Stand<S::Job>>, Code> {
         self.stand.lock().map_err(|_| {
             self.system.vergiftet();
-            Code::Intern
+            intern(Quelle::Stand)
         })
     }
 
@@ -480,9 +495,13 @@ impl<S: System> Kern<S> {
 
     /// One call of the filter engine with the one repetition of a busy lock (point 8 of the addendum): fails the start of the
     /// transaction with `FWP_E_TIMEOUT`, the service waits [`wfp::WIEDERHOLUNG`] and tries once more. Every error is
-    /// `dienst.intern`, also a stop of the service during the wait.
+    /// `dienst.intern`, also a stop of the service during the wait. The step and the code of the error are the source of the
+    /// line of event 118 (finding W16, 09.12.2026).
     fn engine<T>(&self, lauf: impl FnMut() -> Result<T, wfp::Fehler>) -> Result<T, Code> {
-        self.engine_fehler(lauf).map_err(wfp::Fehler::antwort)
+        self.engine_fehler(lauf).map_err(|f| {
+            intern(Quelle::Engine(f));
+            f.antwort()
+        })
     }
 
     /// [`Kern::engine`] with the error of the engine itself: the step and the code of the last attempt; a stop of the service
@@ -509,12 +528,12 @@ impl<S: System> Kern<S> {
     fn projekt_neu(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         if !self.ohne_filter {
             // EP3: the delivered build makes no project until the network limit is measured (fail closed)
-            return Err(Code::Intern);
+            return Err(intern(Quelle::Ep3));
         }
         let sid = self
             .system
             .projekt_sid(&aufrufer.sid, ordner)
-            .ok_or(Code::Intern)?;
+            .ok_or_else(|| intern(Quelle::ProjektSid))?;
         let schluessel = (aufrufer.sid.clone(), ordner.clone());
         let _projekte = self.projektsperre();
         {
@@ -530,7 +549,13 @@ impl<S: System> Kern<S> {
         let antwort = self
             .system
             .helfer(&helfer::zeile(helfer::Befehl::Setze, &sid));
-        helfer::gesetzt(antwort.as_deref())?;
+        helfer::gesetzt(antwort.as_deref()).map_err(|code| {
+            if code == Code::Intern {
+                intern(Quelle::Helfer)
+            } else {
+                code
+            }
+        })?;
         self.stand()?.projekte.insert(schluessel, sid.clone());
         Ok(Antwort::Projekt { sid })
     }
@@ -544,12 +569,12 @@ impl<S: System> Kern<S> {
     /// stands in both. Repeatable: a SID without exception and block is success.
     fn projekt_loeschen(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
         if !self.ohne_filter {
-            return Err(Code::Intern);
+            return Err(intern(Quelle::Ep3));
         }
         let sid = self
             .system
             .projekt_sid(&aufrufer.sid, ordner)
-            .ok_or(Code::Intern)?;
+            .ok_or_else(|| intern(Quelle::ProjektSid))?;
         let schluessel = (aufrufer.sid.clone(), ordner.clone());
         let _projekte = self.projektsperre();
         // the project leaves the table at once, so no run of it starts meanwhile; it comes back on a failure
@@ -1022,6 +1047,18 @@ impl<S: System> Bediener for Kern<S> {
         aus.unwrap_or_else(Antwort::Fehler)
     }
 
+    /// [`Bediener::antworten`] with the source of a `dienst.intern` ([`QUELLE`]): emptied before the request and taken after it.
+    /// The line names it only for `dienst.intern` ([`ereignis::zeile_mit`]).
+    fn antworten_mit_quelle(
+        &self,
+        anfrage: &Anfrage,
+        aufrufer: &Aufrufer,
+    ) -> (Antwort, Option<Quelle>) {
+        QUELLE.with(|q| q.set(None));
+        let antwort = self.antworten(anfrage, aufrufer);
+        (antwort, QUELLE.with(Cell::take))
+    }
+
     /// After a caught panic: a poisoned lock ends the service at once ([`System::vergiftet`]), not only at its next reader.
     fn nach_panik(&self) {
         if self.vergiftet() {
@@ -1183,6 +1220,30 @@ mod vergiftung {
         // each of the six readers of the poisoned lock asked the system part to end the service (decision of the
         // orchestrator, 02.12.2026); under Windows the first of them ends the process
         assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 6);
+    }
+
+    /// Finding W16 (09.12.2026), source `stand`: a request that meets the poisoned lock names it as the source of its
+    /// `dienst.intern`, also when the core reached it after other steps (`projekt_neu` forms the SID first).
+    #[test]
+    fn intern_aus_dem_vergifteten_lock_nennt_die_quelle() {
+        let k = Kern::neu(NieGefragt::default(), true);
+        let haken = std::panic::take_hook();
+        std::panic::set_hook(Box::new(|_| {}));
+        vergiften(&k);
+        std::panic::set_hook(haken);
+        let a = wer();
+        let ordner = Ordner::aus_text(&"a".repeat(64)).expect("folder");
+        let sitzung = Sitzung::aus_text("s1").expect("session");
+        for anfrage in [
+            Anfrage::ProjektNeu { ordner },
+            Anfrage::LaufZustand { sitzung },
+        ] {
+            assert_eq!(
+                k.antworten_mit_quelle(&anfrage, &a),
+                (Antwort::Fehler(Code::Intern), Some(Quelle::Stand)),
+                "{anfrage:?}"
+            );
+        }
     }
 
     /// After a caught panic (`nach_panik` of the frame): a whole lock leaves the service running, a poisoned one ends it at

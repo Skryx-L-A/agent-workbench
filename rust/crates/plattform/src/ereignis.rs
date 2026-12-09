@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::antwort::Code;
 use crate::form::Op;
+use crate::wfp;
 
 /// The id of a stage-12 rejection with its measured values (unchanged).
 pub const ID_STUFE12: u32 = 12;
@@ -81,25 +82,80 @@ pub fn schwere(code: Code) -> Schwere {
     }
 }
 
+/// Where a `dienst.intern` of the core came from (finding W16, 09.12.2026): the answer stays `dienst.intern`, only the line of
+/// event 118 names the source, so that a failure in the field can be told apart. Only fixed words and numbers: no SID, no path
+/// and no name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quelle {
+    /// A failed run at the filter engine: its step and the code of the system.
+    Engine(wfp::Fehler),
+    /// The SID of the project could not be formed.
+    ProjektSid,
+    /// The lock of the state is poisoned.
+    Stand,
+    /// The helper answered, but not with the expected word.
+    Helfer,
+    /// The delivered build makes no project and deletes none until the network limit is measured (EP3, fail closed).
+    Ep3,
+}
+
+impl Quelle {
+    /// The words of the source in the line: `quelle=engine schritt=sperre_v4 code=0x80320005`, or `quelle=projekt_sid`. The
+    /// code has eight upper hex digits, like the line of event 130.
+    #[must_use]
+    pub fn text(self) -> String {
+        match self {
+            Quelle::Engine(f) => format!(
+                "quelle=engine schritt={} code=0x{:08X}",
+                f.schritt.text(),
+                f.code
+            ),
+            Quelle::ProjektSid => "quelle=projekt_sid".to_owned(),
+            Quelle::Stand => "quelle=stand".to_owned(),
+            Quelle::Helfer => "quelle=helfer".to_owned(),
+            Quelle::Ep3 => "quelle=ep3".to_owned(),
+        }
+    }
+}
+
 /// The line of one refusal: `dienst.port_fremd op=lauf_start stufe=13`; `op=-` when the request did not pass stage 3 or the
 /// caller could not be measured.
 #[must_use]
 pub fn zeile(code: Code, op: Option<Op>) -> String {
-    format!(
+    zeile_mit(code, op, None)
+}
+
+/// [`zeile`] with the source of a `dienst.intern` at its end: `dienst.intern op=projekt_neu stufe=18 quelle=engine
+/// schritt=sperre_v4 code=0x80320005`. Without a source, and for every other code, the line is the one of [`zeile`]: a source
+/// the core noted for an error it handled itself never stands in the line of another code.
+#[must_use]
+pub fn zeile_mit(code: Code, op: Option<Op>, quelle: Option<Quelle>) -> String {
+    let mut z = format!(
         "{} op={} stufe={}",
         code.text(),
         op.map_or("-", Op::text),
         code.stufe()
-    )
+    );
+    if let Some(q) = quelle.filter(|_| code == Code::Intern) {
+        z.push(' ');
+        z.push_str(&q.text());
+    }
+    z
 }
 
 /// The event of one refusal, without the brake.
 #[must_use]
 pub fn abweisung(code: Code, op: Option<Op>) -> Ereignis {
+    abweisung_mit(code, op, None)
+}
+
+/// [`abweisung`] with the source of a `dienst.intern` ([`zeile_mit`]).
+#[must_use]
+pub fn abweisung_mit(code: Code, op: Option<Op>, quelle: Option<Quelle>) -> Ereignis {
     Ereignis {
         id: id(code),
         schwere: schwere(code),
-        text: zeile(code, op),
+        text: zeile_mit(code, op, quelle),
     }
 }
 
@@ -193,6 +249,18 @@ impl Bremse {
     /// The events to write for one refusal with `code` and `op` at `jetzt`: none when the brake holds it back, otherwise first
     /// the waiting collective lines, then the line of the refusal.
     pub fn melden(&mut self, jetzt: Instant, code: Code, op: Option<Op>) -> Vec<Ereignis> {
+        self.melden_mit(jetzt, code, op, None)
+    }
+
+    /// [`Bremse::melden`] with the source of a `dienst.intern` in the line of the refusal ([`abweisung_mit`]). The brake counts
+    /// by code alone: the source changes no count.
+    pub fn melden_mit(
+        &mut self,
+        jetzt: Instant,
+        code: Code,
+        op: Option<Op>,
+        quelle: Option<Quelle>,
+    ) -> Vec<Ereignis> {
         match self.beginn {
             Some(b) if jetzt.saturating_duration_since(b) < FENSTER => {}
             _ => {
@@ -221,7 +289,7 @@ impl Bremse {
         }
         self.je_code[i] += 1;
         self.gesamt += 1;
-        aus.push(abweisung(code, op));
+        aus.push(abweisung_mit(code, op, quelle));
         aus
     }
 }
@@ -559,6 +627,132 @@ mod tests {
             [
                 "dienst.prozess_falsch unterdrueckt=94 fenster=60s",
                 "dienst.prozess_falsch op=lauf_start stufe=12"
+            ]
+        );
+    }
+
+    /// Finding W16 (09.12.2026): the line of event 118 names the source of a `dienst.intern`; without one it stays as before.
+    #[test]
+    fn die_zeile_von_118_nennt_die_quelle() {
+        let engine = Quelle::Engine(wfp::Fehler {
+            schritt: wfp::Schritt::SperreV4,
+            code: 0x8032_0005,
+        });
+        assert_eq!(
+            abweisung_mit(Code::Intern, Some(Op::ProjektNeu), Some(engine)),
+            Ereignis {
+                id: 118,
+                schwere: Schwere::Fehler,
+                text: "dienst.intern op=projekt_neu stufe=18 quelle=engine schritt=sperre_v4 code=0x80320005"
+                    .to_owned()
+            }
+        );
+        // eight hex digits, upper case, with leading zeros; the step by its word
+        let klein = Quelle::Engine(wfp::Fehler {
+            schritt: wfp::Schritt::Beginn,
+            code: 0xab,
+        });
+        assert_eq!(
+            zeile_mit(Code::Intern, None, Some(klein)),
+            "dienst.intern op=- stufe=18 quelle=engine schritt=txn_beginn code=0x000000AB"
+        );
+        for (q, wort) in [
+            (Quelle::ProjektSid, "projekt_sid"),
+            (Quelle::Stand, "stand"),
+            (Quelle::Helfer, "helfer"),
+            (Quelle::Ep3, "ep3"),
+        ] {
+            assert_eq!(
+                zeile_mit(Code::Intern, Some(Op::ProjektNeu), Some(q)),
+                format!("dienst.intern op=projekt_neu stufe=18 quelle={wort}")
+            );
+        }
+        // without a source: the line of before
+        assert_eq!(
+            zeile_mit(Code::Intern, Some(Op::Peer), None),
+            "dienst.intern op=peer stufe=18"
+        );
+        // every other code: the line of before, also with a source
+        for c in Code::ALLE.into_iter().filter(|c| *c != Code::Intern) {
+            assert_eq!(
+                abweisung_mit(c, Some(Op::ProjektNeu), Some(Quelle::Helfer)),
+                abweisung(c, Some(Op::ProjektNeu))
+            );
+        }
+    }
+
+    /// Every word of a source: only small letters, digits, `_`, `=`, a space and the upper hex digits of the code; no path, SID
+    /// or name can stand in it.
+    #[test]
+    fn die_quelle_nennt_nur_worte_und_zahlen() {
+        let schritte = [
+            wfp::Schritt::Engine,
+            wfp::Schritt::Beginn,
+            wfp::Schritt::Provider,
+            wfp::Schritt::Sublayer,
+            wfp::Schritt::SperreV4,
+            wfp::Schritt::SperreV6,
+            wfp::Schritt::Erlaubnis,
+            wfp::Schritt::Aufzaehlen,
+            wfp::Schritt::Rueckgelesen,
+            wfp::Schritt::Loeschen,
+            wfp::Schritt::Abschluss,
+        ];
+        let quellen = schritte
+            .iter()
+            .map(|s| {
+                Quelle::Engine(wfp::Fehler {
+                    schritt: *s,
+                    code: u32::MAX,
+                })
+            })
+            .chain([
+                Quelle::ProjektSid,
+                Quelle::Stand,
+                Quelle::Helfer,
+                Quelle::Ep3,
+            ]);
+        for q in quellen {
+            let t = q.text();
+            assert!(t.starts_with("quelle="), "{t}");
+            assert!(
+                t.bytes().all(|b| b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || b"ABCDEF_= ".contains(&b)),
+                "{t}"
+            );
+        }
+    }
+
+    /// The brake counts by code alone: a source changes no count, and its line carries the source.
+    #[test]
+    fn die_bremse_traegt_die_quelle_und_zaehlt_nur_den_code() {
+        let t0 = Instant::now();
+        let mut b = Bremse::default();
+        let q = Some(Quelle::ProjektSid);
+        for i in 0..JE_CODE {
+            let e = if i % 2 == 0 {
+                b.melden_mit(t0, Code::Intern, Some(Op::ProjektNeu), q)
+            } else {
+                b.melden(t0, Code::Intern, Some(Op::ProjektNeu))
+            };
+            let soll = if i % 2 == 0 {
+                "dienst.intern op=projekt_neu stufe=18 quelle=projekt_sid"
+            } else {
+                "dienst.intern op=projekt_neu stufe=18"
+            };
+            assert_eq!(texte(&e), [soll]);
+        }
+        assert_eq!(
+            b.melden_mit(t0, Code::Intern, Some(Op::ProjektNeu), q),
+            NICHTS
+        );
+        let e = b.melden_mit(t0 + FENSTER, Code::Intern, Some(Op::ProjektNeu), q);
+        assert_eq!(
+            texte(&e),
+            [
+                "dienst.intern unterdrueckt=1 fenster=60s",
+                "dienst.intern op=projekt_neu stufe=18 quelle=projekt_sid"
             ]
         );
     }

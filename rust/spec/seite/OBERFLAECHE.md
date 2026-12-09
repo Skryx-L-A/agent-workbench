@@ -228,12 +228,12 @@ braucht, fehlen bis dahin, etwa die Worker-Zahl in B10 oder der Ordner in B02. B
 | B07 | Meldung „Freigabe erteilt/abgelehnt“ | P | Zeile im Guard-Verlauf des Reiters Freigaben | L6 | – | G4 |
 | B08 | Kopf der Leiste mit „+“ | P | öffnet das Fenster „Sitzungen“ mit leerem Formular | – | ja | F1 |
 | B09 | Projektzeile | P | Projektname als kleine graue Überschrift, Zahl der Sitzungen rechts | L5 | – | G8 |
-| B10 | Sitzungszeile | P | Punkt, Name, darunter „N Worker · Zustand“; gewählte Zeile grau; Klick schickt `Abo`; (29.11.) mit dem Feld `modellwahl` eine dritte, gedämpfte Zeile mit dem ruhigen Hinweis und der Grund als Tooltip (`rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026) | L1, L5 | ja | G8 |
-| B11 | „Fortsetzen“ | P | Kontextmenü und Fenster „Sitzungen“; nur bei beendeter Sitzung; nie für eine Sitzung mit opencode, im Fenster dann gesperrt mit Grund (Projektentscheid, 27.11.2026) | L3 | – | Pilot-Tabelle |
+| B10 | Sitzungszeile | P | Punkt, Name, darunter „N Worker · Zustand“; gewählte Zeile grau; Klick schickt `Abo`; (29.11.) mit dem Feld `modellwahl` eine dritte, gedämpfte Zeile mit dem ruhigen Hinweis und der Grund als Tooltip (`rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026); (08.12.) Punkt und Zustand auch für „pausiert“ und „aus“, ein Klick auf eine pausierte Sitzung weckt sie (E10, E11, Nachtrag 08.12.2026) | L1, L5 | ja | G8 |
+| B11 | „Fortsetzen“ | P | Kontextmenü und Fenster „Sitzungen“; bei beendeter Sitzung und (08.12.) bei „pausiert“ und „aus“, dort weckt es die Sitzung (E10, E11, Nachtrag 08.12.2026); nie für eine Sitzung mit opencode, im Fenster dann gesperrt mit Grund (Projektentscheid, 27.11.2026) | L3 | – | Pilot-Tabelle |
 | B12 | „Namen ändern …“ | P | Kontextmenü; Name auch im Formular beim Start | L3 | – | Pilot-Tabelle |
 | B14 | „Ordner im Finder zeigen“ | N | – | – | – | Pilot-Tabelle |
-| B15 | „Sitzung schließen“ | P | schickt `Beenden`; bei beendeter Sitzung gesperrt mit Grund | – | – | – |
-| B16 | „Endgültig löschen …“ | P | nur bei beendeter Sitzung, mit Rückfrage | L3 | – | Pilot-Tabelle |
+| B15 | „Sitzung schließen“ | P | schickt `Beenden`; bei beendeter Sitzung gesperrt mit Grund; (08.12.) bei „pausiert“ und „aus“ beendet es die ruhende Sitzung (E10, E11, Nachtrag 08.12.2026) | – | – | – |
+| B16 | „Endgültig löschen …“ | P | nur bei beendeter Sitzung, nie bei „pausiert“ oder „aus“ (Nachtrag 08.12.2026), mit Rückfrage | L3 | – | Pilot-Tabelle |
 | B17 | „Wiederbeleben …“ | P | bei abgestürzter Sitzung, nie mit opencode (Projektentscheid, 27.11.2026) | L3 | – | Pilot-Tabelle |
 | B18 | Gesprächszeile in der Leiste | E | – | – | – | Projektentscheid 23.11., G8 |
 | B19 | Umsortieren durch Ziehen | P | Reihenfolge der Sitzungen je Projekt, je Gerät gemerkt | L8 | – | Pilot-Tabelle |
@@ -288,9 +288,12 @@ braucht, fehlen bis dahin, etwa die Worker-Zahl in B10 oder der Ordner in B02. B
 | B78 | Admin-Einstellungen | P | OF9 Punkt 4 bis 7; nur für Admins sichtbar | L4 | – | F2, E1, E2 |
 | B79 | Umschalter Chat / Terminal | N | Chat-Ansicht ähnlich Open WebUI; Vorgabe am PC Terminal, am Handy Chat, in den Einstellungen änderbar (A169) | – | – | F3 |
 | B80 | Leiste ein- und ausblenden | P | Knopf links in der Titelleiste; je Gerät gemerkt | L8 | – | G3 |
+| B81 | „Pausieren“ | P | Kontextmenü der Sitzungszeile und Menü „Sitzung“; nur bei laufender Sitzung; schickt `Pausieren`; gesperrt mit Grund, wenn sich die Sitzung nicht fortsetzen lässt (Nachtrag 08.12.2026) | L12 | – | E10 |
+| B82 | „Abschalten“ | P | Kontextmenü der Sitzungszeile und Menü „Sitzung“; bei laufender und pausierter Sitzung; schickt `Abschalten`; gesperrt mit Grund wie B81 (Nachtrag 08.12.2026) | L12 | – | E11 |
 
-Zählung: **Pilot 47, nach dem Pilot 18, entfällt 4, zusammen 69**, davon 13 mit Grundform. Nicht vergeben: B13 und B43 bis B50 (Gesprächsansicht der alten App, A169),
-B65 (Startseite) und B74 (Erststart). Neu seit der Fassung vom 23.11.2026: B78, B79 und B80.
+Zählung: **Pilot 49, nach dem Pilot 18, entfällt 4, zusammen 71**, davon 13 mit Grundform. Nicht vergeben: B13 und B43 bis B50 (Gesprächsansicht der alten App, A169),
+B65 (Startseite) und B74 (Erststart). Neu seit der Fassung vom 23.11.2026: B78, B79 und B80; seit dem Nachtrag 08.12.2026 B81 und B82
+(E10, E11). alt: „Pilot 47, nach dem Pilot 18, entfällt 4, zusammen 69“.
 
 ## 3. Prüfmittel
 
@@ -306,7 +309,8 @@ B65 (Startseite) und B74 (Erststart). Neu seit der Fassung vom 23.11.2026: B78, 
 
 ## 4. Was die Oberfläche vom Kern und vom Dienst braucht
 
-Die Lücken L1 bis L8 sind am 26.11.2026 im Code von `development` gefunden worden (hergeleitet), L9 bis L11 kamen beim Schreiben dieser Fassung dazu.
+Die Lücken L1 bis L8 sind am 26.11.2026 im Code von `development` gefunden worden (hergeleitet), L9 bis L11 kamen beim Schreiben dieser Fassung dazu,
+L12 mit dem Nachtrag 08.12.2026 (E10, E11).
 Die Namen und Felder unten sind ein **Vorschlag** dieses Vertrags. Festgelegt werden sie in den Verträgen `zustandskern` und `dienst`, und zwar vor
 dem Pilot (Projektentscheid, 26.11.2026). Bis dahin zeigt der echte Lauf die betroffenen Bedienwege nicht (OF8 Punkt 3).
 
@@ -323,6 +327,7 @@ dem Pilot (Projektentscheid, 26.11.2026). Bis dahin zeigt der echte Lauf die bet
 | L9 | Kein Weg, den Arbeitsordner einer Sitzung zu lesen oder zu durchsuchen. | `OrdnerLesen {sitzung, pfad}` und `InhaltSuchen {sitzung, muster}` mit den Antworten `Ordnerinhalt` und `Suchtreffer`. Der Dienst lässt nur Pfade unterhalb des Arbeitsordners zu und lehnt sonst mit festem Grund ab. | B52, B53 |
 | L10 | `Startwahl` trägt keinen Effort, und die Start-Struktur hat kein Feld dafür. | `Startwahl` trägt je Route und Modell die erlaubten Efforts (Grenzen der Admins) und die Vorgabe des Nutzers. Die Start-Struktur bekommt `effort` und `name`. | B68, B69 |
 | L11 | Das App-Fenster braucht einen Weg zum Dienst ohne Brücke (OF14 Punkt 2). | Ein lokaler Weg für Betrachter auf demselben Rechner (Unix-Socket, unter Windows eine Named Pipe) mit denselben Nachrichten und Ereignissen wie der Strom der Brücke. Das Konto des Betrachters liest der Dienst aus dem Verbindungspartner des Sockets, nie aus einer Angabe der Ansicht; daran hängt die Prüfung auf Admin (L4). | alle im App-Fenster |
+| L12 | Es gibt keinen Zustand „pausiert“ und „aus“, kein Ereignis dafür und keinen Eingang für Nachrichten an eine Sitzung (E10, E11). | Ereignisse `Pausieren {sitzung}`, `Abschalten {sitzung}` und `Wecken {sitzung}`; `zustand` „pausiert“ und „aus“ in `Sitzungsliste`, `Agenten` und Bestand; die Zahl `eingang` der wartenden Nachrichten; `weckfehler` nach einem gescheiterten Aufwachen. Festgelegt im Vertrag `dienst`, Nachtrag 08.12.2026. Geschlossen ist L12, wenn die `Ereignisliste` alle drei Ereignisse nennt. | B10, B11, B81, B82 |
 
 ## 5. Übergang von der Fassung vom 23.11.2026
 
@@ -352,3 +357,97 @@ Gegenproben stehen in `rust/spec/VERTRAEGE.md`, Nachtrag 29.11.2026.
   oberen Feld, wo eine Meldung über „Starten“ selbst außer Sicht läge.
 - **Ablehnungen, die die Seite mit eigenem Text zeigt:** `taste_unbekannt`, `sitzung_beendet`, `kein_abo`, `pane_busy`, `steuerzeichen_im_text`
   (SE3 Punkt 3) und (29.11.) `modellwahl.kein_waehlbares_modell` mit einem Text je `grund`. Jede andere Ablehnung mit `text` zeigt diesen, sonst ihren Code.
+
+## Nachtrag 08.12.2026: Pausieren und Abschalten (E10, E11)
+
+Grundlage sind die Entscheide E10 und E11 des Betreibers vom 06.12.2026 (`oberflaeche-entscheide-2026-11-26.md` in der Planung, Nachtrag
+06.12.2026) und die Antworten des Orchestrators vom 08.12.2026 auf drei Fragen dieses Baus (Projektentscheid, 08.12.2026). Den Dienst legt der
+Vertrag `dienst` fest (Nachtrag 08.12.2026, DI-R1 bis DI-R8). Wo dieser Nachtrag nichts sagt, gilt die Fassung oben unverändert.
+
+1. **Zwei neue Zustände (E10, E11).** Eine Sitzung ist „läuft“, „pausiert“, „aus“ oder „beendet“. „pausiert“ und „aus“ heißen zusammen
+   **ruhend**: Es läuft kein Prozess des Programms, das Gespräch bleibt fortsetzbar. Eine pausierte Sitzung wacht von selbst auf, wenn man sie
+   anklickt oder eine direkte Nachricht für sie eintrifft (E10). Eine ausgeschaltete Sitzung wacht nie von selbst auf; Nachrichten warten im
+   Eingang, zurück kommt sie nur über „Fortsetzen“ (E11). Die Seite liest den Zustand nur aus dem Feld `zustand` der `Sitzungsliste`, nie aus
+   einem Code.
+2. **Punkte (OF3, E10, E11).** Der Punkt der Sitzungszeile (B10) und der Liste im Fenster „Sitzungen“ ist:
+   - „läuft“: voller Punkt in der Zustandsfarbe `laeuft`, wie bisher;
+   - „pausiert“: voller Punkt in der neuen Zustandsfarbe `pausiert`, gelb, im hellen Farbsatz mit Rand (Punkt 3; E10);
+   - „aus“: voller Punkt in der neuen Zustandsfarbe `aus`, rot (E11);
+   - „beendet“: Ring wie bisher, gedämpft bei Code 0, sonst `tot`.
+   Grund für den vollen Punkt: Der Ring heißt heute „beendet“. Eine ruhende Sitzung ist nicht beendet, sie wartet auf ihr Aufwachen. Gelb und Rot
+   unterscheiden sich zusätzlich zur Farbe durch den Text der zweiten Zeile (Punkt 4), so trägt die Farbe die Bedeutung nie allein.
+3. **Farben (OF3 Punkt 5).** Die Werte stehen bei den anderen Rollenfarben (OF2 Punkt 2). Jeder Punkt hält mindestens 3:1 gegen jeden Grund
+   seines Farbsatzes (`grund`, `leiste`, `erhoben`, `wahl`, `inspektor`, `inspektor_kopf`, `kopf`, `kopf_aktiv`), wie die anderen
+   Zustandsfarben. Im hellen Farbsatz ist der pausierte Punkt ein klares Gelb mit einem dunklen Rand von 1 px (`pausiert_rand`); dort trägt der
+   Rand den Kontrast. Grund (Entscheid des Orchestrators, 08.12.2026): Ein Gelb, das selbst 3:1 gegen Weiß hält, liest sich als Ocker oder
+   Oliv; verlangt ist ein gelber Punkt. In den dunklen Farbsätzen hält das Gelb den Kontrast selbst; der Punkt hat dort keinen Rand.
+
+   | Farbsatz | `pausiert` (Füllung) | kleinster Kontrast | `pausiert_rand` | kleinster Kontrast | `aus` | kleinster Kontrast |
+   |---|---|---|---|---|---|---|
+   | hell | #f5c400 | 1,20:1 gegen `wahl`, 1,64:1 gegen `grund` (Hinweis) | #8f6f00 | 3,45:1 gegen `wahl` | #c62828 | 4,1:1 gegen `wahl` |
+   | grau dunkel | #e3c341 | 5,23:1 gegen `inspektor` | kein Rand | | #f2736b | 3,2:1 gegen `inspektor` |
+   | blauschwarz | #e3c341 | 8,56:1 gegen `wahl` | kein Rand | | #e5534b | 4,0:1 gegen `wahl` |
+
+   Gemessen mit der Formel von WCAG 2.1 gegen die Rollenfarben von `rust/crates/fenster/src/gestalt.rs`; der Test der Kontrastpaare des
+   App-Fensters prüft jedes Paar. Die gelbe Füllung des hellen Satzes führt er nur als Hinweis, ihren Rand gegen jeden Grund mit 3:1. Rand
+   gegen Füllung: 2,88:1.
+4. **Texte (OF1 Punkt 7, E10, E11).** Beide Ansichten nehmen die Wörter aus `ansicht::woerter`:
+   - Zustand in der zweiten Zeile: „pausiert“ und „aus“, mit wartenden Nachrichten „pausiert · 2 im Eingang“ und „aus · 1 im Eingang“.
+   - Bedienwege: „Pausieren“ (B81), „Abschalten“ (B82), „Fortsetzen“ (B11).
+   - Gesperrt mit Grund: „Mit diesem Programm nicht fortsetzbar“ für opencode, „Sitzung lässt sich nicht pausieren“ für eine Sitzung ohne
+     gespeicherten Start (die Sitzung aus `kind`).
+   - Nach einem gescheiterten Aufwachen (Punkt 7) die dritte, gedämpfte Zeile „Aufwachen gescheitert“, der Code als Tooltip.
+   - Ansagen für den Vorleser: „Sitzung <Kennung> pausiert“, „Sitzung <Kennung> aus“, „Sitzung <Kennung> wacht auf“; mit wartenden
+     Nachrichten folgt die Zahl wie in der zweiten Zeile („Sitzung s-5 pausiert · 2 im Eingang“).
+5. **Kontextmenü nach Zustand (E10, E11).** Das Kontextmenü der Sitzungszeile und das Menü „Sitzung“ des App-Fensters zeigen:
+
+   | Zustand | Einträge |
+   |---|---|
+   | läuft | „Pausieren“, „Abschalten“, „Namen ändern …“, „Sitzung schließen“ |
+   | pausiert | „Fortsetzen“, „Abschalten“, „Namen ändern …“, „Sitzung schließen“ |
+   | aus | „Fortsetzen“, „Namen ändern …“, „Sitzung schließen“ |
+   | beendet | wie bisher: „Fortsetzen“, „Namen ändern …“, „Sitzung schließen“ gesperrt, „Wiederbeleben …“, „Endgültig löschen …“ |
+
+   „Pausieren“ und „Abschalten“ sind bei einer Sitzung, die sich nicht fortsetzen lässt, gesperrt und nennen den Grund (Punkt 4), wie B11 bei
+   opencode. Grund (Antwort des Orchestrators, 08.12.2026): Ein ausgeblendeter Eintrag lässt offen, warum er fehlt. Ein Eintrag erscheint nur,
+   wenn L12 geschlossen ist (OF8).
+
+   **Lage des Kontextmenüs im App-Fenster** (Entscheid des Orchestrators, 08.12.2026): Das Menü steht neben seiner Zeile, mit dem Abstand der
+   Leiste (`abstand`, 6 pt) rechts von ihr und oben bündig mit ihrem Grund; das gilt für die Maus und für die Tasten. Es verdeckt so keine
+   Zeile der Leiste und klebt nicht am Fensterrand. Passt es nicht ins Fenster, schiebt das Fenster es hinein. Innen hat es den Rand `abstand`;
+   der Text eines Eintrags und die Hinweise darunter beginnen 15 pt vom Rand des Menüs, wo der Punkt einer Zeile der Leiste beginnt
+   (`zeile_punkt`). Grund: Bisher stand das Menü an der unteren linken Ecke der Zeile oder am Zeiger, ohne Abstand zum Fensterrand, mit dem
+   Text bei etwa 7 pt, und es verdeckte die Zeilen darunter. Mit E10 und E11 ist es der Hauptweg zu einer Sitzung. Kein Bedienweg und kein
+   Bildtest schrieb das alte Maß fest; `tests/laeufer.rs` prüft die neue Lage.
+6. **Klick (E10, E11).** Ein Klick auf eine pausierte Sitzung wählt sie wie bisher (`Abo`, letztes Bild) und schickt `Wecken`. Ein Klick auf eine
+   ausgeschaltete Sitzung wählt sie nur; sie bleibt aus. Grund: Der Dienst, nicht die Ansicht, entscheidet über das Aufwachen; darum ist
+   `Wecken` ein eigenes Ereignis und kein `Fortsetzen` (DI-R4).
+7. **Aufwachen und Faltung (E10, E11).** Aufwachen ist ein Fortsetzen mit neuer Kennung (Vertrag `dienst`, DI-R5). Bis `lauf` meldet, dass das
+   Programm läuft, zeigt die Liste die alte Zeile mit ihrem Zustand. Danach steht an derselben Stelle die neue Kennung mit demselben Namen und
+   „läuft“; die alte Kennung ist aus der Liste verschwunden. Die Ansicht folgt: War die alte Sitzung gewählt, wählt sie die neue (`Abo` an) ohne
+   `Abo` aus für die verschwundene; die gemerkte Reihenfolge (B19, L8) nimmt die neue Kennung an die Stelle der alten. Scheitert das
+   Aufwachen, bleibt die Zeile in ihrem Zustand und zeigt den Hinweis aus Punkt 4.
+8. **Sichtbarkeit (E10, E11).** Eine ruhende Sitzung steht immer in der linken Liste und im Fenster „Sitzungen“. Sie zählt nie als beendet:
+   Ein Filter für beendete Sitzungen blendet sie nie aus, und die Obergrenze der beendeten Einträge (P26) nimmt sie nie heraus. Befund dieses
+   Baus (hergeleitet aus dem Code von `development`): Beide Ansichten haben heute keinen Filter für beendete Sitzungen, und „Sitzung schließen“
+   (B15) nimmt eine Sitzung nicht aus der Liste, sie steht danach als „beendet“ darin. Die Regel gilt darum für einen späteren Filter. Was
+   „Schließen nimmt die Sitzung aus der Liste“ (E10, E11) für beendete Zeilen heißt, ist eine offene Entscheidung (OPEN 1).
+9. **„Sitzung schließen“ (B15).** Bei „pausiert“ und „aus“ schickt B15 `Beenden`; die Sitzung wird „beendet“, wartende Nachrichten verfallen
+   (DI-R6). Endet das Kind der Sitzung noch, lehnt der Dienst mit `sitzung_endet` ab (Punkt 10). „Endgültig löschen …“ (B16) bleibt beendeten
+   Sitzungen vorbehalten.
+10. **Ablehnungen mit eigenem Text.** Die Seite zeigt `schon_pausiert` („Sitzung ist schon pausiert“), `schon_aus` („Sitzung ist schon aus“),
+    `sitzung_aus` („Sitzung ist aus“), `sitzung_ruht` („Sitzung ruht“), `sitzung_endet` („Sitzung endet noch“) und `zu_viele_ruhend`
+    („Zu viele ruhende Sitzungen“) mit diesen Texten; jede andere Ablehnung wie bisher.
+11. **Browser-Ansicht.** Sie ruht nach M1 (Abschnitt 0 Punkt 1). Sie bekommt nur, was der gemeinsame Zustandskern und die gemeinsame Liste der
+    Bedienwege mitbringen: den Zustand der Zeile (`data-zustand="pausiert"` oder `"aus"`, ohne `data-code`, Vertrag `seite` SE7) und ihren
+    Text. „Sitzung schließen“ bleibt bei einer ruhenden Sitzung offen, „Endgültig löschen …“ fehlt. Ihr Punkt in Gelb und Rot, das Wecken beim
+    Klick und ihr Kontextmenü mit B81 und B82 kommen erst mit ihrem nächsten Umbau.
+12. **Prüfmittel.** Die Tabellen von Abschnitt 2 im Läufer des App-Fensters und in `ansicht::bedienwege` (71 Zeilen); der Läufer des Fensters
+    sieht B81 und B82 im Zielzustand; Einheitstests des Zustandskerns (Zustand, Text, `Wecken` beim Klick, Faltung); `kontrastpaare`; Bilder
+    aus der Attrappe mit der Beschriftung „Attrappe, Zielzustand“: die Liste mit je einer Sitzung „läuft“, „pausiert“, „aus“ und „beendet“, das
+    offene Kontextmenü einer laufenden und einer pausierten Sitzung, hell und dunkel; Prüfung am Auge (OF13).
+
+OPEN 1: E10 und E11 sagen „Schließen nimmt eine Sitzung weiterhin aus der Liste“. Im Produkt bleibt eine geschlossene Sitzung als „beendet“
+stehen (Punkt 8). Ob „Schließen“ eine beendete Zeile künftig ausblendet und wo sie dann erscheint, entscheidet der Betreiber.
+OPEN 2: Die echte Einlieferung von Nachrichten in den Eingang kommt mit dem Nachrichtenweg (Vertrag `dienst`, DI-R7). Bis dahin zeigt die
+Seite die Zahl, die der Dienst schickt.

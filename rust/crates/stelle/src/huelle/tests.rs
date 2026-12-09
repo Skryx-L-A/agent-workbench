@@ -24,7 +24,7 @@ struct Aufbau(PathBuf);
 
 impl Aufbau {
     fn neu(name: &str) -> Self {
-        let basis = std::env::temp_dir().canonicalize().expect("tmp");
+        let basis = testordner::basis().canonicalize().expect("tmp");
         let p = basis.join(format!("sh{}{name}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         for d in ["", "k", "pb", "pr"] {
@@ -326,10 +326,13 @@ fn die_kanaele_pruefen_die_gegenseite_und_bedienen_frames() {
     };
     let frage = |name: &str, zeile: &str| -> Value {
         let mut v = verbinden(&client(name, ich)).expect("connect");
+        // a missing, short or unended answer line fails here at once, not at the time limit of the whole run
+        v.lesefrist(Some(Duration::from_secs(5)));
         v.write_all(zeile.as_bytes()).expect("write");
         let mut leser = BufReader::new(v);
         let mut a = Vec::new();
         leser.read_until(b'\n', &mut a).expect("read");
+        assert_eq!(a.pop(), Some(b'\n'), "the answer is one line");
         antwort(&a)
     };
     let s = json!({"vorgang": "sitzung.starten", "eingabe": start()}).to_string() + "\n";
@@ -413,6 +416,11 @@ fn der_schluessel_des_dienstes_ist_genau_0600_und_32_byte() {
     );
     assert_eq!(schluessel_lesen(&a.0), Err("schluessel_fehlt"));
     assert_eq!(crate::schluessel_h1(&link), None);
+    assert_eq!(crate::schluessel_h1(&a.0.join("fehlt")), None);
+    for laenge in [0, 31, 33] {
+        schreiben(&vec![3; laenge], 0o600);
+        assert_eq!(crate::schluessel_h1(&p), None, "{laenge}");
+    }
     // a FIFO of the own user with 0600 and 32 bytes: no regular file
     let fifo = a.0.join("sf");
     let gegenseite = fifo_mit(&fifo, &[3; 32]);

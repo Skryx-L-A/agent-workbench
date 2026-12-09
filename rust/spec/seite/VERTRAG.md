@@ -274,6 +274,7 @@ Gilt, solange der Fokus im Terminal steht und eine Sitzung abonniert ist. `s` is
 Jedes `data-testid` steht **genau einmal** auf der Seite, ist unabhängig von Sprache und sichtbarem Text und ändert sich nicht mit der Gestaltung.
 1. `sitzung-liste` (die Liste); darin je Sitzung ein Eintrag `sitzung-<kennung>` (der bedienbare Knopf) mit `data-zustand="laeuft"` oder `"beendet"`,
    bei `beendet` dazu `data-code="<code>"` (bei `laeuft` fehlt `data-code`). Die Attribute folgen jeder neuen `Sitzungsliste`.
+   (08.12.) Eine ruhende Sitzung hat `data-zustand="pausiert"` oder `"aus"`, ohne `data-code` (E10, E11; `rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026).
 2. Startformular: `harness-wahl`, `modell-wahl`, `route-wahl`, `kunde-wahl` (Auswahlfelder; `kunde-wahl` hat den Eintrag „ohne Kunde“, der `null` schickt),
    `arbeitsordner-eingabe`, `sitzung-start` (Knopf).
    (26.11.) Dazu kommen `neue-sitzung` (Knopf „+“), `sitzungen-fenster` (das Fenster), `name-eingabe` und `effort-wahl` (beide sobald L10 gilt; vorher fehlen sie nach `rust/spec/VERTRAEGE.md` OF8),

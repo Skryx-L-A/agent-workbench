@@ -470,7 +470,7 @@ pub(crate) mod tests {
     /// the source folder (the test program alone in the VM of Windows). [`die_quellen_sind_der_modulbaum`] holds the list equal to
     /// the module tree of the crate: a new module without an entry here, or an entry that no module names, is red. Every new module
     /// of the crate is entered here; the test demands it and names the missing module.
-    pub(crate) const QUELLEN: [(&str, &str); 52] = [
+    pub(crate) const QUELLEN: [(&str, &str); 54] = [
         ("abschirmung.rs", include_str!("abschirmung.rs")),
         ("anfordern.rs", include_str!("anfordern.rs")),
         ("arbeitskopie.rs", include_str!("arbeitskopie.rs")),
@@ -506,6 +506,7 @@ pub(crate) mod tests {
         ("rechte.rs", include_str!("rechte.rs")),
         ("rechte_windows.rs", include_str!("rechte_windows.rs")),
         ("rueckfall.rs", include_str!("rueckfall.rs")),
+        ("ruhe.rs", include_str!("ruhe.rs")),
         ("schutz.rs", include_str!("schutz.rs")),
         ("sitzung.rs", include_str!("sitzung.rs")),
         ("startdatei.rs", include_str!("startdatei.rs")),
@@ -520,6 +521,7 @@ pub(crate) mod tests {
         ("sys/windows.rs", include_str!("sys/windows.rs")),
         ("systemd.rs", include_str!("systemd.rs")),
         ("verwaltung.rs", include_str!("verwaltung.rs")),
+        ("vorgabezeile.rs", include_str!("vorgabezeile.rs")),
         ("waisen.rs", include_str!("waisen.rs")),
         ("weck.rs", include_str!("weck.rs")),
         ("weiche.rs", include_str!("weiche.rs")),

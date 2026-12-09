@@ -1631,6 +1631,27 @@ entfernt die Datei darum zusammen mit dem Paket.“
 
 ### Anleitung für die IT: bekannte Grenzen im Pilot (Entscheid des Orchestrators, 04.12.2026)
 
+Windows (Entscheid des Orchestrators, 08.12.2026): Die Abbruchgründe einer gescheiterten Installation (Ereignisse 271 und 273 der Quelle
+`wb-plattform`) zeigt die Ereignisanzeige ohne Beschreibung, weil die Quelle dann noch nicht oder nicht mehr eingetragen ist; der Text
+steht unter den eingefügten Informationen (Properties, erstes Feld). Grund (aus den MSI-Protokollen der Messung in der Windows-VM): die
+Ereignisse entstehen vor `WriteRegistryValues` oder nach dem Rollback.
+
+Windows, Upgrade bricht mit Ereignis 271 `ordner.besitzer <pfad>` ab (Entscheid des Orchestrators, 08.12.2026): Die genannte Datei im
+Programmordner gehört keinem Administrator. Ein Administrator prüft und entfernt sie und startet das Upgrade neu.
+
+Windows, Upgrade bricht mit Ereignis 271 `ordner.hash <pfad>` ab (Entscheid des Orchestrators, 08.12.2026): Die genannte Datei im
+Programmordner ist nicht die des Pakets. Das Paket ersetzt beim Upgrade jede Datei (`REINSTALLMODE=amus`); bleibt eine Datei trotzdem
+anders, bricht das Upgrade ab, und zwar vor jeder Änderung an den Rechten, wenn die Datei schon vorher abwich. Ein Administrator prüft die
+Datei als möglichen Eingriff und startet das Upgrade neu.
+
+Windows, Upgrade und Leserliste von `halter\` und `halter.json` (Entscheid des Orchestrators, 08.12.2026): Eine ältere Fassung gibt dort
+nur dem Halter Lesen. Das Upgrade ergänzt den Dienstteil des Modellwegs als zweiten Leser in `WbEinrichten`, nach `WbOrdnerAngleichen`,
+und nur bei genau der alten Liste. Jede andere Liste, etwa ein von Hand ergänzter Leser, bricht das Upgrade mit Ereignis 271 ab; die
+Liste bleibt dann unverändert. Ein Administrator stellt die alte oder die neue Liste her (Halter-Vertrag, Abschnitt 2.2a) und startet
+das Upgrade neu. Scheitert das Upgrade später, setzt der Rollback die alte Liste wieder. Auch ein Abbruch nach `WbOrdnerAngleichen`
+hinterlässt den gemischten Baum im Programmordner (gemessen: 19 Kinder geschützt mit expliziter Liste, kein Rechtezuwachs außer `OW`
+Lesen); der Rollback schreibt diese Listen nicht zurück, das nächste Upgrade gleicht sie an. alt: kein Absatz zur Leserliste.
+
 Diese Grenzen gelten für das Pilotpaket. Die Anleitung für die IT führt sie mit, damit die Firma sie vor der Installation kennt. Die
 Quelle ist die Liste der bekannten Grenzen im Plan des Pilots; kommt dort eine Zeile hinzu, kommt sie auch hierher.
 
@@ -1973,10 +1994,10 @@ Schritte in fester Reihenfolge:
 | 2a | `python3 -I rust/paket/bau.py lieferliste --rust rust`: Ausschlussliste und Liste `LocalDumps` gegen die Positivliste (Abschnitt „Ausschlussliste und LocalDumps des Windows-Pakets“) | Exit 65, ein `paket.*`-Code |
 | 3 | `./gates.sh licenses` laufen lassen und die SBOM in den Baum legen (`lizenzen/sbom.cdx.json`, aus den CycloneDX-Dateien je Crate zu einer zusammengeführt) | Exit 65 oder der Code des Tors |
 | 3a | `./gates.sh advisories-streng` wie im deb (Abschnitt „Prüfung der Bibliotheken auf bekannte Schwachstellen“; alt: keine Prüfung der Advisories im Lieferbau) | Exit 1 oder 127 wie im deb; kein Paket entsteht |
-| 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen; ein Programm mit dem Ziel gnu aus dem Ordner des gnu-Baus (`--bindir-gnu`, Absatz „Ziel je Programm“) | Exit 65, `paket.quelle_fehlt` oder `paket.ziel_unbekannt` |
+| 4 | Baum stufen: genau die Dateien der Positivliste an ihren Zielen; ein Programm mit dem Ziel gnu aus dem Ordner des gnu-Baus (`--bindir-gnu`, Absatz „Ziel je Programm“) | Exit 65, `paket.quelle_fehlt`, `paket.ziel_unbekannt`, `paket.bindir_gnu_fehlt`, `paket.dienst_fehlt` oder `paket.programm_fehlt` (die drei letzten auch mit `--geruest`; alt: „`paket.quelle_fehlt` oder `paket.ziel_unbekannt`“) |
 | 5 | **Gegenprobe des Lieferumfangs** (Abschnitt „Positivliste und Ausschlussliste“) | Exit 65, ein `paket.*`-Code |
 | 6 | `manifest.json` schreiben (Abschnitt „Manifest“) und nach diesem Vertrag prüfen | Exit 65, ein `paket.*`-Code |
-| 7 | vor WiX `bau.py crt` und die Prüfung auf die Attrappe über jedes eigene Programm des Baums (jede `.exe` der Positivliste mit einer Quelle `bin:`; keine Fremddatei wie `lib/bun/bun.exe`; Abschnitte „Prüfung der Regel“, „Prüfung der Ladeflagge“ und „Keine Attrappe im Lieferbau“; Entscheid des Orchestrators, 02.12.2026); dann MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei. alt: „MSI mit WiX bauen: […]“ ohne Prüfung der Programme | Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch`, `crt_pe_form`, `crt_ziel_falsch`, `crt_gnu_laufzeit`, `crt_ohne_dynamic_base`, `crt_ohne_nx_compat`, `crt_ohne_high_entropy_va`, `crt_ziel_unbekannt` oder `attrappe_im_programm` (Präfix `paket.`; die sechs nach `crt_pe_form` seit dem Entscheid des Orchestrators, 05.12.2026), ohne Aufruf von WiX; sonst Exit 70 (alt: „Exit 70“) |
+| 7 | vor WiX `bau.py crt` und die Prüfung auf die Attrappe über jedes eigene Programm des Baums (jede `.exe` der Positivliste mit einer Quelle `bin:`; keine Fremddatei wie `lib/bun/bun.exe`; Abschnitte „Prüfung der Regel“, „Prüfung der Ladeflagge“ und „Keine Attrappe im Lieferbau“; Entscheid des Orchestrators, 02.12.2026); dann MSI mit WiX bauen: Dateien des Baums, Dienste, Custom Actions, das Merge Module der C-Laufzeit aus `rust/paket/windows-x64/merge-module.txt` (unverändert, beide sha256 vor dem Einbinden geprüft; Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `manifest.json` als letzte Datei. alt: „MSI mit WiX bauen: […]“ ohne Prüfung der Programme | Exit 65 mit dem Code `crt_ohne_vcruntime`, `crt_fremd_dll`, `crt_ladeflag_fehlt`, `crt_ladeflag_kurz`, `crt_ladeflag_falsch`, `crt_pe_form`, `crt_ziel_falsch`, `crt_gnu_laufzeit`, `crt_ohne_dynamic_base`, `crt_ohne_nx_compat`, `crt_ohne_high_entropy_va`, `crt_ziel_unbekannt`, `attrappe_im_programm` oder `wxs_dienst_fehlt` (ein Dienst aus `DIENSTE` hat in der Quelldatei nicht genau ein `ServiceInstall`; dann entsteht keine `wb.wxs`) (Präfix `paket.`; die sechs nach `crt_pe_form` seit dem Entscheid des Orchestrators, 05.12.2026), ohne Aufruf von WiX; sonst Exit 70 (alt: „Exit 70“) |
 | 8 | ohne `--unsigniert`: MSI mit `signtool` signieren; der Schlüssel liegt nie im Repository und nie im Bauablauf des Produkts, der Pfad steht in der eigenen Konfiguration des Bauhosts | Exit 70 |
 
 Ergebnis in `--ausgabe`: `wb-<version>-windows-x64.msi` und `wb-<version>-windows-x64.manifest.json` (Kopie des Manifests aus der MSI, damit die IT es vor der Installation lesen kann). Ohne `--unsigniert` gilt die MSI als Auslieferung. Mit `--unsigniert` ist sie ein Entwicklungsbau: Der Dateiname endet auf `-unsigniert.msi`, und sie ist **nie** ein Auslieferungsstand.
@@ -2004,6 +2025,15 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 | `%ProgramData%\agent-workbench\lauf\<SID>\` | je Person (`<SID>` die SID der Person) `lauf.json`, `einschluss.json` und `vorgabe.json` von „Lauf starten“; je Person, damit keine Person die Projektwurzeln einer anderen liest | nur die MSI oder ein Werkzeug der Administratoren schreibt, nie ein Agent; `lauf` liest mit `verwaltet_oeffnen` (Leser: die eigene SID). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Lauf starten unter Windows, F1); ein Name unter Windows (Teil A2 Punkt 3). Wer die Dateien je Person anlegt, ist offen (OPEN 40) |
 | `%ProgramData%\agent-workbench\halter\` | Ordner des Halters (A116): `halter.json`, `geheim\`, `protokoll\` (Halter-Vertrag, Abschnitt 2.2a) | nach Halter-Vertrag 2.2a: `halter.json` schreiben nur Administratoren, lesen das Dienstkonto `NT SERVICE\wb-halter`; `geheim\` gehört dem Dienstkonto; die Ebene `%ProgramData%\agent-workbench` gehört den Administratoren oder SYSTEM. Die SDDL setzt der MSI-Bau (Teil B des Paketschritts). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Halter-Vertrag, OPEN 28). alt: `%ProgramData%\Werkbank\halter\`, „nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM“ |
 | `%LOCALAPPDATA%\agent-workbench\` | Nutzerdaten im Profil, darin `anmelden\` mit den Wegwerf-Heimen von `werkbank-anmelden` (Vertrag `anmelden`, Abschnitt 3d) | der Nutzer. Entscheid des Orchestrators, 01.12.2026 (Vertrag `anmelden`, OPEN 12 f): passend zu `%ProgramData%\agent-workbench\` des Halters. alt: `%LOCALAPPDATA%\Werkbank\` |
+| `%ProgramData%\agent-workbench\protokoll\<SID>\` | je Person (`<SID>` die SID der Person) der Ordner der Kette des Kern-Dienstes: `lauf.protokoll` der Startdatei des Dienstes (siehe unten, „Protokoll des Kern-Dienstes unter Windows“); darin liegen `vorgabe-<JJJJ-MM>.jsonl` und `vorgabe.anker.jsonl`. Der Ordner `protokoll\` darüber liegt neben `lauf\` | Besitzer `BUILTIN\Administrators`, geschützte Liste ohne Vererbung von oben: Administratoren und `SYSTEM` voll (`(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`), die Person `ändern` ohne `WRITE_DAC` und `WRITE_OWNER` (Maske `0x1301bf`, `(A;OICI;0x1301bf;;;<SID>)`) und, als vierter Eintrag, der Dienst `NT SERVICE\wb-modellweg` mit derselben Maske (`(A;OICI;0x1301bf;;;<Dienst-SID>)`, siehe unten); die Dateien darin erben dieselbe Liste. alt: „drei Einträge: Administratoren, `SYSTEM`, die Person“. Die Person schreibt Zeilen, ändert aber die Liste nicht; die Administratoren (die Firma) lesen die Protokolle. Anlegen: `wb laufordner anlegen <konto>` (Abschnitt unten), nie ein Agent und nie der Dienst. Projektentscheid, 05.12.2026. alt: „`%LOCALAPPDATA%\agent-workbench\protokoll\`, nur die Person und `SYSTEM` voll, geschützte Liste; Vorschlag (Auftrag des Orchestrators, 05.12.2026)“ |
+
+**Protokoll des Kern-Dienstes unter Windows (`lauf.protokoll`; Projektentscheid, 05.12.2026).** Der Kern-Dienst (`bin\wb-dienst.exe`, Crate `dienst`) liest den Ordner der Kette aus dem Schlüssel `lauf.protokoll` seiner Startdatei, wie unter Linux (Vertrag `dienst`, DI-P3): ein absoluter Pfad in der Form der Startdatei unter Windows (Vertrag `dienst`, Abschnitt 21 Punkt 10: mit `/` am Anfang, ohne Laufwerksbuchstaben; `C:\ProgramData\agent-workbench\protokoll\S-1-5-21-1-2-3-1001` ist `/ProgramData/agent-workbench/protokoll/S-1-5-21-1-2-3-1001`), 1 bis 4096 Byte, ohne NUL. Der Dienst legt den Ordner nie an. Ohne den Schlüssel gilt eine eingetragene Firmenvorgabe nicht (Code `firmenvorgabe.protokoll`, fail closed); wer die Startdatei schreibt, schreibt ihn deshalb immer.
+- **Ort und Besitzer:** `%ProgramData%\agent-workbench\protokoll\<SID>`, neben `lauf\<SID>`, nicht im Profil der Person: Die MSI und `wb` kennen das Profil der Person nicht, und `%ProgramData%` braucht keinen Profilpfad. Besitzer `BUILTIN\Administrators`. Die Firma (die Administratoren) kann die Protokolle lesen; die Person kann die Liste nicht ändern. alt: `%LOCALAPPDATA%\agent-workbench\protokoll\` mit der Person als Besitzerin (Vorschlag desselben Tages, nicht gewählt).
+- **Liste:** geschützt (das Flag `P`, nichts von oben), Besitzer `BA`; in dieser Reihenfolge `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)(A;OICI;0x1301bf;;;<Dienst-SID>)` (Entscheid des Orchestrators, 05.12.2026: der vierte Eintrag gehört dem Dienst `NT SERVICE\wb-modellweg`; `<Dienst-SID>` ist seine feste SID `S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873` (aus dem Namen des Dienstes abgeleitet, kein Konto und nicht `LocalSystem`; die Liste als Text: `O:BAG:SYD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)(A;OICI;0x1301bf;;;S-1-5-80-3182365524-4227432959-46960747-2518925901-3894446873)`, in `winsys` `protokoll_sddl`); Besitzer bleibt `BA`; die Maske `0x1301bf` gilt für Person und Dienst. Die Liste wird nur in `winsys` gebaut und geprüft; `wb` trägt keinen eigenen SDDL-Text). alt: „drei Einträge, `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1301bf;;;<SID der Person>)`“. Die Maske `0x1301bf` ist „ändern“ ohne `WRITE_DAC` (`0x40000`) und ohne `WRITE_OWNER` (`0x80000`); sie enthält auch nicht `FILE_DELETE_CHILD` (`0x40`), wohl aber `DELETE` (`0x10000`). Hergeleitet, nicht gemessen: Mit `DELETE` auf einer Datei und auf dem Ordner kann die Person eine Protokolldatei löschen, die sie selbst schreibt, oder den leeren Ordner. Die Kette erkennt das über ihren Anker (Vertrag 5: eine fehlende oder gekürzte Datei bricht die Kette); verhindert wird es hier nicht. Wer es verhindern will, nimmt `DELETE` aus der Maske und schreibt die Zeilen mit `FILE_APPEND_DATA`; das ändert die Maske und gehört zu einer neuen Entscheidung.
+- **Konto des Dienstes (hergeleitet, nicht gemessen):** Teil B nennt nur die Dienste `wb-halter` und `wb-plattform`; `wb-dienst.exe` hat dort kein Konto und steht als `programm` in der Positivliste. Er läuft also unter der Person, die ihn startet. Das ist das Konto, dem die Maske `0x1301bf` gehört.
+- **Anlegen:** `wb laufordner anlegen <konto>` legt den Ordner im selben erhöhten Lauf an, nach dem Laufordner der Person (Abschnitt „Laufordner einer Person“, Schritt 5b): ohne ein zweites Konto, ohne Eingabe, mit dem Mechanismus des Laufordners (Besitzer `BA`, der Deskriptor geht an die Anlage selbst, die Liste wird am offenen Griff zurückgelesen, nie überschrieben). Der Ordner `protokoll\` darüber legt `--einrichten` wie `lauf\` an, mit der Liste `LAUF_SDDL` (die Nutzer durchqueren ihn nur), auch bei einem Update ohne `--erst`, wenn er fehlt (`plattform`, Teil `Protokoll`). alt: „legt die MSI wie `lauf\` an (`--einrichten --erst`; offen)“. Fehlt `protokoll\` oder weicht die zurückgelesene Liste ab, endet der Befehl mit `wb.protokollordner` (69) und lässt nichts stehen, was die Liste verfehlt.
+- **Wer schreibt die Startdatei:** Der Paketvertrag legt keine Startdatei des Dienstes unter Windows fest (kein Gegenstück zu `kern.json`; die Positivliste liefert nur `bin\wb-dienst.exe`). Der Schlüssel steht darum nur im Prüfpaket des Dienstes (`rust/spec/dienst/windows/paket.py`: der Platzhalter `@protokoll`, Pfad in der Form der Startdatei; der Prüfclient legt seinen Ordner im Wegwerf-Ordner mit der Liste Person und `SYSTEM` an) und in diesem Abschnitt. Sobald das Windows-Paket eine Startdatei schreibt, muss sie `lauf.protokoll` mit dem Pfad dieses Ordners für die Person tragen.
+- **Folge für die Reihenfolge:** Wie unter Linux lehnt ein Dienst ohne das Feld `protokoll` eine Startdatei mit dem Schlüssel ab; das Windows-Paket darf ihn erst schreiben, wenn der Dienst im Paket das Feld `protokoll` kennt (Vertrag `dienst`, DI-P3).
 
 Der Ort und die Sollrechte des Vault-Ordners stehen nicht in diesem Vertrag. Der Prüfbefehl nimmt sie aus derselben Konfiguration des Produkts wie das Programm „Lauf starten“ (Vertrag 1, Abschnitt „Aufruf“); das Projekt bestätigt sie (Annahme 4).
 
@@ -2087,9 +2117,9 @@ Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag start
 Herkunft: Entscheid des Orchestrators der Werkbank, 04.12.2026, nach einer Messung an development (`cargo deny check advisories`: drei Hinweise `unmaintained`, ein zurückgezogenes Paket, keine Schwachstelle).
 
 - **Wann.** Der Lieferbau jedes Pakets (deb, MSI, pkg) ruft vor dem Stufen des Baums `./gates.sh advisories-streng` (Schritt 3a). Die Prüfung liest `Cargo.lock` gegen eine gepinnte lokale Kopie der RustSec-Datenbank im Werkzeugordner, ohne Netz (Beschreibung in `rust/README.md`, Zeile `./gates.sh advisories`).
-- **Was sperrt.** Nur eine Schwachstelle (`vulnerability`) in einer Bibliothek von `Cargo.lock`. Sie beendet den Bau mit Exit 1, es entsteht kein Paket. Hinweise `unmaintained`, `unsound` und `notice` und ein zurückgezogenes Paket (`yanked`) stehen im Bericht des Laufs und sperren nie; für sie gibt es keine Ausnahmeliste je Kennung.
+- **Was sperrt.** Eine Schwachstelle (`vulnerability`) und ein Hinweis `unsound` (Speicher- oder Typunsicherheit) in einer Bibliothek von `Cargo.lock`. Beide beenden den Bau mit Exit 1, es entsteht kein Paket (Entscheid des Orchestrators, 08.12.2026; alt: nur eine Schwachstelle sperrte, `unsound` stand nur im Bericht). Hinweise `unmaintained` und `notice` und ein zurückgezogenes Paket (`yanked`) stehen im Bericht des Laufs und sperren nie; für sie gibt es keine Ausnahmeliste je Kennung. Die Zusammenfassung des Laufs zählt beide sperrenden Arten unter `blocking`. `rust/deny.toml` meldet `unsound` für jede Bibliothek des Graphen, auch eine transitive (Umfang `all`; alt: `workspace`, nur direkte Abhängigkeiten eines Crates des Workspace).
 - **Fehlende Prüfung sperrt.** Eine fehlende Kopie oder Pin-Datei (Exit 127), eine Kopie, die älter als 14 Tage ist, eine Kopie, die nicht zum Pin passt, und eine Prüfung ohne Ergebnis beenden den Bau ebenfalls: Ausgeliefert wird nichts, das nicht geprüft wurde (alt: eine alte Kopie genügte).
-- **Im Merge nur Bericht.** Das Tor `advisories` des Gesamtlaufs meldet dieselben Funde als gelb (Exit 10, eine Zeile `advisories: YELLOW`), nie als rot, und macht kein anderes Tor rot; ein Netzfehler beim Erneuern der Kopie macht es gelb, nie das Lizenztor rot. Nur eine verfälschte Kopie ist auch dort rot (alt: das Tor war bei jedem Fund rot).
+- **Im Merge nur Bericht.** Das Tor `advisories` des Gesamtlaufs meldet eine Schwachstelle als gelb (Exit 10, eine Zeile `advisories: YELLOW`), nie als rot, und macht kein anderes Tor rot. Einen Hinweis `unsound` listet es nur, mit einer Zeile `advisories: note:`, dass er den Lieferbau sperrt; er macht das Tor weder gelb noch rot (Entscheid des Orchestrators, 08.12.2026); ein Netzfehler beim Erneuern der Kopie macht es gelb, nie das Lizenztor rot. Nur eine verfälschte Kopie ist auch dort rot (alt: das Tor war bei jedem Fund rot).
 - **Ausnahmen** gibt es nur für Schwachstellen, in `rust/deny.toml`, je Eintrag mit Grund und Datum; das Tor ist rot für einen Eintrag in anderer Form.
 
 
@@ -2218,7 +2248,10 @@ das die Tabelle nicht nennt, hat das Ziel `x86_64-pc-windows-msvc`; nie umgekehr
   `bin:` eine Zeile `<crate> <programm> <ziel>`, sortiert nach Programm, und ruft kein `cargo` auf. Exit 64 bei falschem Aufruf, 65 bei einer
   Liste wie oben; nur bei Exit 0 steht etwas auf stdout.
 - **Stufen** (`bau.py stufen-windows`, Schritte 4 bis 6). Ein Programm mit dem Ziel gnu kommt aus `--bindir-gnu`, nie aus `--bindir`.
-  Ohne `--bindir-gnu` fehlt seine Quelle (`paket.quelle_fehlt`; mit `--geruest` ein Eintrag unter `fehlend`). Nennt die Tabelle ein anderes
+  Ohne `--bindir-gnu` endet der Befehl vor dem Stufen mit 65 und `paket.bindir_gnu_fehlt`, auch mit `--geruest` (alt: „fehlt seine
+  Quelle (`paket.quelle_fehlt`; mit `--geruest` ein Eintrag unter `fehlend`)“). Fehlt ein Dienst aus `DIENSTE` in der Stufe
+  (`paket.dienst_fehlt`) oder ein eigenes Programm mit der Quelle `bin:` (`paket.programm_fehlt`), endet der Befehl mit 65 ohne Stufe,
+  auch mit `--geruest`. Nennt die Tabelle ein anderes
   Ziel, endet der Befehl mit 65 und `paket.ziel_unbekannt`; ist sie nicht lesbar, mit 70 und `paket.ziel_unbekannt`.
 - **`bau.py crt` und der MSI-Bau** (Schritt 7). Abschnitt „Kreuzbau für msvc und C-Laufzeit“, Absatz „Regeln für die gnu-Datei“.
 
@@ -2285,7 +2318,7 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | `wb pruefen <argument>` | rc 64, stderr `pruef.aufruf` |
 | `wb lizenzen` | rc 0, die Stückliste nach Abschnitt „Stückliste (A75)“ auf stdout, gelesen aus `lizenzen\sbom.cdx.json` des Produktordners (der Ordner über `bin\`) |
 | `wb stelle einrichten` | rc 69, `wb.baustein_fehlt` mit `(stelle)`: das Programm der Stelle wird für Windows nicht gebaut |
-| `wb laufordner anlegen <konto>` | der Laufordner einer Person (unten) |
+| `wb laufordner anlegen <konto>` | der Laufordner einer Person und, daneben, ihr Protokollordner (unten) |
 | jeder andere Aufruf, auch ohne Argument | rc 64, stderr `wb.aufruf` |
 
 | Code | rc | Satz (fest, ASCII, stderr) |
@@ -2298,8 +2331,9 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | `wb.paketordner_fehlt` | 69 | `Der Ordner des Pakets fehlt; MSI reparieren oder neu installieren.` (`%ProgramData%\agent-workbench` oder `lauf\` fehlt) |
 | `wb.paketordner_unsicher` | 69 | `Der Ordner des Pakets ist umgelenkt oder nicht in der Hand der Administratoren; MSI reparieren oder neu installieren.` (`%ProgramData%\agent-workbench` ist ein Reparse-Punkt oder umgelenkt, hat einen anderen Besitzer als Administratoren oder `SYSTEM` oder eine offene Liste; nichts ist angelegt) |
 | `wb.ort_fremd` | 69 | `Der Ort des Pakets ist nicht bestimmbar oder liegt nicht auf dem Laufwerk von Windows.` (`%ProgramData%` ist nicht zu bestimmen oder hat eine andere Form, oder die Ebene, `lauf\` oder der neue Ordner liegt nicht auf dem Volume des Windows-Verzeichnisses; nichts ist angelegt; Entscheid des Orchestrators, 02.12.2026) |
-| `wb.laufordner_besteht` | 73 | `Der Laufordner der Person besteht schon.` |
-| `wb.baustein_fehlt` | 69 | `Ein Baustein fehlt unter Windows noch (<baustein>).` mit `<baustein>` gleich `stelle` (alt: „aus `paketordner`, `stelle`“; älter: „aus `erhoeht`, `laufordner_anlegen`, `stelle`“) |
+| `wb.laufordner_besteht` | 73 | `Der Laufordner der Person besteht schon.` (nur wenn auch der Protokollordner besteht; besteht nur einer, wird der andere angelegt, der Befehl endet mit 0; Projektentscheid, 05.12.2026; alt: „besteht der Laufordner“) |
+| `wb.protokollordner` | 69 | `Der Protokollordner der Person fehlt im Paket oder seine Liste weicht ab; nichts ist ueberschrieben.` (`%ProgramData%\agent-workbench\protokoll\` fehlt, oder die Liste, die nach dem Anlegen zurückgelesen wird, ist nicht die des Vertrags; der Laufordner der Person ist da schon angelegt; Projektentscheid, 05.12.2026) |
+| `wb.baustein_fehlt` | 69 | `Ein Baustein fehlt unter Windows noch (<baustein>).` mit `<baustein>` gleich `stelle` (alt: „`stelle` oder `protokollordner`, bis `winsys` einen Aufruf hat, der eine Liste mit dem Recht ‚ändern‘ für die Person anlegt“; älter: „nur `stelle`“; älter: „aus `paketordner`, `stelle`“; am ältesten: „aus `erhoeht`, `laufordner_anlegen`, `stelle`“) |
 | `wb.system` | 70 | `Ein Aufruf des Systems scheiterte.` |
 | `wb.stueckliste_fehlt` | 66 | `Die Stueckliste des Pakets fehlt oder ist nicht lesbar.` (auch über 4 MiB) |
 | `wb.stueckliste_form` | 65 | `Die Stueckliste des Pakets hat eine falsche Form.` |
@@ -2366,6 +2400,20 @@ fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
    `BUILTIN\Administrators`, geschützter Liste ohne Vererbung von oben, Administratoren und `SYSTEM` voll, die Person nur lesen; ein
    bestehender Ordner ergibt `wb.laufordner_besteht`. Der Baustein in `winsys` fehlt noch: heute `wb.baustein_fehlt`
    `(laufordner_anlegen)`.“
+
+5b. **Der Protokollordner (Projektentscheid, 05.12.2026).** Im selben erhöhten Lauf, nach Schritt 5 und ohne einen zweiten Aufruf: der
+   Ordner `<ProgramData>\agent-workbench\protokoll\<SID>` der Person (`<SID>` dieselbe SID) mit demselben Mechanismus wie in Schritt 5:
+   Besitzer `BUILTIN\Administrators`, der Deskriptor geht an die Anlage selbst, die Liste wird am offenen Griff zurückgelesen, ein
+   bestehender Eintrag wird nie überschrieben (`CREATE_NEW`). Der Pfad hat die Form von `winsys::windows_pfad`, sonst `wb.ort_fremd`
+   (vor jeder Anlage). Die Liste ist geschützt und hat genau diese Einträge in dieser Reihenfolge: `(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)
+   (A;OICI;0x1301bf;;;<SID>)(A;OICI;0x1301bf;;;<Dienst-SID>)` (die Liste baut und prüft allein `winsys`; `wb` ruft nur dessen Aufruf; alt: drei Einträge ohne `<Dienst-SID>`); die Person und der Dienst dürfen ändern, aber nicht `WRITE_DAC` und nicht `WRITE_OWNER`; die Dateien darin erben dieselbe
+   Liste. Ergebnis: `protokoll\` fehlt oder die zurückgelesene Liste weicht ab: `wb.protokollordner` (69), und der neue Ordner wird
+   wieder entfernt, wenn er schon da war; `protokoll\` umgelenkt, mit anderem Besitzer oder offener Liste: `wb.paketordner_unsicher`
+   (69); anderes Volume: `wb.ort_fremd` (69). Der Baustein ist `winsys::protokoll_anlegen`; in jedem dieser Fälle ist der Laufordner
+   schon angelegt, und nichts ist in schwächerer Form gemacht. alt: „`winsys` hat noch keinen Aufruf dafür: `wb.baustein_fehlt` `(protokollordner)`“. Jeder Ordner steht für sich: Besteht der Laufordner schon,
+   wird der Protokollordner trotzdem angelegt (eine Person, deren Laufordner älter ist, bekommt ihn mit dem nächsten Aufruf);
+   `wb.laufordner_besteht` (73) gilt nur, wenn beide bestehen. Ein bestehender Protokollordner wird geprüft, nie überschrieben: `winsys::protokoll_oeffnen` prüft Besitzer `BA` und genau die vier
+   Einträge in dieser Reihenfolge (alt: „drei“); stimmt die Liste, gilt der Ordner als bestehend (`wb.laufordner_besteht`, wenn auch der Laufordner besteht), sonst endet der Befehl mit `wb.protokollordner` (69); ein umgelenkter Ordner ergibt `wb.paketordner_unsicher`, ein anderes Volume `wb.ort_fremd`. alt: „Ein bestehender Protokollordner wird hier nicht geprüft; die Prüfung gehört zum Dienst, der ihn verwendet.“ Die Dateien der Kette (`vorgabe-<JJJJ-MM>.jsonl`, `vorgabe.anker.jsonl`) legt `wb` nicht an: Der Dienst legt sie mit `winsys::protokoll_datei_anlegen` und öffnet sie mit `winsys::protokoll_datei_oeffnen` (Zugriff `Anhaengen` für die Monatsdatei, `Lesen` für frühere Monate, `Sperre` für die Ankerdatei, die auch die Sperre der Quelle ist); jede Datei erbt die vier Einträge des Ordners, hat genau einen Link und gehört der Person, dem Dienst, den Administratoren oder `SYSTEM`; ein Verstoß ergibt dort `Fehler::Fremd`, `Offen` oder `Umgelenkt`. Schritt 5b alt: „Der Befehl legt nur den Laufordner an.“
 
 Danach folgt der Zug „Ordner lauf\<SID> halten“.
 
@@ -2768,8 +2816,8 @@ eingerückte Zeilen auf stderr):
 
 | Befehl | Schritt | Wirkung | Exit |
 |---|---|---|---|
-| `stufen-windows --rust R --bindir B [--bindir-gnu G] --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, für ein Programm mit dem Ziel gnu aus `G/<programm>.exe` (Absatz „Ziel je Programm“; 65 oder 70 mit `ziel_unbekannt`), `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test` | 0; 65; 70 ohne SBOM |
-| `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“) | 0; 65; 64 |
+| `stufen-windows --rust R --bindir B [--bindir-gnu G] --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, für ein Programm mit dem Ziel gnu aus `G/<programm>.exe` (Absatz „Ziel je Programm“; 65 oder 70 mit `ziel_unbekannt`), `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. `--bindir-gnu` ist Pflicht, sobald ein Programm der Positivliste das Ziel gnu hat (65, `bindir_gnu_fehlt`, auch mit `--geruest`, vor dem Stufen). Mit `--geruest` fehlen andere Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`; fehlt aber ein Dienst aus `DIENSTE` (65, `dienst_fehlt`) oder ein eigenes Programm mit der Quelle `bin:` (65, `programm_fehlt`), endet der Bau ohne Stufe (Fail closed im Bau statt 1603 bei der Installation; alt: „Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`“) | 0; 65; 70 ohne SBOM |
+| `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“). Die Quelldatei installiert jeden Dienst aus `DIENSTE` mit genau einem `ServiceInstall`; sonst 65, `wxs_dienst_fehlt`, und es wird keine Quelldatei geschrieben | 0; 65; 64 |
 | `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: zuerst die Fassung: `--version` gleich der Fassung des Crates `dienst` aus `crates/dienst/Cargo.toml` oder, bei `version.workspace = true`, aus `[workspace.package]` des Workspace (65, `version_dienst`, auch wenn die Fassung nicht lesbar ist; OPEN 52 (a), Entscheid des Orchestrators, 03.12.2026; alt: ohne diese Prüfung), dann die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
 | `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten), mit den Schlüsseln von `localdumps.txt` wie `wxs` | 0; 65 |
 
@@ -2876,7 +2924,7 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_ebene_bedingung` | `Upgrade` hat keine Zeile mit dem festen `UpgradeCode` und `WIX_UPGRADE_DETECTED`, oder `LaunchCondition` hat nicht die Bedingung und den Satz oben |
 | `msi_upgrade_folge` | `RemoveExistingProducts` fehlt in `InstallExecuteSequence` oder liegt nicht nach `InstallFiles` und vor `InstallFinalize` (neu, Entscheid des Orchestrators, 04.12.2026, U1) |
 | `msi_purge_sicher` | Die Tabelle `Property` hat keine Zeile `SecureCustomProperties`, oder deren Liste (durch `;` getrennt) hat keinen Eintrag genau `PURGE` (Nachtrag „Entfernen und `PURGE=1`“, Punkt 8; Entscheid des Orchestrators, 03.12.2026, Punkt 4). alt: keine Prüfung von `SecureCustomProperties` |
-| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666), `WbEinrichten` (Ziel `--einrichten`, Typ 3090), `WbEntfernen` (Ziel `--entfernen`, Typ 3154) und `WbEntfernenAlles` (Ziel `--entfernen --alles`, Typ 3154), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichten` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`, oder nicht genau einmal `WbEntfernen` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` und `WbEntfernenAlles` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"`, in der Folge `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot. Dazu der Vorstart nach A126 (Bau des Vertrags `gate`, G2): liegt `bin/wb-gate.exe` im Baum, genau eine Zeile `WbVorstartGate` (Ziel `--version`, Typ 3154, Quelle Datei `bin/wb-gate.exe`) und in `InstallExecuteSequence` genau einmal `WbVorstartGate` mit `NOT REMOVE~="ALL"` in der Folge `InstallFiles` < `WbVorstartGate` < `InstallFinalize`; ohne die Datei ist jede dieser Zeilen rot (alt: ohne Vorstart) (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“; Nachtrag „Entfernen und `PURGE=1` (Teil B4, OPEN 42 b)“). alt: die vier Zeilen ohne `WbEntfernen` und `WbEntfernenAlles` und ohne die Folge zwischen `StopServices` und `DeleteServices`. Älter: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Noch älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
+| `msi_custom_action` | `CustomAction` hat außer den Zeilen des Merge Modules mit Typ 51 nicht genau die Zeilen `WbEinrichtenErstZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichtenErst` (Ziel `--einrichten --erst`, Typ 3090), `WbEinrichtenErstFertig` (Ziel `--einrichten`, Typ 3666), `WbEinrichtenZurueck` (Ziel `--entfernen --rollback`, Typ 3410), `WbEinrichten` (Ziel `--einrichten`, Typ 3090), `WbEinrichtenFertig` (Ziel `--einrichten`, Typ 3666), `WbEntfernen` (Ziel `--entfernen`, Typ 3154) und `WbEntfernenAlles` (Ziel `--entfernen --alles`, Typ 3154), je mit der Quelle Datei `bin/wb-plattform.exe` (ohne diese Datei keine Zeile), oder `InstallExecuteSequence` hat nicht genau einmal `WbEinrichtenErstZurueck`, `WbEinrichtenErst` und `WbEinrichtenErstFertig` mit der Bedingung `NOT Installed AND NOT WIX_UPGRADE_DETECTED` und genau einmal `WbEinrichtenZurueck`, `WbEinrichten` und `WbEinrichtenFertig` mit `NOT REMOVE~="ALL" AND (Installed OR WIX_UPGRADE_DETECTED)`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichtenZurueck` < `WbEinrichten` < `WbEinrichtenFertig` < `StartServices`, oder nicht genau einmal `WbEntfernen` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>"1"` und `WbEntfernenAlles` mit `REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND PURGE="1"`, in der Folge `StopServices` < `WbEntfernen` < `WbEntfernenAlles` < `DeleteServices`; ohne die Datei ist jede dieser Zeilen in der Folge rot. Dazu der Vorstart nach A126 (Bau des Vertrags `gate`, G2): liegt `bin/wb-gate.exe` im Baum, genau eine Zeile `WbVorstartGate` (Ziel `--version`, Typ 3154, Quelle Datei `bin/wb-gate.exe`) und in `InstallExecuteSequence` genau einmal `WbVorstartGate` mit `NOT REMOVE~="ALL"` in der Folge `InstallFiles` < `WbVorstartGate` < `InstallFinalize`; ohne die Datei ist jede dieser Zeilen rot (alt: ohne Vorstart) (Nachtrag Teil B3; Nachtrag „Rollback der Erstinstallation (Teil B4)“; Nachtrag „Entfernen und `PURGE=1` (Teil B4, OPEN 42 b)“; Nachtrag „Upgrade von einer Fassung mit geerbter Liste“, Absatz „Leserliste von `halter\` und `halter.json`“). alt (Leserliste): die sechs Zeilen ohne `WbEinrichtenZurueck` und `WbEinrichtenFertig`, in der Folge `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`. Älter: die vier Zeilen ohne `WbEntfernen` und `WbEntfernenAlles` und ohne die Folge zwischen `StopServices` und `DeleteServices`. Älter: nur die Zeilen `WbEinrichtenErst` und `WbEinrichten`, je Typ 3090, in der Folge `InstallServices` < `WbEinrichtenErst` < `WbEinrichten` < `StartServices`. Noch älter: genau `WbEinrichten` mit `NOT REMOVE~="ALL"` zwischen `InstallServices` und `StartServices`; davor „eine Zeile in `CustomAction` außer der des Merge Modules mit Typ 51“ |
 | `msi_dienst` | `ServiceInstall` und `ServiceControl` haben nicht genau die Zeilen von `DIENSTE` für die Programme des Baums (Spalten unten; `ServiceControl` mit dem Ereignis 163 für jeden Dienst, OPEN 44; alt: „mit dem Ereignis 162 für `wb-halter`, sonst 163“), oder `MsiServiceConfig` oder `MsiServiceConfigFailureActions` hat eine Zeile (Nachtrag Teil B3). alt: „eine Zeile in `ServiceInstall` (B3)“ |
 | `msi_dienst_konto` | ein Dienst in `ServiceInstall` läuft als LocalSystem (`StartName` leer, `LocalSystem`, `.\LocalSystem` oder `NT AUTHORITY\SYSTEM`, ohne Rücksicht auf die Schreibung) und steht nicht in `DIENST_LOCALSYSTEM`, oder ein Dienst aus `DIENST_LOCALSYSTEM` (heute nur `wb-helfer`) hat einen anderen Wert als die leere Spalte (Vertrag `windows-einschluss`, Abschnitt „Admin-Helfer (`helfer`)“; Entscheid des Orchestrators, 04.12.2026; neu) |
 | `msi_localdumps`, `msi_ereignisquelle`, `msi_registry` | ein Schlüssel von `localdumps.txt` hat nicht genau einen Wert `DumpCount` `#0` unter `HKLM` (Root 2), eine Ereignisquelle nicht genau einen Wert `TypesSupported` `#7` und genau einen Wert `EventMessageFile` `#%` mit dem Pfad `EREIGNIS_MELDUNGSDATEI` (Kandidat D, Entscheid des Orchestrators, 04.12.2026); ein `EventMessageFile` mit anderem Wert ist eine fremde Zeile (alt, Option A: „jedes `EventMessageFile` ist eine fremde Zeile“; davor: „oder, wenn ihr Programm im Bau liegt, nicht genau einen Wert `EventMessageFile` `#%[#<Datei-ID des Programms>]` (alt: nur `TypesSupported`); ein `EventMessageFile` mit anderem Wert oder einer Quelle ohne Programm im Bau ist eine fremde Zeile“); eine andere eigene Zeile in `Registry`, eine Zeile des Merge Modules dort oder ein Wert in einer Komponente ohne das Bit 64 Bit (256) ist `msi_registry` (neu, Nachtrag Teil B3) |
@@ -3201,7 +3249,11 @@ Windows-Teil ist am Mac nicht übersetzt; jede Angabe zum Verhalten des Windows 
    | `WbEinrichtenErstZurueck` | `--entfernen --rollback` | `rollback`, `ignore` | 3410 = 18 + 0x40 + 0x100 + 0x400 + 0x800 | `After="InstallServices"`, direkt vor `WbEinrichtenErst` |
    | `WbEinrichtenErstFertig` | `--einrichten` | `commit`, `ignore` | 3666 = 18 + 0x40 + 0x200 + 0x400 + 0x800 | direkt nach `WbEinrichtenErst`, vor `WbEinrichten` |
 
-   Folge: `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`.
+   Folge: `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` < `WbEinrichtenErstFertig` < `WbEinrichtenZurueck` <
+   `WbEinrichten` < `WbEinrichtenFertig` < `StartServices`. Die Zeilen `WbEinrichtenZurueck` und `WbEinrichtenFertig` stehen um
+   `WbEinrichten`, mit dessen Bedingung; sie gehören zur Leserliste (Nachtrag „Upgrade von einer Fassung mit geerbter Liste“, Absatz
+   „Leserliste von `halter\` und `halter.json`“). alt: „Folge: `InstallServices` < `WbEinrichtenErstZurueck` < `WbEinrichtenErst` <
+   `WbEinrichtenErstFertig` < `WbEinrichten` < `StartServices`.“
    Der Windows Installer schreibt eine Rückwärtsaktion ins Skript, wenn er ihre Stelle erreicht, und führt sie nur aus, wenn die
    Installation danach scheitert, auch an `WbEinrichtenErst` selbst. Er rollt in umgekehrter Folge zurück: Die Rückwärtsaktion läuft nach
    dem Stoppen der Dienste und vor ihrem Löschen. Die Commit-Aktion läuft nur, wenn das Skript ohne Fehler endete (hergeleitet aus der
@@ -3306,8 +3358,10 @@ Prüfung in der VM (vor Auslieferung): W1 (Standardordner), W2 (eigener Ordner) 
 der Liste des Laufwerks zeigen nach der Installation die SDDL oben auf dem Ordner (`icacls`, `Get-Acl`), und `lib\`, die Programme darin
 und `bin\` sind für Users und Authenticated Users nicht schreibbar.
 
-OPEN 05.12.a: Ob Windows Installer die Liste beim Setzen auf vorhandene Unterordner und Dateien überträgt, ist nicht gemessen. Betroffen
-sind ein vorher angelegter Ordner mit Inhalt und ein Upgrade einer früheren Fassung mit eigenem Ordner. Erst die VM-Fälle oben messen es.
+OPEN 05.12.a ist beantwortet (Messung in der Windows-VM, 08.12.2026): Windows Installer überträgt die Liste nicht. Den Fall regelt der
+Nachtrag „Upgrade von einer Fassung mit geerbter Liste“ unten. alt: „OPEN 05.12.a: Ob Windows Installer die Liste beim Setzen auf
+vorhandene Unterordner und Dateien überträgt, ist nicht gemessen. Betroffen sind ein vorher angelegter Ordner mit Inhalt und ein Upgrade
+einer früheren Fassung mit eigenem Ordner. Erst die VM-Fälle oben messen es.“
 **Vorhandener Produktordner: Abbruch der Erstinstallation** (Entscheid des Orchestrators, 05.12.2026, OPEN 05.12.b Punkte 1 und 4).
 Besteht `INSTALLFOLDER` bei einer Erstinstallation schon, leer oder nicht, bricht die MSI ab. Grund (hergeleitet, nicht gemessen): Wer den
 Ordner vorher anlegt, bleibt sein Besitzer; ein Besitzer kann die Liste später zurücksetzen, auch bei einem leeren Ordner. Ein vorher
@@ -3353,9 +3407,10 @@ closed, Exit 65):
 
 | Code | Bedeutung |
 |---|---|
-| `ordner_pe_form` | die Datei fehlt oder ist keine lesbare PE32+-Datei |
+| `ordner_pe_form` | die Datei fehlt oder ist keine lesbare PE32+-Datei, auch ein optionaler Kopf, der vor `DllCharacteristics` endet (wie `crt_pe_form`) |
 | `ordner_import` | ein Import oder verzögerter Import außerhalb der festen Liste `ORDNER_PROGRAMM_IMPORTE` (`advapi32.dll`, `api-ms-win-core-synch-l1-2-0.dll`, `kernel32.dll`, `ntdll.dll`; Vergleich in Kleinbuchstaben, wortgleich, ohne Muster), auch eine DLL der C-Laufzeit oder ein anderes API-Set |
 | `ordner_ladeflag` | `DependentLoadFlags` ist nicht `0x800` (Abschnitt „Prüfung der Regel“) |
+| `crt_ohne_dynamic_base`, `crt_ohne_nx_compat`, `crt_ohne_high_entropy_va` | `DllCharacteristics` ohne das Kennzeichen; dieselbe Tabelle `PE_MERKMALE` und dieselben Codes wie `bau.py crt`, je Kennzeichen ein Code. Detail: der Wert des Felds (neu, Entscheid des Orchestrators, 08.12.2026) |
 | `attrappe_im_programm` | die Kennung der Attrappe steht im Programm (Nachtrag „Keine Attrappe im Lieferbau“) |
 
 Die Liste der Importe ist am msvc-Bau mit `llvm-objdump -p` gemessen (05.12.2026): `ADVAPI32.dll`, `KERNEL32.dll`, `ntdll.dll` und
@@ -3366,20 +3421,28 @@ sie über das ApiSetSchema auf (hier zu `kernelbase.dll`, einer KnownDLL) und su
 Windows-Dokumentation zu API-Sets). Die Rust-Standardbibliothek braucht daraus `WaitOnAddress` und `WakeByAddressAll`. VM-Fall 10 prüft
 das; zeigt er einen Zugriff, fällt die Ausnahme (dann ein Programm ohne std). alt: nur `advapi32.dll`, `kernel32.dll`, `ntdll.dll`.
 
-**Drei Custom Actions**, je deferred als SYSTEM (`Impersonate="no"`), nur bei der Erstinstallation (`NOT Installed AND NOT
-WIX_UPGRADE_DETECTED`, dieselbe Bedingung wie `--einrichten --erst`); Upgrade und Reparatur laufen ohne sie:
+**Vier Custom Actions**, je deferred als SYSTEM (`Impersonate="no"`). Drei laufen nur bei der Erstinstallation (`NOT Installed AND NOT
+WIX_UPGRADE_DETECTED`, dieselbe Bedingung wie `--einrichten --erst`), `WbOrdnerAngleichen` nur beim Upgrade (`NOT Installed AND
+WIX_UPGRADE_DETECTED`; Nachtrag „Upgrade von einer Fassung mit geerbter Liste“ unten). Die Reparatur und das Entfernen laufen ohne alle
+vier. alt: „Drei Custom Actions […] nur bei der Erstinstallation […]; Upgrade und Reparatur laufen ohne sie“.
 
 | Aktion | Ziel | Typ | Ort in `InstallExecuteSequence` |
 |---|---|---|---|
 | `WbOrdnerAnlegen` | `--anlegen "[INSTALLFOLDER]\"` | 3074 (2 + 0x400 + 0x800, Rückgabe geprüft) | direkt vor `WbOrdnerAnlegenZurueck` |
 | `WbOrdnerAnlegenZurueck` | `--zurueck "[INSTALLFOLDER]\"` | 3394 (2 + 0x40 + 0x100 + 0x400 + 0x800, Rollback, Rückgabe nicht geprüft) | direkt vor `CreateFolders` |
-| `WbOrdnerPruefen` | `--pruefen "[INSTALLFOLDER]\"` | 3074 | direkt nach `InstallFiles`, vor `WbVorstartGate` (dieses nun `After="WbOrdnerPruefen"`; alt: `After="InstallFiles"`) |
+| `WbOrdnerAngleichen` | `--angleichen "[INSTALLFOLDER]\" <sha256>` | 3074 | direkt nach `InstallFiles` |
+| `WbOrdnerPruefen` | `--pruefen "[INSTALLFOLDER]\"` | 3074 | direkt nach `WbOrdnerAngleichen` (alt: `After="InstallFiles"`), vor `WbVorstartGate` (dieses `After="WbOrdnerPruefen"`; alt: `After="InstallFiles"`) |
+
+`<sha256>` ist die sha256 der `manifest.json` der Stufe dieses Baus, 64 Hexziffern in Kleinbuchstaben, als eigenes Argument
+(`bau.py`: `manifest_sha256`, `ordner_angleichen`; `wxs` und `msi` lesen sie aus `<stufe>/manifest.json`, fehlt die Datei: Exit 65
+`paket.manifest_fehlt`; eine andere Form: `paket.wxs_manifest_sha256`).
 
 Tor (`msi-tor`): Code `msi_ordner_aktion`, wenn `Binary` nicht genau eine Zeile `WbOrdner` hat oder die Folge `InstallInitialize` <
-`WbOrdnerAnlegen` < `WbOrdnerAnlegenZurueck` < `CreateFolders` und `InstallFiles` < `WbOrdnerPruefen` < (`WbVorstartGate`, wenn sein
-Programm im Baum liegt) < `InstallFinalize` nicht je einmal mit der Bedingung der Erstinstallation steht. Die drei Zeilen in
-`CustomAction` (Quelle `WbOrdner`, Ziel und Typ wie oben) gehören zur Positivliste von `msi_custom_action`, bei jedem Bau. Der Code
-`msi_wix_binary` gilt weiter für jeden anderen Namen in `Binary`.
+`WbOrdnerAnlegen` < `WbOrdnerAnlegenZurueck` < `CreateFolders` und `InstallFiles` < `WbOrdnerAngleichen` < `WbOrdnerPruefen` <
+(`WbVorstartGate`, wenn sein Programm im Baum liegt) < `InstallFinalize` nicht je einmal mit ihrer Bedingung steht
+(`WbOrdnerAngleichen` die des Upgrades, die anderen die der Erstinstallation). Die vier Zeilen in `CustomAction` (Quelle `WbOrdner`,
+Ziel und Typ wie oben; `WbOrdnerAngleichen` mit genau der sha256 der `manifest.json` der Stufe, die `msi-tor` liest) gehören zur
+Positivliste von `msi_custom_action`, bei jedem Bau. Der Code `msi_wix_binary` gilt weiter für jeden anderen Namen in `Binary`.
 
 **Entscheid A: der Ordner als Argument, kein Typ 51** (angenommen vom Orchestrator, 05.12.2026). Windows Installer formatiert die
 Spalte `Target` einer deferred Aktion beim Schreiben des Skripts (hergeleitet); `"[INSTALLFOLDER]\"` behält den abschließenden `\` der
@@ -3423,13 +3486,17 @@ der Liste ist ein Fehler (`liste`), nie eine leere Liste. Grenzen: höchstens 40
 1 048 576 Byte. **`WbOrdnerPruefen` prüft das
 Ergebnis der MSI; es ist keine Abwehr gegen einen vorher beschriebenen Ordner. Die Abwehr ist der Abbruch bei vorhandenem Ordner.**
 
-**Exitcodes und Meldung.** 0 erfolgreich; 64 unbekannter Aufruf; 69 nicht Windows; 70 ein Systemaufruf schlug fehl; 71 ein Ordner oder
-Eintrag ist nicht wie gefordert; 73 der Ordner besteht schon. Eine Zeile auf stderr: `wb-ordner <modus>: <code> ordner.<ursache>
-<pfad> (Fehler <zahl>)`; Pfad nur aus `[A-Za-z0-9._/-]` (anderes als `?`), höchstens 200 Zeichen. Ursachen: `laufwerk`, `weg`,
-`eltern_umgelenkt`, `eltern_art`, `eltern_besitzer`, `eltern_liste`, `eltern_fehlt`, `besteht`, `anlegen`, `fehlt`, `art`,
-`umgelenkt`, `besitzer`, `gruppe`, `liste`, `zu_viele`, `zusatz`, `verweis`, `hash`, `manifest`, `nicht_leer`, `oeffnen`, `info`, `sddl`,
-`lesen`, `loeschen`. Dazu ein Ereignis der Quelle `wb-plattform` im Protokoll Application, Typ Fehler, ID 200 plus Exitcode, Text ohne
-Pfad. Die Meldungsdatei der Quelle (`EventLogMessages.dll`) zeigt den Text als `%1`.
+**Exitcodes und Meldung.** 0 erfolgreich; 64 unbekannter Aufruf (auch `--angleichen` ohne drittes Argument oder mit einem, das nicht
+genau 64 Hexziffern in Kleinbuchstaben sind); 69 nicht Windows; 70 ein Systemaufruf schlug fehl; 71 ein Ordner oder Eintrag ist nicht
+wie gefordert; 73 der Ordner besteht schon. Eine Zeile auf stderr: `wb-ordner <modus>: <code> ordner.<ursache> <pfad> (Fehler
+<zahl>)`; Pfad nur aus `[A-Za-z0-9._/-]` (anderes als `?`), höchstens 200 Zeichen. Ursachen: `laufwerk`, `weg`, `eltern_umgelenkt`,
+`eltern_art`, `eltern_besitzer`, `eltern_liste`, `eltern_fehlt`, `besteht`, `anlegen`, `fehlt`, `art`, `umgelenkt`, `besitzer`, `gruppe`,
+`liste`, `zu_viele`, `zusatz`, `verweis`, `hash`, `manifest`, `nicht_leer`, `oeffnen`, `info`, `sddl`, `lesen`, `loeschen`, `setzen`,
+`name`. Dazu ein Ereignis der Quelle `wb-plattform` im Protokoll Application, Typ Fehler, ID 200 plus Exitcode, Text ohne Pfad;
+bei `--angleichen` mit dem Pfad wie auf stderr (Entscheid des Orchestrators, 08.12.2026: die IT findet so den Eintrag, der das Upgrade
+aufhält). Die Meldungsdatei der Quelle (`EventLogMessages.dll`) zeigt den Text als `%1`. Das Protokoll von `msiexec /l*v` nennt bei
+einer Aktion vom Typ 2 nur den Exitcode (`returned actual error code 71`), nicht die Zeile auf stderr; Ursache und Pfad stehen nur im
+Ereignis.
 
 Fälle: Rust-Tests in `ordnerpruefung/tests.rs` mit einer Attrappe des Systems; `test_bau.py`:
 `test_wxs_product_folder_program_runs_from_binary`, `test_program_of_the_product_folder_imports_only_the_fixed_list`,
@@ -3447,10 +3514,191 @@ VM-Fälle (vor Auslieferung, offen):
 6. W1 und W2: Standardordner und eigener Ordner tragen nach der Installation `ORDNER_RECHTE`, `WbOrdnerPruefen` endet mit 0.
 7. Rollback: Abbruch nach `WbOrdnerAnlegen` (etwa durch einen roten Dienst) entfernt den leeren Ordner; ein Abbruch durch `WbOrdnerAnlegen`
    selbst (73 bei vorhandenem Ordner) läuft `WbOrdnerAnlegenZurueck` nicht (Protokoll `msiexec /l*v`), der vorhandene Ordner bleibt.
-8. Upgrade und Reparatur laufen ohne die drei Aktionen (Protokoll `msiexec /l*v`).
-9. OPEN 05.12.a bleibt: ob die Liste auf vorhandene Unterordner übertragen wird, misst die VM.
+8. Reparatur läuft ohne die vier Aktionen; ein Upgrade läuft nur `WbOrdnerAngleichen` (Protokoll `msiexec /l*v`). alt: „Upgrade und
+   Reparatur laufen ohne die drei Aktionen“.
+9. Gemessen (Windows-VM, 08.12.2026): die Liste wird nicht übertragen. Die Fälle stehen im Nachtrag „Upgrade von einer Fassung mit
+   geerbter Liste“. alt: „OPEN 05.12.a bleibt: ob die Liste auf vorhandene Unterordner übertragen wird, misst die VM.“
 10. API-Set: Process Monitor zeigt beim Lauf von `WbOrdnerAnlegen` und `WbOrdnerPruefen` keinen Dateizugriff auf
    `api-ms-win-core-synch-l1-2-0.dll` außerhalb von `System32`. Zeigt er einen, fällt die Ausnahme der Importliste (dann ohne std).
+
+#### Upgrade von einer Fassung mit geerbter Liste (Nachtrag 08.12.2026)
+
+Befund (Messung in der Windows-VM, 08.12.2026): Upgrade von 0.1.0 (eigener Ordner `C:\WbAlt`, Liste vom Laufwerk geerbt) auf 0.1.1, rc 0,
+die drei Aktionen liefen nicht. Danach trägt der Ordner selbst genau `ORDNER_RECHTE`. `lib` und `bin` tragen aber eine geschützte,
+explizite Liste `O:SYG:SYD:P(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`, und 24
+Dateien darin erben `(A;ID;0x1301bf;;;AU)`, darunter `bin\wb-gate.exe`, `lib\wb-halter.exe` und `lib\wb-helfer.exe`. Authenticated
+Users können so Programme ändern, die als Dienst laufen (Rechteausweitung).
+
+Mechanismus (hergeleitet aus `bau.py` und der Messung, nicht einzeln gemessen): Die Komponente `ordnerrechte:installfolder` ist beim
+Upgrade neu, also setzt `CreateFolders` die Liste aus `MsiLockPermissionsEx` auf den vorhandenen Ordner. Die Kinder trugen bis dahin nur
+vom Laufwerk geerbte Einträge. Die neue, geschützte Liste des Ordners erklärt sie nicht mehr; bei der Weitergabe an die Kinder wird ein
+Kind, dessen Liste sich nicht aus der des Elternordners ableiten lässt, geschützt, und seine geerbten Einträge werden explizit (Regel von
+`ConvertToAutoInheritPrivateObjectSecurity`). Die gemessene Liste von `bin` ist genau die alte, geerbte Liste ohne `ID` und mit `P`; die
+Dateien erben danach von `bin`, auch die neuen aus `InstallFiles`. Welche Funktion msi.dll dafür ruft, ist nicht belegt.
+
+Entscheid des Orchestrators (08.12.2026), fail closed: Beim Upgrade setzt `wb-ordner --angleichen` die Liste rekursiv und prüft den
+ganzen Baum. Weicht ein Ordner oder eine Datei ab, endet die Aktion mit Fehler und die MSI rollt zurück. Ein Upgrade von einer Fassung
+ohne Liste wird nicht abgebrochen; der Update-Weg bleibt.
+
+`WbOrdnerAngleichen` (Typ 3074, direkt nach `InstallFiles`, nur beim Upgrade) läuft so:
+
+1. Weg vom Laufwerk wie `--anlegen` (Elternordner geprüft). Den Produktordner öffnet es relativ zum Elterngriff mit `WRITE_DAC` und
+   `WRITE_OWNER`; ein Umleitungspunkt (`umgelenkt`) oder eine Datei (`art`) bricht ab, ein fehlender Ordner ist 71 `fehlt`.
+2. Erster Gang über den ganzen Baum, ohne Änderung: Jeder Eintrag hat einen Namen nach `stufe_gut` (sonst `name`), ist in der Liste
+   des Ordners und am offenen Griff kein Umleitungspunkt (`umgelenkt`; einer Junction folgt es nie), hat am Griff dieselbe Art wie in der
+   Liste (`art`), eine Datei hat genau einen Namen (`verweis`, ein Hardlink), und der Besitzer ist SYSTEM oder die Administratoren
+   (`besitzer`). Ein solcher Fehler bricht ab, bevor irgendeine Liste gesetzt ist. Grenzen wie bei `--pruefen`: 4096 Einträge, Tiefe 16.
+3. Inhalt vor dem Setzen, nur lesend (Entscheid des Orchestrators, 08.12.2026): dieselbe Prüfung wie Schritt 6, also `manifest.json`
+   gegen die sha256 aus dem dritten Argument, dann jede Datei des Manifests mit Größe und sha256. Jede Datei öffnet es wie die anderen
+   Gänge relativ zum Griff des Elternordners, ohne einem Umleitungspunkt zu folgen; ein Umleitungspunkt an einem Ordner auf dem Weg oder
+   an der Datei ist 71 `umgelenkt` mit dem Pfad dieser Stufe, ein Ordner auf dem Weg, der keiner ist, `art`, eine Datei mit mehr als einem
+   Namen `verweis`. Eine Datei des Manifests, die es nicht öffnen, lesen oder hashen kann, bricht ab (70 `oeffnen`, `lesen` oder `hash`);
+   es überspringt keine. Die Liste von `manifest.json` prüft dieser Schritt nicht: Sie ist noch die der alten Fassung; die Listen prüft
+   Schritt 5. Eine Abweichung endet mit 71 `hash <pfad>` (oder `fehlt`, `art`, `manifest`), bevor irgendeine Liste gesetzt ist.
+   Grund: Gemessen entstand nach einem Abbruch in der Inhaltsprüfung nach dem Setzen ein gemischter Baum (unten); die Prüfung davor
+   vermeidet ihn für jede Datei, die vor dem Upgrade schon abweicht.
+4. Setzen, von oben nach unten: Der Ordner bekommt `ORDNER_RECHTE` (Besitzer, Gruppe, geschützte Liste). Jeder Eintrag darunter bekommt
+   nur die geerbten Einträge aus `ORDNER_RECHTE`, `AI`, nicht geschützt, ohne expliziten Eintrag: Ordner
+   `D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)`, Datei
+   `D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)`. Jeder Ordner kommt vor seinen Einträgen dran:
+   Ab dem gesetzten Ordner kann Authenticated Users darin nichts mehr anlegen, auch keinen Hardlink. Der Aufruf ist
+   `SetKernelObjectSecurity` am offenen Griff (Eintrag relativ zum Griff des Elternordners geöffnet, ohne Folgen eines Umleitungspunkts,
+   eine Datei ohne Zugriff auf ihre Daten). Art und Zahl der Namen prüft es an diesem Griff direkt vor dem Setzen erneut; ein Hardlink auf
+   eine Datei außerhalb bekommt nie eine Liste. Die Besitzer bleiben; scheitert ein Aufruf, ist es 70 `setzen`.
+5. Nachprüfung wie `WbOrdnerPruefen`, über den ganzen Baum: der Ordner `ORDNER_RECHTE` (`wurzel_pruefen`), jeder Eintrag darunter
+   Besitzer SYSTEM oder Administratoren, keine geschützte Liste, nur die geerbten Einträge (`kind_pruefen`), kein Umleitungspunkt, eine
+   Datei mit einem Namen.
+6. Inhalt noch einmal, wie Schritt 3, mit der Kette MSI → `manifest.json` → Dateien: `manifest.json` im Ordner hat genau die sha256
+   aus dem dritten Argument (sonst 71 `hash manifest.json`), und jede Datei des Manifests ist da (sonst `fehlt`), ist eine Datei (sonst
+   `art`) und hat Größe und sha256 des Manifests (sonst `hash`). Dieser Schritt bleibt unverändert nach dem Setzen; er schließt die Lücke
+   zwischen Schritt 3 und dem Setzen. Grund (Entscheid des Orchestrators, 08.12.2026): Unter der alten Fassung konnte jeder Nutzer Dateien
+   ändern. Windows Installer ersetzt eine geänderte unversionierte Datei und eine versionierte Datei mit höherer Versionsangabe nicht
+   (hergeleitet aus den Regeln der Dateiversionen). Einträge, die das Manifest nicht nennt, bleiben erlaubt, wenn Besitzer und Liste
+   stimmen: Die Dateien der alten Fassung liegen noch im Ordner, bis `RemoveExistingProducts` (nach `InstallExecute`) sie entfernt.
+
+alt: „1. Weg […] 2. Erster Gang […] 3. Setzen […] 4. Nachprüfung […] 5. Inhalt, mit der Kette MSI → `manifest.json` → Dateien […]“,
+also ohne die lesende Inhaltsprüfung vor dem Setzen. Die Reihenfolge Liste vor Hash bleibt (Entscheid des Orchestrators, 08.12.2026):
+Schritt 3 kommt nur hinzu, Schritt 6 bleibt, wo er war.
+
+Ein Baum, der schon dem Soll entspricht (jedes spätere Upgrade), läuft ohne Fehler durch und bleibt gleich. Die Schritte 2 und 3 sorgen
+dafür, dass ein fremder Eintrag und eine schon vorher abweichende Datei abbrechen, bevor etwas gesetzt ist.
+
+**Gemischter Stand nach einem Abbruch im Nachgang** (Messung in der Windows-VM, 08.12.2026, zwei Läufe gleich; Fassung ohne Schritt 3):
+Unter 0.1.0 war `manifest.json` geändert, das Upgrade lief mit `--ersatzweg keiner`. `--angleichen` endete in der Inhaltsprüfung nach
+dem Setzen mit 71 `ordner.hash manifest.json`, msiexec mit rc 1603; 0.1.0 blieb installiert. Danach war der Baum gemischt. Der Ordner
+selbst trug wieder die vom Laufwerk geerbte Liste (der Rollback der MSI stellt sie zurück). 15 Einträge (`bin`, `lib`, `lizenzen`,
+`vorlage`, Unterordner und Dateien darin) trugen die geerbte Liste aus `ORDNER_RECHTE` ohne AU, ableitbar aus dem Elternordner nicht.
+13 Dateien (darunter `bin\wb.exe`, `bin\wb-gate.exe`, `lib\wb-halter.exe`, `lizenzen\sbom.cdx.json`) trugen eine geschützte Liste mit
+expliziten Einträgen, darunter `(A;;0x1301bf;;;AU)`. AU-Ändern zählte 14 statt 29 vorher. Rechtevergleich je Pfad, vorher gegen
+nachher, alle 29 Pfade, je SID die Vereinigung der wirksamen Masken (Einträge ohne `IO`) und der vererbten (`OI`/`CI`): 0 Pfade mit
+mehr Rechten für eine SID; 15 Pfade mit weniger (AU verliert `0x1301bf`); 13 Pfade mit gleichen Masken, nur geschützt und explizit;
+1 Pfad unverändert (der Ordner). Neu ist auf 15 Pfaden ein Eintrag `OW` (OWNER RIGHTS) mit `0x1200a9`; Besitzer ist dort SYSTEM oder
+die Administratoren, die schon `FA` haben, und `OW` nimmt dem Besitzer das stille `WRITE_DAC` (hergeleitet aus der Bedeutung von
+OWNER RIGHTS). Der gemischte Stand gibt also niemandem mehr Rechte als der alte; strenger ist er nur zum Teil. Mit Schritt 3 entsteht er
+nur noch, wenn das Setzen selbst oder der Nachgang scheitert. Der Rollback schreibt die alten Listen nicht zurück (Entscheid des
+Orchestrators, 08.12.2026). Das nächste Upgrade gleicht den Stand an: Die Besitzer bleiben SYSTEM oder die Administratoren, also läuft
+Schritt 2 durch, und Schritt 4 setzt jede Liste neu (geprüft in der Attrappe mit den gemessenen Listen,
+`angleichen_gleicht_den_gemischten_stand_an`; in der VM nicht gemessen). alt: „Die Listen, die `--angleichen` vor einem Abbruch gesetzt
+hat, nimmt der Rollback nicht zurück; sie sind strenger als die alten.“
+
+**Abbruch nach `WbOrdnerAngleichen`** (Messung in der Windows-VM, 08.12.2026, MSI mit der Vorgabe `reinstallmode`): Auch ein
+Abbruch nach `WbOrdnerAngleichen` hinterlässt den gemischten Baum. Gemessen: jedes Upgrade von 0.1.0 endete mit rc 1603 an
+`WbEinrichten` mit 71, nachdem `WbOrdnerAngleichen` durchgelaufen war (Ereignis 271 `wb-plattform --einrichten oder --entfernen: Ende mit
+71, Dienst fehlt, oder ein Ort ist umgelenkt oder nicht wie im Vertrag.`). Grund (hergeleitet aus dem Quelltext): `--einrichten` lehnte
+die alte Leserliste von `halter\` und `halter.json` ab (Absatz unten). Nach dem Rollback waren 19 Kinder geschützt, mit expliziter
+AU-Liste. Der Rechtevergleich je Pfad zeigte keinen Zuwachs für AU, BU oder andere SIDs; hinzu kam nur `OW` mit Lesen (`0x1200a9`). Der
+Rollback schreibt die alten Listen des Produktordners nicht zurück; das nächste Upgrade gleicht sie an (oben). Ein Abbruch in einer
+späteren Aktion zählt damit zum Nachgang im Absatz oben. alt: kein Absatz zum Abbruch nach `WbOrdnerAngleichen`.
+
+**Leserliste von `halter\` und `halter.json`** (Entscheid des Orchestrators, 08.12.2026; Vertrag modellweg, OPEN 55): Eine Fassung vor
+dem Dienstteil des Modellwegs trägt an beiden Orten die alte Liste, mit dem Halter als einzigem Leser. Der Schritt im Upgrade liegt nach
+`WbOrdnerAngleichen`, in `WbEinrichten` (`wb-plattform --einrichten`). Er hebt jeden Ort für sich an, nur bei genau der alten Liste:
+erst eine Marke im Level (`leser-halter-offen` beziehungsweise `leser-halter-json-offen`), dann am selben offenen Griff prüfen, die
+neue Liste setzen und zurücklesen. Das Ende ist 0 mit dem Schritt `leser_angehoben`. Jede andere Liste bleibt unverändert und ist 71
+`halter_liste` beziehungsweise `halter_json_liste`; das Upgrade rollt dann zurück. Zwei Zeilen der MSI stehen um `WbEinrichten`, mit
+dessen Bedingung und den Typen aus Teil B4:
+
+| Aktion | `ExeCommand` | `Execute`, `Return` | Typ | Folge |
+|---|---|---|---|---|
+| `WbEinrichtenZurueck` | `--entfernen --rollback` | `rollback`, `ignore` | 3410 | direkt vor `WbEinrichten`, nach `WbEinrichtenErstFertig` |
+| `WbEinrichtenFertig` | `--einrichten` | `commit`, `ignore` | 3666 | direkt nach `WbEinrichten`, vor `StartServices` |
+
+Scheitert das Upgrade an `WbEinrichten` oder danach, setzt `WbEinrichtenZurueck` jeden Ort mit eigener Marke auf die alte Liste zurück,
+nur wenn er genau die neue trägt; die Marke geht. Die Fassung, die zurückkommt, findet so ihre Liste wieder. Geht das Upgrade durch,
+ruft `WbEinrichtenFertig` noch einmal `--einrichten`; es hebt nichts mehr an und entfernt die Marken. Das ist kein Widerspruch zum
+Produktordner: Dort schreibt der Rollback keine alte Liste zurück, hier nimmt die alte Liste nur einen Leser weg. Ohne diese Marken
+und ohne `erst-offen` nimmt `--entfernen --rollback` nur eine eigene leere Ebene, bei einem Upgrade also nichts. Fälle:
+`rust/crates/plattform/src/einrichten/tests.rs` (`update_hebt_die_alte_leserliste_an`, `update_hebt_nur_den_alten_teil_an`,
+`update_mit_abweichender_alter_liste_ist_71`, `der_setzer_prueft_am_griff_und_liest_zurueck`,
+`rollback_stellt_die_alte_leserliste_wieder_her`, `rollback_der_leser_nur_mit_eigener_marke_und_neuer_liste`, Gegenprobe
+`update_mit_der_alten_leserliste_ohne_setzer_ist_71`); `test_bau.py`: `test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services`
+und die Rotfälle `leser …` in `test_tor_red_cases`. In der VM nicht gemessen. alt: „`--einrichten` lehnt die alte Leserliste mit 71 ab;
+einen Weg zur Ergänzung gibt es noch nicht.“
+
+**Ersatzweg der alten Dateien** (Entscheid des Orchestrators, 08.12.2026, nach der Messung in der Windows-VM): `bau.py wxs`, `bau.py msi`
+und `bau.py msi-tor` haben `--ersatzweg reinstallmode|keiner`, Vorgabe `reinstallmode` (`ERSATZWEG_VORGABE`). `reinstallmode` setzt die
+Eigenschaft `REINSTALLMODE` auf `amus` (`a`: jede Datei wird ersetzt). `keiner` lässt die Regel des Installers und bleibt nur als
+Schalter für Messungen. Das Tor (`msi-tor`) erwartet den Weg des Baus: mit `reinstallmode` genau eine Zeile `REINSTALLMODE` mit `amus`,
+mit `keiner` keine; eine andere Zahl von Zeilen, ein anderer Wert oder ein unbekannter Weg ist `msi_ersatzweg`. Grund (gemessen in der
+Windows-VM, 08.12.2026): Nur `reinstallmode` ersetzt einen geänderten alten Stand. Mit `reinstallmode` liefen U-ersetzt mit
+`bin\wb-gate.exe` und U-manifest mit rc 0, danach trug die Datei die sha256 der Stufe. Mit `keiner` bricht jedes solche Upgrade ab: an
+`manifest.json` mit 71 `ordner.hash`, an `bin\wb-gate.exe` schon beim Planen mit Fehler 2753 (Befund 2: `WbVorstartGate` verweist mit
+`FileRef` auf diese Datei; der Installer ersetzt sie wegen der höheren Versionsangabe nicht und kann die Aktion nicht planen, rc 1603,
+bei der Fassung mit und ohne `WbOrdnerAngleichen`). Ein manipulierter alter Stand bliebe mit `keiner` also dauerhaft stehen.
+`RemoveExistingProducts` vor `InstallInitialize` ist kein Weg: diese Folge scheiterte mit 0xC0000135 (Abschnitt MSI-Bau,
+`UPGRADE_FOLGE`). Fail closed gilt mit beiden Wegen. alt: „Vorgabe `keiner` […] offen bis zur VM-Messung“; das Tor meldete nur einen
+anderen Wert als `amus`.
+
+**Fremder Besitzer: Abbruch** (Entscheid des Orchestrators, 08.12.2026). `wb-ordner` übernimmt eine fremde Datei nicht, setzt keinen
+Besitz um und löscht nichts. Unter einer Fassung mit geerbter Liste konnte jeder angemeldete Nutzer im Produktordner Dateien anlegen und
+so das Upgrade aufhalten. Ereignis 271 nennt dann Ursache und Pfad, etwa `wb-ordner --angleichen: 71 ordner.besitzer lib/fremd.txt
+(Fehler 0)`.
+
+Fälle: Rust-Tests in `ordnerpruefung/tests.rs` (`angleichen_macht_den_baum_nach_dem_upgrade_gleich`,
+`angleichen_ist_bei_einem_gleichen_baum_ohne_fehler`, `angleichen_aendert_nichts_bei_einem_fremden_eintrag`,
+`angleichen_prueft_das_ergebnis`, `angleichen_prueft_den_inhalt_gegen_die_msi`, `angleichen_bricht_bei_jedem_gescheiterten_aufruf_ab`,
+`angleichen_wird_mit_ordner_und_sha256_aufgerufen`, `das_ereignis_von_angleichen_nennt_den_pfad`,
+`angleichen_prueft_den_inhalt_vor_jedem_setzen` (Abweichung in Schritt 3: kein Aufruf von `setzen`, jede Liste wie vorher, je Pfad
+geprüft), `angleichen_liest_vor_dem_setzen_und_danach_noch_einmal` (Reihenfolge der Aufrufe in der Attrappe),
+`angleichen_prueft_den_inhalt_auch_nach_dem_setzen`, `eine_datei_des_manifests_wird_am_griff_geprueft`,
+`der_inhalt_wird_vor_dem_setzen_auch_bei_alter_liste_gelesen`, `angleichen_gleicht_den_gemischten_stand_an`); `test_bau.py`:
+`test_conditions_of_the_actions_of_the_product_folder`, `test_wxs_angleichen_takes_the_sha256_of_the_manifest_and_the_way_to_replace`,
+`test_tor_angleichen_with_the_sha256_of_the_staged_manifest`, `test_tor_ersatzweg_of_the_build`, `test_msi_tor_command` und die
+Rotfälle `angleichen …` und `anderer ersatzweg` in `test_tor_red_cases`.
+
+VM-Fälle „Upgrade von einer Fassung mit geerbter Liste“ (vor Auslieferung; U-neu, U-gegen, U-abbruch und W1 gemessen grün in der
+Windows-VM, 08.12.2026, an der Fassung ohne Schritt 3; die Fälle mit Schritt 3 und der neuen Vorgabe sind offen). Ausgang jeweils:
+0.1.0 nach `C:\WbAlt`, Liste vom Laufwerk geerbt, dann Upgrade mit `msiexec /i <neu> /l*v`:
+
+- U-neu: rc 0. Im Protokoll lief `WbOrdnerAngleichen`; `WbOrdnerAnlegen`, `WbOrdnerAnlegenZurueck` und `WbOrdnerPruefen` liefen nicht.
+  Der Ordner trägt `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)` (Reihenfolge und `AI`
+  ohne Belang). Jeder Unterordner trägt nur `(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)`, ohne
+  `P`; jede Datei nur `(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)`. Kein Eintrag im Baum nennt AU, auch
+  `bin\wb-gate.exe` und `lib\wb-helfer.exe` nicht.
+- U-gegen: dasselbe mit der Fassung ohne `WbOrdnerAngleichen`: AU-Ändern wie im Befund.
+- U-abbruch: vor dem Upgrade als Administrator `mklink /J C:\WbAlt\lib\j C:\NutzerZielU` (im Ziel `marke.txt`). Erwartet: Exitcode 71,
+  Ereignis 271 mit `wb-ordner --angleichen: 71 ordner.umgelenkt lib/j (Fehler 0)`, msiexec rc 1603, 0.1.0 bleibt installiert, Junction,
+  Ziel und dessen Liste unverändert, die Listen unter `C:\WbAlt` unverändert. Zweiter Fall: eine Datei `lib\fremd.txt`, als Nutzer ohne
+  Administratorrecht angelegt: 71, Ereignis `… 71 ordner.besitzer lib/fremd.txt (Fehler 0)`, rc 1603.
+- U-ersetzt: unter 0.1.0 eine Programmdatei des Manifests an Ort und Stelle ändern, mit höherer Versionsangabe, je einmal
+  `bin\wb-gate.exe` (eine Aktion verweist mit `FileRef` darauf) und `bin\wb.exe` (keine Aktion). Mit der Vorgabe `reinstallmode`:
+  rc 0, danach die Datei der MSI (sha256 wie im Manifest), 0 Einträge mit AU-Ändern. Gegenprobe mit `--ersatzweg keiner`: rc 1603; an
+  `bin\wb-gate.exe` Fehler 2753 beim Planen (gemessen an der Fassung ohne Schritt 3), an `bin\wb.exe` Ereignis `… 71 ordner.hash
+  bin/wb.exe (Fehler 0)`; 0.1.0 bleibt, die Listen unter `C:\WbAlt` wie vor dem Upgrade (Vergleich je Pfad `geaendert=0`).
+- U-manifest: unter 0.1.0 `manifest.json` ändern. Mit der Vorgabe `reinstallmode`: rc 0 und danach die `manifest.json` der MSI
+  (gemessen). Gegenprobe mit `--ersatzweg keiner`: rc 1603, Ereignis `… 71 ordner.hash manifest.json (Fehler 0)`, 0.1.0 bleibt, und
+  der Baum ist unverändert wie vor dem Upgrade (Vergleich je Pfad `geaendert=0`). alt: An der Fassung ohne Schritt 3 gemessen
+  `gleich=1 geaendert=28` (gemischter Stand, oben).
+- W1 als Kontrolle: Erstinstallation unverändert, `WbOrdnerAngleichen` läuft nicht.
+- L-neu (Leserliste): 0.1.0 mit der alten Leserliste, Upgrade mit der Vorgabe. Erwartet: rc 0; im MSI-Protokoll laufen `WbEinrichten` und
+  danach `WbEinrichtenFertig`; von `WbEinrichten` ein Ereignis 200 mit der Zahl 3 (`leser_angehoben`). `halter\` trägt `(A;;0x1200a9;;;<wb-modellweg>)`, `halter.json`
+  `(A;;FR;;;<wb-modellweg>)`, je nach dem Eintrag des Halters. Die Marken `leser-halter-offen` und `leser-halter-json-offen` sind weg.
+  Kein Eintrag im Baum nennt AU mit Ändern.
+- L-fremd: unter 0.1.0 an `halter\` von Hand einen fremden Leser ergänzen (etwa `icacls … /grant BU:(RX)`). Erwartet: rc 1603 an
+  `WbEinrichten`, Ereignis 271 (Ende 71 `halter_liste`); die Liste von `halter\` und `halter.json` unverändert, keine Marke.
+- L-abbruch: Upgrade, das nach `WbEinrichten` scheitert (etwa ein Dienst, der bei `StartServices` nicht startet). Erwartet: rc 1603;
+  danach tragen `halter\` und `halter.json` wieder genau die alte Liste, und beide Marken sind weg (`WbEinrichtenZurueck`: Ereignis 200
+  mit der Zahl 3, `leser_zurueck`).
 
 ### Entfernen und `PURGE=1` (Teil B4, OPEN 42 b, Nachtrag 03.12.2026)
 

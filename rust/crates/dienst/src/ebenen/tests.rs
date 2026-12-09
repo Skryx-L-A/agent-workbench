@@ -553,6 +553,87 @@ fn ein_konto_mit_unterstrich_ist_kein_admin_und_gibt_einen_hinweis() {
     );
 }
 
+/// Contract, Nachtrag 04.12.2026 (Hinweise der Pflichtendatei): an admin gets `pflichtenhinweise` with the index of every customer of
+/// `optionen.ki_kennzeichnung` without a counterpart in `kunden` of the settings file, never the name; nobody else gets the field, and it
+/// is missing without a notice, without the file and when the duty file fails.
+#[test]
+fn ein_admin_bekommt_die_hinweise_der_pflichtendatei_ohne_namen() {
+    let mit = |kennzeichnung: Value| {
+        vorgabe::laden(&bytes_der(&json!({
+            "admins": ["anna"], "leseklassen": [],
+            "werte": {"optionen.ki_kennzeichnung": kennzeichnung}
+        })))
+        .expect("the file stays valid")
+    };
+    let admin = "ps_00000000000000000000000000000b01";
+    let laden = |fv| {
+        let mut eb = Ebenen::laden(Some(Ok(fv)), vec!["intern".into()], Vec::new(), true, |k| {
+            (k == "anna").then(|| admin.to_owned())
+        });
+        eb.einstellungsdatei = Some(
+            serde_json::to_vec(&json!({
+                "fassung": 1, "klassen": ["intern"],
+                "routen": [{"schluessel": "r", "art": "lokal", "klasse": "intern"}],
+                "kunden": [{"schluessel": "k-k"}],
+                "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []}
+            }))
+            .expect("bytes"),
+        );
+        eb
+    };
+    let eb = laden(mit(json!({
+        "k-k": {"an": true, "text": "T", "orte": ["doku"]},
+        "k-x": {"an": false, "text": "T", "orte": []},
+        "a-geheim": {"an": true, "text": "T", "orte": ["doku"]}
+    })));
+    assert_eq!(eb.startcode(), None);
+    let m = eb.nachricht(Some(admin));
+    assert_eq!(m["admin"], json!(true));
+    assert_eq!(
+        m["pflichtenhinweise"],
+        json!([
+            {"code": "ebenen.kunde_unbekannt", "index": 0},
+            {"code": "ebenen.kunde_unbekannt", "index": 2}
+        ]),
+        "sorted byte for byte: a-geheim, k-k, k-x"
+    );
+    let text = serde_json::to_string(&m["pflichtenhinweise"]).expect("text");
+    assert!(
+        !text.contains("a-geheim") && !text.contains("k-x"),
+        "no name"
+    );
+    let fremd = eb.nachricht(Some("ps_00000000000000000000000000000c01"));
+    assert!(fremd.get("pflichtenhinweise").is_none(), "only an admin");
+    assert!(eb.nachricht(None).get("pflichtenhinweise").is_none());
+    // every customer known: no field
+    let alle = laden(mit(
+        json!({"k-k": {"an": true, "text": "T", "orte": ["doku"]}}),
+    ));
+    assert!(
+        alle.nachricht(Some(admin))
+            .get("pflichtenhinweise")
+            .is_none()
+    );
+    // without the settings file and with a file that fails contract 2: no field (an error is no notice)
+    let mut ohne = laden(mit(
+        json!({"k-x": {"an": true, "text": "T", "orte": ["doku"]}}),
+    ));
+    assert_eq!(ohne.pflichtenhinweise().len(), 1);
+    ohne.einstellungsdatei = Some(b"{".to_vec());
+    assert!(
+        ohne.nachricht(Some(admin))
+            .get("pflichtenhinweise")
+            .is_none()
+    );
+    ohne.einstellungsdatei = None;
+    assert_eq!(ohne.pflichtenhinweise(), Vec::<Value>::new());
+    assert!(
+        ohne.nachricht(Some(admin))
+            .get("pflichtenhinweise")
+            .is_none()
+    );
+}
+
 /// Stage 3 and 4 on a real socket (DI-E1 points 4 and 5): a stand-in helper reads the request to its end (the service closes its
 /// writing side) and answers as told.
 #[cfg(unix)]
@@ -685,4 +766,24 @@ mod socket {
         h.join().expect("helper");
         let _ = std::fs::remove_file(&p);
     }
+}
+
+/// `protokoll_fehlt` (DI-P3): the classes of the settings file stay; the Firmenvorgabe does not count (code `firmenvorgabe.protokoll`,
+/// no admin, no value of the company, no assignment).
+#[test]
+fn protokoll_fehlt_behaelt_die_klassen() {
+    let klassen = vec!["intern".to_string(), "vertraulich".to_string()];
+    let eb = Ebenen::protokoll_fehlt(klassen.clone());
+    assert_eq!(
+        eb.stand.klassen, klassen,
+        "the classes of the settings file stay"
+    );
+    let v = eb
+        .vorgabe
+        .as_ref()
+        .expect("the state names the Firmenvorgabe");
+    assert_eq!(v.code, Some(crate::vorgabezeile::PROTOKOLL));
+    assert!(!v.gesperrt);
+    assert_eq!(eb.zuordnung, Vec::<(String, String)>::new());
+    assert!(eb.einstellungsdatei.is_none());
 }

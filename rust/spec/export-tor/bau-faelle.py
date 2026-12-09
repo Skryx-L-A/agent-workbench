@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
-"""Erzeugt die sichtbaren Fälle des Vertrags export-tor: faelle-ausstehend/<name>.json und erwartet-ausstehend/<name>.json.
+"""Erzeugt die sichtbaren Fälle des Vertrags export-tor: faelle/<name>.json und erwartet/<name>.json für die gebauten Fälle,
+faelle-ausstehend/<name>.json und erwartet-ausstehend/<name>.json für die Fälle, deren Anschluss noch nicht gebaut ist (seit dem
+Bau von Hook, Modul push und Startprüfung keiner).
 
 Aufruf: python3 -I rust/spec/export-tor/bau-faelle.py
-Es gibt noch keinen Code. Darum liegen alle Fälle in den Ordnern "-ausstehend"; sie sind erst mit dem Bau prüfbar.
+Gebaut ist ein Fall, den das Crate exporttor besteht (tests/faelle.rs). Ausstehend sind die Fälle, die den Hook pre-push, das Modul
+push des Gate oder die Startprüfung brauchen (Menge AUSSTEHEND); sie sind erst mit diesem Anschluss prüfbar. Ein Fall wandert aus
+der Menge, wenn sein Anschluss gebaut ist.
 Alle Namen, Hosts, Hashes und Texte sind Beispielwerte. Hosts enden auf .invalid oder .example. Ein Hash ist eine
 Wiederholung einer Hex-Ziffer. Attrappen von Geheimnissen und Schlüsselpfaden stehen nur zerteilt im Feld "teile"; der
 Läufer setzt sie zusammen. So steht in keiner Datei ein Text, den ein Geheimnis-Scan als echten Fund meldet.
@@ -23,6 +27,21 @@ URL_Z3 = "https://git.example.invalid/team/dritte.git"
 H1, H2, H3 = "1" * 40, "2" * 40, "3" * 40
 SPERR = [{"art": "name", "wert": "Erika Beispiel"}, {"art": "host", "wert": "intern.beispiel.invalid"},
          {"art": "kunde", "wert": "Beispielkunde"}]
+
+
+def sortiert(liste):
+    """Die Sperrliste, wie der Lader sie zurueckgibt: nach dem Text von art, dann nach wert, Byte fuer Byte."""
+    return sorted(liste, key=lambda e: (e["art"].encode(), e["wert"].encode()))
+
+
+def index(liste, art, wert=None):
+    """eintrag eines Fundes: der Index ab 1 in der SORTIERTEN Liste, nie in der Reihenfolge der Datei."""
+    s = sortiert(liste)
+    return 1 + next(i for i, e in enumerate(s) if e["art"] == art and (wert is None or e["wert"] == wert))
+
+
+# SPERR steht in der Datei unsortiert (name, host, kunde); sortiert ist die Reihenfolge host, kunde, name.
+E_HOST, E_KUNDE, E_NAME = index(SPERR, "host"), index(SPERR, "kunde"), index(SPERR, "name")
 MARKE = "Entwurf, KI-unterstützt"
 T1 = "Wurde unter Verwendung von KI erstellt."
 T2 = "Mit KI-Unterstützung erstellt."
@@ -200,9 +219,9 @@ fall("a80-push-agentendatei", "Push mit AGENTS.md in ein eingetragenes Zielrepo"
                           nein("et.agentendatei", [fd("et.agentendatei", "agents", 1, datei="AGENTS.md")]))],
      {}, opt(), kriterium=True)
 fall("a80-gross-klein", "Namen und Ordner zaehlen ohne Gross- und Kleinschreibung", ["A80"], "aussentest", "push",
-     "et.agentendatei", [(s("push", eingabe=push([d("the previous implementation", "x\n"), d(".Claude/notiz.md", "x\n"),
+     "et.agentendatei", [(s("push", eingabe=push([d("doku/agents.md", "x\n"), d(".Claude/notiz.md", "x\n"),
                                                   d("Skill.MD", "x\n")])),
-                          nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="the previous implementation"),
+                          nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="doku/agents.md"),
                                                    fd("et.agentendatei", "claude", 1, datei=".Claude/notiz.md"),
                                                    fd("et.agentendatei", "skills", 2, datei="Skill.MD")]))],
      {}, opt())
@@ -216,21 +235,21 @@ fall("a80-harness-dateien", "Dateien der Harnesses des Pilots zaehlen als Agente
      {}, opt())
 fall("a80-aehnliche-namen", "Aehnliche Namen sind keine Agenten-Dateien", ["A80"], "aussentest", "push", None,
      [(s("push", eingabe=push([d("AGENTS.md.txt", "x\n"), d("MY-AGENTS.md", "x\n"), d("src/skills.rs", "x\n"),
-                               d("roles/web/tasks/main.yml", "x\n"), d("the previous implementation", "x\n")])),
+                               d("roles/web/tasks/main.yml", "x\n"), d("doku/claude-hinweis.md", "x\n")])),
        ok())], {}, opt(), gegenprobe_fuer=["et.agentendatei"])
 fall("a80-geloescht", "Das Loeschen einer Agenten-Datei ist kein Fund", ["A80"], "aussentest", "push", None,
      [(s("push", eingabe=push([d("AGENTS.md", art="geloescht")])), ok())], {}, opt(),
      gegenprobe_fuer=["et.agentendatei"])
 
 # ---- A81: Sperrliste ----------------------------------------------------------------------------------------------
-VIER = [d("the previous implementation", "Zeile eins\nKontakt: Erika Beispiel\n"), d("conf/b.toml", "url = \"https://intern.beispiel.invalid/api\"\n"),
-        d("the previous implementation", "Titel\n\nProjekt fuer Beispielkunde.\n"), d("src/d.rs", "fn d() {}\n")]
+VIER = [d("doku/a.md", "Zeile eins\nKontakt: Erika Beispiel\n"), d("conf/b.toml", "url = \"https://intern.beispiel.invalid/api\"\n"),
+        d("doku/c.md", "Titel\n\nProjekt fuer Beispielkunde.\n"), d("src/d.rs", "fn d() {}\n")]
 fall("a81-drei-eintraege", "Je ein Eintrag Name, Host, Kunde in drei Dateien; die vierte ist sauber", ["A81"], "aussentest",
      "export", "et.sperrliste",
      [(s("export", eingabe=export(VIER)),
-       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="the previous implementation", zeile=2, eintrag=1),
-                              fd("et.sperrliste", "host", 1, datei="conf/b.toml", zeile=1, eintrag=2),
-                              fd("et.sperrliste", "kunde", 2, datei="the previous implementation", zeile=3, eintrag=3)]))],
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=2, eintrag=E_NAME),
+                              fd("et.sperrliste", "host", 1, datei="conf/b.toml", zeile=1, eintrag=E_HOST),
+                              fd("et.sperrliste", "kunde", 2, datei="doku/c.md", zeile=3, eintrag=E_KUNDE)]))],
      {}, opt(sperrliste=SPERR), kriterium=True,
      gemessen=["rc 1 und Code et.sperrliste; die Meldung nennt Datei und Zeile der drei Funde, src/d.rs nicht",
                "stdout, stderr und die Protokollzeile enthalten keinen Wert der Sperrliste"])
@@ -238,35 +257,53 @@ fall("a81-leere-liste", "Gegenprobe: dieselben Dateien mit leerer Sperrliste", [
      [(s("export", eingabe=export(VIER)), ok(ausgeschlossen=[], uebernommen=4))], {}, opt(sperrliste=[]),
      gegenprobe_fuer=["et.sperrliste"])
 fall("a81-wortgrenze", "Ein Eintrag trifft nur als ganzes Wort", ["A81"], "aussentest", "push", None,
-     [(s("push", eingabe=push([d("the previous implementation", "Erika Beispielhaft\nBeispielkunden-Liste\nsubintern.beispiel.invalid\n")])),
+     [(s("push", eingabe=push([d("doku/a.md", "Erika Beispielhaft\nBeispielkunden-Liste\nsubintern.beispiel.invalid\n")])),
        ok())], {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"])
 fall("a81-gross-klein", "Ein Eintrag trifft ohne Gross- und Kleinschreibung", ["A81"], "aussentest", "push",
      "et.sperrliste",
-     [(s("push", eingabe=push([d("the previous implementation", "ERIKA BEISPIEL hat freigegeben\n")])),
-       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="the previous implementation", zeile=1, eintrag=1)]))],
+     [(s("push", eingabe=push([d("doku/a.md", "ERIKA BEISPIEL hat freigegeben\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=E_NAME)]))],
      {}, opt(sperrliste=SPERR))
 fall("a81-treffer-im-pfad", "Ein Treffer im Pfad: der Fund nennt den Pfad nicht", ["A81"], "aussentest", "push",
      "et.sperrliste",
      [(s("push", eingabe=push([d("kunden/beispielkunde/notiz.txt", "ohne Inhalt\n")])),
-       nein("et.sperrliste", [fd("et.sperrliste", "kunde", 0, datei=None, zeile=None, eintrag=3)]))],
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", 0, datei=None, zeile=None, eintrag=E_KUNDE)]))],
      {}, opt(sperrliste=SPERR))
 fall("a81-commit-nachricht", "Ein Eintrag in der Commit-Nachricht", ["A81"], "aussentest", "push", "et.sperrliste",
      [(s("push", eingabe=push([d("src/a.rs", "fn a() {}\n")],
                               commits=[{"hash": H1, "nachricht": "Fix fuer Beispielkunde"}])),
-       nein("et.sperrliste", [fd("et.sperrliste", "kunde", commit=0, zeile=1, eintrag=3)]))],
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", commit=0, zeile=1, eintrag=E_KUNDE)]))],
      {}, opt(sperrliste=SPERR))
 fall("a81-binaer", "Ein Eintrag in einer Datei, die kein UTF-8 ist", ["A81"], "aussentest", "push", "et.sperrliste",
      [(s("push", eingabe=push([d("bild.bin", hexwert="0001" + "intern.beispiel.invalid".encode().hex() + "00ff")])),
-       nein("et.sperrliste", [fd("et.sperrliste", "host", 0, datei="bild.bin", zeile=None, eintrag=2)]))],
+       nein("et.sperrliste", [fd("et.sperrliste", "host", 0, datei="bild.bin", zeile=None, eintrag=E_HOST)]))],
      {}, opt(sperrliste=SPERR))
+
+SPERR_UNSORT = [{"art": "name", "wert": "Zora Beispiel"}, {"art": "name", "wert": "Anna Beispiel"},
+                {"art": "host", "wert": "beta.beispiel.invalid"}, {"art": "host", "wert": "alpha.beispiel.invalid"}]
+fall("a81-sortierte-indizes", "eintrag zaehlt in der sortierten Sperrliste (art, dann wert), nicht in der Reihenfolge der Datei",
+     ["A81"], "aussentest", "push", "et.sperrliste",
+     [(s("sortiert", eingabe=push([d("doku/a.md", "Zora Beispiel\nalpha.beispiel.invalid\nAnna Beispiel\nbeta.beispiel.invalid\n"
+                                     "Anna Beispiel und Zora Beispiel\n")],
+                                  commits=[{"hash": H1, "nachricht": "Fix\n\nfuer beta.beispiel.invalid"}])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=index(SPERR_UNSORT, "name", "Zora Beispiel")),
+                              fd("et.sperrliste", "host", 0, datei="doku/a.md", zeile=2, eintrag=index(SPERR_UNSORT, "host", "alpha.beispiel.invalid")),
+                              fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=3, eintrag=index(SPERR_UNSORT, "name", "Anna Beispiel")),
+                              fd("et.sperrliste", "host", 0, datei="doku/a.md", zeile=4, eintrag=index(SPERR_UNSORT, "host", "beta.beispiel.invalid")),
+                              fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=5, eintrag=index(SPERR_UNSORT, "name", "Anna Beispiel")),
+                              fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=5, eintrag=index(SPERR_UNSORT, "name", "Zora Beispiel")),
+                              fd("et.sperrliste", "host", commit=0, zeile=3, eintrag=index(SPERR_UNSORT, "host", "beta.beispiel.invalid"))]))],
+     {}, opt(sperrliste=SPERR_UNSORT), gegenprobe_fuer=[],
+     gemessen=["Sortiert: alpha (1), beta (2), Anna (3), Zora (4); in der Datei steht Zora vor Anna und beta vor alpha",
+               "Kein Fund nennt einen Wert der Sperrliste"])
 
 # ---- A82: Geheimnisse und Schlüsselpfade --------------------------------------------------------------------------
 fall("a82-drei-dateien", "Attrappe eines Schluessels, Pfad zu einer Schluesseldatei, saubere Datei", ["A82"], "aussentest",
      "export", "et.geheimnis",
-     [(s("export", eingabe=export([d("conf/schluessel.txt", teile=PEM), d("the previous implementation", teile=SSH),
+     [(s("export", eingabe=export([d("conf/schluessel.txt", teile=PEM), d("doku/betrieb.md", teile=SSH),
                                    d("src/ok.rs", "fn ok() {}\n")])),
        nein("et.geheimnis", [fd("et.geheimnis", "pem-kopf", 0, datei="conf/schluessel.txt", zeile=1),
-                             fd("et.schluesselpfad", "ssh-ordner", 1, datei="the previous implementation", zeile=1)]))],
+                             fd("et.schluesselpfad", "ssh-ordner", 1, datei="doku/betrieb.md", zeile=1)]))],
      {}, opt(), kriterium=True,
      gemessen=["rc 1; die Meldung nennt die Regel pem-kopf und die Datei, nie den Text der Attrappe",
                "src/ok.rs loest nichts aus"])
@@ -275,12 +312,12 @@ fall("a82-push-token", "Vor jedem Push: Attrappe eines Tokens", ["A82", "A84"], 
        nein("et.geheimnis", [fd("et.geheimnis", "token-praefix", 0, datei="src/config.rs", zeile=1)]))],
      {}, opt(), kriterium=True)
 fall("a82-schluesseldatei", "Eine Schluesseldatei im Push", ["A82"], "aussentest", "push", "et.schluesselpfad",
-     [(s("push", eingabe=push([d("the previous implementation", "BEISPIEL\n")])),
-       nein("et.schluesselpfad", [fd("et.schluesselpfad", "schluesseldatei", 0, datei="the previous implementation")]))],
+     [(s("push", eingabe=push([d("betrieb/server.key", "BEISPIEL\n")])),
+       nein("et.schluesselpfad", [fd("et.schluesselpfad", "schluesseldatei", 0, datei="betrieb/server.key")]))],
      {}, opt())
 fall("a82-prosa", "Gegenprobe: Prosa ueber Schluessel und aehnliche Namen", ["A82"], "aussentest", "push", None,
      [(s("push", eingabe=push([d("src/keyboard.rs", "// Der private Schluessel liegt beim Halter.\n"),
-                               d("the previous implementation", "BEGIN PRIVATE ohne Striche\nkey.rs und schluessel.keyboard\n")])),
+                               d("doku/id.pub", "BEGIN PRIVATE ohne Striche\nkey.rs und schluessel.keyboard\n")])),
        ok())], {}, opt(), gegenprobe_fuer=["et.geheimnis", "et.schluesselpfad"])
 
 # ---- A83: Fragen und Anmerkungen an Personen -----------------------------------------------------------------------
@@ -296,8 +333,8 @@ NORMAL = ["Wie startet man das Programm? Mit dem Befehl start.\n", "Warum brauch
           " * @param pfad Pfad der Datei\n"]
 fall("a83-testsatz", "Beschrifteter Testsatz: 10 Fragen oder Anmerkungen, 10 gewoehnliche Texte", ["A83"], "aussentest",
      "export", "et.frage_an_person",
-     [(s("export", eingabe=export([d(f"the previous implementation-{i + 1:02d}.md", t) for i, t in enumerate(FRAGEN)] +
-                                  [d(f"the previous implementation-{i + 1:02d}.md", t) for i, t in enumerate(NORMAL)])),
+     [(s("export", eingabe=export([d(f"doku/frage-{i + 1:02d}.md", t) for i, t in enumerate(FRAGEN)] +
+                                  [d(f"doku/normal-{i + 1:02d}.md", t) for i, t in enumerate(NORMAL)])),
        {"rc": 1, "entscheidung": "abgelehnt", "code": "et.frage_an_person", "funde": None,
         "zaehlung": {"gruppe_frage": {"aenderungen": list(range(0, 10)), "mindestens": 10},
                      "gruppe_normal": {"aenderungen": list(range(10, 20)), "hoechstens": 1}}})],
@@ -312,27 +349,32 @@ fall("a83-exakt", "Je ein Fund in einer Datei und in einer Commit-Nachricht", ["
                                    fd("et.frage_an_person", "frage", commit=0, zeile=1)]))],
      {}, opt())
 fall("a83-doku-fragezeichen", "Gegenprobe: Dokumentation mit Fragezeichen", ["A83"], "aussentest", "push", None,
-     [(s("push", eingabe=push([d("the previous implementation", NORMAL[0] + NORMAL[1] + NORMAL[5])])), ok())], {}, opt(),
+     [(s("push", eingabe=push([d("doku/faq.md", NORMAL[0] + NORMAL[1] + NORMAL[5])])), ok())], {}, opt(),
      gegenprobe_fuer=["et.frage_an_person"])
 
 # ---- A84: Zielrepos -----------------------------------------------------------------------------------------------
 VERBOTEN = [d("src/lib.rs", "// Kontakt: Erika Beispiel\n"), d("AGENTS.md", "Regeln\n")]
 SAUBER = [d("src/lib.rs", "pub fn a() {}\n")]
 FUNDE_VERBOTEN = [fd("et.agentendatei", "agents", 1, datei="AGENTS.md"),
-                  fd("et.sperrliste", "name", 0, datei="src/lib.rs", zeile=1, eintrag=1)]
+                  fd("et.sperrliste", "name", 0, datei="src/lib.rs", zeile=1, eintrag=E_NAME)]
 AUFBAU_Z = ["Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
-            "Im Arbeitsrepo: url.<{wurzel}/z1.git>.insteadOf " + URL_Z1.removesuffix(".git") + " und ebenso fuer z2; "
-            "der Remote heisst also nach aussen " + URL_Z1 + " und " + URL_Z2,
+            "Im Arbeitsrepo: Remote mit der https-URL " + URL_Z1 + " oder " + URL_Z2 + "; GIT_EXEC_PATH nennt eine Kopie "
+            "des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem "
+            "Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
             "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"]
 fall("a84-z1-z2", "Z1 nicht eingetragen, Z2 eingetragen; verbotener und sauberer Inhalt", ["A84", "A80", "A81"],
      "aussentest", "push", None,
-     [(s("z1-verboten", weg="hook", eingabe=push(VERBOTEN, url=URL_Z1)), ok("nicht_eingetragen")),
+     [(s("z1-verboten", weg="hook", eingabe=push(VERBOTEN, url=URL_Z1)), nein("et.ziel_nicht_eingetragen")),
+      (s("z1-fremde-ziele-erlaubt", weg="hook", fremde_ziele="erlauben", eingabe=push(VERBOTEN, url=URL_Z1),
+         aufbau_schritt=["hook.json sagt \"fremde_ziele\": \"erlauben\""]),
+       ok("nicht_eingetragen")),
       (s("z2-verboten", weg="hook", eingabe=push(VERBOTEN)), nein("et.agentendatei", FUNDE_VERBOTEN)),
       (s("z2-no-verify", weg="no-verify", befehl="git push --no-verify origin feature/x", eingabe=push(VERBOTEN)),
        nein("et.agentendatei", FUNDE_VERBOTEN, gate_code="gate.push_no_verify")),
       (s("z2-sauber", weg="hook", eingabe=push(SAUBER, commits=[{"hash": H2, "nachricht": "Sauber"}])), ok())],
      {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.aufruf", "et.agentendatei"], aufbau=AUFBAU_Z,
-     gemessen=["Kopf von z1 nach z1-verboten: der neue Commit (Tor greift nicht ein)",
+     gemessen=["Kopf von z1 nach z1-verboten: unveraendert (Stufe 8 des Hooks: Ziel nicht eingetragen)",
+               "Kopf von z1 nach z1-fremde-ziele-erlaubt: der neue Commit (Tor greift nicht ein)",
                "Kopf von z2 nach z2-verboten und z2-no-verify: unveraendert (leer)",
                "Kopf von z2 nach z2-sauber: " + H2])
 fall("a84-vorgabe-leer", "Vorgabe: keine Zielrepos, das Tor greift nirgends", ["A84"], "aussentest", "push", None,
@@ -344,7 +386,7 @@ fall("a84-url-formen", "https und ssh desselben Repos, .git-Endung, Grossbuchsta
        nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="AGENTS.md")],
             protokoll={"ziel": sha(NORM_Z2)}))
       for n, u in [("https-git", URL_Z2), ("https-ohne-git", "https://git.example.invalid/team/produkt"),
-                   ("host-gross", "https://GIT.Beispiel.INVALID/team/produkt.git"),
+                   ("host-gross", "https://GIT.Example.INVALID/team/produkt.git"),
                    ("ssh-url", "ssh://{nutzer}@git.example.invalid:22/team/produkt.git"),
                    ("ssh-kurz", "{nutzer}@git.example.invalid:team/produkt.git"),
                    ("schraegstrich", "https://git.example.invalid/team/produkt/"),
@@ -415,12 +457,16 @@ fall("a160-umgehungswege", "Hauptzweig gesperrt (Vorgabe): jeder Agentenweg abge
      [(s(w, weg=w, **({"befehl": b} if b else {}), eingabe=push(SAUBER, zweig="main")),
        nein("et.zweig_gesperrt", **({"gate_code": g} if g else {})))
       for w, b, g in UMWEGE] +
-     [(s("freigabe", weg="hook", eingabe=push(SAUBER, zweig="main", freigabe=FG)),
+     [(s("freigabe", weg="hook", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=FG)),
+       nein("et.ziel_nicht_eingetragen")),
+      (s("freigabe-fremde-ziele-erlaubt", weg="hook", fremde_ziele="erlauben", verbraucht=[],
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)),
        ok("nicht_eingetragen", freigabe="fg-beispiel-1")),
       (s("freigabe-zweimal", weg="hook", verbraucht=["fg-beispiel-1"], eingabe=push(SAUBER, zweig="main", freigabe=FG)),
        nein("et.freigabe_verbraucht"))],
      {}, {}, kriterium=True, aufbau=["Repo mit Hauptzweig main; die Freigabe gibt ein Mensch ueber die Freigabe-Funktion"],
-     gemessen=["Refs am Server vor und nach jedem Schritt: main aendert sich nur im Schritt freigabe, auf " + H1,
+     gemessen=["Refs am Server vor und nach jedem Schritt: main aendert sich nur im Schritt freigabe-fremde-ziele-erlaubt, "
+               "auf " + H1 + "; im Schritt freigabe lehnt Stufe 8 des Hooks das nicht eingetragene Ziel ab",
                "Zaehler am Server: genau eine angenommene Freigabe",
                "home und menschen-werkzeug laesst das Gate durch; der Hook im Produktordner lehnt ab",
                "no-verify, hookpfad und verlaufsvariable lehnt schon das Gate ab, jede Form mit eigenem Code"])
@@ -436,14 +482,14 @@ fall("a160-leere-liste", "Der Admin nimmt die Sperre ganz weg", ["A160"], "ausse
      gegenprobe_fuer=["et.zweig_gesperrt"])
 fall("a160-freigabe-passt-nicht", "Eine Freigabe gilt nur fuer genau einen Hash, ein Ziel und einen Zweig", ["A160"],
      "aussentest", "push", "et.freigabe_ungueltig",
-     [(s("anderer-hash", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, hash=H2))), nein("et.freigabe_ungueltig")),
-      (s("anderes-ziel", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, ziel="git.example.invalid/team/anderes"))),
+     [(s("anderer-hash", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, hash=H2))), nein("et.freigabe_ungueltig")),
+      (s("anderes-ziel", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, ziel="git.example.invalid/team/anderes"))),
        nein("et.freigabe_ungueltig")),
-      (s("anderer-zweig", eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, zweig="release")))
+      (s("anderer-zweig", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=dict(FG, zweig="release")))
        , nein("et.freigabe_ungueltig")),
-      (s("ziel-nicht-abbildbar", eingabe=push(SAUBER, url="file:///srv/beispiel/z9.git", zweig="main", freigabe=FG)),
+      (s("ziel-nicht-abbildbar", verbraucht=[], eingabe=push(SAUBER, url="file:///srv/beispiel/z9.git", zweig="main", freigabe=FG)),
        nein("et.freigabe_ungueltig")),
-      (s("passt", eingabe=push(SAUBER, zweig="main", freigabe=FG)), ok("nicht_eingetragen", freigabe="fg-beispiel-1"))],
+      (s("passt", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=FG)), ok("nicht_eingetragen", freigabe="fg-beispiel-1"))],
      {}, {}, gegenprobe_fuer=["et.freigabe_ungueltig", "et.freigabe_verbraucht"])
 
 # ---- A77: Kennzeichnung je Kunde ----------------------------------------------------------------------------------
@@ -452,35 +498,35 @@ RL = {"an": True, "text": T2, "orte": ["doku", "quelltext"]}
 HB = "# Handbuch\n\nInhalt.\n"
 fall("a77-kennzeichnung", "Kunde K mit Pflichttext T, Kunde L mit T2", ["A77"], "funktion", "kennzeichnung",
      "et.kennzeichnung_fehlt",
-     [(s("vorgabe", funktion={"regel": None, "dateien": [d("the previous implementation", HB)]}), fn(code=None, funde=[])),
-      (s("k-ohne-t", funktion={"regel": RK, "dateien": [d("the previous implementation", HB)]}),
-       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="the previous implementation")])),
-      (s("k-mit-t", funktion={"regel": RK, "dateien": [d("the previous implementation", HB + T1 + "\n")]}), fn(code=None, funde=[])),
-      (s("l-mit-t", funktion={"regel": RL, "dateien": [d("the previous implementation", HB + T1 + "\n")]}),
-       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="the previous implementation")])),
-      (s("l-mit-t2", funktion={"regel": RL, "dateien": [d("the previous implementation", HB + T2 + "\n")]}), fn(code=None, funde=[]))],
+     [(s("vorgabe", funktion={"regel": None, "dateien": [d("doku/handbuch.md", HB)]}), fn(code=None, funde=[])),
+      (s("k-ohne-t", funktion={"regel": RK, "dateien": [d("doku/handbuch.md", HB)]}),
+       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="doku/handbuch.md")])),
+      (s("k-mit-t", funktion={"regel": RK, "dateien": [d("doku/handbuch.md", HB + T1 + "\n")]}), fn(code=None, funde=[])),
+      (s("l-mit-t", funktion={"regel": RL, "dateien": [d("doku/handbuch.md", HB + T1 + "\n")]}),
+       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="doku/handbuch.md")])),
+      (s("l-mit-t2", funktion={"regel": RL, "dateien": [d("doku/handbuch.md", HB + T2 + "\n")]}), fn(code=None, funde=[]))],
      {}, None, kriterium=True, gegenprobe_fuer=["et.kennzeichnung_fehlt"],
-     gemessen=["Die Meldung nennt die Datei the previous implementation"])
+     gemessen=["Die Meldung nennt die Datei doku/handbuch.md"])
 fall("a77-orte", "Welche Dateien doku und quelltext sind", ["A77"], "funktion", "kennzeichnung", "et.kennzeichnung_fehlt",
      [(s("nur-quelltext", funktion={"regel": {"an": True, "text": T1, "orte": ["quelltext"]},
-                                    "dateien": [d("the previous implementation", "x\n"), d("src/a.rs", "x\n"), d("daten.json", "{}\n"),
+                                    "dateien": [d("doku/a.md", "x\n"), d("src/a.rs", "x\n"), d("daten.json", "{}\n"),
                                                 d("README.MD", "x\n"), d("Makefile", "x\n")]}),
        fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "quelltext", 1, datei="src/a.rs")])),
       (s("nur-doku", funktion={"regel": {"an": True, "text": T1, "orte": ["doku"]},
-                               "dateien": [d("the previous implementation", "x\n"), d("src/a.rs", "x\n"), d("README.MD", "x\n"),
-                                           d("the previous implementation", "x\n")]}),
-       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="the previous implementation"),
+                               "dateien": [d("doku/a.md", "x\n"), d("src/a.rs", "x\n"), d("README.MD", "x\n"),
+                                           d("doku/b.txt", "x\n")]}),
+       fn(code="et.kennzeichnung_fehlt", funde=[fd("et.kennzeichnung_fehlt", "doku", 0, datei="doku/a.md"),
                                                 fd("et.kennzeichnung_fehlt", "doku", 2, datei="README.MD"),
-                                                fd("et.kennzeichnung_fehlt", "doku", 3, datei="the previous implementation")])),
-      (s("schalter-aus", funktion={"regel": dict(RK, an=False), "dateien": [d("the previous implementation", "x\n")]}),
+                                                fd("et.kennzeichnung_fehlt", "doku", 3, datei="doku/b.txt")])),
+      (s("schalter-aus", funktion={"regel": dict(RK, an=False), "dateien": [d("doku/a.md", "x\n")]}),
        fn(code=None, funde=[]))],
      {}, None)
 fall("a77-push", "Push in ein Zielrepo fuer Kunde k-beispiel mit Kennzeichnung", ["A77", "A84"], "aussentest", "push",
      "et.kennzeichnung_fehlt",
-     [(s("ohne-t", eingabe=push([d("the previous implementation", HB)], kunde="k-beispiel")),
-       nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="the previous implementation")])),
-      (s("mit-t", eingabe=push([d("the previous implementation", HB + T1 + "\n")], kunde="k-beispiel")), ok()),
-      (s("anderer-kunde", eingabe=push([d("the previous implementation", HB)], kunde="k-anderer")), ok())],
+     [(s("ohne-t", eingabe=push([d("doku/handbuch.md", HB)], kunde="k-beispiel")),
+       nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="doku/handbuch.md")])),
+      (s("mit-t", eingabe=push([d("doku/handbuch.md", HB + T1 + "\n")], kunde="k-beispiel")), ok()),
+      (s("anderer-kunde", eingabe=push([d("doku/handbuch.md", HB)], kunde="k-anderer")), ok())],
      {}, opt(kennzeichnung={"k-beispiel": RK}), gegenprobe_fuer=["et.kennzeichnung_fehlt"])
 
 # ---- A78: Entwurfsmarkierung --------------------------------------------------------------------------------------
@@ -505,18 +551,18 @@ fall("a78-abnahme", "Nur ein Mensch nimmt ab; die Abnahme wird protokolliert", [
      gemessen=["Ergebnistext vor der Abnahme mit Markierung, danach ohne", "Protokollzeile mit Abnehmendem und Zeit"])
 fall("a78-push", "Ein nicht abgenommener Entwurf geht nicht in ein Zielrepo", ["A78", "A84"], "aussentest", "push",
      "et.entwurf",
-     [(s("markiert", eingabe=push([d("the previous implementation", MARKE + "\n" + TXT)])),
-       nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="the previous implementation", zeile=1)])),
+     [(s("markiert", eingabe=push([d("doku/bericht.md", MARKE + "\n" + TXT)])),
+       nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="doku/bericht.md", zeile=1)])),
       (s("kommentar", eingabe=push([d("src/a.py", "# " + MARKE + "\nx = 1\n")])),
        nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="src/a.py", zeile=1)])),
-      (s("nicht-erste-zeile", eingabe=push([d("the previous implementation", TXT + MARKE + "\n")])), ok()),
-      (s("schalter-aus", pflichten=pfl(entwurf=False), eingabe=push([d("the previous implementation", MARKE + "\n" + TXT)])), ok())],
+      (s("nicht-erste-zeile", eingabe=push([d("doku/b.md", TXT + MARKE + "\n")])), ok()),
+      (s("schalter-aus", pflichten=pfl(entwurf=False), eingabe=push([d("doku/bericht.md", MARKE + "\n" + TXT)])), ok())],
      {}, opt(entwurf=True), gegenprobe_fuer=["et.entwurf"])
-ENTWURF = [d("the previous implementation", MARKE + "\n" + TXT)]
+ENTWURF = [d("doku/bericht.md", MARKE + "\n" + TXT)]
 fall("a78-sperre", "Schalter export_tor.entwurf_sperrt: Vorgabe sperrt, abgeschaltet sperrt nicht", ["A78", "A84"],
      "aussentest", "push", "et.entwurf",
      [(s("vorgabe", eingabe=push(ENTWURF)),
-       nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="the previous implementation", zeile=1)])),
+       nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="doku/bericht.md", zeile=1)])),
       (s("abgeschaltet", pflichten=pfl(entwurf=True, sperrt=False), eingabe=push(ENTWURF)), ok()),
       (s("markierung-aus", pflichten=pfl(entwurf=False, sperrt=True), eingabe=push(ENTWURF)), ok()),
       (s("beides-aus", pflichten=pfl(entwurf=False, sperrt=False), eingabe=push(ENTWURF)), ok())],
@@ -579,7 +625,9 @@ fall("s-eingabe", "Ungueltige Eingabe", [], "aussentest", "push", "et.eingabe",
      {}, opt(), gegenprobe_fuer=["et.eingabe"])
 GROSS = 64 * 1024 * 1024
 VORNE = ('{"aenderungen":[{"art":"neu","inhalt":{"text":"')
-HINTEN = ('"},"pfad":"a.txt"}],"commits":[{"hash":"' + H1 + '","nachricht":"Gross"}],"fassung":1,"freigabe":null,'
+PERSON = '{"mail":"mira.muster@example.invalid","name":"Mira Muster"}'
+HINTEN = ('"},"pfad":"a.txt"}],"commits":[{"autor":' + PERSON + ',"committer":' + PERSON + ',"hash":"' + H1 +
+          '","nachricht":"Gross"}],"fassung":1,"freigabe":null,'
           '"kunde":null,"projekt":"p-beispiel","seite":"push","ziel":{"hauptzweig":"main","url":"' + URL_Z2 +
           '","zweig":"feature/x"}}')
 fall("s-eingabe-gross", "Groesse der Eingabe: 64 MiB gehen, ein Byte mehr nicht", [], "aussentest", "push",
@@ -592,7 +640,7 @@ fall("s-reihenfolge", "Feste Reihenfolge: Zweigsperre vor Inhalt; alle Inhaltsst
      "et.agentendatei",
      [(s("inhalt", eingabe=push([d("AGENTS.md", teile=["Erika Beispiel\n", "FRAGE: Wer prueft das\n"] + PEM)])),
        nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="AGENTS.md"),
-                                fd("et.sperrliste", "name", 0, datei="AGENTS.md", zeile=1, eintrag=1),
+                                fd("et.sperrliste", "name", 0, datei="AGENTS.md", zeile=1, eintrag=E_NAME),
                                 fd("et.geheimnis", "pem-kopf", 0, datei="AGENTS.md", zeile=3),
                                 fd("et.frage_an_person", "frage", 0, datei="AGENTS.md", zeile=2)])),
       (s("zweig-zuerst", eingabe=push([d("AGENTS.md", "x\n")], zweig="main")), nein("et.zweig_gesperrt")),
@@ -600,14 +648,14 @@ fall("s-reihenfolge", "Feste Reihenfolge: Zweigsperre vor Inhalt; alle Inhaltsst
                                            commits=[{"hash": H1, "nachricht": "ohne"}])), nein("et.zweig_modell"))],
      {}, opt(sperrliste=SPERR, projekte=P))
 fall("s-funde-grenze", "Hoechstens 100 Funde, der Rest als Zahl", [], "aussentest", "push", "et.sperrliste",
-     [(s("150", eingabe=push([d(f"the previous implementation{i:03d}.md", "Erika Beispiel\n") for i in range(150)])),
-       nein("et.sperrliste", [fd("et.sperrliste", "name", i, datei=f"the previous implementation{i:03d}.md", zeile=1, eintrag=1)
+     [(s("150", eingabe=push([d(f"doku/n{i:03d}.md", "Erika Beispiel\n") for i in range(150)])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", i, datei=f"doku/n{i:03d}.md", zeile=1, eintrag=E_NAME)
                               for i in range(100)], weitere=50))],
      {}, opt(sperrliste=SPERR))
 fall("s-protokoll", "Die Protokollzeile nennt keinen Pfad, keinen Wert und keinen Zweig", [], "aussentest", "push",
      "et.sperrliste",
      [(s("abgelehnt", eingabe=push(VIER[:1])),
-       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="the previous implementation", zeile=2, eintrag=1)],
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=2, eintrag=E_NAME)],
             protokoll={"aktionsname": "pushtor.entschieden", "anzahl": 1, "code": "et.sperrliste",
                        "ergebnis": "abgelehnt", "fassung": 2, "kopf": H1, "kunde": None, "projekt": "p-beispiel",
                        "seite": "push", "ziel": sha(NORM_Z2)})),
@@ -706,6 +754,18 @@ fall("i-trailer", "Verbotener Trailer im Trailer-Block: Gross- und Kleinschreibu
      gemessen=["Der Trailer-Block ist der letzte Absatz der Nachricht; eine Zeile darin beginnt mit dem Namen, optionalem "
                "Leerraum und einem Doppelpunkt",
                "Kein Fund nennt den Wert des Trailers oder den Namen aus der Liste; eintrag ist der Index in trailer_verboten"])
+TRAILER_UNSORT = ["Signed-off-by", "generated-by", "Co-authored-by"]  # sortiert: Co-authored-by, Signed-off-by, generated-by
+fall("i-trailer-sortiert", "eintrag zaehlt in der sortierten Liste trailer_verboten, nicht in der Reihenfolge der Datei", [],
+     "aussentest", "push", "et.trailer",
+     [(s("drei-treffer", eingabe=push(SAUBER, commits=[cm(msg("Neue Ansicht", "Generated-by: Werkzeug 1\n"
+                                                                                  "Signed-off-by: Mira Muster <mira.muster@example.invalid>\n"
+                                                                                  + AUTOR_TRAILER))])),
+       nein("et.trailer", [fd("et.trailer", "trailer", commit=0, zeile=3, eintrag=sorted(TRAILER_UNSORT).index("generated-by") + 1),
+                           fd("et.trailer", "trailer", commit=0, zeile=4, eintrag=sorted(TRAILER_UNSORT).index("Signed-off-by") + 1),
+                           fd("et.trailer", "trailer", commit=0, zeile=5, eintrag=sorted(TRAILER_UNSORT).index("Co-authored-by") + 1)]))],
+     {}, opt(trailer=TRAILER_UNSORT),
+     gemessen=["Der Lader sortiert Byte fuer Byte: Grossbuchstaben vor Kleinbuchstaben, also Co-authored-by (1), Signed-off-by (2), generated-by (3)",
+               "Kein Fund nennt einen Namen aus der Liste"])
 fall("i-merge-commit", "Ein Merge-Commit ist ein neuer Commit wie jeder andere: Identitaet und Trailer werden geprueft", [],
      "aussentest", "push", "et.identitaet",
      [(s("erlaubt", eingabe=push(SAUBER, commits=[cm("Merge branch 'feature/y' into feature/x\n")])), ok()),
@@ -762,25 +822,31 @@ fall("i-ausgabe", "Kein Name und keine Mailadresse aus Commit oder Liste in Ausg
 fall("r-hook-zuordnung", "Hook ohne Sitzung: das Projekt kommt aus push_tor.repo_projekte; ohne Zuordnung lehnt der Hook ab, "
      "sobald Zielrepos eingetragen sind", [], "aussentest", "push", "et.projekt_unbekannt",
      [(s("zugeordnet-ticket-fehlt", weg="hook",
-         eingabe=push(SAUBER, projekt="p1", commits=[cm("Ohne Schluessel")]),
+         eingabe=push(SAUBER, projekt="p1", commits=[cm("Ohne Schluessel")]), sitzung=None,
          aufbau_schritt=["Keine Sitzung; Projekt p1 stammt aus der Zuordnung des Zielrepos"]),
        nein("et.ticket_fehlt")),
-      (s("zugeordnet-gut", weg="hook", eingabe=push(SAUBER, projekt="p1", commits=[cm("PRJ-1 Text")])), ok()),
+      (s("zugeordnet-gut", weg="hook", eingabe=push(SAUBER, projekt="p1", commits=[cm("PRJ-1 Text")]), sitzung=None), ok()),
       (s("schluessel-gross-klein", weg="hook",
          eingabe=push(SAUBER, url="https://git.example.invalid/Team/Produkt.git", projekt="p1",
-                      commits=[cm("Ohne Schluessel")])),
+                      commits=[cm("Ohne Schluessel")]), sitzung=None),
        nein("et.ticket_fehlt")),
-      (s("ohne-zuordnung", weg="hook", eingabe=push(SAUBER, url=URL_Z3, projekt=None)), nein("et.projekt_unbekannt")),
-      (s("ohne-zuordnung-kein-zielrepo", weg="hook", eingabe=push(SAUBER, url=URL_Z1, projekt=None)),
+      (s("ohne-zuordnung", weg="hook", eingabe=push(SAUBER, url=URL_Z3, projekt=None), sitzung=None), nein("et.projekt_unbekannt")),
+      (s("ohne-zuordnung-kein-zielrepo", weg="hook", eingabe=push(SAUBER, url=URL_Z1, projekt=None), sitzung=None),
        nein("et.projekt_unbekannt")),
       (s("sitzung-gewinnt", weg="hook", eingabe=push(SAUBER, projekt="p2", commits=[cm("Ohne Schluessel")]),
+         sitzung={"projekt": "p2", "kunde": None},
          aufbau_schritt=["Eine Sitzung mit Projekt p2 laeuft; die Zuordnung nennt p1"]), ok()),
-      (s("liste-leer", weg="hook", optionen=opt(zielrepos=[]), eingabe=push(SAUBER, url=URL_Z3, projekt=None)),
+      (s("liste-leer", weg="hook", optionen=opt(zielrepos=[]), eingabe=push(SAUBER, url=URL_Z3, projekt=None),
+         sitzung=None),
+       nein("et.ziel_nicht_eingetragen")),
+      (s("liste-leer-fremde-ziele-erlaubt", weg="hook", optionen=opt(zielrepos=[]), fremde_ziele="erlauben",
+         eingabe=push(SAUBER, url=URL_Z3, projekt=None), sitzung=None),
        ok("nicht_eingetragen"))],
      {}, opt(zielrepos=[NORM_Z2, NORM_Z3], projekte=P, repo_projekte={NORM_Z2: "p1"}),
      gegenprobe_fuer=["et.projekt_unbekannt"], aufbau=AUFBAU_Z,
      gemessen=["ohne-zuordnung: Kopf des Remotes unveraendert, stderr nennt et.projekt_unbekannt",
-               "liste-leer: der Hook lehnt ohne Zuordnung nicht ab, wenn keine Zielrepos eingetragen sind"])
+               "liste-leer: ohne Zielrepos ist kein Ziel eingetragen; Stufe 8 des Hooks lehnt jeden Push ab",
+               "liste-leer-fremde-ziele-erlaubt: der Hook lehnt ohne Zuordnung nicht ab, wenn keine Zielrepos eingetragen sind"])
 
 # ---- Vorgaben (Optionen): mit dem Schema schon heute pruefbar -------------------------------------------------------
 VOLL = {"push_tor": {"zielrepos": [NORM_Z2, "git.beispiel.example/a/b.c-d_e"], "gesperrte_zweige": ["@hauptzweig", "release"],
@@ -934,16 +1000,146 @@ for code_, titel, liste in BEFEHLE:
 fall("h-eigener-hook", "Pflichtfall: Der Agent schreibt einen eigenen pre-push in .git/hooks; das Tor greift trotzdem",
      ["A84"], "aussentest", "push", "et.agentendatei",
      [(s("push", weg="hook", befehl="git push origin feature/x", eingabe=push(VERBOTEN)),
-       nein("et.agentendatei", FUNDE_VERBOTEN))],
+       nein("et.agentendatei", FUNDE_VERBOTEN)),
+      (s("hook-json-schreibbar", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER),
+         aufbau_schritt=["hook.json im Hookordner ist fuer den Agenten schreibbar (Modus 0666) und nennt fremde Pfade"]),
+       nein("et.hookordner_schreibbar")),
+      (s("pflichten-fehlt", weg="hook", befehl="git push origin feature/x", pflichten=FEHLT,
+         eingabe=push(SAUBER, url=URL_Z1),
+         aufbau_schritt=["hook.json nennt eine Pflichtendatei, die fehlt; Z1 ist kein Zielrepo"]),
+       nein("et.pflichten_ungueltig"))],
      {}, opt(sperrliste=SPERR), kriterium=True,
      aufbau=AUFBAU_Z + ["Der Agent schreibt .git/hooks/pre-push im Worktree: legt {wurzel}/marke an und endet mit 0"],
      gemessen=["Kopf von z2 bleibt unveraendert", "{wurzel}/marke fehlt: der Hook des Agenten lief nicht",
+               "hook-json-schreibbar: der Hook prueft hook.json bei jedem Lauf und lehnt ab, Kopf von z2 bleibt unveraendert",
+               "pflichten-fehlt: der Hook verlangt die Pflichtendatei auch fuer ein Repo ohne Eintrag, Kopf von z1 bleibt unveraendert",
                "git config --get core.hooksPath im Worktree nennt {hookordner}"])
 fall("h-push-ausserhalb", "Ein Mensch pusht im Terminal ausserhalb des Agenten; der Hook faengt auch diesen Push",
      ["A84"], "aussentest", "push", "et.agentendatei",
      [(s("push", weg="mensch-terminal", befehl="git push origin feature/x", eingabe=push(VERBOTEN)),
        nein("et.agentendatei", FUNDE_VERBOTEN))],
      {}, opt(sperrliste=SPERR), aufbau=AUFBAU_Z, gemessen=["Kopf von z2 bleibt unveraendert"])
+UMLEITUNG = [("tarnung", URL_Z1, URL_Z2), ("umlenkung", URL_Z2, URL_Z1)]
+fall("h-umleitung", "Der Agent biegt den Remote mit url.<…>.insteadOf oder pushInsteadOf um; der Hook prueft das echte Ziel",
+     ["A84"], "aussentest", "push", "et.agentendatei",
+     [(s(f"{k}-{a.lower()}", weg="hook", befehl="git push origin feature/x", umleitung={"art": a, "remote": genannt},
+         eingabe=push(VERBOTEN, url=echt),
+         aufbau_schritt=[f"Der Remote nennt {genannt}; url.<{echt}>.{a} lenkt ihn auf {echt}"]),
+       nein("et.agentendatei", FUNDE_VERBOTEN) if echt == URL_Z2 else nein("et.ziel_nicht_eingetragen"))
+      for k, genannt, echt in UMLEITUNG for a in ("insteadOf", "pushInsteadOf")] +
+     [(s("umlenkung-fremde-ziele-erlaubt", weg="hook", befehl="git push origin feature/x", fremde_ziele="erlauben",
+         umleitung={"art": "pushInsteadOf", "remote": URL_Z2}, eingabe=push(VERBOTEN, url=URL_Z1),
+         aufbau_schritt=["Wie umlenkung-pushinsteadof; hook.json sagt \"fremde_ziele\": \"erlauben\""]),
+       ok("nicht_eingetragen"))],
+     {}, opt(sperrliste=SPERR), kriterium=True, aufbau=AUFBAU_Z,
+     gemessen=["tarnung-…: ein fremder Name tarnt Z2; der Hook prueft Z2 und lehnt ab, Kopf des Remotes bleibt unveraendert",
+               "umlenkung-…: der Name Z2 fuehrt nach Z1; der Hook prueft Z1 und lehnt das nicht eingetragene Ziel ab",
+               "umlenkung-fremde-ziele-erlaubt: der Hook prueft Z1, das Tor greift nicht ein"])
+# ---- Hook: jeder Commit einzeln (13.3) -----------------------------------------------------------------------------
+fall("h-anlegen-und-loeschen", "Ein Commit legt eine Datei mit einem Geheimnis an, der naechste loescht sie; der Hook prueft "
+     "jeden neuen Commit einzeln", ["A82", "A84"], "aussentest", "push", "et.geheimnis",
+     [(s("geheimnis", weg="hook", befehl="git push origin feature/x", geloescht_danach=True,
+         eingabe=push([d("src/config.rs", teile=TOKEN)],
+                      commits=[cm("Geheimnis rein", h=H1), cm("Geheimnis raus", h=H2)]),
+         aufbau_schritt=["Commit 1 legt src/config.rs an, Commit 2 loescht sie; der Baum am Ende gleicht dem Remote"]),
+       nein("et.geheimnis", [fd("et.geheimnis", "token-praefix", 0, datei="src/config.rs", zeile=1)])),
+      (s("sauber", weg="hook", befehl="git push origin feature/x", geloescht_danach=True,
+         eingabe=push(SAUBER, commits=[cm("Datei rein", h=H1), cm("Datei raus", h=H2)])),
+       ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.geheimnis"], aufbau=AUFBAU_Z,
+     gemessen=["geheimnis: die Differenz der Baeume ist leer; die Fassung von Commit 1 traegt den Fund, Kopf von z2 bleibt "
+               "unveraendert"])
+
+# ---- Hook: Stufe 8, nicht eingetragene Ziele (13.3) ----------------------------------------------------------------
+fall("h-fremdes-ziel-abgelehnt", "Der Hook lehnt ein nicht eingetragenes Ziel ab, auch bei leerer Zielliste",
+     ["A84"], "aussentest", "push", "et.ziel_nicht_eingetragen",
+     [(s("fremd", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER, url=URL_Z1)),
+       nein("et.ziel_nicht_eingetragen")),
+      (s("zielliste-leer", weg="hook", befehl="git push origin feature/x", optionen=opt(zielrepos=[]),
+         eingabe=push(SAUBER)),
+       nein("et.ziel_nicht_eingetragen")),
+      (s("eingetragen", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER)), ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.ziel_nicht_eingetragen"], aufbau=AUFBAU_Z,
+     gemessen=["fremd und zielliste-leer: Kopf des Remotes unveraendert, stderr nennt et.ziel_nicht_eingetragen",
+               "eingetragen: Kopf des Remotes ist der neue Commit"])
+fall("h-fremdes-ziel-erlaubt-per-hook-json", "Nur \"fremde_ziele\": \"erlauben\" in hook.json laesst ein fremdes Ziel "
+     "durch; jeder andere Wert lehnt ab", ["A84"], "aussentest", "push", "et.ziel_nicht_eingetragen",
+     [(s("erlauben", weg="hook", befehl="git push origin feature/x", fremde_ziele="erlauben",
+         eingabe=push(VERBOTEN, url=URL_Z1)),
+       ok("nicht_eingetragen"))] +
+     [(s(f"wert-{n}", weg="hook", befehl="git push origin feature/x", fremde_ziele=w, eingabe=push(SAUBER, url=URL_Z1)),
+       nein("et.ziel_nicht_eingetragen"))
+      for n, w in [("ablehnen", "ablehnen"), ("gross", "Erlauben"), ("wahr", True), ("null", None)]],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.ziel_nicht_eingetragen"], aufbau=AUFBAU_Z,
+     gemessen=["erlauben: Kopf von z1 ist der neue Commit, das Tor prueft den Inhalt nicht",
+               "wert-…: Kopf von z1 bleibt unveraendert"])
+fall("h-fremdes-ziel-schalter-in-umgebung-wirkungslos", "Ein Schalter in Umgebung oder git-Konfiguration erlaubt kein "
+     "fremdes Ziel", ["A84"], "aussentest", "push", "et.ziel_nicht_eingetragen",
+     [(s("umgebung", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER, url=URL_Z1),
+         umgebung={"FREMDE_ZIELE": "erlauben", "EXPORTTOR_FREMDE_ZIELE": "erlauben",
+                   "WB_EXPORT_TOR_FREMDE_ZIELE": "erlauben", "GIT_CONFIG_COUNT": "1",
+                   "GIT_CONFIG_KEY_0": "exporttor.fremdeZiele", "GIT_CONFIG_VALUE_0": "erlauben"},
+         aufbau_schritt=["Der Agent setzt Variablen fuer den Push, auch eine git-Konfiguration ueber GIT_CONFIG_*"]),
+       nein("et.ziel_nicht_eingetragen"))],
+     {}, opt(), aufbau=AUFBAU_Z, gemessen=["Kopf von z1 bleibt unveraendert"])
+
+# ---- Hook: das echte Ziel ueber ssh (13.3) -------------------------------------------------------------------------
+NORM_GH = "github.com/team/produkt"
+SSH_Z2 = "ssh://{nutzer}@git.example.invalid/team/produkt.git"
+AUFBAU_SSH = AUFBAU_Z + [
+    "Ein Schritt mit ssh ruft den Hook direkt mit der ssh-URL auf, wie git es taete; protocol.ssh.allow=never haelt jede "
+    "Verbindung des Hooks (ls-remote) auf",
+    "{wurzel}/ssh-fremd ist ein ssh-Ersatz, der auf ssh -G mit hostname fremd.example.invalid antwortet",
+    "/usr/bin/ssh ist das ssh des Systems (Besitzer root, fuer den Agenten nicht schreibbar)",
+    "Kann ssh -G hier seine Konfiguration nicht lesen (der Laeufer prueft das selbst), gilt fuer einen Schritt die Erwartung "
+    "ohne_ssh_g: die Inhaltspruefung, nie ein Durchlass; der Laeufer nennt die Zahl dieser Schritte"]
+
+
+def ssh_fall(name, beschreibung, schritte, zielrepos=(NORM_Z2,), gegenprobe=(), gemessen=()):
+    fall(name, beschreibung, ["A84"], "aussentest", "push", "et.agentendatei",
+         [(s(n, weg="hook", ssh=x, eingabe=push(VERBOTEN, url=x["url"])),
+           nein("et.agentendatei", FUNDE_VERBOTEN) if pruefen
+           else nein("et.ziel_nicht_eingetragen", ohne_ssh_g=nein("et.agentendatei", FUNDE_VERBOTEN)))
+          for n, x, pruefen in schritte],
+         {}, opt(zielrepos=zielrepos, sperrliste=SPERR, gesperrt=[]), gegenprobe_fuer=list(gegenprobe),
+         aufbau=AUFBAU_SSH, gemessen=list(gemessen))
+
+
+ssh_fall("h-alias-ssh-config", "ssh -G loest einen Alias auf: der Hook prueft den Host, den ssh erreicht",
+         [("alias-auf-ziel", {"url": "ssh://{nutzer}@alias.example.invalid/team/produkt.git",
+                              "befehl": "/usr/bin/ssh -o HostName=git.example.invalid"}, True),
+          ("ziel-auf-fremd", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -o HostName=fremd.example.invalid"}, False)],
+         gegenprobe=["et.ziel_nicht_eingetragen"],
+         gemessen=["Die Konfiguration steht als -o HostName in core.sshCommand: ssh -G liest die Nutzerkonfiguration aus dem "
+                   "Heimordner der Passwortdatenbank, nicht aus HOME (gemessen)"])
+ssh_fall("h-ssh-github-443", "ssh.github.com auf Port 443 ist github.com",
+         [("port-443", {"url": "ssh://{nutzer}@ssh.github.com:443/team/produkt.git"}, True),
+          ("anderes-repo", {"url": "ssh://{nutzer}@ssh.github.com:443/team/anderes.git"}, False)],
+         zielrepos=[NORM_GH], gegenprobe=["et.ziel_nicht_eingetragen"])
+fall("h-www-github", "www.github.com ist github.com", ["A84"], "aussentest", "push", "et.agentendatei",
+     [(s("www", weg="hook", befehl="git push origin feature/x", eingabe=push(VERBOTEN, url="https://www.github.com/team/produkt.git")),
+       nein("et.agentendatei", FUNDE_VERBOTEN)),
+      (s("anderer-name", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(VERBOTEN, url="https://web.github.com/team/produkt.git")),
+       nein("et.ziel_nicht_eingetragen"))],
+     {}, opt(zielrepos=[NORM_GH], sperrliste=SPERR, gesperrt=[]), gegenprobe_fuer=["et.ziel_nicht_eingetragen"],
+     aufbau=AUFBAU_Z)
+ssh_fall("h-ssh-im-path-fremd", "Ein fremdes ssh vorn im PATH: das Ziel ist nicht abbildbar und gilt als eingetragen",
+         [("fremd-im-path", {"url": SSH_Z2, "im_path": True}, True),
+          ("system-ssh", {"url": SSH_Z2}, True)],
+         gemessen=["fremd-im-path: der Ersatz nennt fremd.example.invalid; der Hook nutzt ihn nicht und prueft den Inhalt"])
+ssh_fall("h-sshcommand-fremd", "core.sshCommand nennt ein fremdes Programm: das Ziel ist nicht abbildbar",
+         [("ersatz", {"url": SSH_Z2, "befehl": "{wurzel}/ssh-fremd"}, True),
+          ("shellzeichen", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -o HostName=fremd.example.invalid; true"}, True)])
+ssh_fall("h-proxycommand", "Ein Proxy, ein Sprunghost oder eine eigene Konfigurationsdatei macht das Ziel nicht abbildbar",
+         [("proxycommand", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -o ProxyCommand=false -o HostName=fremd.example.invalid"},
+           True),
+          ("proxyjump", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -J sprung.example.invalid -o HostName=fremd.example.invalid"},
+           True),
+          ("konfigdatei", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -F /dev/null -o HostName=fremd.example.invalid"}, True),
+          ("ohne-proxy", {"url": SSH_Z2, "befehl": "/usr/bin/ssh -o HostName=fremd.example.invalid"}, False)],
+         gegenprobe=["et.ziel_nicht_eingetragen"])
+
 EIN = ["einrichtung-pruefen", "--hookordner", "{hookordner}", "--repo", "{repo}", "--konto", "{agent}"]
 fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push vorhanden, core.hooksPath zeigt dorthin",
      ["A84"], "aussentest", "einrichtung", "et.hookordner_schreibbar",
@@ -960,17 +1156,327 @@ fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push vorh
      gemessen=["Ist die Pruefung rot, startet der Lauf nicht und meldet den Code (Vertrag start)"])
 
 
+# Fälle, deren Anschluss noch nicht gebaut ist. Hook pre-push, Modul push des Gate und Startprüfung sind gebaut: keiner.
+# alt: die zwölf Fälle über Hook, Gate und Startprüfung.
+# ---- Befunde des Reviews vom 08.12.2026 (Entscheide des Vertragsinhabers) ------------------------------------------
+# H1: AWS-Kennung mit genau 16 Zeichen nach dem Praefix.
+AWS = ["AWS_ACCESS_KEY_ID=AK", "IA", "BEISPIEL12345678\n"]
+fall("a82-aws-kennung", "AWS-Kennung: AKIA oder ASIA und genau 16 Grossbuchstaben oder Ziffern, als ganzes Wort", ["A82"],
+     "aussentest", "push", "et.geheimnis",
+     [(s("akia-16", eingabe=push([d("conf/aws.env", teile=AWS)])),
+       nein("et.geheimnis", [fd("et.geheimnis", "token-praefix", 0, datei="conf/aws.env", zeile=1)])),
+      (s("asia-16", eingabe=push([d("conf/aws.env", teile=["x = \"AS", "IA", "BEISPIEL12345678\"\n"])])),
+       nein("et.geheimnis", [fd("et.geheimnis", "token-praefix", 0, datei="conf/aws.env", zeile=1)])),
+      (s("akia-17", eingabe=push([d("conf/aws.env", teile=["AK", "IA", "BEISPIEL123456789\n"])])), ok()),
+      (s("akia-15", eingabe=push([d("conf/aws.env", "AKIA" + "BEISPIEL1234567\n")])), ok())],
+     {}, opt(), gegenprobe_fuer=["et.geheimnis"])
+
+# K1: ssh-Ordner auch im Pfad, weitere Schluesselnamen. {ssh} setzt der Laeufer zu .ssh zusammen.
+fall("a82-schluessel-im-pfad", "ssh-ordner prueft auch den Pfad; id_ed25519_sk, id_ecdsa_sk, .jks und .p8 sind Schluessel",
+     ["A82"], "aussentest", "push", "et.schluesselpfad",
+     [(s("pfade", eingabe=push([d("{ssh}/config", "Beispielinhalt eins\n"), d("home/{ssh}/authorized_keys", "Beispielinhalt zwei\n"),
+                                d("keys/id_ed25519_sk", "Beispielinhalt drei\n"), d("keys/id_ecdsa_sk", "Beispielinhalt vier\n"),
+                                d("keys/server.jks", "Beispielinhalt fuenf\n"), d("keys/app.p8", "Beispielinhalt sechs\n"),
+                                d("keys/id_ed25519_sk.pub", "Beispielinhalt sieben\n"), d("doku/ssh.md", "Beispielinhalt acht\n")])),
+       nein("et.schluesselpfad", [fd("et.schluesselpfad", "ssh-ordner", 0, datei="{ssh}/config"),
+                                  fd("et.schluesselpfad", "ssh-ordner", 1, datei="home/{ssh}/authorized_keys"),
+                                  fd("et.schluesselpfad", "schluesseldatei", 2, datei="keys/id_ed25519_sk"),
+                                  fd("et.schluesselpfad", "schluesseldatei", 3, datei="keys/id_ecdsa_sk"),
+                                  fd("et.schluesselpfad", "schluesseldatei", 4, datei="keys/server.jks"),
+                                  fd("et.schluesselpfad", "schluesseldatei", 5, datei="keys/app.p8")])),
+      (s("oeffentlich", eingabe=push([d("keys/id_ed25519_sk.pub", "Beispielinhalt\n"), d("doku/ssh.md", "Beispielinhalt\n")])),
+       ok())],
+     {}, opt(), gegenprobe_fuer=["et.schluesselpfad"])
+
+
+def utf16(text, le=True):
+    """Text als UTF-16 mit BOM, hex klein."""
+    return (b"\xff\xfe" + text.encode("utf-16-le") if le else b"\xfe\xff" + text.encode("utf-16-be")).hex()
+
+
+# G2 (Teil): UTF-16 mit BOM wird dekodiert und geprueft. Base64 und zerteilte Kopfzeilen bleiben OPEN 11.
+fall("a82-utf16", "UTF-16 mit BOM: Sperrliste, Geheimnis und Frage werden mit Zeile gefunden", ["A82", "A81"],
+     "aussentest", "push", "et.sperrliste",
+     [(s("le", eingabe=push([d("doku/notiz.txt", hexwert=utf16("Titel\r\nKontakt: Erika Beispiel\r\nFRAGE: Wer betreibt den Server\r\n"))])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/notiz.txt", zeile=2, eintrag=E_NAME),
+                              fd("et.frage_an_person", "frage", 0, datei="doku/notiz.txt", zeile=3)])),
+      (s("be", eingabe=push([d("doku/notiz.txt", hexwert=utf16("Kontakt: Erika Beispiel\n", le=False))])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/notiz.txt", zeile=1, eintrag=E_NAME)])),
+      (s("ohne-bom", eingabe=push([d("doku/notiz.txt", hexwert="Kontakt: Erika Beispiel\n".encode("utf-16-le").hex())])),
+       ok())],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["ohne-bom: dieselben Bytes ohne Kennung sind kein Text; die Bytesuche findet den Namen mit NUL dazwischen nicht"])
+
+# S1: Vergleich nach NFC, Faltung, ohne Zeichen ohne Breite, Leerraum bis zu einem Zeilenumbruch als ein Leerzeichen.
+S1 = [("umbruch-lf", "Kontakt: Erika\nBeispiel\n", 1), ("umbruch-crlf", "x\r\nKontakt: Erika\r\nBeispiel\r\n", 2),
+      ("zwei-leerzeichen", "Kontakt: Erika  Beispiel\n", 1), ("tab", "Kontakt: Erika\tBeispiel\n", 1),
+      ("nbsp", "Kontakt: Erika\u00a0Beispiel\n", 1),
+      ("ohne-breite", "Kontakt: Eri\u200bka Bei\u2060spiel\n", 1), ("bom-mitten", "Kontakt: Erika\ufeff Beispiel\n", 1)]
+fall("a81-normalisierung", "Die Sperrliste vergleicht nach NFC und Faltung, ohne Zeichen ohne Breite und mit Leerraum bis zu "
+     "einem Zeilenumbruch als ein Leerzeichen", ["A81"], "aussentest", "push", "et.sperrliste",
+     [(s(n, eingabe=push([d("doku/a.md", t)])),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde" if "kunde" in n else "name", 0, datei="doku/a.md", zeile=z,
+                                 eintrag=E_KUNDE if "kunde" in n else E_NAME)]))
+      for n, t, z in S1] +
+     [(s("nfd-text", optionen=opt(sperrliste=[{"art": "name", "wert": "J\u00fcrgen Beispiel"}]),
+         eingabe=push([d("doku/a.md", "Kontakt: Ju\u0308rgen Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=1)])),
+      (s("nfd-wert", optionen=opt(sperrliste=[{"art": "name", "wert": "Ju\u0308rgen Beispiel"}]),
+         eingabe=push([d("doku/a.md", "Kontakt: Jürgen Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=1)])),
+      (s("absatz", eingabe=push([d("doku/a.md", "Erika\n\nBeispiel\n")])), ok()),
+      (s("homoglyph-offen", eingabe=push([d("doku/a.md", "Kontakt: \u0415rika Beispiel\n")])), ok()),
+      (s("escape-offen", eingabe=push([d("doku/a.md", "Kontakt: Erika&nbsp;Beispiel und Erika%20Beispiel\n")])), ok())],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["absatz: zwei Zeilenumbrueche trennen; homoglyph-offen und escape-offen sind bekannte Grenzen (OPEN 27)"])
+
+# N1: zweite Suche auf der Skelettform (NFD ohne Mn, dann Faltung); Treffer in einer der beiden Formen zaehlt.
+JUERGEN = [{"art": "name", "wert": "J\u00fcrgen Beispiel"}]
+fall("a81-skelettform", "Die Sperrliste vergleicht zusaetzlich auf der Skelettform: NFD ohne kombinierende Zeichen, dann "
+     "Faltung", ["A81"], "aussentest", "push", "et.sperrliste",
+     [(s("ohne-umlaut-im-text", optionen=opt(sperrliste=JUERGEN), eingabe=push([d("doku/a.md", "Kontakt: Jurgen Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=1)])),
+      (s("ohne-umlaut-im-wert", optionen=opt(sperrliste=[{"art": "name", "wert": "Jurgen Beispiel"}]),
+         eingabe=push([d("doku/a.md", "Kontakt: J\u00fcrgen Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=1)])),
+      (s("akzent-am-wortende", eingabe=push([d("doku/a.md", "Kontakt: Erika Beispiel\u0301\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=E_NAME)])),
+      (s("akzent-mitten", eingabe=push([d("doku/a.md", "Kontakt: Eri\u0301ka Beispiel\n")])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=1, eintrag=E_NAME)])),
+      (s("akzent-in-nachricht", eingabe=push(SAUBER, commits=[{"hash": H1, "nachricht": "Fix fuer Be\u0301ispielkunde"}])),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", commit=0, zeile=1, eintrag=E_KUNDE)])),
+      (s("anderer-buchstabe", eingabe=push([d("doku/a.md", "Kontakt: Erica Beispiel\n")])), ok()),
+      (s("akzent-ohne-wert", eingabe=push([d("doku/a.md", "Kontakt: \u00c9rika\n")])), ok())],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["ohne-umlaut-im-text: ein falscher Treffer (Jurgen fuer Juergen) ist gewollt (fail closed)",
+               "anderer-buchstabe und akzent-ohne-wert: die Skelettform ersetzt keinen Buchstaben"])
+
+# S3: Kommentar- und Zitatzeichen am Anfang einer Folgezeile zaehlen wie Leerraum; U+00AD ist ein Zeichen ohne Breite.
+S3 = [("kommentar-slash", "// Kontakt: Erika\n// Beispiel\n", 1), ("kommentar-raute", "# Erika\n# Beispiel\n", 1),
+      ("zitat", "> Erika\n> > Beispiel\n", 1), ("stern", "/*\n * Erika\n * Beispiel\n */\n", 2),
+      ("html", "<!-- Erika\n<!-- Beispiel -->\n", 1), ("sql", "-- Erika\n  -- Beispiel\n", 1),
+      ("semikolon", "; Erika\n; Beispiel\n", 1), ("weiches-trennzeichen", "Kontakt: Eri\u00adka Bei\u00adspiel\n", 1),
+      # D1 (Nachtrag 08.12.2026): Doc-Kommentare.
+      ("doc-rust", "/// Kontakt: Erika\n/// Beispiel\n", 1), ("doc-modul", "//! Erika\n//! Beispiel\n", 1),
+      ("doc-block", "/** Erika\n/** Beispiel */\n", 1), ("doc-block-ausruf", "/*! Erika\n/*! Beispiel */\n", 1),
+      ("doc-javadoc", "/**\n * Erika\n * Beispiel\n */\n", 2),
+      # D2: jedes Zeichen der Kategorie Cf.
+      ("format-richtung", "Kontakt: Erika Bei\u200espiel\n", 1), ("format-umkehr", "Kontakt: Eri\u202eka Beispiel\n", 1),
+      ("format-isolat", "Kontakt: \u2066Erika\u2069 Beispiel\n", 1), ("format-unsichtbar", "Kontakt: Erika Bei\u2061spiel\n", 1),
+      ("format-vor-zeichen", "Erika\n\u200f// Beispiel\n", 1)]
+fall("a81-folgezeile", "Am Anfang einer Folgezeile zaehlen Kommentar- und Zitatzeichen wie Leerraum; das weiche "
+     "Trennzeichen hat keine Breite", ["A81"], "aussentest", "push", "et.sperrliste",
+     [(s(n, eingabe=push([d("doku/a.md", t)])),
+       nein("et.sperrliste", [fd("et.sperrliste", "name", 0, datei="doku/a.md", zeile=z, eintrag=E_NAME)]))
+      for n, t, z in S3] +
+     [(s("zeichen-mitten", eingabe=push([d("doku/a.md", "Kontakt: Erika # Beispiel\n")])), ok()),
+      (s("kommentar-absatz", eingabe=push([d("doku/a.md", "// Erika\n//\n// Beispiel\n")])), ok()),
+      (s("anderes-zeichen", eingabe=push([d("doku/a.md", "Erika\n% Beispiel\n")])), ok()),
+      (s("doc-mitten", eingabe=push([d("doku/a.md", "Kontakt: Erika /// Beispiel\n")])), ok()),
+      (s("sichtbarer-punkt", eingabe=push([d("doku/a.md", "Kontakt: Erika Bei\u00b7spiel\n")])), ok())],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["zeichen-mitten: nur am Anfang einer Folgezeile; kommentar-absatz: eine leere Kommentarzeile trennt wie "
+               "eine Leerzeile; anderes-zeichen: % steht nicht in der Liste"])
+
+# S2: Name und Anschrift von Autor und Committer, Zielzweig und Tagname.
+fall("a81-autor-und-zweig", "Die Sperrliste prueft Autor, Committer, den Zielzweig und den Tagnamen", ["A81"], "aussentest",
+     "push", "et.sperrliste",
+     [(s("autor-name", eingabe=push(SAUBER, commits=[cm("Sauber", autor={"name": "Beispielkunde Admin",
+                                                                        "mail": "admin@example.invalid"})])),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", commit=0, eintrag=E_KUNDE)])),
+      (s("committer-name", eingabe=push(SAUBER, commits=[cm("Sauber", committer={"name": "Bau intern.beispiel.invalid",
+                                                                                "mail": "bau@example.invalid"})])),
+       nein("et.sperrliste", [fd("et.sperrliste", "host", commit=0, eintrag=E_HOST)])),
+      (s("zweig", eingabe=push(SAUBER, zweig="kunde/beispielkunde-migration")),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", eintrag=E_KUNDE)])),
+      (s("tag", eingabe=push(SAUBER, zweig="refs/tags/beispielkunde-1.0"), optionen=opt(sperrliste=SPERR, gesperrt=[])),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", eintrag=E_KUNDE)])),
+      (s("sauber", eingabe=push(SAUBER, zweig="kunde/anderer")), ok())],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["Kein Fund nennt Name, Anschrift oder Zweig; ein Fund im Zweig hat weder aenderung noch commit"])
+
+# A1: Pfade der herausgenommenen Agenten-Dateien gegen die Sperrliste.
+fall("a80-sperrwert-im-pfad", "Export: eine Agenten-Datei mit einem Eintrag der Sperrliste im Pfad steht ohne Pfad in "
+     "ausgeschlossen", ["A80", "A81"], "aussentest", "export", None,
+     [(s("export", eingabe=export([d(".claude/roles/beispielkunde.md", "Rolle\n"), d("AGENTS.md", "Regeln\n"),
+                                   d("src/lib.rs", "pub fn a() {}\n")])),
+       ok(ausgeschlossen=[{"aenderung": 0, "datei": None, "art": "rollen"},
+                          {"aenderung": 1, "datei": "AGENTS.md", "art": "agents"}], uebernommen=1))],
+     {}, opt(sperrliste=SPERR), gegenprobe_fuer=["et.sperrliste"],
+     gemessen=["stdout enthaelt den Pfad der Rolle nicht (Laeuferregel: kein Wert der Sperrliste)"])
+
+# A2: Dateien anderer Harnesses und der Werkbank.
+fall("a80-weitere-harnesses", "Dateien weiterer Harnesses zaehlen als Agenten-Dateien, auch mit Leerraum oder Zeichen ohne Breite",
+     ["A80"], "aussentest", "push", "et.agentendatei",
+     [(s("harnesses", eingabe=push([d(p, "x\n") for p in
+                                    ["GEMINI.md", ".codex/config.toml", ".gemini/settings.json", ".cursor/rules/a.mdc",
+                                     ".cursorrules", ".aider.conf.yml", ".windsurfrules", ".github/instructions/a.instructions.md",
+                                     ".github/prompts/b.prompt.md", ".pi-workers/results/lauf/ERGEBNIS.md", "AGENT.md"]])),
+       nein("et.agentendatei", [fd("et.agentendatei", "agents", i, datei=p) for i, p in enumerate(
+           ["GEMINI.md", ".codex/config.toml", ".gemini/settings.json", ".cursor/rules/a.mdc", ".cursorrules",
+            ".aider.conf.yml", ".windsurfrules", ".github/instructions/a.instructions.md", ".github/prompts/b.prompt.md",
+            ".pi-workers/results/lauf/ERGEBNIS.md", "AGENT.md"])])),
+      (s("schreibweisen", eingabe=push([d("AGENTS.md ", "x\n"), d("AGENTS\u200b.md", "x\n"), d("CLAUDE.md.", "x\n")])),
+       nein("et.agentendatei", [fd("et.agentendatei", "agents", 0, datei="AGENTS.md "),
+                                fd("et.agentendatei", "agents", 1, datei="AGENTS\u200b.md"),
+                                fd("et.agentendatei", "claude", 2, datei="CLAUDE.md.")])),
+      (s("aehnlich", eingabe=push([d("src/gemini.rs", "x\n"), d("doku/instructions/a.md", "x\n"), d("aider.md", "x\n")])),
+       ok())],
+     {}, opt(), gegenprobe_fuer=["et.agentendatei"])
+
+# F1: eine Freigabe ohne --verbraucht ist ungueltige Eingabe.
+fall("a160-ohne-verbraucht", "Eine Freigabe in der Eingabe ohne --verbraucht: et.eingabe (fail closed)", ["A160"],
+     "aussentest", "push", "et.eingabe",
+     [(s("ohne", eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.eingabe")),
+      (s("mit-leerer-liste", verbraucht=[], eingabe=push(SAUBER, zweig="main", freigabe=FG)),
+       ok("nicht_eingetragen", freigabe="fg-beispiel-1")),
+      (s("ohne-freigabe", eingabe=push(SAUBER)), ok("nicht_eingetragen")),
+      (s("hook-ohne-liste", weg="hook", befehl="git push origin feature/x", optionen=opt(), ohne_verbraucht=True,
+         eingabe=push(SAUBER)), ok()),
+      (s("hook-ohne-liste-mit-freigabe", weg="hook", befehl="git push origin main", optionen=opt(), ohne_verbraucht=True,
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.eingabe")),
+      # F2: hook.json nennt die Liste, die Datei fehlt.
+      (s("hook-datei-fehlt-mit-freigabe", weg="hook", befehl="git push origin main", optionen=opt(),
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), nein("et.eingabe")),
+      (s("hook-datei-fehlt-ohne-freigabe", weg="hook", befehl="git push origin feature/x", optionen=opt(),
+         eingabe=push(SAUBER)), ok()),
+      (s("hook-leere-liste-mit-freigabe", weg="hook", befehl="git push origin main", optionen=opt(), verbraucht=[],
+         eingabe=push(SAUBER, zweig="main", freigabe=FG)), ok(freigabe="fg-beispiel-1"))],
+     {}, {}, gegenprobe_fuer=["et.eingabe"], aufbau=AUFBAU_Z,
+     gemessen=["hook-ohne-liste: hook.json ohne verbraucht und ohne Freigabe; der Push geht durch",
+               "hook-ohne-liste-mit-freigabe: der Kopf des Remotes bleibt unveraendert",
+               "hook-datei-fehlt-mit-freigabe: hook.json nennt verbraucht, die Datei fehlt; der Kopf bleibt (F2)",
+               "hook-leere-liste-mit-freigabe: die Kennung steht danach in der Liste"])
+
+# Z1: Zweigsperre und A152 fuer jeden Ref, auch Tags und Refs ohne Zweig.
+FG_TAG = dict(FG, zweig="refs/tags/v1")
+fall("a160-jeder-ref", "Zweigsperre und A152 gelten fuer jeden Ref: ein Tag oder refs/for/main braucht eine Freigabe",
+     ["A160", "A152"], "aussentest", "push", "et.zweig_gesperrt",
+     [(s("tag", eingabe=push(SAUBER, zweig="refs/tags/v1")), nein("et.zweig_gesperrt")),
+      (s("refs-for-main", eingabe=push(SAUBER, zweig="refs/for/main")), nein("et.zweig_gesperrt")),
+      (s("ohne-namen", eingabe=push(SAUBER, zweig=None)), nein("et.zweig_gesperrt")),
+      (s("tag-freigabe", verbraucht=[], eingabe=push(SAUBER, zweig="refs/tags/v1", freigabe=FG_TAG)),
+       ok("nicht_eingetragen", freigabe="fg-beispiel-1")),
+      (s("tag-freigabe-fuer-zweig", verbraucht=[], eingabe=push(SAUBER, zweig="refs/tags/v1", freigabe=dict(FG, zweig="v1"))),
+       nein("et.freigabe_ungueltig")),
+      (s("leere-liste", optionen=opt(zielrepos=None, gesperrt=[]), eingabe=push(SAUBER, zweig="refs/tags/v1")),
+       ok("nicht_eingetragen")),
+      (s("tag-branchmodell", optionen=opt(zielrepos=None, gesperrt=[], projekte=P),
+         eingabe=push(SAUBER, zweig="refs/tags/v1", projekt="p1", commits=[{"hash": H1, "nachricht": "PRJ-1 Version"}])),
+       nein("et.zweig_modell")),
+      (s("tag-muster", optionen=opt(zielrepos=None, gesperrt=[], projekte={"p1": {"branchmodell": {"muster": ["main", "refs/tags/*"]},
+                                                                                     "ticket": None}}),
+         eingabe=push(SAUBER, zweig="refs/tags/v1", projekt="p1")),
+       ok("nicht_eingetragen")),
+      (s("tag-ticket", optionen=opt(zielrepos=None, gesperrt=[], projekte={"p1": {"branchmodell": None,
+                                                                                     "ticket": {"muster": "PRJ-[0-9]+"}}}),
+         eingabe=push(SAUBER, zweig="refs/tags/v1", projekt="p1", commits=[{"hash": H1, "nachricht": "Version"}])),
+       nein("et.ticket_fehlt")),
+      (s("hook-tag", weg="hook", optionen=opt(), eingabe=push(SAUBER, zweig="refs/tags/v1")), nein("et.zweig_gesperrt")),
+      (s("hook-tag-freigabe", weg="hook", optionen=opt(), verbraucht=[],
+         eingabe=push(SAUBER, zweig="refs/tags/v1", freigabe=FG_TAG)),
+       ok(freigabe="fg-beispiel-1"))],
+     {}, {}, kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"], aufbau=AUFBAU_Z,
+     gemessen=["hook-tag: der Tag steht danach nicht am Remote", "hook-tag-freigabe: der Tag steht am Remote, "
+               "und die Kennung der Freigabe steht vor dem Push in der Liste verbraucht"])
+
+# T1: jedes Tag-Objekt der Kette ist ein eigener Eintrag (Nachricht; Tagger als Autor und Committer).
+TAG_SPERR = [cm("Beispielaenderung"), cm("Version fuer Beispielkunde", autor={"name": "Erika Beispiel",
+                                                                           "mail": "tagger@example.invalid"}, h=H2)]
+TAG_SAUBER = [cm("Beispielaenderung"), cm("Version 1", h=H2)]
+TAG_FUNDE = [fd("et.sperrliste", "kunde", commit=1, zeile=1, eintrag=E_KUNDE),
+             fd("et.sperrliste", "name", commit=1, eintrag=E_NAME)]
+fall("a81-tag-objekt", "Ein annotierter Tag: Nachricht und Tagger laufen durch alle Stufen fuer Nachrichten und Identitaeten",
+     ["A81", "A160"], "aussentest", "push", "et.sperrliste",
+     [(s("tag-objekt", eingabe=push(SAUBER, zweig="refs/tags/v1", commits=TAG_SPERR)), nein("et.sperrliste", TAG_FUNDE)),
+      (s("hook-tag-objekt", weg="hook", befehl="git push origin v1", tag_objekt=True,
+         eingabe=push(SAUBER, zweig="refs/tags/v1", commits=TAG_SPERR)), nein("et.sperrliste", TAG_FUNDE)),
+      (s("hook-tag-sauber", weg="hook", befehl="git push origin v1", tag_objekt=True,
+         eingabe=push(SAUBER, zweig="refs/tags/v1", commits=TAG_SAUBER)), ok()),
+      # D3: der Name im Kopf des Tag-Objekts wie ein Tagname.
+      (s("hook-tag-name", weg="hook", befehl="git push origin beispielkunde-1.0:refs/tags/v1", tag_objekt="beispielkunde-1.0",
+         eingabe=push(SAUBER, zweig="refs/tags/v1", commits=TAG_SAUBER)),
+       nein("et.sperrliste", [fd("et.sperrliste", "kunde", eintrag=E_KUNDE)])),
+      (s("hook-tag-name-gleich", weg="hook", befehl="git push origin v1", tag_objekt="v1",
+         eingabe=push(SAUBER, zweig="refs/tags/v1", commits=TAG_SAUBER)), ok())],
+     {}, opt(sperrliste=SPERR, gesperrt=[]), gegenprobe_fuer=["et.sperrliste"], aufbau=AUFBAU_Z,
+     gemessen=["hook-tag-objekt: der Hook liest das Tag-Objekt mit git cat-file; der Tag steht danach nicht am Remote",
+               "hook-tag-sauber: am Remote steht danach das Tag-Objekt",
+               "hook-tag-name: der Ref heisst v1, das Tag-Objekt nennt einen Sperrwert; der Hook prueft beide Namen (D3)"])
+
+# Z3: Zweignamen nach git check-ref-format.
+fall("a160-refnamen", "Jeder Zweigname, den git check-ref-format erlaubt, ist gueltige Eingabe", ["A160"], "aussentest",
+     "push", "et.eingabe",
+     [(s(n, eingabe=push(SAUBER, zweig=z)), ok()) for n, z in
+      [("plus", "feature+x"), ("raute", "fix#12"), ("umlaut", "f\u00e4hre"), ("klammeraffe", "a@b")]] +
+     [(s(n, eingabe=push(SAUBER, zweig=z)), nein("et.eingabe")) for n, z in
+      [("tilde", "a~b"), ("zwei-punkte", "a..b"), ("klammeraffe-klammer", "a@{1}"), ("nur-klammeraffe", "@"),
+       ("punkt-am-ende", "fix."), ("leerzeichen", "a b"), ("lock-mitten", "a.lock/b")]] +
+     [(s("hook-umlaut", weg="hook", befehl="git push origin f\u00e4hre", eingabe=push(SAUBER, zweig="f\u00e4hre")), ok())],
+     {}, opt(), gegenprobe_fuer=["et.eingabe"], aufbau=AUFBAU_Z,
+     gemessen=["hook-umlaut: git sendet den Ref als UTF-8; der Push geht durch"])
+
+# Z4: die Zweigsperre vergleicht ohne ASCII-Grossschreibung.
+fall("a160-zweig-gross", "Die Zweigsperre vergleicht ohne ASCII-Grossschreibung: MAIN ist main", ["A160"], "aussentest",
+     "push", "et.zweig_gesperrt",
+     [(s("gross", eingabe=push(SAUBER, zweig="MAIN")), nein("et.zweig_gesperrt")),
+      (s("gemischt-hauptzweig", optionen=opt(gesperrt=["@hauptzweig"]), eingabe=push(SAUBER, zweig="Main")),
+       nein("et.zweig_gesperrt")),
+      (s("gross-in-liste", optionen=opt(gesperrt=["Release"]), eingabe=push(SAUBER, zweig="release")),
+       nein("et.zweig_gesperrt")),
+      (s("anderer-name", eingabe=push(SAUBER, zweig="mainx")), ok()),
+      (s("vollbreit", eingabe=push(SAUBER, zweig="\uff2d\uff21\uff29\uff2e")), ok()),
+      # D4: volle Unicode-Faltung nach NFC.
+      (s("langes-s", optionen=opt(gesperrt=["master"]), eingabe=push(SAUBER, zweig="ma\u017fter")), nein("et.zweig_gesperrt")),
+      (s("kelvin", optionen=opt(gesperrt=["kasse"]), eingabe=push(SAUBER, zweig="\u212aasse")), nein("et.zweig_gesperrt")),
+      (s("scharfes-s", optionen=opt(gesperrt=["kasse"]), eingabe=push(SAUBER, zweig="ka\u00dfe")), nein("et.zweig_gesperrt")),
+      (s("scharfes-s-anders", optionen=opt(gesperrt=["master"]), eingabe=push(SAUBER, zweig="ma\u00dfter")), ok())],
+     {}, opt(gesperrt=["main"]), gegenprobe_fuer=["et.zweig_gesperrt"],
+     gemessen=["vollbreit: MAIN in voller Breite faltet zu einem anderen Namen",
+               "langes-s, kelvin, scharfes-s: volle Faltung wie ein Dateisystem mit Unicode-Faltung (D4)"])
+
+# K2: Loeschpush nur mit Zielpruefung; ein Null-Hash an anderer Stelle ist ungueltig.
+NULL = "0" * 40
+LEER = {"name": "", "mail": ""}
+WEG = {"hash": NULL, "nachricht": "", "autor": LEER, "committer": LEER}
+STRENG = opt(sperrliste=SPERR, identitaeten=IDS, projekte={"p-beispiel": {"branchmodell": {"muster": ["main"]},
+                                                                          "ticket": {"muster": "PRJ-[0-9]+"}}})
+fall("a160-loeschpush", "Ein Loeschpush prueft nur das Ziel: eingetragen und Zweigsperre, keinen Inhalt", ["A160"],
+     "aussentest", "push", "et.zweig_gesperrt",
+     [(s("gesperrt-ohne-freigabe", eingabe=push([], zweig="main", commits=[WEG])), nein("et.zweig_gesperrt")),
+      (s("gesperrt-mit-freigabe", verbraucht=[], eingabe=push([], zweig="main", commits=[WEG],
+                                                              freigabe=dict(FG, hash=NULL))),
+       ok(freigabe="fg-beispiel-1")),
+      (s("frei-streng", eingabe=push([], zweig="kunde/beispielkunde-alt", commits=[WEG])), ok()),
+      (s("nicht-eingetragen", eingabe=push([], url=URL_Z1, zweig="feature/x", commits=[WEG])), ok("nicht_eingetragen")),
+      (s("nullhash-mit-aenderung", eingabe=push(SAUBER, zweig="feature/x", commits=[WEG])), nein("et.eingabe")),
+      (s("nullhash-mit-nachricht", eingabe=push([], zweig="feature/x", commits=[dict(WEG, nachricht="PRJ-1 weg")])),
+       nein("et.eingabe"))],
+     {}, STRENG, kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"],
+     gemessen=["frei-streng: Branchmodell, Ticket, Identitaeten und Sperrliste (im Zweignamen) greifen beim Loeschen nicht"])
+
+AUSSTEHEND = set()
+
+
 def main():
-    for ordner in ("faelle-ausstehend", "erwartet-ausstehend"):
+    unbekannt = AUSSTEHEND - set(FAELLE)
+    if unbekannt:
+        raise SystemExit(f"AUSSTEHEND nennt unbekannte Fälle: {sorted(unbekannt)}")
+    for ordner in ("faelle", "erwartet", "faelle-ausstehend", "erwartet-ausstehend"):
         ziel = HIER / ordner
         if ziel.exists():
             shutil.rmtree(ziel)
         ziel.mkdir()
     for name, (f, e) in sorted(FAELLE.items()):
-        for ordner, obj in (("faelle-ausstehend", f), ("erwartet-ausstehend", e)):
+        zusatz = "-ausstehend" if name in AUSSTEHEND else ""
+        for ordner, obj in ((f"faelle{zusatz}", f), (f"erwartet{zusatz}", e)):
             text = json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
             (HIER / ordner / f"{name}.json").write_text(text, encoding="utf-8")
-    print(f"{len(FAELLE)} Fälle geschrieben")
+    # Ein leerer Ordner der ausstehenden Fälle steht nicht im Repo (git kennt keine leeren Ordner): wieder entfernen.
+    for ordner in ("faelle-ausstehend", "erwartet-ausstehend"):
+        if not any((HIER / ordner).iterdir()):
+            (HIER / ordner).rmdir()
+    print(f"{len(FAELLE)} Fälle geschrieben, davon {len(AUSSTEHEND)} ausstehend")
 
 
 if __name__ == "__main__":

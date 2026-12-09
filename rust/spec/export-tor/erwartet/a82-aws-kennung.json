@@ -1,0 +1,54 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "akia-16",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.geheimnis",
+   "funde": [
+    {
+     "stufe": "et.geheimnis",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "conf/aws.env",
+     "zeile": 1,
+     "art": "token-praefix",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "asia-16",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.geheimnis",
+   "funde": [
+    {
+     "stufe": "et.geheimnis",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "conf/aws.env",
+     "zeile": 1,
+     "art": "token-praefix",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "akia-17",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "akia-15",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

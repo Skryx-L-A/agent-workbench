@@ -93,6 +93,8 @@ def pruefclient_windows(quelle: str) -> str:
                 return self.gs_dir
             if x == "@firmenvorgabe":
                 return self.fv_datei
+            if x == "@protokoll":
+                return self.pk_dir
             return x.replace("@ziellisten", self.zl_dir).replace("@laufzeit", self.lz_dir).replace("@marker_zaehl", self.mz_dir).replace("@marker_datei", self.mk_datei).replace("@sitzungen", self.sitz_dir).replace("@ordner", self.pfad_ordner)''',
         '''            if x == "@bestand":
                 return win.u(self.bestand_datei)
@@ -100,6 +102,8 @@ def pruefclient_windows(quelle: str) -> str:
                 return win.u(self.gs_dir)
             if x == "@firmenvorgabe":
                 return win.u(self.fv_datei)
+            if x == "@protokoll":
+                return win.u(self.pk_dir)
             return x.replace("@ziellisten", win.u(self.zl_dir)).replace("@laufzeit", win.u(self.lz_dir)).replace("@marker_zaehl", win.u(self.mz_dir)).replace("@marker_datei", win.u(self.mk_datei)).replace("@sitzungen", win.u(self.sitz_dir)).replace("@ordner", win.unix_pfad(self.pfad_ordner))''')
     # @einstellungen is always a copy in the throw-away folder (addendum "Arbeitskopie nach E4" point 10); the start file gets its path
     # in the form of point 10. The source of the copy is only read here, so it keeps the Windows form.
@@ -203,8 +207,22 @@ def pruefclient_windows(quelle: str) -> str:
     # DI-L3: the names below the outside folder with `/` as under Unix (os.path.normpath gives `\` under Windows)
     t.r('''            r["aussen_inhalt"] = sorted(aussen) if os.path.isdir(self.aussen_dir) else None''',
         '''            r["aussen_inhalt"] = sorted(a.replace("\\\\", "/") for a in aussen) if os.path.isdir(self.aussen_dir) else None''')
+    # DI-P3: the folder of lauf.protokoll gets the access list of the mode 0700 (the person and SYSTEM, full, protected, nothing inherited);
+    # `os.mkdir` ignores the mode under Windows and the folder would carry what the folder above passes down
+    t.r('''        os.mkdir(self.pk_dir, 0o700)
+''',
+        '''        os.mkdir(self.pk_dir)
+        win.chmod(self.pk_dir, 0o700)
+''')
     # DI-E2: `os.rename` onto an existing file fails under Windows; `os.replace` is the rename of POSIX
     t.r('''            os.rename(neu, self.fv_datei)''', '''            os.replace(neu, self.fv_datei)''')
+    # the replacements above check only that the old text is there; these lines check that the Windows form of each path placeholder and of the
+    # folder of the log is in the result (a dropped replacement would otherwise pass the check and put a Unix path into the start file)
+    for platzhalter, pfad in (("@bestand", "self.bestand_datei"), ("@gespraeche", "self.gs_dir"), ("@firmenvorgabe", "self.fv_datei"), ("@protokoll", "self.pk_dir")):
+        if 'if x == "%s":\n                return win.u(%s)' % (platzhalter, pfad) not in t.s:
+            raise winpaket.Passt("pruefclient.py: der Platzhalter %s hat keinen Pfad in der Form der Startdatei" % platzhalter)
+    if "        os.mkdir(self.pk_dir)\n        win.chmod(self.pk_dir, 0o700)\n" not in t.s:
+        raise winpaket.Passt("pruefclient.py: der Ordner von lauf.protokoll bekommt keine Zugriffsliste")
     return t.s
 
 

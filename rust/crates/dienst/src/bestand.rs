@@ -16,8 +16,9 @@ use crate::verwaltung::projekt_von;
 
 /// The largest Bestand in bytes (DI-L5 point 3).
 pub(crate) const BESTAND_MAX: u64 = 4_194_304;
-/// The most entries of a Bestand that the service reads: the 8 running sessions and the 256 ended ones of the list (P26).
-const EINTRAEGE_MAX: usize = 264;
+/// The most entries of a Bestand that the service reads: the 8 running sessions, the 256 ended ones of the list (P26) and the 64 resting
+/// ones (Nachtrag 08.12.2026, DI-R8 point 2; before: 264).
+const EINTRAEGE_MAX: usize = 328;
 /// The texts of an entry.
 const TEXTE: [&str; 7] = [
     "harness", "modell", "route", "kunde", "name", "ordner", "projekt",
@@ -85,8 +86,9 @@ pub(crate) fn form(roh: &[u8], belegt: &[&str]) -> Result<Bestand, StartFehler> 
             .all(|k| x.get(*k).is_some_and(Value::is_string))
             && matches!(
                 x.get("zustand").and_then(Value::as_str),
-                Some("laeuft" | "beendet")
+                Some("laeuft" | "beendet" | "pausiert" | "aus")
             )
+            && crate::ruhe::bestand_form(x)
             && x.get("start").is_some_and(Value::is_object)
             && !gesehen.iter().any(|g| g == id);
         if !gut {
@@ -152,6 +154,8 @@ impl Dienst {
                 if s.ist_beendet() {
                     x["abgestuerzt"] = json!(s.abgestuerzt());
                 }
+                // Nachtrag 08.12.2026, DI-R8 point 2
+                s.ruhe_felder(&mut x);
                 Some(x)
             })
             .collect();
@@ -225,14 +229,15 @@ mod tests {
             w[k] = v;
             assert_eq!(rot(&w), Some(2), "{k}");
         }
-        let viele: Vec<Value> = (1..=265)
+        // 328 entries at most (Nachtrag 08.12.2026, DI-R8 point 2; before 264)
+        let viele: Vec<Value> = (1..=329)
             .map(|n| eintrag(&format!("s-{}", n + 1)))
             .collect();
         assert_eq!(
             rot(&json!({"fassung": 1, "gestartet": 0, "sitzungen": viele})),
             Some(2)
         );
-        let ziel: Vec<Value> = (1..=264)
+        let ziel: Vec<Value> = (1..=328)
             .map(|n| eintrag(&format!("s-{}", n + 1)))
             .collect();
         assert_eq!(
@@ -251,6 +256,10 @@ mod tests {
             ("projekt", Value::Null),
             ("zustand", json!("offen")),
             ("start", json!([])),
+            // the fields of rest (DI-R8 point 2)
+            ("eingang", json!(0)),
+            ("eingang", json!(1000)),
+            ("weckfehler", json!({"code": 256})),
         ] {
             let mut e = eintrag("s-2");
             e[k] = v;
@@ -258,6 +267,18 @@ mod tests {
                 rot(&json!({"fassung": 1, "gestartet": 0, "sitzungen": [e]})),
                 Some(2),
                 "{k}"
+            );
+        }
+        // a resting entry with its inbox and its failed waking
+        for zustand in ["pausiert", "aus"] {
+            let mut e = eintrag("s-2");
+            e["zustand"] = json!(zustand);
+            e["eingang"] = json!(999);
+            e["weckfehler"] = json!({"code": 69, "grund": "lauf.x"});
+            assert_eq!(
+                rot(&json!({"fassung": 1, "gestartet": 0, "sitzungen": [e]})),
+                None,
+                "{zustand}"
             );
         }
         let doppelt =

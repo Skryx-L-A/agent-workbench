@@ -23,7 +23,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -43,7 +43,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {
@@ -63,7 +63,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.eingabe: Eingabe ungueltig\"}\n",
-        "stderr": "wb-gate: gate.eingabe\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -83,7 +83,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.eingabe: Eingabe ungueltig\"}\n",
-        "stderr": "wb-gate: gate.eingabe\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -103,7 +103,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {
@@ -123,7 +123,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.argumente: Argumente unvollstaendig\"}\n",
-        "stderr": "wb-gate: gate.argumente\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.argumente\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     }
   ]

@@ -1,0 +1,172 @@
+{
+  "fall": "G-37",
+  "titel": "unbekannte Stufe",
+  "anforderungen": [
+    "A18",
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "proben": [
+    {
+      "name": "gross",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "Sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "alles-gross",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "SANDBOX"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "leerzeichen-ende",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "sandbox "
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "leer",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        ""
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "streng",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "streng"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "aus2",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "aus2"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "umlaut",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "sändbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    },
+    {
+      "name": "lang",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_unbekannt\n"
+      }
+    }
+  ]
+}

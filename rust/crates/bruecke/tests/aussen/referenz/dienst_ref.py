@@ -58,7 +58,7 @@ MUTANTEN = [
     "konto_aus_ereignis", "lokal_ohne_peerpruefung", "lokal_ohne_starten",
     # Nachtrag 27.11.2026: Loeschen with the conversation, Firmenvorgabe at the start
     "loeschen_gespraech_bleibt", "loeschen_folgt_verweis", "loeschen_gespraeche_ganz", "loeschen_fortgesetzt_gespraech",
-    "vorgabe_start_ungeprueft", "vorgabe_neu_geladen",
+    "vorgabe_start_ungeprueft", "vorgabe_neu_geladen", "vorgabe_ohne_kette",
     # Nachtrag 27.11.2026: the list of events of a connection (DI-E5)
     "ereignisliste_fehlt", "ereignisliste_nicht_zuerst", "ereignisliste_wiederholt", "ereignisliste_mit_abgelehnter",
     "ereignisliste_ohne_angenommene", "ereignisliste_ohne_lauf_arten", "ereignisliste_je_dienst", "ereignisliste_unsortiert",
@@ -201,15 +201,18 @@ START_EREIGNIS = {"art", "start"}
 KATALOG_F2 = [
     ("aufsicht.einloesefrist_ms", 300000, False, "nur_admin"), ("aufsicht.freigabefrist_ms", 60000, False, "nur_admin"),
     ("aussehen.farbsatz", "grau", True, None), ("aussehen.terminal", "dunkel", True, None), ("aussehen.thema", "system", True, None),
-    ("effort.grenzen", [], False, "nur_admin"), ("gate.mcp", [], False, "nur_admin"), ("gate.sperrliste", [], True, "nur_strenger"),
-    ("harnesses", {}, True, "nur_strenger"),
+    ("effort.grenzen", [], False, "nur_admin"), ("export_tor.entwurf_sperrt", True, False, "nur_admin"),
+    ("gate.mcp", [], False, "nur_admin"), ("gate.sperrliste", [], True, "nur_strenger"),
+    ("harnesses", {}, True, "nur_strenger"), ("inventar.pflege", [], False, "nur_admin"),
     ("kosten.auswertung", False, False, "nur_admin"), ("kosten.budgets", [], False, "nur_admin"), ("kosten.kunden", {}, False, "nur_admin"),
     ("kosten.mitschreiben", True, False, "nur_admin"), ("kosten.preise", {}, False, "nur_admin"),
     ("leseklassen", [], False, "nur_admin"),
     ("modelle", {}, True, "nur_strenger"), ("modellklassen", [], True, "nur_strenger"),
     ("optionen.copilot_eingeschraenktes_token", False, False, "nur_admin"),
     ("optionen.copilot_ohne_rueckfrage", False, False, "nur_admin"), ("optionen.copilot_telemetrie", False, False, "nur_admin"),
-    ("optionen.herabstufen", False, False, "nur_admin"), ("optionen.herstellerzugang", False, False, "fest"),
+    ("optionen.entwurfsmarkierung", False, False, "nur_admin"),
+    ("optionen.herabstufen", False, False, "nur_admin"), ("optionen.herstellerzugang", False, False, "fest"), ("optionen.inventar", True, False, "nur_admin"),
+    ("optionen.ki_kennzeichnung", {}, False, "nur_admin"),
     ("optionen.lokale_ca", False, False, "nur_admin"), ("sitzung.effort", None, True, None), ("sitzung.harness", None, True, None),
     ("sitzung.modell", None, True, None), ("terminal.schriftgroesse", 13, True, None)]
 
@@ -333,7 +336,7 @@ def start_pruefen(o):
         if not isinstance(L, dict):
             bad("lauf")
         fremd = set(L) - LAUF_SCHLUESSEL - {"nummer_max", "rahmen_max", "sitzungen", "ziellisten", "laufzeit", "marker_datei", "marker_ordner",
-                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer", "start_kennungen_max",
+                                            "bestand", "stelle", "gespraeche", "firmenvorgabe", "vorgabe_helfer", "protokoll", "start_kennungen_max",
                                             "start_kennungen_frist_ms"}
         pflicht = LAUF_SCHLUESSEL - ({"einstellungen"} if m("lauf_einstellungen_nicht_pflicht") else set())
         if (fremd and not m("lauf_unbekannter_schluessel_ok")) or not pflicht <= set(L):
@@ -352,7 +355,7 @@ def start_pruefen(o):
             bs = L["bestand"]
             if not (isinstance(bs, str) and 0 < len(bs.encode()) <= 4096 and "\x00" not in bs and bs.startswith("/")):
                 bad("lauf.bestand muss ein absoluter Pfad sein")
-        for k_ in ("gespraeche", "firmenvorgabe", "vorgabe_helfer"):      # Nachtrag 27.11.2026: like lauf.bestand
+        for k_ in ("gespraeche", "firmenvorgabe", "vorgabe_helfer", "protokoll"):      # Nachtrag 27.11.2026: like lauf.bestand (protokoll: 04.12.2026)
             if k_ in L:
                 v_ = L[k_]
                 if not (isinstance(v_, str) and 0 < len(v_.encode()) <= 4096 and "\x00" not in v_ and v_.startswith("/")):
@@ -424,7 +427,7 @@ def start_pruefen(o):
                 **({"marker_ordner": L["marker_ordner"]} if "marker_ordner" in L else {}),
                 **({"bestand": L["bestand"]} if "bestand" in L else {}),
                 **({"stelle": L["stelle"]} if "stelle" in L else {}),
-                **{k_: L[k_] for k_ in ("gespraeche", "firmenvorgabe", "vorgabe_helfer") if k_ in L}}
+                **{k_: L[k_] for k_ in ("gespraeche", "firmenvorgabe", "vorgabe_helfer", "protokoll") if k_ in L}}
     s = o["socket"]
     if not (isinstance(s, dict) and set(s) <= {"ordner", "name"} and isinstance(s.get("ordner"), str)):
         bad("socket")
@@ -1635,6 +1638,10 @@ class Dienst:
         if not pfad:
             return
         sha, code = vorgabe_pruefen(pfad)
+        # Nachtrag 04.12.2026, DI-P3 (contract 5, section 6.10): the line of the chain stands before the effect; without it the
+        # Firmenvorgabe does not count
+        if not m("vorgabe_ohne_kette") and not vorgabe_kette_schreiben(self.lauf.get("protokoll"), pfad, code):
+            sha, code = None, "firmenvorgabe.protokoll"
         self.vorgabe = {"sha256": sha, "code": code, "gesperrt": False}
         if code is not None:
             sys.stderr.write("wb-dienst: firmenvorgabe nicht geladen: %s\n" % code)
@@ -3568,6 +3575,64 @@ def vorgabe_form_gut(o):
         return False
     return all(isinstance(e, dict) and set(e) == {"ebene", "wer", "klasse"} and all(isinstance(e[k], str) and e[k] for k in e)
                for e in o["leseklassen"])
+
+
+def kanon_sha(o):
+    """sha256 over RFC 8785 of a JSON value of texts, whole numbers, truth values, lists and objects (the reference needs no other)."""
+    return hashlib.sha256(json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def vorgabe_kette_schreiben(ordner, pfad, code):
+    """Nachtrag 04.12.2026, DI-P3: the line `vorgabe.geladen` or `vorgabe.abgelehnt` of contract 5, section 6.10, in the source `vorgabe` of
+    `ordner`. `neu` of a loaded file is the checksum over RFC 8785 of its content (read again here; the reference reads nothing in between);
+    a refused file has `neu` null (the reference refuses only in H3 and H4). The chain is checked from 64 zeros through `vorher`; the reference
+    writes no anchor (a case runs within one month). False without a folder, after a break and when the line cannot be written."""
+    if not ordner or not os.path.isdir(ordner):
+        return False
+    try:
+        zeilen = []
+        vorher = "0" * 64
+        for n in sorted(os.listdir(ordner)):
+            if not re.fullmatch(r"vorgabe-[0-9]{4}-[0-9]{2}\.jsonl", n):
+                continue
+            with open(os.path.join(ordner, n), "rb") as h:
+                for roh in h.read().split(b"\n"):
+                    if not roh:
+                        continue
+                    o = json.loads(roh.decode("utf-8"))
+                    if o.get("vorher") != vorher or o.get("fassung") != 2:
+                        return False
+                    # the register of contract 5 (formate, zeilenart_ok): in this source only the two kinds of 6.10; any other kind is
+                    # a break here (the reference does not model the other registered kinds)
+                    if o.get("aktionsname") not in ("vorgabe.geladen", "vorgabe.abgelehnt"):
+                        return False
+                    vorher = hashlib.sha256(roh).hexdigest()
+                    zeilen.append(o)
+        geladen = [z for z in zeilen if z.get("aktionsname") == "vorgabe.geladen"]
+        alt = geladen[-1].get("neu") if geladen else None
+        letzte = zeilen[-1] if zeilen else None
+        if code is None:
+            with open(pfad, "rb") as h:
+                neu = kanon_sha(json.loads(h.read().decode("utf-8")))
+            if neu == alt:
+                return True
+            z = {"aktionsname": "vorgabe.geladen", "alt": alt, "code": None, "ergebnis": "geladen", "neu": neu}
+        else:
+            if letzte is not None and letzte.get("aktionsname") == "vorgabe.abgelehnt" and letzte.get("code") == code \
+                    and letzte.get("neu") is None:
+                return True
+            z = {"aktionsname": "vorgabe.abgelehnt", "alt": alt, "code": code, "ergebnis": "abgelehnt", "neu": None}
+        jetzt = time.time()
+        ms = int(jetzt * 1000)
+        z.update(fassung=2, vorher=vorher, zeit=time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(jetzt)) + ".%03dZ" % (ms % 1000))
+        roh = json.dumps(z, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        datei = os.path.join(ordner, "vorgabe-%s.jsonl" % time.strftime("%Y-%m", time.gmtime(jetzt)))
+        fd = os.open(datei, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_CLOEXEC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as h:
+            h.write(roh + "\n")
+        return True
+    except (OSError, ValueError, UnicodeDecodeError, AttributeError):
+        return False
 
 
 def vorgabe_pruefen(pfad):

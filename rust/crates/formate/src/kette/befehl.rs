@@ -82,7 +82,9 @@ fn aufruf(args: &[OsString]) -> Result<Aufruf, String> {
         let quelle = quelle
             .to_str()
             .filter(|q| quelle_ok(q))
-            .ok_or_else(|| "Quelle: gateway, stelle, brain, halter oder ordnermarke".to_owned())?
+            .ok_or_else(|| {
+                "Quelle: gateway, stelle, brain, halter, ordnermarke oder vorgabe".to_owned()
+            })?
             .to_owned();
         Ziel::Quelle(ordner, quelle)
     } else if angaben.is_empty() {
@@ -100,7 +102,7 @@ fn aufruf(args: &[OsString]) -> Result<Aufruf, String> {
 /// Runs `kette` for the arguments after the program name.
 ///
 /// Exit 0 when the chain is whole, 1 on a break, 64 on a wrong call (no sub-command, unknown sub-command or
-/// switch, no file, for `pruefe-quelle` not exactly a folder and a source, a source that is none of the five, a
+/// switch, no file, for `pruefe-quelle` not exactly a folder and a source, a source that is none of the six, a
 /// value that is not 64 lower-case hex digits, a switch without a value or given twice); with 64 the standard
 /// output stays empty. No file is changed and no clock is read.
 #[must_use]

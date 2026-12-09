@@ -1,0 +1,30 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "fremd",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "zielliste-leer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "eingetragen",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "fremd und zielliste-leer: Kopf des Remotes unveraendert, stderr nennt et.ziel_nicht_eingetragen",
+  "eingetragen: Kopf des Remotes ist der neue Commit"
+ ]
+}

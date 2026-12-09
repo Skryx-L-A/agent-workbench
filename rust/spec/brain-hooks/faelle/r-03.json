@@ -1,0 +1,62 @@
+{
+  "fall": "R-3",
+  "titel": "Treffer ohne cosine",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "einer-ohne",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/text.md\",\"score\":0.5,\"title\":\"Text\",\"snippet\":\"nur Text\",\"match\":\"semantic\"},{\"rel\":\"betrieb/sem.md\",\"score\":0.5,\"title\":\"Sem\",\"snippet\":\"semantisch\",\"match\":\"semantic\",\"cosine\":0.5}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":\"- Sem: semantisch\"}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "alle-ohne",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/text.md\",\"score\":0.5,\"title\":\"Text\",\"snippet\":\"nur Text\",\"match\":\"semantic\"}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    }
+  ]
+}

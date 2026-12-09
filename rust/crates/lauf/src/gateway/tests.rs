@@ -871,25 +871,72 @@ fn a_second_call_waits_for_the_lock_and_then_ends_without_writing() {
     assert!(matches!(w.setzen(NEU, None), Ok(Ausgang::Gesetzt { .. })));
 }
 
+/// Whether this process holds an exclusive `flock` on the file with inode `ino` (`/proc/locks`: number, `FLOCK`, kind,
+/// `WRITE`, PID, `<major>:<minor>:<inode>`, ...). A lock that a child still holds through a copy of the descriptor names
+/// the PID of this process as well.
+#[cfg(target_os = "linux")]
+fn flock_hier(ino: u64) -> bool {
+    let ich = std::process::id().to_string();
+    let ende = format!(":{ino}");
+    fs::read_to_string("/proc/locks").is_ok_and(|t| {
+        t.lines().any(|z| {
+            let w: Vec<&str> = z.split_whitespace().collect();
+            w.len() >= 6
+                && w[1] == "FLOCK"
+                && w[3] == "WRITE"
+                && w[4] == ich
+                && w[5].ends_with(&ende)
+        })
+    })
+}
+
+/// The call waits for the lock and takes it within its time once the holder lets it go. The time limit binds the wait for
+/// the lock, not the write after it: the call writes two files with `fsync` under the lock, and on a busy disk one
+/// `fsync` took 3.2 s (measured beside other builds; the lock was taken 100 ms after the release). Under Linux the time
+/// of the wait therefore ends when `/proc/locks` shows the lock of the call; elsewhere, and when the lock was not seen,
+/// the whole call counts.
 #[test]
 fn after_the_lock_is_free_the_waiting_call_succeeds() {
     let mut w = Welt::neu();
     w.orte.frist = Duration::from_secs(5);
     let gehalten = w.halten();
-    let frei = std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(300));
-        drop(gehalten);
-    });
+    let fertig = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(target_os = "linux")]
+    let ino = fs::metadata(w.sperre()).expect("meta").ino();
+    let frei = {
+        let fertig = std::sync::Arc::clone(&fertig);
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            drop(gehalten);
+            // the moment the waiting call holds the lock, while it runs
+            #[cfg(target_os = "linux")]
+            while !fertig.load(Ordering::SeqCst) {
+                if flock_hier(ino) {
+                    return Some(Instant::now());
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = fertig;
+            None
+        })
+    };
     let start = Instant::now();
     let ergebnis = w.setzen(NEU, None);
-    let dauer = start.elapsed();
-    frei.join().expect("thread");
+    let ende = Instant::now();
+    fertig.store(true, Ordering::SeqCst);
+    let genommen = frei.join().expect("thread");
+    let dauer = ende - start;
+    let gewartet = genommen.unwrap_or(ende) - start;
     assert!(
         matches!(ergebnis, Ok(Ausgang::Gesetzt { .. })),
         "{ergebnis:?}"
     );
     assert!(dauer >= Duration::from_millis(300), "waited {dauer:?}");
-    assert!(dauer < w.orte.frist, "waited {dauer:?}");
+    assert!(
+        gewartet < w.orte.frist,
+        "the lock was taken after {gewartet:?} (the call took {dauer:?})"
+    );
     assert_eq!(
         fs::read(&w.vorgabe).expect("v"),
         fs::read(w.kopie()).expect("k")

@@ -149,9 +149,35 @@ pub struct Konfig {
     pub bwrap: Option<PathBuf>,
     /// Test build only: the harnesses taken as without an option to continue (column "Fortsetzen" with "keine").
     pub ohne_fortsetzen: Vec<String>,
+    /// Test build only (`bereit_frist_ms`, within [`BEREIT_FRIST_MS`]): how long the program waits for the ready line of a
+    /// child. `None` is the fixed limit of the program (10 s), the only one of the delivered build.
+    pub bereit_frist: Option<std::time::Duration>,
     /// The files of the gate: the optional key `gate`, without it those of the installation
     /// ([`crate::gate::Gate::installation`]). Only the Linux order uses them.
     pub gate: crate::gate::Gate,
+}
+
+/// The values of `bereit_frist_ms` the test build takes, in milliseconds: never shorter than the fixed limit of the
+/// program (10 s), at most 120 s. A test under disk load gives the children more time to be ready: their start waits for
+/// `fsync` and the transactions of the file system (measured up to 29.4 s), not for the program.
+pub const BEREIT_FRIST_MS: std::ops::RangeInclusive<u64> = 10_000..=120_000;
+
+/// The key `bereit_frist_ms`, taken from `f` when `nehmen` (the test build): `Ok(None)` without it, `Err` for a value that
+/// is no integer within [`BEREIT_FRIST_MS`]. The delivered build leaves the key to the check for unknown keys.
+fn bereit_frist(f: &mut Felder, nehmen: bool) -> Result<Option<std::time::Duration>, ()> {
+    if !nehmen {
+        return Ok(None);
+    }
+    match f.nehmen("bereit_frist_ms") {
+        None => Ok(None),
+        Some(Wert::Ganzzahl(t)) => t
+            .parse::<u64>()
+            .ok()
+            .filter(|ms| BEREIT_FRIST_MS.contains(ms))
+            .map(|ms| Some(std::time::Duration::from_millis(ms)))
+            .ok_or(()),
+        _ => Err(()),
+    }
 }
 
 struct Felder {
@@ -271,6 +297,7 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
     } else {
         Vec::new()
     };
+    let bereit_frist = bereit_frist(&mut f, cfg!(feature = "pruefbau")).ok()?;
     let gate = if f.hat("gate") {
         let mut g = Felder::aus(f.nehmen("gate")?, pfad_gut)?;
         let gate = crate::gate::Gate {
@@ -304,6 +331,7 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
         ca_zulassung,
         bwrap,
         ohne_fortsetzen,
+        bereit_frist,
         gate,
     };
     f.fertig()?;

@@ -10,6 +10,8 @@ pub(crate) const A_STUMM: u8 = 0x11;
 pub(crate) const A_ZUSTAND: u8 = 0x12;
 /// Into the service, test mode: the core is built anew.
 pub(crate) const A_KERNFEHLER: u8 = 0x13;
+/// A message into the inbox of a session (contract, Nachtrag 08.12.2026, DI-R7 point 2): only in the test mode and with `lauf`.
+pub(crate) const A_EINGANG: u8 = 0x14;
 /// Out: a raster frame of `rasterauszug`.
 pub(crate) const A_RASTER: u8 = 0x05;
 /// Out: a message of the core.

@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 
 use crate::code::Code;
 use crate::pfad;
+use crate::push;
 use crate::regeln::Regeln;
 
 /// The harness that reports the event.
@@ -18,6 +19,16 @@ pub enum Harness {
 }
 
 impl Harness {
+    /// The value of the field `harness` of the log line (section 15.1).
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Harness::Copilot => "copilot",
+            Harness::Pi => "pi",
+            Harness::Opencode => "opencode",
+        }
+    }
+
     /// The separator of the names of MCP tools (section 5.2); pi has none and so no MCP tools.
     fn mcp_trenner(self) -> Option<char> {
         match self {
@@ -65,6 +76,7 @@ pub enum Entscheidung {
 }
 
 /// The class of a tool (section 4).
+#[derive(Clone, Copy)]
 enum Klasse {
     Lesen,
     Sonst,
@@ -73,45 +85,131 @@ enum Klasse {
     Shell,
 }
 
-/// The tool tables of section 4, table 1 per harness. Names are compared byte for byte.
-fn klasse(harness: Harness, name: &str) -> Option<Klasse> {
-    match harness {
-        Harness::Copilot => match name {
-            "view" | "Read" | "glob" | "Glob" | "grep" | "rg" | "Grep" => Some(Klasse::Lesen),
-            "create" | "Write" | "edit" | "str_replace_editor" | "Edit" => {
-                Some(Klasse::Schreiben("path"))
-            }
-            "bash" | "powershell" | "Bash" => Some(Klasse::Shell),
-            "ask_user" | "AskUserQuestion" | "task" | "Agent" | "Task" | "web_fetch"
-            | "WebFetch" | "web_search" | "WebSearch" | "update_todo" | "TodoWrite" => {
-                Some(Klasse::Sonst)
-            }
-            _ => None,
-        },
-        Harness::Pi => match name {
-            "read" | "grep" | "find" | "ls" => Some(Klasse::Lesen),
-            "write" | "edit" => Some(Klasse::Schreiben("path")),
-            "bash" | "powershell" => Some(Klasse::Shell),
-            _ => None,
-        },
-        Harness::Opencode => match name {
-            "read" | "glob" | "grep" => Some(Klasse::Lesen),
-            "write" | "edit" => Some(Klasse::Schreiben("filePath")),
-            "bash" => Some(Klasse::Shell),
-            "question" | "skill" | "task" | "todowrite" | "webfetch" => Some(Klasse::Sonst),
-            _ => None,
-        },
+impl Klasse {
+    /// The value of the field `werkzeugklasse` of the log line (section 15.1).
+    fn name(self) -> &'static str {
+        match self {
+            Klasse::Lesen => "lesen",
+            Klasse::Sonst => "sonst",
+            Klasse::Schreiben(_) => "schreiben",
+            Klasse::Shell => "shell",
+        }
     }
 }
 
-/// Decides about `ereignis` under `regeln` (section 5.1, stages 5 to 11). The same rules and the same event give the same
-/// decision on every platform.
+const P: Klasse = Klasse::Schreiben("path");
+
+/// Table 1 of copilot (section 4.1): the names at run time and the names of Claude Code.
+const COPILOT: [(&str, Klasse); 26] = [
+    ("view", Klasse::Lesen),
+    ("Read", Klasse::Lesen),
+    ("glob", Klasse::Lesen),
+    ("Glob", Klasse::Lesen),
+    ("grep", Klasse::Lesen),
+    ("rg", Klasse::Lesen),
+    ("Grep", Klasse::Lesen),
+    ("create", P),
+    ("Write", P),
+    ("edit", P),
+    ("str_replace_editor", P),
+    ("Edit", P),
+    ("bash", Klasse::Shell),
+    ("powershell", Klasse::Shell),
+    ("Bash", Klasse::Shell),
+    ("ask_user", Klasse::Sonst),
+    ("AskUserQuestion", Klasse::Sonst),
+    ("task", Klasse::Sonst),
+    ("Agent", Klasse::Sonst),
+    ("Task", Klasse::Sonst),
+    ("web_fetch", Klasse::Sonst),
+    ("WebFetch", Klasse::Sonst),
+    ("web_search", Klasse::Sonst),
+    ("WebSearch", Klasse::Sonst),
+    ("update_todo", Klasse::Sonst),
+    ("TodoWrite", Klasse::Sonst),
+];
+
+/// Table 1 of pi (section 4.2).
+const PI: [(&str, Klasse); 8] = [
+    ("read", Klasse::Lesen),
+    ("grep", Klasse::Lesen),
+    ("find", Klasse::Lesen),
+    ("ls", Klasse::Lesen),
+    ("write", P),
+    ("edit", P),
+    ("bash", Klasse::Shell),
+    ("powershell", Klasse::Shell),
+];
+
+/// Table 1 of opencode 1.19.5 (section 4.3).
+const OPENCODE: [(&str, Klasse); 11] = [
+    ("read", Klasse::Lesen),
+    ("glob", Klasse::Lesen),
+    ("grep", Klasse::Lesen),
+    ("write", Klasse::Schreiben("filePath")),
+    ("edit", Klasse::Schreiben("filePath")),
+    ("bash", Klasse::Shell),
+    ("question", Klasse::Sonst),
+    ("skill", Klasse::Sonst),
+    ("task", Klasse::Sonst),
+    ("todowrite", Klasse::Sonst),
+    ("webfetch", Klasse::Sonst),
+];
+
+/// The entry of the table of `harness` that `name` hits, byte for byte, with its class.
+fn eintrag(harness: Harness, name: &str) -> Option<(&'static str, Klasse)> {
+    let tabelle: &[(&'static str, Klasse)] = match harness {
+        Harness::Copilot => &COPILOT,
+        Harness::Pi => &PI,
+        Harness::Opencode => &OPENCODE,
+    };
+    tabelle.iter().copied().find(|(n, _)| *n == name)
+}
+
+/// What the log line of section 15.1 says about an event, beside the decision: only fixed texts of this crate, never a
+/// value of the input (G-16).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Einordnung {
+    /// The harness of the event.
+    pub harness: Harness,
+    /// The entry of the tool table that the name hit; `None` for an MCP tool and an unknown tool.
+    pub werkzeug: Option<&'static str>,
+    /// `lesen`, `schreiben`, `shell`, `sonst` or `mcp`; `None` for an unknown tool.
+    pub klasse: Option<&'static str>,
+}
+
+/// The entry and class of `ereignis` under `regeln`, for the log line (section 15.1).
+#[must_use]
+pub fn einordnen(regeln: &Regeln, ereignis: &Ereignis) -> Einordnung {
+    let (werkzeug, klasse) = match eintrag(ereignis.harness, &ereignis.werkzeug) {
+        Some((n, k)) => (Some(n), Some(k.name())),
+        None if mcp(regeln, ereignis) => (None, Some("mcp")),
+        None => (None, None),
+    };
+    Einordnung {
+        harness: ereignis.harness,
+        werkzeug,
+        klasse,
+    }
+}
+
+/// Whether the event names an MCP tool of a server in `mcp` of the rules (section 5.2).
+fn mcp(regeln: &Regeln, ereignis: &Ereignis) -> bool {
+    ereignis
+        .harness
+        .mcp_trenner()
+        .is_some_and(|t| regeln.mcp_erlaubt(&ereignis.werkzeug, t))
+}
+
+/// Decides about `ereignis` under `regeln` (section 5.1, stages 5 to 11, with the push stage 9a between 9 and 10). The same
+/// rules and the same event give the same decision on every platform.
 #[must_use]
 pub fn entscheide(regeln: &Regeln, ereignis: &Ereignis) -> Entscheidung {
-    let Some(klasse) = klasse(ereignis.harness, &ereignis.werkzeug) else {
-        return match ereignis.harness.mcp_trenner() {
-            Some(t) if regeln.mcp_erlaubt(&ereignis.werkzeug, t) => Entscheidung::Erlaubt,
-            _ => Entscheidung::Abgelehnt(Code::WerkzeugUnbekannt),
+    let Some((_, klasse)) = eintrag(ereignis.harness, &ereignis.werkzeug) else {
+        return if mcp(regeln, ereignis) {
+            Entscheidung::Erlaubt
+        } else {
+            Entscheidung::Abgelehnt(Code::WerkzeugUnbekannt)
         };
     };
     let text = |feld: &str| ereignis.argumente.get(feld).and_then(Value::as_str);
@@ -128,8 +226,11 @@ pub fn entscheide(regeln: &Regeln, ereignis: &Ereignis) -> Entscheidung {
             _ => Entscheidung::Abgelehnt(Code::Argumente),
         },
         Klasse::Shell => match text("command") {
-            Some(b) if regeln.gesperrt(b) => Entscheidung::Abgelehnt(Code::BefehlGesperrt),
-            Some(_) => Entscheidung::Erlaubt,
+            Some(b) => match push::pruefe_befehl(b) {
+                Some(c) => Entscheidung::Abgelehnt(Code::Push(c)),
+                None if regeln.gesperrt(b) => Entscheidung::Abgelehnt(Code::BefehlGesperrt),
+                None => Entscheidung::Erlaubt,
+            },
             None => Entscheidung::Abgelehnt(Code::Argumente),
         },
     }
@@ -221,6 +322,45 @@ mod tests {
         }
     }
 
+    /// Stage 9a: every shell tool of every harness asks the push stage after stage 9 and before the deny list of stage 10;
+    /// a hit ends the decision, a command without a hit goes on to stage 10.
+    #[test]
+    fn push_stufe_zwischen_9_und_10() {
+        use crate::push::Code as P;
+        let shell = [
+            (Harness::Copilot, "bash powershell Bash"),
+            (Harness::Pi, "bash powershell"),
+            (Harness::Opencode, "bash"),
+        ];
+        for (h, namen) in shell {
+            for n in namen.split(' ') {
+                let c = |b: &str| ent(h, n, &json!({"command": b}));
+                for (b, code) in [
+                    ("export GIT_CONFIG_COUNT=1", P::GitConfigEnv),
+                    ("git -c core.hooksPath=/tmp/h push", P::Hookpfad),
+                    ("git push --no-verify origin main", P::NoVerify),
+                    ("git push origin $ZWEIG", P::Unklar),
+                    ("sudo git push --no-verify", P::NoVerify),
+                ] {
+                    assert_eq!(c(b), Entscheidung::Abgelehnt(Code::Push(code)), "{n}: {b}");
+                }
+                assert_eq!(c("git push origin main"), ERLAUBT, "{n}");
+                assert_eq!(c("git status"), ERLAUBT, "{n}");
+                assert_eq!(c("sudo git status"), GESPERRT, "{n}");
+                assert_eq!(c("su -c 'git push origin main'"), GESPERRT, "{n}");
+            }
+        }
+        for (h, n) in [
+            (Harness::Copilot, "view"),
+            (Harness::Pi, "write"),
+            (Harness::Opencode, "task"),
+        ] {
+            let a =
+                json!({"path": "a.txt", "filePath": "a.txt", "command": "git push --no-verify"});
+            assert_eq!(ent(h, n, &a), ERLAUBT, "{n}");
+        }
+    }
+
     #[test]
     fn fremde_namen_sind_unbekannt() {
         let fremd = [
@@ -255,6 +395,66 @@ mod tests {
         assert_eq!(e(Harness::Pi, "s_a"), UNBEKANNT);
         assert_eq!(e(Harness::Pi, "s-a"), UNBEKANNT);
         assert_eq!(e(Harness::Pi, "sa"), UNBEKANNT);
+    }
+
+    /// The log line names the entry of the table and its class, `mcp` for an MCP tool of a listed server, and nothing for an
+    /// unknown tool (section 15.1).
+    #[test]
+    fn einordnung_fuer_die_zeile() {
+        let r = Regeln::aus_datei(br#"{"fassung":1,"sperrliste":[],"mcp":["s"]}"#).expect("rules");
+        let e = |h, w: &str| einordnen(&r, &Ereignis::neu(h, w, Map::new(), CWD).expect("event"));
+        let ein = |h, w, k| Einordnung {
+            harness: h,
+            werkzeug: w,
+            klasse: k,
+        };
+        let faelle = [
+            (Harness::Copilot, "view", Some("view"), Some("lesen")),
+            (Harness::Copilot, "Write", Some("Write"), Some("schreiben")),
+            (
+                Harness::Copilot,
+                "str_replace_editor",
+                Some("str_replace_editor"),
+                Some("schreiben"),
+            ),
+            (Harness::Copilot, "Bash", Some("Bash"), Some("shell")),
+            (
+                Harness::Copilot,
+                "AskUserQuestion",
+                Some("AskUserQuestion"),
+                Some("sonst"),
+            ),
+            (Harness::Copilot, "s-a", None, Some("mcp")),
+            (Harness::Copilot, "s_a", None, None),
+            (Harness::Copilot, "apply_patch", None, None),
+            (Harness::Pi, "write", Some("write"), Some("schreiben")),
+            (Harness::Pi, "ls", Some("ls"), Some("lesen")),
+            (Harness::Pi, "s_a", None, None),
+            (Harness::Opencode, "edit", Some("edit"), Some("schreiben")),
+            (
+                Harness::Opencode,
+                "webfetch",
+                Some("webfetch"),
+                Some("sonst"),
+            ),
+            (Harness::Opencode, "bash", Some("bash"), Some("shell")),
+            (Harness::Opencode, "s_a", None, Some("mcp")),
+            (Harness::Opencode, "list", None, None),
+        ];
+        for (h, w, werkzeug, klasse) in faelle {
+            assert_eq!(e(h, w), ein(h, werkzeug, klasse), "{w}");
+        }
+        assert_eq!(
+            einordnen(
+                &Regeln::vorgabe(),
+                &Ereignis::neu(Harness::Copilot, "s-a", Map::new(), CWD).expect("event")
+            ),
+            ein(Harness::Copilot, None, None)
+        );
+        assert_eq!(
+            [Harness::Copilot, Harness::Pi, Harness::Opencode].map(Harness::name),
+            ["copilot", "pi", "opencode"]
+        );
     }
 
     #[test]

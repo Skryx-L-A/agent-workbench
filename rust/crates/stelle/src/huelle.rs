@@ -331,5 +331,9 @@ fn schleife_ueber(
 
 #[cfg(test)]
 mod schleife_tests;
-#[cfg(all(test, unix))]
+#[cfg(test)]
+mod testordner;
+// Two attributes, not `all(test, unix)`: cargo-mutants leaves a module out only on a plain `cfg(test)`, and these are tests.
+#[cfg(test)]
+#[cfg(unix)]
 mod tests;

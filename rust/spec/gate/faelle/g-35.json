@@ -1,0 +1,268 @@
+{
+  "fall": "G-35",
+  "titel": "gleich auf jeder Stufe",
+  "anforderungen": [
+    "A18",
+    "A02"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "ableitung": {
+    "art": "gleich_ohne_stufe",
+    "mindestens_je_harness": 2
+  },
+  "proben": [
+    {
+      "name": "copilot-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "copilot-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "copilot-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "copilot-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "pi-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "pi-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "pi-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "pi-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "opencode-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "opencode-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "opencode-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "name": "opencode-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0,
+          1
+        ]
+      }
+    }
+  ]
+}

@@ -812,7 +812,7 @@ pub(super) fn regel_form(map: &Map<String, Value>) -> bool {
 
 /// Kinds of version 2 whose form another contract lays down (register group „in anderen Verträgen festgelegt",
 /// contract 5, section 3). This check only knows that they exist, so a chain that holds them stays whole.
-const REGISTER_FREMD: [&str; 16] = [
+const REGISTER_FREMD: [&str; 18] = [
     "hersteller.zugang",
     "hersteller.zugriff",
     "pflicht.aenderung",
@@ -829,6 +829,9 @@ const REGISTER_FREMD: [&str; 16] = [
     "klasse.erlaubt",
     "lauf.melden",
     "sitzung.abgemeldet",
+    // contract 5, section 6.10: registered, form not yet checked (decision of the project, 04.12.2026)
+    "vorgabe.geladen",
+    "vorgabe.abgelehnt",
 ];
 
 /// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,

@@ -16,6 +16,37 @@ const HOST_LAENGE_MAX: usize = 253;
 const PFAD_LAENGE_MAX: usize = 256;
 const MODELL_LAENGE_MAX: usize = 128;
 const METHODEN: [&str; 6] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"];
+/// The ports of ssh that Git hosts serve: 22, 2222 of many self-run servers, 7999 of Bitbucket Server and 29418 of Gerrit (D6).
+const SSH_PORTS: [u16; 4] = [22, 2222, 7999, 29418];
+/// Git hosts that a tunnel must never reach, each with all its subdomains (`altssh.bitbucket.org`, `ssh.dev.azure.com`,
+/// `git.sr.ht` of sourcehut). The list is a convenience; the border is the network border (E5), which alone stops a self-run Git
+/// server.
+const GIT_HOSTS: [&str; 8] = [
+    "github.com",
+    "gitlab.com",
+    "bitbucket.org",
+    "codeberg.org",
+    "dev.azure.com",
+    "vs-ssh.visualstudio.com",
+    "gitea.com",
+    "sr.ht",
+];
+
+/// Tells whether a tunnel to `host` and `port` reaches a Git host (stage 41): a port of [`SSH_PORTS`], a host that is one of
+/// [`GIT_HOSTS`] or a subdomain of one, or a name whose first label is `git` (`git.example.com`). The host is compared without
+/// the prefix `*.`, without dots at the end and without case.
+fn ist_git_host(host: &str, port: u16) -> bool {
+    let name = host.strip_prefix("*.").unwrap_or(host);
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    SSH_PORTS.contains(&port)
+        || name.split('.').next() == Some("git")
+        || GIT_HOSTS.iter().any(|git| {
+            name == *git
+                || name
+                    .strip_suffix(git)
+                    .is_some_and(|davor| davor.ends_with('.'))
+        })
+}
 
 /// Tells whether `text` is a model name: 1 to 128 characters of `A-Za-z0-9._:/@+-`.
 pub(crate) fn ist_modell(text: &str) -> bool {
@@ -261,6 +292,16 @@ fn netzziel(felder: &[(String, Wert)], befund: &mut Befund) -> Netzziel {
         None => None,
     };
     let pfade = feld(felder, "pfade").map(|wert| pfade(wert, befund));
+    if art == Some(Zugriff::Verbinden) {
+        // The raw host counts, so that a host in a wrong form cannot hide a Git host (stage 25 reports that form).
+        let roh = match host {
+            Some(Wert::Text(t)) => t.as_str(),
+            _ => "",
+        };
+        if ist_git_host(roh, ziel.port) {
+            befund.melde(Fehler::VerbindenGitHost);
+        }
+    }
     if let Some(art) = art {
         ziel.zugriff = art;
         let mit_kopf = art == Zugriff::KopfEinsetzen;
@@ -347,5 +388,59 @@ pub(crate) fn schluesselregeln(netzziele: &[Netzziel], befund: &mut Befund) {
         .any(|ziel| ziel.unterdomaene)
     {
         befund.melde(Fehler::SchluesselUnterdomaene);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ist_git_host;
+
+    #[test]
+    fn git_hosts_fuer_einen_tunnel() {
+        for (host, port) in [
+            ("github.com", 443),
+            ("GitHub.com", 443),
+            ("github.com.", 443),
+            ("ssh.github.com", 443),
+            ("*.github.com", 443),
+            ("gitlab.com", 443),
+            ("altssh.GitLab.com.", 443),
+            ("api.cloud.example", 22),
+            ("api.cloud.example", 2222),
+            ("api.cloud.example", 7999),
+            ("api.cloud.example", 29418),
+            ("bitbucket.org", 443),
+            ("altssh.bitbucket.org", 443),
+            ("codeberg.org", 443),
+            ("dev.azure.com", 443),
+            ("ssh.dev.azure.com", 443),
+            ("vs-ssh.visualstudio.com", 443),
+            ("gitea.com", 443),
+            ("git.sr.ht", 443),
+            ("git.example.invalid", 443),
+            ("*.git.example", 443),
+            ("GIT.example.invalid.", 443),
+        ] {
+            assert!(ist_git_host(host, port), "{host}:{port}");
+        }
+        for (host, port) in [
+            ("api.cloud.example", 443),
+            ("notgithub.com", 443),
+            ("github.com.example", 443),
+            ("gitlab.company.example", 443),
+            ("api.githubcopilot.com", 443),
+            ("api.cloud.example", 2223),
+            ("api.cloud.example", 7998),
+            ("api.cloud.example", 29417),
+            ("api.cloud.example", 21),
+            ("visualstudio.com", 443),
+            ("azure.com", 443),
+            ("github.example", 443),
+            ("mygit.example", 443),
+            ("a.git.example", 443),
+            ("notcodeberg.org", 443),
+        ] {
+            assert!(!ist_git_host(host, port), "{host}:{port}");
+        }
     }
 }

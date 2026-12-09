@@ -2625,6 +2625,14 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
    der Tabelle der Steuer-Pipe oder `-`, wenn die Anfrage Stufe 3 nicht bestand oder der Aufrufer nicht messbar war. Die Zeile
    entsteht nur aus festen Wörtern und Zahlen, nie aus Text der Anfrage. Nie steht dort ein Pfad, eine SID, eine pid, eine
    Sitzung, ein Ordner-Schlüssel, ein Name oder Inhalt: Das Protokoll lesen alle angemeldeten Nutzer.
+   Die Zeile von `dienst.intern` (ID 118) endet mit der Quelle, die der Kern vermerkt hat (Befund W16, Entscheid des
+   Orchestrators, 09.12.2026): `quelle=engine schritt=<Schritt> code=0x<8 Hex>` für einen gescheiterten Lauf an der
+   Filter-Engine (Schritt als festes Wort aus `wfp::Schritt`, etwa `sperre_v4` oder `txn_beginn`), sonst `quelle=projekt_sid`,
+   `quelle=stand`, `quelle=helfer` oder `quelle=ep3`; etwa `dienst.intern op=projekt_neu stufe=18 quelle=engine
+   schritt=sperre_v6 code=0x80320001`. Ohne vermerkte Quelle bleibt die Zeile `<code> op=<op> stufe=<n>`. Die Antwort an der Pipe
+   bleibt `{"ok":false,"code":"dienst.intern"}`; die Quelle steht nur im Protokoll. Eine Zeile eines anderen Codes trägt nie
+   eine Quelle. Die Quelle `stand` erreicht das Protokoll im Feld nicht: Der erste Leser des vergifteten Locks beendet den Dienst
+   (ID 70). alt: Die Zeile von 118 trug keine Quelle; `kern.rs` verwarf Schritt und Code der Engine.
 3. **IDs und Typ.** Die ID je Code ist eine feste Tabelle, nicht aus der Stufe hergeleitet; eine neue Stufe bekommt eine neue
    ID und verschiebt keine andere.
 
@@ -2650,7 +2658,7 @@ id, text)` macht `rust/crates/plattform/src/sys/windows.rs`.
    | 115 | Warnung | `dienst.peer_unbekannt` |
    | 116 | Warnung | `dienst.helfer_fehlt` |
    | 117 | Warnung | `dienst.ausnahme_bleibt` |
-   | 118 | Fehler | `dienst.intern` |
+   | 118 | Fehler | `dienst.intern`, mit Quelle nach Punkt 2 |
    | 130 | Warnung | `erlaubnis_bleibt anlass=<lauf_ende\|job_leer> rest=<k> fehler=0x<8 Hex>` (Nachtrag „Netzgrenze je AppContainer-SID (Schritt N1)“, Punkt 22) |
 
    Eine Abweisung in Stufe 12 ergibt zwei Zeilen: ID 12 mit den Messwerten und ID 112. `protokoll_ereignis` (ID 12) bleibt

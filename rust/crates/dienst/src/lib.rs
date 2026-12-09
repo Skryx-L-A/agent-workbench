@@ -56,6 +56,7 @@ mod rahmen;
 #[cfg_attr(windows, path = "rechte_windows.rs")]
 mod rechte;
 mod rueckfall;
+mod ruhe;
 mod schutz;
 mod sitzung;
 mod startdatei;
@@ -71,6 +72,7 @@ mod startkennung;
 mod stelle;
 mod sys;
 mod verwaltung;
+mod vorgabezeile;
 mod waisen;
 mod weck;
 mod weiche;

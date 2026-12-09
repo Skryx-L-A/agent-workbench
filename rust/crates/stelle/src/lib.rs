@@ -32,17 +32,19 @@ pub use pruefer::{Nachweispruefer, PrueferH1, herausforderung, nachweis_h1};
 
 /// The key of `h1` for the service of the human: under Unix [`huelle::schluessel_lesen`]. Other systems read no key, so their
 /// service issues no proof and every release ends with `schluessel_fehlt`.
-#[cfg(unix)]
+///
+/// One function with the systems inside: cargo-mutants reads the source without `cfg`, so a second function only for other
+/// systems would give mutants that the Unix gate never compiles. This way every mutant replaces the Unix body as well.
 #[must_use]
 pub fn schluessel_h1(pfad: &std::path::Path) -> Option<[u8; 32]> {
-    huelle::schluessel_lesen(pfad).ok()
-}
-
-/// See the Unix function of the same name.
-#[cfg(not(unix))]
-#[must_use]
-pub fn schluessel_h1(_pfad: &std::path::Path) -> Option<[u8; 32]> {
-    None
+    #[cfg(unix)]
+    let schluessel = huelle::schluessel_lesen(pfad).ok();
+    #[cfg(not(unix))]
+    let schluessel = {
+        let _ = pfad;
+        None
+    };
+    schluessel
 }
 pub mod sys;
 pub use worker::{VORGABE_MAX, WorkerRegeln, worker_regeln_lesen};

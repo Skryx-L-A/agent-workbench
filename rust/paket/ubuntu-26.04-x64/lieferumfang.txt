@@ -56,6 +56,10 @@ programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
 # pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
 daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832
 daten usr/lib/werkbank/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
+# The recall shells of pi and opencode around `such-mcp hook recall` (contract rust/spec/brain-hooks, section 4.7; contract gate, E2):
+# own files of the project, shipped unchanged, apart from the shells of the gate. They never decide about a tool call.
+daten usr/lib/werkbank/brain/pi/wb-recall.js eigen:huellen/pi/wb-recall.js:f6ad281e4ab7e320600da9047bca62bc5faefd3a728fe1d685908a38911a82ca
+daten usr/lib/werkbank/brain/opencode/wb-recall.js eigen:huellen/opencode/wb-recall.js:5d6d032055ff7977cd1e91cf44026b76db182e93e8ddac8717548b787dae729a
 programm usr/lib/werkbank/probelauf/drehbuch.py datei:spec/vorfuehrung/laeufer/drehbuch.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/ablauf.py datei:spec/vorfuehrung/laeufer/drehbuchlib/ablauf.py
 programm usr/lib/werkbank/probelauf/drehbuchlib/bericht.py datei:spec/vorfuehrung/laeufer/drehbuchlib/bericht.py

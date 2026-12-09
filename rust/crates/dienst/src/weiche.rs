@@ -25,19 +25,22 @@ pub(crate) const ERLAUBT: [&str; 12] = [
     "InhaltSuchen",
 ];
 
-/// The events of the service with `lauf` (DI12 and DI-L3): the service handles them itself.
-pub(crate) const IM_LAUF: [&str; 6] = [
+/// The events of the service with `lauf` (DI12, DI-L3 and the Nachtrag 08.12.2026, DI-R8 point 4): the service handles them itself.
+pub(crate) const IM_LAUF: [&str; 9] = [
     "Starten",
     "Beenden",
     "Umbenennen",
     "Loeschen",
     "Fortsetzen",
     "Wiederbeleben",
+    "Pausieren",
+    "Abschalten",
+    "Wecken",
 ];
 
 /// The catalogue of all modes: [`ERLAUBT`], then [`IM_LAUF`] (the order of the contract).
-pub(crate) const KATALOG: [&str; 18] = {
-    let mut k = [""; 18];
+pub(crate) const KATALOG: [&str; 21] = {
+    let mut k = [""; 21];
     let mut i = 0;
     while i < ERLAUBT.len() {
         k[i] = ERLAUBT[i];
@@ -103,7 +106,8 @@ pub(crate) fn weiche(art: &str, v: Verbindungsart) -> Urteil {
         | ("RaumWechsel", false, _, _)
         | ("Freigabe", true, Weg::Lokal, true)
         | (
-            "Starten" | "Beenden" | "Umbenennen" | "Loeschen" | "Fortsetzen" | "Wiederbeleben",
+            "Starten" | "Beenden" | "Umbenennen" | "Loeschen" | "Fortsetzen" | "Wiederbeleben"
+            | "Pausieren" | "Abschalten" | "Wecken",
             true,
             _,
             _,
@@ -282,6 +286,9 @@ mod tests {
                     "Loeschen",
                     "Fortsetzen",
                     "Wiederbeleben",
+                    "Pausieren",
+                    "Abschalten",
+                    "Wecken",
                 ],
                 [f, f, A, A, A],
             ),
@@ -329,6 +336,7 @@ mod tests {
         ];
         let lauf = [
             "Abo",
+            "Abschalten",
             "Antwort",
             "Beenden",
             "Einfuegen",
@@ -338,15 +346,17 @@ mod tests {
             "InhaltSuchen",
             "Loeschen",
             "OrdnerLesen",
+            "Pausieren",
             "RouteWaehlen",
             "Starten",
             "Taste",
             "Text",
             "Umbenennen",
+            "Wecken",
             "Wiederbeleben",
         ];
         let mut lauf_stelle = lauf.to_vec();
-        lauf_stelle.insert(6, "Freigabe");
+        lauf_stelle.insert(7, "Freigabe");
         assert_eq!(liste(art(false, Weg::Bruecke, false)), ohne_lauf);
         assert_eq!(liste(art(false, Weg::Lokal, false)), ohne_lauf);
         assert_eq!(liste(art(true, Weg::Bruecke, false)), lauf);

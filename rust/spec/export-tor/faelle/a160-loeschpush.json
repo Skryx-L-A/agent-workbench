@@ -1,0 +1,261 @@
+{
+ "beschreibung": "Ein Loeschpush prueft nur das Ziel: eingetragen und Zweigsperre, keinen Inhalt",
+ "anforderungen": [
+  "A160"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.zweig_gesperrt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.zweig_gesperrt"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ],
+   "projekte": {
+    "p-beispiel": {
+     "branchmodell": {
+      "muster": [
+       "main"
+      ]
+     },
+     "ticket": {
+      "muster": "PRJ-[0-9]+"
+     }
+    }
+   }
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ],
+   "identitaeten": [
+    {
+     "name": "Mira Muster",
+     "mail": "mira.muster@example.invalid"
+    },
+    {
+     "name": "Team *",
+     "mail": "team.*@example.invalid"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "gesperrt-ohne-freigabe",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "gesperrt-mit-freigabe",
+   "verbraucht": [],
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [],
+    "freigabe": {
+     "kennung": "fg-beispiel-1",
+     "hash": "0000000000000000000000000000000000000000",
+     "ziel": "git.example.invalid/team/produkt",
+     "zweig": "main"
+    }
+   }
+  },
+  {
+   "name": "frei-streng",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "kunde/beispielkunde-alt",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "nicht-eingetragen",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/anderes.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "nullhash-mit-aenderung",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "nullhash-mit-nachricht",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "0000000000000000000000000000000000000000",
+      "nachricht": "PRJ-1 weg",
+      "autor": {
+       "name": "",
+       "mail": ""
+      },
+      "committer": {
+       "name": "",
+       "mail": ""
+      }
+     }
+    ],
+    "aenderungen": [],
+    "freigabe": null
+   }
+  }
+ ]
+}

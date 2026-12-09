@@ -102,6 +102,11 @@ pub enum Typ {
     Budgets,
     /// The customer of each project (15.18): an object of at most 256 entries, project to customer, both after [`ist_kennung`].
     Kundenzuordnung,
+    /// The check of the AI labelling per customer (15.19, A77): object customer to `{"an", "text", "orte"}`, see
+    /// [`kennzeichnung_gut`].
+    Kennzeichnung,
+    /// The maintained fields of the inventory (15.19, A94): a list of entries, see [`pflege_gut`].
+    Pflege,
 }
 
 /// The default of a key, as a value without a heap.
@@ -119,7 +124,7 @@ pub enum Vorgabe {
     Liste,
     /// `false` ("aus").
     Aus,
-    /// `true` ("an"); only `kosten.mitschreiben` (15.16, A85).
+    /// `true` ("an"); only `kosten.mitschreiben` (15.16, A85), `optionen.inventar` and `export_tor.entwurf_sperrt` (15.19).
     An,
 }
 
@@ -236,6 +241,33 @@ pub const BUDGETS_MAX: usize = 256;
 pub const KUNDEN_MAX: usize = 256;
 /// Largest limit of a budget, 10^15 in units of 10^-einheit of `kosten.preise` (15.18).
 pub const GRENZE_MAX: i64 = 1_000_000_000_000_000;
+/// The option "KI-Kennzeichnung prüfen" per customer (15.19, A77).
+pub const KI_KENNZEICHNUNG: &str = "optionen.ki_kennzeichnung";
+/// The option "Entwurfsmarkierung" (15.19, A78).
+pub const ENTWURFSMARKIERUNG: &str = "optionen.entwurfsmarkierung";
+/// The option "Inventar" (15.19, A94); default on.
+pub const INVENTAR: &str = "optionen.inventar";
+/// The maintained fields of the inventory (15.19, A94).
+pub const INVENTAR_PFLEGE: &str = "inventar.pflege";
+/// The lock of the export gate for a draft that no person has accepted (15.19, A78; decision of the orchestrator on the export gate);
+/// default on, the safe default. Only the company switches it off.
+pub const ENTWURF_SPERRT: &str = "export_tor.entwurf_sperrt";
+/// Most customers in [`KI_KENNZEICHNUNG`] (15.19).
+pub const KENNZEICHNUNG_KUNDEN_MAX: usize = 256;
+/// Most bytes of a mandatory text of [`KI_KENNZEICHNUNG`] (15.19).
+pub const PFLICHTTEXT_MAX: usize = 512;
+/// The closed list of places of [`KI_KENNZEICHNUNG`] (15.19).
+pub const ORTE: [&str; 2] = ["doku", "quelltext"];
+/// Most entries of [`INVENTAR_PFLEGE`] (15.19).
+pub const PFLEGE_MAX: usize = 512;
+/// Most bytes of `zweck` of an entry of [`INVENTAR_PFLEGE`] (15.19).
+pub const ZWECK_MAX: usize = 256;
+/// The kinds of entries of the inventory, in the order of its output (15.19).
+pub const INVENTAR_ARTEN: [&str; 4] = ["route", "modell", "harness", "mcp"];
+/// The values of `status` of an entry of [`INVENTAR_PFLEGE`] (15.19); information only, it locks nothing.
+pub const INVENTAR_STATUS: [&str; 3] = ["aktiv", "in_pruefung", "ausser_betrieb"];
+/// The four maintained fields of an entry of the inventory (15.19).
+pub const PFLEGEFELDER: [&str; 4] = ["zweck", "verantwortlich", "status", "pruefdatum"];
 
 const ALLE: &[Platz] = &[Platz::Firma, Platz::Gruppe, Platz::Nutzer];
 const NUR_FIRMA: &[Platz] = &[Platz::Firma];
@@ -259,7 +291,7 @@ const fn e(
 }
 
 /// The catalogue of the pilot, in the order of the table of 15.1.
-pub const KATALOG: [Eintrag; 27] = [
+pub const KATALOG: [Eintrag; 32] = [
     e(
         "aussehen.thema",
         Bereich::Nutzer,
@@ -474,6 +506,46 @@ pub const KATALOG: [Eintrag; 27] = [
         NUR_FIRMA,
         Typ::Kundenzuordnung,
         Vorgabe::Objekt,
+        Richtung::NurFirma,
+    ), // the duties of the operator (15.19): all five only from the company
+    e(
+        KI_KENNZEICHNUNG,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Kennzeichnung,
+        Vorgabe::Objekt,
+        Richtung::NurFirma,
+    ),
+    e(
+        ENTWURFSMARKIERUNG,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::Aus,
+        Richtung::NurFirma,
+    ),
+    e(
+        INVENTAR,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::An,
+        Richtung::NurFirma,
+    ),
+    e(
+        INVENTAR_PFLEGE,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Pflege,
+        Vorgabe::Liste,
+        Richtung::NurFirma,
+    ),
+    e(
+        ENTWURF_SPERRT,
+        Bereich::Admin,
+        NUR_FIRMA,
+        Typ::Schalter,
+        Vorgabe::An,
         Richtung::NurFirma,
     ),
 ];
@@ -900,6 +972,127 @@ pub fn leseklassen_gut(
     true
 }
 
+/// `true` for a free text of the duties (15.19): 1 to `max` bytes of UTF-8, no control character (U+0000 to U+001F, U+007F), and
+/// at least one character other than a space.
+#[must_use]
+pub fn ist_freitext(s: &str, max: usize) -> bool {
+    (1..=max).contains(&s.len())
+        && !s.chars().any(|c| c < ' ' || c == '\u{7f}')
+        && s.chars().any(|c| c != ' ')
+}
+
+/// `true` for a date `JJJJ-MM-TT` that is a day of the Gregorian calendar from the year 1 on (15.19, `pruefdatum`); no clock is read.
+#[must_use]
+pub fn ist_datum(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !b
+            .iter()
+            .enumerate()
+            .all(|(i, x)| i == 4 || i == 7 || x.is_ascii_digit())
+    {
+        return false;
+    }
+    let zahl = |r: std::ops::Range<usize>| -> u32 {
+        b[r].iter().fold(0, |a, x| a * 10 + u32::from(x - b'0'))
+    };
+    let (jahr, monat, tag) = (zahl(0..4), zahl(5..7), zahl(8..10));
+    let schalt = (jahr % 4 == 0 && jahr % 100 != 0) || jahr % 400 == 0;
+    let tage = match monat {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if schalt => 29,
+        2 => 28,
+        _ => return false,
+    };
+    jahr >= 1 && (1..=tage).contains(&tag)
+}
+
+/// `true` if `name` is a name of the kind `art` of the inventory (15.19): a key for `route` and `mcp`, a model name for `modell`,
+/// a harness of the table of contract 1 for `harness`.
+#[must_use]
+pub fn name_gut(art: &str, name: &str) -> bool {
+    match art {
+        "route" | "mcp" => ist_kennung(name),
+        "modell" => ist_modell(name),
+        "harness" => HARNESSES.contains(&name),
+        _ => false,
+    }
+}
+
+/// `true` for a value of [`KI_KENNZEICHNUNG`] (15.19, A77): an object of at most 256 customers in identifier form, each with exactly
+/// `an` (truth value), `text` (free text of 1 to 512 bytes) and `orte` (distinct values of [`ORTE`], not empty when `an` is true).
+#[must_use]
+pub fn kennzeichnung_gut(wert: &Value) -> bool {
+    let Some(kunden) = wert.as_object() else {
+        return false;
+    };
+    kunden.len() <= KENNZEICHNUNG_KUNDEN_MAX
+        && kunden.iter().all(|(kunde, x)| {
+            let Some(x) = x.as_object() else {
+                return false;
+            };
+            let an = x.get("an").and_then(Value::as_bool);
+            let text_gut = x
+                .get("text")
+                .and_then(Value::as_str)
+                .is_some_and(|t| ist_freitext(t, PFLICHTTEXT_MAX));
+            let orte = x.get("orte").and_then(Value::as_array);
+            ist_kennung(kunde)
+                && x.len() == 3
+                && text_gut
+                && an.is_some_and(|an| {
+                    orte.is_some_and(|o| {
+                        texte_ohne_doppel(o, |t| ORTE.contains(&t)) && (!an || !o.is_empty())
+                    })
+                })
+        })
+}
+
+/// `true` for one entry of [`INVENTAR_PFLEGE`]: `art` and `name` and at most the four fields of [`PFLEGEFELDER`], no other key, no
+/// `null`.
+fn pflegeeintrag_gut(x: &Map<String, Value>) -> bool {
+    let art = x.get("art").and_then(Value::as_str);
+    let name = x.get("name").and_then(Value::as_str);
+    let felder_gut = x.iter().all(|(k, v)| match k.as_str() {
+        "art" | "name" => true,
+        "zweck" => v.as_str().is_some_and(|t| ist_freitext(t, ZWECK_MAX)),
+        "verantwortlich" => v.as_str().is_some_and(ist_kennung),
+        "status" => v.as_str().is_some_and(|t| INVENTAR_STATUS.contains(&t)),
+        "pruefdatum" => v.as_str().is_some_and(ist_datum),
+        _ => false,
+    });
+    felder_gut && art.zip(name).is_some_and(|(a, n)| name_gut(a, n))
+}
+
+/// `true` for a value of [`INVENTAR_PFLEGE`] (15.19, A94): a list of at most 512 entries, each pair of `art` and `name` once.
+#[must_use]
+pub fn pflege_gut(wert: &Value) -> bool {
+    let Some(liste) = wert.as_array() else {
+        return false;
+    };
+    let mut paare: Vec<(&str, &str)> = Vec::with_capacity(liste.len());
+    for x in liste {
+        let Some(x) = x.as_object() else {
+            return false;
+        };
+        if !pflegeeintrag_gut(x) {
+            return false;
+        }
+        let paar = (
+            x["art"].as_str().unwrap_or_default(),
+            x["name"].as_str().unwrap_or_default(),
+        );
+        if paare.contains(&paar) {
+            return false;
+        }
+        paare.push(paar);
+    }
+    liste.len() <= PFLEGE_MAX
+}
+
 /// `true` if `wert` (not `null`) has type, values and limits of the line `e` (stage 7 of 15.4).
 #[must_use]
 pub fn wert_gueltig(
@@ -922,6 +1115,8 @@ pub fn wert_gueltig(
         Typ::Modellklassen => modellklassen_gut(wert, klassen),
         Typ::Budgets => budgets_gut(wert),
         Typ::Kundenzuordnung => kunden_gut(wert),
+        Typ::Kennzeichnung => kennzeichnung_gut(wert),
+        Typ::Pflege => pflege_gut(wert),
     }
 }
 
@@ -947,7 +1142,7 @@ mod tests {
     #[test]
     fn katalog_wie_15_1() {
         let namen: Vec<&str> = KATALOG.iter().map(|e| e.schluessel).collect();
-        assert_eq!(namen.len(), 27);
+        assert_eq!(namen.len(), 32);
         assert!(eintrag("admins").is_none());
         assert_eq!(Bereich::Nutzer.text(), "nutzer");
         assert_eq!(Bereich::Admin.text(), "admin");
@@ -1622,5 +1817,139 @@ mod tests {
         ] {
             assert!(!g(schlecht.clone()), "{schlecht}");
         }
+    }
+
+    #[test]
+    fn freitext_und_datum() {
+        assert!(ist_freitext("a", 3));
+        assert!(ist_freitext(" a ", 3));
+        assert!(ist_freitext(&"ä".repeat(256), 512));
+        assert!(!ist_freitext(&"a".repeat(513), 512));
+        assert!(ist_freitext(&"a".repeat(512), 512));
+        assert!(!ist_freitext("", 3));
+        assert!(!ist_freitext("   ", 3));
+        assert!(!ist_freitext("a\nb", 3));
+        assert!(!ist_freitext("a\u{1f}", 3));
+        assert!(!ist_freitext("a\u{7f}", 3));
+        assert!(ist_freitext("a~", 3));
+        for d in [
+            "2024-02-29",
+            "2000-02-29",
+            "2026-12-31",
+            "0001-01-01",
+            "2026-04-30",
+            "2026-01-31",
+        ] {
+            assert!(ist_datum(d), "{d}");
+        }
+        for d in [
+            "2026-02-29",
+            "1900-02-29",
+            "2026-04-31",
+            "0000-01-01",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-01-00",
+            "2026-01-32",
+            "2026-1-01",
+            "2026-01-011",
+            "2026/01/01",
+            "2026-0a-01",
+            "20260-1-01",
+            "2026-01+01",
+        ] {
+            assert!(!ist_datum(d), "{d}");
+        }
+    }
+
+    #[test]
+    fn kennzeichnung_und_pflege() {
+        let k = |w: Value| gueltig(KI_KENNZEICHNUNG, &w);
+        assert!(k(json!({})));
+        assert!(k(
+            json!({"k-a": {"an": true, "text": "T", "orte": ["doku", "quelltext"]}})
+        ));
+        assert!(k(json!({"k-a": {"an": false, "text": "T", "orte": []}})));
+        let viele = |n: usize| -> Value {
+            (0..n)
+                .map(|i| {
+                    (
+                        format!("k{i}"),
+                        json!({"an": false, "text": "T", "orte": []}),
+                    )
+                })
+                .collect::<Map<String, Value>>()
+                .into()
+        };
+        assert!(k(viele(KENNZEICHNUNG_KUNDEN_MAX)));
+        assert!(!k(viele(KENNZEICHNUNG_KUNDEN_MAX + 1)));
+        for w in [
+            json!([]),
+            json!({"K": {"an": true, "text": "T", "orte": ["doku"]}}),
+            json!({"k": {"an": true, "text": "T", "orte": []}}),
+            json!({"k": {"an": 1, "text": "T", "orte": ["doku"]}}),
+            json!({"k": {"an": true, "text": "", "orte": ["doku"]}}),
+            json!({"k": {"an": true, "text": "a".repeat(513), "orte": ["doku"]}}),
+            json!({"k": {"an": true, "text": "T", "orte": ["doku", "doku"]}}),
+            json!({"k": {"an": true, "text": "T", "orte": ["web"]}}),
+            json!({"k": {"an": true, "text": "T", "orte": "doku"}}),
+            json!({"k": {"an": true, "text": "T"}}),
+            json!({"k": {"an": true, "text": "T", "orte": ["doku"], "x": 1}}),
+            json!({"k": true}),
+        ] {
+            assert!(!k(w.clone()), "{w}");
+        }
+        assert!(k(
+            json!({"k": {"an": true, "text": "a".repeat(512), "orte": ["doku"]}})
+        ));
+        let p = |w: Value| gueltig(INVENTAR_PFLEGE, &w);
+        assert!(p(json!([])));
+        assert!(p(json!([
+            {"art": "route", "name": "r", "zweck": "Z", "verantwortlich": "it-betrieb", "status": "aktiv",
+             "pruefdatum": "2026-11-30"},
+            {"art": "modell", "name": "r"}, {"art": "harness", "name": "pi"}, {"art": "mcp", "name": "t"},
+            {"art": "modell", "name": "qwen3:8b", "status": "ausser_betrieb"}, {"art": "route", "name": "s", "status": "in_pruefung"}
+        ])));
+        let liste = |n: usize| -> Value {
+            (0..n)
+                .map(|i| json!({"art": "route", "name": format!("r{i}")}))
+                .collect::<Vec<_>>()
+                .into()
+        };
+        assert!(p(liste(PFLEGE_MAX)));
+        assert!(!p(liste(PFLEGE_MAX + 1)));
+        assert!(p(
+            json!([{"art": "route", "name": "r", "zweck": "a".repeat(256)}])
+        ));
+        for w in [
+            json!({}),
+            json!([1]),
+            json!([{"art": "route", "name": "r"}, {"art": "route", "name": "r"}]),
+            json!([{"art": "route"}]),
+            json!([{"name": "r"}]),
+            json!([{"art": "skill", "name": "r"}]),
+            json!([{"art": "route", "name": "R"}]),
+            json!([{"art": "mcp", "name": "R"}]),
+            json!([{"art": "harness", "name": "vi"}]),
+            json!([{"art": "modell", "name": "a b"}]),
+            json!([{"art": "route", "name": "r", "zweck": ""}]),
+            json!([{"art": "route", "name": "r", "zweck": "a".repeat(257)}]),
+            json!([{"art": "route", "name": "r", "verantwortlich": "Team A"}]),
+            json!([{"art": "route", "name": "r", "status": "weg"}]),
+            json!([{"art": "route", "name": "r", "pruefdatum": "2026-02-30"}]),
+            json!([{"art": "route", "name": "r", "zweck": null}]),
+            json!([{"art": "route", "name": "r", "klasse": "intern"}]),
+            json!([{"art": 1, "name": "r"}]),
+        ] {
+            assert!(!p(w.clone()), "{w}");
+        }
+        assert!(gueltig(ENTWURFSMARKIERUNG, &json!(true)));
+        assert!(!gueltig(INVENTAR, &json!("an")));
+        assert!(gueltig(ENTWURF_SPERRT, &json!(false)));
+        assert!(!gueltig(ENTWURF_SPERRT, &json!("aus")));
+        assert_eq!(
+            eintrag(ENTWURF_SPERRT).expect("key").vorgabe.wert(),
+            json!(true)
+        );
     }
 }

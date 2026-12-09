@@ -1,0 +1,108 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "ohne-umlaut-im-text",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "ohne-umlaut-im-wert",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "akzent-am-wortende",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "akzent-mitten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "akzent-in-nachricht",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 1,
+     "art": "kunde",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "anderer-buchstabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "akzent-ohne-wert",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "ohne-umlaut-im-text: ein falscher Treffer (Jurgen fuer Juergen) ist gewollt (fail closed)",
+  "anderer-buchstabe und akzent-ohne-wert: die Skelettform ersetzt keinen Buchstaben"
+ ]
+}

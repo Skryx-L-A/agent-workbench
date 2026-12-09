@@ -56,7 +56,7 @@ def ohne_eigene_ausnahmen(text):
 
 
 def eigene_zeilen(plattform):
-    """The lines `eigen:` of the real positive list of a platform (the shells around wb-gate)."""
+    """The lines `eigen:` of the real positive list of a platform (the shells around wb-gate and the recall shells around such-mcp)."""
     return "".join(z + "\n" for z in lesen(os.path.join(HIER, plattform, "lieferumfang.txt")).split("\n")
                    if len(z.split()) == 3 and z.split()[2].startswith("eigen:"))
 
@@ -6102,7 +6102,11 @@ class Lieferliste(unittest.TestCase):
         pi_zeilen = [z for z in zeilen if z.split()[1] == "lib/gate/pi/wb-gate.js"]
         self.assertEqual(len(pi_zeilen), 1, zeilen)
         pi = pi_zeilen[0]
+        recall_zeilen = [z for z in zeilen if z.split()[1] == "lib/brain/pi/wb-recall.js"]
+        self.assertEqual(len(recall_zeilen), 1, zeilen)
+        recall = recall_zeilen[0]
         sha = pi.split(":")[-1].strip()
+        recall_sha = recall.split(":")[-1].strip()
         faelle = (
             ("ohne Ausnahme", self.LISTE, "".join(z + "\n" for z in self.ausschluss.split("\n")[:-1] if "lib/gate/pi/" not in z),
              ["ausschluss_getroffen"]),
@@ -6116,6 +6120,15 @@ class Lieferliste(unittest.TestCase):
             ("Ausnahme fuer eine Datei mit datei:", self.LISTE.replace(pi, pi.replace("eigen:huellen/pi/wb-gate.js:" + sha, "datei:huellen/pi/wb-gate.js")),
              self.ausschluss, ["ausnahme_ohne_eigen", "ausschluss_getroffen"]),
             ("Nachbar mit datei:", self.LISTE + "daten lib/gate/pi/zweit.js datei:huellen/pi/wb-gate.js\n", self.ausschluss, ["ausschluss_getroffen"]),
+            # the recall shells (contract brain-hooks, section 4.7) are listed targets of their own, with the same checks
+            ("Recall ohne Ausnahme", self.LISTE, "".join(z + "\n" for z in self.ausschluss.split("\n")[:-1] if "lib/brain/pi/" not in z),
+             ["ausschluss_getroffen"]),
+            ("Recall andere sha256", self.LISTE.replace(recall_sha, "0" * 64), self.ausschluss, ["eigen_sha"]),
+            ("Recall-Ausnahme ohne Zeile", self.LISTE.replace(recall, ""), self.ausschluss, ["ausnahme_ohne_eigen"]),
+            ("fremdes Ziel unter brain", self.LISTE + recall.replace("lib/brain/pi/wb-recall.js", "lib/brain/x/wb-recall.js"),
+             self.ausschluss + "!lib/brain/x/wb-recall.js  # a further script through the same form\n", ["eigen_ziel"]),
+            ("zweite Recall-Datei je Harness", self.LISTE + recall.replace("lib/brain/pi/wb-recall.js", "lib/brain/pi/wb-recall2.js"),
+             self.ausschluss + "!lib/brain/pi/wb-recall2.js  # a second recall script of the same harness\n", ["eigen_ziel"]),
         )
         for name, liste, ausschluss, codes in faelle:
             with self.subTest(fall=name):
@@ -7042,6 +7055,8 @@ MSI_ZIELE = ("bin/wb-plattform.exe", "bin/wb-dienst.exe", "lib/wb-halter.exe", "
              "lizenzen/sbom.cdx.json", "lizenzen/microsoft/hinweis.txt")
 # keys of localdumps.txt for the tables of the tests: two programs of the tree, the stelle, the platform service and the foreign program
 MSI_LOCALDUMPS = ("copilot.exe", "wb-dienst.exe", "wb-halter.exe", "wb-plattform.exe", "werkbank-stelle.exe")
+# the sha256 of manifest.json of a build, the third argument of --angleichen (decision of the orchestrator, 08.12.2026)
+MSI_MANIFEST_SHA = "0123456789abcdef" * 4
 # (OPEN 41) the message file of the system that every event source names, written by hand here, not taken from bau.py
 MSI_MELDUNGSDATEI = "%SystemRoot%\\Microsoft.NET\\Framework64\\v4.0.30319\\EventLogMessages.dll"
 # the standard actions of the sequence around the custom action, with the numbers of the Windows Installer
@@ -7050,7 +7065,7 @@ MSI_FOLGE = (("InstallValidate", "1400"), ("InstallInitialize", "1500"), ("StopS
              ("WriteRegistryValues", "5000"), ("InstallServices", "5800"), ("StartServices", "5900"), ("InstallFinalize", "6600"))
 
 
-def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMPS):
+def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMPS, manifest_sha=MSI_MANIFEST_SHA):
     """The tables of an MSI as WiX 5 would build it from wxs_text (identifiers of bau.py), as {table: [row dict]}; the rows of the merge
     module are the measured ones. A test changes the dict and writes it with msi_text."""
     t = {n: [] for n in SPALTEN_MSI if n not in ("MsiServiceConfig", "MsiServiceConfigFailureActions")}
@@ -7124,11 +7139,15 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     # (3074) right after InstallFiles; the numbers are those WiX would give (hergeleitet, not measured)
     t["Binary"] = [{"Name": "WbOrdner"}]
     erst = "NOT Installed AND NOT WIX_UPGRADE_DETECTED"
-    for aktion, ziel, nummer, typ in (("WbOrdnerAnlegen", "--anlegen \"[INSTALLFOLDER]\\\"", "3698", "3074"),
-                                      ("WbOrdnerAnlegenZurueck", "--zurueck \"[INSTALLFOLDER]\\\"", "3699", "3394"),
-                                      ("WbOrdnerPruefen", "--pruefen \"[INSTALLFOLDER]\\\"", "4001", "3074")):
+    # --angleichen (3074) right after InstallFiles at an upgrade, with the sha256 of manifest.json (08.12.2026)
+    upgrade = "NOT Installed AND WIX_UPGRADE_DETECTED"
+    for aktion, ziel, bedingung, nummer, typ in (
+            ("WbOrdnerAnlegen", "--anlegen \"[INSTALLFOLDER]\\\"", erst, "3698", "3074"),
+            ("WbOrdnerAnlegenZurueck", "--zurueck \"[INSTALLFOLDER]\\\"", erst, "3699", "3394"),
+            ("WbOrdnerAngleichen", f"--angleichen \"[INSTALLFOLDER]\\\" {manifest_sha}", upgrade, "4001", "3074"),
+            ("WbOrdnerPruefen", "--pruefen \"[INSTALLFOLDER]\\\"", erst, "4002", "3074")):
         t["CustomAction"].append({"Action": aktion, "Type": typ, "Source": "WbOrdner", "Target": ziel})
-        t["InstallExecuteSequence"].append({"Action": aktion, "Condition": erst, "Sequence": nummer})
+        t["InstallExecuteSequence"].append({"Action": aktion, "Condition": bedingung, "Sequence": nummer})
     if "bin/wb-plattform.exe" in ziele:
         # part B4: the rollback (3410) and the commit action (3666) of --erst around it, with its condition
         erst = "NOT Installed AND NOT WIX_UPGRADE_DETECTED"
@@ -7136,7 +7155,10 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                 ("WbEinrichtenErstZurueck", "--entfernen --rollback", erst, "5801", "3410"),
                 ("WbEinrichtenErst", "--einrichten --erst", erst, "5802", "3090"),
                 ("WbEinrichtenErstFertig", "--einrichten", erst, "5803", "3666"),
-                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5804", "3090"),
+                # the raise of the readers: rollback and commit action around --einrichten, with its condition
+                ("WbEinrichtenZurueck", "--entfernen --rollback", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5804", "3410"),
+                ("WbEinrichten", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5805", "3090"),
+                ("WbEinrichtenFertig", "--einrichten", "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)", "5806", "3666"),
                 # OPEN 42 (b): the removal, between StopServices and DeleteServices, without a check of the exit code (3154)
                 ("WbEntfernen", "--entfernen", "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>\"1\"", "1901", "3154"),
                 ("WbEntfernenAlles", "--entfernen --alles", "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE=\"1\"", "1902", "3154")):
@@ -7146,7 +7168,7 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
         # A126: the prestart of the hook program right after InstallFiles, as SYSTEM, without a check of the exit code (3154)
         t["CustomAction"].append({"Action": "WbVorstartGate", "Type": "3154", "Source": bau.msi_id("datei", "bin/wb-gate.exe"),
                                   "Target": "--version"})
-        t["InstallExecuteSequence"].append({"Action": "WbVorstartGate", "Condition": "NOT REMOVE~=\"ALL\"", "Sequence": "4002"})
+        t["InstallExecuteSequence"].append({"Action": "WbVorstartGate", "Condition": "NOT REMOVE~=\"ALL\"", "Sequence": "4003"})
     # nothing below %ProgramData%: CreateFolder and MsiLockPermissionsEx hold only the list of the product folder
     # measured rows of the MSI of block A: the merge module brings an AppSearch row and its type-51 action, MajorUpgrade the rows of
     # Upgrade and the downgrade condition
@@ -7174,6 +7196,8 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
     # WiX 5 lists every secure property here, PURGE with the properties of the search and of MajorUpgrade (hergeleitet, not measured)
     t["Property"].append({"Property": "SecureCustomProperties",
                           "Value": "EBENE_VORHANDEN;PURGE;WIX_DOWNGRADE_DETECTED;WIX_UPGRADE_DETECTED"})
+    # the default way to replace the files (ERSATZWEG_VORGABE): every file of the MSI is written at an upgrade
+    t["Property"].append({"Property": "REINSTALLMODE", "Value": "amus"})
     t["Media"] += [{"DiskId": "1", "LastSequence": str(seq - 1), "Cabinet": "#programme.cab"}, {"DiskId": "2", "LastSequence": str(seq), "Cabinet": "#manifest.cab"}]
     return t
 
@@ -7218,6 +7242,8 @@ class MsiBau(unittest.TestCase):
             pfad = os.path.join(self.stufe, *ziel.split("/"))
             os.makedirs(os.path.dirname(pfad), exist_ok=True)
             roh = pe(CrtMergeModule.DYNAMISCH) if ziel.endswith(".exe") else ziel.encode()
+            # the program of the model route is a program of the target gnu (PROGRAMM_ZIELE)
+            roh = pe(CrtZielJeProgramm.GNU_GEMESSEN) if ziel == "bin/modellweg.exe" else roh
             roh = (inhalte or {}).get(ziel, roh)
             with open(pfad, "wb") as f:
                 f.write(roh)
@@ -7232,7 +7258,8 @@ class MsiBau(unittest.TestCase):
 
     def wxs(self, dateien=None):
         import xml.etree.ElementTree as ET
-        text = self.bau.wxs_text("0.1.0", sorted(self.arten.items()) if dateien is None else dateien, list(MSI_LOCALDUMPS))
+        text = self.bau.wxs_text("0.1.0", sorted(self.arten.items()) if dateien is None else dateien, list(MSI_LOCALDUMPS),
+                                manifest_sha256=MSI_MANIFEST_SHA)
         return text, ET.fromstring(text.encode())
 
     # ---- the source .wxs
@@ -7249,7 +7276,8 @@ class MsiBau(unittest.TestCase):
         # services are the lines of part B3 (tests below)
         self.assertEqual([dict(b.attrib) for b in wurzel.iter(ns + "Binary")], [{"Id": "WbOrdner", "SourceFile": "$(var.OrdnerProgramm)"}])
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
-                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen", "WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten", "WbEntfernen",
+                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen", "WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichtenZurueck", "WbEinrichten",
+                          "WbEinrichtenFertig", "WbEntfernen",
                           "WbEntfernenAlles"])
         self.assertEqual(sorted(s.get("Name") for s in wurzel.iter(ns + "ServiceInstall")),
                          ["wb-halter", "wb-helfer", "wb-plattform", "wb-stelle"])
@@ -7356,6 +7384,94 @@ class MsiBau(unittest.TestCase):
         self.assertTrue(wert(upgrade=True, standard=True, installfolder=True, eigen=True))  # upgrade goes on
         self.assertTrue(wert(installed=True, standard=True, installfolder=True, eigen=True))  # repair goes on
 
+    def test_conditions_of_the_actions_of_the_product_folder(self):
+        # as the Windows Installer evaluates them: --anlegen, its rollback and --pruefen only at a first installation, --angleichen
+        # only at an upgrade (decision of the orchestrator, 08.12.2026); a repair and a removal run none of them
+        def wert(bedingung, installed=False, upgrade=False):
+            ausdruck = (bedingung.replace("WIX_UPGRADE_DETECTED", str(upgrade)).replace("Installed", str(installed))
+                        .replace("NOT", "not").replace("AND", "and"))
+            return eval(ausdruck)
+
+        faelle = {"erst": {}, "upgrade": {"upgrade": True}, "reparatur": {"installed": True},
+                  "entfernen": {"installed": True}, "entfernen beim upgrade": {"installed": True, "upgrade": True}}
+        for name, soll in (("erst", (True, False)), ("upgrade", (False, True)), ("reparatur", (False, False)),
+                           ("entfernen", (False, False)), ("entfernen beim upgrade", (False, False))):
+            with self.subTest(fall=name):
+                self.assertEqual((wert(self.bau.ORDNER_BEDINGUNG_ERST, **faelle[name]),
+                                  wert(self.bau.ORDNER_BEDINGUNG_UPGRADE, **faelle[name])), soll)
+        self.assertEqual(self.bau.ORDNER_BEDINGUNG_UPGRADE, "NOT Installed AND WIX_UPGRADE_DETECTED")
+
+    def test_wxs_angleichen_takes_the_sha256_of_the_manifest_and_the_way_to_replace(self):
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        dateien = sorted(self.arten.items())
+        # the sha256 of the build: 64 hex digits in lower case, nothing else
+        for falsch in (None, "", MSI_MANIFEST_SHA.upper(), MSI_MANIFEST_SHA[:63], MSI_MANIFEST_SHA + "0", "g" * 64, 5):
+            with self.subTest(sha=falsch):
+                with self.assertRaises(ValueError) as e:
+                    self.bau.wxs_text("0.1.0", dateien, [], manifest_sha256=falsch)
+                self.assertEqual(e.exception.args[0][0], "wxs_manifest_sha256")
+        with self.assertRaises(TypeError):
+            self.bau.wxs_text("0.1.0", dateien, [])
+        # the way to replace the files: default reinstallmode (amus), keiner sets no REINSTALLMODE, another word is an error
+        import xml.etree.ElementTree as ET
+
+        def reinstallmode(**weg):
+            wurzel = ET.fromstring(self.bau.wxs_text("0.1.0", dateien, [], manifest_sha256=MSI_MANIFEST_SHA, **weg).encode())
+            return [dict(e.attrib) for e in wurzel.iter(ns + "Property") if e.get("Id") == "REINSTALLMODE"]
+        self.assertEqual(reinstallmode(), [{"Id": "REINSTALLMODE", "Value": "amus"}])
+        self.assertEqual(reinstallmode(ersatzweg="keiner"), [])
+        self.assertEqual(reinstallmode(ersatzweg="reinstallmode"), [{"Id": "REINSTALLMODE", "Value": "amus"}])
+        with self.assertRaises(ValueError) as e:
+            self.bau.wxs_text("0.1.0", dateien, [], manifest_sha256=MSI_MANIFEST_SHA, ersatzweg="entfernen")
+        self.assertEqual(e.exception.args[0][0], "wxs_ersatzweg")
+        self.assertEqual(self.bau.ERSATZWEGE, {"keiner": None, "reinstallmode": "amus"})
+        self.assertEqual(self.bau.ERSATZWEG_VORGABE, "reinstallmode")
+
+    def test_manifest_sha256_of_the_staged_tree(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "manifest.json"), "wb") as f:
+                f.write(b"{\"dateien\": []}\n")
+            self.assertEqual(self.bau.manifest_sha256(d), hashlib.sha256(b"{\"dateien\": []}\n").hexdigest())
+            os.remove(os.path.join(d, "manifest.json"))
+            with self.assertRaises(SystemExit) as e:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    self.bau.manifest_sha256(d)
+            self.assertEqual(e.exception.code, 65)
+
+    def test_tor_angleichen_with_the_sha256_of_the_staged_manifest(self):
+        t = msi_tabellen(self.bau)
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA), [])
+        # the gate compares with the manifest of the staged tree: another one, or a text of another form, is red
+        self.assertIn("msi_custom_action", self.tor_mit(t, "f" * 64))
+        self.assertIn("msi_custom_action", self.tor_mit(t, MSI_MANIFEST_SHA.upper()))
+        self.assertIn("msi_custom_action", self.tor_mit(t, None))
+    def test_tor_ersatzweg_of_the_build(self):
+        # the default way reinstallmode: exactly one row REINSTALLMODE amus; another value, none or two rows are red
+        t = msi_tabellen(self.bau)
+        self.assertEqual([p for p in t["Property"] if p["Property"] == "REINSTALLMODE"], [{"Property": "REINSTALLMODE", "Value": "amus"}])
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA), [])
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA, "reinstallmode"), [])
+        # the same MSI is red for the way keiner, which wants no row
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA, "keiner"), ["msi_ersatzweg"])
+        t["Property"][-1]["Value"] = "omus"
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA), ["msi_ersatzweg"])
+        self.assertEqual(self.tor_mit(t, MSI_MANIFEST_SHA, "keiner"), ["msi_ersatzweg"])
+        ohne = msi_tabellen(self.bau)
+        ohne["Property"] = [p for p in ohne["Property"] if p["Property"] != "REINSTALLMODE"]
+        self.assertEqual(self.tor_mit(ohne, MSI_MANIFEST_SHA), ["msi_ersatzweg"])
+        self.assertEqual(self.tor_mit(ohne, MSI_MANIFEST_SHA, "keiner"), [])
+        doppelt = msi_tabellen(self.bau)
+        doppelt["Property"].insert(0, {"Property": "REINSTALLMODE", "Value": "omus"})
+        self.assertEqual(self.tor_mit(doppelt, MSI_MANIFEST_SHA), ["msi_ersatzweg"])
+        # an unknown way is red, never green
+        self.assertEqual(self.tor_mit(msi_tabellen(self.bau), MSI_MANIFEST_SHA, "entfernen"), ["msi_ersatzweg"])
+        self.assertEqual(self.tor_mit(ohne, MSI_MANIFEST_SHA, "entfernen"), ["msi_ersatzweg"])
+
+    def tor_mit(self, t, sha, *weg):
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(t), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS, sha, *weg)]
+
     def test_wxs_first_installation_stops_on_an_existing_level(self):
         _, wurzel = self.wxs()
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
@@ -7387,7 +7503,8 @@ class MsiBau(unittest.TestCase):
         # the first installation runs --erst exactly where the launch condition lets it through (no product, no upgrade)
         self.assertEqual([b.get("Id") for b in wurzel.iter(ns + "Binary")], ["WbOrdner"])
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
-                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen", "WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichten", "WbEntfernen",
+                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen", "WbEinrichtenErstZurueck", "WbEinrichtenErst", "WbEinrichtenErstFertig", "WbEinrichtenZurueck", "WbEinrichten",
+                          "WbEinrichtenFertig", "WbEntfernen",
                           "WbEntfernenAlles"])
         self.assertEqual(self.bau.EINRICHTEN_ERST_BEDINGUNG, "NOT Installed AND NOT WIX_UPGRADE_DETECTED")
 
@@ -7464,7 +7581,8 @@ class MsiBau(unittest.TestCase):
         self.assertIn("msi_dienst", self.tor(t))
         # the line `programm` of the program is refused: the program of the model route is a service
         with self.assertRaises(ValueError) as e:
-            self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [("bin/modellweg.exe", "programm")], list(MSI_LOCALDUMPS))
+            self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [("bin/modellweg.exe", "programm")], list(MSI_LOCALDUMPS),
+                              manifest_sha256=MSI_MANIFEST_SHA)
         self.assertEqual(e.exception.args[0], ("wxs_dienst", "bin/modellweg.exe programm"))
 
     def test_the_service_part_of_the_model_route_is_an_event_source_as_the_holder(self):
@@ -7487,7 +7605,7 @@ class MsiBau(unittest.TestCase):
         try:
             del self.bau.DIENSTE["lib/werkbank-stelle.exe"]
             with self.assertRaises(ValueError) as e:
-                self.bau.wxs_text("0.1.0", sorted(self.arten.items()), list(MSI_LOCALDUMPS))
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()), list(MSI_LOCALDUMPS), manifest_sha256=MSI_MANIFEST_SHA)
             self.assertEqual(e.exception.args[0], ("wxs_dienst", "lib/werkbank-stelle.exe dienst"))
         finally:
             self.bau.DIENSTE.clear()
@@ -7497,11 +7615,11 @@ class MsiBau(unittest.TestCase):
     def test_wxs_a_service_needs_its_entry_and_its_art(self):
         for dateien, ziel in (([("bin/x.exe", "dienst")], "bin/x.exe"), ([("lib/wb-halter.exe", "programm")], "lib/wb-halter.exe")):
             with self.subTest(ziel=ziel), self.assertRaises(ValueError) as e:
-                self.bau.wxs_text("0.1.0", dateien, [])
+                self.bau.wxs_text("0.1.0", dateien, [], manifest_sha256=MSI_MANIFEST_SHA)
             self.assertEqual(e.exception.args[0], ("wxs_dienst", f"{ziel} {dateien[0][1]}"))
         for schluessel in (["WB.EXE"], ["wb-halter.exe", "wb-halter.exe"], ["wb halter.exe"], ["wb-halter"]):
             with self.subTest(schluessel=schluessel), self.assertRaises(ValueError) as e:
-                self.bau.wxs_text("0.1.0", sorted(self.arten.items()), schluessel)
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()), schluessel, manifest_sha256=MSI_MANIFEST_SHA)
             self.assertEqual(e.exception.args[0][0], "wxs_localdumps")
 
     def test_wxs_custom_action_einrichten_runs_deferred_as_system_between_the_services(self):
@@ -7517,7 +7635,9 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(aktionen, [dict(zurueck, Id="WbEinrichtenErstZurueck", FileRef=datei, ExeCommand="--entfernen --rollback"),
                                     dict(rest, Id="WbEinrichtenErst", FileRef=datei, ExeCommand="--einrichten --erst"),
                                     dict(fertig, Id="WbEinrichtenErstFertig", FileRef=datei, ExeCommand="--einrichten"),
+                                    dict(zurueck, Id="WbEinrichtenZurueck", FileRef=datei, ExeCommand="--entfernen --rollback"),
                                     dict(rest, Id="WbEinrichten", FileRef=datei, ExeCommand="--einrichten"),
+                                    dict(fertig, Id="WbEinrichtenFertig", FileRef=datei, ExeCommand="--einrichten"),
                                     # OPEN 42 (b): the removal, deferred as SYSTEM, without a check of the exit code
                                     dict(rest, Return="ignore", Id="WbEntfernen", FileRef=datei, ExeCommand="--entfernen"),
                                     dict(rest, Return="ignore", Id="WbEntfernenAlles", FileRef=datei,
@@ -7534,7 +7654,13 @@ class MsiBau(unittest.TestCase):
                                   "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
                                  {"Action": "WbEinrichtenErstFertig", "After": "WbEinrichtenErst",
                                   "Condition": "NOT Installed AND NOT WIX_UPGRADE_DETECTED"},
-                                 {"Action": "WbEinrichten", "After": "WbEinrichtenErstFertig",
+                                 # the raise of the readers: the rollback action right before --einrichten, the commit action
+                                 # right after it, both with its condition
+                                 {"Action": "WbEinrichtenZurueck", "After": "WbEinrichtenErstFertig",
+                                  "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"},
+                                 {"Action": "WbEinrichten", "After": "WbEinrichtenZurueck",
+                                  "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"},
+                                 {"Action": "WbEinrichtenFertig", "After": "WbEinrichten",
                                   "Condition": "NOT REMOVE~=\"ALL\" AND (Installed OR WIX_UPGRADE_DETECTED)"},
                                  {"Action": "WbEntfernen", "After": "StopServices",
                                   "Condition": "REMOVE~=\"ALL\" AND NOT UPGRADINGPRODUCTCODE AND PURGE<>\"1\""},
@@ -7585,12 +7711,17 @@ class MsiBau(unittest.TestCase):
         # neither runs on an update, a repair or a removal: the condition of --erst (a rollback of an update never takes its folders)
         for aktion, _, bedingung, *_ in self.bau.EINRICHTEN_AKTIONEN[:3]:
             self.assertEqual(bedingung, self.bau.EINRICHTEN_ERST_BEDINGUNG, aktion)
+        # the rollback and the commit action around --einrichten: its condition, the same arguments and types as those of --erst
+        self.assertEqual([(a, arg, b, aus, r, t) for a, arg, b, aus, r, t in self.bau.EINRICHTEN_AKTIONEN[3:]],
+                         [("WbEinrichtenZurueck", "--entfernen --rollback", self.bau.EINRICHTEN_BEDINGUNG, "rollback", "ignore", "3410"),
+                          ("WbEinrichten", "--einrichten", self.bau.EINRICHTEN_BEDINGUNG, "deferred", "check", "3090"),
+                          ("WbEinrichtenFertig", "--einrichten", self.bau.EINRICHTEN_BEDINGUNG, "commit", "ignore", "3666")])
         # counter-check: without bin/wb-plattform.exe (scaffold) there is no custom action and no sequence of our own but the three
         # of the product folder, which run from the table Binary
         _, ohne = self.wxs([(z, a) for z, a in sorted(self.arten.items()) if z != "bin/wb-plattform.exe"])
-        self.assertEqual([c.get("Id") for c in ohne.iter(ns + "CustomAction")], ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen"])
+        self.assertEqual([c.get("Id") for c in ohne.iter(ns + "CustomAction")], ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen"])
         self.assertEqual([c.get("Action") for s in ohne.iter(ns + "InstallExecuteSequence") for c in s],
-                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen"])
+                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen"])
 
     def test_wxs_localdumps_and_event_sources_are_64_bit_registry_values_of_hklm(self):
         _, wurzel = self.wxs()
@@ -7640,6 +7771,8 @@ class MsiBau(unittest.TestCase):
         self.assertIn("copilot.exe", schluessel)
         self.assertIn("wb-halter.exe", schluessel)
         self.assertNotIn("node.exe", schluessel)
+        self.arten["bin/modellweg.exe"] = "dienst"
+        self.stufe_schreiben()
         rust = os.path.join(self.ordner, "rust-ld")
         shutil.copytree(os.path.join(RUST, "paket"), os.path.join(rust, "paket"))
         shutil.copytree(os.path.join(RUST, "spec", "paket"), os.path.join(rust, "spec", "paket"))
@@ -7856,6 +7989,32 @@ class MsiBau(unittest.TestCase):
             "fertig beim upgrade": (folge("WbEinrichtenErstFertig", Condition="NOT Installed"), "msi_custom_action"),
             "fertig vor erst": (folge("WbEinrichtenErstFertig", Sequence="5800"), "msi_custom_action"),
             "fertig nach der einfachen": (folge("WbEinrichtenErstFertig", Sequence="5805"), "msi_custom_action"),
+            # the raise of the readers: rollback and commit action around --einrichten, type, argument, condition and place
+            "leser zurueck fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                          if c["Action"] != "WbEinrichtenZurueck"]), "msi_custom_action"),
+            "leser zurueck nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                                   if s["Action"] != "WbEinrichtenZurueck"]),
+                                                  "msi_custom_action"),
+            "leser zurueck als deferred": (aktion("WbEinrichtenZurueck", Type="3090"), "msi_custom_action"),
+            "leser zurueck mit pruefung": (aktion("WbEinrichtenZurueck", Type=str(3410 - 64)), "msi_custom_action"),
+            "leser zurueck anderes argument": (aktion("WbEinrichtenZurueck", Target="--entfernen"), "msi_custom_action"),
+            "leser zurueck bei erst": (folge("WbEinrichtenZurueck", Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"),
+                                       "msi_custom_action"),
+            "leser zurueck immer": (folge("WbEinrichtenZurueck", Condition=""), "msi_custom_action"),
+            "leser zurueck nach der einfachen": (folge("WbEinrichtenZurueck", Sequence="5807"), "msi_custom_action"),
+            "leser zurueck vor erst fertig": (folge("WbEinrichtenZurueck", Sequence="5802"), "msi_custom_action"),
+            "leser fertig fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                         if c["Action"] != "WbEinrichtenFertig"]), "msi_custom_action"),
+            "leser fertig nicht in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [s for s in t["InstallExecuteSequence"]
+                                                                                                  if s["Action"] != "WbEinrichtenFertig"]),
+                                                 "msi_custom_action"),
+            "leser fertig als rollback": (aktion("WbEinrichtenFertig", Type="3410"), "msi_custom_action"),
+            "leser fertig als deferred": (aktion("WbEinrichtenFertig", Type="3090"), "msi_custom_action"),
+            "leser fertig anderes argument": (aktion("WbEinrichtenFertig", Target="--einrichten --erst"), "msi_custom_action"),
+            "leser fertig bei erst": (folge("WbEinrichtenFertig", Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"),
+                                      "msi_custom_action"),
+            "leser fertig vor der einfachen": (folge("WbEinrichtenFertig", Sequence="5804"), "msi_custom_action"),
+            "leser fertig nach dem start": (folge("WbEinrichtenFertig", Sequence="5950"), "msi_custom_action"),
             # OPEN 42 (b): the two rows of the removal: type, argument, condition, place between StopServices and DeleteServices
             "entfernen mit pruefung": (aktion("WbEntfernen", Type="3090"), "msi_custom_action"),
             "entfernen als person": (aktion("WbEntfernen", Type=str(3154 - 0x800)), "msi_custom_action"),
@@ -7914,6 +8073,26 @@ class MsiBau(unittest.TestCase):
                 s for s in t["InstallExecuteSequence"] if s["Action"] != "WbOrdnerPruefen"]), "msi_ordner_aktion"),
             "ordner pruefen zweimal": (lambda t: t["InstallExecuteSequence"].append(
                 dict([s for s in t["InstallExecuteSequence"] if s["Action"] == "WbOrdnerPruefen"][0], Sequence="4003")), "msi_ordner_aktion"),
+            # --angleichen (decision of the orchestrator, 08.12.2026): its row with the sha256 of the staged manifest, once, between
+            # InstallFiles and --pruefen, only at an upgrade
+            "angleichen fehlt": (lambda t: t.__setitem__("CustomAction", [c for c in t["CustomAction"]
+                                                                          if c["Action"] != "WbOrdnerAngleichen"]), "msi_custom_action"),
+            "angleichen anderer hash": (aktion("WbOrdnerAngleichen", Target="--angleichen \"[INSTALLFOLDER]\\\" " + "f" * 64),
+                                        "msi_custom_action"),
+            "angleichen ohne hash": (aktion("WbOrdnerAngleichen", Target="--angleichen \"[INSTALLFOLDER]\\\""), "msi_custom_action"),
+            "angleichen grosse ziffern": (aktion("WbOrdnerAngleichen", Target="--angleichen \"[INSTALLFOLDER]\\\" " + MSI_MANIFEST_SHA.upper()),
+                                          "msi_custom_action"),
+            "angleichen ungeprueft": (aktion("WbOrdnerAngleichen", Type=str(3074 + 0x40)), "msi_custom_action"),
+            "angleichen vor installfiles": (folge("WbOrdnerAngleichen", Sequence="3999"), "msi_ordner_aktion"),
+            "angleichen nach pruefen": (folge("WbOrdnerAngleichen", Sequence="4002"), "msi_ordner_aktion"),
+            "angleichen bei der erstinstallation": (folge("WbOrdnerAngleichen", Condition="NOT Installed AND NOT WIX_UPGRADE_DETECTED"),
+                                                    "msi_ordner_aktion"),
+            "angleichen bei der reparatur": (folge("WbOrdnerAngleichen", Condition="Installed"), "msi_ordner_aktion"),
+            "angleichen immer": (folge("WbOrdnerAngleichen", Condition=""), "msi_ordner_aktion"),
+            "angleichen fehlt in der folge": (lambda t: t.__setitem__("InstallExecuteSequence", [
+                s for s in t["InstallExecuteSequence"] if s["Action"] != "WbOrdnerAngleichen"]), "msi_ordner_aktion"),
+            "pruefen beim upgrade": (folge("WbOrdnerPruefen", Condition="NOT Installed AND WIX_UPGRADE_DETECTED"), "msi_ordner_aktion"),
+            "anderer ersatzweg": (lambda t: t["Property"].append({"Property": "REINSTALLMODE", "Value": "emus"}), "msi_ersatzweg"),
             # registry
             "dumpcount eins": (registry("LocalDumps\\wb-halter.exe", Value="#1"), "msi_localdumps"),
             "dumps anderer schluessel": (registry("LocalDumps\\wb-halter.exe", Key="SOFTWARE\\Microsoft\\Windows\\Windows Error Reporting\\"
@@ -7973,10 +8152,12 @@ class MsiBau(unittest.TestCase):
                                             "Sequence": "5801"})
         self.assertEqual(self.tor(t, ziele=ohne), ["msi_custom_action"])
         t = msi_tabellen(self.bau, localdumps=("copilot.exe",))
-        self.assertEqual([c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(t), MSI_ZIELE, "0.1.0", "14.44.35211", ("copilot.exe",))], [])
+        self.assertEqual([c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(t), MSI_ZIELE, "0.1.0", "14.44.35211", ("copilot.exe",),
+                                                                MSI_MANIFEST_SHA)], [])
         self.assertIn("msi_localdumps", self.tor(t))
         self.assertIn("msi_registry", [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0",
-                                                                                   "14.44.35211", ("copilot.exe",))])
+                                                                                   "14.44.35211", ("copilot.exe",),
+                                                                                   MSI_MANIFEST_SHA)])
 
     def test_wxs_guids_are_stable_and_derived_from_the_path(self):
         import uuid
@@ -7998,20 +8179,56 @@ class MsiBau(unittest.TestCase):
                            ("lib/util.wixext.dll", "wxs_wix_datei"), ("bin/mergemod.dll", "wxs_wix_datei"), ("bin/wixnative.exe", "wxs_wix_datei"),
                            ("manifest.json", "wxs_doppelt"), ("BIN/NEU.EXE", "wxs_pfad"), ("bin/../x.exe", "wxs_pfad")):
             with self.subTest(ziel=ziel), self.assertRaises(ValueError) as e:
-                self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [(ziel, "programm")], [])
+                self.bau.wxs_text("0.1.0", sorted(self.arten.items()) + [(ziel, "programm")], [], manifest_sha256=MSI_MANIFEST_SHA)
             self.assertEqual(e.exception.args[0][0], code)
         with self.assertRaises(ValueError) as e:
-            self.bau.wxs_text("0.1.0", [("bin/a.exe", "programm"), ("bin/A.exe", "programm")], [])
+            self.bau.wxs_text("0.1.0", [("bin/a.exe", "programm"), ("bin/A.exe", "programm")], [], manifest_sha256=MSI_MANIFEST_SHA)
         self.assertIn(e.exception.args[0][0], ("wxs_doppelt", "wxs_pfad"))
         with self.assertRaises(ValueError) as e:
-            self.bau.wxs_text("0.1", sorted(self.arten.items()), [])
+            self.bau.wxs_text("0.1", sorted(self.arten.items()), [], manifest_sha256=MSI_MANIFEST_SHA)
         self.assertEqual(e.exception.args[0][0], "wxs_version")
 
+    def test_wxs_and_msi_stop_when_a_service_of_dienste_has_no_service_install(self):
+        # the tree without bin/modellweg.exe: wxs_text writes no ServiceInstall for wb-modellweg, the MSI ended with 1603 at the
+        # installation; the commands wxs and msi stop in the build (fail closed), before WiX
+        self.assertEqual(self.bau.wxs_dienste_fehlend(self.wxs()[0]), ["wb-modellweg"])
+        aus = os.path.join(self.ordner, "ohne.wxs")
+        r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
+        self.assertEqual(r.returncode, 65, r.stderr)
+        self.assertTrue(r.stderr.startswith("paket.wxs_dienst_fehlt:"), r.stderr)
+        self.assertIn("wb-modellweg", r.stderr)
+        self.assertFalse(os.path.exists(aus))
+        self.arten["bin/modellweg.exe"] = "dienst"
+        text = self.wxs()[0]
+        self.assertEqual(self.bau.wxs_dienste_fehlend(text), [])
+        # each service exactly once: a second or a missing element is found in the text itself
+        zeile = [z for z in text.split("\n") if "<ServiceInstall " in z and 'Name="wb-halter"' in z][0]
+        self.assertEqual(self.bau.wxs_dienste_fehlend(text.replace(zeile, zeile.replace('Name="wb-halter"', 'Name="wb-x"'))), ["wb-halter"])
+        self.assertEqual(self.bau.wxs_dienste_fehlend(text.replace(zeile, zeile + "\n" + zeile.replace("Id=\"", "Id=\"z"))), ["wb-halter"])
+        # msi: the same stop before WiX; the tree of the stand-in is written without the service
+        alt = self.bau.stufe_lesen
+        self.bau.stufe_lesen = lambda *x: [(z, a) for z, a in alt(*x) if z != "bin/modellweg.exe"]
+        try:
+            code, fehler, aufrufe, arbeit, _ = self.msi_mit_wix_attrappe()
+        finally:
+            self.bau.stufe_lesen = alt
+        self.assertEqual(code, 65, fehler)
+        self.assertTrue(fehler.startswith("paket.wxs_dienst_fehlt:"), fehler)
+        self.assertEqual(aufrufe, [], "WiX is never called")
+        self.assertFalse(os.path.exists(os.path.join(arbeit, "wb.wxs")))
+
     def test_wxs_command_reads_the_staged_tree_and_its_manifest(self):
+        self.arten["bin/modellweg.exe"] = "dienst"
+        self.stufe_schreiben()
         aus = os.path.join(self.ordner, "wb.wxs")
         r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(lesen(aus), self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST)))
+        # --angleichen carries the sha256 of manifest.json of the staged tree
+        with open(os.path.join(self.stufe, "manifest.json"), "rb") as f:
+            sha = hashlib.sha256(f.read()).hexdigest()
+        self.assertEqual(lesen(aus), self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST),
+                                                       manifest_sha256=sha))
+        self.assertIn(f"ExeCommand='--angleichen \"[INSTALLFOLDER]\\\" {sha}'", lesen(aus))
         with open(os.path.join(self.stufe, "bin", "fremd.exe"), "wb") as f:
             f.write(b"x")
         r = self.lauf("wxs", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--aus", aus)
@@ -8124,12 +8341,14 @@ class MsiBau(unittest.TestCase):
         import argparse
         import contextlib
         import io
+        self.arten["bin/modellweg.exe"] = "dienst"
+        self.stufe_schreiben()
         datei, zeile = self.vsix()
         alt = self.bau.mergemodul_lesen
         self.bau.mergemodul_lesen = lambda rust: zeile
         arbeit = os.path.join(self.ordner, "arbeit")
         a = argparse.Namespace(rust=RUST, stufe=self.stufe, version="0.1.0", msm_paket=datei, ausgabe=os.path.join(self.ordner, "aus"),
-                               arbeit=arbeit, wix=None, geruest=False, ordnerprogramm=self.ordnerprogramm())
+                               arbeit=arbeit, wix=None, geruest=False, ordnerprogramm=self.ordnerprogramm(), ersatzweg=self.bau.ERSATZWEG_VORGABE)
         fehler = io.StringIO()
         try:
             with contextlib.redirect_stderr(fehler), self.assertRaises(SystemExit) as e:
@@ -8139,7 +8358,8 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(e.exception.code, 127)
         self.assertTrue(fehler.getvalue().startswith("paket.wix_nur_windows:"), fehler.getvalue())
         self.assertEqual(lesen(os.path.join(arbeit, "wb.wxs")),
-                         self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST)))
+                         self.bau.wxs_text("0.1.0", sorted(self.arten.items()), self.bau.localdumps_schluessel(RUST),
+                                           manifest_sha256=self.bau.manifest_sha256(self.stufe)))
         self.assertTrue(os.path.isfile(os.path.join(arbeit, "Microsoft_VC143_CRT_x64.msm")))
         self.assertEqual(self.bau.msi_dateiname("0.1.0"), "wb-0.1.0-windows-x64-unsigniert.msi")
 
@@ -8156,6 +8376,8 @@ class MsiBau(unittest.TestCase):
         import argparse
         import contextlib
         import io
+        # every service of DIENSTE lies in the tree of step 7, else the source stops with wxs_dienst_fehlt
+        self.arten.setdefault("bin/modellweg.exe", "dienst")
         self.stufe_schreiben(inhalte=inhalte)
         datei, zeile = self.vsix()
         log = os.path.join(self.ordner, "wix.log")
@@ -8170,7 +8392,7 @@ class MsiBau(unittest.TestCase):
         self.bau.auf_windows = lambda: True
         arbeit, ausgabe = os.path.join(self.ordner, "arbeit"), os.path.join(self.ordner, "aus")
         a = argparse.Namespace(rust=RUST, stufe=self.stufe, version="0.1.0", msm_paket=datei, ausgabe=ausgabe, arbeit=arbeit, wix=wix,
-                               geruest=False, ordnerprogramm=self.ordnerprogramm(ordner_roh))
+                               geruest=False, ordnerprogramm=self.ordnerprogramm(ordner_roh), ersatzweg=self.bau.ERSATZWEG_VORGABE)
         fehler, code = io.StringIO(), 0
         try:
             with contextlib.redirect_stderr(fehler), contextlib.redirect_stdout(io.StringIO()):
@@ -8192,8 +8414,9 @@ class MsiBau(unittest.TestCase):
         self.assertIn(" -d OrdnerProgramm=" + os.path.join(self.ordner, "wb-ordner.exe") + " ", aufrufe[1])
         self.assertTrue(os.path.isfile(os.path.join(ausgabe, "wb-0.1.0-windows-x64-unsigniert.msi")))
         self.assertEqual(self.bau.lieferprogramme(RUST, self.stufe, sorted(self.arten.items())),
-                         [os.path.join(self.stufe, *z.split("/")) for z in ("bin/wb-dienst.exe", "bin/wb-plattform.exe", "bin/wb.exe",
-                                                                             "lib/wb-halter.exe", "lib/wb-helfer.exe", "lib/werkbank-stelle.exe")])
+                         [os.path.join(self.stufe, *z.split("/")) for z in ("bin/modellweg.exe", "bin/wb-dienst.exe", "bin/wb-plattform.exe",
+                                                                             "bin/wb.exe", "lib/wb-halter.exe", "lib/wb-helfer.exe",
+                                                                             "lib/werkbank-stelle.exe")])
 
     def test_msi_red_crt_stops_before_wix(self):
         for roh, erwartet in ((pe(CrtMergeModule.WINDOWS_EIGEN), "paket.crt_ohne_vcruntime:"),
@@ -8277,6 +8500,41 @@ class MsiBau(unittest.TestCase):
         self.assertEqual([d.split(": ")[-1] for c, _, d in self.bau.ordnerprogramm_pruefen(
             self.ordnerprogramm(pe(("KERNEL32.dll", "bcryptprimitives.dll", "ws2_32.dll"))))], ["bcryptprimitives.dll", "ws2_32.dll"])
 
+    def codes_ordner(self, roh):
+        return [c for c, *_ in self.bau.ordnerprogramm_pruefen(self.ordnerprogramm(roh))]
+
+    def test_program_of_the_product_folder_with_all_pe_flags_is_green(self):
+        self.assertEqual(self.codes_ordner(pe(("KERNEL32.dll",), merkmale=0x160)), [])
+        self.assertEqual(self.codes_ordner(pe(("KERNEL32.dll",), merkmale=0xC160)), [], "further flags do not matter")
+
+    def test_program_of_the_product_folder_without_dynamic_base_is_red(self):
+        probleme = self.bau.ordnerprogramm_pruefen(self.ordnerprogramm(pe(("KERNEL32.dll",), merkmale=0x160 & ~0x40)))
+        self.assertEqual([p[0] for p in probleme], ["crt_ohne_dynamic_base"])
+        self.assertTrue(probleme[0][2].endswith(f": {0x160 & ~0x40:#06x}"), probleme)
+
+    def test_program_of_the_product_folder_without_nx_compat_is_red(self):
+        probleme = self.bau.ordnerprogramm_pruefen(self.ordnerprogramm(pe(("KERNEL32.dll",), merkmale=0x160 & ~0x100)))
+        self.assertEqual([p[0] for p in probleme], ["crt_ohne_nx_compat"])
+        self.assertTrue(probleme[0][2].endswith(f": {0x160 & ~0x100:#06x}"), probleme)
+
+    def test_program_of_the_product_folder_without_high_entropy_va_is_red(self):
+        probleme = self.bau.ordnerprogramm_pruefen(self.ordnerprogramm(pe(("KERNEL32.dll",), merkmale=0x160 & ~0x20)))
+        self.assertEqual([p[0] for p in probleme], ["crt_ohne_high_entropy_va"])
+        self.assertTrue(probleme[0][2].endswith(f": {0x160 & ~0x20:#06x}"), probleme)
+
+    def test_program_of_the_product_folder_uses_the_flag_table_of_crt(self):
+        # one table for both checks, no copy: the codes and bits of the product folder program are those of PE_MERKMALE
+        self.assertEqual(self.codes_ordner(pe(("KERNEL32.dll",), merkmale=0)), [c for c, *_ in self.bau.PE_MERKMALE])
+
+    def test_program_of_the_product_folder_with_a_short_or_foreign_optional_header_is_red(self):
+        # fail closed as crt_pruefen: the optional header ends inside DllCharacteristics (offset 70), or the file is PE32, not PE32+
+        voll = pe(("KERNEL32.dll",))
+        kurz = voll[:0x40 + 24 + self.bau.PE_MERKMALE_VERSATZ + 1]
+        for name, roh in (("kurz", kurz), ("pe32", pe(("KERNEL32.dll",), magie=0x10B))):
+            with self.subTest(name=name):
+                self.assertEqual(self.codes_ordner(roh), ["ordner_pe_form"])
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.ordnerprogramm(roh)], ["wb-plattform"])], ["crt_pe_form"])
+
     def test_wxs_product_folder_program_runs_from_binary(self):
         ns = "{http://wixtoolset.org/schemas/v4/wxs}"
         _, wurzel = self.wxs()
@@ -8286,12 +8544,16 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(aktionen, [dict(rest, Id="WbOrdnerAnlegen", ExeCommand="--anlegen \"[INSTALLFOLDER]\\\""),
                                     dict(rest, Id="WbOrdnerAnlegenZurueck", ExeCommand="--zurueck \"[INSTALLFOLDER]\\\"", Execute="rollback",
                                          Return="ignore"),
+                                    dict(rest, Id="WbOrdnerAngleichen", ExeCommand=f"--angleichen \"[INSTALLFOLDER]\\\" {MSI_MANIFEST_SHA}"),
                                     dict(rest, Id="WbOrdnerPruefen", ExeCommand="--pruefen \"[INSTALLFOLDER]\\\"")])
         erst = "NOT Installed AND NOT WIX_UPGRADE_DETECTED"
+        upgrade = "NOT Installed AND WIX_UPGRADE_DETECTED"
         folge = [dict(c.attrib) for s in wurzel.iter(ns + "InstallExecuteSequence") for c in s if c.get("Action").startswith("WbOrdner")]
         self.assertEqual(folge, [{"Action": "WbOrdnerAnlegen", "Before": "WbOrdnerAnlegenZurueck", "Condition": erst},
                                  {"Action": "WbOrdnerAnlegenZurueck", "Before": "CreateFolders", "Condition": erst},
-                                 {"Action": "WbOrdnerPruefen", "After": "InstallFiles", "Condition": erst}])
+                                 {"Action": "WbOrdnerAngleichen", "After": "InstallFiles", "Condition": upgrade},
+                                 {"Action": "WbOrdnerPruefen", "After": "WbOrdnerAngleichen", "Condition": erst}])
+        self.assertEqual(self.bau.ORDNER_BEDINGUNG_UPGRADE, upgrade)
         self.assertEqual(self.bau.ORDNER_BEDINGUNG_ERST, self.bau.EINRICHTEN_ERST_BEDINGUNG)
         # type 2 (EXE from Binary) + deferred 0x400 + no impersonation 0x800; the rollback + 0x100 and without a check (0x40)
         self.assertEqual(int(self.bau.ORDNER_TYP), 2 + 0x400 + 0x800)
@@ -8326,6 +8588,10 @@ class MsiBau(unittest.TestCase):
                 for _, argument, *_ in self.bau.ORDNER_ANLEGEN_AKTIONEN + (self.bau.ORDNER_PRUEFEN,):
                     self.assertEqual(argv("wb-ordner.exe " + argument.replace("[INSTALLFOLDER]", ordner))[2], ordner)
                     self.assertEqual(len(argv("wb-ordner.exe " + argument.replace("[INSTALLFOLDER]", ordner))), 3)
+                # --angleichen: the folder, then the sha256 as its own argument
+                _, argument, *_ = self.bau.ordner_angleichen(MSI_MANIFEST_SHA)
+                self.assertEqual(argv("wb-ordner.exe " + argument.replace("[INSTALLFOLDER]", ordner)),
+                                 ["wb-ordner.exe", "--angleichen", ordner, MSI_MANIFEST_SHA])
 
     def test_msi_marker_of_the_stand_in_in_a_program_stops_before_wix(self):
         marke = "einschluss-attrappe-marker-7f3a"
@@ -8376,7 +8642,7 @@ class MsiBau(unittest.TestCase):
 
     # ---- the table gate
     def tor(self, tabellen, ziele=MSI_ZIELE, version="0.1.0", fassung="14.44.35211"):
-        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung, MSI_LOCALDUMPS)]
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(msi_text(tabellen), ziele, version, fassung, MSI_LOCALDUMPS, MSI_MANIFEST_SHA)]
 
     def test_tor_prestart_of_the_hook_program_a126(self):
         ziele = MSI_ZIELE + ("bin/wb-gate.exe",)
@@ -8424,13 +8690,14 @@ class MsiBau(unittest.TestCase):
                 self.assertEqual(folge, [{"Action": "WbVorstartGate", "After": "WbOrdnerPruefen", "Condition": "NOT REMOVE~=\"ALL\""}])
         _, wurzel = self.wxs([("bin/wb.exe", "programm")])
         self.assertEqual([c.get("Action") for s in wurzel.iter(ns + "InstallExecuteSequence") for c in s],
-                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen"])
+                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen"])
         # without wb-gate.exe no prestart: the only custom actions are the three of the product folder
         self.assertEqual([c.get("Id") for c in wurzel.iter(ns + "CustomAction")],
-                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerPruefen"])
+                         ["WbOrdnerAnlegen", "WbOrdnerAnlegenZurueck", "WbOrdnerAngleichen", "WbOrdnerPruefen"])
 
     def test_tor_green_on_the_tables_of_the_build(self):
-        self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS), [])
+        self.assertEqual(self.bau.msi_tabellen_pruefen(msi_text(msi_tabellen(self.bau)), MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS,
+                                                       MSI_MANIFEST_SHA), [])
         t = msi_tabellen(self.bau)
         t["Property"][0]["Value"] = "0.1.0.0"
         self.assertEqual(self.tor(t), [])
@@ -8599,7 +8866,7 @@ class MsiBau(unittest.TestCase):
                 self.assertEqual(self.tor_text(kaputt), ["msi_form"])
 
     def tor_text(self, text):
-        return [c for c, _ in self.bau.msi_tabellen_pruefen(text, MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS)]
+        return [c for c, _ in self.bau.msi_tabellen_pruefen(text, MSI_ZIELE, "0.1.0", "14.44.35211", MSI_LOCALDUMPS, MSI_MANIFEST_SHA)]
 
     def test_tor_constants_match_the_list_of_the_merge_module(self):
         self.assertEqual(set(MSM_DLL), set(self.bau.CRT_MSM_DLL))
@@ -8610,12 +8877,25 @@ class MsiBau(unittest.TestCase):
     def test_msi_tor_command(self):
         tab = os.path.join(self.ordner, "tabellen.txt")
         ziele = sorted(self.arten)
+        # the row of --angleichen carries the sha256 of manifest.json of the staged tree, which msi-tor reads
+        sha = self.bau.manifest_sha256(self.stufe)
+        with open(tab, "w", encoding="utf-8") as f:
+            f.write(msi_text(msi_tabellen(self.bau, ziele, localdumps=self.bau.localdumps_schluessel(RUST), manifest_sha=sha)))
+        r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
+        self.assertEqual((r.returncode, r.stdout), (0, "msi-tor: gruen\n"), r.stderr)
+        # the gate expects the way of the build: the default reinstallmode, or keiner when the build used it
+        r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab, "--ersatzweg", "reinstallmode")
+        self.assertEqual((r.returncode, r.stdout), (0, "msi-tor: gruen\n"), r.stderr)
+        r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab, "--ersatzweg", "keiner")
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.msi_ersatzweg:"), r.stderr)
         with open(tab, "w", encoding="utf-8") as f:
             f.write(msi_text(msi_tabellen(self.bau, ziele, localdumps=self.bau.localdumps_schluessel(RUST))))
         r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
-        self.assertEqual((r.returncode, r.stdout), (0, "msi-tor: gruen\n"), r.stderr)
+        self.assertEqual(r.returncode, 65)
+        self.assertTrue(r.stderr.startswith("paket.msi_custom_action:"), r.stderr)
         with open(tab, "w", encoding="utf-8") as f:
-            f.write(msi_text(msi_tabellen(self.bau, ziele[1:], localdumps=self.bau.localdumps_schluessel(RUST))))
+            f.write(msi_text(msi_tabellen(self.bau, ziele[1:], localdumps=self.bau.localdumps_schluessel(RUST), manifest_sha=sha)))
         r = self.lauf("msi-tor", "--rust", RUST, "--stufe", self.stufe, "--version", "0.1.0", "--tabellen", tab)
         self.assertEqual(r.returncode, 65)
         self.assertTrue(r.stderr.startswith("paket.msi_datei_fehlt:"), r.stderr)
@@ -8649,11 +8929,15 @@ class MsiBau(unittest.TestCase):
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0")
         self.assertEqual(r.returncode, 65, r.stderr)
         self.assertTrue(r.stderr.startswith("paket.quelle_fehlt:"), r.stderr)
-        # without --bindir-gnu the gnu program has no source, although the msvc folder holds a file of that name (never the other way)
-        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", "--geruest")
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn({"ziel": "bin/modellweg.exe", "quelle": "bin:modellweg:modellweg"}, json.loads(r.stdout)["fehlend"])
-        self.assertNotIn("bin/modellweg.exe", self.bau.baum_dateien(stufe))
+        # without --bindir-gnu the build stops before staging, also as a scaffold, although the msvc folder holds a file of that name
+        # (never the file of the other folder; the MSI without the service ended with 1603 at the installation)
+        for geruest in ((), ("--geruest",)):
+            with self.subTest(geruest=geruest):
+                r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--stufe", stufe, "--version", "0.1.0", *geruest)
+                self.assertEqual(r.returncode, 65, r.stderr)
+                self.assertTrue(r.stderr.startswith("paket.bindir_gnu_fehlt:"), r.stderr)
+                self.assertIn("bin/modellweg.exe <- bin:modellweg:modellweg", r.stderr)
+                self.assertFalse(os.path.exists(stufe))
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0",
                       "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -8671,27 +8955,39 @@ class MsiBau(unittest.TestCase):
         for z, inhalt in gnu.items():
             with open(os.path.join(stufe, *z.split("/")), "rb") as f:
                 self.assertEqual(f.read(), inhalt, "the gnu program comes from --bindir-gnu")
-        # the shells of pi and opencode (lines eigen:) lie in the tree with the sha256 of their lines
+        # the shells of pi and opencode (lines eigen:, gate and recall) lie in the tree with the sha256 of their lines
         eigene = {z: q.rsplit(":", 1)[1] for _, z, q in positiv if q.startswith("eigen:")}
-        self.assertEqual(len(eigene), 2)
+        self.assertEqual(set(eigene), set(self.bau.EIGEN_ZIELE["windows-x64"]))
         self.assertEqual({d["pfad"]: d["sha256"] for d in m["dateien"] if d["pfad"] in eigene}, eigene)
         aus = os.path.join(self.ordner, "w.wxs")
         r = self.lauf("wxs", "--rust", rust, "--stufe", stufe, "--version", "0.1.0", "--aus", aus, "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
         for ziel in erwartet:
             self.assertEqual(lesen(aus).count("$(var.Stufe)\\" + ziel.replace("/", "\\") + "\""), 1, ziel)
-        # A missing mandatory source: the scaffold still stages and reports pflichtdatei_fehlt (a delivery build stops, see above).
-        halter = [q for _, z, q in positiv if z == "lib/wb-halter.exe"]
-        self.assertEqual(len(halter), 1)
-        os.remove(os.path.join(bindir, halter[0].split(":")[2] + ".exe"))
-        stufe = os.path.join(self.ordner, "stufe-w-ohne-halter")
+        # The scaffold leaves out only the lines fremd:. A missing own program or service stops it too (delivery build: quelle_fehlt,
+        # see above): a missing msvc program, the missing gnu program (a service), a missing service of msvc.
+        quelle = {z: q for _, z, q in positiv}
+        for ziel, ordner, code in (("bin/wb.exe", bindir, "paket.programm_fehlt:"), ("bin/modellweg.exe", bindir_gnu, "paket.dienst_fehlt:"),
+                                   ("lib/wb-halter.exe", bindir, "paket.dienst_fehlt:")):
+            with self.subTest(ziel=ziel):
+                exe = os.path.join(ordner, quelle[ziel].split(":")[2] + ".exe")
+                os.rename(exe, exe + ".weg")
+                stufe = os.path.join(self.ordner, "stufe-w-ohne-" + os.path.basename(ziel))
+                try:
+                    r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe,
+                                  "--version", "0.1.0", "--geruest")
+                finally:
+                    os.rename(exe + ".weg", exe)
+                self.assertEqual(r.returncode, 65, r.stderr)
+                self.assertTrue(r.stderr.startswith(code), r.stderr)
+                self.assertIn(ziel, r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertFalse(os.path.exists(stufe))
+        # complete again: the same scaffold stages as before
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0",
                       "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
-        bericht = json.loads(r.stdout)
-        self.assertEqual(bericht["manifest_code"], "pflichtdatei_fehlt")
-        self.assertIn({"ziel": "lib/wb-halter.exe", "quelle": halter[0]}, bericht["fehlend"])
-        self.assertNotIn("lib/wb-halter.exe", self.bau.baum_dateien(stufe))
+        self.assertEqual(json.loads(r.stdout)["manifest_code"], "gueltig")
 
     def test_powershell_script_writes_the_form_of_the_gate(self):
         text = lesen(os.path.join(HIER, "windows-x64", "msi-tabellen.ps1"))
@@ -8791,6 +9087,87 @@ class Huellen(unittest.TestCase):
             r = subprocess.run([node, self.TREIBER, os.path.join(self.FAELLE, "g-21.json"), os.path.join(d, "pi", "wb-gate.js"), d],
                                capture_output=True, text=True, check=False, timeout=120)
         self.assertEqual(r.returncode, 1, r.stdout)
+
+
+class HuellenRecall(unittest.TestCase):
+    """The recall shells rust/huellen/pi/wb-recall.js and rust/huellen/opencode/wb-recall.js (contract rust/spec/brain-hooks, section 4.7),
+    run by rust/huellen/test/recall.mjs under Node against a stand-in of such-mcp: success, deadline, crash, empty answer, garbage on
+    stdout and a very large answer. Never a block, never a throw, never a decision about a tool call, one line on stderr on an error. A
+    missing `node` is red, never skipped. POSIX only: the stand-in of such-mcp is a shell script."""
+
+    TREIBER = os.path.join(RUST, "huellen", "test", "recall.mjs")
+    PROBEN = ["erfolg", "kontext-null", "kontext-null-still", "kind-stderr-fremd", "leere-antwort", "muell", "ohne-zeilenende", "zwei-zeilen",
+              "fremdes-feld", "kontext-zahl", "kontext-4001", "kontext-4000", "sehr-gross", "rc-1-mit-kontext", "rc-64", "absturz", "haengt",
+              "fehlt", "eingabe-zu-gross", "leerer-prompt", "schleife-blockiert"]
+
+    def lauf(self, harness, huelle):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is missing: the recall shells need the JavaScript runtime of the build")
+        with tempfile.TemporaryDirectory(prefix="wb-recall-test-") as kratz:
+            r = subprocess.run([node, self.TREIBER, harness, huelle, kratz], capture_output=True, text=True, check=False, timeout=180)
+        return r, [json.loads(z) for z in r.stdout.splitlines() if z.startswith("{")]
+
+    def pruefen(self, harness, letzte):
+        r, zeilen = self.lauf(harness, os.path.join(RUST, "huellen", harness, "wb-recall.js"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        proben = [z for z in zeilen if z["art"] == "probe"]
+        self.assertEqual([p["name"] for p in proben], self.PROBEN + [letzte])
+        self.assertTrue(all(p["gut"] and p["harness"] == harness for p in proben), proben)
+        self.assertEqual(zeilen[-1], {"art": "ende", "harness": harness, "laufzeit": zeilen[-1]["laufzeit"], "rot": 0})
+
+    def test_the_recall_shell_of_pi_never_blocks(self):
+        self.pruefen("pi", "lauf-ohne-prompt")
+
+    def test_the_recall_shell_of_opencode_never_blocks(self):
+        self.pruefen("opencode", "ohne-textteil")
+
+    def test_the_core_is_the_same_in_both_recall_shells(self):
+        kerne = []
+        for h in ("pi", "opencode"):
+            text = lesen(os.path.join(RUST, "huellen", h, "wb-recall.js"))
+            a = text.index("// ---- core: the same bytes in both shells")
+            b = text.index("// ---- end of the core ----")
+            kerne.append(text[a:b])
+        self.assertEqual(kerne[0], kerne[1])
+
+    def test_the_contract_and_the_lines_name_the_sha256_of_each_recall_shell(self):
+        # contract brain-hooks, section 4.7: a changed recall shell changes its lines in both positive lists and the table
+        vertrag = lesen(os.path.join(RUST, "spec", "brain-hooks", "README.md"))
+        abschnitt = vertrag[vertrag.index("### 4.7 Recall-Hüllen"):vertrag.index("## 5. ")]
+        for h in ("pi", "opencode"):
+            with open(os.path.join(RUST, "huellen", h, "wb-recall.js"), "rb") as f:
+                sha = hashlib.sha256(f.read()).hexdigest()
+            with self.subTest(huelle=h):
+                self.assertIn(sha, abschnitt)
+                for plattform in ("windows-x64", "ubuntu-26.04-x64"):
+                    self.assertIn(f"eigen:huellen/{h}/wb-recall.js:{sha}", eigene_zeilen(plattform))
+
+    def test_the_recall_shells_never_touch_a_tool_call(self):
+        # the recall shell has no hook on tool calls and no block; the gate shell decides those (contract gate, E2)
+        for h, verboten in (("pi", ("tool_call", "block")), ("opencode", ("tool.execute", "throw "))):
+            text = lesen(os.path.join(RUST, "huellen", h, "wb-recall.js"))
+            code = "\n".join(z for z in text.split("\n") if not z.lstrip().startswith("//"))
+            for wort in verboten:
+                self.assertNotIn(wort, code, (h, wort))
+
+    def test_shells_that_break_the_rules_are_caught(self):
+        # counter-probes on copies: a shell that throws, one that blocks and one that passes a context without asking make the cases red
+        text = lesen(os.path.join(RUST, "huellen", "pi", "wb-recall.js"))
+        falsche = {
+            "wirft": text.replace("      if (kontext === null) return undefined;\n", "      if (kontext === null) throw new Error(\"x\");\n"),
+            "sperrt": text.replace("      if (kontext === null) return undefined;\n", "      if (kontext === null) return { block: true };\n"),
+            "ohne-pruefung": text.replace("if (kontext === undefined) return aus(null, \"brain.huelle_antwort\");",
+                                          "if (kontext === undefined) return aus(String(stdout), null);"),
+        }
+        for name, falsch in falsche.items():
+            with self.subTest(falsch=name):
+                self.assertNotEqual(falsch, text)
+                with tempfile.TemporaryDirectory(prefix="wb-recall-gegen-") as d:
+                    pfad = os.path.join(d, "wb-recall.js")
+                    with open(pfad, "w", encoding="utf-8") as f:
+                        f.write(falsch)
+                    r, _ = self.lauf("pi", pfad)
+                self.assertEqual(r.returncode, 1, r.stdout)
 
 
 if __name__ == "__main__":

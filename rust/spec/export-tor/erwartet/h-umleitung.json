@@ -1,0 +1,83 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "tarnung-insteadof",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "tarnung-pushinsteadof",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "umlenkung-insteadof",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "umlenkung-pushinsteadof",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  },
+  {
+   "name": "umlenkung-fremde-ziele-erlaubt",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "tarnung-…: ein fremder Name tarnt Z2; der Hook prueft Z2 und lehnt ab, Kopf des Remotes bleibt unveraendert",
+  "umlenkung-…: der Name Z2 fuehrt nach Z1; der Hook prueft Z1 und lehnt das nicht eingetragene Ziel ab",
+  "umlenkung-fremde-ziele-erlaubt: der Hook prueft Z1, das Tor greift nicht ein"
+ ]
+}

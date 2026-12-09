@@ -1,0 +1,33 @@
+[package]
+name = "kosten"
+version = "0.1.0"
+description = "The evaluation of the cost lines of the chain: sums, budgets per project or customer with a warning, and the export for project billing (contract `kosten-auswertung`). An option, off by default."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "werkbank-kosten"
+path = "src/main.rs"
+
+# formate (path, crate of the workspace): the check of the chain (`pruefe_quelle`), RFC 8785 (`kanonisch`) and sha256.
+# serde_json: the lines of the chain are JSON values; the same version and feature as in formate, so Cargo.lock gets no new crate.
+# regelebenen (path, crate of the workspace; no new package): the loader `auswertung::kosten` of the setting (contract section 3.1).
+# vorgabe-leser (path, crate of the workspace; no new package): the reader of the company default with the checks H3 and H4, the
+#   same as the service and "Lauf starten" use.
+[dependencies]
+formate = { path = "../formate" }
+regelebenen = { path = "../regelebenen" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+vorgabe-leser = { path = "../vorgabe-leser" }
+
+# winsys (path, crate of the workspace; no new package): `programmdaten`, the folder of the company default under Windows.
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
+winsys = { path = "../winsys" }
+
+[lints]
+workspace = true

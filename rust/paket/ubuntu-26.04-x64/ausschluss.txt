@@ -22,3 +22,5 @@ usr/lib/werkbank/probelauf/attrappen/  # the stand-ins of the runner never belon
 usr/lib/werkbank/probelauf/browser/  # the browser tool of the runner never belongs in the package
 !usr/lib/werkbank/gate/pi/wb-gate.js  # the shell of pi around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
 !usr/lib/werkbank/gate/opencode/wb-gate.js  # the shell of opencode around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
+!usr/lib/werkbank/brain/pi/wb-recall.js  # the recall shell of pi around such-mcp, pinned by sha256 in its line eigen: (contract brain-hooks, 4.7)
+!usr/lib/werkbank/brain/opencode/wb-recall.js  # the recall shell of opencode around such-mcp, pinned by sha256 in its line eigen: (contract brain-hooks, 4.7)

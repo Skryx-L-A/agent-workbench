@@ -1,0 +1,80 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "sortiert",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 4
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 2,
+     "art": "host",
+     "eintrag": 1
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 3,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 4,
+     "art": "host",
+     "eintrag": 2
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 5,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 5,
+     "art": "name",
+     "eintrag": 4
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "host",
+     "eintrag": 2
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "Sortiert: alpha (1), beta (2), Anna (3), Zora (4); in der Datei steht Zora vor Anna und beta vor alpha",
+  "Kein Fund nennt einen Wert der Sperrliste"
+ ]
+}

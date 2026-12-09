@@ -156,6 +156,17 @@ pub fn szenen() -> Vec<(&'static str, Szene, bool)> {
             Szene::SitzungenGewaehlt("s-1".to_owned()),
             false,
         ),
+        ("liste-zustaende", Szene::Zustaende, false),
+        (
+            "menue-laufend",
+            Szene::Kontextmenue("s-1".to_owned()),
+            false,
+        ),
+        (
+            "menue-pausiert",
+            Szene::Kontextmenue("s-5".to_owned()),
+            false,
+        ),
         (
             "einstellungen-aussehen-nutzer",
             Szene::Einstellungen(Seite::Aussehen),

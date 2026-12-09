@@ -1,0 +1,11 @@
+{
+ "name": "protokoll-fehlt",
+ "anforderungen": ["A86"],
+ "beschreibung": "Der Ordner der Kette fehlt. Der Befehl endet mit ka.protokoll_fehlt, Exit 66, ohne Export.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"protokoll_fehlt": true},
+ "zeilen": [],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 66, "stdout": {"code": "ka.protokoll_fehlt", "ok": false}, "export": null}
+}

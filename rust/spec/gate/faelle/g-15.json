@@ -24,7 +24,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {
@@ -44,7 +44,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"pi\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -64,7 +64,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"edit\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -84,7 +84,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {
@@ -104,7 +104,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"opencode\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -124,7 +124,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.argumente\",\"grund\":\"Argumente unvollstaendig\"}\n",
-        "stderr": "wb-gate: gate.argumente\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.argumente\",\"harness\":\"opencode\",\"werkzeug\":\"edit\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -144,7 +144,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -164,7 +164,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     },
     {
@@ -184,7 +184,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"pi\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -204,7 +204,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     }
   ]

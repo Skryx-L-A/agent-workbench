@@ -1,0 +1,1122 @@
+{
+ "beschreibung": "Hoechstens 100 Funde, der Rest als Zahl",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.sperrliste",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "150",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "doku/n000.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n001.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n002.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n003.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n004.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n005.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n006.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n007.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n008.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n009.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n010.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n011.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n012.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n013.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n014.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n015.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n016.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n017.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n018.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n019.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n020.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n021.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n022.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n023.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n024.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n025.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n026.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n027.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n028.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n029.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n030.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n031.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n032.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n033.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n034.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n035.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n036.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n037.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n038.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n039.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n040.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n041.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n042.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n043.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n044.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n045.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n046.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n047.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n048.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n049.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n050.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n051.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n052.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n053.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n054.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n055.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n056.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n057.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n058.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n059.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n060.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n061.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n062.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n063.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n064.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n065.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n066.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n067.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n068.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n069.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n070.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n071.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n072.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n073.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n074.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n075.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n076.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n077.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n078.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n079.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n080.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n081.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n082.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n083.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n084.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n085.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n086.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n087.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n088.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n089.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n090.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n091.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n092.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n093.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n094.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n095.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n096.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n097.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n098.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n099.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n100.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n101.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n102.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n103.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n104.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n105.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n106.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n107.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n108.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n109.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n110.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n111.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n112.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n113.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n114.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n115.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n116.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n117.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n118.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n119.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n120.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n121.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n122.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n123.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n124.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n125.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n126.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n127.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n128.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n129.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n130.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n131.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n132.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n133.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n134.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n135.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n136.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n137.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n138.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n139.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n140.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n141.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n142.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n143.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n144.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n145.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n146.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n147.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n148.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "doku/n149.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Erika Beispiel\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

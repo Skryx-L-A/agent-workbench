@@ -1,9 +1,11 @@
-# Vertrag export-tor: Export- und Push-Tor für Firmen- und Kundenrepos (Fassung 1, Entwurf, Stand 04.12.2026)
+# Vertrag export-tor: Export- und Push-Tor für Firmen- und Kundenrepos (Fassung 1, Entwurf, Stand 08.12.2026)
 
 Der Vertrag legt fest, was in ein Firmen- oder Kundenrepo gelangen darf und wie das Produkt es vor Export und Push prüft. Er legt
-Eingaben, Prüfstufen, Codes, Ausgabe, Protokollzeile, Exitcodes und den Anschluss an das Gate fest, bevor Code entsteht. Es gibt
-noch keinen Code. Alle sichtbaren Fälle liegen darum in `faelle-ausstehend/` und `erwartet-ausstehend/`; sie sind rot, bis der Bau
-sie erfüllt. Der Prüfer `pruefen.py` prüft schon heute Form, Paarung, Codes je Seite, Funde und Abdeckung.
+Eingaben, Prüfstufen, Codes, Ausgabe, Protokollzeile, Exitcodes und den Anschluss an das Gate fest. Das Crate `exporttor` setzt die
+Prüfstufen, das Programm, den Hook `pre-push` und die Startprüfung um; das Crate `gate` setzt das Modul `push` um. Alle Fälle liegen
+in `faelle/` und `erwartet/` (Tests `tests/faelle.rs` im Crate `exporttor` und `tests/push.rs` im Crate `gate`). alt: Die Fälle für
+Hook, Modul `push` und Startprüfung lagen in `faelle-ausstehend/` und `erwartet-ausstehend/` und waren rot, bis der Anschluss gebaut
+war; diese Ordner sind leer und entfallen. Der Prüfer `pruefen.py` prüft Form, Paarung, Codes je Seite, Funde und Abdeckung.
 „(V)“ heißt: in diesem Vertrag festgelegt. Alle Namen, Hosts, Hashes und Texte in Fällen sind Beispielwerte.
 
 ## 1. Zweck und Grenzen
@@ -59,6 +61,48 @@ Bibliothek, Gegenproben über Mutanten, keine Sicherheitsentscheidung aus der Um
 | E6 | Das Tor bekommt ein eigenes Crate `exporttor` mit dem Programm `wb-export-tor`, und das Crate kommt in `MUTANTS_PFLICHT` (`rust/gates.sh`). Schließt OPEN 1. alt: Vorschlag (OPEN 1). |
 | E7 | Ein nicht abgenommener Entwurf sperrt das Zielrepo (Stufe 17, `et.entwurf`). Vorgabe an. Nur ein Admin auf der Ebene `firma` schaltet die Sperre ab; das Abschalten schreibt eine Zeile in die Kette. Schlüssel `export_tor.entwurf_sperrt` (Abschnitt 5). Schließt OPEN 8. alt: Frage (OPEN 8). |
 | E8 | Neue Stufe „Identität und Trailer“ (Stufe 18) mit Vorgabe aus: Eingeschaltet prüft sie Autor und Committer jedes neuen Commits gegen eine Liste der Firma und weist Trailer nach einer Liste der Firma ab. Beides nur über Admin-Schalter auf der Ebene `firma`; jede Änderung schreibt eine Zeile in die Kette. Schließt OPEN 18. alt: zurückgestellt (OPEN 18). |
+
+**Entscheide des Vertragsinhabers, 08.12.2026, nach dem Sicherheitsreview des Crates:**
+
+| Nr | Entscheid | Ort |
+|---|---|---|
+| H1 | Eine AWS-Kennung ist `AKIA` oder `ASIA` und genau 16 Großbuchstaben oder Ziffern, als ganzes Wort. | 9.5 |
+| A1 | Der Export prüft die Pfade der herausgenommenen Agenten-Dateien gegen die Sperrliste; bei einem Treffer ist `datei` `null`. | 6.3 |
+| S1 | Die Sperrliste vergleicht nach NFC und Faltung, ohne Zeichen ohne Breite, und jede Folge von Leerraum mit höchstens einem Zeilenumbruch zählt als ein Leerzeichen. Homoglyphen und Escapes bleiben offen (OPEN 27). | 9.4 |
+| S2 | Stufe 12 prüft auch Name und Anschrift von Autor und Committer, den Zielzweig und den Tagnamen; der Fund nennt keinen Wert. | 6.3, 9.4 |
+| F1 | Mit einer Freigabe in der Eingabe ist die Liste `verbraucht` Pflicht (fail closed). Der Hook trägt die Freigabe vor dem Push als verbraucht ein; ein gescheiterter Push braucht eine neue Freigabe. | 6.1, 6.3, 13.3 |
+| A2 | Die Liste der Agenten-Dateien umfasst die Dateien weiterer Harnesses; Pfade werden vor dem Vergleich bereinigt. | 9.3 |
+| Z1 | Zweigsperre und A152 gelten für jeden Ref, auch für Tags und Refs ohne Zweig. | 9.1, 9.2 |
+| K2 | Ein Löschpush prüft nur das Ziel (eingetragen, Zweigsperre), keinen Inhalt; eine Umbenennung ist ein neuer Ref mit voller Prüfung. | 6.2, 8, 13.3 |
+| K1 | `ssh-ordner` prüft auch den Pfad; `id_ecdsa_sk`, `id_ed25519_sk`, `.jks` und `.p8` sind Schlüsseldateien. | 9.5 |
+| G2 | Eine Datei in UTF-16 mit BOM wird dekodiert und wie Text geprüft. Base64 und zerteilte Kopfzeilen bleiben offen (OPEN 11). | 9.4 bis 9.6 |
+
+Offen mit Grund bleiben E1 (Entwurfsmarkierung, OPEN 28), Z2 (A77 ohne Kunde, OPEN 22 und 29), L1 (Laufzeit der Sperrliste, OPEN 30)
+und der Rest von G2 (OPEN 11).
+
+**Entscheide des Vertragsinhabers, 08.12.2026, nach dem zweiten Review:**
+
+| Nr | Entscheid | Ort |
+|---|---|---|
+| N1 | Die Sperrliste vergleicht zusätzlich auf einer Skelettform: NFD, dann ohne kombinierende Zeichen (Kategorie Mn), dann Faltung; Wert und Text gleich. Ein Treffer in einer der beiden Formen zählt. Mehr falsche Treffer (`Jurgen` für `Jürgen`) sind gewollt (fail closed). | 9.4 |
+| S3 | Am Anfang einer Folgezeile zählen die Kommentarzeichen aus Regel 2 von 9.6 sowie `>` und ` * ` wie Leerraum; U+00AD (weiches Trennzeichen) zählt zu den Zeichen ohne Breite. | 9.3, 9.4 |
+| T1 | Jedes Tag-Objekt eines gepushten annotierten Tags ist ein eigener Eintrag in `commits` (Nachricht; Tagger als Autor und Committer); alle Stufen für Nachrichten und Identitäten gelten. | 6.2, 13.3 |
+| F2 | Liegt eine Freigabe vor und fehlt die Datei `verbraucht`, endet der Hook mit `et.eingabe`. | 13.3 |
+| F3 | Der Hook trägt den Verbrauch unter einer Sperre ein (vom Lesen bis zum Schreiben) und schreibt über eine Nachbardatei und Umbenennen. | 13.3 |
+| Z3 | Jeder Zweigname, den `git check-ref-format` erlaubt, ist gültige Eingabe; der Kern prüft die Regeln selbst, ohne git aufzurufen. | 6.2 |
+| Z4 | Die Zweigsperre vergleicht ohne ASCII-Groß- und Kleinschreibung (`MAIN` gleich `main`). | 9.1 |
+
+N2 bleibt angenommen (OPEN 27).
+
+**Entscheide des Vertragsinhabers, 08.12.2026, nach dem dritten Review:**
+
+| Nr | Entscheid | Ort |
+|---|---|---|
+| D1 | `///`, `//!`, `/**`, `/*!` und ` * ` zählen am Anfang einer Folgezeile wie die anderen Kommentarzeichen. | 9.4 |
+| D2 | Jedes Zeichen der Kategorie Cf (Format) fällt wie ein Zeichen ohne Breite weg. | 9.3, 9.4 |
+| D3 | Der Name im Kopf eines Tag-Objekts (`tag <name>`) wird wie ein Tagname geprüft; weicht er vom Ref-Namen ab, gelten beide. | 6.2, 13.3 |
+| D4 | Die Zweigsperre vergleicht nach NFC und voller Unicode-Faltung (`ſ` gleich `s`), nicht nur in ASCII. Ersetzt den Vergleich von Z4. | 9.1 |
+| D5 | Die neue Liste `verbraucht` bekommt nach dem Umbenennen den Modus der alten; ohne alte 0600. Der Besitzer bleibt der des Hooks. | 13.3 |
 
 **Abstimmung mit dem Eigentümer des Katalogs, 04.12.2026.** Die Formen der Schlüssel im Katalog (Abschnitt 5) sind mit dem
 Eigentümer von Vertrag 2 und `regelebenen` abgestimmt. Sie gelten hier als Annahme an den Katalog, nicht als Zusage dieses
@@ -121,14 +165,14 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 |---|---|---|---|---|
 | `push_tor.zielrepos` | A84 | Liste ≤ 64 ohne Doppel. Eintrag in Normalform `<host>/<pfad>`: host klein nach der Hostform von Vertrag 8 (DNS-Name mit mindestens einem Punkt, keine IP-Adresse); pfad aus Segmenten `[A-Za-z0-9._-]+` mit `/`, ohne `.git`, ohne Schema, Nutzer und Port; höchstens 512 Byte ASCII. Zwei Einträge, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-zielrepo-doppelt-gross-klein`; Schema allein sieht das nicht). alt: nur byte-gleiche Doppel (OPEN 13). | leer: Das Tor greift nirgends. | abgestimmt; Doppel ohne Groß- und Kleinschreibung: angenommen vom Eigentümer des Katalogs, 04.12.2026 |
 | `push_tor.repo_projekte` | A152, A160 | Objekt `{"<host>/<pfad>": "<projekt>"}`. Schlüssel in der Normalform von `zielrepos` (Doppel ohne Groß- und Kleinschreibung lehnt der Lader ab, Fall `v-repo-projekte-doppelt-gross-klein`), Wert ein Projektschlüssel wie in `push_tor.projekte`, höchstens 256 Einträge. Der Hook nutzt die Zuordnung, wenn keine Sitzung läuft (Abschnitt 13.3). Der Kunde folgt aus dem Projekt nach Vertrag 1 (Annahme T4). | `{}` | angenommen vom Eigentümer des Katalogs, 04.12.2026 (schließt OPEN 3) |
-| `export_tor.sperrliste` | A81 | Liste ≤ 1024 von `{"art": "name"\|"host"\|"kunde", "wert": "…"}`; wert 3 Zeichen bis 256 Byte UTF-8 ohne Steuerzeichen; ohne Doppel. **Vertraulich:** Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl je Art. alt: wert 1 bis 256 Byte (OPEN 12). | leer | abgestimmt; Untergrenze 3 Zeichen: angenommen vom Eigentümer des Katalogs, 04.12.2026 (schließt OPEN 12) |
+| `export_tor.sperrliste` | A81 | Liste ≤ 1024 von `{"art": "name"\|"host"\|"kunde", "wert": "…"}`; wert 3 Zeichen bis 256 Byte UTF-8 ohne Steuerzeichen; ohne Doppel. Der Lader gibt die Liste nach `art`, dann `wert` sortiert zurück (Byte für Byte); `eintrag` der Funde zählt in dieser Reihenfolge (Abschnitt 6.3). **Vertraulich:** Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl je Art. alt: wert 1 bis 256 Byte (OPEN 12). | leer | abgestimmt; Untergrenze 3 Zeichen: angenommen vom Eigentümer des Katalogs, 04.12.2026 (schließt OPEN 12) |
 | `export_tor.identitaeten` | Team-Issue 7, Wunsch 3 | Liste ≤ 256 von `{"name": "<muster>", "mail": "<muster>"}` ohne Doppel; beide Felder Pflicht, sonst kein Feld. Muster: 1 bis 256 Zeichen ohne Steuerzeichen, ohne `<` und `>`; `*` steht für beliebig viele Zeichen (auch keins), jedes andere Zeichen für sich (Abschnitt 9.7). **Vertraulich** wie die Sperrliste (Personenbezug): Kein Ausgang nennt einen Wert; die Konsole zeigt nur die Zahl. | `[]`: Die Prüfung der Identität ist aus. | Vorschlag (E8) |
-| `export_tor.trailer_verboten` | Team-Issue 7, Wunsch 3 | Liste ≤ 64 von Trailer-Namen `^[A-Za-z][A-Za-z0-9-]{0,63}$`; zwei Namen, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-trailer-doppelt-gross-klein`). Vertraulich wie die Sperrliste. | `[]`: Die Prüfung der Trailer ist aus. | Vorschlag (E8) |
+| `export_tor.trailer_verboten` | Team-Issue 7, Wunsch 3 | Liste ≤ 64 von Trailer-Namen `^[A-Za-z][A-Za-z0-9-]{0,63}$`; zwei Namen, die nach ASCII-Kleinschreibung gleich sind, lehnt der Lader ab (Fall `v-trailer-doppelt-gross-klein`). Der Lader gibt die Liste sortiert zurück (Byte für Byte); `eintrag` der Funde zählt in dieser Reihenfolge (Abschnitt 6.3). Vertraulich wie die Sperrliste. | `[]`: Die Prüfung der Trailer ist aus. | Vorschlag (E8) |
 | `push_tor.gesperrte_zweige` | A160 | Liste ≤ 64 ohne Doppel. Eintrag `@hauptzweig` (der Zweig, auf den HEAD des Remotes zeigt) oder ein Zweigname ohne `refs/heads/`: 1 bis 255 Byte ASCII aus `[A-Za-z0-9._/-]`, kein `/` am Anfang oder Ende, kein `//`, kein `..`, kein Segment mit `.` am Anfang, nicht auf `.lock`. Eine leere Liste ist erlaubt. | `["@hauptzweig"]`. **Unterschied zu E1:** Die Vorgabe ist nicht „aus“, weil A160 den Hauptzweig als Vorgabe nennt. | angenommen vom Eigentümer des Katalogs, 04.12.2026; alt: Vorschlag dieses Vertrags |
 | `push_tor.projekte` | A152 | Objekt, Schlüssel = Projektschlüssel `^[a-z0-9][a-z0-9._-]{0,63}$`, höchstens 256. Wert `{"branchmodell": null \| "gitflow" \| {"muster": [...]}, "ticket": null \| {"muster": "<regex>"}}`. Nur die Ebene `firma` setzt den Schlüssel; eine Gruppe nie (schließt OPEN 2). alt: Frage, ob Gruppen ihn setzen dürfen. | fehlt: beide `null` (aus) | angenommen vom Eigentümer des Katalogs, 04.12.2026; alt: Vorschlag dieses Vertrags |
-| `….branchmodell.muster` | A152 | Liste 1 bis 64 ohne Doppel; Eintrag ein Zweigname wie oben oder `<präfix>/*` (`*` nur als ganzes letztes Segment; trifft ein oder mehr weitere Segmente). `"gitflow"` steht für `["main", "develop", "feature/*", "release/*", "hotfix/*"]`. Vergleich byte-genau. | – | Vorschlag |
+| `….branchmodell.muster` | A152 | Liste 1 bis 64 ohne Doppel; Eintrag ein Zweigname wie oben oder `<präfix>/*` (`*` nur als ganzes letztes Segment; trifft ein oder mehr weitere Segmente), jedes von beiden auch mit `refs/` davor (nie `refs/heads/`), höchstens 255 Byte (Z1). `"gitflow"` steht für `["main", "develop", "feature/*", "release/*", "hotfix/*"]`. Vergleich byte-genau. alt: ohne `refs/`. | – | Vorschlag |
 | `….ticket.muster` | A152 | Regulärer Ausdruck in der Syntax des Rust-Crates `regex`, 1 bis 256 Byte druckbares ASCII. Der Treffer muss bei Byte 0 der Commit-Nachricht beginnen. Jeder neue Commit des Pushs wird geprüft. | – | Vorschlag |
-| Pflichtendatei `ki_kennzeichnung` | A77 | Objekt je Kunde (Kundenschlüssel): `{"an": bool, "text": "…", "orte": ["doku"\|"quelltext", …]}`; text UTF-8 ohne Steuerzeichen, 1 bis 512 Byte; orte nicht leer, wenn `an` true ist. Einen Kunden ohne Gegenstück in `kunden[]` lehnt der Lader ab; das Tor sieht ihn nie. | `{}` | abgestimmt; die Ablehnung eines Kunden ohne Gegenstück steht im Stand dieses Zweigs nicht in `regelebenen` (Annahme K1) |
+| Pflichtendatei `ki_kennzeichnung` | A77 | Objekt je Kunde (Kundenschlüssel): `{"an": bool, "text": "…", "orte": ["doku"\|"quelltext", …]}`; text UTF-8 ohne Steuerzeichen, 1 bis 512 Byte; orte nicht leer, wenn `an` true ist. Einen Kunden ohne Gegenstück in `kunden[]` lehnt der Lader nicht als Ganzes ab: Nur der Eintrag dieses Kunden wirkt nicht (Code `ebenen.kunde_unbekannt`), und für diesen Kunden gelten die Vorgaben der Firma (`entwurf_sperrt` Vorgabe true); das Tor sieht den Eintrag nie. alt: Der Lader lehnt die Datei ab. | `{}` | abgestimmt; der Eintrag eines Kunden ohne Gegenstück wirkt nicht (`ebenen.kunde_unbekannt`): Bau im Katalog angenommen (Annahme K1); alt: Ablehnung der Datei |
 | Pflichtendatei `entwurfsmarkierung` | A78 | `bool`; der Text ist fest `Entwurf, KI-unterstützt`. | `false` | abgestimmt |
 | `export_tor.entwurf_sperrt` (Pflichtendatei, Feld `entwurf_sperrt`) | A78, E7 | `bool`. Mit `true` sperrt ein nicht abgenommener Entwurf das Zielrepo (Stufe 17). Das Tor liest den Wert nur aus der Pflichtendatei, nie aus `optionen` (Fall `v-entwurf-sperrt-in-optionen`). Grund: Es gibt eine Quelle; die Pflichtendatei trägt alle Pflichten des Tors. Abschalten nur auf der Ebene `firma`; jede angenommene Änderung schreibt die Zeile `regel.geaendert` (Annahme R1). | `true`. **Unterschied zu E1 (E7):** Die Vorgabe ist an. Das Tor wirkt damit nur, wenn `entwurfsmarkierung` true ist; mit allen Vorgaben bleibt es aus. | Vorschlag (E7) |
 
@@ -157,7 +201,9 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 
 Jede Option höchstens einmal, jede mit genau einem Wert, in beliebiger Reihenfolge. Jeder andere Aufruf endet mit rc 64, leerem
 stdout und der Zeile `wb-export-tor: et.aufruf` auf stderr; das Programm liest dann weder stdin noch eine Datei.
-`--verbraucht` nennt eine Datei mit einer JSON-Liste der schon verbrauchten Kennungen von Freigaben.
+`--verbraucht` nennt eine Datei mit einer JSON-Liste der schon verbrauchten Kennungen von Freigaben. Trägt die Eingabe eine
+Freigabe, ist `--verbraucht` Pflicht; ohne die Option endet `pruefe` mit `et.eingabe` (F1, fail closed, Fall `a160-ohne-verbraucht`).
+Grund: Ohne die Liste ginge dieselbe Freigabe beliebig oft durch. alt: Ohne die Option galt jede Freigabe als unverbraucht.
 
 ### 6.2 Eingabe von `pruefe` (V)
 
@@ -178,7 +224,33 @@ Schlüssel, kein Text nach dem Objekt).
   eindeutig. `art`: `neu`, `geaendert` oder `geloescht` (Export: nur `neu`). `inhalt`: `{"text": …}` oder `{"hex": …}`; `null` nur
   bei `geloescht`. Eine gelöschte Datei hat keine Funde.
 - `ziel.hauptzweig` ist im Push Pflicht: der Zweig, auf den HEAD des Remotes zeigt. `commits` ist im Push nicht leer; der letzte
-  Commit ist der Kopf des Pushs.
+  Eintrag ist der Kopf des Pushs.
+- **Annotierte Tags (T1, Entscheid des Vertragsinhabers, 08.12.2026).** Pusht git ein Tag-Objekt, steht jedes Tag-Objekt der Kette
+  als eigener Eintrag nach den Commits, das innerste zuerst und das gepushte zuletzt: `hash` ist der Hash des Tag-Objekts,
+  `nachricht` die Nachricht des Tags, `autor` und `committer` sind beide der Tagger (ohne Tagger beide leer). Alle Stufen für
+  Nachrichten und Identitäten gelten für sie wie für einen Commit (Fall `a81-tag-objekt`). Eine Freigabe für einen annotierten
+  Tag nennt darum den Hash des Tag-Objekts. Grund: Nachricht und Tagger erscheinen im Zielrepo so sichtbar wie ein Commit. Eine
+  Kette mit mehr als 16 Tag-Objekten ist `et.eingabe`. alt: Der Hook löste den Tag zum Commit auf; das Tag-Objekt blieb ungeprüft.
+- **Name im Tag-Objekt (D3, Entscheid des Vertragsinhabers, 08.12.2026).** Jedes Tag-Objekt nennt in seinem Kopf einen Namen
+  (`tag <name>`). Weicht `refs/tags/<name>` vom Ref-Namen des Ziels ab, gibt der Hook für diese Zeile zusätzlich eine Eingabe mit
+  `ziel.zweig` `refs/tags/<name>` und der Änderung der Bäume an `pruefe`; es gelten beide Namen, also Sperrliste und Zweigsperre
+  (Z1) für jeden. Ein Tag-Objekt ohne Namen ist `et.eingabe` (Fall `a81-tag-objekt`, Schritte `hook-tag-name` und
+  `hook-tag-name-gleich`). Eine Freigabe passt zu genau einem Namen; mit abweichendem Namen geht ein gesperrter Tag darum nie
+  durch (fail closed). Grund: `git show` zeigt den Namen aus dem Objekt im Zielrepo. alt: Nur der Ref-Name wurde geprüft.
+- `ziel.zweig` ist ein Zweigname ohne `refs/heads/` oder der volle Name eines Refs außerhalb von `refs/heads/` (`refs/tags/v1`,
+  `refs/for/main`): `refs/` und danach ein Name in der Form eines Zweigs, nie `refs/heads/…` (Z1). `null` steht für einen Ref ohne
+  Namen. alt: Ein Tag hatte `zweig` `null`.
+- **Form eines Zweignamens (Z3, Entscheid des Vertragsinhabers, 08.12.2026).** Gültig ist jeder Name, den `git check-ref-format`
+  erlaubt, mit 1 bis 255 Byte und nicht mit `refs/` am Anfang. Der Kern prüft die Regeln von git selbst und ruft git nicht auf:
+  keine Steuerzeichen (U+0000 bis U+001F, U+007F), kein Leerzeichen, keines von `~ ^ : ? * [ \`, kein `..`, kein `@{`, nicht der
+  Name `@`, kein `/` am Anfang oder Ende, kein `//`, kein `.` am Ende, kein Segment mit `.` am Anfang oder `.lock` am Ende. Jedes
+  andere Zeichen ist erlaubt, auch UTF-8 (`feature+x`, `fix#12`, `fähre`; Fall `a160-refnamen`). Grund: Ein Name, den git annimmt,
+  darf das Tor nicht als ungültige Eingabe abweisen; der Hook gäbe sonst für einen legalen Push `et.eingabe`. Die Optionen behalten
+  die Form des Katalogs (Abschnitt 5, `[A-Za-z0-9._/-]`); ein Eintrag in `gesperrte_zweige` oder ein Muster mit anderen Zeichen
+  bleibt ungültig. alt: nur `[A-Za-z0-9._/-]`.
+- **Löschpush (K2).** Das Löschen eines Refs steht als genau ein Commit mit dem Null-Hash (40 oder 64 Nullen), leerer Nachricht und
+  leerer Identität (`{"name": "", "mail": ""}`) und ohne Änderung in der Eingabe. Ein Null-Hash in jeder anderen Form ist
+  `et.eingabe` (Fall `a160-loeschpush`, Schritte `nullhash-mit-aenderung` und `nullhash-mit-nachricht`).
 - `commits[i].autor` und `commits[i].committer` sind im Push Pflicht, je ein Objekt `{"name": …, "mail": …}` mit genau diesen zwei
   Feldern (im Export gibt es keine Commits). Jeder Text ist UTF-8, 0 bis 512 Byte, ohne Steuerzeichen (U+0000 bis U+001F, U+007F)
   und ohne `<` und `>`, die in einer Identität von git nicht stehen können. Name und Anschrift stehen roh da, wie der Commit sie
@@ -197,21 +269,29 @@ stdout trägt genau eine Zeile JSON mit dieser Reihenfolge der Schlüssel und oh
 bei jeder Ablehnung und jedem Fehler.
 
 ```json
-{"entscheidung":"abgelehnt","code":"et.sperrliste","grund":"Eintrag der Sperrliste gefunden","funde":[{"stufe":"et.sperrliste","aenderung":0,"commit":null,"datei":"the previous implementation","zeile":2,"art":"name","eintrag":1}],"weitere":0,"ausgeschlossen":null,"uebernommen":null,"freigabe":null}
+{"entscheidung":"abgelehnt","code":"et.sperrliste","grund":"Eintrag der Sperrliste gefunden","funde":[{"stufe":"et.sperrliste","aenderung":0,"commit":null,"datei":"doku/a.md","zeile":2,"art":"name","eintrag":1}],"weitere":0,"ausgeschlossen":null,"uebernommen":null,"freigabe":null}
 ```
 
 - `entscheidung`: `erlaubt`, `nicht_eingetragen` (das Tor greift für den Inhalt nicht ein) oder `abgelehnt`.
-- **Fund.** `aenderung` (Index in `aenderungen`) oder `commit` (Index in `commits`), genau eins von beiden. `datei` ist der Pfad,
+- **Fund.** `aenderung` (Index in `aenderungen`) oder `commit` (Index in `commits`), höchstens eins von beiden. Nur ein Fund der
+  Sperrliste im Zweig- oder Ref-Namen des Ziels hat keins von beiden; dann sind auch `datei` und `zeile` `null` (S2, Fall
+  `a81-autor-und-zweig`). Ein Fund der Sperrliste in Name oder Anschrift von Autor oder Committer hat `commit` und `zeile` `null`;
+  je Commit und Eintrag gibt es davon einen. alt: genau eins von beiden. `datei` ist der Pfad,
   außer der Pfad selbst enthält einen Eintrag der Sperrliste: dann ist `datei` in allen Funden dieser Änderung `null`. Je Zeile und
   Regel gibt es einen Fund, bei der Sperrliste je Zeile und Eintrag; in Stufe 14 ergibt eine Zeile höchstens einen Fund
   (`ssh-ordner` vor `schluesseldatei`). `zeile` zählt ab 1; `null` bei einem Treffer im Pfad, bei
-  einer Datei, die kein UTF-8 ist, und bei Agenten-Dateien. `eintrag` ist bei `et.sperrliste` der Index in der Sperrliste ab 1, bei
-  `et.trailer` der Index in `trailer_verboten` ab 1, sonst `null`. `art` nennt die Regel (Abschnitt 9). Funde stehen in der
-  Reihenfolge der Stufen, dann Änderungen vor Commits, dann Index, Zeile und Eintrag. Höchstens 100 Funde; `weitere` zählt den Rest.
-  alt: `eintrag` nur bei `et.sperrliste`.
+  einer Datei, die kein UTF-8 ist, und bei Agenten-Dateien. `eintrag` ist bei `et.sperrliste` der Index in der **sortierten** Sperrliste ab 1, bei
+  `et.trailer` der Index in der **sortierten** Liste `trailer_verboten` ab 1, sonst `null`. Sortiert heißt wie im Lader
+  `regelebenen::tore`: die Sperrliste nach dem Text von `art`, dann nach `wert`, die Trailer-Namen nach dem Text, jeweils Byte für
+  Byte (die Funktionen `export_sperrliste` und `export_trailer_verboten` sortieren mit `sort_unstable` auf `String`, also nach den Bytes
+  des UTF-8-Textes, nicht ohne ASCII-Groß- und Kleinschreibung). Der Index zählt nie in der Reihenfolge der Datei; das Programm sortiert beim Laden selbst, eine
+  schon sortierte Liste bleibt gleich. Auch der Index nennt nie den Wert. Das Treffen eines Trailers und die Ablehnung von Doppeln bleiben ohne ASCII-Groß- und Kleinschreibung; nur der Index folgt der Byte-Ordnung. alt: ohne diesen Satz. `art` nennt die Regel (Abschnitt 9). Funde stehen in der
+  Reihenfolge der Stufen, dann Änderungen vor Commits vor dem Ziel, dann Index, Zeile und Eintrag; im Commit stehen die Zeilen der
+  Nachricht vor dem Fund in Autor und Committer. Höchstens 100 Funde; `weitere` zählt den Rest.
+  alt: `eintrag` nur bei `et.sperrliste`. alt: `eintrag` zählte in der Reihenfolge der Datei.
 - **Fund der Stufe 18** (Abschnitt 9.7). Er hat `commit` (nie `aenderung`), `datei` null und `art` `autor`, `committer` oder
   `trailer`. Bei `et.identitaet` sind `zeile` und `eintrag` null: Eine fremde Identität trifft keinen Eintrag, es gibt also keinen
-  Index. Bei `et.trailer` nennt `zeile` die Zeile der Nachricht (ab 1) und `eintrag` den Index in `trailer_verboten`. Ein Fund nennt nie
+  Index. Bei `et.trailer` nennt `zeile` die Zeile der Nachricht (ab 1) und `eintrag` den Index in der sortierten Liste `trailer_verboten`. Ein Fund nennt nie
   einen Namen, eine Anschrift, den Wert eines Trailers oder ein Muster der Firma, nur Commit, Feld und Index; so bleibt auch eine
   Anschrift aus dem Commit außerhalb der Ausgabe. Je Commit steht `autor` vor `committer`.
 - **Vertraulichkeit (E2).** Keine Zeile auf stdout oder stderr, keine Protokollzeile und kein Fehlertext enthält einen Wert der
@@ -219,8 +299,11 @@ bei jeder Ablehnung und jedem Fehler.
   `autor` oder `committer` eines Commits, ein Muster aus `identitaeten` oder einen Namen aus `trailer_verboten`. Grundtexte sind fest
   und ASCII. Der Läufer prüft das für jeden Schritt jedes Falls (Abschnitt 16). alt: ohne Name, Anschrift, Muster und Trailer-Namen.
 - Export: `ausgeschlossen` listet die herausgenommenen Agenten-Dateien (`aenderung`, `datei`, `art`), `uebernommen` zählt den Rest.
-  Im Push sind beide `null`.
-- `freigabe` nennt die Kennung einer gültig benutzten Freigabe; der Aufrufer trägt sie nach dem gelungenen Push als verbraucht ein.
+  Im Push sind beide `null`. Enthält der Pfad einer herausgenommenen Datei einen Eintrag der Sperrliste (Vergleich wie Abschnitt 9.4),
+  ist `datei` `null` (A1, E2; Fall `a80-sperrwert-im-pfad`). alt: `datei` nannte jeden Pfad.
+- `freigabe` nennt die Kennung einer gültig benutzten Freigabe. Der Aufrufer trägt sie **vor** dem Push als verbraucht ein; ein
+  gescheiterter Push braucht eine neue Freigabe (F1). Grund: git hat keinen Hook nach einem gelungenen Push; ein Eintrag danach
+  wäre im Hook nicht umsetzbar, und eine Freigabe darf nie zweimal wirken (fail closed). alt: nach dem gelungenen Push.
 
 ### 6.4 Codes und Exitcodes (V)
 
@@ -246,10 +329,12 @@ bei jeder Ablehnung und jedem Fehler.
 | `et.identitaet` | Ablehnung | `Commit-Identitaet nicht erlaubt` | 1 |
 | `et.trailer` | Ablehnung | `Trailer verboten` | 1 |
 | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` | Startfehler | `Hook fehlt`, `Hookordner schreibbar`, `core.hooksPath falsch` | 1 |
+| `et.ziel_nicht_eingetragen` | Ablehnung (nur Hook, Stufe 8 des Hooks) | `Ziel nicht eingetragen` | 1 |
 | `et.abnahme_agent` | Ablehnung (Bibliothek) | `Abnahme nur durch einen Menschen` | – |
 | `et.intern` | Fehler | `Interner Fehler` | 70 |
 
-`erlaubt` und `nicht_eingetragen` enden mit rc 0. Eine Panik beantwortet ein Panik-Hook wie im Vertrag `gate`: rc 70 mit
+`erlaubt` und `nicht_eingetragen` enden mit rc 0. Im Hook wird `nicht_eingetragen` zur Ablehnung `et.ziel_nicht_eingetragen`
+(Abschnitt 13.3, Stufe 8 des Hooks); `pruefe` antwortet weiter `nicht_eingetragen`. Eine Panik beantwortet ein Panik-Hook wie im Vertrag `gate`: rc 70 mit
 `et.intern`, nie rc 0, ohne Text aus der Panik. Dafür gibt es keine Falldatei; der Test läuft gegen das gebaute Programm.
 
 ## 7. Normalform eines Remotes (V)
@@ -267,6 +352,10 @@ bei jeder Ablehnung und jedem Fehler.
    dasselbe Repo sonst mit anderer Schreibung am Tor vorbei (fail closed).
 5. **Nicht abbildbar und die Liste nicht leer: Das Tor greift** (fail closed). Bei leerer Liste greift es nicht.
 6. Ein Repo wird nie an seinem Ordnernamen erkannt (Grund: Ein gleichnamiger Ordner wurde früher fälschlich als Zielrepo behandelt).
+7. **Andere Namen der Forges (Entscheid des Orchestrators, 08.12.2026).** Nach dem Kleinschreiben gelten `ssh.github.com` und
+   `www.github.com` als `github.com`, `altssh.gitlab.com` und `www.gitlab.com` als `gitlab.com`, `altssh.bitbucket.org` und
+   `www.bitbucket.org` als `bitbucket.org` (Fälle `h-ssh-github-443`, `h-www-github`). Grund: Unter diesen Namen erreicht ein Agent
+   dasselbe Repo; ohne die Abbildung wäre es kein Zielrepo. Andere Namen derselben Domain (etwa `web.github.com`) bleiben eigene Hosts.
 
 ## 8. Prüfreihenfolge (V)
 
@@ -286,7 +375,7 @@ ist der der ersten Stufe mit einem Fund, die Funde aller Stufen stehen in `funde
 | 9 | Pflichtendatei fehlt, ist nicht lesbar, nicht RFC 8785 oder nicht im Schema `pflichten` | `et.pflichten_ungueltig` | beide |
 | 10 | Export: Agenten-Dateien herausnehmen (Abschnitt 9.3), kein Code | – | export |
 | 11 | Agenten-Datei unter den Änderungen | `et.agentendatei` | push |
-| 12 | Eintrag der Sperrliste in Pfad, Inhalt oder Commit-Nachricht | `et.sperrliste` | beide |
+| 12 | Eintrag der Sperrliste in Pfad, Inhalt, Commit-Nachricht, Name oder Anschrift von Autor oder Committer, Zweig- oder Ref-Name des Ziels | `et.sperrliste` | beide |
 | 13 | Geheimnis im Inhalt oder in der Commit-Nachricht | `et.geheimnis` | beide |
 | 14 | Schlüsselpfad im Pfad oder im Inhalt | `et.schluesselpfad` | beide |
 | 15 | Frage oder Anmerkung an eine Person, im Inhalt oder in der Commit-Nachricht | `et.frage_an_person` | beide |
@@ -298,7 +387,13 @@ ist der der ersten Stufe mit einem Fund, die Funde aller Stufen stehen in `funde
 alt: Stufe 17 galt nur mit `entwurfsmarkierung` true; die Stufe „sonst“ war Stufe 18.
 
 - Die Zweigsperre (Stufe 5) und A152 (Stufen 6, 7) gelten für jeden Push, auch in ein nicht eingetragenes Repo (A160: „kein
-  Agentenweg umgeht es“; A152: Einstellung je Projekt). Eine gültige Freigabe hebt nur die Zweigsperre auf; die Stufen 6 bis 19 laufen
+  Agentenweg umgeht es“; A152: Einstellung je Projekt), und für jeden Ref, auch einen Tag oder einen Ref ohne Zweig (Z1, Abschnitt
+  9.1). alt: Ein Tag hatte keinen Zweig, und die Stufen 5 bis 7 liefen für ihn nicht.
+- **Löschpush (K2).** Für einen Löschpush (Abschnitt 6.2) laufen nur die Stufen 4, 5 und 8: Er prüft, ob das Ziel eingetragen ist
+  und ob der Zweig gesperrt ist; Stufe 5 verlangt dann eine Freigabe mit dem Null-Hash als `hash`. Die Stufen 6, 7 und 9 bis 18
+  laufen nicht, denn ein gelöschter Ref bringt keinen Inhalt und keinen Commit. Ein eingetragenes Ziel ergibt `erlaubt` (Fall
+  `a160-loeschpush`). alt: Das Löschen stand als Commit mit leerer Identität in der Eingabe, und Stufe 18 oder die Ticket-Pflicht
+  lehnten es ab (OPEN 25 b). Eine gültige Freigabe hebt nur die Zweigsperre auf; die Stufen 6 bis 19 laufen
   weiter. Die Inhaltsstufen gelten nur für eingetragene oder nicht abbildbare Zielrepos. alt: Stufen 6 bis 18.
 - Ist das Tor für das Zielrepo aus (Stufe 8), liest das Programm die Pflichtendatei nicht.
 - **Warum Stufe 18 nach Stufe 17 steht (V).** Die Stufen 11 bis 17 prüfen, was im Push steht: Dateien und Nachrichten. Stufe 18 prüft,
@@ -315,7 +410,18 @@ alt: Stufe 17 galt nur mit `entwurfsmarkierung` true; die Stufe „sonst“ war 
 
 ### 9.1 Gesperrte Zweige und Freigabe (A160)
 
-- `@hauptzweig` steht für `ziel.hauptzweig`. Ein Zweig ist gesperrt, wenn er byte-genau gleich einem Eintrag ist.
+- `@hauptzweig` steht für `ziel.hauptzweig`. Ein Zweig ist gesperrt, wenn er nach NFC und voller Unicode-Faltung gleich einem
+  ebenso umgeformten Eintrag ist (Z4 und D4, Entscheide des Vertragsinhabers, 08.12.2026; Fall `a160-zweig-gross`). Volle Faltung
+  heißt: die Kleinschreibung der Großschreibung, auch über mehrere Zeichen (`ß` wird `ss`, `ſ` wird `s`, das Kelvin-Zeichen wird
+  `k`); `İ` und `ı` bleiben wie in der Faltung der Sperrliste. Grund: Auf einem Server, dessen Dateisystem Groß- und Kleinschreibung
+  nach Unicode nicht trennt (NTFS, APFS), schreiben `MAIN` und `maſter` die Dateien von `main` und `master`. Zeichen ohne Faltung
+  bleiben verschieden (`ＭＡＩＮ` in voller Breite ist nicht `main`). alt: ohne ASCII-Groß- und Kleinschreibung (Z4); davor
+  byte-genau gleich.
+- **Jeder Ref (Z1, Entscheid des Vertragsinhabers, 08.12.2026).** Ein Ref ohne Zweig (`ziel.zweig` mit `refs/` am Anfang oder
+  `null`) ist gesperrt, sobald `gesperrte_zweige` nicht leer ist; er braucht also eine Freigabe, deren `zweig` der volle Ref-Name ist
+  (Fall `a160-jeder-ref`). Grund: `refs/for/main` schreibt bei Gerrit auf `main`, und ein Vergleich der Namen erkennt nicht, welchen
+  Zweig ein solcher Ref schreibt (fail closed). Mit der Vorgabe `["@hauptzweig"]` braucht so jeder Tag eine Freigabe; ein Ref ohne
+  Namen bekommt nie eine. alt: Ein Tag hatte keinen Zweig, und für ihn galt keine Sperre.
 - Eine Freigabe `{"kennung": "fg-…", "hash": …, "ziel": "<host>/<pfad>", "zweig": …}` passt, wenn `hash` gleich dem Kopf des Pushs ist,
   `ziel` gleich der Normalform des Remotes (Vergleich wie Abschnitt 7) und `zweig` gleich dem Zweig. Bei einem nicht abbildbaren
   Remote passt keine Freigabe.
@@ -325,7 +431,9 @@ alt: Stufe 17 galt nur mit `entwurfsmarkierung` true; die Stufe „sonst“ war 
 ### 9.2 Branchmodell und Ticket-Schlüssel (A152)
 
 Ein Muster `<präfix>/*` trifft jeden Zweig, der mit `<präfix>/` beginnt und danach mindestens ein Zeichen hat. Jedes andere Muster
-trifft nur sich selbst. Das Ticket-Muster muss bei Byte 0 jeder Nachricht aus `commits` treffen. Der Schutz der Basis-Zweige am
+trifft nur sich selbst. Ein Muster darf mit `refs/` beginnen, aber nie mit `refs/heads/`; so nennt ein Admin Refs außerhalb der
+Zweige (`refs/tags/*`). Ein Ref ohne Zweig passt nur zu einem solchen Muster; ohne Namen passt er zu keinem (Z1). Das Ticket-Muster
+gilt für jeden Ref. Das Ticket-Muster muss bei Byte 0 jeder Nachricht aus `commits` treffen. Der Schutz der Basis-Zweige am
 Git-Host gehört nicht zum Produkt (A152).
 
 ### 9.3 Agenten-Dateien (A80)
@@ -338,17 +446,47 @@ Namen und Ordner werden ohne ASCII-Groß- und Kleinschreibung verglichen. Die er
 | `skills` | Dateiname `SKILL.md`, oder Ordner `skills` direkt unter `.claude`, `.agents` oder `.werkbank` |
 | `ergebnisse` | Ordner `ergebnisse` oder `results` direkt unter `.werkbank` |
 | `sitzungen` | Ordner `sitzungen` oder `sessions` direkt unter `.werkbank`; Dateiname `SESSION-STATE.md` |
-| `agents` | Dateiname `AGENTS.md`; `.github/copilot-instructions.md`; ein Ordner `.pi` oder `.opencode` (Harnesses des Pilots) |
+| `agents` | Dateiname `AGENTS.md`, `AGENT.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules` oder ein Name, der mit `.aider` beginnt; `.github/copilot-instructions.md`, `.github/instructions/*.instructions.md`, `.github/prompts/*.prompt.md`; ein Ordner `.pi`, `.opencode`, `.codex`, `.gemini`, `.cursor`, `.windsurf`, `.clinerules`, `.pi-workers`, `.agent-instructions` oder einer, dessen Name mit `.aider` beginnt (A2) |
 | `claude` | Dateiname `CLAUDE.md` oder `CLAUDE.local.md`; ein Ordner `.claude` |
 
-Ähnliche Namen (`AGENTS.md.txt`, `src/skills.rs`, `roles/` ohne einen der drei Oberordner) sind keine Agenten-Dateien. Die Liste
-ist fest; Ergänzungen kommen mit einer neuen Fassung (OPEN 10).
+Vor dem Vergleich verliert jedes Segment des Pfads die Zeichen ohne Breite (jedes Zeichen der Kategorie Cf; S3, D2), den Leerraum an
+beiden Enden und Punkte am Ende; ein Dateisystem kann beides fallen lassen (`AGENTS.md `, `AGENTS​.md`, `CLAUDE.md.`; Fall
+`a80-weitere-harnesses`). Ähnliche Namen (`AGENTS.md.txt`, `src/skills.rs`, `roles/` ohne einen der drei Oberordner) sind keine
+Agenten-Dateien. Die Liste ist fest; Ergänzungen kommen mit einer neuen Fassung (OPEN 10). alt: nur `AGENTS.md`, die Anweisungen von
+Copilot und die Ordner `.pi` und `.opencode`.
 
 ### 9.4 Sperrliste (A81)
 
-Ein Eintrag trifft, wenn sein Wert nach einfacher Unicode-Faltung (CaseFolding, Status C und S) im ebenso gefalteten Text steht und
-das Zeichen davor und danach kein Buchstabe, keine Ziffer und kein `_` ist. Geprüft werden Pfad, Inhalt und Commit-Nachrichten.
-In einer Datei, die kein UTF-8 ist, wird der Wert als Bytes ohne ASCII-Groß- und Kleinschreibung gesucht; die Zeile ist dann `null`.
+Ein Eintrag trifft, wenn sein Wert in der Vergleichsform im ebenso umgeformten Text steht und das Zeichen davor und danach kein
+Buchstabe, keine Ziffer und kein `_` ist. **Vergleichsform (S1, Entscheid des Vertragsinhabers, 08.12.2026):** je Zeile erst NFC,
+dann die einfache Unicode-Faltung (CaseFolding, Status C und S); Zeichen ohne Breite fallen weg: jedes Zeichen der Kategorie Cf
+(Format), darunter U+00AD, U+200B bis U+200F, U+202A bis U+202E, U+2060 bis U+2069 und U+FEFF (D2, Fall `a81-folgezeile`, Schritte
+`format-…`; alt: nur U+00AD, U+200B bis U+200D, U+2060, U+FEFF); jede Folge von Leerraum (auch NBSP und Tab) mit höchstens einem Zeilenumbruch (LF oder CRLF) zählt als ein Leerzeichen,
+eine Folge mit zwei oder mehr Zeilenumbrüchen trennt (Fall `a81-normalisierung`). Leerraum am Anfang und am Ende des Werts zählt
+nicht. Ein Treffer über einen Zeilenumbruch nennt die Zeile, in der er beginnt. Grund: In Markdown bricht Fließtext ohne Absicht
+zwischen Vor- und Nachname um. Homoglyphen (etwa ein kyrillisches `е`) und Escapes (`&nbsp;`, `%20`) gleicht die Form nicht an
+(OPEN 27). alt: einfache Faltung je Zeile ohne NFC und ohne Leerraumregel.
+
+**Folgezeilen (S3, Entscheid des Vertragsinhabers, 08.12.2026).** Am Anfang jeder Zeile außer der ersten zählen die Kommentarzeichen
+aus Regel 2 von 9.6 (`//`, `#`, `--`, `;`, `*`, `/*`, `<!--`), die Doc-Kommentare `///`, `//!`, `/**` und `/*!` (D1, Fall
+`a81-folgezeile`, Schritte `doc-…`) und das Zitatzeichen `>` wie Leerraum, in jeder Zahl und Folge (` * ` in einem Blockkommentar,
+`> >` in einem Zitat). Vorher fallen die Zeichen der Kategorie Cf weg, damit keines ein Kommentarzeichen verdeckt. Eine Zeile, die nur aus solchen Zeichen besteht, ist leer und trennt wie eine
+Leerzeile. Das weiche Trennzeichen U+00AD zählt zu den Zeichen ohne Breite (Fall `a81-folgezeile`). Grund: Ein Name bricht in einem
+Kommentar oder Zitat ebenso um wie in Fließtext. Mitten in einer Zeile sind die Zeichen keine Leerraum. alt: Nur Leerraum verband
+zwei Zeilen; U+00AD trennte.
+
+**Skelettform (N1, Entscheid des Vertragsinhabers, 08.12.2026).** Zusätzlich vergleicht die Sperrliste Wert und Text in einer
+Skelettform: wie die Vergleichsform, aber je Zeile NFD statt NFC, und vor der Faltung fällt jedes kombinierende Zeichen der
+Kategorie Mn weg. Ein Treffer in einer der beiden Formen zählt; ein Fund nennt die Zeile wie oben, und dasselbe Paar aus Zeile und
+Eintrag steht einmal. So trifft `Jürgen` auch `Jürgen`, `Jurgen` und einen Akzent am Wortende (`Beispiel` mit U+0301 nach dem
+`l`, Fall `a81-skelettform`). Mehr falsche Treffer (`Jurgen` für den Wert `Jürgen` und umgekehrt) sind gewollt (fail closed).
+Buchstaben ohne Zerlegung (`ø`, `ß`, `ł`) bleiben, wie sie sind. alt: nur die Vergleichsform.
+
+Geprüft werden Pfad, Inhalt, Commit-Nachrichten, Name und Anschrift von Autor und Committer jedes Commits sowie der Zweig- oder
+Ref-Name des Ziels, auch ein Tagname (S2, Fall `a81-autor-und-zweig`). Grund: Alle diese Angaben erscheinen im Zielrepo so
+sichtbar wie eine Nachricht. alt: Pfad, Inhalt und Commit-Nachrichten. Eine Datei in UTF-16 mit BOM (`FF FE` oder `FE FF`) wird
+dekodiert und wie Text geprüft (G2, Fall `a82-utf16`); ein Zeichen, das sich nicht dekodieren lässt, wird U+FFFD. In jeder anderen
+Datei, die kein UTF-8 ist, wird der Wert als Bytes ohne ASCII-Groß- und Kleinschreibung gesucht; die Zeile ist dann `null`.
 Ein Host trifft auch als Teil eines längeren Hosts, wenn davor ein Punkt steht. Eine leere Liste trifft nie.
 
 ### 9.5 Geheimnisse und Schlüsselpfade (A82)
@@ -356,12 +494,13 @@ Ein Host trifft auch als Teil eines längeren Hosts, wenn davor ein Punkt steht.
 | Code | art | Regel |
 |---|---|---|
 | `et.geheimnis` | `pem-kopf` | Kopfzeile eines privaten Schlüssels: fünf Striche, `BEGIN`, Großbuchstaben und Leerzeichen, `PRIVATE KEY`, fünf Striche |
-| `et.geheimnis` | `token-praefix` | ein bekanntes Präfix von Zugangstoken (die Präfixe der Token von GitHub, GitLab, Slack, AWS und Anthropic) mit mindestens 20 folgenden Zeichen aus `[A-Za-z0-9_]` |
-| `et.schluesselpfad` | `ssh-ordner` | ein Pfadsegment `.ssh`, gefolgt von `/` oder `\` und einem Namen, im Inhalt |
-| `et.schluesselpfad` | `schluesseldatei` | ein Pfad oder Wort, das auf `.pem`, `.key`, `.p12`, `.pfx`, `.kdbx` oder `.ppk` endet, oder ein Dateiname `id_rsa`, `id_ecdsa`, `id_ed25519`, `id_dsa`; im Pfad der Änderung und im Inhalt. `.pub` trifft nicht. |
+| `et.geheimnis` | `token-praefix` | ein bekanntes Präfix von Zugangstoken (die Präfixe der Token von GitHub, GitLab, Slack und Anthropic) mit mindestens 20 folgenden Zeichen aus `[A-Za-z0-9_-]`; oder eine Zugangskennung von AWS: `AKIA` oder `ASIA` und genau 16 Zeichen aus `[0-9A-Z]`, davor und danach eine Wortgrenze in ASCII (H1, Fall `a82-aws-kennung`). alt: `AKIA` und `ASIA` mit mindestens 20 folgenden Zeichen; eine echte Kennung traf nie. |
+| `et.schluesselpfad` | `ssh-ordner` | ein Pfadsegment `.ssh`, gefolgt von `/` oder `\` und einem Namen, im Pfad der Änderung und im Inhalt (K1, Fall `a82-schluessel-im-pfad`). alt: nur im Inhalt. |
+| `et.schluesselpfad` | `schluesseldatei` | ein Pfad oder Wort, das auf `.pem`, `.key`, `.p12`, `.pfx`, `.kdbx`, `.ppk`, `.jks` oder `.p8` endet, oder ein Dateiname `id_rsa`, `id_ecdsa`, `id_ed25519`, `id_dsa`, `id_ecdsa_sk`, `id_ed25519_sk`; im Pfad der Änderung und im Inhalt. `.pub` trifft nicht. Auch der Pfad ergibt höchstens einen Fund, `ssh-ordner` vor `schluesseldatei`. alt: ohne `.jks`, `.p8` und die Namen mit `_sk`. |
 
-Die genauen Präfixe und weitere Regeln aus dem bestehenden Geheimnisweg kommen mit OPEN 11. Eine Regel, die einen Wert zum Erkennen
-braucht, gibt nie den Wert aus.
+Eine Datei in UTF-16 mit BOM wird für beide Stufen dekodiert und je Zeile geprüft (G2); sonst gilt eine Datei, die kein UTF-8 ist,
+als ein Stück ohne Zeile. Die genauen Präfixe und weitere Regeln aus dem bestehenden Geheimnisweg kommen mit OPEN 11. Eine Regel, die
+einen Wert zum Erkennen braucht, gibt nie den Wert aus.
 
 ### 9.6 Fragen und Anmerkungen an Personen (A83)
 
@@ -377,7 +516,7 @@ Eine Zeile trifft, wenn eine dieser Regeln gilt (V):
 4. Die Zeile enthält ohne Groß- und Kleinschreibung `bitte prüfen`, `bitte pruefen`, `bitte klären`, `bitte klaeren`, `bitte bestätigen`,
    `please check`, `please confirm`, `please clarify`, `rückfrage` oder `klärungsfrage`.
 
-Geprüft werden Inhalte in UTF-8 und Commit-Nachrichten. **Abnahme (A83):** Der beschriftete Testsatz `a83-testsatz` hat 10 Texte je
+Geprüft werden Inhalte in UTF-8 oder in UTF-16 mit BOM (G2) und Commit-Nachrichten. **Abnahme (A83):** Der beschriftete Testsatz `a83-testsatz` hat 10 Texte je
 Gruppe; erwartet sind 10 von 10 Treffern in der Gruppe „frage“ und höchstens 1 in der Gruppe „normal“. Die Zahlen 10, 10 und 1 sind
 Abnahmewerte und im Fall einstellbar (`zaehlung`).
 
@@ -415,7 +554,8 @@ Elternteil. Die Eingabe trägt dafür kein Feld (Fälle `i-merge-commit`, `i-hoo
 - Dieselbe Zeile in einem Absatz davor trifft nie (Fall `i-trailer`, Schritte `im-text` und `absatz-davor`). Eine Zeile ohne
   Doppelpunkt ist kein Trailer; freie Zeilen („Generated with …“) trifft die Sperrliste mit einem Eintrag der Art `name`, weil sie auch
   Commit-Nachrichten prüft (Abschnitt 9.4).
-- Je treffender Zeile gibt es einen Fund mit `zeile` und `eintrag` (Index in `trailer_verboten`).
+- Je treffender Zeile gibt es einen Fund mit `zeile` und `eintrag` (Index in der sortierten Liste `trailer_verboten`, Abschnitt 6.3).
+  alt: Index in der Reihenfolge der Datei.
 - **Warum der Block weit gefasst ist (V, hergeleitet).** Die Zeile darf eingerückt sein, und ein Absatz allein zählt als Block. git
   liest Trailer ab Spalte 0 in einem Block nach einer Leerzeile; was GitHub, GitLab und andere Hosts lesen, ist nicht gemessen. Das
   Tor soll im Zweifel ablehnen. Die Kosten sind klein: Es trifft nur eine Zeile mit dem verbotenen Namen im letzten Absatz.
@@ -501,6 +641,10 @@ Das Gate ruft das Export-Tor nie auf und gibt nie einen Code `et.` aus; das Expo
 pub fn pruefe_befehl(befehl: &str) -> Option<Code>;   // None: das Gate lässt den Aufruf weiter zu Stufe 10 des Gate
 ```
 
+**Bau-Vermerk: Stufe 9a des Gate (Annahmen G1 bis G3).** Das Gate ruft die Funktion als Stufe 9a für jeden Aufruf der Klasse `shell`,
+nach Stufe 9 und vor der Sperrliste in Stufe 10. Ein Treffer beendet die Prüfung mit dem Code. alt: Die Funktion war gebaut, aber
+keine Stufe des Gate rief sie.
+
 **Zerlegen.** Der Befehl wird wie von einer POSIX-Shell in Wörter zerlegt: Leerraum trennt; `'…'` und `"…"` gruppieren; `\`
 schützt das nächste Zeichen; `;`, `&`, `|`, `(`, `)` und Zeilenende trennen Befehle. Ein Wort in Anführungszeichen wird erneut
 zerlegt und geprüft, bis zur Tiefe 3. Ein git-Aufruf ist ein Wort, dessen letzter Pfadteil `git` oder `git.exe` ist
@@ -526,9 +670,13 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   gemeinsamen Git-Ordner außerhalb des Arbeitsordners; das Gate lehnt Schreiben dorthin ab (Vertrag `gate`, Stufe 8), und
   `git config core.hooksPath` lehnt Rang 2 ab. Ein Hook in `.git/hooks` läuft dann nie (Fall `h-eigener-hook`).
 - `hook pre-push` liest die Zeilen `<lokaler ref> <lokaler hash> <remote ref> <remote hash>` von stdin. Je Zeile baut er eine Eingabe
-  nach Abschnitt 6.2: Zweig aus dem Remote-Ref ohne `refs/heads/`; Commits von `<remote hash>` bis `<lokaler hash>` (bei einem neuen
-  Zweig alle Commits, die kein Remote-Ref enthält); Änderungen als Unterschied der Bäume mit vollem Inhalt. Das Löschen eines
-  gesperrten Zweigs ist ein Schreiben und braucht eine Freigabe. Ein Tag hat keinen Zweig; für ihn laufen nur die Stufen ab 8.
+  nach Abschnitt 6.2: Zweig aus dem Remote-Ref ohne `refs/heads/`, jeder andere Ref mit vollem Namen (Z1); Commits von `<remote hash>` bis `<lokaler hash>` (bei einem neuen
+  Zweig alle Commits, die kein Remote-Ref enthält); Änderungen als Unterschied der Bäume mit vollem Inhalt, dazu jede Fassung
+  dazwischen (Absatz „Jeder Commit einzeln“). Das Löschen eines
+  gesperrten Zweigs ist ein Schreiben und braucht eine Freigabe; der Hook gibt es als Löschpush nach Abschnitt 6.2 weiter (K2). Eine
+  Umbenennung schickt git als zwei Zeilen: den neuen Ref, den der Hook voll prüft, und das Löschen des alten. Der Unterschied der
+  Bäume läuft mit `--no-renames`: Eine umbenannte Datei kommt als neue Datei mit vollem Inhalt. Ein Tag trägt seinen vollen Namen
+  (`refs/tags/v1`), und für ihn gelten alle Stufen (Z1). alt: Ein Tag hatte keinen Zweig; für ihn liefen nur die Stufen ab 8.
 - **Identität und Nachricht je Commit (E8).** Der Hook liest Autor und Committer roh mit den Formen `%an`, `%ae`, `%cn` und `%ce`
   von `git log`, nie mit den Formen `%aN`, `%aE`, `%cN` und `%cE` und nie mit `--use-mailmap`. Grund: Eine `.mailmap` liegt im
   Arbeitsbaum, und der Agent schreibt sie; mit ihr erschiene eine fremde Identität als erlaubte (Fall `i-hook`, Schritt `mailmap`).
@@ -537,6 +685,40 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   dieser Menge nennt OPEN 21).
 - Optionen und Pflichtendatei liest der Hook aus der Sitzung neben der Regeldatei des Gate; Projekt und Kunde aus dem Start der
   Sitzung (Annahme T2). Lehnt eine Zeile ab oder scheitert etwas, endet der Hook mit rc ungleich 0; git bricht dann den ganzen Push ab.
+- **Bau-Vermerk: Datei `hook.json` im Hookordner (Entscheid des Orchestrators, 08.12.2026).** Der Hook findet die Dateien der
+  Sitzung über `hook.json` neben `pre-push`: `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"}`, dazu
+  wahlweise `"sitzung"`, `"freigabe"` und `"verbraucht"` (je ein Pfad oder `null`). Die Sitzungsdatei hat die Form
+  `{"projekt": "<projekt>", "kunde": "<kunde>" | null}`. Grund: Eine Umgebungsvariable oder ein Aufrufargument wäre eine
+  Sicherheitsentscheidung aus der Umgebung (Grundsatz 8); Rang 2 des Gate sperrt nur `core.hooksPath` und `include`, nicht andere
+  Schlüssel der git-Konfiguration, und git reicht der Hook-Datei keine eigenen Argumente durch. Regeln, bei jedem Lauf des Hooks
+  geprüft (fail closed):
+  - `hook.json` und Hookordner haben dieselben Rechte wie in der Startprüfung (Abschnitt 13.4): Besitzer nicht das Konto aus
+    `hook.json`, kein Schreibrecht für Gruppe und andere, Links aufgelöst. Ist das rot, endet der Hook mit `et.hookordner_schreibbar`;
+    fehlt `hook.json` oder ist sie keine Datei, mit `et.hook_fehlt` (Fall `h-eigener-hook`, Schritt `hook-json-schreibbar`).
+  - Jeder Pfad ist absolut; ein relativer Pfad ist `et.hook_fehlt`. Ein Pfad unter dem Arbeitsbaum des Repos (nach Auflösen von
+    Links) ist `et.hookordner_schreibbar`.
+  - `optionen` und `pflichten` müssen als Datei vorhanden sein: sonst `et.vorgabe_ungueltig` oder `et.pflichten_ungueltig`, die
+    Pflichtendatei auch für ein Repo ohne Eintrag (Fall `h-eigener-hook`, Schritt `pflichten-fehlt`). `sitzung`, `freigabe` und
+    `verbraucht` dürfen fehlen; fehlt die Sitzungsdatei, gilt der Absatz „Projekt ohne Sitzung“. Liegt eine Freigabe vor und nennt
+    `hook.json` keinen Pfad `verbraucht`, endet der Hook mit `et.eingabe` (F1). Fehlt die Datei `verbraucht`, gilt dasselbe, sobald
+    eine Freigabe vorliegt (F2, Entscheid des Vertragsinhabers, 08.12.2026; Fall `a160-ohne-verbraucht`, Schritt
+    `hook-datei-fehlt-mit-freigabe`); ohne Freigabe ist die Liste dann leer. Grund: Ein Agent, der die Datei löscht, machte sonst jede
+    verbrauchte Freigabe wieder gültig. Die Liste mit `[]` legt die Stelle bei der ersten Freigabe an (Vertrag `stelle`, offen bei
+    dessen Inhaber). alt: Fehlte nur die Datei, war die Liste leer.
+  - **Verbrauch vor dem Push (F1, F3).** Lässt eine Freigabe den Push zu, schreibt der Hook ihre Kennung in die Liste `verbraucht`,
+    bevor er mit rc 0 endet. Er hält dabei eine exklusive Sperre (`flock`) auf der Nachbardatei `<liste>.sperre` vom Lesen bis zum
+    Schreiben, schreibt die neue Liste in `<liste>.neu`, sichert sie und benennt sie über die Liste um (F3, Entscheid des
+    Vertragsinhabers, 08.12.2026). Steht die Kennung beim Eintragen schon in der Liste, hat ein zweiter Push mit derselben Freigabe
+    sie zuerst eingetragen; der Hook endet dann mit `et.freigabe_verbraucht`. Grund: Zwei gleichzeitige Pushs mit derselben Freigabe
+    dürfen nicht beide durchgehen, und ein Abbruch beim Schreiben darf die Liste nicht halb leeren. Lässt sich die Liste nicht lesen
+    oder schreiben oder fehlt sie, endet er mit `et.intern` (rc 70); git sendet dann nichts. alt: an derselben Stelle geschrieben,
+    ohne Sperre. Die neue Liste bekommt vor dem Umbenennen den Modus der alten (Rechte für Besitzer, Gruppe und andere), ohne alte
+    0600 (D5, Entscheid des Vertragsinhabers, 08.12.2026; Unit-Test `verbrauch_behaelt_den_modus`). Der Besitzer ist danach der
+    Nutzer des Hooks; ACLs der alten Datei gehen verloren. Das Umbenennen braucht Schreibrecht im Ordner der Liste. Scheitert der Push danach, ist die
+    Freigabe trotzdem verbraucht (Fall `a160-jeder-ref`, Schritt `hook-tag-freigabe`). Wer die Datei schreiben darf, ohne dass der
+    Agent sie leert, ist offen (OPEN 15).
+  - Hergeleitet: Der Hook nimmt `konto` aus `hook.json` selbst. Das ist kein Zirkel, solange die Startprüfung mit dem Konto aus der
+    Anmeldung vorher grün war und der Agent den Besitzer von Dateien nicht ändern kann (OPEN 23).
 - **Projekt ohne Sitzung (schließt OPEN 3).** Läuft keine Sitzung, hat der Hook keine Datei nach Annahme T2. Dann sucht er die
   Normalform des Remotes in `push_tor.repo_projekte` (Vergleich wie Abschnitt 7, Punkt 4). Ein Treffer liefert das Projekt, und der
   Kunde folgt aus dem Projekt nach Vertrag 1 (Annahme T4). Läuft eine Sitzung, gilt ihr Projekt, nie die Zuordnung (Fall `r-hook-zuordnung`,
@@ -547,6 +729,45 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   prüft der Hook ohne Projekt weiter: A152 gilt dann nicht, die Zweigsperre schon. alt: OPEN 3 ohne Entscheid.
 - Der Hook fängt auch den Push eines Menschen im selben Worktree (Fall `h-push-ausserhalb`), weil `core.hooksPath` für jeden Aufruf
   von git im Worktree gilt.
+- **Jeder Commit einzeln (Entscheid des Orchestrators, 08.12.2026; schließt OPEN 25 a).** Der Hook prüft jeden neuen Commit des
+  Bereichs, Merges eingeschlossen: jede Nachricht und jede neue Fassung jeder Datei. Er liest dazu je Commit
+  `git diff-tree -r -m --root` gegen jeden Elternteil. Die erste Eingabe trägt wie bisher den Unterschied der Bäume. Jede Fassung
+  eines Pfads, die davon abweicht, kommt in eine weitere Eingabe mit denselben Commits: die i-te zusätzliche Fassung eines Pfads in
+  die i-te weitere Eingabe. Eine Löschung braucht keine eigene Eingabe. Für die Antwort gilt dieselbe Regel wie für mehrere Zeilen:
+  die erste Ablehnung entscheidet. Eine Datei, die ein Commit anlegt und ein späterer wieder löscht, lehnt der Hook darum ab, wenn
+  sie einen Fund trägt (Fall `h-anlegen-und-loeschen`). Grund: Die Geschichte des Remotes enthält jeden Commit, nicht nur den Kopf.
+- **Host über ssh (Entscheid des Orchestrators, 08.12.2026).** Für eine ssh-URL prüft der Hook den Host, den `ssh -G` nennt:
+  `ssh://<hostname>/<pfad>`. Er nimmt dazu nur ein vertrautes ssh: einen absoluten Pfad in einem Systemordner (`/usr/bin/ssh`,
+  `/bin/ssh`, `/usr/local/bin/ssh`, unter Windows `C:\Windows\System32\OpenSSH\ssh.exe`), nach Auflösen von Links, dessen Datei
+  und Ordner für das Konto aus `hook.json` nicht schreibbar sind. git muss genau dieses Programm nehmen: Ist `GIT_SSH_COMMAND`,
+  `core.sshCommand` oder `GIT_SSH` gesetzt (in dieser Reihenfolge), muss der Befehl genau dieses Programm nennen; Argumente sind
+  erlaubt, außer `-F`, `-J`, `-o ProxyCommand` und `-o ProxyJump` in jeder Schreibweise, und ein Zeichen der Shell im Befehl. Sonst
+  muss das erste `ssh` in `PATH` dieses Programm sein. Erreicht eine Variable `GIT_CONFIG*` außer `GIT_CONFIG_NOSYSTEM` den Hook, kann git ein anderes
+  `core.sshCommand` gelesen haben. Trifft eine Regel nicht zu, oder nennt die Ausgabe von `-G` nicht genau einen Host, ist das Ziel
+  nicht abbildbar und gilt als eingetragen (Abschnitt 7, Punkt 5; fail closed). Fälle: `h-alias-ssh-config`, `h-ssh-github-443`,
+  `h-ssh-im-path-fremd`, `h-sshcommand-fremd`, `h-proxycommand`. Grund: Ein Alias in der ssh-Konfiguration führt einen fremden Namen
+  auf ein Zielrepo; ein ssh, das der Agent wählt, könnte jeden Host nennen. Gemessen: `ssh -G` liest die Nutzerkonfiguration aus dem
+  Heimordner der Passwortdatenbank, nicht aus `HOME`. Die Fälle setzen den Alias darum mit `-o HostName` in `core.sshCommand`.
+  Die Abbildung über `ssh -G` gilt nur, wo `ssh -G` seine Konfiguration lesen kann; sonst prüft der Hook den Inhalt
+  (Entscheid des Vertragsinhabers, 08.12.2026). Gemessen: Im Einschluss der Mutanten (Nutzer-Namensraum) gehören die Dateien
+  unter `/etc/ssh` scheinbar `nobody`, und `ssh -G` endet mit rc 255. Der Läufer stellt das mit einem eigenen Aufruf fest; dann
+  gilt für die drei Schritte, die die Abbildung zeigen, die Erwartung `ohne_ssh_g` (Inhaltsprüfung), und er schreibt
+  „ssh -G hier nicht messbar, 3 Schritte nur fail closed“.
+- **Stufe 8 des Hooks: nicht eingetragene Ziele (Entscheid des Orchestrators, 08.12.2026).** Nach dem Kern lehnt der Hook jedes
+  Ergebnis `nicht_eingetragen` mit `et.ziel_nicht_eingetragen` ab (Grund `Ziel nicht eingetragen`, rc 1). Ist
+  `push_tor.zielrepos` leer, ist kein Ziel eingetragen, und der Hook lehnt jeden Push ab. Die einzige Ausnahme ist der Schlüssel
+  `"fremde_ziele": "erlauben"` direkt in `hook.json`; fehlt er oder hat er einen anderen Wert, lehnt der Hook ab. Eine Variable der
+  Umgebung oder ein Schlüssel der git-Konfiguration schaltet nichts. Ein nicht abbildbares Ziel gilt als eingetragen und geht durch
+  die Inhaltsprüfung. `pruefe` (Kommandozeile, Server) antwortet weiter `nicht_eingetragen`. Fälle: `h-fremdes-ziel-abgelehnt`,
+  `h-fremdes-ziel-erlaubt-per-hook-json`, `h-fremdes-ziel-schalter-in-umgebung-wirkungslos`; die Hook-Schritte, die früher
+  `nicht_eingetragen` erwarteten, haben je einen Schritt mit `fremde_ziele`. Grund: Der Agent soll nur dorthin pushen, wohin die
+  Firma es eingetragen hat; `hook.json` schreibt nur die Installation. alt: Der Hook ließ ein nicht eingetragenes Ziel ohne Prüfung durch.
+- **Das echte Ziel (Entscheid des Orchestrators, 08.12.2026).** Der Hook prüft die URL, an die git tatsächlich pusht: die URL nach
+  `url.<…>.insteadOf` und `url.<…>.pushInsteadOf`, nie den Namen, den der Remote vor dem Umschreiben trägt. git übergibt dem Hook
+  diese URL als zweites Argument (gemessen im Lauf des Falls `a84-z1-z2`: mit `insteadOf` auf einen lokalen Pfad bekam der Hook den
+  Pfad). Beide Richtungen prüfen das echte Ziel (Fall `h-umleitung`): Tarnt ein fremder Name ein Zielrepo, lehnt der Hook ab wie für
+  das Zielrepo; führt der Name eines Zielrepos auf ein anderes Ziel, prüft er dieses andere Ziel. Grund: Die lokale Konfiguration
+  schreibt der Agent; nur das echte Ziel sagt, wohin der Inhalt geht.
 
 ### 13.4 Startprüfung `einrichtung-pruefen` (V)
 
@@ -559,6 +780,14 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
 rc 0 mit `{"entscheidung":"erlaubt","code":null}`; sonst rc 1 mit `{"entscheidung":"abgelehnt","code":"<code>"}`. Ist die Prüfung rot,
 startet die Sitzung nicht und meldet den Code (Annahme T1).
 
+**Bau-Vermerk (Entscheid des Orchestrators, 08.12.2026).** Die Startprüfung verlangt neben `pre-push` auch `hook.json` (Abschnitt 13.3)
+als Datei im Hookordner und prüft beide mit denselben Rechten. `--konto` ist eine Dezimalzahl (uid); `konto` in `hook.json` muss ihr
+gleichen, sonst `et.hook_fehlt`. Geprüft werden außerdem die Ordner, in die `pre-push` und `hook.json` nach Auflösen von Links fallen,
+und jeder Ordner über dem Hookordner (wer einen Elternordner umbenennen darf, setzt einen anderen Ordner an seine Stelle); ein Ordner
+darüber mit Sticky-Bit gilt nicht als schreibbar. Das ist strenger als die Tabelle. Grund: dieselbe Prüfung läuft im Hook bei jedem
+Push (Grundsatz 8). Gebaut ist nur die Seite POSIX. Unter Windows endet die Prüfung mit `et.hookordner_schreibbar` (fail closed), weil
+das Produkt noch keine Funktion hat, die Schreibrechte einer SID aus der DACL liest (OPEN 24).
+
 ### 13.5 Was das Gate nicht abfängt (hergeleitet)
 
 Das Gate liest nur den Befehlstext. Es sieht keine Umgebung, die der Harness schon beim Start trägt, und keinen Umweg über eine Datei
@@ -570,9 +799,9 @@ und eine Empfehlung.
 
 | Nr | Annahme | Was gelten muss | Bestätigt durch |
 |---|---|---|---|
-| G1 | Das Gate ruft `gate::push::pruefe_befehl` für jeden Aufruf der Klasse `shell` als eigene Stufe zwischen seinen Stufen 9 und 10 auf. | Neue Zeile in Abschnitt 5.1 des Vertrags `gate`; ein Treffer beendet die Prüfung. | Vertragsschritt G9 des Gate; Fälle `g-…` gegen das gebaute Gate in beiden Formaten |
-| G2 | Die vier Codes `gate.push_…` stehen in der Codetabelle des Gate als Ablehnung: rc 0 mit `deny` im Format `copilot`, rc 1 im Format `wb`, Grundtexte fest und ASCII. | Neue Zeilen in Abschnitt 6.2 des Vertrags `gate`. | G9; Probe je Code und Format wie G-15 |
-| G3 | Die Zeilen des Gate nennen nie den Befehl oder ein Argument (Abschnitt 6.1 des Gate), auch nicht für diese Codes. | Die Regel G-16 des Gate gilt für die Fälle `g-…`. | G-16 über die neuen Proben |
+| G1 | Das Gate ruft `gate::push::pruefe_befehl` für jeden Aufruf der Klasse `shell` als eigene Stufe zwischen seinen Stufen 9 und 10 auf. | Neue Zeile in Abschnitt 5.1 des Vertrags `gate`; ein Treffer beendet die Prüfung. | Gebaut: Stufe 9a in Abschnitt 5.1 des Vertrags `gate`, Fall G-48 des Gate gegen das gebaute Programm in beiden Formaten. alt: Vertragsschritt G9 des Gate; Fälle `g-…` gegen das gebaute Gate in beiden Formaten |
+| G2 | Die vier Codes `gate.push_…` stehen in der Codetabelle des Gate als Ablehnung: rc 0 mit `deny` im Format `copilot`, rc 1 im Format `wb`, Grundtexte fest und ASCII. | Neue Zeilen in Abschnitt 6.2 des Vertrags `gate`. | Gebaut: vier Zeilen in Abschnitt 6.2 des Vertrags `gate`, Fall G-48 je Code und Format. alt: G9; Probe je Code und Format wie G-15 |
+| G3 | Die Zeilen des Gate nennen nie den Befehl oder ein Argument (Abschnitt 6.1 des Gate), auch nicht für diese Codes. | Die Regel G-16 des Gate gilt für die Fälle `g-…`. | Gebaut: Die Regel G-16 läuft über jede Probe von G-48. alt: G-16 über die neuen Proben |
 | G4 | `pruefe_befehl` hält die Frist von 2000 ms des Gate; die Inhaltsprüfungen des Export-Tors laufen nie im Gate. | Keine Ein- und Ausgabe im Modul; Laufzeit linear in der Länge des Befehls. | Messung im Bau: 8 MiB Befehlstext unter 100 ms |
 | G5 | Das Gate lehnt Schreiben in `config.worktree` und den gemeinsamen Git-Ordner ab, weil beide außerhalb von `cwd` liegen. | Stufe 8 des Gate gilt für diese Pfade; der Starter legt keinen Arbeitsordner darüber. | Fall des Gate mit `create` auf diesen Pfad; Vertrag `start` |
 | G6 | Das Gate vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Woher es den Inhalt der Dateien nimmt, legt der Vertrag `gate` fest. | Dieselbe Funktion, kein zweiter Regelsatz. | G9; OPEN 7 |
@@ -582,7 +811,7 @@ und eine Empfehlung.
 
 | Nr | Vertrag | Annahme | Bestätigt durch |
 |---|---|---|---|
-| K1 | `einstellungen`, `regelebenen` | Die Schlüssel und die Pflichtendatei aus Abschnitt 5 kommen in den Katalog, nur Admin, nur Ebene `firma`. Der Lader lehnt einen Kunden in `ki_kennzeichnung` ohne Gegenstück in `kunden[]` ab. Gemessen im Stand dieses Zweigs: `regelebenen` Abschnitt 4 kennt `kunden` als Liste von `{"kunde", …}`, aber weder `ki_kennzeichnung` noch eine Pflichtendatei; die Prüfung ist also noch zu bauen (Abschnitt 15.19 des Eigentümers). | Fassung des Katalogs; Fälle `v-…` und `p-…` |
+| K1 | `einstellungen`, `regelebenen` | Die Schlüssel und die Pflichtendatei aus Abschnitt 5 kommen in den Katalog, nur Admin, nur Ebene `firma`. Der Lader lässt den Eintrag eines Kunden in `ki_kennzeichnung` ohne Gegenstück in `kunden[]` wirkungslos (Code `ebenen.kunde_unbekannt`); er lehnt nicht die ganze Pflichtendatei ab, und für diesen Kunden gelten die Vorgaben der Firma (`entwurf_sperrt` Vorgabe true). alt: Der Lader lehnt einen Kunden in `ki_kennzeichnung` ohne Gegenstück in `kunden[]` ab. Gemessen im Stand dieses Zweigs: `regelebenen` Abschnitt 4 kennt `kunden` als Liste von `{"kunde", …}`, aber weder `ki_kennzeichnung` noch eine Pflichtendatei; die Prüfung ist also noch zu bauen (Abschnitt 15.19 des Eigentümers). | Fassung des Katalogs; Fälle `v-…` und `p-…` |
 | K2 | `regelebenen` | Die Pflichtendatei `regelebenen::pflichten::datei` liegt in der Sitzung neben der Regeldatei des Gate, mit denselben Rechten, RFC 8785. Sie hat vier Felder in der Reihenfolge `entwurf_sperrt`, `entwurfsmarkierung`, `fassung`, `ki_kennzeichnung`. alt: drei Felder. | Fall `p-fail-closed` |
 | K3 | `regelebenen` | Der Lader setzt die neuen Regeln um: Werte der Sperrliste mindestens 3 Zeichen; Doppel in `push_tor.zielrepos` und Schlüssel in `push_tor.repo_projekte` ohne Groß- und Kleinschreibung abgelehnt; Trailer-Namen ohne Doppel ohne Groß- und Kleinschreibung; Muster ohne `<` und `>`; `push_tor.projekte` nur auf der Ebene `firma`. Jeder Wert unterhalb von `firma` ist `ebenen.ebene_gesperrt`. | Fälle `v-…`; Fälle des Eigentümers in `faelle-setzen/` (Abschnitt 15.17) |
 | R1 | `regelebenen`, `protokollzeile` | Jede angenommene Änderung von `export_tor.entwurf_sperrt`, `export_tor.identitaeten` und `export_tor.trailer_verboten` schreibt die Zeile `regel.geaendert` in die Kette. Das Abschalten der Sperre und das Leeren einer Liste sind damit sichtbar. Ob `regelebenen` das für jeden Schlüssel des Katalogs schon tut, bestätigt der Eigentümer des Katalogs: Der Text von Abschnitt 15.6 sagt „jede Prüfung von `setzen` ergibt eine Zeile“ (angenommen wie abgelehnt) mit `alt` und `neu` als Prüfsumme über `{"schluessel", "wert"}`; ein Klartext von Schlüssel oder Wert steht nie in der Zeile. Das ist hergeleitet, nicht für diese Schlüssel gemessen. Ein eigenes Feld für den Schlüssel in der Zeile bräuchte Vertrag `protokollzeile` (Abschnitt 6.6); diese Fassung verlangt es nicht. | Stand des Eigentümers; Fälle des Eigentümers zu `setzen` |
@@ -603,7 +832,8 @@ und eine Empfehlung.
 | `export-tor.schema.json` | Schema der Optionen, der Pflichtendatei, der Fälle und der Erwartungen |
 | `bau-faelle.py` | Erzeuger der Fälle: `python3 -I rust/spec/export-tor/bau-faelle.py` |
 | `pruefen.py` | Prüfer: `uv run --offline --no-project --with jsonschema==4.26.0 python -I -B rust/spec/export-tor/pruefen.py` |
-| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | je Fall ein Paar; erst mit dem Bau prüfbar |
+| `faelle/<name>.json`, `erwartet/<name>.json` | je Fall ein Paar; das Crate `exporttor` besteht sie (`tests/faelle.rs`), die Befehle der Schritte prüft `gate` (`tests/push.rs`) |
+| `faelle-ausstehend/`, `erwartet-ausstehend/` | leer; ein künftiger Fall ohne gebauten Anschluss käme hierher (Menge `AUSSTEHEND` in `bau-faelle.py`). alt: zwölf Fälle für Hook, Modul `push` und Startprüfung |
 
 **Form.** Ein Fall hat `beschreibung`, `anforderungen`, `art` (`aussentest`, `funktion` für eine Bibliotheksfunktion, `vorgabe` für
 eine Datei der Optionen), `seite`, `stufe`, `kriterium` (der Fall bildet das Prüfkriterium einer Anforderung ab), `gegenprobe_fuer`
@@ -611,8 +841,14 @@ eine Datei der Optionen), `seite`, `stufe`, `kriterium` (der Fall bildet das Pr�
 `schritte`. Die Erwartung hat je Schritt `rc`, `entscheidung`, `code`, `funde` und je nach Seite `ausgeschlossen`, `uebernommen`,
 `freigabe`, `gate_code`, `protokoll` (Teilmenge der Zeile), `text`, `zaehlung`, `stdout`, `stderr` oder `stdout_muster`.
 
-**Läufer.** Er ersetzt `{wurzel}` (eigener Testordner), `{hookordner}`, `{repo}`, `{optionen}`, `{agent}` und `{nutzer}` (Nutzer `git`
-im Remote) und `{sha256:<text>}` durch sha256 hex klein über die UTF-8-Bytes von `<text>`. `teile` verbindet er ohne Trenner zu einem
+**Läufer.** Er ersetzt `{wurzel}` (eigener Testordner), `{hookordner}`, `{repo}`, `{optionen}`, `{agent}`, `{nutzer}` (Nutzer `git`
+im Remote), `{ssh}` (der Name `.ssh`, den eine Falldatei nie ganz enthält) und `{sha256:<text>}` durch sha256 hex klein über die
+UTF-8-Bytes von `<text>`. Nach einem Schritt über den Hook, der eine Freigabe benutzt, prüft er, dass ihre Kennung in der Liste
+`verbraucht` steht (F1). Ein Schritt mit `"ohne_verbraucht": true` schreibt `hook.json` ohne den Schlüssel `verbraucht` (Fall
+`a160-ohne-verbraucht`, Schritte `hook-ohne-liste` und `hook-ohne-liste-mit-freigabe`); ohne `verbraucht` im Schritt fehlt die
+Datei (F2). Mit `"tag_objekt": true` ist der letzte Eintrag von `commits` ein annotierter Tag auf dem Kopf (Nachricht, Autor als
+Tagger), und gepusht wird das Tag-Objekt (T1, Fall `a81-tag-objekt`); ein Text statt `true` ist der Name im Kopf des
+Tag-Objekts (D3), sonst heißt es `tag-quelle`. `teile` verbindet er ohne Trenner zu einem
 Text: So steht keine Attrappe eines Geheimnisses am Stück in einer Datei. Für jeden Schritt jedes Falls prüft er zusätzlich, dass
 stdout, stderr und die Protokollzeile keinen Wert der Sperrliste, keine Zeile einer Datei mit einem Fund der Stufen 12 bis 14, weder
 Name noch Anschrift aus `autor` oder `committer` eines Commits und kein Muster aus `identitaeten` oder Namen aus `trailer_verboten`
@@ -653,13 +889,15 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z21 | Identität: Vorgabe aus; erlaubte und fremde Identität; Autor erlaubt und Committer fremd; Name und Anschrift im selben Eintrag; Merge-Commit; der Hook liest rohe Felder (E8). | `i-vorgabe-aus`, `i-identitaet`, `i-autor-committer`, `i-merge-commit`, `i-hook` |
 | Z22 | Trailer: verbotener Trailer im Block mit Groß- und Kleinschreibung abgewiesen; ein Name im Text und ein erlaubter Trailer nicht (E8). | `i-trailer`, `i-merge-commit`, `i-vorgabe-aus` |
 | Z23 | Der Hook ohne Sitzung nimmt das Projekt aus `push_tor.repo_projekte`; ohne Zuordnung lehnt er ab, sobald Zielrepos eingetragen sind (OPEN 3). | `r-hook-zuordnung` |
+| Z25 | Befunde des Reviews vom 08.12.2026: AWS-Kennung, `ssh-ordner` im Pfad und weitere Schlüsselnamen, UTF-16 mit BOM, Vergleichsform der Sperrliste, Sperrliste in Autor, Committer und Zweig, Pfad ohne Sperrwert in `ausgeschlossen`, weitere Harnesses, Freigabe nur mit Liste `verbraucht`, jeder Ref unter Zweigsperre und A152, Löschpush nur mit Zielprüfung. | `a82-aws-kennung`, `a82-schluessel-im-pfad`, `a82-utf16`, `a81-normalisierung`, `a81-autor-und-zweig`, `a80-sperrwert-im-pfad`, `a80-weitere-harnesses`, `a160-ohne-verbraucht`, `a160-jeder-ref`, `a160-loeschpush` |
+| Z26 | Befunde des zweiten Reviews vom 08.12.2026: Skelettform, Kommentar- und Zitatzeichen am Anfang einer Folgezeile und weiches Trennzeichen, annotierte Tags, Freigabe bei fehlender Datei `verbraucht`, Zweignamen nach `git check-ref-format`, Zweigsperre ohne ASCII-Großschreibung. | `a81-skelettform`, `a81-folgezeile`, `a81-tag-objekt`, `a160-ohne-verbraucht`, `a160-refnamen`, `a160-zweig-gross` |
 | Z24 | Die Formen der neuen Schlüssel: Untergrenze der Sperrliste, Doppel ohne Groß- und Kleinschreibung, Zuordnung, Identitäten, Trailer-Namen. | `v-sperrliste-kurz`, `v-sperrliste-drei-zeichen`, `v-zielrepo-doppelt-gross-klein`, `v-repo-projekte-gueltig`, `v-repo-projekte-schema`, `v-identitaeten-gueltig`, `v-identitaet-ohne-mail`, `v-identitaet-doppelt`, `v-trailer-gueltig`, `v-trailer-form`, `v-trailer-doppelt-gross-klein` |
 
 ## 17. Gegenproben für den Bau (Mutanten)
 
 Jeder Mutant muss mindestens einen genannten Fall rot machen. Der Katalog nach Vertrag `mutationskatalog` bekommt die Einträge mit dem
 Code (A152 verlangt den Eintrag ausdrücklich). Das Crate `exporttor` steht in `MUTANTS_PFLICHT` (E6; `rust/gates.sh`); für jeden Mutanten
-aus M1 bis M46 gilt 0 MISSED. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
+aus M1 bis M56 gilt 0 MISSED. alt: M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
 
 **Crate `exporttor`:**
 
@@ -711,6 +949,16 @@ aus M1 bis M46 gilt 0 MISSED. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vor
 | M44 | Zuordnung Repo zu Projekt mit byte-genauem Vergleich | `r-hook-zuordnung` (Schritt `schluessel-gross-klein`) |
 | M45 | Zuordnung schlägt die Sitzung | `r-hook-zuordnung` (Schritt `sitzung-gewinnt`) |
 | M46 | Ohne Zuordnung durchgelassen, oder auch bei leerer Liste der Zielrepos abgelehnt | `r-hook-zuordnung` (Schritte `ohne-zuordnung`, `ohne-zuordnung-kein-zielrepo`, `liste-leer`) |
+| M47 | AWS-Kennung mit mehr oder weniger als 16 Zeichen, oder ohne Wortgrenze | `a82-aws-kennung` |
+| M48 | `ssh-ordner` nur im Inhalt, oder ein Schlüsselname mit `_sk`, `.jks` oder `.p8` entfernt | `a82-schluessel-im-pfad` |
+| M49 | UTF-16 mit BOM nicht dekodiert | `a82-utf16` |
+| M50 | Vergleichsform ohne NFC, ohne Entfernen der Zeichen ohne Breite oder ohne Leerraumregel; zwei Zeilenumbrüche verbinden | `a81-normalisierung` |
+| M51 | Autor, Committer oder Zweig in Stufe 12 nicht geprüft | `a81-autor-und-zweig` |
+| M52 | `ausgeschlossen` nennt einen Pfad mit Sperrwert | `a80-sperrwert-im-pfad` und die Läuferregel |
+| M53 | eine Datei eines weiteren Harnesses entfernt, oder Pfad ohne Bereinigung | `a80-weitere-harnesses` |
+| M54 | Freigabe ohne `--verbraucht` angenommen, oder der Hook trägt den Verbrauch nicht ein | `a160-ohne-verbraucht`, `a160-jeder-ref` (Schritt `hook-tag-freigabe`) |
+| M55 | ein Ref ohne Zweig frei von Zweigsperre oder A152 | `a160-jeder-ref` |
+| M56 | Löschpush mit Inhalts- oder A152-Prüfung, ohne Zweigsperre, oder Null-Hash an anderer Stelle angenommen | `a160-loeschpush` |
 
 **Modul `push` im Crate `gate` (einzeln, weil `gate` in `MUTANTS_PFLICHT` steht):**
 
@@ -745,6 +993,11 @@ Regeln der Abschnitte 9 und 13.2 sind Festlegungen (V).
 **Gemessen für die Fassung vom 04.12.2026** (Nachtrag): Der Prüfer endet mit Exit 0 (132 Fälle) und rechnet die Funde der Stufe 18 aus
 den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Unterschied neu. Die neuen Fälle laufen gegen keinen Code.
 
+**Gemessen für den Nachtrag vom 04.12.2026** (Index im Fund, Kunde ohne Gegenstück): Der Prüfer endet mit Exit 0 (134 Fälle) und rechnet
+`eintrag` in der sortierten Liste nach (Sperrliste nach `art` und `wert`, Trailer-Namen, Byte für Byte); neu sind die Fälle
+`a81-sortierte-indizes` und `i-trailer-sortiert`. Gelesen im Lader (Quelltext, nicht gelaufen): `export_sperrliste` und
+`export_trailer_verboten` sortieren mit `sort_unstable` auf `String`. alt: 132 Fälle, `eintrag` in der Reihenfolge der Datei.
+
 ## OPEN
 
 1. **Entschieden (E6, Entscheid des Orchestrators, 04.12.2026): Crate und Programm.** Eigenes Crate `exporttor` mit Programm
@@ -774,10 +1027,15 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
    (Annahme R1); im Text von Abschnitt 15.6 steht es für jede Prüfung von `setzen`.
 9. **Regeln von A83.** Die Fehlalarme in echten Repos sind nicht gemessen. Empfehlung: vor der Abnahme drei echte Repos messen und den
    Testsatz um die Fehlalarme ergänzen.
-10. **Liste der Agenten-Dateien.** Wo das Produkt Rollen, Skills, Ergebnisse und Sitzungsnotizen ablegt, steht erst mit dem Bau von
-    Start und Einschluss fest. Empfehlung: die Liste mit dem Bau abgleichen, Ergänzungen als neue Fassung.
+10. **Liste der Agenten-Dateien.** Teilweise geschlossen (A2, 08.12.2026): Die Dateien von Gemini, Codex, Cursor, Aider, Windsurf,
+    Cline, der Anweisungen von Copilot und die Ablagen `.pi-workers` und `.agent-instructions` stehen in Abschnitt 9.3. Offen bleibt:
+    Wo das Produkt Rollen, Skills, Ergebnisse und Sitzungsnotizen ablegt, steht erst mit dem Bau von Start und Einschluss fest; dazu
+    jedes weitere Harness. Empfehlung: die Liste mit dem Bau abgleichen, Ergänzungen als neue Fassung.
 11. **Geheimnisregeln.** Abgleich mit dem bestehenden Geheimnisweg der Werkbank. Empfehlung: dessen Regeln übernehmen, soweit sie ohne
-    Ausgabe eines Werts auskommen, und je Regel einen Fall mit zerteilter Attrappe ergänzen.
+    Ausgabe eines Werts auskommen, und je Regel einen Fall mit zerteilter Attrappe ergänzen. Rest von G2 (08.12.2026): UTF-16 mit BOM
+    ist gebaut. Offen bleiben UTF-16 ohne BOM, Base64 eines Schlüssels (etwa der Kopf `LS0tLS1CRUdJTi` in einem Kubernetes-Secret)
+    und eine Kopfzeile, die aus zwei Teilen zusammengesetzt wird. Grund: Base64 und zerteilte Texte findet nur eine Dekodierung je
+    Format; jede Regel braucht eigene Fälle gegen Fehlalarme.
 12. **Entschieden (Abstimmung mit dem Eigentümer des Katalogs, 04.12.2026): Kurze Werte der Sperrliste.** Ein Wert hat mindestens 3
     Zeichen (Abschnitt 5, Fälle `v-sperrliste-kurz` und `v-sperrliste-drei-zeichen`). Grund: Ein Wert aus einem Zeichen trifft fast
     jede Datei. alt: Der Katalog erlaubte Werte ab 1 Byte.
@@ -813,6 +1071,54 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     `kunde` im Hook `null`, und A77 greift dort nicht. (b) Der Hook lehnt ohne Zuordnung auch für einen Remote ab, der kein Zielrepo ist,
     sobald die Liste der Zielrepos nicht leer ist; das folgt dem Wortlaut der Abstimmung und ist fail closed. Empfehlung: so lassen; eine
     Einschränkung auf Zielrepos wäre lockerer. Entscheidung beim Eigentümer des Katalogs.
+23. **Form von `hook.json` im Vertrag des Pakets.** Die Installation legt `hook.json` im Hookordner an (Abschnitt 13.3, Bau-Vermerk);
+    der Vertrag des Pakets nennt die Datei noch nicht. Offen sind: wer `hook.json` je Sitzung schreibt, ohne dass der Hookordner für das
+    Konto des Agenten schreibbar wird (ein Hookordner je Sitzung oder je Konto); dass das Konto in `hook.json` das Konto aus der Anmeldung
+    ist; und wo die Dateien `optionen`, `pflichten`, `sitzung`, `freigabe` und `verbraucht` liegen. Der Hook nimmt `konto` aus
+    `hook.json`; das trägt nur, solange die Startprüfung mit dem Konto aus der Anmeldung vorher grün war. Empfehlung: Der Vertrag des
+    Pakets übernimmt die Form aus Abschnitt 13.3 und legt fest, dass der Starter `hook.json` unter einem eigenen Konto schreibt und
+    danach `einrichtung-pruefen` ruft.
+24. **Startprüfung und Hook unter Windows.** Gebaut ist nur die Rechteprüfung unter POSIX. Unter Windows meldet jeder Eintrag
+    `et.hookordner_schreibbar` (fail closed), denn das Produkt hat keine Funktion, die aus der DACL liest, ob eine SID und ihr
+    AppContainer schreiben dürfen. Empfehlung: eine solche Lesefunktion im Windows-Teil des Produkts bauen und dann die Zeile der
+    Tabelle in Abschnitt 13.4 für Windows mit eigenen Fällen nachziehen; zusammen mit der Messung aus OPEN 14.
+25. **Grenzen des gebauten Hooks (hergeleitet, nicht gemessen).** (a) Geschlossen: Der Hook prüft jeden Commit einzeln (Abschnitt
+    13.3). alt: Eine Datei, die ein Zwischen-Commit anlegt und ein späterer wieder löscht, prüfte der Hook nicht. (b) Geschlossen
+    (K2, 08.12.2026): Ein Löschpush prüft nur das Ziel (Abschnitt 8). alt: Mit eingeschalteter Stufe 18 oder Ticket-Pflicht lehnte das
+    Tor ein Löschen ab. (c) Den Hauptzweig fragt der Hook mit
+    `git ls-remote --symref` am Remote ab. Dabei gelten `url.<…>.insteadOf` und andere Schlüssel der lokalen Konfiguration, die der
+    Agent schreiben kann; nennt der Remote keinen Hauptzweig, gilt der gepushte Zweig als Hauptzweig (fail closed). (d) Hook und
+    Startprüfung rufen `git` über `PATH` (siehe OPEN 4, eigenes git-Programm). (e) Die Liste der bekannten Unterbefehle in Rang 4 von
+    Abschnitt 13.2 stammt aus git 2.54 (`git --list-cmds=main,nohelpers` und `git help -a`), weil das Paket noch keine Fassung nennt
+    (OPEN 5). (f) `git config $K …` mit einem Namen aus einer Variable lehnt Rang 2 nicht ab, weil der Name im Befehlstext nicht steht.
+    Empfehlung: (c) mit dem Server im Endprodukt schließen (OPEN 16); (e) mit der Fassung des Pakets abgleichen; (f) `git config` mit `$` im Namen in Rang 4 aufnehmen.
+26. **Grenzen der Abbildung über ssh (hergeleitet).** (a) `ssh -G` liest die Systemkonfiguration und die des Nutzers; ein Alias
+    dort wirkt wie gewollt, eine dortige Zeile `Match exec` oder `ProxyCommand` schließt die Regel aus Abschnitt 13.3 nicht aus. (b) Die
+    Fälle mit dem ssh des Systems hängen davon ab, dass die Konfiguration der Prüfmaschine keinen Eintrag für ihre Hosts hat. (c)
+    Unter Windows gilt kein ssh als vertraut, weil die Rechteprüfung dort fehlt (OPEN 24); jedes ssh-Ziel ist dort nicht
+    abbildbar und gilt als eingetragen. Der Pfad `System32\OpenSSH\ssh.exe` steht schon in der Liste. (d) Den Hauptzweig fragt der Hook mit
+    `git ls-remote` an der ssh-URL ab; das öffnet eine Verbindung mit dem ssh, das git wählt. Empfehlung: (a) mit der Firma
+    entscheiden, ob `ssh -G` nur die Systemkonfiguration lesen soll; (d) mit OPEN 25 (c) lösen.
+27. **Grenzen der Vergleichsform der Sperrliste (S1, 08.12.2026).** Homoglyphen (ein kyrillisches `е` statt `e`) und Escapes
+    (`&nbsp;`, `%20`, `\u00a0` im Quelltext) gleicht die Vergleichsform nicht an; Schreibungen mit `-` oder `_` statt des Leerzeichens
+    auch nicht (Fall `a81-normalisierung`, Schritte `homoglyph-offen` und `escape-offen`). Grund: Eine Tabelle der Homoglyphen (Unicode
+    `confusables`) und eine Dekodierung je Format brauchen eigene Fälle gegen Fehlalarme; diese Formen setzen Absicht voraus.
+    Empfehlung: mit OPEN 11 als eigener Schritt, Entscheidung beim Vertragsinhaber.
+28. **Entwurfsmarkierung (E1 des Reviews vom 08.12.2026).** Stufe 17 erkennt die Marke nur genau in der ersten Zeile nach einem
+    Kommentarzeichen aus Regel 2 von Abschnitt 9.6. Nicht erkannt werden etwa ein BOM davor, `## `, `/// `, eine Shebang-Zeile vor der
+    Marke und YAML-Front-Matter. Grund für den Aufschub: Die Regel gehört zur Form von `markiere` (Abschnitt 10.3) und braucht eine
+    Entscheidung, wie weit die Suche reicht. Empfehlung: die Marke in den ersten fünf Zeilen nach beliebigen Kommentar- und
+    Auszeichnungszeichen suchen, BOM und NFC vorher angleichen.
+29. **A77 ohne Kunde (Z2 des Reviews vom 08.12.2026).** Im Hook ohne Sitzung ist `kunde` immer `null`; die Kennzeichnungspflicht greift
+    dort nie (OPEN 22 a). Grund für den Aufschub: Die Zuordnung Projekt zu Kunde fehlt in Vertrag 1. Empfehlung: bis dahin im Hook ohne
+    Sitzung `et.projekt_unbekannt`, wenn `ki_kennzeichnung` einen Eintrag mit `an` true hat; Entscheidung beim Vertragsinhaber.
+30. **Laufzeit der Sperrliste (L1 des Reviews vom 08.12.2026).** Die Suche ist O(Inhalt × Einträge × Wertlänge); das Review hat 256 KiB
+    gegnerischen Inhalt mit 1024 Einträgen in 1,49 s gemessen (Release). Der Hook hat keine Frist, ein Push wartet also nur (kein
+    fail open). Empfehlung: Aho-Corasick über die Vergleichsformen der Werte (`aho-corasick` steht im Graph) mit eigener Messung.
+31. **G1 nicht verdrahtet; Inhaber: Vertragsinhaber export-tor; Bau nach dem Merge des Push-Wegs in einem eigenen Zweig.**
+32. **Form der Muster mit `refs/` (Z1).** Das Branchmodell nimmt Muster mit `refs/` an (Abschnitt 5 und 9.2); das ist ein Vorschlag an
+    den Katalog wie die übrige Form von `….branchmodell.muster`. Empfehlung: Der Eigentümer des Katalogs übernimmt die Form in den
+    Lader.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi`.

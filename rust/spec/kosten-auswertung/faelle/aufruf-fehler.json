@@ -1,0 +1,24 @@
+{
+ "name": "aufruf-fehler",
+ "anforderungen": ["A86"],
+ "beschreibung": "Aufruffehler enden mit Exit 64 und leerem stdout, vor dem Laden der Einstellung. Die letzte Variante ist die Gegenprobe zur Grenze von 120 Monaten (2017-01 bis 2026-12 sind genau 120) und endet mit Exit 0.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "export_vorhanden": false,
+ "varianten": [
+  {"name": "leer", "aufruf": [], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "unterbefehl-unbekannt", "aufruf": ["zaehlen", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "bis-fehlt", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "protokoll-ohne-wert", "aufruf": ["auswertung", "--protokoll", "--von", "2026-12", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "monat-13", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-13", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "monat-ohne-null", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-1", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "von-nach-bis", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-11"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "121-monate", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2016-12", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "schalter-doppelt", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--von", "2026-12", "--bis", "2026-12"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "schalter-unbekannt", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--frei"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "argument-ohne-schalter", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "rest"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "export-bei-aufrufe", "aufruf": ["aufrufe", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"], "erwartet": {"exit": 64, "stdout_leer": true}},
+  {"name": "120-monate-gegenprobe", "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2017-01", "--bis", "2026-12"], "erwartet": {"exit": 0, "felder": ["kostenzeilen", "von", "bis", "warnungen"], "stdout": {"kostenzeilen": 0, "von": "2017-01", "bis": "2026-12", "warnungen": []}}}
+ ]
+}

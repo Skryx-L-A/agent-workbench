@@ -85,6 +85,9 @@ pub enum Fehler {
     LeseklassePseudonym,
     /// Stage 40: version 3, `ziel_oeffentlich: true` at a cloud route or at a local route with an IPv4 target.
     OeffentlichOhneName,
+    /// Stage 41: version 2, a target with `verbinden` is a Git host (port 22, or `github.com` or `gitlab.com` with any
+    /// subdomain).
+    VerbindenGitHost,
 }
 
 impl Fehler {
@@ -132,6 +135,7 @@ impl Fehler {
             Self::LeseklasseEbene => "einst.leseklasse_ebene",
             Self::LeseklassePseudonym => "einst.leseklasse_pseudonym",
             Self::OeffentlichOhneName => "einst.oeffentlich_ohne_name",
+            Self::VerbindenGitHost => "einst.verbinden_git_host",
         }
     }
 
@@ -179,6 +183,7 @@ impl Fehler {
             Self::LeseklasseEbene => "Ebene der Leseklasse unbekannt",
             Self::LeseklassePseudonym => "Nutzer der Leseklasse ohne Pseudonym",
             Self::OeffentlichOhneName => "oeffentliches Ziel ohne Namen",
+            Self::VerbindenGitHost => "Tunnel zu einem Git-Host",
         }
     }
 
@@ -225,6 +230,7 @@ impl Fehler {
             Self::LeseklasseEbene => 38,
             Self::LeseklassePseudonym => 39,
             Self::OeffentlichOhneName => 40,
+            Self::VerbindenGitHost => 41,
         }
     }
 }
@@ -474,6 +480,12 @@ mod tests {
                 40,
                 "einst.oeffentlich_ohne_name",
                 "oeffentliches Ziel ohne Namen",
+            ),
+            (
+                Fehler::VerbindenGitHost,
+                41,
+                "einst.verbinden_git_host",
+                "Tunnel zu einem Git-Host",
             ),
         ];
         for (fehler, stufe, code, grund) in tabelle {

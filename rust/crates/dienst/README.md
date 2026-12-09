@@ -43,6 +43,7 @@ line `wb-dienst: ...` on stderr, nothing on stdout, and nothing stays behind (no
 | `src/meldung.rs` | contract section 18: the socket `meldung.sock` of a session of `Starten`, the one connection of `lauf` (user and, under Linux and macOS, pid), the line `<code> <grund>` and its judgment at the end of the child |
 | `src/dienst.rs` | the loop, the steps of the core and their effects (DI4 to DI9, DI11) |
 | `src/huelle.rs` | the cover of the child: the environment is exactly `kind.env` |
+| `src/ruhe.rs` | E10 and E11 (contract, Nachtrag 08.12.2026, DI-R1 to DI-R8): `Pausieren`, `Abschalten`, `Wecken`, the waking as a continuation with a new identifier and the fold of the old session after the line `laeuft`, the inbox count and the test-mode frame `Eingang` (0x14) |
 | `src/kindprogramm.rs` | the fixed child programs of DI8 |
 | `src/json.rs` | the JSON text of the frames (keys sorted, `", "` and `": "`) |
 
@@ -60,6 +61,12 @@ the structure (`start::lesen_anfrage`, stages 1 to 13 of contract 1), settings f
 contract 1 (`claude`, `copilot`, `pi`, `opencode` (project decision, 27.11.2026); a test holds it equal to the crate). `Beenden` sends SIGHUP and the loop sends SIGKILL after 1 s; at the end of the service every child gets SIGHUP, one second
 together, then SIGKILL, and every folder the service made is removed. The error of one core builds only that core again (DI6).
 The frame `Kernfehler` of the test mode is not allowed with `lauf`.
+
+A session of `Starten` can rest (E10, E11): `Pausieren` makes it `pausiert`, `Abschalten` makes it `aus`; both end the child like
+`Beenden` and keep the conversation. `Wecken` (the click of the view) and a direct message wake `pausiert`, only `Fortsetzen` wakes
+`aus`. Waking continues the session under a new identifier; once `lauf` of the new session sent `laeuft`, the service folds the old
+entry into it (same place, same name, the workers follow) and writes `wb-dienst: gefaltet <alt> <neu>` to stderr. A resting session
+never counts as ended, P26 never drops it, and at most 64 rest at once.
 
 ## Threads
 
@@ -106,7 +113,7 @@ to the wake socket. The loop wakes for each readable connection and at least eve
 ## Tests
 
 `cargo test -p dienst --all-features` (the feature `pruefbau` carries the child programs the cases need; the files that run a child program are empty without it; `cargo test -p dienst --test naht` proves that the delivered build knows no `--kind`): unit tests in `src/`, `tests/dienst.rs` (start errors, end, steady load, limit of the core, threads),
-`tests/mehrere.rs` (DI12: numbers and identifiers, `Beenden` with SIGKILL for a child that ignores SIGHUP, folders and their
+`tests/ruhe.rs` (E10 and E11: every transition and refusal, the fold, the inbox, the Bestand over a restart), `tests/mehrere.rs` (DI12: numbers and identifiers, `Beenden` with SIGKILL for a child that ignores SIGHUP, folders and their
 removal also after the crash of a session, the rebuild of one core, no listener), `tests/meldung.rs` (section 18, Linux and macOS: the option `--meldung`, the
 line of `lauf` and its borders, a foreign connection, a path too long), `tests/faelle.rs` (the 280 visible outside cases
 through the Python runner in `tests/werkzeug/`; needs `python3` and `lsof`). The runner repeats nothing: a red case ends its

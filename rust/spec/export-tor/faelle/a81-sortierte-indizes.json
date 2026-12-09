@@ -1,0 +1,85 @@
+{
+ "beschreibung": "eintrag zaehlt in der sortierten Sperrliste (art, dann wert), nicht in der Reihenfolge der Datei",
+ "anforderungen": [
+  "A81"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.sperrliste",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Zora Beispiel"
+    },
+    {
+     "art": "name",
+     "wert": "Anna Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "beta.beispiel.invalid"
+    },
+    {
+     "art": "host",
+     "wert": "alpha.beispiel.invalid"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "sortiert",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Fix\n\nfuer beta.beispiel.invalid",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "doku/a.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Zora Beispiel\nalpha.beispiel.invalid\nAnna Beispiel\nbeta.beispiel.invalid\nAnna Beispiel und Zora Beispiel\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

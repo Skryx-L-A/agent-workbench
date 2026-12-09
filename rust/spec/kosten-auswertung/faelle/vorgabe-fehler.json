@@ -1,0 +1,11 @@
+{
+ "name": "vorgabe-fehler",
+ "anforderungen": ["A86"],
+ "beschreibung": "Die Firmenvorgabe ist nicht ladbar. Fail closed mit ka.vorgabe und dem Code des Laders, Exit 78; das gilt vor der Pruefung auf aus.",
+ "einstellung": {"vorgabe_fehler": "firmenvorgabe.ladefehler"},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 78, "stdout": {"code": "ka.vorgabe", "grund": "firmenvorgabe.ladefehler", "ok": false}, "export": null}
+}

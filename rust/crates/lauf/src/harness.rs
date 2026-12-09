@@ -188,15 +188,25 @@ pub fn pi_anbieter(modell: &str, denkt: bool) -> String {
 
 /// The configuration file of `opencode`: the provider `wb-lokal` at the guest point of the model path, without a key,
 /// with the one model of the route, and its effort as `options.reasoningEffort` of the model (sent as
-/// `reasoning_effort`, measured with 1.19.5 for all seven values). No MCP server, no plugin, no sharing, no update.
+/// `reasoning_effort`, measured with 1.19.5 for all seven values). With `such_mcp` the search tool of the session is the
+/// only MCP server (contract 4): the entry `mcp` names `such-mcp` as a local program without arguments, as for copilot
+/// ([`copilot_mcp`]); opencode calls its tool `such-mcp_brain_suche` and asks no question before a call (measured with
+/// 1.19.5). The entry holds neither the base address nor `baseURL`, so the form of Windows still finds each exactly once.
+/// `None` only for the form of Windows, which has no search tool of its own yet. No plugin, no sharing, no update.
 #[must_use]
-pub fn opencode_konfig(modell: &str, effort: Option<&str>) -> String {
+pub fn opencode_konfig(modell: &str, effort: Option<&str>, such_mcp: Option<&Path>) -> String {
     let m = text_schreiben(modell);
     let optionen = effort.map_or_else(String::new, |e| {
         format!(",\"options\":{{\"reasoningEffort\":{}}}", text_schreiben(e))
     });
+    let mcp = such_mcp.map_or_else(String::new, |p| {
+        format!(
+            ",\"mcp\":{{\"such-mcp\":{{\"type\":\"local\",\"command\":[{}],\"enabled\":true}}}}",
+            text_schreiben(&p.to_string_lossy())
+        )
+    });
     format!(
-        "{{\"autoupdate\":false,\"share\":\"disabled\",\"model\":{},\"provider\":{{\"{PI_ANBIETER}\":{{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"{PI_ANBIETER}\",\"options\":{{\"baseURL\":\"{LOKAL_BASIS}\"}},\"models\":{{{m}:{{\"name\":{m},\"tool_call\":true{optionen}}}}}}}}}}}\n",
+        "{{\"autoupdate\":false,\"share\":\"disabled\",\"model\":{},\"provider\":{{\"{PI_ANBIETER}\":{{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"{PI_ANBIETER}\",\"options\":{{\"baseURL\":\"{LOKAL_BASIS}\"}},\"models\":{{{m}:{{\"name\":{m},\"tool_call\":true{optionen}}}}}}}}}{mcp}}}\n",
         text_schreiben(&format!("{PI_ANBIETER}/{modell}"))
     )
 }
@@ -223,7 +233,7 @@ pub fn datei_text(
     match harness {
         "pi" => Some(pi_anbieter(modell, denkt)),
         "copilot" => Some(copilot_mcp(such_mcp)),
-        "opencode" => Some(opencode_konfig(modell, effort)),
+        "opencode" => Some(opencode_konfig(modell, effort, Some(such_mcp))),
         _ => None,
     }
 }

@@ -267,9 +267,19 @@ pub fn knopf_form(
 
 /// A small dot of the state colour at `p`.
 pub fn punkt(ui: &Ui, p: Pos2, farbe: Color32, voll: bool) {
+    punkt_mit_rand(ui, p, farbe, None, voll);
+}
+
+/// A small dot of the state colour at `p`; a full one with `rand` has a rim of 1 px in that colour (the paused point of the light
+/// set, `rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026 point 3).
+pub fn punkt_mit_rand(ui: &Ui, p: Pos2, farbe: Color32, rand: Option<Color32>, voll: bool) {
     let r = crate::gestalt::MASSE.punkt / 2.0;
     if voll {
         ui.painter().circle_filled(p, r, farbe);
+        if let Some(rand) = rand {
+            ui.painter()
+                .circle_stroke(p, r - 0.5, Stroke::new(1.0, rand));
+        }
     } else {
         ui.painter()
             .circle_stroke(p, r - 0.75, Stroke::new(1.5, farbe));

@@ -1,0 +1,15 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "umgebung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ziel_nicht_eingetragen",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Kopf von z1 bleibt unveraendert"
+ ]
+}

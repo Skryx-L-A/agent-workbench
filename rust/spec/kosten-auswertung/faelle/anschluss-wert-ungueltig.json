@@ -1,0 +1,15 @@
+{
+ "name": "anschluss-wert-ungueltig",
+ "anforderungen": ["A86"],
+ "beschreibung": "Anschluss: Die Firmenvorgabe hat die Form von H4, aber kosten.budgets verletzt seine Zeile im Katalog (Grenze 0). Der Lader meldet ebenen.wert_ungueltig; der Befehl endet fail closed mit ka.vorgabe, Exit 78, auch wenn kosten.auswertung true ist, und liest keine Kostenzeile.",
+ "einstellung": {"firmenvorgabe": {"admins": [], "leseklassen": [], "werte": {
+  "kosten.auswertung": true,
+  "kosten.budgets": [{"projekt": "p-eins", "grenze": 0}],
+  "kosten.preise": {"waehrung": "EUR", "einheit": 9, "routen": {}}
+ }}},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 78, "stdout": {"code": "ka.vorgabe", "grund": "ebenen.wert_ungueltig", "ok": false}, "export": null}
+}

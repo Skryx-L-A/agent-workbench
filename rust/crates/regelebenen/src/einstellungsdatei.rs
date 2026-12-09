@@ -711,4 +711,27 @@ mod tests {
         kanon.push('\n');
         assert_eq!(a, kanon.into_bytes());
     }
+
+    /// 15.19.3: the five keys of the operator duties (A77, A78, A94) do not change the file of contract 2; empty and full maintenance
+    /// lock nothing.
+    #[test]
+    fn the_keys_of_the_operator_duties_leave_the_file_byte_equal() {
+        use crate::katalog::{
+            ENTWURF_SPERRT, ENTWURFSMARKIERUNG, INVENTAR, INVENTAR_PFLEGE, KI_KENNZEICHNUNG,
+        };
+        let ohne = schreiben(VORFUEHRUNG.as_bytes(), &stand(json!({})), None).expect("a new file");
+        let mit = schreiben(
+            VORFUEHRUNG.as_bytes(),
+            &stand(json!({
+                KI_KENNZEICHNUNG: {"k-a": {"an": true, "text": "T", "orte": ["doku"]}},
+                ENTWURFSMARKIERUNG: true,
+                ENTWURF_SPERRT: false,
+                INVENTAR: false,
+                INVENTAR_PFLEGE: [{"art": "route", "name": "r", "status": "ausser_betrieb"}]
+            })),
+            None,
+        )
+        .expect("a new file");
+        assert_eq!(ohne, mit);
+    }
 }

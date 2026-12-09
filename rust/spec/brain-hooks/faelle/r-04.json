@@ -1,0 +1,62 @@
+{
+  "fall": "R-4",
+  "titel": "gesperrt nicht weitergeben",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "gesperrt-3",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck\",\"match\":\"semantic\",\"cosine\":0.7}],\"gesperrt\":3}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":\"- Presse: Druck\"}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "nur-gesperrt",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[],\"gesperrt\":3}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Wie stelle ich die Presse ein?\",\"k\":4}"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,132 @@
+{
+  "fall": "G-39",
+  "titel": "Aufruf",
+  "anforderungen": [
+    "A18"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "proben": [
+    {
+      "name": "ohne-stufe",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "stufe-zweimal",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "weiteres-argument",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox",
+        "x"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "plattform",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox",
+        "--plattform",
+        "linux"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "ohne-optionen",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefe-mit-stufe",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    }
+  ]
+}

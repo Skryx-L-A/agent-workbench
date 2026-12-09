@@ -1,4 +1,5 @@
-//! The program `such-mcp`: `such-mcp` or `such-mcp --socket <path>` (under macOS only the second form).
+//! The program `such-mcp`: `such-mcp` or `such-mcp --socket <path>` (under macOS only the second form); and the recall of a
+//! harness, `such-mcp hook recall --format wb [--socket <path>]` (contract brain-hooks, `such_mcp::hook`).
 //!
 //! MCP over stdio, one JSON-RPC line per message. Exit 0 at the end of stdin; 64 (`EX_USAGE` of `sysexits.h`) a wrong call, with
 //! nothing written; 74 (`EX_IOERR`) a read error of stdin or a write error of stdout.
@@ -19,7 +20,12 @@ fn main() -> ExitCode {
     if let Some(code) = dllsuche::haerten("such-mcp") {
         return ExitCode::from(code);
     }
+    let start = std::time::Instant::now();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // `hook recall` (contract brain-hooks, section 3): one event on stdin, one line on stdout, never more than 2000 ms.
+    if args.first().and_then(|a| a.to_str()) == Some(such_mcp::hook::AUFRUF) {
+        return ExitCode::from(such_mcp::hook::ausfuehren(&args, start));
+    }
     let Some(pfad) = aufruf::socket_pfad_fuer(Plattform::AKTUELL, &args) else {
         return ExitCode::from(EXIT_USAGE);
     };

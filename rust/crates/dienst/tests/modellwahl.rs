@@ -102,6 +102,15 @@ fn firmenvorgabe(w: &Wegwerf, einst: &Value, lauf: &mut Value) {
     lauf["firmenvorgabe"] = json!(vorgabe_ablegen(w, &inhalt, 0o600, false).to_string_lossy());
 }
 
+/// The folder of the chain `<w>/protokoll` with the mode 0700, for `lauf.protokoll` next to every `lauf.firmenvorgabe` (contract, Nachtrag
+/// 04.12.2026, DI-P3: without it the Firmenvorgabe does not count).
+fn protokoll(w: &Wegwerf) -> String {
+    let ordner = w.0.join("protokoll");
+    std::fs::create_dir_all(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    ordner.to_string_lossy().into_owned()
+}
+
 /// The Firmenvorgabe `inhalt` at `<w>/vorgabe/firmenvorgabe.json` with the mode `modus`; with `verweis` the name is a link to a file
 /// of that content next to the folder (DI-E2 point 1: not safe).
 fn vorgabe_ablegen(w: &Wegwerf, inhalt: &Value, modus: u32, verweis: bool) -> PathBuf {
@@ -168,6 +177,9 @@ fn dienst_mit_vorgabe(
         Vorgabe::AusGrenzen => firmenvorgabe(w, einst, &mut start["lauf"]),
         Vorgabe::Keine => {}
         Vorgabe::Datei(d) => start["lauf"]["firmenvorgabe"] = json!(d.to_string_lossy()),
+    }
+    if start["lauf"].get("firmenvorgabe").is_some() {
+        start["lauf"]["protokoll"] = json!(protokoll(w));
     }
     let prozess = Prozess::starten(w, &start);
     let probe = Probe::neu(&w.socket(), false);

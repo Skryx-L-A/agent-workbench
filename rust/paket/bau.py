@@ -21,11 +21,14 @@ Subcommands:
                                              exit 65 if red
   version  --version A.B.C [--geruest]       print the version of the file name: A.B.C, with --geruest A.B.C~geruest
   stufen-windows --rust DIR --bindir DIR [--bindir-gnu DIR] --stufe DIR --version A.B.C [--fremd DIR] [--geruest]
-                                             Windows steps 4 to 6: stage the tree of the positive list and write manifest.json
-  wxs      --rust DIR --stufe DIR --version A.B.C --aus FILE [--geruest]   write the source .wxs of the MSI from the staged tree
-  msi      --rust DIR --stufe DIR --version A.B.C --msm-paket VSIX --ausgabe DIR --arbeit DIR [--wix EXE] [--geruest]
+                                             Windows steps 4 to 6: stage the tree of the positive list and write manifest.json;
+                                             --bindir-gnu is mandatory once a program has the target gnu; every own program and
+                                             every service of DIENSTE must be staged, also with --geruest
+  wxs      --rust DIR --stufe DIR --version A.B.C --aus FILE [--geruest] [--ersatzweg W]   write the source .wxs of the MSI from the staged tree
+  msi      --rust DIR --stufe DIR --version A.B.C --msm-paket VSIX --ausgabe DIR --arbeit DIR [--wix EXE] [--geruest] [--ersatzweg W]
                                              step 7: check the merge module, build the MSI with WiX 5.0.2 (Windows only, else 127)
-  msi-tor  --rust DIR --stufe DIR --version A.B.C --tabellen FILE [--geruest]   check the tables of the built MSI; exit 65 if red
+  msi-tor  --rust DIR --stufe DIR --version A.B.C --tabellen FILE [--geruest] [--ersatzweg W]   check the tables of the built MSI; exit 65 if red
+           (W: reinstallmode, the default, or keiner; the gate expects REINSTALLMODE of that way)
            stage the tree, check the lists, the profiles, the bill of materials and the manifest, write the control file
 """
 import argparse
@@ -1221,16 +1224,21 @@ MERGE_MODUL_ZEILE = re.compile(r"^(\S+) ([A-Za-z0-9.]+) ([0-9]+(?:\.[0-9]+){2,3}
 
 # Own files of the project that the package ships unchanged although an ending pattern of the exclusion list hits them (contract
 # rust/spec/gate, E2; contract rust/spec/paket, "Quellenform eigen:"): only the shells listed here, today those of pi and opencode around
-# wb-gate. A new shell adds one line to the set of each platform; no existing line changes and no check counts the entries. Source form
+# wb-gate and the recall shells around such-mcp (contract rust/spec/brain-hooks, section 4.7). A new shell adds one line to the set of
+# each platform; no existing line changes and no check counts the entries. Source form
 # `eigen:<path in the work tree below rust/>:<sha256>`; the exclusion list names each target with `!<target>  # <reason>`. No other target may
 # carry this form: E2 allows no JavaScript file through this exception that is not listed here.
 QUELLE_EIGEN = re.compile(r"^eigen:([A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*):([0-9a-f]{64})$")
 EIGEN_ZIELE = {
     "windows-x64": frozenset({
+        "lib/brain/opencode/wb-recall.js",
+        "lib/brain/pi/wb-recall.js",
         "lib/gate/opencode/wb-gate.js",
         "lib/gate/pi/wb-gate.js",
     }),
     "ubuntu-26.04-x64": frozenset({
+        "usr/lib/werkbank/brain/opencode/wb-recall.js",
+        "usr/lib/werkbank/brain/pi/wb-recall.js",
         "usr/lib/werkbank/gate/opencode/wb-gate.js",
         "usr/lib/werkbank/gate/pi/wb-gate.js",
     }),
@@ -1703,6 +1711,11 @@ def pe_merkmale(roh):
         raise ValueError(str(e)) from e
 
 
+def pe_merkmale_probleme(pfad, merkmale):
+    """Problems (code, reason, detail) for each flag of PE_MERKMALE missing from the DllCharacteristics `merkmale` of the file `pfad`."""
+    return [(code, f"DllCharacteristics ohne {name}", f"{pfad}: {merkmale:#06x}") for code, bit, name in PE_MERKMALE if not merkmale & bit]
+
+
 def crt_pruefen(pfade, programme=None):
     """Problems of the C runtime of the programs `pfade`. The target of each file comes from PROGRAMM_ZIELE (programm_ziel) by its
     program: `programme[i]` if given (the MSI build passes the program of the positive list), else the file name without `.exe`.
@@ -1756,9 +1769,7 @@ def crt_pruefen(pfade, programme=None):
         elif wert != LADEFLAG_PFLICHT:
             probleme.append(("crt_ladeflag_falsch", "DependentLoadFlags ist nicht 0x800 (LOAD_LIBRARY_SEARCH_SYSTEM32)",
                              f"{pfad}: {wert:#x}"))
-        for code, bit, name in PE_MERKMALE:
-            if not merkmale & bit:
-                probleme.append((code, f"DllCharacteristics ohne {name}", f"{pfad}: {merkmale:#06x}"))
+        probleme += pe_merkmale_probleme(pfad, merkmale)
     return probleme
 
 
@@ -2011,13 +2022,22 @@ EINRICHTEN_FERTIG_ARGUMENT = "--einrichten"
 EINRICHTEN_AKTION = "WbEinrichten"
 EINRICHTEN_ARGUMENT = "--einrichten"
 EINRICHTEN_BEDINGUNG = f"NOT REMOVE~=\"ALL\" AND (Installed OR {UPGRADE_EIGENSCHAFT})"
+# The raise of the readers of halter\ and halter.json (decision of the orchestrator, 08.12.2026; contract modellweg, OPEN 55): the same
+# rollback and commit action around --einrichten, with its condition and the types of part B4. The rollback action right before it
+# runs when the update or the repair fails at --einrichten or after it, and lowers a place that this run raised (its mark in the level)
+# back to the former list; the commit action right after it runs --einrichten again when the installation went through, which raises
+# nothing then and removes the marks. alt: no rollback and no commit action around --einrichten.
+EINRICHTEN_LESER_ZURUECK_AKTION = "WbEinrichtenZurueck"
+EINRICHTEN_LESER_FERTIG_AKTION = "WbEinrichtenFertig"
 # (action, argument, condition, Execute, Return, type) in the order of the sequence. alt: (action, argument, condition) of the two
-# deferred rows, without the rollback and the commit action of --erst
+# deferred rows, without the rollback and the commit action of --erst; then four rows, without the two around --einrichten
 EINRICHTEN_AKTIONEN = (
     (EINRICHTEN_ZURUECK_AKTION, EINRICHTEN_ZURUECK_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "rollback", "ignore", EINRICHTEN_ZURUECK_TYP),
     (EINRICHTEN_ERST_AKTION, EINRICHTEN_ERST_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP),
     (EINRICHTEN_FERTIG_AKTION, EINRICHTEN_FERTIG_ARGUMENT, EINRICHTEN_ERST_BEDINGUNG, "commit", "ignore", EINRICHTEN_FERTIG_TYP),
-    (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP))
+    (EINRICHTEN_LESER_ZURUECK_AKTION, EINRICHTEN_ZURUECK_ARGUMENT, EINRICHTEN_BEDINGUNG, "rollback", "ignore", EINRICHTEN_ZURUECK_TYP),
+    (EINRICHTEN_AKTION, EINRICHTEN_ARGUMENT, EINRICHTEN_BEDINGUNG, "deferred", "check", EINRICHTEN_TYP),
+    (EINRICHTEN_LESER_FERTIG_AKTION, EINRICHTEN_FERTIG_ARGUMENT, EINRICHTEN_BEDINGUNG, "commit", "ignore", EINRICHTEN_FERTIG_TYP))
 EINRICHTEN_NACH = "InstallServices"
 EINRICHTEN_VOR = "StartServices"
 # OPEN 42 (b), decision of the orchestrator, 03.12.2026: the removal (msiexec /x, REMOVE~="ALL") runs wb-plattform.exe as SYSTEM, one
@@ -2077,6 +2097,13 @@ VORSTART_VOR = "InstallFinalize"
 # and closes the quote (two backslashes before a quote are one backslash for the rules of CommandLineToArgvW). No type-51 row with
 # CustomActionData: an EXE never reads that property. Upgrade and repair run none of the three (decision of the orchestrator,
 # 05.12.2026, point 5).
+# - `--angleichen` right after InstallFiles, only at an upgrade (decision of the orchestrator, 08.12.2026, after the measurement of an
+#   upgrade from a version with an inherited list in the Windows VM, 08.12.2026): CreateFolders sets ORDNER_RECHTE on the folder
+#   alone, and the folders below keep the entries of the drive as a protected copy (Authenticated Users may change the programs).
+#   The action sets the list of the folder and of every entry below it by handle, checks the tree, and checks every file of
+#   manifest.json, whose sha256 it gets as its third argument from this build (the chain MSI -> manifest.json -> files; a user could
+#   change manifest.json under the older version, and the installer does not replace a changed unversioned file). Return checked:
+#   a deviation stops the upgrade with its rollback. Repair runs none of the four.
 ORDNER_PROGRAMM = "WbOrdner"
 # Z12: the one allowed name of the table Binary is this program (decision of the orchestrator, 05.12.2026). alt: none.
 BINARY_ERLAUBT = (ORDNER_PROGRAMM,)
@@ -2086,12 +2113,34 @@ ORDNER_BEDINGUNG_ERST = EINRICHTEN_ERST_BEDINGUNG
 ORDNER_ANLEGEN_AKTION = "WbOrdnerAnlegen"
 ORDNER_ZURUECK_AKTION = "WbOrdnerAnlegenZurueck"
 ORDNER_PRUEFEN_AKTION = "WbOrdnerPruefen"
+ORDNER_ANGLEICHEN_AKTION = "WbOrdnerAngleichen"
+# an upgrade: no product of this version (Installed), an older one found by its UpgradeCode
+ORDNER_BEDINGUNG_UPGRADE = f"NOT Installed AND {UPGRADE_EIGENSCHAFT}"
 ORDNER_ARGUMENT = "\"[INSTALLFOLDER]\\\""
 # (action, argument, Execute, Return, type) of the rows before CreateFolders, in the order of the sequence
 ORDNER_ANLEGEN_AKTIONEN = (
     (ORDNER_ANLEGEN_AKTION, "--anlegen " + ORDNER_ARGUMENT, "deferred", "check", ORDNER_TYP),
     (ORDNER_ZURUECK_AKTION, "--zurueck " + ORDNER_ARGUMENT, "rollback", "ignore", ORDNER_ZURUECK_TYP))
 ORDNER_PRUEFEN = (ORDNER_PRUEFEN_AKTION, "--pruefen " + ORDNER_ARGUMENT, "deferred", "check", ORDNER_TYP)
+SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
+
+
+def ordner_angleichen(manifest_sha256):
+    """The row (action, argument, Execute, Return, type) of `--angleichen` with the sha256 of manifest.json of this build (64 hex digits
+    in lower case, as wb-ordner reads them); ValueError (code, detail) for another text."""
+    if not isinstance(manifest_sha256, str) or not SHA256_HEX.match(manifest_sha256):
+        raise ValueError(("wxs_manifest_sha256", repr(manifest_sha256)))
+    return (ORDNER_ANGLEICHEN_AKTION, f"--angleichen {ORDNER_ARGUMENT} {manifest_sha256}", "deferred", "check", ORDNER_TYP)
+
+
+# The way to replace the files of the older version at an upgrade (decision of the orchestrator, 08.12.2026, after the measurement in
+# the Windows VM): `reinstallmode` (default) sets the property REINSTALLMODE to `amus` (a: every file is replaced), so the upgrade
+# writes every file of the MSI; measured, only this way replaces a changed older tree. `keiner` stays as a switch for measurements: it
+# keeps the rule of the installer, which leaves a versioned file of a higher version and a changed unversioned file; the upgrade then
+# stops (--angleichen with ordner.hash, or error 2753 when an action names the left file). RemoveExistingProducts before
+# InstallInitialize is no way: that order failed with 0xC0000135 (UPGRADE_FOLGE).
+ERSATZWEGE = {"keiner": None, "reinstallmode": "amus"}
+ERSATZWEG_VORGABE = "reinstallmode"
 ORDNER_ANLEGEN_VOR = "CreateFolders"
 ORDNER_ANLEGEN_NACH = "InstallInitialize"
 ORDNER_PRUEFEN_NACH = "InstallFiles"
@@ -2110,20 +2159,35 @@ ORDNER_PROGRAMM_IMPORTE = frozenset(("advapi32.dll", "api-ms-win-core-synch-l1-2
 def ordnerprogramm_pruefen(pfad):
     """Problems (code, reason, detail) of the program wb-ordner.exe for the table Binary: ordner_pe_form (no readable PE32+),
     ordner_import (a DLL outside ORDNER_PROGRAMM_IMPORTE, also one of the C runtime), ordner_ladeflag (DependentLoadFlags is not 0x800),
-    attrappe_im_programm (the marker of the stand-in)."""
+    crt_ohne_dynamic_base, crt_ohne_nx_compat, crt_ohne_high_entropy_va (the flag is missing from DllCharacteristics; table PE_MERKMALE,
+    the codes of crt_pruefen), attrappe_im_programm (the marker of the stand-in). A file that is no PE32+ or whose optional header is too
+    short is ordner_pe_form, as crt_pe_form in crt_pruefen."""
     try:
         with open(pfad, "rb") as f:
             roh = f.read()
         namen = pe_importe(roh)
         art, wert = pe_ladeflag(roh)
+        merkmale = pe_merkmale(roh)
     except (OSError, ValueError) as e:
         return [("ordner_pe_form", "wb-ordner ist keine lesbare PE32+-Datei", f"{pfad}: {e}")]
     probleme = [("ordner_import", "wb-ordner importiert eine DLL ausserhalb der festen Liste", f"{pfad}: {n}")
                 for n in sorted(namen) if n not in ORDNER_PROGRAMM_IMPORTE]
     if art != "ok" or wert != LADEFLAG_PFLICHT:
         probleme.append(("ordner_ladeflag", "DependentLoadFlags von wb-ordner ist nicht 0x800", f"{pfad}: {art} {wert}"))
+    probleme += pe_merkmale_probleme(pfad, merkmale)
     probleme += attrappe_pruefen([pfad])
     return probleme
+
+
+def ordner_tor_aktionen(manifest_sha256):
+    """The rows of the product folder the gate expects; with a sha256 of another form the row of --angleichen keeps that text, so the
+    gate stays red against every built row (fail closed)."""
+    try:
+        angleichen = ordner_angleichen(manifest_sha256)
+    except ValueError:
+        angleichen = (ORDNER_ANGLEICHEN_AKTION, f"--angleichen {ORDNER_ARGUMENT} {manifest_sha256!r} (ungueltig)", "deferred", "check",
+                      ORDNER_TYP)
+    return ORDNER_ANLEGEN_AKTIONEN + (angleichen, ORDNER_PRUEFEN)
 
 
 def msi_guid(art, schluessel):
@@ -2146,7 +2210,7 @@ def wix_datei(ziel):
     return "wix" in teile[:-1] or bool(WIX_NAME.match(teile[-1]))
 
 
-def wxs_text(version, dateien, localdumps):
+def wxs_text(version, dateien, localdumps, *, manifest_sha256, ersatzweg=ERSATZWEG_VORGABE):
     """The source `.wxs` of the MSI for WiX 5 from the staged files `dateien` [(target, art)], without manifest.json, and the keys of
     localdumps.txt `localdumps`; ValueError (code, detail) on a target that breaks the rules. Every file has its own component with a GUID
     from its path; manifest.json is the last file (its own medium 2, so its sequence follows every file of medium 1, the merge module too).
@@ -2154,7 +2218,9 @@ def wxs_text(version, dateien, localdumps):
     A program of DIENSTE gets ServiceInstall and ServiceControl in its component; the keys of LocalDumps and the event sources lie in two
     components of their own; with bin/wb-plattform.exe come the custom actions `--einrichten --erst` and `--einrichten` (part B3) and
     the rollback and the commit action of `--erst` (part B4). Nothing lies below %ProgramData%: --einrichten --erst creates the level. The
-    product folder gets its protected list ORDNER_RECHTE in a component of its own (decision of the orchestrator, 05.12.2026)."""
+    product folder gets its protected list ORDNER_RECHTE in a component of its own (decision of the orchestrator, 05.12.2026).
+    `manifest_sha256` is the sha256 of manifest.json of the build (the third argument of --angleichen), `ersatzweg` a key of
+    ERSATZWEGE."""
     from xml.sax.saxutils import quoteattr
     gesehen = set()
     for ziel, art in dateien:
@@ -2172,6 +2238,9 @@ def wxs_text(version, dateien, localdumps):
             raise ValueError(("wxs_art", f"{ziel} {art}"))
     if not VERSION_MSI.match(version):
         raise ValueError(("wxs_version", version))
+    if ersatzweg not in ERSATZWEGE:
+        raise ValueError(("wxs_ersatzweg", repr(ersatzweg)))
+    ordner_aktionen = ORDNER_ANLEGEN_AKTIONEN + (ordner_angleichen(manifest_sha256), ORDNER_PRUEFEN)
     for schluessel in localdumps:
         if not LOCALDUMPS_ZEILE.match(schluessel + " extern") or localdumps.count(schluessel) > 1:
             raise ValueError(("wxs_localdumps", schluessel))
@@ -2246,21 +2315,26 @@ def wxs_text(version, dateien, localdumps):
     kopf += [
         f"    <Launch Condition={quoteattr(ORDNER_BEDINGUNG)} Message={quoteattr(ORDNER_MELDUNG)} />",
         f"    {PURGE_SICHER}",
+    ]
+    if ERSATZWEGE[ersatzweg]:
+        kopf.append(f"    <Property Id=\"REINSTALLMODE\" Value=\"{ERSATZWEGE[ersatzweg]}\" />")
+    kopf += [
         # the product folder by the program of the table Binary (decision of the orchestrator, 05.12.2026), at every build
         f"    <Binary Id=\"{ORDNER_PROGRAMM}\" SourceFile=\"$(var.OrdnerProgramm)\" />",
     ]
     kopf += [f"    <CustomAction Id=\"{aktion}\" BinaryRef=\"{ORDNER_PROGRAMM}\" ExeCommand={quoteattr(argument)}"
              f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
-             for aktion, argument, ausfuehrung, rueckgabe, _ in ORDNER_ANLEGEN_AKTIONEN + (ORDNER_PRUEFEN,)]
+             for aktion, argument, ausfuehrung, rueckgabe, _ in ordner_aktionen]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         kopf += [f"    <CustomAction Id=\"{aktion}\" FileRef=\"{msi_id('datei', EINRICHTEN_ZIEL)}\" ExeCommand={quoteattr(argument)}"
                  f" Execute=\"{ausfuehrung}\" Impersonate=\"no\" Return=\"{rueckgabe}\" />"
                  for aktion, argument, _, ausfuehrung, rueckgabe, _ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN]
     # --anlegen first, then its rollback (only a folder --anlegen made gets the rollback), both before CreateFolders;
-    # --pruefen right after InstallFiles
+    # --angleichen right after InstallFiles (upgrade), --pruefen right after it (first installation)
     folge = [f"      <Custom Action=\"{ORDNER_ANLEGEN_AKTION}\" Before=\"{ORDNER_ZURUECK_AKTION}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />",
              f"      <Custom Action=\"{ORDNER_ZURUECK_AKTION}\" Before=\"{ORDNER_ANLEGEN_VOR}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />",
-             f"      <Custom Action=\"{ORDNER_PRUEFEN_AKTION}\" After=\"{ORDNER_PRUEFEN_NACH}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />"]
+             f"      <Custom Action=\"{ORDNER_ANGLEICHEN_AKTION}\" After=\"{ORDNER_PRUEFEN_NACH}\" Condition={quoteattr(ORDNER_BEDINGUNG_UPGRADE)} />",
+             f"      <Custom Action=\"{ORDNER_PRUEFEN_AKTION}\" After=\"{ORDNER_ANGLEICHEN_AKTION}\" Condition={quoteattr(ORDNER_BEDINGUNG_ERST)} />"]
     if any(ziel == EINRICHTEN_ZIEL for ziel, _ in dateien):
         for nach, aktionen in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN), (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN)):
             vorher = nach
@@ -2353,7 +2427,8 @@ def befehl_stufen_windows(a):
     with --geruest `test`: missing sources and the lines with a foreign source are left out). Sources: `bin:` from --bindir
     (`<program>.exe`), or from --bindir-gnu for a program whose target is x86_64-pc-windows-gnu (PROGRAMM_ZIELE), `datei:` from the
     work tree, `erzeugt:sbom` from the SBOMs of `./gates.sh licenses`, `fremd:` from --fremd (the file at its target path, its sha256 as
-    in the line)."""
+    in the line). Exit 65 without --bindir-gnu while a program has the target gnu (bindir_gnu_fehlt), and also with --geruest for a
+    missing service of DIENSTE (dienst_fehlt) or a missing own program (programm_fehlt): a scaffold leaves out only the lines fremd:."""
     ref = referenz_laden(a.rust)
     merkmale = []
     if a.geruest:
@@ -2367,19 +2442,26 @@ def befehl_stufen_windows(a):
         if probleme:
             fehler(f"paket.fremd_{probleme[0][0]}", "foreign files of the positive list have not passed their check (bau.py fremd)",
                    [f"{c}: {g}: {d}" for c, g, d in probleme])
+    # the target of every program (PROGRAMM_ZIELE) before anything is staged: --bindir for msvc, --bindir-gnu for gnu, never a file
+    # of the other folder. A program with the target gnu makes --bindir-gnu mandatory, also with --geruest (fail closed in the build,
+    # not at the installation)
+    ziele = {}
+    for _, ziel, q in positiv:
+        if q.startswith("bin:"):
+            try:
+                ziele[ziel] = programm_ziel(q.split(":")[2])
+            except (OSError, SyntaxError, AttributeError) as e:
+                fehler("paket.ziel_unbekannt", "Ziel des Programms nicht lesbar (paket/kreuzbau-crates.py)", [f"{q}: {e}"], 70)
+            if ziele[ziel] not in (ZIEL_MSVC, ZIEL_GNU):
+                fehler("paket.ziel_unbekannt", "Ziel des Programms ist weder msvc noch gnu", [f"{q}: {ziele[ziel]}"])
+    gnu = [f"{ziel} <- {q}" for _, ziel, q in positiv if ziele.get(ziel) == ZIEL_GNU]
+    if gnu and not a.bindir_gnu:
+        fehler("paket.bindir_gnu_fehlt", "--bindir-gnu fehlt, die Positivliste nennt ein Programm mit dem Ziel gnu", gnu)
     behalten, fehlend = [], []
     for art, ziel, q in positiv:
         if q.startswith("bin:"):
-            # the folder of the target of the program (PROGRAMM_ZIELE): --bindir for msvc, --bindir-gnu for gnu; without --bindir-gnu
-            # a gnu program has no source (quelle_fehlt), never a file of the msvc folder
-            try:
-                programm_ziel_wert = programm_ziel(q.split(":")[2])
-            except (OSError, SyntaxError, AttributeError) as e:
-                fehler("paket.ziel_unbekannt", "Ziel des Programms nicht lesbar (paket/kreuzbau-crates.py)", [f"{q}: {e}"], 70)
-            ordner = {ZIEL_MSVC: a.bindir, ZIEL_GNU: a.bindir_gnu}.get(programm_ziel_wert, False)
-            if ordner is False:
-                fehler("paket.ziel_unbekannt", "Ziel des Programms ist weder msvc noch gnu", [f"{q}: {programm_ziel_wert}"])
-            quelle = os.path.join(ordner, q.split(":")[2] + ".exe") if ordner else None
+            ordner = a.bindir_gnu if ziele[ziel] == ZIEL_GNU else a.bindir
+            quelle = os.path.join(ordner, q.split(":")[2] + ".exe")
         elif q.startswith("datei:"):
             quelle = os.path.join(a.rust, q[len("datei:"):])
         elif q.startswith("eigen:"):
@@ -2396,6 +2478,15 @@ def befehl_stufen_windows(a):
             behalten.append((art, ziel, q, quelle))
     if fehlend and not a.geruest:
         fehler("paket.quelle_fehlt", "Quelle fehlt", [f"{ziel} <- {q}" for _, ziel, q in fehlend])
+    # also with --geruest: every service of DIENSTE and every own program (source bin:) lies in the stage. Without a service the MSI
+    # has no ServiceInstall for it and the installation ends with 1603; in a scaffold only the lines fremd: may stay away
+    gestuft = {ziel: art for art, ziel, _, _ in behalten}
+    dienst_fehlt = sorted(z for z in DIENSTE if gestuft.get(z) != "dienst")
+    if dienst_fehlt:
+        fehler("paket.dienst_fehlt", "Dienst fehlt in der Stufe", [f"{z} ({DIENSTE[z][0]})" for z in dienst_fehlt])
+    programm_fehlt = [f"{ziel} <- {q}" for _, ziel, q in fehlend if q.startswith("bin:")]
+    if programm_fehlt:
+        fehler("paket.programm_fehlt", "Programm fehlt in der Stufe", programm_fehlt)
     crates = sorted({q.split(":")[1] for _, _, q, _ in behalten if q.startswith("bin:")})
     zeilen = stueckliste(a.rust, crates)
     if not zeilen:
@@ -2447,13 +2538,41 @@ def localdumps_schluessel(rust):
     return [z.split()[0] for z in text.split("\n") if z.strip() and not z.startswith("#")]
 
 
+def manifest_sha256(stufe):
+    """The sha256 of manifest.json of the staged tree `stufe` (hex, lower case); exit 65 when it is missing."""
+    try:
+        with open(os.path.join(stufe, "manifest.json"), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except OSError:
+        fehler("paket.manifest_fehlt", "manifest.json fehlt in der Stufe", [os.path.join(stufe, "manifest.json")])
+
+
+def wxs_dienste_fehlend(text):
+    """The services of DIENSTE that the source `text` does not install exactly once (element ServiceInstall with their name), sorted.
+    The commands wxs and msi stop on any (fail closed in the build, not with 1603 at the installation)."""
+    import xml.etree.ElementTree as ET
+    namen = [e.get("Name") for e in ET.fromstring(text.encode()).iter("{http://wixtoolset.org/schemas/v4/wxs}ServiceInstall")]
+    return sorted(name for name, _, _, _ in DIENSTE.values() if namen.count(name) != 1)
+
+
+def wxs_erzeugen(a, dateien):
+    """The source of the MSI from the staged files `dateien`; exit 65 if wxs_text refuses them or a service of DIENSTE gets no
+    ServiceInstall."""
+    try:
+        text = wxs_text(a.version, dateien, localdumps_schluessel(a.rust), manifest_sha256=manifest_sha256(a.stufe),
+                        ersatzweg=a.ersatzweg)
+    except ValueError as e:
+        fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
+    fehlend = wxs_dienste_fehlend(text)
+    if fehlend:
+        fehler("paket.wxs_dienst_fehlt", "Quelldatei der MSI installiert nicht jeden Dienst", fehlend)
+    return text
+
+
 def befehl_wxs(a):
     ref = referenz_laden(a.rust)
     dateien = stufe_lesen(ref, a.stufe, a.version, a.geruest)
-    try:
-        text = wxs_text(a.version, dateien, localdumps_schluessel(a.rust))
-    except ValueError as e:
-        fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
+    text = wxs_erzeugen(a, dateien)
     with open(a.aus, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print(a.aus)
@@ -2571,10 +2690,7 @@ def befehl_msi(a):
     for probleme in (crt_pruefen(programme, [n for _, n in paare]), attrappe_pruefen(programme), ordnerprogramm_pruefen(a.ordnerprogramm)):
         if probleme:
             fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
-    try:
-        text = wxs_text(a.version, dateien, localdumps_schluessel(a.rust))
-    except ValueError as e:
-        fehler(f"paket.{e.args[0][0]}", "Quelldatei der MSI nicht erzeugbar", [e.args[0][1]])
+    text = wxs_erzeugen(a, dateien)
     wxs = os.path.join(a.arbeit, "wb.wxs")
     with open(wxs, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -2632,7 +2748,7 @@ def langer_name(wert):
     return wert.split(":")[0].split("|")[-1]
 
 
-def dienste_pruefen(tab, ziele, gefunden, endung):
+def dienste_pruefen(tab, ziele, gefunden, endung, manifest_sha256):
     """Positive lists of part B3 (services, custom action, sequence): problems (code, detail). `gefunden` maps a target in lower case to
     its rows of the table File, `endung` is the suffix of the identifiers of the merge module (or None)."""
     probleme = []
@@ -2672,9 +2788,10 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     for t in ("MsiServiceConfig", "MsiServiceConfigFailureActions"):
         for s in tab.get(t, []):
             probleme.append(("msi_dienst", f"{t}: {s.get('Name')}"))
-    # custom actions: the type-51 rows of the merge module and exactly the four rows of EINRICHTEN_AKTIONEN and the two rows of
+    # custom actions: the type-51 rows of the merge module and exactly the six rows of EINRICHTEN_AKTIONEN and the two rows of
     # ENTFERNEN_AKTIONEN on the file bin/wb-plattform.exe, each with its type (alt: the two deferred rows of --einrichten; part B4 adds
-    # rollback and commit of --erst; OPEN 42 (b) adds the two rows of the removal)
+    # rollback and commit of --erst; OPEN 42 (b) adds the two rows of the removal; the raise of the readers adds rollback and commit
+    # of --einrichten)
     einrichten = EINRICHTEN_ZIEL in {z.lower() for z in ziele}
     eigene = []
     for c in tab.get("CustomAction", []):
@@ -2686,16 +2803,17 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     # A126: one prestart row per program of VORSTART in the tree, on its own file (none without the file)
     vorstart = [(ziel, aktion, argument) for ziel, aktion, argument in VORSTART if ziel in {z.lower() for z in ziele}]
     soll = sorted(soll + [(aktion, VORSTART_TYP, zeile_von(ziel, "File"), argument) for ziel, aktion, argument in vorstart]
-                  # the three rows of the product folder on the program of the table Binary, at every build (05.12.2026)
-                  + [(aktion, typ, ORDNER_PROGRAMM, argument) for aktion, argument, _, _, typ in ORDNER_ANLEGEN_AKTIONEN + (ORDNER_PRUEFEN,)])
+                  # the rows of the product folder on the program of the table Binary, at every build (05.12.2026); --angleichen with
+                  # the sha256 of manifest.json of the staged tree (08.12.2026)
+                  + [(aktion, typ, ORDNER_PROGRAMM, argument) for aktion, argument, _, _, typ in ordner_tor_aktionen(manifest_sha256)])
     if sorted(eigene) != soll:
         probleme.append(("msi_custom_action", f"CustomAction {eigene} statt {soll}"))
     folge = {}
     for s in tab["InstallExecuteSequence"]:
         folge.setdefault(s.get("Action"), []).append(s)
     if einrichten:
-        # InstallServices < rollback of --erst < --einrichten --erst < commit of --erst < --einrichten < StartServices, each once
-        # with its condition (alt: without the rollback and the commit row); StopServices < --entfernen < --entfernen --alles <
+        # InstallServices < rollback of --erst < --einrichten --erst < commit of --erst < rollback of --einrichten < --einrichten <
+        # commit of --einrichten < StartServices, each once with its condition (alt: without the rollback and the commit rows); StopServices < --entfernen < --entfernen --alles <
         # DeleteServices, each once with its condition (OPEN 42 (b))
         for nach, aktionen, vor in ((EINRICHTEN_NACH, EINRICHTEN_AKTIONEN, EINRICHTEN_VOR),
                                     (ENTFERNEN_NACH, ENTFERNEN_AKTIONEN, ENTFERNEN_VOR)):
@@ -2713,16 +2831,18 @@ def dienste_pruefen(tab, ziele, gefunden, endung):
     else:
         for aktion in [a for a, *_ in EINRICHTEN_AKTIONEN + ENTFERNEN_AKTIONEN if a in folge]:
             probleme.append(("msi_custom_action", f"InstallExecuteSequence {aktion} ohne {EINRICHTEN_ZIEL}"))
-    # the product folder: InstallInitialize < --anlegen < its rollback < CreateFolders, and InstallFiles < --pruefen < the
-    # prestart of A126 (when its program lies in the tree) < InstallFinalize; each once, with the condition of a first installation
+    # the product folder: InstallInitialize < --anlegen < its rollback < CreateFolders, and InstallFiles < --angleichen < --pruefen <
+    # the prestart of A126 (when its program lies in the tree) < InstallFinalize; each once, --angleichen with the condition of an
+    # upgrade, the others with the condition of a first installation
     ketten = [[ORDNER_ANLEGEN_NACH] + [a for a, *_ in ORDNER_ANLEGEN_AKTIONEN] + [ORDNER_ANLEGEN_VOR],
-              [ORDNER_PRUEFEN_NACH, ORDNER_PRUEFEN_AKTION] + [a for _, a, _ in vorstart] + [ORDNER_PRUEFEN_VOR]]
-    eigen = {a for a, *_ in ORDNER_ANLEGEN_AKTIONEN} | {ORDNER_PRUEFEN_AKTION}
+              [ORDNER_PRUEFEN_NACH, ORDNER_ANGLEICHEN_AKTION, ORDNER_PRUEFEN_AKTION] + [a for _, a, _ in vorstart] + [ORDNER_PRUEFEN_VOR]]
+    eigen = {a: ORDNER_BEDINGUNG_ERST for a, *_ in ORDNER_ANLEGEN_AKTIONEN}
+    eigen.update({ORDNER_PRUEFEN_AKTION: ORDNER_BEDINGUNG_ERST, ORDNER_ANGLEICHEN_AKTION: ORDNER_BEDINGUNG_UPGRADE})
     for namen in ketten:
         kette = [folge.get(n, []) for n in namen]
         try:
             gut = (all(len(z) == 1 for z in kette)
-                   and all(z[0].get("Condition") == ORDNER_BEDINGUNG_ERST for n, z in zip(namen, kette) if n in eigen)
+                   and all(z[0].get("Condition") == eigen[n] for n, z in zip(namen, kette) if n in eigen)
                    and all(int(a[0]["Sequence"]) < int(b[0]["Sequence"]) for a, b in zip(kette, kette[1:])))
         except (KeyError, ValueError):
             gut = False
@@ -2777,7 +2897,7 @@ def registry_pruefen(tab, localdumps, komponenten, endung):
     return probleme
 
 
-def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
+def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps, manifest_sha256, ersatzweg=ERSATZWEG_VORGABE):
     """The table gate of the MSI (contract, "Tabellentor"): problems (code, detail) for the text of msi-tabellen.ps1, the targets of the
     staged tree `ziele` (without manifest.json), the version of the build, the package version of merge-module.txt and the keys of
     localdumps.txt. Empty: green."""
@@ -2907,13 +3027,18 @@ def msi_tabellen_pruefen(text, ziele, version, mergemodul_fassung, localdumps):
         probleme.append(("msi_upgrade_folge", f"RemoveExistingProducts {alt_weg or '-'}, InstallFiles {dateien_seq or '-'}, "
                                               f"InstallFinalize {ende_seq or '-'}"))
     # part B3: services, the custom action --einrichten and its place in the sequence, the values of LocalDumps and the event sources
-    probleme += dienste_pruefen(tab, ziele, gefunden, endung)
+    probleme += dienste_pruefen(tab, ziele, gefunden, endung, manifest_sha256)
     probleme += registry_pruefen(tab, localdumps, komponenten, endung)
     for f in eigene:
         k = komponenten.get(f["Component_"])
         if k and ordnerpfad(k["Directory_"]).startswith("CommonAppDataFolder/"):
             probleme.append(("msi_lauf", f"Datei unter ProgramData: {f['File']}"))
     eig = {e["Property"]: e["Value"] for e in tab["Property"]}
+    # the way to replace the files (ERSATZWEGE, `ersatzweg` of the build): exactly one row REINSTALLMODE with the value of the way,
+    # none for `keiner`
+    werte = [e["Value"] for e in tab["Property"] if e["Property"] == "REINSTALLMODE"]
+    if ersatzweg not in ERSATZWEGE or werte != [w for w in (ERSATZWEGE[ersatzweg],) if w]:
+        probleme.append(("msi_ersatzweg", f"REINSTALLMODE {werte} statt {ersatzweg}"))
     if eig.get("ProductVersion") not in (version, version + ".0"):
         probleme.append(("msi_version", f"ProductVersion {eig.get('ProductVersion')} statt {version}"))
     if eig.get("UpgradeCode") != msi_guid("upgrade", "windows-x64"):
@@ -2930,7 +3055,8 @@ def befehl_msi_tor(a):
     zeile = mergemodul_lesen(a.rust)
     with open(a.tabellen, encoding="utf-8") as f:
         text = f.read()
-    probleme = msi_tabellen_pruefen(text, [z for z, _ in dateien], a.version, zeile["fassung"], localdumps_schluessel(a.rust))
+    probleme = msi_tabellen_pruefen(text, [z for z, _ in dateien], a.version, zeile["fassung"], localdumps_schluessel(a.rust),
+                                    manifest_sha256(a.stufe), a.ersatzweg)
     if probleme:
         sys.stderr.write(f"paket.{probleme[0][0]}: Tabellen der MSI verletzen den Vertrag\n")
         for code, detail in probleme[:40]:
@@ -3004,6 +3130,7 @@ def main():
     wx.add_argument("--version", required=True)
     wx.add_argument("--aus", required=True)
     wx.add_argument("--geruest", action="store_true")
+    wx.add_argument("--ersatzweg", choices=sorted(ERSATZWEGE), default=ERSATZWEG_VORGABE)
     ms = s.add_parser("msi")
     ms.add_argument("--rust", required=True)
     ms.add_argument("--stufe", required=True)
@@ -3015,12 +3142,15 @@ def main():
     # wb-ordner.exe of its own build (static C runtime), the program of the table Binary (decision of the orchestrator, 05.12.2026)
     ms.add_argument("--ordnerprogramm", required=True)
     ms.add_argument("--geruest", action="store_true")
+    # the way to replace the files of the older version at an upgrade (ERSATZWEGE; decision of the orchestrator, 08.12.2026)
+    ms.add_argument("--ersatzweg", choices=sorted(ERSATZWEGE), default=ERSATZWEG_VORGABE)
     mt = s.add_parser("msi-tor")
     mt.add_argument("--rust", required=True)
     mt.add_argument("--stufe", required=True)
     mt.add_argument("--version", required=True)
     mt.add_argument("--tabellen", required=True)
     mt.add_argument("--geruest", action="store_true")
+    mt.add_argument("--ersatzweg", choices=sorted(ERSATZWEGE), default=ERSATZWEG_VORGABE)
     a = p.parse_args()
     if a.cmd in ("stufen-windows", "wxs", "msi", "msi-tor"):
         if not VERSION_MSI.match(a.version):

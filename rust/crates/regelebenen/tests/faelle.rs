@@ -18,11 +18,17 @@
 //!   whole; a result with prices, one without and every code in at least one case.
 //! - `faelle-modellklassen/` with `erwartet-modellklassen/` (15.20): `modellklassen::wirksam` for the state and the person of each
 //!   case, the list as a whole; an empty list, a selection and every code in at least one case.
+//! - `faelle-pflichten/` with `erwartet-pflichten/` (15.19.2): `pflichten::datei` for the settings file and the state of each
+//!   case, the bytes and the notices as a whole, and every code in at least one case.
+//! - `faelle-inventar/` with `erwartet-inventar/` (15.19.3): `inventar::inventar`, inventory and export as a whole, and every code
+//!   in at least one case.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use regelebenen::inventar::{self, Inventarfehler};
 use regelebenen::katalog::LESEKLASSEN;
+use regelebenen::pflichten::{self, KUNDE_UNBEKANNT, Pflichtfehler};
 use regelebenen::vorgabe::{self, Angabe, Art, Lage, Vorgabefehler, Vorgabehinweis};
 use regelebenen::{Code, Stand, Werte, frist, setzen, sicht};
 use regelebenen::{auswertung, gate, kosten, modellklassen};
@@ -465,6 +471,81 @@ fn faelle_gate() {
     .into_iter()
     .collect();
     assert_eq!(codes, soll, "a file and every code in at least one case");
+}
+
+/// The text of the field `datei` of a case as bytes.
+fn datei_von(fall: &Value) -> &[u8] {
+    fall["datei"].as_str().expect("datei").as_bytes()
+}
+
+/// Every code of the cases in `codes` and the expected set: a result without a code and every code of the list.
+fn alle_codes(codes: &BTreeSet<Option<String>>, soll: &[&str]) {
+    let soll: BTreeSet<Option<String>> = std::iter::once(None)
+        .chain(soll.iter().map(|c| Some((*c).to_owned())))
+        .collect();
+    assert_eq!(codes, &soll, "a result and every code in at least one case");
+}
+
+#[test]
+fn faelle_pflichten() {
+    let alle = faelle("faelle-pflichten", "erwartet-pflichten");
+    assert!(alle.len() >= 10, "{} cases", alle.len());
+    let mut codes: BTreeSet<Option<String>> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+        let ist = match pflichten::datei(datei_von(fall), &stand) {
+            Ok(p) => json!({
+                "code": null, "schluessel": null, "einst": null,
+                "pflichtendatei": String::from_utf8(p.datei).expect("utf-8"),
+                "hinweise": p.kunde_unbekannt.iter().map(|i| json!({"code": KUNDE_UNBEKANNT, "index": i})).collect::<Vec<_>>(),
+            }),
+            Err(f) => json!({
+                "code": f.code(),
+                "schluessel": match f { Pflichtfehler::Wert(s) => Value::from(s), Pflichtfehler::Datei(_) => Value::Null },
+                "einst": match f { Pflichtfehler::Datei(e) => Value::from(e), Pflichtfehler::Wert(_) => Value::Null },
+                "pflichtendatei": null, "hinweise": [],
+            }),
+        };
+        assert_eq!(&ist, soll, "{name}");
+        codes.insert(soll["code"].as_str().map(str::to_owned));
+    }
+    alle_codes(
+        &codes,
+        &["ebenen.firmenwert_ungueltig", "ebenen.datei_ungueltig"],
+    );
+}
+
+#[test]
+fn faelle_inventar() {
+    let alle = faelle("faelle-inventar", "erwartet-inventar");
+    assert!(alle.len() >= 10, "{} cases", alle.len());
+    let mut codes: BTreeSet<Option<String>> = BTreeSet::new();
+    for (name, fall, soll) in &alle {
+        let stand = Stand::aus_wert(&fall["stand"]).expect("state");
+        let ist = match inventar::inventar(datei_von(fall), &stand) {
+            Ok(i) => json!({
+                "code": null, "schluessel": null, "einst": null,
+                "inventar": String::from_utf8(i.json()).expect("utf-8"),
+                "export": String::from_utf8(i.export()).expect("utf-8"),
+            }),
+            Err(f) => json!({
+                "code": f.code(),
+                "schluessel": match f { Inventarfehler::Wert(s) => Value::from(s), _ => Value::Null },
+                "einst": match f { Inventarfehler::Datei(e) => Value::from(e), _ => Value::Null },
+                "inventar": null, "export": null,
+            }),
+        };
+        assert_eq!(&ist, soll, "{name}");
+        codes.insert(soll["code"].as_str().map(str::to_owned));
+    }
+    alle_codes(
+        &codes,
+        &[
+            "ebenen.firmenwert_ungueltig",
+            "ebenen.inventar_aus",
+            "ebenen.datei_ungueltig",
+        ],
+    );
 }
 
 /// Case G-14 of the contract `gate` (`rust/spec/gate/faelle/g-14.json`, probe `eigene-liste-ersetzt-vorgabe-nicht`): the rule file of

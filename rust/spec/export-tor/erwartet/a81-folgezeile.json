@@ -1,0 +1,349 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "kommentar-slash",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "kommentar-raute",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "zitat",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "stern",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 2,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "html",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "sql",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "semikolon",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "weiches-trennzeichen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "doc-rust",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "doc-modul",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "doc-block",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "doc-block-ausruf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "doc-javadoc",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 2,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "format-richtung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "format-umkehr",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "format-isolat",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "format-unsichtbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "format-vor-zeichen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "zeichen-mitten",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "kommentar-absatz",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "anderes-zeichen",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "doc-mitten",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "sichtbarer-punkt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "zeichen-mitten: nur am Anfang einer Folgezeile; kommentar-absatz: eine leere Kommentarzeile trennt wie eine Leerzeile; anderes-zeichen: % steht nicht in der Liste"
+ ]
+}

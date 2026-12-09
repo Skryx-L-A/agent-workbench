@@ -26,7 +26,7 @@ Mutanten folgen mit dem Bau.
 | `erststart.json` | das Erststart-Profil für den ersten echten Start mit Token (Fassung 2, Abschnitt „Erststart-Profil“) |
 | `faelle/<name>.json` | Eingabe: `beschreibung` und die Datei als `text` (UTF-8) oder `b64` (rohe Bytes) |
 | `erwartet/<name>.json` | `{"gueltig": true}` oder `{"gueltig": false, "code": "einst.<code>"}`; ein gültiger Fall zum Block `effort` trägt dazu `efforts`, eine Liste von `{"harness", "route", "modell", "erlaubt"}` mit den erlaubten Efforts nach der Regel des Blocks |
-| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle, deren Bau noch aussteht, in derselben Form wie `faelle/` und `erwartet/`; heute leer, die Ordner fehlen. Die Fälle der Fassung 3 (Nachtrag 03.12.2026) sind mit dem Bau nach `faelle/` und `erwartet/` gezogen, und `faelle/fassung-3` ist entfallen (ersetzt durch `fassung-4` und `fassung-3-form-1`). alt: „die Fälle der Fassung 3 (Nachtrag 03.12.2026) bis zu ihrem Bau“ |
+| `faelle-ausstehend/<name>.json`, `erwartet-ausstehend/<name>.json` | Fälle, deren Bau noch aussteht, in derselben Form wie `faelle/` und `erwartet/`; heute leer, die Ordner fehlen. Die neun Fälle zu den Betreiberpflichten (Abschnitt „Betreiberpflichten“) sind mit dem Bau am 04.12.2026 nach `faelle/` und `erwartet/` gezogen. alt: „seit dem 04.12.2026 die neun Fälle zu den Betreiberpflichten (Abschnitt „Betreiberpflichten“).“ Die Fälle der Fassung 3 (Nachtrag 03.12.2026) sind mit dem Bau nach `faelle/` und `erwartet/` gezogen, und `faelle/fassung-3` ist entfallen (ersetzt durch `fassung-4` und `fassung-3-form-1`). alt: „die Fälle der Fassung 3 (Nachtrag 03.12.2026) bis zu ihrem Bau“ |
 | `bau-faelle.py` | erzeugt `faelle/`, `erwartet/`, `faelle-ausstehend/`, `erwartet-ausstehend/`, `vorfuehrung.json` und `erststart.json`. Die Fälle zum Block `effort` (Nachtrag 26.11.2026) standen bis zum Bau in `faelle-ausstehend/` und `erwartet-ausstehend/`; seit dem 27.11.2026 stehen sie in `faelle/` und `erwartet/`. Seit dem 03.12.2026 standen dort bis zum Bau die Fälle der Fassung 3; seit dem Bau stehen sie in `faelle/` und `erwartet/` |
 | `pruefen.py` | prüft Paarung, Größe, JSON-Lesen und Schema gegen die Fälle, auch gegen die ausstehenden, falls es welche gibt |
 
@@ -346,6 +346,18 @@ dort Pflicht. Geschlossene Form. Doppelt heißt: dasselbe Paar `host`/`port` zwe
   Teil, mit `//` oder mit `%` im Pfad lehnt er ab, bevor er vergleicht. Methode und Pfad setzt er an jedem Ziel mit
   `kopf-einsetzen` durch. Ein Verstoß bekommt 403 und eine Protokollzeile, die ihn von einer erlaubten Anfrage
   unterscheidet (Vertrag 8, Protokollzeile).
+
+**Kein Tunnel zu einem Git-Host** (`einst.verbinden_git_host`, Stufe 41, Nachtrag 08.12.2026, Entscheid des Inhabers des
+Export-Tors): Ein Ziel mit `verbinden` darf nicht Port 22, 2222, 7999 (Bitbucket Server) oder 29418 (Gerrit; D6) haben und nicht `github.com`, `gitlab.com`, `bitbucket.org`,
+`codeberg.org`, `dev.azure.com`, `vs-ssh.visualstudio.com`, `gitea.com`, `sr.ht` (sourcehut) oder eine Unterdomäne davon sein
+(`altssh.bitbucket.org`, `ssh.dev.azure.com`, `git.sr.ht`), auch nicht in Unterdomänen-Form (`*.github.com`); ebenso kein Name,
+dessen erster Teil `git` ist (`git.firma.example`; Nachtrag 08.12.2026, G3, Fälle `verbinden-git-…`). Die Liste ist Bequemlichkeit,
+die Grenze ist E5; selbst gehostete Git-Server fängt nur die Netzgrenze (OPEN 20 bleibt).
+alt: nur Port 22, `github.com` und `gitlab.com`; bis D6 ohne 7999 und 29418. Der Vergleich nimmt den Host ohne `*.`, ohne Punkte am Ende und ohne
+Groß- und Kleinschreibung; eine solche Schreibweise meldet zuvor Stufe 25 (Fälle `verbinden-git-…`). Grund: Durch einen
+Tunnel ginge ein `git push` am Export-Tor vorbei, das nur den Push über den Hook sieht. `http-lesen` und `kopf-einsetzen`
+bleiben erlaubt, denn dort sieht der Modellweg jede Anfrage (Fall `gueltig-kopf-github`). alt: Ein Tunnel durfte jeden Host
+erreichen.
 
 **Zwei Regeln für eine Cloud-Route mit Schlüssel** (mindestens ein Ziel mit `schluessel: true`):
 
@@ -709,6 +721,42 @@ Nutzer (`rust/spec/regelebenen/README.md`, Abschnitt 15.15). So gibt es eine Que
 - **Kein Schalter.** Es gibt keinen Schlüssel, der das Gate abschaltet oder lockert, weder hier noch in den Ebenen (A02; Abschnitt 15.1 von
   `regelebenen`).
 
+## Betreiberpflichten (Nachtrag 04.12.2026, Auftrag des Orchestrators; A77, A78, A94; gebaut)
+
+alt: Titel „… A77, A78, A94; ausstehend)“; Abschnitt 15.19 von `regelebenen`, alt: „15.16“.
+
+**Kein Feld in der Einstellungsdatei.** Die Optionen „KI-Kennzeichnung prüfen“ (A77) und „Entwurfsmarkierung“ (A78), die Option „Inventar“
+und die Pflegefelder des Inventars (A94) sind Schlüssel der Ebene `firma` von `regelebenen` (`rust/spec/regelebenen/README.md`, Abschnitt
+15.19: `optionen.ki_kennzeichnung`, `optionen.entwurfsmarkierung`, `export_tor.entwurf_sperrt`, `optionen.inventar`,
+`inventar.pflege`; alt: ohne `export_tor.entwurf_sperrt`). Der Lader dort gibt zwei
+Ausgaben: die **Pflichtendatei** (`regelebenen::pflichten::datei`) für Export-Tor, Gate und Betrieb und das **Inventar** mit Export
+(`regelebenen::inventar::inventar`). Das folgt dem Muster „Block `gate`“ und dem Nachtrag des Orchestrators zum Auftrag vom 04.12.2026:
+Neue Schlüssel kommen als Ausgabe des Laders, außer ein Leser braucht die Einstellungsdatei selbst.
+
+- **Grund gegen eine neue Fassung (Muster Fassung 3).** Kein Leser der Pflichten liest diese Datei. Eine Fassung 4 brächte die Pflichten
+  nur in Dateien der neuen Fassung, nicht in das Erststart-Profil der Fassung 2 (OPEN 19), und deutete den Fall `fassung-4`
+  (`einst.fassung_unbekannt`) um. Die Ausgabe des Laders wirkt mit jeder Fassung (hergeleitet).
+- **Unabhängig von der Fassung.** Die Pflichtendatei liest diese Datei nicht. Das Inventar liest sie (Routen, Modelle an Routen, Block
+  `harness`, Block `mcp`) in jeder Fassung; eine Datei, die diesen Vertrag nicht besteht, ist dort `ebenen.datei_ungueltig` mit dem Code
+  der Stufe hier.
+- **Die Schlüssel bleiben unbekannt.** `pflichten`, `inventar` und `optionen` auf oberster Ebene, `ki_kennzeichnung` an einem Kunden und
+  ein Pflegefeld (`zweck`, `verantwortlich`, `status`, `pruefdatum`) an einer Route, einem Server von `mcp` oder dem Eintrag `copilot` von
+  `harness` sind in jeder Fassung `einst.schluessel_unbekannt` (Stufe 3). Es gibt keinen neuen Code und keine neue Stufe.
+- **Leere Pflegefelder sperren nichts.** Weil kein Pflegefeld in dieser Datei steht, ändert die Pflege nichts an Routen, Netzzielen und
+  Start.
+- **Fälle** (in `faelle/` und `erwartet/`, erzeugt von `bau-faelle.py`): `gueltig-inventar-a94` (gültig; die Ausgangslage von A94 mit
+  2 Routen, 2 Modellen, 1 Harness, 1 MCP-Server; `regelebenen` baut daraus das Inventar, und sein `pruefen.py` vergleicht beide Dateien),
+  `pflichten-in-fassung-3`, `pflichten-in-fassung-2`, `inventar-in-fassung-3`, `optionen-in-fassung-3`, `kunde-mit-kennzeichnung`,
+  `route-mit-zweck`, `mcp-mit-verantwortlich` und `harness-mit-status` (je `einst.schluessel_unbekannt`). Das Crate besteht sie
+  (`tests/faelle.rs` liest `faelle/`). alt: „(ausstehend, `faelle-ausstehend/` und `erwartet-ausstehend/` …) Diese neun Fälle besteht das
+  heutige Crate nach der Prüfreihenfolge schon (hergeleitet, nicht gemessen); sie stehen ausstehend, weil sie zur ungebauten
+  Schnittstelle gehören. Rot sind die Fälle von `regelebenen` (Abschnitt 15.16). Mit dem Bau ziehen sie nach `faelle/` und `erwartet/`.“
+- **Quelle der Datei des Inventars** (Entscheid P5, 04.12.2026): die Datei aus `lauf.einstellungen` der Startdatei,
+  gelesen wie im Dienst (Pfad nur aus der Startdatei, höchstens 65 536 Byte, über dieses Crate). Eine Datei, die dieses Crate ablehnt,
+  ist für das Inventar unlesbar und ergibt nie ein leeres Inventar (`regelebenen`, Abschnitt 15.19.3).
+- **Kunden für die KI-Kennzeichnung** (Entscheid P3): `regelebenen::pflichten::datei` liest `kunden` dieser Datei. Ein Kunde der Option
+  ohne Gegenstück hier gibt dort einen Hinweis mit seinem Index, nie mit dem Namen (`regelebenen`, Abschnitt 15.19.2).
+
 ## Preis je Route (Nachtrag 04.12.2026; Auftrag des Orchestrators, 04.12.2026; abgestimmt mit dem Vertrag modellweg)
 
 **Kein Feld in der Einstellungsdatei.** Der Preis je Route und Modell (A85) steht in keiner Fassung dieser Datei. Er ist eine Ausgabe
@@ -988,6 +1036,7 @@ sie unverändert an die Ansicht durch.
 | 38 | `einst.leseklasse_ebene` | Fassung 3 (Nachtrag 03.12.2026): `ebene` eines Eintrags in `leseklassen` ist weder `nutzer` noch `gruppe` | `Ebene der Leseklasse unbekannt` |
 | 39 | `einst.leseklasse_pseudonym` | Fassung 3: `wer` eines Eintrags mit `ebene: nutzer` ist kein Pseudonym `^ps_[0-9a-f]{32}$` | `Nutzer der Leseklasse ohne Pseudonym` |
 | 40 | `einst.oeffentlich_ohne_name` | Fassung 3: `ziel_oeffentlich: true` an einer Cloud-Route oder an einer lokalen Route mit IPv4-Ziel | `oeffentliches Ziel ohne Namen` |
+| 41 | `einst.verbinden_git_host` | Fassung 2 (Nachtrag 08.12.2026): ein Ziel mit `verbinden` hat Port 22, 2222, 7999 oder 29418, einen Host der Liste der Git-Hosts oder eine Unterdomäne davon, oder einen Namen mit `git` als erstem Teil | `Tunnel zu einem Git-Host` |
 
 Die Stufen 8, 9, 10 und 12 gelten in Fassung 3 auch für `leseklassen` (Abschnitt „Fassung 3“).
 
@@ -999,8 +1048,8 @@ Dazu kommt ein Code, den nur das Programm „Lauf starten“ meldet, weil er den
 Eine Bibliothek (künftig Crate `einstellungen` unter `rust/crates/einstellungen`) liest und prüft die Datei. Dieser
 Vertrag beschreibt nur die Schnittstelle; gebaut wird sie in einer späteren Fassung.
 
-- `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34 und 37 aus (mit dem Block `effort` 1 bis 37, mit Fassung 3
-  1 bis 40). Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
+- `lesen(bytes) -> Result<Einstellungen, Fehler>`: führt die Stufen 1 bis 34, 37 und 41 aus (mit dem Block `effort` 1 bis 37 und 41,
+  mit Fassung 3 1 bis 41). alt: ohne Stufe 41. Eine Leserin, die nur Fassung 1 kennt, führt die Stufen 1 bis 17 aus und meldet für `fassung: 2` den Code
   `einst.fassung_unbekannt`; eine Leserin bis Fassung 2 meldet ihn für `fassung: 3`.
 - `Fehler::code() -> &'static str` gibt den Code aus der Tabelle; `Fehler::grund() -> &'static str` den festen
   Grund aus der Tabelle (ASCII, ohne Pfad und ohne Inhalt der Datei).
@@ -1026,7 +1075,7 @@ doppelter Schlüssel, UTF-8) stimmen mit dem erwarteten Code; das Schema nimmt j
 Fall der Stufen 3 bis 9, 11, 16, 18 bis 20, 23 bis 32, 34 und 37 bis 40 ab; das gilt auch für die Fälle der Fassung 3 (alt: „die ausstehenden Fälle“).
 Für `leseklassen` erst mit dem Bau prüfbar (das Crate prüft sie, `tests/faelle.rs`): das Doppel (Stufe 10), die Klasse in `klassen` (Stufe 12) und `3.0` gegen `3`. Erst mit dem Bau prüfbar sind: Stufe 33 (Querverweis zwischen `lesen` und `schreiben`) und das Doppel in `werkzeuge_ohne_rueckfrage` (Stufe 10, wie bei den Listen von `mcp`), Stufe 10 für Routen und Kunden (JSON Schema
 vergleicht dort ganze Objekte), Stufen 12 bis 15 und 17 (Querverweise), Stufen 21 und 22 (Portwert und Hostregel des
-Ziels), IPv4-Teile über 255 (Fall `ziel-form-ipv4-256`), die Reihenfolge der Stufen und `1.0` gegen `1` (JSON Schema
+Ziels), Stufe 41 (Git-Host eines Tunnels, Fälle `verbinden-git-…`), IPv4-Teile über 255 (Fall `ziel-form-ipv4-256`), die Reihenfolge der Stufen und `1.0` gegen `1` (JSON Schema
 hält beide für gleich).
 
 ```sh
@@ -1172,6 +1221,11 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     Abschnitt 15.14). alt: „Das Paket liefert das Erststart-Profil als Fassung 3, sobald Fassung 3 gebaut ist.“ Grund für das Nicht-Heben: Ein Lader, der Dateien still umschreibt, ändert Regeln ohne Zutun der IT oder der
     Person; aus ist die sichere Seite. Ein ausdrückliches Werkzeug zum Heben kann später kommen, wenn ein Bestand an Dateien der
     Fassung 2 es braucht; dann mit einem neuen OPEN. alt: „Die Felder `leseklassen` und `herabstufen` gibt es nur in Fassung 3. Die Vorführdatei und das Erststart-Profil sind Fassung 2. Heute schreibt der Lader beide Felder nur in eine Datei der Fassung 3; sonst liest niemand, und Herabstufen bleibt aus (fail closed). Ein Heben wäre eine Änderung, die die Person nicht geschrieben hat, und berührt Punkt 2a des Nachtrags „Arbeitskopie nach E4“ im Vertrag `dienst` (Fassung 1 bleibt unverändert). Empfehlung: kein Heben durch den Lader; das Paket liefert das Erststart-Profil als Fassung 3, sobald Fassung 3 gebaut ist. Entscheid beim Orchestrator.“
+20. **Tunnel zu Git-Hosts (Nachtrag 08.12.2026, G3).** Stufe 41 sperrt eine feste Liste von Git-Hosts, jeden Namen mit `git` als erstem
+    Teil und die Ports 22, 2222, 7999 und 29418. Ein selbst betriebener Git-Server unter einem anderen Namen, ein Name, der per DNS auf einen Git-Host
+    zeigt, und die Hosts der Zielrepos des Export-Tors bleiben per `verbinden` erreichbar. Grund für den Aufschub: Die Grenze ist die
+    Netzgrenze (E5); eine Liste von Namen bleibt Bequemlichkeit. Empfehlung: `verbinden` nur mit einer Erlaubnisliste des Admins oder
+    gar nicht neben Kundendaten; Entscheidung beim Vertragsinhaber.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

@@ -27,7 +27,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.frist: Frist ueberschritten\"}\n",
-        "stderr": "wb-gate: gate.frist\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.frist\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       },
       "hoechstens_ms": 2500
     },
@@ -52,7 +52,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.frist\",\"grund\":\"Frist ueberschritten\"}\n",
-        "stderr": "wb-gate: gate.frist\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.frist\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       },
       "hoechstens_ms": 2500
     },
@@ -74,7 +74,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.frist: Frist ueberschritten\"}\n",
-        "stderr": "wb-gate: gate.frist\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.frist\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       },
       "hoechstens_ms": 2500
     },
@@ -96,7 +96,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.frist\",\"grund\":\"Frist ueberschritten\"}\n",
-        "stderr": "wb-gate: gate.frist\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.frist\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       },
       "hoechstens_ms": 2500
     }

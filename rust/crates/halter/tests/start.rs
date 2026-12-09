@@ -37,16 +37,44 @@ fn root_uid() -> u32 {
     std::fs::metadata("/usr").expect("/usr").uid()
 }
 
-fn ordner() -> PathBuf {
-    neuer_ordner(Path::new(env!("CARGO_TARGET_TMPDIR")))
+/// The magic number of tmpfs in `statfs` (`TMPFS_MAGIC` of the kernel).
+const TMPFS_MAGIC: u64 = 0x0102_1994;
+
+/// A short folder on a tmpfs for the set-ups: `/dev/shm`, else `XDG_RUNTIME_DIR` (the runtime folder of the product is one);
+/// `None` if neither is a tmpfs. After SIGTERM the process of the holder ends only when each of its threads is back from the
+/// kernel. With a login in the store the thread of the own query writes its list below the home with `fsync` right after the
+/// start. Measured on btrfs under load: the main thread had ended 2 ms after SIGTERM, the writing thread stayed in the state D
+/// for up to 1.3 s more (300 ends). Without a login the holder ended within 0.21 s, with the home on a tmpfs within 0.04 s
+/// (150 ends each). Four tests once failed together with no end within the 20 s of [`beenden`]. On a tmpfs no call waits for a disk: the tests
+/// measure the end of the program, not the disk.
+fn tmpfs() -> Option<PathBuf> {
+    std::iter::once(PathBuf::from("/dev/shm"))
+        .chain(std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from))
+        .find(|p| {
+            p.is_absolute()
+                && p.as_os_str().len() <= 48
+                && p.is_dir()
+                && rustix::fs::statfs(p.as_path())
+                    .is_ok_and(|s| u64::try_from(s.f_type).ok() == Some(TMPFS_MAGIC))
+        })
 }
 
-/// A short folder for the socket (a Unix socket path has at most 107 bytes): below `TMPDIR` if that is short (the
-/// enclosure sets it), else below `$HOME/.cache`, as the suites with a socket do.
+/// The folder of a set-up (configuration, files of the accounts, home with the store): on a tmpfs, else below the folder
+/// of the test target.
+fn ordner() -> PathBuf {
+    let basis = tmpfs().unwrap_or_else(|| PathBuf::from(env!("CARGO_TARGET_TMPDIR")));
+    neuer_ordner(&basis)
+}
+
+/// A short folder for the socket (a Unix socket path has at most 107 bytes): on a tmpfs, else below `TMPDIR` if that is
+/// short (the enclosure sets it), else below `$HOME/.cache`, as the suites with a socket do.
 fn kurzer_ordner() -> PathBuf {
-    let basis = std::env::var_os("TMPDIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute() && p.as_os_str().len() <= 48)
+    let basis = tmpfs()
+        .or_else(|| {
+            std::env::var_os("TMPDIR")
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute() && p.as_os_str().len() <= 48)
+        })
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".cache"));
     neuer_ordner(&basis)
 }

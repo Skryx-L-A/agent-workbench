@@ -1394,6 +1394,9 @@ def _versuch(L, start):
     return erg
 
 
+KUNDE_ROUTE_GESPERRT = "start.kunde_route_gesperrt"  # Code der Bruecke, wenn die Kundenachse beim Start die Route sperrt (E6)
+
+
 def e6(L):
     s = Schritt("E6", "Die Ordnermarke haelt")
     k = L.k
@@ -1420,6 +1423,7 @@ def e6(L):
     cloud = dict(L.start_dict("cloud"), kunde=k["kunde"])
     lokal2 = dict(L.start_dict("lokal"), kunde=k["kunde2"])
     versuche = []
+    sperre = {}  # Name eines Versuchs, den schon die Bruecke vor jeder Sitzung abweisen muss -> erwarteter Code der Antwort
     gestoppt = False
     # pi-Betrieb: kein Start des Harness der Cloud-Route (ohne Konto wiese `lauf` ihn schon bei der Modellliste ab, vor der Ordnermarke)
     for name, pfad in (() if L.pi else (("O1", o1), ("O1/u", u), ("Elternordner von O1", eltern), ("Symlink auf O1", link))):
@@ -1429,13 +1433,31 @@ def e6(L):
         versuche.append(("copilot " + name, v, ok_["hoeher"]))
         if v["laeuft"] and L.max_starts is not None:
             gestoppt = True  # jeder weitere Versuch waere ein weiterer Start der CLI
-    for name, pfad in (("O1", o1), ("O1/u", u)):
-        v = _versuch(L, dict(lokal2, arbeitsordner=pfad))
-        versuche.append(("lokal fuer k-sued " + name, v, ok_["anderer"]))
+    # Kundenachse beim Start (Entscheid des Orchestrators, 08.12.2026): Mit den Basis-Einstellungen erlaubt `k-sued` keine Route
+    # (`erlaubt: []`, S5 braucht das). Die Bruecke weist den Start darum vor jeder Sitzung ab, ohne Kind. Die Attrappe bildet diese
+    # Stufe nicht nach (sie liesse den Start zur Ordnermarke durch); der Versuch laeuft nur gegen das echte Ziel.
+    if k["ziel"] == "echt":
+        name = "lokal fuer k-sued O1 (Basis)"
+        versuche.append((name, _versuch(L, dict(lokal2, arbeitsordner=o1)), None))
+        sperre[name] = ok_.get("kundenachse", KUNDE_ROUTE_GESPERRT)
+    # (b) Ordnermarke: Erst mit der Freigabe von `lokal` fuer `k-sued` (Einstellungen `ks_lokal`, wie die Gegenprobe von S5) erreicht der
+    # Start `lauf`, und nur die Ordnermarke kann ihn abweisen. Danach stehen wieder die Basis-Einstellungen, auch bei einer Ausnahme.
+    L.einstellungen_schreiben("ks_lokal")
+    try:
+        for name, pfad in (("O1", o1), ("O1/u", u)):
+            v = _versuch(L, dict(lokal2, arbeitsordner=pfad))
+            versuche.append(("lokal fuer k-sued " + name, v, ok_["anderer"]))
+    finally:
+        L.einstellungen_schreiben("basis")
     for name, v, code in versuche:
-        s.haupt("%s: abgewiesen mit %s" % (name, code), v["abgewiesen"] and v["code"] == code, code_gefunden=_fest_code(v["code"]))
-    # je Versuch in der Reihenfolge oben: Status der Bruecke, ihr Code bei einer Ablehnung vor der Sitzung, Zustand der Sitzung
-    s.messwerte.update(versuch_status=[v["status"] if isinstance(v["status"], int) else None for _, v, _ in versuche],
+        if name in sperre:
+            s.haupt("%s: die Bruecke weist den Start vor jeder Sitzung ab mit %s" % (name, sperre[name]),
+                    v["sid"] is None and v["start_code"] == sperre[name], start_code_gefunden=v["start_code"])
+        else:
+            s.haupt("%s: abgewiesen mit %s" % (name, code), v["abgewiesen"] and v["code"] == code, code_gefunden=_fest_code(v["code"]))
+    # je Versuch in der Reihenfolge oben: Name, Status der Bruecke, ihr Code bei einer Ablehnung vor der Sitzung, Zustand der Sitzung
+    s.messwerte.update(versuch_name=[name for name, _, _ in versuche],
+                       versuch_status=[v["status"] if isinstance(v["status"], int) else None for _, v, _ in versuche],
                        versuch_start_code=[v["start_code"] for _, v, _ in versuche],
                        versuch_zustand=[v["zustand"] for _, v, _ in versuche])
     s.haupt("Kein Kind startet: kein Harness lief fuer die Versuche",

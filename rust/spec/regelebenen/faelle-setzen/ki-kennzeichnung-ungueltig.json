@@ -1,0 +1,283 @@
+{
+ "name": "ki-kennzeichnung-ungueltig",
+ "anforderungen": [
+  "A77"
+ ],
+ "beschreibung": "ungültige Werte: leerer Text, nur Leerzeichen, Steuerzeichen, 513 Byte, keine Orte bei an, unbekannter Ort, Ort doppelt, Ort in alter Schreibweise, Kunde ohne Kennungsform, orte fehlt, an kein Wahrheitswert, fremdes Feld, Liste statt Objekt, Wahrheitswert statt Objekt; je ebenen.wert_ungueltig; die Grenze 512 Byte mit Umlauten und ein Kunde aus ohne Orte sind gültig",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "   ",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "a\nb",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": []
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "tests"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext",
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "dokumentation"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "K-K": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt."
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": "ja",
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext"
+      ],
+      "pruefen": true
+     }
+    }
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": [
+     {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext"
+      ],
+      "kunde": "k-k"
+     }
+    ]
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": true
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "üüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüüü",
+      "orte": [
+       "quelltext"
+      ]
+     },
+     "k-l": {
+      "an": false,
+      "text": "Erstellt mit KI-Unterstützung, geprüft von \"Team Nord\".",
+      "orte": []
+     }
+    }
+   }
+  }
+ ]
+}

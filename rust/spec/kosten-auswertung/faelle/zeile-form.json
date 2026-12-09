@@ -1,0 +1,25 @@
+{
+ "name": "zeile-form",
+ "anforderungen": ["A86", "A12"],
+ "beschreibung": "Eine gezaehlte Kostenzeile mit falscher Form endet mit ka.zeile_form und dem ersten falschen Feld, ohne Summen und ohne Export; keine Zeile wird still uebersprungen. Die Kette gilt als geprueft (kette ok), denn der Kern prueft selbst. Je Variante eine einzige Zeile an Zeile 1. Gegenprobe: an-summen.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "varianten": [
+  {"name": "kosten-negativ", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": -1, "waehrung": "EUR", "einheit": 9}, "feld": "kosten"},
+  {"name": "kosten-bruch", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 1.5, "waehrung": "EUR", "einheit": 9}, "feld": "kosten"},
+  {"name": "kosten-text", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": "3", "waehrung": "EUR", "einheit": 9}, "feld": "kosten"},
+  {"name": "kosten-ueber-2hoch53", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 9007199254740992, "waehrung": "EUR", "einheit": 9}, "feld": "kosten"},
+  {"name": "kopplung-ohne-waehrung", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": null, "einheit": 9}, "feld": "kosten"},
+  {"name": "kopplung-ohne-kosten", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": null, "waehrung": "EUR", "einheit": 9}, "feld": "kosten"},
+  {"name": "waehrung-klein", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "eur", "einheit": 9}, "feld": "waehrung"},
+  {"name": "einheit-zehn", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 10}, "feld": "einheit"},
+  {"name": "startlast-text", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": "ja", "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}, "feld": "startlast"},
+  {"name": "sitzung-gross", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "S-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}, "feld": "sitzung"},
+  {"name": "projekt-pseudonym", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "ps_00000000000000000000000000000c01", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}, "feld": "projekt"},
+  {"name": "route-leer", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "", "kosten": 3, "waehrung": "EUR", "einheit": 9}, "feld": "route"},
+  {"name": "zwei-fehler-erstes-feld", "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "P-EINS", "route": "lokal-beispiel", "kosten": -1, "waehrung": "EUR", "einheit": 9}, "feld": "projekt"}
+ ],
+ "erwartet_je_variante": {"exit": 65, "stdout": {"code": "ka.zeile_form", "datei": "gateway-2026-12.jsonl", "feld": "<feld der Variante>", "ok": false, "zeile": 1}, "export": null}
+}

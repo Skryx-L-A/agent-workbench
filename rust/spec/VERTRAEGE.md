@@ -38,6 +38,7 @@ it refers to the contract listed here.
 | – | `schreibtor` | Every write into the knowledge store goes through one gate. | `rust/spec/schreibtor/` | none yet |
 | – | `paket` | Package build, delivery list and the check command of the installed package. | `rust/spec/paket/` | `werkbank-pruefen` |
 | – | `vorfuehrung` | The demonstration as outside tests: steps, runner and its configuration. | `rust/spec/vorfuehrung/` | none (runner in Python) |
+| – | `kosten-auswertung` | Evaluation of the cost lines, budgets per project or customer with a warning, and the export for project billing; an option, off by default (draft). | `rust/spec/kosten-auswertung/` | `kosten` |
 | – | `frist` | Every reader and writer of a socket with a time limit goes through one adapter: each call gets the time left as its limit, and one that `EINTR` interrupted is tried again while time is left (contract in `rust/crates/frist/README.md`). | crate tests | `frist` |
 | – | `freigabe-anker` | The approval anchor outside the reach of agents: anchor root, anchor service with the approval key, signed rollout of the core with build and rollout certificates, confirmation by the orchestrator under its own account, human proof by a device, and the counterpart of hook and guard (draft; all cases `gebaut: false`). | `rust/spec/freigabe-anker/` | none yet |
 

@@ -310,7 +310,6 @@ fn a_local_route_has_no_network_target() {
 fn the_host_of_a_network_target_follows_the_form() {
     for gut in [
         "a.example",
-        "api.github.com",
         "a-b.c-d.example",
         "a1.b2",
         "*.githubcopilot.com",
@@ -319,6 +318,15 @@ fn the_host_of_a_network_target_follows_the_form() {
     ] {
         assert_eq!(mit_host(gut), "ok", "{gut}");
     }
+    // A Git host has the form, but a tunnel to it is stage 41; with kopf-einsetzen it is fine.
+    assert_eq!(mit_host("api.github.com"), "einst.verbinden_git_host");
+    assert_eq!(
+        mit_netzziel(
+            json!({"host": "api.github.com", "port": 443, "zugriff": "kopf-einsetzen",
+            "schluessel": false, "pfade": [{"methode": "GET", "pfad": "/a"}]})
+        ),
+        "ok"
+    );
     let teil = "a".repeat(63);
     let lang = format!("{teil}.{teil}.{teil}.{}", "a".repeat(61));
     assert_eq!(lang.len(), 253);

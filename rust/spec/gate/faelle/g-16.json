@@ -24,7 +24,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -44,7 +44,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
-        "stderr": "wb-gate: gate.pfad_ausserhalb\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
       }
     },
     {
@@ -64,7 +64,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.befehl_gesperrt\",\"grund\":\"Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     }
   ]

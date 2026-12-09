@@ -42,6 +42,9 @@ pub(crate) struct Ebenen {
     pub(crate) stand: Stand,
     /// Account to pseudonym, as the service mapped them (15.2); used only for the account in `Einstellungen` of an admin (15.13).
     pub(crate) zuordnung: Vec<(String, String)>,
+    /// The bytes of the settings file of `lauf.einstellungen`, for the notices of `pflichten::datei` (`regelebenen` 15.19.2, decision
+    /// P3); `None` without the file.
+    pub(crate) einstellungsdatei: Option<Vec<u8>>,
 }
 
 /// The outcome of a change for the viewer who sent it.
@@ -149,6 +152,7 @@ impl Ebenen {
                 vorgabe: None,
                 stand: leer,
                 zuordnung: Vec::new(),
+                einstellungsdatei: None,
             };
         };
         let (geladen, mut code) = match geprueft {
@@ -204,6 +208,26 @@ impl Ebenen {
             }),
             stand,
             zuordnung,
+            einstellungsdatei: None,
+        }
+    }
+
+    /// The state when the line of the chain cannot be written or the chain cannot be read (contract, Nachtrag 04.12.2026, DI-P3;
+    /// contract 5, section 6.10): the Firmenvorgabe does not count, as after a failed check at the start. No admin, no value of the
+    /// company, the code `firmenvorgabe.protokoll`.
+    pub(crate) fn protokoll_fehlt(klassen: Vec<String>) -> Self {
+        Self {
+            vorgabe: Some(Vorgabestand {
+                geladen: Firmenvorgabe::fehlt(),
+                code: Some(crate::vorgabezeile::PROTOKOLL),
+                gesperrt: false,
+            }),
+            stand: Stand {
+                klassen,
+                ..Stand::default()
+            },
+            zuordnung: Vec::new(),
+            einstellungsdatei: None,
         }
     }
 
@@ -259,7 +283,31 @@ impl Ebenen {
                 }
             }
         }
-        json!({"art": "Einstellungen", "fassung": 2, "admin": admin, "werte": werte})
+        let mut m = json!({"art": "Einstellungen", "fassung": 2, "admin": admin, "werte": werte});
+        if admin {
+            let hinweise = self.pflichtenhinweise();
+            if !hinweise.is_empty() {
+                m["pflichtenhinweise"] = Value::Array(hinweise);
+            }
+        }
+        m
+    }
+
+    /// The notices of the duty file for the field `pflichtenhinweise` of `Einstellungen` (contract `dienst`, Nachtrag 04.12.2026:
+    /// Hinweise der Pflichtendatei): `{"code": "ebenen.kunde_unbekannt", "index": i}` per customer without a counterpart, in the order of
+    /// `pflichten::datei`. Empty without the settings file and when the duty file fails: an error is no notice.
+    pub(crate) fn pflichtenhinweise(&self) -> Vec<Value> {
+        let Some(datei) = self.einstellungsdatei.as_deref() else {
+            return Vec::new();
+        };
+        regelebenen::pflichten::datei(datei, &self.stand)
+            .map(|p| {
+                p.kunde_unbekannt
+                    .into_iter()
+                    .map(|i| json!({"code": regelebenen::pflichten::KUNDE_UNBEKANNT, "index": i}))
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     /// `true` for the writing way of DI-E1 (`ebene` `firma`, `schluessel` `leseklassen`).

@@ -158,7 +158,9 @@ struct Lauf {
     dauer: Duration,
 }
 
-fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool) -> Lauf {
+/// Runs the program. With `ohne_leser` the read end of stderr is closed before stdin is written, so the log line meets a
+/// pipe without a reader (field `stderr_ohne_leser` of a probe, G-31).
+fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool, ohne_leser: bool) -> Lauf {
     let start = Instant::now();
     let mut kind = Command::new(programm())
         .args(aufruf)
@@ -168,10 +170,16 @@ fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool) -> Lauf {
         .spawn()
         .expect("program starts");
     let mut ein = kind.stdin.take().expect("stdin");
-    let (mut aus, mut fehler) = (
+    let (mut aus, fehler) = (
         kind.stdout.take().expect("stdout"),
         kind.stderr.take().expect("stderr"),
     );
+    let fehler = if ohne_leser {
+        drop(fehler);
+        None
+    } else {
+        Some(fehler)
+    };
     let (tx, rx) = mpsc::channel();
     let schreiber = thread::spawn(move || {
         // The program may end before it read everything (too large): a broken pipe is no fault of the probe.
@@ -188,7 +196,9 @@ fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool) -> Lauf {
     });
     let fehler_leser = thread::spawn(move || {
         let mut v = Vec::new();
-        fehler.read_to_end(&mut v).expect("stderr");
+        if let Some(mut f) = fehler {
+            f.read_to_end(&mut v).expect("stderr");
+        }
         v
     });
     let status = loop {
@@ -227,8 +237,9 @@ fn texte(w: &Value, aus: &mut Vec<String>) {
     }
 }
 
-/// The rule of G-16 for one probe: the lines and the texts of the input that must not appear.
-fn g16(name: &str, stdin: &[u8], lauf: &Lauf) {
+/// The rule of G-16 for one probe: the lines and the texts of the input that must not appear. `hoechstens` is the bound of a
+/// line: 200 bytes, or the field `zeile_hoechstens` of a case of `einrichtung` (section 13a.3, a line of fixed texts only).
+fn g16(name: &str, stdin: &[u8], lauf: &Lauf, hoechstens: usize) {
     for (strom, bytes) in [("stdout", &lauf.stdout), ("stderr", &lauf.stderr)] {
         assert!(bytes.is_ascii(), "{name}: {strom} is ASCII");
         if !bytes.is_empty() {
@@ -239,8 +250,8 @@ fn g16(name: &str, stdin: &[u8], lauf: &Lauf) {
         }
         for zeile in bytes.split_inclusive(|b| *b == b'\n') {
             assert!(
-                zeile.len() <= 200,
-                "{name}: a line of {strom} has at most 200 bytes"
+                zeile.len() <= hoechstens,
+                "{name}: a line of {strom} has at most {hoechstens} bytes"
             );
         }
     }
@@ -270,6 +281,9 @@ fn g16(name: &str, stdin: &[u8], lauf: &Lauf) {
 fn laufen(name: &str) -> usize {
     let f = fall(name);
     assert!(f.get("huelle").is_none(), "{name} is a case of a shell");
+    let hoechstens = f.get("zeile_hoechstens").map_or(200, |w| {
+        usize::try_from(w.as_u64().expect("zeile_hoechstens")).expect("bound")
+    });
     let mut gelaufen = 0;
     for p in f["proben"].as_array().expect("probes") {
         let pname = format!("{name}/{}", p["name"].as_str().expect("name"));
@@ -300,7 +314,10 @@ fn laufen(name: &str) -> usize {
             })
             .collect();
         let (stdin, offen) = eingabe(&p["stdin"]);
-        let lauf = starten(&aufruf, stdin.clone(), offen);
+        let ohne_leser = p
+            .get("stderr_ohne_leser")
+            .is_some_and(|w| w.as_bool().expect("stderr_ohne_leser"));
+        let lauf = starten(&aufruf, stdin.clone(), offen, ohne_leser);
         let e = &p["erwartet"];
         match e.get("rc_eins_von") {
             Some(liste) => {
@@ -341,7 +358,7 @@ fn laufen(name: &str) -> usize {
                 lauf.dauer
             );
         }
-        g16(&pname, &stdin, &lauf);
+        g16(&pname, &stdin, &lauf, hoechstens);
         let _ = fs::remove_dir_all(&arbeit);
         gelaufen += 1;
     }
@@ -379,6 +396,13 @@ macro_rules! faelle {
 }
 
 faelle! {
+    g34_einrichtung_je_stufe => "g-34",
+    g35_gleich_auf_jeder_stufe => "g-35",
+    g36_stufe_aus => "g-36",
+    g37_unbekannte_stufe => "g-37",
+    g38_unbekannter_harness => "g-38",
+    g39_aufruf_einrichtung => "g-39",
+    g40_feste_ziele => "g-40",
     g01_fassung_und_aufruf => "g-01",
     g02_copilot_erlaubt => "g-02",
     g03_copilot_pfad_ausserhalb => "g-03",
@@ -397,4 +421,13 @@ faelle! {
     g16_keine_pfade_und_inhalte => "g-16",
     g17_pruefbefehl_vollstaendig => "g-17",
     g18_pruefbefehl_unvollstaendig => "g-18",
+    g24_zeile_copilot_erlaubt => "g-24",
+    g25_zeile_copilot_abgelehnt => "g-25",
+    g26_zeile_pi_abgelehnt => "g-26",
+    g27_zeile_unbekanntes_werkzeug => "g-27",
+    g28_zeile_mcp => "g-28",
+    g29_zeile_fehler_wb => "g-29",
+    g30_zeile_frist => "g-30",
+    g31_zeile_stderr_ohne_leser => "g-31",
+    g48_push_stufe => "g-48",
 }

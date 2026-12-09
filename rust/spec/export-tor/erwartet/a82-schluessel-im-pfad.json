@@ -1,0 +1,75 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "pfade",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.schluesselpfad",
+   "funde": [
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "{ssh}/config",
+     "zeile": null,
+     "art": "ssh-ordner",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "home/{ssh}/authorized_keys",
+     "zeile": null,
+     "art": "ssh-ordner",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 2,
+     "commit": null,
+     "datei": "keys/id_ed25519_sk",
+     "zeile": null,
+     "art": "schluesseldatei",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 3,
+     "commit": null,
+     "datei": "keys/id_ecdsa_sk",
+     "zeile": null,
+     "art": "schluesseldatei",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 4,
+     "commit": null,
+     "datei": "keys/server.jks",
+     "zeile": null,
+     "art": "schluesseldatei",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.schluesselpfad",
+     "aenderung": 5,
+     "commit": null,
+     "datei": "keys/app.p8",
+     "zeile": null,
+     "art": "schluesseldatei",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "oeffentlich",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

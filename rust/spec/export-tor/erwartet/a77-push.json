@@ -1,0 +1,37 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "ohne-t",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/handbuch.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "mit-t",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "anderer-kunde",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": []
+}

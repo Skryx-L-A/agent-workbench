@@ -397,6 +397,8 @@ impl Sitzung {
         };
         let ende = meldung.auswerten_am_ende();
         let laeuft = meldung.laeuft();
+        // DI-R5 point 5: the fold of a woken session needs `laeuft` after the report path is gone
+        self.angaben.lief |= laeuft;
         // Nachtrag 28.11.2026: only the number of the dropped lines goes to the log, never a byte of them
         if meldung.verworfen() > 0 {
             use std::io::Write as _;
@@ -778,5 +780,31 @@ mod tests {
                 .is_ok_and(|s| s.success());
             assert!(!lebt, "no child survives");
         }
+    }
+
+    /// DI-R5 point 5: `lauf` sent `laeuft` and ended before the service looked at the socket. The end reads the line, and the session
+    /// keeps that it ran once the report path is gone; a second end keeps it too.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn laeuft_am_ende_bleibt_nach_dem_meldeweg() {
+        let ordner =
+            std::env::temp_dir().join(format!("dienst-sitzung-{}-laeuft", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        std::fs::create_dir(&ordner).expect("folder");
+        let pfad = ordner.join(crate::meldung::SOCKET_NAME);
+        let mut m = Meldeweg::binden(&pfad).expect("binds");
+        m.kind_setzen(std::process::id());
+        let kern = Sitzungskern::neu(&anfang()).expect("core");
+        let mut s = Sitzung::mit(Some("s-1".to_owned()), None, kern, None);
+        s.meldung = Some(m);
+        let mut c = std::os::unix::net::UnixStream::connect(&pfad).expect("connect");
+        std::io::Write::write_all(&mut c, crate::meldung::LAEUFT).expect("write");
+        drop(c);
+        assert!(!s.angaben.lief);
+        assert_eq!(s.ende_auswerten(3), (3, true));
+        let lief = s.angaben.lief;
+        assert_eq!(s.ende_auswerten(4), (4, false), "once only");
+        assert_eq!((lief, s.angaben.lief), (true, true));
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 }

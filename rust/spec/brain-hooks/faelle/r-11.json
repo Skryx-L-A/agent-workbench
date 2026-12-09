@@ -1,0 +1,81 @@
+{
+  "fall": "R-11",
+  "titel": "kein Freitext auf stderr",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "socket-fehlt",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Geheimprojekt Nordlicht Zahlen\"}"
+      },
+      "attrappe": null,
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.socket\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "error",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Geheimprojekt Nordlicht Zahlen\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"error\":\"protokoll\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.antwort\n",
+        "anfragen": [
+          "{\"op\":\"search\",\"query\":\"Geheimprojekt Nordlicht Zahlen\",\"k\":4}"
+        ]
+      }
+    },
+    {
+      "name": "eingabe",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Geheimprojekt Nordlicht Zahlen\",\"cwd\":\"/srv/Nordlicht\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "such-mcp: brain.eingabe\n",
+        "anfragen": []
+      }
+    }
+  ]
+}

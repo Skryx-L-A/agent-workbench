@@ -390,6 +390,7 @@ auf stderr, bei einem Lesefehler mit 2, sonst mit 0 (V; A26: „Ablehnung mit R�
 | `faelle-modellklassen/<name>.json`, `erwartet-modellklassen/<name>.json` | Fälle zur wirksamen Auswahl der Datenklassen je Anbieter und Modell (Abschnitt 15.20); die Referenz steht in `bau-faelle.py` (`mk_wirksam`), das Schema der Liste in `regelebenen.schema.json` (`$defs/modellklassen_wirksam`) |
 | `faelle-auswertung/<name>.json`, `erwartet-auswertung/<name>.json` | Fälle zur Funktion `auswertung::kosten` (Abschnitt 15.18); die Referenz steht in `bau-faelle.py` (`auswertung`), das Schema des Ergebnisses in `regelebenen.schema.json` (`$defs/kosten_auswertung`) |
 | `faelle-schreiben/<name>.json`, `erwartet-schreiben/<name>.json` | Fälle zum Schreibweg der Firmenvorgabe und zum Konto in der Ansicht der Admins (Abschnitte 15.12 und 15.13); Pflichten des Dienstes und des Schreibhelfers, die Referenz steht in `bau-faelle.py` |
+| `faelle-pflichten/<name>.json`, `erwartet-pflichten/<name>.json`, `faelle-inventar/<name>.json`, `erwartet-inventar/<name>.json` | Fälle zur Pflichtendatei und zum Inventar (Abschnitt 15.19.4); die Referenz steht in `bau-faelle.py` (`pflichtendatei`, `inventar`), die Schemata in `regelebenen.schema.json` (`$defs/pflichtendatei`, `$defs/inventar`) |
 
 ```sh
 python3 -I rust/spec/regelebenen/bau-faelle.py               # Fälle neu erzeugen und Erwartungen prüfen
@@ -621,6 +622,11 @@ aktuellen Wert in der Konsole.
 | `kosten.auswertung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A86 (Abschnitt 15.18) |
 | `kosten.budgets` | admin | firma | Liste von höchstens 256 Einträgen; je Eintrag genau einer der Schlüssel `projekt` oder `kunde` mit einer Kennung (Form von Vertrag 2) und `grenze`, eine Ganzzahl von 1 bis 10^15 in 10^-`einheit` von `kosten.preise`; kein Doppel gleicher Art und Kennung | `[]` | nur_firma | A86 (Abschnitt 15.18) |
 | `kosten.kunden` | admin | firma | Objekt Projekt → Kunde mit höchstens 256 Einträgen, beide Kennungen (Form von Vertrag 2) | `{}` | nur_firma | A86 (Abschnitt 15.18) |
+| `optionen.ki_kennzeichnung` | admin | firma | Objekt: Kunde → `{"an", "text", "orte"}`, höchstens 256 Kunden (Abschnitt 15.19.1) | `{}` (aus für jeden Kunden) | nur_firma | A30, A77 (Abschnitt 15.19) |
+| `optionen.entwurfsmarkierung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30, A78 (Abschnitt 15.19) |
+| `optionen.inventar` | admin | firma | Wahrheitswert | `true` („an“; zur Vorgabe siehe 15.19.1) | nur_firma | A94 (Abschnitt 15.19) |
+| `inventar.pflege` | admin | firma | Liste der Pflegeeinträge, höchstens 512 (Abschnitt 15.19.3) | `[]` (nichts gepflegt) | nur_firma | A94 (Abschnitt 15.19) |
+| `export_tor.entwurf_sperrt` | admin | firma | Wahrheitswert | `true` („an“; Ausnahme, siehe 15.19.1) | nur_firma | A78; Entscheid des Orchestrators zum Export-Tor, 04.12.2026 (Abschnitt 15.19) |
 
 - Die Klassen in `harnesses` und `modelle` sind die `klassen` der Firmengrundregel. Eine andere Klasse ist `ebenen.wert_ungueltig`.
   Dasselbe gilt für `klassen` in `modellklassen` (Abschnitt 15.20).
@@ -934,6 +940,7 @@ die Fälle zur Funktion `auswertung::kosten` stehen in `faelle-auswertung/`.
 | `admin` | Wahrheitswert | `wer` steht in `stand.admins`; nur dann zeigt die Ansicht den Bereich B78 |
 | `werte` | Objekt | das Ergebnis von `sicht(stand, wer)`, je Schlüssel des Katalogs; für einen Admin mit Konten an der Stelle der Pseudonyme (Abschnitt 15.13) |
 | `gruppennamen` | Objekt, optional | Gruppenschlüssel → Anzeigename (Vorschlag, Entscheid des Orchestrators, 27.11.2026); fehlt, wenn es nichts zu nennen gibt |
+| `pflichtenhinweise` | Liste, optional | nur für einen Admin: die Hinweise `{"code": "ebenen.kunde_unbekannt", "index"}` von `pflichten::datei` (15.19.2); fehlt ohne Hinweis (Vertrag `dienst`, Nachtrag 04.12.2026, DI-P1; neu, ohne alte Fassung) |
 
 - Der Dienst schickt sie beim Verbinden und nach jeder angenommenen Änderung, die den Betrachter betrifft.
 - Die Nachricht nennt nie die Liste der Admins. Ein Konto nennt sie nur einem Admin, an der Stelle des Pseudonyms (Entscheid des
@@ -1326,6 +1333,9 @@ Die Firmenvorgabe trägt die Werte der Ebene `firma` außer `leseklassen` im opt
   desselben Schlüssels; ein Schlüssel, den die Datei nicht nennt, bleibt. Danach setzt `stand` wie bisher `leseklassen`.
 - **Schreibweg.** Aus der Ansicht gibt es keinen. Der Helfer lehnt eine Änderung an `werte` mit `firmenvorgabe.ausser_leseklassen` ab
   (H10). Im Pilot ändert die IT `werte` mit `sudo` (OPEN 32 c).
+- **Zeile beim Laden.** Die Zeile für das Laden der Firmenvorgabe legt Vertrag 5, Abschnitt 6.10 fest (Arten `vorgabe.geladen` und
+  `vorgabe.abgelehnt`; Nachtrag zu Vertrag 5, 04.12.2026); dieser Vertrag baut den Schreiber nicht. Der Dienst schreibt sie beim Start
+  (Vertrag `dienst`, Nachtrag 04.12.2026, DI-P3).
 - **Folgen.** Der Dienst legt `werte` einer geprüften Firmenvorgabe in `stand.werte.firma`, auch ohne `lauf.stelle`. Ohne
   `lauf.stelle` bleiben nur `admins` und `leseklassen` leer (Vertrag `dienst`, Nachtrag „Arbeitskopie nach E4“, Punkt 3a). Offen ist im
   Dienst, eine Änderung von `werte` durch die IT mit dem Neuladen zu sehen und den Vergleich nach Vertrag 2, OPEN 17, gegen diese Werte
@@ -1365,6 +1375,8 @@ Ohne Code nennt sie die Hinweise des Ladens in `hinweise`, falls es welche gibt;
 | `vorgabe-werte-auswertung` | `kosten.auswertung`, `kosten.budgets` und `kosten.kunden` gültig (Abschnitt 15.18; Nachtrag 04.12.2026). |
 | `vorgabe-werte-auswertung-budget-ungueltig` | ein Budget mit `projekt` und `kunde` zugleich: Ladefehler. |
 | `vorgabe-werte-auswertung-kunden-ungueltig` | ein Kunde ohne Kennungsform in `kosten.kunden`: Ladefehler. |
+| `vorgabe-werte-pflichten` | die fünf Schlüssel der Betreiberpflichten gültig in `werte` (Abschnitt 15.19.1). |
+| `vorgabe-werte-pflichten-ungueltig` | `export_tor.entwurf_sperrt` als Text: Ladefehler. |
 
 Die Crate `regelebenen` liest den Ordner im Außentest (`tests/faelle.rs`, `faelle_vorgabe`); `pruefen.py` prüft Paarung, Felder, Codes und
 dass kein Ergebnis ein Konto nennt.
@@ -1646,7 +1658,7 @@ Befehl, nicht diesem Vertrag. Vertrag 2 trägt kein Feld dafür; sein Abschnitt 
   `firmenvorgabe.ladefehler`.
 
 - **Zeitraum.** Der Zeitraum eines Budgets ist der Kalendermonat in UTC (Vertrag `kosten-auswertung`,
-  `rust/spec/VERTRAEGE.md`; Nachtrag des Auswertungsbefehls, 04.12.2026). `kosten.budgets` trägt dafür kein Feld.
+  `rust/spec/kosten-auswertung/README.md`; Nachtrag des Auswertungsbefehls, 04.12.2026). `kosten.budgets` trägt dafür kein Feld.
 
 **Funktion (Leser).** Leser ist der Auswertungsbefehl `werkbank-kosten` im Crate `kosten` (Vertrag `kosten-auswertung`). Er läuft
 offline, liest die Kostenzeilen und ruft diese Funktion direkt mit dem Stand der Ebenen (Abschnitt 15.3):
@@ -1710,6 +1722,299 @@ Doppel, 257 Einträge, Kennung ungültig, dritter Schlüssel, Eintrag kein Objek
 Code), dazu die neuen Fälle in `faelle_setzen` und `faelle_vorgabe`. Einheitstests in `auswertung.rs`: `without_values_off_and_empty`,
 `values_of_the_company_sorted`, `currency_and_unit_from_the_prices`, `only_the_company_counts` und
 `an_invalid_value_of_the_company_is_an_error`; in `katalog.rs`: `auswertung_zeilen`, `budgets` und `kunden`.
+
+### 15.19 Betreiberpflichten: KI-Kennzeichnung, Entwurfsmarkierung, Inventar (gebaut; Auftrag des Orchestrators, 04.12.2026; A77, A78, A94)
+
+Nummer: 15.19. alt: „15.16“. Die Nummer 15.16 trägt „Preis je Route“ aus einem anderen Zweig; 15.17 und 15.18 sind vergeben (Folgeauftrag
+D6/D7, 04.12.2026).
+
+Herkunft: Auftrag des Orchestrators vom 04.12.2026 zu A77, A78 und A94. Die Formen von A77 und A78 und die Lesart von A94 zu A30 stammen
+aus dem Nachtrag des Orchestrators zum Auftrag vom selben Tag; sie sind die Formen des Eigentümers des Export-Tors und gelten als Entscheid.
+Die Entscheide P1 bis P7 und Punkt 8 stehen in 15.19.5.
+
+Dieser Abschnitt ist gebaut (Folgeauftrag D6/D7, 04.12.2026). Die fünf Schlüssel stehen in der Tabelle von 15.1 und in `KATALOG`
+(`katalog.rs` und `bau-faelle.py`). `regelebenen::pflichten::datei` und `regelebenen::inventar::inventar` sind gebaut. Die Fälle stehen in
+`faelle-setzen/`, `faelle-pflichten/` und `faelle-inventar/` mit ihren Erwartungen; jede Sicht in `erwartet-setzen/` trägt die fünf
+Schlüssel (der fünfte, `export_tor.entwurf_sperrt`, kam mit dem dritten Nachtrag zum Folgeauftrag, 04.12.2026). alt: „Dieser Abschnitt ist **Vertrag vor dem Bau**. Nichts davon ist gebaut. Die Fälle stehen in `faelle-ausstehend/` und
+`erwartet-ausstehend/`; kein Rust-Test liest diese Ordner. Die Schlüssel stehen darum noch nicht in der Tabelle von 15.1 und in
+`KATALOG` von `bau-faelle.py`: Sonst änderte sich jede Sicht in `erwartet-setzen/`, und das Crate würde rot.“
+
+**Kein Feld in Vertrag 2.** Wie beim Gate (15.15) sind die Pflichten Ausgaben des Laders, keine Felder der Einstellungsdatei. Grund: Kein
+Leser braucht dafür die Einstellungsdatei selbst. Das Export-Tor, das Gate vor dem Commit und der Betrieb lesen die Pflichtendatei; der
+Inventarbefehl liest die Ausgabe des Inventars. Eine neue Fassung von Vertrag 2 hätte die Pflichten nur in Dateien der neuen Fassung
+gebracht, nicht in das Erststart-Profil der Fassung 2 (Vertrag 2, OPEN 19), und hätte den Fall `fassung-4` dort umgedeutet. Vertrag 2,
+Abschnitt „Betreiberpflichten“, hält die Grenze mit Fällen fest.
+
+#### 15.19.1 Schlüssel (Zeilen der Tabelle von 15.1)
+
+Die fünf Zeilen stehen seit dem Bau in der Tabelle von 15.1. alt: „Zusatz zum Katalog von 15.1 und 15.1.1“; „Die vier Zeilen“.
+
+| Schlüssel | Bereich | Ebenen | Typ | Vorgabe | Richtung (5.2) | Entscheid |
+|---|---|---|---|---|---|---|
+| `optionen.ki_kennzeichnung` | admin | firma | Objekt: Kunde → `{"an", "text", "orte"}`, höchstens 256 Kunden (unten) | `{}` (aus für jeden Kunden) | nur_firma | A30, A77; Nachtrag zum Auftrag, 04.12.2026 |
+| `optionen.entwurfsmarkierung` | admin | firma | Wahrheitswert | `false` („aus“) | nur_firma | A30, A78 |
+| `optionen.inventar` | admin | firma | Wahrheitswert | `true` („an“) | nur_firma | A94 (bestätigt 18.11.2026) |
+| `inventar.pflege` | admin | firma | Liste der Pflegeeinträge, höchstens 512 (unten) | `[]` (nichts gepflegt) | nur_firma | A94 |
+| `export_tor.entwurf_sperrt` | admin | firma | Wahrheitswert | `true` („an“) | nur_firma | A78; Entscheid des Orchestrators zum Export-Tor, 04.12.2026 |
+
+- **Feldart `nur_firma` für alle fünf** (Entscheid P2). alt: „für alle vier“. Es gibt keine neue Feldart; Abschnitt 5.2 bleibt unverändert. Grund: Die
+  Pflichten gelten für die Firma und ihre Kunden, nicht für eine Person. Eine Gruppe oder ein Nutzer darf sie nicht ausschalten. Werte auf
+  Gruppe und Nutzer wirken nicht, auch keine ungültigen (wie `gate.mcp`).
+- **`setzen` und `sicht`** gelten unverändert (15.4, 15.5). Ein Nutzer erhält `ebenen.nicht_befugt` auf der Firma und
+  `ebenen.ebene_gesperrt` auf seiner Ebene; `sicht` zeigt `aenderbar: false` und den Grund `nur_admin`. Ein ungültiger Wert ist
+  `ebenen.wert_ungueltig`. Es entsteht kein neuer Code in `setzen`.
+- **Firmenvorgabe.** Das Feld `werte` (15.12.6) nimmt die fünf Schlüssel an (alt: „die vier“), denn sie sind Schlüssel mit Bereich `admin` auf der Ebene
+  `firma`. Das folgt aus der Regel dort. alt: „Mit dem Bau nimmt das Feld `werte` (15.12.6) die vier Schlüssel an … ein eigener Fall folgt
+  mit dem Bau.“ Fälle: `vorgabe-werte-pflichten` (alle fünf gültig) und `vorgabe-werte-pflichten-ungueltig` (Ladefehler). alt: „Ein
+  eigener Fall der Firmenvorgabe fehlt noch (15.19.5).“
+- **Vorgabe „an“ von `optionen.inventar`.** Das ist kein Widerspruch zu A30. A30 verlangt nur Vorgabewert und aktuellen Wert in der
+  Konsole; „aus“ gilt nach A31 nur für Warnungen und Prüfungen (Nachtrag zum Auftrag, 04.12.2026). Der Satz in 15.1 lautet seit dem
+  Merge von 15.16: Optionen nach A31 haben die Vorgabe „aus“; nennt eine Anforderung ihre Vorgabe selbst (A94), gilt diese. A94 steht
+  dort in der Liste. Der Satz „Jede Option hat die Vorgabe „aus““ in 15.1.1 ist noch nicht neu gefasst (15.19.5). alt: „Der Satz „Nur die Optionen haben die Vorgabe „aus““ in 15.1 und „Jede Option hat die Vorgabe „aus““ in 15.1.1
+  werden in einem anderen Zweig neu gefasst; dieser Abschnitt ändert sie nicht und verweist nur.“
+
+**Form von `optionen.ki_kennzeichnung`** (A77; Form des Eigentümers des Export-Tors):
+
+```json
+"optionen.ki_kennzeichnung": {"k-k": {"an": true,  "text": "Wurde unter Verwendung von KI erstellt.", "orte": ["doku", "quelltext"]},
+                              "k-l": {"an": false, "text": "Erstellt mit KI-Unterstützung.", "orte": []}}
+```
+
+| Teil | Form |
+|---|---|
+| Schlüssel | Kundenkennung nach Vertrag 1 (Kennung `^[a-z0-9][a-z0-9._-]{0,63}$`), höchstens 256 Kunden; ein Objekt hat keinen doppelten Schlüssel |
+| `an` | Wahrheitswert, Pflicht: die Prüfung für diesen Kunden an oder aus |
+| `text` | Pflichttext, Pflicht: UTF-8, 1 bis 512 Byte, kein Steuerzeichen (U+0000 bis U+001F, U+007F), mindestens ein Zeichen außer Leerzeichen |
+| `orte` | Liste, Pflicht, ohne Doppel, Werte aus der geschlossenen Liste `doku`, `quelltext`; nicht leer, wenn `an` wahr ist |
+
+- Ein Kunde ohne Eintrag und ein Kunde mit `an: false` werden nicht geprüft. Die Vorgabe `{}` heißt: aus für jeden Kunden.
+- Ob der Kunde in `kunden` von Vertrag 2 steht, prüft `setzen` nicht, denn der Stand kennt keine Kunden. Das prüft
+  `pflichten::datei` mit der Einstellungsdatei (15.19.2, Entscheid P3).
+- Welche Dateien zu `doku` und welche zu `quelltext` gehören, legt der Vertrag des Export-Tors fest (dort offen), nicht dieser Katalog.
+
+**`export_tor.entwurf_sperrt`** (A78; Entscheid des Orchestrators zum Export-Tor, 04.12.2026). Ein nicht abgenommener Entwurf (A78)
+sperrt das Zielrepo (Stufe `et.entwurf` im Vertrag des Export-Tors). Ein Admin darf die Sperre nur auf der Ebene `firma` abschalten;
+auf Gruppe und Nutzer ist ein Wert `ebenen.ebene_gesperrt` und wirkt nicht.
+
+- **Ausnahme von der Vorgabe „aus“.** Die Vorgabe ist `true`. Grund: Hausregel „sichere Vorgabe plus Admin-Schalter“. Hier ist „an“ die
+  sichere Vorgabe; sonst landet ein Entwurf ohne Abnahme beim Kunden. Es ist dieselbe Art Ausnahme wie `kosten.mitschreiben` (A85,
+  Abschnitt 15.16). Der Schlüssel heißt nicht `optionen.*` und ist keine Option nach A31; der Satz zur Vorgabe in 15.1 gilt für ihn
+  nicht. alt: „(aus einem anderen Zweig, nach dessen Merge). Der Schlüssel heißt nicht `optionen.*`; der Satz „Nur die Optionen haben die
+  Vorgabe „aus““ in 15.1 bleibt darum unberührt.“
+- **Zeile beim Abschalten.** Über `setzen` ergibt jede Prüfung, auch die Annahme von `false`, eine Zeile nach 15.6 (Abschnitt 15.6,
+  Protokollzeile; im Dienst `regel.geaendert` oder `regel.abgelehnt`, 15.12.3). Über `werte` der Firmenvorgabe (15.12.6, Schreibweg:
+  Die IT ändert `werte` mit `sudo`; der Helfer lehnt eine Änderung an `werte` ab, H10) entsteht keine Zeile nach Vertrag 5. Im Pilot ist
+  das der einzige Weg, auf dem die Firma die Sperre abschaltet. Das Laden der geänderten Datei ergibt die Zeile `vorgabe.geladen` nach
+  Vertrag 5, Abschnitt 6.10 (Vertrag `dienst`, DI-P3, Fall `dip3_werte_sperre_aus`). Eine neue Zeilenart entsteht hier nicht. alt: „Die
+  Lücke steht in 15.19.5.“
+
+**`optionen.entwurfsmarkierung`** (A78) ist nur der Schalter. Der Text der Markierung ist fest **„Entwurf, KI-unterstützt“** und steht in
+diesem Vertrag, nicht im Katalog. Die Abnahme durch einen Menschen braucht keinen Schlüssel.
+
+#### 15.19.2 Pflichtendatei (Ausgabe des Laders; A77, A78)
+
+`regelebenen::pflichten::datei(datei, stand) -> Result<Pflichten, Pflichtfehler>`: eine reine Funktion wie `gate::regeldatei` (15.15).
+`datei` sind die Bytes der Einstellungsdatei nach Vertrag 2, `stand` der Stand (15.3). Sie liest nur die Ebene `firma`; eine Person
+braucht sie nicht, denn alle Schlüssel sind `nur_firma`. `Pflichten` trägt `datei` (die Bytes) und `kunde_unbekannt` (die Hinweise).
+alt: „`regelebenen::pflichten::datei(stand) -> Result<Vec<u8>, Pflichtfehler>`“. Grund der Änderung: Entscheid P3 braucht die Kunden
+von Vertrag 2.
+
+- **Ausgabe.** RFC 8785 mit den Schlüsseln `entwurf_sperrt`, `entwurfsmarkierung`, `fassung` und `ki_kennzeichnung`, ohne Leerraum, mit
+  einem Zeilenende am Schluss. `fassung` ist `1`. `entwurf_sperrt` ist der Wert von `export_tor.entwurf_sperrt`; Export-Tor und Hook
+  lesen ihn dort. alt: „mit den Schlüsseln `entwurfsmarkierung`, `fassung` und `ki_kennzeichnung`“. `ki_kennzeichnung` ist ein Objekt Kunde → `{"orte", "text"}` und enthält **nur die Kunden mit `an: true`,
+  die in `kunden` der Einstellungsdatei stehen**; `an` selbst steht nicht in der Datei. `orte` steht byte-genau aufsteigend sortiert. Der
+  Text steht unverändert; RFC 8785 maskiert `"` und `\` und schreibt andere Zeichen roh als UTF-8. alt: „enthält **nur die Kunden mit
+  `an: true`**“.
+- Vorgabe: `{"entwurf_sperrt":true,"entwurfsmarkierung":false,"fassung":1,"ki_kennzeichnung":{}}` mit Zeilenende. alt:
+  „`{"entwurfsmarkierung":false,"fassung":1,"ki_kennzeichnung":{}}`“.
+- **Kunde ohne Gegenstück (Entscheid P3).** Ein Kunde von `optionen.ki_kennzeichnung`, der nicht in `kunden[]` der Einstellungsdatei
+  steht, ergibt den Hinweis `{"code": "ebenen.kunde_unbekannt", "index": i}`. `i` ist die Stelle des Kunden in der byte-genau
+  aufsteigenden Folge der Kunden des Werts, ab 0. Der Hinweis nennt nie den Namen des Kunden. Der Eintrag dieses Kunden wirkt nicht,
+  mit `an: true` und mit `an: false`; die übrigen Kunden bleiben. Das folgt der bestehenden Regel von Abschnitt 6 und 8 (Stufe 18:
+  Ein Kunde, der nicht in der Firmengrundregel steht, ist ein Hinweis, und die Angabe wirkt nicht). Der Code ist der von Stufe 18; ein
+  neuer Code entsteht nicht. Der Hinweis ist kein Fehler: Die Datei wird geschrieben.
+- **Weg des Hinweises.** `sicht` kennt die Einstellungsdatei nicht und kann den Hinweis darum nicht selbst bilden. Der Dienst ruft
+  `pflichten::datei` mit der Datei aus `lauf.einstellungen` seiner Startdatei (wie beim Inventar, Entscheid P5) und gibt die Hinweise
+  den Admins mit der Nachricht `Einstellungen` weiter, im Feld `pflichtenhinweise` (Vertrag `dienst`, Nachtrag 04.12.2026, DI-P1). alt:
+  „Das Feld dafür in der Nachricht legt der Vertrag `dienst` fest (15.19.5).“
+- **Fail closed.** Ein Wert eines der drei Schlüssel (alt: „der beiden“) auf der Ebene `firma` verletzt seine Zeile (Stufe 7 von 15.4) oder ist `null`:
+  `ebenen.firmenwert_ungueltig` mit dem Schlüssel, keine Datei. Der Code ist der von 15.14; ein neuer entsteht nicht. Auch ein ungültiger
+  Kunde mit `an: false` sperrt die ganze Datei, denn der Wert ist als Ganzes ungültig. Danach: Die Einstellungsdatei besteht Vertrag 2
+  nicht: `ebenen.datei_ungueltig` mit dem Code der Stufe dort (wie 15.14), keine Datei. Reihenfolge: `optionen.ki_kennzeichnung`,
+  `optionen.entwurfsmarkierung`, `export_tor.entwurf_sperrt`, Einstellungsdatei, dann die Hinweise.
+- Schema: `$defs/pflichtendatei` in `regelebenen.schema.json`.
+
+**Ort und Leser (Entscheid P1).** Die Pflichtendatei liegt neben der Regeldatei des Gate (15.15), mit denselben Rechten. Das Export-Tor
+und der Hook `pre-push` lesen sie dort. Fehlt sie oder ist sie ungültig, gilt die Prüfung (fail closed), wenn das Gate für das Zielrepo
+an ist. Ist das Gate aus, wird sie nicht gelesen. Wer die Datei dorthin schreibt, legt der Vertrag `dienst` fest (wie OPEN 33).
+
+**Annahmen über die Leser (nicht in diesem Vertrag gebaut).**
+
+- **A1 Prüfung der Kennzeichnung (A77).** Das Export-Tor vor jedem Export und das Gate vor jedem Commit prüfen nach derselben reinen
+  Funktion: Für den Kunden des Ziels muss jede Datei der genannten Orte den Text enthalten; sonst Ablehnung mit dem Dateinamen.
+  Funktion, Dateiarten der Orte, Zuordnung Zielrepo → Kunde und Codes legt der Vertrag des Export-Tors fest (A80 bis A84). Bis dahin ist
+  das eine Annahme.
+- **A2 Entwurfsmarkierung (A78).** Bei `true` trägt ein Ergebnis eines Agenten „Entwurf, KI-unterstützt“, bis ein Mensch es in der
+  Oberfläche abnimmt; die Abnahme eines Agentenprozesses wird abgelehnt; die Abnahme steht im Protokoll mit Abnehmendem und Zeit. Wo das
+  geschieht, legt der Betrieb fest (Vertrag `dienst` oder Ergebnisweg). Bis dahin ist das eine Annahme.
+
+#### 15.19.3 Inventar (Ausgabe des Laders; A94)
+
+`regelebenen::inventar::inventar(datei, stand) -> Result<Inventar, Inventarfehler>`: eine reine Funktion. `datei` sind die Bytes einer
+Einstellungsdatei nach Vertrag 2 (Fassung 1 bis 3), `stand` der Stand (15.3). `Inventar::json()` gibt das Inventar, `Inventar::export()`
+den Export. Die Funktion öffnet keine Datei; das Lesen der Datei ist Sache des Aufrufers.
+
+**Quelle der Datei (Entscheid P5, 04.12.2026).** Die Datei des Inventars ist die aus `lauf.einstellungen` der
+Startdatei. Sie ist im Dienst die maßgebliche Datei (`rust/spec/dienst/VERTRAG.md`: Prüfung bei jedem Start, „Lauf starten“,
+`Startwahl`). Grund: Das Inventar beschreibt, was der Dienst tatsächlich durchsetzt. Sie wird gelesen wie im Dienst: Pfad nur aus der
+Startdatei, höchstens 65 536 Byte, über das Crate `einstellungen`. Eine Datei, die das Crate ablehnt, ist für das Inventar unlesbar
+(`ebenen.datei_ungueltig` mit dem Code der Stufe) und ergibt nie ein leeres Inventar (Fall `inventar-datei-fassung-4`).
+alt: „Der Dienst gibt die Vorgabe der Routen (`/etc/werkbank/vorgabe.json` unter Linux), nicht die Arbeitskopie einer Person
+(hergeleitet: Das Inventar gehört der Firma; P5).“
+
+**Einträge**, jedes Paar aus `art` und `name` genau einmal:
+
+| `art` | Quelle der Einträge | `klasse` (aus der Konfiguration) |
+|---|---|---|
+| `route` | jede Route von `routen` der Datei | `klasse` der Route |
+| `modell` | jedes `modell` an einer Route der Datei und jeder Name in `modelle` der Ebene `firma` | die höchste Klasse aus den Routen mit diesem Modell und den Klassen, in deren Liste `modelle` es steht |
+| `harness` | jeder Schlüssel des Blocks `harness` der Datei und jeder Name in `harnesses` der Ebene `firma` | die höchste Klasse, in deren Liste `harnesses` er steht; sonst `null` (Entscheid P4) |
+| `mcp` | jeder Server des Blocks `mcp` der Datei | `null`: Vertrag 2 kennt keine Klasse je Server (Entscheid P4) |
+
+- „Höchste“ heißt: die größte Position in `klassen` der Datei. `null` heißt: Die Konfiguration nennt keine Klasse. Es heißt nicht „keine
+  Einschränkung“.
+- **Fünf Felder je Eintrag:** `klasse`, `zweck`, `verantwortlich`, `status`, `pruefdatum`; dazu `art` und `name`. Die vier Pflegefelder
+  kommen aus `inventar.pflege` der Ebene `firma`; ein fehlendes Feld steht als `null`.
+- **Leere Felder sperren nichts.** Kein Pflegefeld wirkt auf Vertrag 2, das Tor, den Modellweg, das Gate oder den Lader von 15.14
+  (`einstellungsdatei::schreiben` liest keinen der vier Schlüssel; Test
+  `the_keys_of_the_operator_duties_leave_the_file_byte_equal`). Ein Lauf über eine Route ohne Pflege geht durch wie vorher.
+- Ein Pflegeeintrag ohne Gegenstück in der Konfiguration erscheint nicht im Inventar und ist kein Fehler (Entscheid P6).
+
+**Pflegeeintrag** in `inventar.pflege`: `{"art", "name"}` Pflicht, dazu optional `zweck`, `verantwortlich`, `status`, `pruefdatum`;
+geschlossene Form, `null` ist kein Wert (ein leeres Feld fehlt).
+
+| Feld | Form |
+|---|---|
+| `art` | `route`, `modell`, `harness` oder `mcp` |
+| `name` | bei `route` und `mcp` eine Kennung, bei `modell` ein Modellname nach Vertrag 1, bei `harness` ein Harness der Tabelle von Vertrag 1; das Paar aus `art` und `name` ohne Doppel |
+| `zweck` | UTF-8, 1 bis 256 Byte, kein Steuerzeichen, mindestens ein Zeichen außer Leerzeichen |
+| `verantwortlich` | Kennung einer Rolle oder Stelle, nie eine Person (wie `freigabe_durch` in `routen_status`, 3.1; A12; Entscheid Punkt 8) |
+| `status` | `aktiv`, `in_pruefung` oder `ausser_betrieb`; nur Auskunft, sperrt nichts. Was eine Route sperrt, bleibt `routen_status` (3.1; Entscheid Punkt 8) |
+| `pruefdatum` | Datum `JJJJ-MM-TT`, ein gültiger Kalendertag ab dem Jahr 1; die Funktion liest keine Uhr |
+
+**Ausgabe.**
+
+- **Inventar:** RFC 8785 `{"eintraege": [...], "fassung": 1}` mit einem Zeilenende am Schluss. Die Einträge stehen nach `art` in der
+  Reihenfolge `route`, `modell`, `harness`, `mcp`, darin nach `name` byte-genau aufsteigend. Schema: `$defs/inventar`.
+- **Export:** JSON Lines, je Eintrag genau eine Zeile mit demselben Objekt in RFC 8785 und einem Zeilenende, in derselben Reihenfolge
+  (Entscheid P7). Ein leeres Inventar ergibt einen leeren Export. So hat der Export dieselben Zeilen wie das Inventar (Messung von A94).
+
+**Codes**, genau einer, in dieser Reihenfolge:
+
+| Stufe | Code | Wann |
+|---|---|---|
+| 1 | `ebenen.firmenwert_ungueltig` | `optionen.inventar` der Ebene `firma` verletzt seine Zeile oder ist `null`; dazu der Schlüssel |
+| 2 | `ebenen.inventar_aus` | `optionen.inventar` ist `false`; der Befehl meldet „aus“, kein Inventar, kein Export (neu) |
+| 3 | `ebenen.datei_ungueltig` | die Datei besteht Vertrag 2 nicht; dazu der Code der Stufe dort (wie 15.14); nie ein leeres Inventar (P5) |
+| 4 | `ebenen.firmenwert_ungueltig` | `inventar.pflege`, `modelle` oder `harnesses` der Ebene `firma` verletzt seine Zeile oder ist `null`; dazu der Schlüssel |
+
+Neu ist nur `ebenen.inventar_aus`. Eine Datei der Fassung 1 ist kein Fehler; sie trägt nur Routen.
+
+#### 15.19.4 Fälle und Prüfung
+
+`bau-faelle.py` erzeugt die Fälle mit der Referenz (`pflichtendatei`, `inventar`, dazu `setzen` und `sicht` mit den vier Schlüsseln):
+
+- `faelle-setzen/` mit `erwartet-setzen/` (15.8): die 13 Fälle zu `setzen` und `sicht` (alt: „die elf“).
+- `faelle-pflichten/` mit `erwartet-pflichten/`: Fall mit `name`, `anforderungen`, `beschreibung`, `stand` und `datei` (Text der
+  Einstellungsdatei); Erwartung `{"code", "schluessel", "einst", "pflichtendatei", "hinweise"}`, `hinweise` eine Liste von
+  `{"code", "index"}`.
+- `faelle-inventar/` mit `erwartet-inventar/`: Fall wie oben; Erwartung `{"code", "schluessel", "einst", "inventar", "export"}`.
+
+alt: „`faelle-ausstehend/<name>.json` mit `erwartet-ausstehend/<name>.json` … Die Erwartung ist bei `setzen` die von 15.8, bei
+`pflichten` `{"code", "schluessel", "pflichtendatei"}`“. Die Ordner `faelle-ausstehend/` und `erwartet-ausstehend/` sind entfallen;
+`pruefen.py` meldet einen Fehler, wenn es sie gibt.
+
+`pruefen.py` prüft Paarung, Felder, Codes (je Code ein Fall), Zeile und Sicht, Byteform und Schema beider Ausgaben, Reihenfolge und
+Einmaligkeit der Einträge, Export gleich Inventar, dass ein Hinweis genau `code` und `index` trägt und keinen Kundennamen, und dass die
+Datei des Falls A94 gleich `rust/spec/einstellungen/faelle/gueltig-inventar-a94.json` ist. alt: „`rust/spec/einstellungen/
+faelle-ausstehend/gueltig-inventar-a94.json`“. Das Crate prüft jeden Fall und jeden Code in `tests/faelle.rs` (`faelle_setzen`,
+`faelle_pflichten`, `faelle_inventar`).
+
+| Fall | Inhalt |
+|---|---|
+| `inventar-a94-teils-gepflegt` | Test von A94: 2 Routen, 2 Modelle, 1 Harness, 1 MCP-Server, teils gepflegt; sechs Einträge mit fünf Feldern, Export mit sechs Zeilen; ein Pflegeeintrag ohne Gegenstück fehlt |
+| `inventar-ungepflegt` | dieselbe Konfiguration ohne Pflege: sechs Einträge, alle Pflegefelder `null`, kein Code |
+| `inventar-aus`, `inventar-aus-vor-datei` | „Test umgestellt (aus)“: `ebenen.inventar_aus`, auch vor einer ungültigen Datei |
+| `inventar-nur-firma` | „aus“ und Pflege auf Gruppe und Nutzer wirken nicht |
+| `inventar-klasse-hoechste` | höchste Klasse eines Modells; Modell und Harness nur aus dem Katalog; Harness ohne Klasse `null` |
+| `inventar-fassung-1` | Fassung 1: nur Routen |
+| `inventar-datei-ungueltig`, `inventar-pflege-firmenwert-ungueltig`, `inventar-option-ungueltig` | die Codes der Stufen 3, 4 und 1 |
+| `inventar-datei-fassung-4` | Entscheid P5: eine Datei, die das Crate ablehnt (`einst.fassung_unbekannt`), ist `ebenen.datei_ungueltig`, kein leeres Inventar |
+| `pflichten-vorgabe-aus` | A77 und A78 „Vorgabe aus“ |
+| `pflichten-kennzeichnung-an` | A77 umgestellt: Kunde k-k mit T, Kunde k-l mit T2, Kunde k-m aus fehlt |
+| `pflichten-kennzeichnung-alle-aus`, `pflichten-entwurf-an`, `pflichten-nur-firma` | aus je Kunde; A78 umgestellt; nur die Firma zählt |
+| `pflichten-kunde-unbekannt` | Entscheid P3: Kunde vorhanden (k-k wirkt) und Kunde fehlt (k-x): Hinweis mit Index 2, ohne Namen |
+| `pflichten-kunde-unbekannt-aus` | Entscheid P3: auch ein unbekannter Kunde mit `an: false` gibt den Hinweis (Index 0) |
+| `pflichten-option-ungueltig`, `pflichten-text-leer`, `pflichten-entwurf-null` | `ebenen.firmenwert_ungueltig` |
+| `pflichten-datei-ungueltig` | die Einstellungsdatei besteht Vertrag 2 nicht: `ebenen.datei_ungueltig` mit `einst.fassung_unbekannt` |
+| `pflichten-entwurf-sperrt-aus`, `pflichten-entwurf-sperrt-ungueltig` | Sperre des Export-Tors: Vorgabe `true` in jedem anderen Fall; die Firma schaltet ab (`false`); ein Text ist `ebenen.firmenwert_ungueltig`. In `pflichten-nur-firma` schalten Gruppe und Nutzer sie nicht ab |
+| `export-tor-entwurf-sperrt-vorgabe-an`, `export-tor-entwurf-sperrt-admin-aus` | Vorgabe an in der Sicht; Admin auf Gruppe und eigener Ebene, Nutzer auf seiner Ebene: `ebenen.ebene_gesperrt`; Nutzer auf der Firma: `ebenen.nicht_befugt`; Admin auf der Firma: angenommen, `null` nimmt zurück |
+| `option-ki-kennzeichnung-*`, `option-entwurfsmarkierung-*`, `option-inventar-*` | je Option Nutzer abgelehnt, Admin angenommen; Inventar mit Vorgabe an |
+| `ki-kennzeichnung-kunden-angenommen`, `ki-kennzeichnung-ungueltig` | Form je Kunde, 14 ungültige Werte, Grenze 512 Byte |
+| `inventar-pflege-admin-angenommen`, `inventar-pflege-ungueltig` | Pflege teilweise; 12 ungültige Werte |
+| `sicht-pflichten-vorgabe` | die fünf Schlüssel mit ihrer Vorgabe in der Sicht eines Nutzers (alt: „die vier“) |
+
+Die Nachricht `Einstellungen` des Dienstes (Fassung 2) trägt die fünf Schlüssel (alt: „die vier“); die Erwartungen in `rust/crates/dienst/tests/erwartet/`
+und `KATALOG_F2` der Referenz der Brücke sind per Skript nachgezogen.
+
+#### 15.19.5 Entscheide und offene Punkte
+
+Entschieden (alt: Überschrift „Offene Punkte“; die Punkte P1 bis P7 waren Empfehlungen):
+
+- **P1 Ort der Pflichtendatei** (Antwort des Eigentümers des Export-Tors, 04.12.2026): neben der Regeldatei des Gate, gleiche Rechte;
+  Export-Tor und Hook `pre-push` lesen sie dort; fehlt sie oder ist sie ungültig, gilt die Prüfung (fail closed), wenn das Gate für das
+  Zielrepo an ist; ist das Gate aus, wird sie nicht gelesen (15.19.2). alt: „Empfehlung: neben der Regeldatei des Gate, gleiche Rechte;
+  Entscheid beim Eigentümer des Gate und des Export-Tors.“
+- **P2 (a) `nur_firma` bleibt** (Projektentscheid, 04.12.2026). Grund: Kein Leser des Pilots braucht ein strengeres Schalten je Gruppe;
+  eine neue Feldart änderte 5.2 für alle Schlüssel. alt: „Optionen: (a) so lassen, (b) neue Feldart „nur an“ … Empfehlung: (a) bis ein
+  Bedarf gemeldet ist.“
+- **P3 (d) Kunde ohne Gegenstück** (Antwort des Eigentümers des Export-Tors, 04.12.2026): Hinweis `ebenen.kunde_unbekannt` nur mit dem
+  Index, nie mit dem Namen, Hinweis an die Admins (15.19.2). Gründe: Mit (a) glaubt der Admin, die Kennzeichnung sei an, und sie wirkt
+  nie; mit (c) bliebe das Gate still. Umfang nach der bestehenden Regel von Abschnitt 6 (Projektentscheid, 04.12.2026): Nur der Eintrag
+  des unbekannten Kunden wirkt nicht, der Rest des Werts bleibt gültig. Der Code ist der bestehende von Stufe 18, nicht ein neuer. alt: „Optionen: (a) still lassen,
+  (b) Hinweis in `sicht`, (c) Prüfung im Export-Tor gegen seine Zielrepos. Empfehlung: (c), Entscheid beim Eigentümer des Export-Tors.“
+- **P4 (a) `null`** für einen MCP-Server und einen Harness ohne Liste (Projektentscheid, 04.12.2026). Grund: Eine erfundene Klasse wäre
+  eine falsche Aussage; `null` ist ehrlich und lässt sich später füllen. alt: „Empfehlung: (a); (b) überzeichnet die Klasse, (c) braucht
+  eine neue Fassung. Entscheid beim Orchestrator.“
+- **P5 Quelle der Datei des Inventars** (04.12.2026): die Datei aus `lauf.einstellungen` der Startdatei (15.19.3).
+  alt: „Empfehlung: die Vorgabe der Routen; Entscheid im Vertrag `dienst`.“
+- **P6 (a) Pflege ohne Gegenstück fällt weg** (Projektentscheid, 04.12.2026). Grund: Das Inventar zeigt den Bestand aus der
+  Konfiguration; eine Liste `verwaist` ist eine spätere Option ohne Bruch. alt: „Empfehlung: (a), weil eine stillgelegte Route ihre
+  Pflege behalten darf.“
+- **P7 JSON Lines bleibt** (Projektentscheid, 04.12.2026); CSV nur, wenn die Firma es verlangt.
+- **`export_tor.entwurf_sperrt`** (Entscheid des Orchestrators zum Export-Tor, 04.12.2026): Wahrheitswert, Vorgabe `true`, nur_firma;
+  viertes Feld `entwurf_sperrt` der Pflichtendatei (15.19.1, 15.19.2).
+- **Punkt 8: Statusliste und `verantwortlich` als Kennung einer Rolle bleiben** (Projektentscheid, 04.12.2026; Muster `routen_status`,
+  A12).
+
+Offen:
+
+- **Satz in 15.1.1.** „Jede Option hat die Vorgabe „aus““ widerspricht `optionen.inventar` mit der Vorgabe „an“ (A94). 15.1 ist neu
+  gefasst, 15.1.1 noch nicht. Die Neufassung gehört dem Eigentümer von 15.1.1.
+- **Schreiben der Pflichtendatei im Dienst.** Wie bei der Regeldatei des Gate (OPEN 33) sind der Aufruf im Dienst und das Schreiben an
+  den Ort von P1 nicht gebaut. Der Bau wartet auf G4 (Vertrag `dienst`, Nachtrag 04.12.2026, DI-P2; Projektentscheid, 04.12.2026).
+
+Geschlossen: „Zeile beim Abschalten der Sperre über die Firmenvorgabe“ (Vertrag 5, Abschnitt 6.10; gebaut im Vertrag `dienst`, DI-P3;
+Quelle `vorgabe` in `formate`, dort Punkt 10). alt: „**Zeile beim Abschalten der Sperre über die Firmenvorgabe.**
+`setzen` hat die Zeile nach 15.6. Der Weg über `werte` (15.12.6, Schreibweg) schreibt keine Zeile nach Vertrag 5; der Helfer schreibt nur
+sein Journal (15.12.3, „Rest, den der Helfer nicht trennt“). Die Zeile trägt der Vertrag der Protokollzeile nach.“
+Geschlossen: „Feld des Hinweises im Dienst“ (Projektentscheid, 04.12.2026: Feld `pflichtenhinweise` der Nachricht `Einstellungen`,
+nur für einen Admin; Vertrag `dienst`, Nachtrag 04.12.2026, DI-P1). alt: „**Feld des Hinweises im Dienst.** Welches Feld der Nachricht
+`Einstellungen` die Hinweise von `pflichten::datei` trägt, legt der Vertrag `dienst` fest. Bis dahin gibt der Dienst sie nicht weiter.“
+Geschlossen: „Umfang von P3“ (Projektentscheid, 04.12.2026: die bestehende Regel gilt, siehe P3 oben) und „Fall der Firmenvorgabe“
+(Fälle `vorgabe-werte-pflichten` und `vorgabe-werte-pflichten-ungueltig`). alt: „**Umfang von P3.** … Entscheid beim Eigentümer des
+Export-Tors, ob das reicht.“; „**Fall der Firmenvorgabe.** Ein Fall in `faelle-vorgabe/` mit den vier Schlüsseln in `werte` fehlt; die
+Regel von 15.12.6 gilt ohne ihn.“
 
 ### 15.20 Datenklassen je Anbieter und Modell (A194; Entscheid zu A194, 04.12.2026)
 

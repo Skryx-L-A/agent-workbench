@@ -1,0 +1,13 @@
+{
+ "name": "export-vorhanden",
+ "anforderungen": ["A86"],
+ "beschreibung": "Gegenprobe zum Export: Die Exportdatei gibt es schon. Der Befehl endet vor dem Lesen der Kette mit ka.export_vorhanden; die alte Datei bleibt unveraendert.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": true,
+ "erwartet": {"exit": 73, "stdout": {"code": "ka.export_vorhanden", "ok": false}, "export": "alt"}
+}

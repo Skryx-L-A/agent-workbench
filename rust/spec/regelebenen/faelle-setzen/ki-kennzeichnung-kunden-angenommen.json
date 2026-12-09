@@ -1,0 +1,78 @@
+{
+ "name": "ki-kennzeichnung-kunden-angenommen",
+ "anforderungen": [
+  "A77",
+  "A27"
+ ],
+ "beschreibung": "ein Admin trägt drei Kunden ein, zwei an, einer aus mit leerer Ortsliste; der Nutzer sieht den Wert und darf ihn nicht ändern",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-l": {
+      "an": true,
+      "text": "Erstellt mit KI-Unterstützung, geprüft von \"Team Nord\".",
+      "orte": [
+       "doku"
+      ]
+     },
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "quelltext",
+       "doku"
+      ]
+     },
+     "k-m": {
+      "an": false,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": []
+     }
+    }
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {}
+   }
+  }
+ ]
+}

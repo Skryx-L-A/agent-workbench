@@ -230,6 +230,36 @@
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"
+    },
+    "optionen.ki_kennzeichnung": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "optionen.entwurfsmarkierung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "optionen.inventar": {
+     "wert": true,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "inventar.pflege": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "export_tor.entwurf_sperrt": {
+     "wert": true,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
     }
    }
   },
@@ -409,6 +439,36 @@
       "p-eins": "k-eins",
       "p-zwei": "k-eins"
      },
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "optionen.ki_kennzeichnung": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "optionen.entwurfsmarkierung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "optionen.inventar": {
+     "wert": true,
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "inventar.pflege": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": true,
+     "grund": null
+    },
+    "export_tor.entwurf_sperrt": {
+     "wert": true,
      "herkunft": "firma",
      "aenderbar": true,
      "grund": null
@@ -608,6 +668,36 @@
       "p-eins": "k-eins",
       "p-zwei": "k-eins"
      },
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "optionen.ki_kennzeichnung": {
+     "wert": {},
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "optionen.entwurfsmarkierung": {
+     "wert": false,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "optionen.inventar": {
+     "wert": true,
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "inventar.pflege": {
+     "wert": [],
+     "herkunft": "firma",
+     "aenderbar": false,
+     "grund": "nur_admin"
+    },
+    "export_tor.entwurf_sperrt": {
+     "wert": true,
      "herkunft": "firma",
      "aenderbar": false,
      "grund": "nur_admin"

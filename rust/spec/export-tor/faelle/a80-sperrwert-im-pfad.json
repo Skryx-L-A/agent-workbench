@@ -1,0 +1,83 @@
+{
+ "beschreibung": "Export: eine Agenten-Datei mit einem Eintrag der Sperrliste im Pfad steht ohne Pfad in ausgeschlossen",
+ "anforderungen": [
+  "A80",
+  "A81"
+ ],
+ "art": "aussentest",
+ "seite": "export",
+ "stufe": null,
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.sperrliste"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "export",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "export",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": null,
+     "hauptzweig": null
+    },
+    "aenderungen": [
+     {
+      "pfad": ".claude/roles/beispielkunde.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Rolle\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     },
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

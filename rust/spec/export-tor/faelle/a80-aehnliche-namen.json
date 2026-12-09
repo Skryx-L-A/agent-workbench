@@ -1,0 +1,95 @@
+{
+ "beschreibung": "Aehnliche Namen sind keine Agenten-Dateien",
+ "anforderungen": [
+  "A80"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": null,
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.agentendatei"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "push",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "AGENTS.md.txt",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "MY-AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "src/skills.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "roles/web/tasks/main.yml",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     },
+     {
+      "pfad": "doku/claude-hinweis.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "x\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

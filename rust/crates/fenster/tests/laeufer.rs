@@ -212,7 +212,7 @@ fn abschnitt_2() -> Vec<(String, String, Vec<u8>, bool)> {
 #[test]
 fn the_table_of_the_window_equals_section_2() {
     let spec = abschnitt_2();
-    assert_eq!(spec.len(), 69, "Abschnitt 2 hat 69 Bedienwege");
+    assert_eq!(spec.len(), 71, "Abschnitt 2 hat 71 Bedienwege");
     let tabelle: Vec<(String, String, Vec<u8>, bool)> = BEDIENWEGE
         .iter()
         .map(|b| {
@@ -260,6 +260,19 @@ fn ziel_abfahren() -> Lauf {
     l.aktion(l.mit_kennung("sitzung-s-4"), Action::Focus, "Zeile s-4");
     l.taste(Key::F10, Modifiers::SHIFT);
     assert!(l.mit_kennung("B17").is_some(), "Menü mit Wiederbeleben");
+    assert!(
+        l.mit_kennung("B81").is_none() && l.mit_kennung("B82").is_none(),
+        "kein Pausieren und kein Abschalten bei beendeter Sitzung"
+    );
+    l.taste(Key::Escape, Modifiers::NONE);
+    // the menu of a running session: „Pausieren“ and „Abschalten“ (E10, E11)
+    l.aktion(l.mit_kennung("sitzung-s-1"), Action::Focus, "Zeile s-1");
+    l.taste(Key::F10, Modifiers::SHIFT);
+    assert!(
+        l.mit_kennung("B81").is_some() && l.mit_kennung("B82").is_some(),
+        "Menü mit Pausieren und Abschalten"
+    );
+    menue_neben_der_zeile(&l, "sitzung-s-1");
     l.taste(Key::Escape, Modifiers::NONE);
     // the window "Sitzungen": open over "+", start without a folder gives the rejection
     l.klick(l.mit_kennung("B08"), "B08");
@@ -472,7 +485,7 @@ fn the_report_per_operating_path() {
     if let Some(p) = std::env::var_os("FENSTER_BERICHT") {
         std::fs::write(p, zeilen.join("\n")).expect("Bericht schreibbar");
     }
-    assert_eq!(zahl.values().sum::<i32>(), 47);
+    assert_eq!(zahl.values().sum::<i32>(), 49);
 }
 
 #[test]
@@ -533,6 +546,47 @@ fn shift_insert_asks_for_the_clipboard_outside_macos() {
             .iter()
             .any(|e| *e == json!({"art": "Einfuegen", "sitzung": "s-1", "text": "aus der Ablage"}))
     );
+}
+
+/// The context menu of a session row stands beside the row, at its top, and covers no row of the sidebar (rust/spec/VERTRAEGE.md, Nachtrag
+/// 08.12.2026 point 5): its entries begin right of every row, the first one within the height of the row. The entries carry the
+/// bounds (a container of egui has none).
+fn menue_neben_der_zeile(l: &Lauf, zeile: &str) {
+    let rahmen = |id: NodeId| l.baum.get(&id).and_then(Node::bounds);
+    let eintraege: Vec<_> = l
+        .baum
+        .iter()
+        .filter(|(_, n)| n.role() == Role::MenuItem)
+        .filter_map(|(id, _)| rahmen(*id))
+        .collect();
+    assert!(eintraege.len() >= 2, "Einträge des Menüs: {eintraege:?}");
+    let menue = eintraege
+        .iter()
+        .copied()
+        .reduce(|a, b| a.union(b))
+        .expect("Einträge");
+    let z = l
+        .mit_kennung(zeile)
+        .and_then(rahmen)
+        .expect("Zeile mit Rahmen");
+    assert!(
+        menue.y0 >= z.y0 && menue.y0 < z.y1,
+        "oben in der Zeile: Menü {menue:?}, Zeile {z:?}"
+    );
+    let mut zeilen = 0;
+    for (id, n) in &l.baum {
+        if n.class_name().is_some_and(|a| a.starts_with("sitzung-s-"))
+            && let Some(b) = rahmen(*id)
+        {
+            zeilen += 1;
+            assert!(
+                menue.x0 >= b.x1,
+                "das Menü {menue:?} verdeckt die Zeile {:?} {b:?}",
+                n.class_name()
+            );
+        }
+    }
+    assert!(zeilen >= 2, "Zeilen der Leiste: {zeilen}");
 }
 
 #[test]
@@ -720,6 +774,79 @@ fn the_window_sessions_stands_by_folder_and_names_the_state_of_the_core() {
             .values()
             .all(|n| !n.label().unwrap_or_default().contains("abgestürzt")),
         "kein zweiter Zustandsname"
+    );
+}
+
+// ---- pausing and switching off (E10, E11; contract `seite`, rust/spec/VERTRAEGE.md, addendum 08.12.2026)
+
+/// The name of the row of session `id` in the sidebar; empty without the row.
+fn zeilenname(l: &Lauf, id: &str) -> String {
+    l.mit_kennung(&format!("sitzung-{id}"))
+        .and_then(|k| l.baum.get(&k))
+        .and_then(|n| n.label().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+#[test]
+fn pausing_from_the_menu_rests_the_session_and_a_click_wakes_it_in_its_place() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    l.aktion(l.mit_kennung("sitzung-s-2"), Action::Focus, "Zeile s-2");
+    l.taste(Key::F10, Modifiers::SHIFT);
+    l.klick(l.mit_kennung("B81"), "Pausieren");
+    assert!(
+        l.ereignisse()
+            .contains(&json!({"art": "Pausieren", "sitzung": "s-2"}))
+    );
+    assert!(
+        zeilenname(&l, "s-2").contains("pausiert"),
+        "{}",
+        zeilenname(&l, "s-2")
+    );
+    // a paused session has „Abschalten“ and „Fortsetzen“, no „Pausieren“, and „Sitzung schließen“ stays open
+    l.aktion(l.mit_kennung("sitzung-s-2"), Action::Focus, "Zeile s-2");
+    l.taste(Key::F10, Modifiers::SHIFT);
+    assert!(l.mit_kennung("B81").is_none());
+    assert!(l.mit_kennung("B82").is_some() && l.mit_kennung("B11").is_some());
+    assert!(
+        l.mit_kennung("B16").is_none(),
+        "kein Löschen einer ruhenden Sitzung"
+    );
+    l.taste(Key::Escape, Modifiers::NONE);
+    // a click wakes it: the event `Wecken`, then the successor takes its place under the same name
+    l.klick(l.mit_kennung("sitzung-s-2"), "Zeile s-2");
+    assert!(
+        l.ereignisse()
+            .contains(&json!({"art": "Wecken", "sitzung": "s-2"}))
+    );
+    assert!(
+        zeilenname(&l, "s-2").is_empty(),
+        "der Vorgänger ist gefaltet"
+    );
+    let nachfolger = l
+        .baum
+        .values()
+        .filter_map(|n| n.label())
+        .find(|t| t.starts_with("Abnahme Fenster, "))
+        .unwrap_or_default()
+        .to_owned();
+    assert!(nachfolger.contains("läuft"), "{nachfolger}");
+}
+
+#[test]
+fn a_session_that_cannot_be_continued_shows_pausing_locked_with_its_reason() {
+    let mut l = Lauf::neu(Form::Ziel, |_| {});
+    // s-4 is opencode: ended, so no entry; the running copilot session s-1 has both entries open
+    l.aktion(l.mit_kennung("sitzung-s-1"), Action::Focus, "Zeile s-1");
+    l.taste(Key::F10, Modifiers::SHIFT);
+    let b81 = l.mit_kennung("B81").and_then(|k| l.baum.get(&k)).cloned();
+    assert!(b81.is_some_and(|n| !n.is_disabled()));
+    l.taste(Key::Escape, Modifiers::NONE);
+    // a click on a session that is not paused sends no `Wecken`
+    l.klick(l.mit_kennung("sitzung-s-3"), "Zeile s-3");
+    assert!(
+        !l.ereignisse()
+            .iter()
+            .any(|e| e.get("art").and_then(Value::as_str) == Some("Wecken"))
     );
 }
 

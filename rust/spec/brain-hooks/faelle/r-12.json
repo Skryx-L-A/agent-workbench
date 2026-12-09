@@ -1,0 +1,121 @@
+{
+  "fall": "R-12",
+  "titel": "Aufruf",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "fallen",
+      "aufruf": [
+        "hook",
+        "fallen",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "such-mcp: brain.aufruf\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "format-copilot",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "copilot",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "such-mcp: brain.aufruf\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "ohne-format",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "such-mcp: brain.aufruf\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "weiteres-argument",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}",
+        "x"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "such-mcp: brain.aufruf\n",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "nur-hook",
+      "aufruf": [
+        "hook"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"Wie stelle ich die Presse ein?\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "such-mcp: brain.aufruf\n",
+        "anfragen": []
+      }
+    }
+  ]
+}

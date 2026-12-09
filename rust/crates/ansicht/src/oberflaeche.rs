@@ -966,8 +966,14 @@ fn sitzungszeile(a: A, s: &Sitzung, aktiv: Option<&str>, agenten: Option<&[Agent
     let id_taste = s.id.clone();
     let id_zieh = s.id.clone();
     let id_drop = s.id.clone();
-    let datenzustand = if s.laeuft { "laeuft" } else { "beendet" };
-    let code = (!s.laeuft).then(|| s.code.clone());
+    // SE7 point 1 with the Nachtrag 08.12.2026 of `rust/spec/VERTRAEGE.md` (E10, E11): a resting session is `pausiert` or `aus`, without a code
+    let datenzustand = match s.ruhe {
+        Some(ziel::Ruhe::Pausiert) => "pausiert",
+        Some(ziel::Ruhe::Aus) => "aus",
+        None if s.laeuft => "laeuft",
+        None => "beendet",
+    };
+    let code = s.beendet().then(|| s.code.clone());
     let name = s.anzeigename().to_owned();
     rsx! {
         li { key: "{s.id}", draggable: "true", class: "sitzung-li",
@@ -1058,8 +1064,8 @@ fn kontextmenue(a: A) -> Element {
                 button { r#type: "button", role: "menuitem", "data-bw": "B12",
                     onclick: move |_| { schliessen(); let mut u = a.ueber; u.set(Ueber::Umbenennen(i2.clone())); }, "Namen ändern …" }
             }
-            button { r#type: "button", role: "menuitem", "data-bw": "B15", disabled: !s.laeuft,
-                title: if s.laeuft { "" } else { "Sitzung ist beendet" },
+            button { r#type: "button", role: "menuitem", "data-bw": "B15", disabled: s.beendet(),
+                title: if s.beendet() { "Sitzung ist beendet" } else { "" },
                 onclick: move |_| { let w = a.kern.read().beenden(&i3); schliessen(); wirken(a, w); },
                 {woerter::BEENDEN}
             }
@@ -1067,7 +1073,7 @@ fn kontextmenue(a: A) -> Element {
                 button { r#type: "button", role: "menuitem", "data-bw": "B17",
                     onclick: move |_| { schliessen(); senden(&ziel::wiederbeleben(&i4)); }, "Wiederbeleben …" }
             }
-            if b16 && !s.laeuft {
+            if b16 && s.beendet() {
                 button { r#type: "button", role: "menuitem", "data-bw": "B16", class: "gefahr",
                     onclick: move |_| { schliessen(); let mut u = a.ueber; u.set(Ueber::Loeschen(i5.clone())); }, "Endgültig löschen …" }
             }

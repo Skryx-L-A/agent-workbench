@@ -101,6 +101,7 @@ unsafe extern "system" {
         roh: *const c_void,
     ) -> i32;
     fn DeregisterEventSource(quelle: Handle) -> i32;
+    fn SetKernelObjectSecurity(griff: Handle, teile: u32, sd: *mut c_void) -> i32;
 }
 
 /// `UNICODE_STRING`: the length in bytes, without a NUL.
@@ -157,6 +158,14 @@ const SDDL_FASSUNG: u32 = 1;
 const BESITZER_GRUPPE_DACL: u32 = 0x1 | 0x2 | 0x4;
 /// `SE_FILE_OBJECT`.
 const DATEIOBJEKT: i32 = 1;
+/// `PROTECTED_DACL_SECURITY_INFORMATION` and `UNPROTECTED_DACL_SECURITY_INFORMATION`.
+const DACL_GESCHUETZT: u32 = 0x8000_0000;
+const DACL_OFFEN: u32 = 0x2000_0000;
+/// `DACL_SECURITY_INFORMATION`.
+const DACL: u32 = 0x4;
+/// `WRITE_DAC` and `WRITE_OWNER`.
+const WRITE_DAC: u32 = 0x0004_0000;
+const WRITE_OWNER: u32 = 0x0008_0000;
 /// `DELETE`.
 const LOESCHEN: u32 = 0x0001_0000;
 /// `READ_CONTROL`.
@@ -518,6 +527,34 @@ impl System for Win {
 
     fn verwerfen(&mut self, griff: File) -> Result<(), u32> {
         vermerken(griff)
+    }
+
+    fn oeffnen_setzen(&mut self, ordner: &File, name: &str, ist_ordner: bool) -> Result<File, u32> {
+        // no FILE_READ_DATA for a file: without access to the data an open of another never makes this open fail
+        let daten = if ist_ordner { FILE_READ_DATA } else { 0 };
+        nt_oeffnen(
+            ordner,
+            name,
+            READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | WRITE_DAC | WRITE_OWNER | daten,
+            TEILEN_OHNE_LOESCHEN,
+            NT_OEFFNEN,
+            0,
+            None,
+        )
+    }
+
+    fn setzen(&mut self, griff: &File, sddl: &str, wurzel: bool) -> Result<(), u32> {
+        let sd = Deskriptor::aus(sddl)?;
+        let teile = if wurzel {
+            BESITZER_GRUPPE_DACL | DACL_GESCHUETZT
+        } else {
+            DACL | DACL_OFFEN
+        };
+        // SAFETY: `griff` is open with `WRITE_DAC` and `WRITE_OWNER`; `sd` is a descriptor of
+        // `ConvertStringSecurityDescriptorToSecurityDescriptorW` that lives for the call; the system only reads it. The call sets
+        // the descriptor of this one object; it walks no entry below it and follows no path.
+        let ok = unsafe { SetKernelObjectSecurity(griff.as_raw_handle(), teile, sd.0) };
+        if ok == 0 { Err(letzter()) } else { Ok(()) }
     }
 }
 

@@ -44,6 +44,21 @@ pub const HARNESS_OPENCODE: &str = "opencode";
 /// `<home>/.opencode` as a folder of settings (measured with opencode 1.19.5, contract 1).
 pub const OPENCODE_ZUSTAND: &str = ".opencode-sitzung";
 
+/// The folder of settings `<home>/.opencode` of [`HARNESS_OPENCODE`]. opencode 1.19.5 reads `opencode.json` there even with
+/// `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and its `mcp` entry `such-mcp` replaces the search tool of the session (measured,
+/// contract 1). So the profile of opencode makes it a tmpfs with mode 0500 that holds only [`OPENCODE_HEIM_GITIGNORE`] and
+/// mounts it read-only right after the home: no process of the session can put a file there, and as a mount point it
+/// can be neither removed nor renamed.
+pub const OPENCODE_HEIM_ORDNER: &str = ".opencode";
+
+/// The mode of [`OPENCODE_HEIM_ORDNER`].
+pub const OPENCODE_HEIM_MODUS: &str = "0500";
+
+/// The one entry of [`OPENCODE_HEIM_ORDNER`]: a link to `/dev/null`. opencode 1.19.5 writes `.gitignore` into each folder
+/// of settings that lacks one and ends with "Unexpected error" when it cannot (`FileSystem.writeFile`, measured in a
+/// read-only empty folder); with the link it starts and finds nothing to read.
+pub const OPENCODE_HEIM_GITIGNORE: &str = ".gitignore";
+
 /// The XDG variables of [`HARNESS_OPENCODE`], as (variable, folder below `<home>/`[`OPENCODE_ZUSTAND`]). The values
 /// follow from the home; the input never carries them.
 pub const OPENCODE_ORDNER: [(&str, &str); 4] = [

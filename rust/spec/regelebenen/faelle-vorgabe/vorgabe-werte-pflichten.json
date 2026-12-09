@@ -1,0 +1,70 @@
+{
+ "name": "vorgabe-werte-pflichten",
+ "anforderungen": [
+  "A77",
+  "A78",
+  "A94",
+  "A27"
+ ],
+ "beschreibung": "die fünf Schlüssel der Betreiberpflichten in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.19.1)",
+ "firma": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ]
+  }
+ },
+ "zuordnung": {
+  "konto-admin": "ps_00000000000000000000000000000b01",
+  "konto-nutzer": "ps_00000000000000000000000000000c01"
+ },
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000
+ },
+ "firmenvorgabe": {
+  "admins": [
+   "konto-admin"
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "konto-nutzer",
+    "klasse": "oeffentlich"
+   }
+  ],
+  "werte": {
+   "optionen.ki_kennzeichnung": {
+    "k-k": {
+     "an": true,
+     "text": "Wurde unter Verwendung von KI erstellt.",
+     "orte": [
+      "quelltext",
+      "doku"
+     ]
+    }
+   },
+   "optionen.entwurfsmarkierung": true,
+   "export_tor.entwurf_sperrt": false,
+   "optionen.inventar": false,
+   "inventar.pflege": [
+    {
+     "art": "route",
+     "name": "cloud-beispiel",
+     "status": "aktiv",
+     "verantwortlich": "it-betrieb"
+    }
+   ]
+  }
+ }
+}

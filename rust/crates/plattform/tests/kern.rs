@@ -11,7 +11,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use plattform::ereignis::{Ereignis, Schwere};
+use plattform::ereignis::{Ereignis, Quelle, Schwere};
 use plattform::kern::{
     ANGEHALTEN_WARTEN, Eintrag, Hoerer, JOB_GRENZEN, JOB_VERBOTEN, Kennzahlen, Kern, Prozessdaten,
     RECHTE_AGENT, RECHTE_AUFRUFER, RECHTE_PEER, RECHTE_VERBOTEN, System, Token, ZUSTAND_WARTEN,
@@ -85,6 +85,8 @@ struct Probe {
     wache_scheitert: bool,
     /// No job can be made.
     job_scheitert: bool,
+    /// The SID of a project cannot be formed (finding W16: the source `projekt_sid`).
+    sid_fehlt: bool,
     /// Every name of a run has its own capability SID (`cap:<name>`); otherwise all runs share [`LAUF_FAEHIG`].
     lauf_streng: bool,
     /// Processes that each new job holds besides the agent (children of the agent).
@@ -263,6 +265,8 @@ struct Helfer {
     fremd: bool,
     /// The helper answers `OK entfernt` without removing (a process that is not the helper).
     luegt: bool,
+    /// The helper refuses `SETZE` with a word the service does not expect (finding W16: the source `helfer`).
+    ablehnen: bool,
     /// The list cannot be read by the service.
     unlesbar: bool,
     /// How long one request takes.
@@ -330,6 +334,9 @@ impl System for Probe {
     type Job = Job;
 
     fn projekt_sid(&self, nutzer: &str, ordner: &plattform::Ordner) -> Option<String> {
+        if self.sid_fehlt {
+            return None;
+        }
         Some(
             if nutzer == ICH && ordner.as_str() == O {
                 PROJEKT
@@ -548,7 +555,7 @@ impl System for Probe {
         let (wort, sid) = zeile.split_once(' ')?;
         let vorher = u8::from(h.liste.iter().any(|s| s == sid));
         let antwort = match wort {
-            "SETZE" if self.sperren(sid) == (1, 1) => {
+            "SETZE" if self.sperren(sid) == (1, 1) && !h.ablehnen => {
                 if vorher == 0 {
                     h.liste.push(sid.to_owned());
                 }
@@ -2615,4 +2622,127 @@ fn nur_die_belegte_engine_wird_wiederholt() {
     );
     assert_eq!(k.system().engine.lock().expect("engine").beginne, (1, 0));
     assert_eq!(*k.system().schlaf.lock().expect("schlaf"), Duration::ZERO);
+}
+
+/// One request through the stages 1 to 8 and the core, with the source of a `dienst.intern` as the frame gets it (finding W16).
+fn frage_mit_quelle(k: &K, aufrufer: &Aufrufer, zeile: &str) -> (Antwort, Option<Quelle>) {
+    let a = anfrage(zeile.as_bytes())
+        .expect("Zeile")
+        .expect("Stufen 1 bis 8");
+    k.antworten_mit_quelle(&a, aufrufer)
+}
+
+const INTERN: Antwort = Antwort::Fehler(Code::Intern);
+
+/// Finding W16 (09.12.2026), source engine: the step and the code of the failed run reach the frame; the answer stays
+/// `dienst.intern`. A busy lock in both attempts names the start of the transaction and `FWP_E_TIMEOUT`.
+#[test]
+fn intern_aus_der_engine_nennt_schritt_und_code() {
+    let w = welt();
+    w.engine.lock().expect("engine").scheitert_bei = Some(2);
+    let k = kern(w);
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (
+            INTERN,
+            Some(Quelle::Engine(wfp::Fehler {
+                schritt: wfp::Schritt::SperreV6,
+                code: 0x8032_0001
+            }))
+        )
+    );
+    let w = welt();
+    w.engine.lock().expect("engine").belegt = 2;
+    let k = kern(w);
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (
+            INTERN,
+            Some(Quelle::Engine(wfp::Fehler {
+                schritt: wfp::Schritt::Beginn,
+                code: wfp::FWP_E_TIMEOUT
+            }))
+        )
+    );
+}
+
+/// Finding W16, source `projekt_sid`: in `projekt_neu` and in `projekt_loeschen`.
+#[test]
+fn intern_ohne_sid_des_projekts_nennt_die_quelle() {
+    let mut w = welt();
+    w.sid_fehlt = true;
+    let k = kern(w);
+    let loeschen = format!("{{\"op\":\"projekt_loeschen\",\"ordner\":\"{O}\"}}\n");
+    for z in [projekt_neu(O), loeschen] {
+        assert_eq!(
+            frage_mit_quelle(&k, &wer(ICH), &z),
+            (INTERN, Some(Quelle::ProjektSid)),
+            "{z}"
+        );
+    }
+}
+
+/// Finding W16, source `helfer`: the helper answers, but not `OK gesetzt`. A helper without an answer stays stage 16 and has
+/// no source.
+#[test]
+fn intern_vom_helfer_nennt_die_quelle() {
+    let w = welt();
+    w.helfer.lock().expect("helfer").ablehnen = true;
+    let k = kern(w);
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (INTERN, Some(Quelle::Helfer))
+    );
+    let w = welt();
+    w.helfer.lock().expect("helfer").gestoppt = true;
+    let k = kern(w);
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (Antwort::Fehler(Code::HelferFehlt), None)
+    );
+}
+
+/// Finding W16, source EP3: the delivered build refuses both project ops and says why.
+#[test]
+fn intern_im_ausgelieferten_bau_nennt_ep3() {
+    let k = Kern::neu(welt(), false);
+    let loeschen = format!("{{\"op\":\"projekt_loeschen\",\"ordner\":\"{O}\"}}\n");
+    for z in [projekt_neu(O), loeschen] {
+        assert_eq!(
+            frage_mit_quelle(&k, &wer(ICH), &z),
+            (INTERN, Some(Quelle::Ep3)),
+            "{z}"
+        );
+    }
+}
+
+/// The source belongs to one request: a source left by a call without the frame (plain `antworten`) never reaches the next
+/// request, a `dienst.intern` without a known source has none, and a granted request has none.
+#[test]
+fn die_quelle_gilt_nur_fuer_ihre_anfrage() {
+    let mut w = welt();
+    w.job_scheitert = true;
+    let k = kern(w);
+    neu(&k, ICH);
+    // a second project: leaves the source `helfer` behind on this thread
+    k.system().helfer.lock().expect("helfer").ablehnen = true;
+    assert_eq!(
+        frage(&k, &wer(ICH), &projekt_neu(&format!("{:064x}", 1))),
+        INTERN
+    );
+    // the job cannot be made: `dienst.intern` from a place without a source
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
+        (INTERN, None)
+    );
+    let k = kern(welt());
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (
+            Antwort::Projekt {
+                sid: PROJEKT.to_owned()
+            },
+            None
+        )
+    );
 }

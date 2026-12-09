@@ -1,0 +1,25 @@
+{
+ "name": "aufrufe-liste",
+ "anforderungen": ["A86", "A85"],
+ "beschreibung": "Kosten je Aufruf: je gezaehlter Zeile eine JSON-Zeile in der Folge der Kette, Kunde aus kosten.kunden, Betrag als Text oder null.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {"p-eins": "k-eins"}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 100, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": 5, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 4, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:04.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": null, "waehrung": null, "einheit": null}}
+ ],
+ "aufruf": ["aufrufe", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "stdout_zeilen": [
+   {"art": "startlast", "datei": "gateway-2026-12.jsonl", "einheit": 9, "kosten": "100", "kunde": "k-eins", "monat": "2026-12", "projekt": "p-eins", "route": "cloud-beispiel", "sitzung": "s-1", "waehrung": "EUR", "zeile": 1, "zeit": "2026-12-01T00:00:01.000Z"},
+   {"art": "aufruf", "datei": "gateway-2026-12.jsonl", "einheit": 9, "kosten": "3", "kunde": "k-eins", "monat": "2026-12", "projekt": "p-eins", "route": "cloud-beispiel", "sitzung": "s-1", "waehrung": "EUR", "zeile": 2, "zeit": "2026-12-01T00:00:02.000Z"},
+   {"art": "aufruf", "datei": "gateway-2026-12.jsonl", "einheit": 9, "kosten": "5", "kunde": null, "monat": "2026-12", "projekt": "p-zwei", "route": "lokal-beispiel", "sitzung": "s-2", "waehrung": "EUR", "zeile": 3, "zeit": "2026-12-01T00:00:03.000Z"},
+   {"art": "aufruf", "datei": "gateway-2026-12.jsonl", "einheit": 9, "kosten": null, "kunde": null, "monat": "2026-12", "projekt": "p-zwei", "route": "lokal-beispiel", "sitzung": "s-2", "waehrung": "EUR", "zeile": 4, "zeit": "2026-12-01T00:00:04.000Z"}
+  ],
+  "export": null
+ }
+}

@@ -213,8 +213,10 @@ pub fn halter_ordner_sddl(halter: &str, modellweg: &str) -> String {
     format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})(A;;0x1200a9;;;{modellweg})")
 }
 
-/// The former list of `halter\` with the holder as its one reader. `--einrichten` refuses it (71, no path of an update; the update
-/// of the readers is open), and a removal takes a folder of this list as own.
+/// The former list of `halter\` with the holder as its one reader. `--einrichten` without `--erst` raises exactly this form to
+/// [`halter_ordner_sddl`] ([`Leserteil`], decision of the orchestrator, 08.12.2026), the rollback lowers a raised one back, and a
+/// removal takes a folder of this list as own. alt: "`--einrichten` refuses it (71, no path of an update; the update of the
+/// readers is open)".
 #[must_use]
 pub fn halter_ordner_sddl_alt(halter: &str) -> String {
     format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;0x1200ad;;;{halter})")
@@ -231,6 +233,91 @@ pub fn halter_json_sddl(halter: &str, modellweg: &str) -> String {
 #[must_use]
 pub fn halter_json_sddl_alt(halter: &str) -> String {
     format!("O:BAD:P(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;{halter})")
+}
+
+/// One of the two places whose readers `--einrichten` raises (decision of the orchestrator, 08.12.2026; contract modellweg,
+/// OPEN 55): an installation made before the service part of the model route was a reader carries the former list
+/// ([`halter_ordner_sddl_alt`], [`halter_json_sddl_alt`]). `--einrichten` without `--erst` raises a place of exactly that form to
+/// the new list, each place on its own: first its mark ([`Leserteil::marke`]), then the list on one open handle
+/// ([`System::liste_tauschen`]: checked, written, read back). Every other form stays 71 and unchanged. The mark stays until a run
+/// of `--einrichten` that raises nothing at that place (the commit action, or the next update or repair) removes it; while it
+/// stands, `--entfernen --rollback` lowers the place back to the former list, so that the version that comes back finds the
+/// list it was made with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Leserteil {
+    /// `halter\`.
+    Ordner,
+    /// `halter.json`.
+    Datei,
+}
+
+impl Leserteil {
+    /// Both places, in the order of `--einrichten`.
+    pub const ALLE: [Leserteil; 2] = [Leserteil::Ordner, Leserteil::Datei];
+
+    /// The path of the place.
+    #[must_use]
+    pub fn pfad(self, programmdaten: &Path) -> PathBuf {
+        match self {
+            Leserteil::Ordner => Teil::Halter.pfad(programmdaten),
+            Leserteil::Datei => halter_json_pfad(programmdaten),
+        }
+    }
+
+    /// The mark of a raise of this place: a folder of the list [`MARKE_SDDL`] in the level, as [`MARKE`].
+    #[must_use]
+    pub fn marke(self, programmdaten: &Path) -> PathBuf {
+        let name = match self {
+            Leserteil::Ordner => "leser-halter-offen",
+            Leserteil::Datei => "leser-halter-json-offen",
+        };
+        Teil::Ebene.pfad(programmdaten).join(name)
+    }
+
+    /// The former list of the place, with the holder `halter` as its one reader.
+    #[must_use]
+    pub fn alt(self, halter: &str) -> String {
+        match self {
+            Leserteil::Ordner => halter_ordner_sddl_alt(halter),
+            Leserteil::Datei => halter_json_sddl_alt(halter),
+        }
+    }
+
+    /// The list of the place with both readers.
+    #[must_use]
+    pub fn neu(self, halter: &str, modellweg: &str) -> String {
+        match self {
+            Leserteil::Ordner => halter_ordner_sddl(halter, modellweg),
+            Leserteil::Datei => halter_json_sddl(halter, modellweg),
+        }
+    }
+
+    /// The fixed word of the place in a step.
+    #[must_use]
+    pub fn wort(self) -> &'static str {
+        match self {
+            Leserteil::Ordner => "halter",
+            Leserteil::Datei => "halter_json",
+        }
+    }
+
+    /// The bit of the place in the number of the steps `leser_angehoben` and `leser_zurueck`: 1 `halter\`, 2 `halter.json`.
+    #[must_use]
+    pub fn bit(self) -> u32 {
+        match self {
+            Leserteil::Ordner => 1,
+            Leserteil::Datei => 2,
+        }
+    }
+}
+
+/// The result of [`System::liste_tauschen`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Getauscht {
+    /// The list did not have the asked form; nothing was written. The list as read.
+    Nein(String),
+    /// The new list was written; the list as read back on the same handle.
+    Ja(String),
 }
 
 /// The lists of `halter\` that a removal takes as own: the list of this setup and the former one. Without the SID of the holder no
@@ -913,6 +1000,22 @@ pub trait System {
     /// # Errors
     /// The errors of `winsys::verwaltet_oeffnen_leser`.
     fn datei_lesen(&mut self, pfad: &Path, leser: &[&str]) -> Result<String, Fehler>;
+    /// Opens the folder (`ordner`) or the file `pfad` once, without following a reparse point; it must be of that art, no reparse
+    /// point and not redirected, a file with exactly one name. On that one handle it reads the list (owner and DACL); only when
+    /// `wenn` holds for it, it writes the protected DACL of `neu` there (the owner stays) and reads the list back there. The
+    /// handle is never opened again through the path between the check, the write and the read back (contract modellweg,
+    /// OPEN 55). [`Getauscht::Nein`] with the list read when `wenn` did not hold, [`Getauscht::Ja`] with the list read back.
+    ///
+    /// # Errors
+    /// [`Fehler::Fehlt`] or [`Fehler::Os`] with [`DATEI_FEHLT`] or [`WEG_FEHLT`], [`Fehler::Umgelenkt`], [`Fehler::Art`],
+    /// [`Fehler::Os`].
+    fn liste_tauschen(
+        &mut self,
+        pfad: &Path,
+        ordner: bool,
+        wenn: &dyn Fn(&str) -> bool,
+        neu: &str,
+    ) -> Result<Getauscht, Fehler>;
     /// Sets the required privileges `rechte`, the restart and the SID type `unrestricted` of the service `name`.
     ///
     /// # Errors
@@ -1032,13 +1135,17 @@ pub trait System {
 /// each folder checked against its list (71, right after `--erst` 70); without `--erst` a missing folder of [`Teil::NACHHOLEN`]
 /// made with its list at the creation and read back (70), named by the end 0 with the step `<word>_angelegt` and the number 2
 /// behind every error (an entry of that name made meanwhile is checked as an existing folder); `halter.json` made when it is
-/// missing and checked (an existing one stays as it is); the frame of each service set and read back (70); the five entries of
+/// missing and checked (an existing one stays as it is); without `--erst` `halter\` and `halter.json` of exactly the former list
+/// raised to the new one, each on its own ([`Leserteil`]), named by the end 0 with the step
+/// `leser_angehoben` and the bits of the raised places; the frame of each service set and read back (70); the five entries of
 /// the filter engine set where they are not exact, and read back (70); the entries of the capability of the enclosure on the
 /// folder of the profiles and the root of its drive set where they are missing, and read back
-/// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty).
+/// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty), and the
+/// mark of a raise of the readers at every place this run did not raise.
 /// `--entfernen`: `SYSTEM`, `%ProgramData%`, then each own empty folder removed in the order of [`Teil::ENTFERNEN`], the own
 /// mark before the level, the level checked as in `--einrichten` before. `--rollback` takes only what a run of `--erst` made
-/// that has not gone through: without the own mark only an own empty level; with it `halter.json` in the start form, then the
+/// that has not gone through: without the own mark every place of the readers with its own mark lowered back to the former
+/// list, then only an own empty level; with it `halter.json` in the start form, then the
 /// own empty folders, the mark and the level; a `halter.json` of another list or content keeps everything (alt: "removes nothing
 /// while `halter.json` exists"); with the mark also `halter\geheim\` and `halter\protokoll\` with everything in them, in an own
 /// `halter\` (holder contract, W8). `--alles` checks the level first; in an own level it takes, before `halter\`, also
@@ -1095,15 +1202,17 @@ fn modellweg_sid(sys: &mut impl System) -> Result<String, Ende> {
 
 /// `halter.json` in the start form when it is missing (holder contract, 2.2a), checked as the holder and the service part of the
 /// model route check it at their start (both as readers). The list must be exactly [`halter_json_sddl`]: a file made here with
-/// another list read back is 70; an existing one of another list is `abweichung` (70 after `--erst`, 71 otherwise), also one of
-/// the former list with the holder as the one reader ([`halter_json_sddl_alt`]): there is no path of an update of the readers
-/// yet (decision of the main agent, 08.12.2026), and a service part that cannot read the file would not start.
+/// another list read back is 70, and so is an existing one of another list after `--erst`. Without `--erst` an existing file of
+/// exactly the former list with the holder as the one reader ([`halter_json_sddl_alt`]) is raised ([`leser_anheben`]; decision
+/// of the orchestrator, 08.12.2026); every other list is 71. alt: "also one of the former list: there is no path of an update of
+/// the readers yet, and a service part that cannot read the file would not start". Returns the bit of the place when it was
+/// raised, else 0.
 fn halter_json_einrichten(
     sys: &mut impl System,
     pd: &Path,
     (halter, modellweg): (&str, &str),
-    abweichung: u8,
-) -> Result<(), Ende> {
+    erst: bool,
+) -> Result<u32, Ende> {
     let json = halter_json_pfad(pd);
     let soll = halter_json_sddl(halter, modellweg);
     let neu = sys
@@ -1112,11 +1221,153 @@ fn halter_json_einrichten(
     let ist = sys
         .datei_lesen(&json, &[halter, modellweg])
         .map_err(|f| Ende::aus("halter_json", f))?;
-    if !sddl_gleich(&ist, &soll) {
-        let code = if neu { SYSTEMAUFRUF } else { abweichung };
-        return Err(Ende::mit(code, "halter_json_liste", 0));
+    if sddl_gleich(&ist, &soll) {
+        return Ok(0);
+    }
+    if neu || erst {
+        return Err(Ende::mit(SYSTEMAUFRUF, "halter_json_liste", 0));
+    }
+    leser_anheben(sys, pd, Leserteil::Datei, &ist, (halter, modellweg))
+}
+
+/// Raises the place `teil`, whose list `ist` is not the new one, in a run without `--erst` (decision of the orchestrator,
+/// 08.12.2026): only when `ist` is exactly the former list ([`Leserteil::alt`]: owner, protection, entries and their order),
+/// otherwise 71 `<word>_liste` and nothing is made or written. Then the mark of the place (an existing one only of its own list,
+/// else 71 `<word>_marke`), then [`System::liste_tauschen`] with the same check on the one handle: a list that is no longer the
+/// former one is 71 `<word>_liste`, a list read back other than the new one 71 `<word>_anheben`. Returns the bit of the place.
+fn leser_anheben(
+    sys: &mut impl System,
+    pd: &Path,
+    teil: Leserteil,
+    ist: &str,
+    (halter, modellweg): (&str, &str),
+) -> Result<u32, Ende> {
+    let wort = teil.wort();
+    let alt = teil.alt(halter);
+    if !sddl_gleich(ist, &alt) {
+        return Err(Ende::mit(ORT, format!("{wort}_liste"), 0));
+    }
+    let marke = teil.marke(pd);
+    match sys.ordner_anlegen(&marke, MARKE_SDDL) {
+        Ok(()) => {}
+        Err(Fehler::Besteht) => {
+            let m = sys
+                .ordner_lesen(&marke)
+                .map_err(|f| Ende::aus(format!("{wort}_marke"), f))?;
+            if !sddl_gleich(&m, MARKE_SDDL) {
+                return Err(Ende::mit(ORT, format!("{wort}_marke"), 0));
+            }
+        }
+        Err(f) => return Err(Ende::aus(format!("{wort}_marke"), f)),
+    }
+    let neu = teil.neu(halter, modellweg);
+    let ordner = teil == Leserteil::Ordner;
+    match sys
+        .liste_tauschen(&teil.pfad(pd), ordner, &|l| sddl_gleich(l, &alt), &neu)
+        .map_err(|f| Ende::aus(format!("{wort}_anheben"), f))?
+    {
+        Getauscht::Ja(zurueck) if sddl_gleich(&zurueck, &neu) => Ok(teil.bit()),
+        Getauscht::Ja(_) => Err(Ende::mit(ORT, format!("{wort}_anheben"), 0)),
+        Getauscht::Nein(_) => Err(Ende::mit(ORT, format!("{wort}_liste"), 0)),
+    }
+}
+
+/// The end of a run of `--einrichten` without `--erst`: the installation has gone through (commit action) or is an older one
+/// (update, repair), so its level is no longer a run of `--erst` that a rollback may take; the own empty mark [`MARKE`] goes (71
+/// `marke` when it is not own or not empty). Then the marks of the readers ([`leser_marken_weg`]).
+fn marken_weg(sys: &mut impl System, pd: &Path, angehoben: u32) -> Result<(), Ende> {
+    match sys
+        .ordner_entfernen(&marke_pfad(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+        .map_err(|f| Ende::aus("marke", f))?
+    {
+        Entfernt::Ja | Entfernt::Fehlt => {}
+        Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, "marke", 0)),
+    }
+    // the marks of a raise of the readers stay only for a place raised by this run (for its rollback)
+    leser_marken_weg(sys, pd, angehoben)
+}
+
+/// The end of a run of `--einrichten` without `--erst` for the marks of the readers: the mark of every place that this run did not
+/// raise (not in `angehoben`) goes, when it is own and empty; a foreign or full one is 71 `<word>_marke`. A run that raised a place
+/// keeps its mark for a rollback; the commit action, or the next update or repair, removes it.
+fn leser_marken_weg(sys: &mut impl System, pd: &Path, angehoben: u32) -> Result<(), Ende> {
+    for teil in Leserteil::ALLE {
+        if angehoben & teil.bit() != 0 {
+            continue;
+        }
+        let wort = teil.wort();
+        match sys
+            .ordner_entfernen(&teil.marke(pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
+            .map_err(|f| Ende::aus(format!("{wort}_marke"), f))?
+        {
+            Entfernt::Ja | Entfernt::Fehlt => {}
+            Entfernt::Fremd | Entfernt::NichtLeer => {
+                return Err(Ende::mit(ORT, format!("{wort}_marke"), 0));
+            }
+        }
     }
     Ok(())
+}
+
+/// The rollback of a raise of the readers, in a level without the mark of `--erst` (decision of the owner of the contract
+/// modellweg, 08.12.2026): for each place with its own mark the list goes back to the former one ([`leser_zurueck`]). Each place
+/// on its own; an error of one does not keep the other, the first error is the end. 0 with the step `leser_zurueck` and the bits
+/// of the places that were lowered.
+fn leser_zuruecksetzen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
+    let mut gesenkt = 0;
+    let mut fehler = None;
+    for teil in Leserteil::ALLE {
+        match leser_zurueck(sys, pd, teil) {
+            Ok(true) => gesenkt |= teil.bit(),
+            Ok(false) => {}
+            Err(e) => {
+                fehler.get_or_insert(e);
+            }
+        }
+    }
+    match fehler {
+        Some(e) => Err(e),
+        None => Ok((gesenkt != 0).then(|| Ende::mit(0, "leser_zurueck", gesenkt))),
+    }
+}
+
+/// One place of [`leser_zuruecksetzen`]: without its own mark nothing happens (`false`). With it the list is lowered on one
+/// handle ([`System::liste_tauschen`]) only when it is exactly the new list, and read back as the former one (`true`); a list that
+/// is still the former one (the run ended between the mark and the write) stays (`false`). Then the mark goes. Every other list,
+/// a list read back other than the former one, and a missing account of the holder or of the service part are 71
+/// `<word>_zurueck`, and the mark stays.
+fn leser_zurueck(sys: &mut impl System, pd: &Path, teil: Leserteil) -> Result<bool, Ende> {
+    let wort = teil.wort();
+    let marke = teil.marke(pd);
+    match sys.ordner_lesen(&marke) {
+        Ok(ist) if sddl_gleich(&ist, MARKE_SDDL) => {}
+        Ok(_) | Err(Fehler::Fehlt | Fehler::Os(DATEI_FEHLT | WEG_FEHLT)) => return Ok(false),
+        Err(f) => return Err(Ende::aus(format!("{wort}_marke"), f)),
+    }
+    let (Ok(halter), Ok(modellweg)) = (sys.dienst_sid("wb-halter"), sys.dienst_sid("wb-modellweg"))
+    else {
+        return Err(Ende::mit(ORT, format!("{wort}_zurueck"), 0));
+    };
+    let alt = teil.alt(&halter);
+    let neu = teil.neu(&halter, &modellweg);
+    let ordner = teil == Leserteil::Ordner;
+    let gesenkt = match sys
+        .liste_tauschen(&teil.pfad(pd), ordner, &|l| sddl_gleich(l, &neu), &alt)
+        .map_err(|f| Ende::aus(format!("{wort}_zurueck"), f))?
+    {
+        Getauscht::Ja(zurueck) if sddl_gleich(&zurueck, &alt) => true,
+        Getauscht::Nein(ist) if sddl_gleich(&ist, &alt) => false,
+        Getauscht::Ja(_) | Getauscht::Nein(_) => {
+            return Err(Ende::mit(ORT, format!("{wort}_zurueck"), 0));
+        }
+    };
+    match sys
+        .ordner_entfernen(&marke, &|ist| sddl_gleich(ist, MARKE_SDDL))
+        .map_err(|f| Ende::aus(format!("{wort}_marke"), f))?
+    {
+        Entfernt::Ja | Entfernt::Fehlt => Ok(gesenkt),
+        Entfernt::Fremd | Entfernt::NichtLeer => Err(Ende::mit(ORT, format!("{wort}_marke"), 0)),
+    }
 }
 
 /// The folder `stelle\`, `stelle.json` in the start form and the settings in the default form (contract stelle, 16.4 and 16.5;
@@ -1207,6 +1458,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
         return Err(Ende::mit(abweichung, "ebene_liste", 0));
     }
     let mut nachgeholt = None;
+    let mut angehoben = 0;
     for t in [Teil::Lauf, Teil::Protokoll, Teil::Halter, Teil::Admin] {
         let p = t.pfad(&pd);
         let (ist, neu) = match sys.ordner_lesen(&p) {
@@ -1225,8 +1477,14 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             }
             gelesen => (gelesen.map_err(|f| Ende::aus(t.wort(), f))?, false),
         };
-        // `halter\` of the former list (the holder as the one reader) is a deviation as well: no path of an update yet
+        // `halter\` of exactly the former list (the holder as the one reader) is raised without `--erst` (decision of the
+        // orchestrator, 08.12.2026); every other deviation stays one. alt: "is a deviation as well: no path of an update yet"
         if !sddl_gleich(&ist, &t.sddl(&halter, &modellweg)) {
+            if t == Teil::Halter && !erst {
+                angehoben |=
+                    leser_anheben(sys, &pd, Leserteil::Ordner, &ist, (&halter, &modellweg))?;
+                continue;
+            }
             let code = if neu { SYSTEMAUFRUF } else { abweichung };
             return Err(Ende::mit(code, format!("{}_liste", t.wort()), 0));
         }
@@ -1238,7 +1496,7 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
             ));
         }
     }
-    halter_json_einrichten(sys, &pd, (&halter, &modellweg), abweichung)?;
+    angehoben |= halter_json_einrichten(sys, &pd, (&halter, &modellweg), erst)?;
     stelle_einrichten(sys, &pd, &stelle, abweichung)?;
     for d in DIENSTE {
         sys.rahmen_setzen(d, rechte_von(d))
@@ -1258,15 +1516,11 @@ fn einrichten(sys: &mut impl System, erst: bool) -> Result<Option<Ende>, Ende> {
     sys.einschluss_eintraege(true)
         .map_err(|f| Ende::aus("einschluss_eintraege", f))?;
     if !erst {
-        // the installation has gone through (commit action) or is an older one (update, repair): its level is no longer a run of
-        // `--erst` that a rollback may take
-        match sys
-            .ordner_entfernen(&marke_pfad(&pd), &|ist| sddl_gleich(ist, MARKE_SDDL))
-            .map_err(|f| Ende::aus("marke", f))?
-        {
-            Entfernt::Ja | Entfernt::Fehlt => {}
-            Entfernt::Fremd | Entfernt::NichtLeer => return Err(Ende::mit(ORT, "marke", 0)),
-        }
+        marken_weg(sys, &pd, angehoben)?;
+    }
+    // a raise of the readers is named before a folder made again: it changed a list that existed
+    if angehoben != 0 {
+        return Ok(Some(Ende::mit(0, "leser_angehoben", angehoben)));
     }
     Ok(nachgeholt)
 }
@@ -1616,7 +1870,9 @@ fn ordner_weg(
 /// what a run of `--erst` made that has not gone through, and it reads only what is on the disk:
 /// - The level must be own (checked as in step 3.7); otherwise nothing goes. A level that `--erst` found (73) is never own
 ///   to this run: either it carries no own mark, or it is an installation that went through (its mark is gone).
-/// - Without the own mark [`MARKE`] only an own empty level goes (a run that ended between the level and its mark).
+/// - Without the own mark [`MARKE`] (also the rollback action of `--einrichten` at an update or a repair) first every place of the
+///   readers with its own mark goes back to the former list ([`leser_zuruecksetzen`]); then only an own empty level goes (a run
+///   that ended between the level and its mark). alt: "only an own empty level goes".
 /// - With the mark the level and all in it come from that run, since only administrators and `SYSTEM` write in it. First
 ///   `halter.json`, only in the start form with its list; a file of another list or content keeps everything. Then, in an own
 ///   `halter\`, `geheim\` and `protokoll\` with everything in them (the holder made them at its start; a folder or an entry of
@@ -1634,7 +1890,11 @@ fn zurueckrollen(sys: &mut impl System, pd: &Path) -> Result<Hinweis, Ende> {
         Err(f) => return Err(Ende::aus("rollback_marke", f)),
     };
     if !marke {
-        return ordner_weg(sys, pd, Teil::Ebene, (None, None)).map(|_| None);
+        // an update or a repair: a raise of the readers with its own mark goes back to the former list (decision of the owner of
+        // the contract modellweg, 08.12.2026); then only an own empty level goes
+        let gesenkt = leser_zuruecksetzen(sys, pd);
+        ordner_weg(sys, pd, Teil::Ebene, (None, None))?;
+        return gesenkt;
     }
     // the run of `--erst` set the entries of the filter engine, its own objects and the entries of the capability; no
     // installation that went through holds them yet

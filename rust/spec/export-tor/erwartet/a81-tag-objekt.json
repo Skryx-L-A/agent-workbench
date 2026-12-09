@@ -1,0 +1,93 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "tag-objekt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 1,
+     "datei": null,
+     "zeile": 1,
+     "art": "kunde",
+     "eintrag": 2
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 1,
+     "datei": null,
+     "zeile": null,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "hook-tag-objekt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 1,
+     "datei": null,
+     "zeile": 1,
+     "art": "kunde",
+     "eintrag": 2
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 1,
+     "datei": null,
+     "zeile": null,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "hook-tag-sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hook-tag-name",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": null,
+     "datei": null,
+     "zeile": null,
+     "art": "kunde",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "hook-tag-name-gleich",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "hook-tag-objekt: der Hook liest das Tag-Objekt mit git cat-file; der Tag steht danach nicht am Remote",
+  "hook-tag-sauber: am Remote steht danach das Tag-Objekt",
+  "hook-tag-name: der Ref heisst v1, das Tag-Objekt nennt einen Sperrwert; der Hook prueft beide Namen (D3)"
+ ]
+}

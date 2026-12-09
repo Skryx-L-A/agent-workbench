@@ -13,15 +13,24 @@ use crate::modellwahl::{self, Modellwahl};
 use crate::start::Startform;
 use crate::tasten::Deutung;
 use crate::zeile;
-use crate::ziel::{self, Agent, Anfragestand, Einstellung, Herkunft, Ordnerinhalt, Suchtreffer};
+use crate::ziel::{
+    self, Agent, Anfragestand, Einstellung, Herkunft, Ordnerinhalt, Ruhe, Suchtreffer,
+};
 
 /// Texts of rejections without their own field `text` (SE3 point 3); every other reason stands with its code.
-const TEXTE: [(&str, &str); 5] = [
+const TEXTE: [(&str, &str); 11] = [
     ("taste_unbekannt", "Taste nicht belegt"),
     ("sitzung_beendet", "Sitzung beendet"),
     ("kein_abo", "kein Abo"),
     ("pane_busy", "Dialog offen"),
     ("steuerzeichen_im_text", "Steuerzeichen im Text"),
+    // E10, E11 (`rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026 point 10)
+    ("schon_pausiert", "Sitzung ist schon pausiert"),
+    ("schon_aus", "Sitzung ist schon aus"),
+    ("sitzung_aus", "Sitzung ist aus"),
+    ("sitzung_ruht", "Sitzung ruht"),
+    ("sitzung_endet", "Sitzung endet noch"),
+    ("zu_viele_ruhend", "Zu viele ruhende Sitzungen"),
 ];
 
 /// Frame kinds of the stream (contract `dienst` section 5).
@@ -73,20 +82,60 @@ pub struct Sitzung {
     pub nr: Option<u8>,
     /// Name, folder and project (L5); `None` in today's form of the list.
     pub herkunft: Option<Herkunft>,
+    /// The rest of the session (L12, E10, E11): `None` while it runs or after its end.
+    pub ruhe: Option<Ruhe>,
+    /// The number of messages waiting in its inbox (DI-R7), 0 without.
+    pub eingang: u32,
+    /// The code of a failed waking as the text of its tooltip (DI-R5 points 6 and 7).
+    pub weckfehler: Option<String>,
 }
 
 impl Sitzung {
-    /// The state as one line, the only text of it in both views (words of [`crate::woerter`]): „läuft“, „beendet · Code 129“ or
-    /// „abgestürzt · Code 137“.
+    /// The state as one line, the only text of it in both views (words of [`crate::woerter`]): „läuft“, „pausiert“, „aus“ (with
+    /// waiting messages „pausiert · 2 im Eingang“), „beendet · Code 129“ or „abgestürzt · Code 137“.
     #[must_use]
     pub fn zustand_text(&self) -> String {
-        use crate::woerter::{CODE, TRENNER, ZUSTAND_ABGESTUERZT, ZUSTAND_BEENDET, ZUSTAND_LAEUFT};
+        use crate::woerter::{
+            CODE, IM_EINGANG, TRENNER, ZUSTAND_ABGESTUERZT, ZUSTAND_AUS, ZUSTAND_BEENDET,
+            ZUSTAND_LAEUFT, ZUSTAND_PAUSIERT,
+        };
+        if let Some(r) = self.ruhe {
+            let wort = match r {
+                Ruhe::Pausiert => ZUSTAND_PAUSIERT,
+                Ruhe::Aus => ZUSTAND_AUS,
+            };
+            return if self.eingang > 0 {
+                format!("{wort}{TRENNER}{} {IM_EINGANG}", self.eingang)
+            } else {
+                wort.to_owned()
+            };
+        }
         if self.laeuft {
             ZUSTAND_LAEUFT.to_owned()
         } else if self.abgestuerzt() {
             format!("{ZUSTAND_ABGESTUERZT}{TRENNER}{CODE} {}", self.code)
         } else {
             format!("{ZUSTAND_BEENDET}{TRENNER}{CODE} {}", self.code)
+        }
+    }
+
+    /// Whether it has ended: it neither runs nor rests (L12). Only an ended session may be deleted (B16) or revived (B17).
+    #[must_use]
+    pub fn beendet(&self) -> bool {
+        !self.laeuft && self.ruhe.is_none()
+    }
+
+    /// Whether „Pausieren“ (B81) and „Abschalten“ (B82) may be offered: the session can be continued (DI-R2 point 5). `None` when they
+    /// may, else the reason of the lock: the program cannot continue (opencode) or the session has no stored start (no harness, the
+    /// session of `kind`).
+    #[must_use]
+    pub fn ruhe_gesperrt(&self) -> Option<&'static str> {
+        if self.harness.is_empty() {
+            Some(crate::woerter::GRUND_NICHT_PAUSIERBAR)
+        } else if self.fortsetzbar() {
+            None
+        } else {
+            Some(crate::woerter::GRUND_NICHT_FORTSETZBAR)
         }
     }
 
@@ -664,6 +713,9 @@ impl Kern {
                             Some(n) => n.as_u64().and_then(|n| u8::try_from(n).ok()),
                         },
                         herkunft: ziel::herkunft_lesen(s),
+                        ruhe: ziel::ruhe_lesen(s),
+                        eingang: ziel::eingang_lesen(s),
+                        weckfehler: ziel::weckfehler_lesen(s),
                     })
                     .collect()
             })
@@ -681,12 +733,15 @@ impl Kern {
         }
         for s in &self.sitzungen {
             if !s.laeuft && self.bekannt.get(&s.id) == Some(&true) {
-                w.push(Wirkung::Ansage(format!(
-                    "Sitzung {} beendet, Code {}",
-                    s.id, s.code
-                )));
+                // E10, E11: a session that rests is announced with its state, never as ended
+                w.push(Wirkung::Ansage(if s.ruhe.is_some() {
+                    format!("Sitzung {} {}", s.id, s.zustand_text())
+                } else {
+                    format!("Sitzung {} beendet, Code {}", s.id, s.code)
+                }));
             }
         }
+        w.extend(self.faltung_folgen(groesse));
         self.bekannt = self
             .sitzungen
             .iter()
@@ -732,6 +787,60 @@ impl Kern {
         self.gemeldet.insert(id.to_owned(), groesse);
         w.push(Wirkung::Senden(ziel::abo(id, true, groesse)));
         w.push(Wirkung::FokusTerminal);
+        w
+    }
+
+    /// E10 (DI-R4): a click on a paused session wakes it with `Wecken`; a session switched off stays off (E11), every other session
+    /// stays as it is. The view calls it after [`Kern::waehle`] when its rule says that gap L12 is closed, so the view never sends an
+    /// event its connection does not carry (OF8).
+    #[must_use]
+    pub fn wecken_bei_klick(&self, id: &str) -> Vec<Wirkung> {
+        if !self
+            .sitzungen
+            .iter()
+            .any(|s| s.id == id && s.ruhe == Some(Ruhe::Pausiert))
+        {
+            return Vec::new();
+        }
+        let t = format!("Sitzung {id} {}", crate::woerter::WACHT_AUF);
+        vec![
+            Wirkung::Senden(ziel::wecken(id)),
+            Wirkung::Ansage(t.clone()),
+            Wirkung::Notiz(t),
+        ]
+    }
+
+    /// DI-R5 point 5: the service folded the chosen session into its successor, which stands at its place with
+    /// `fortsetzung_von` naming it. The view chooses the successor (`Abo` on) without `Abo` off for the session that is gone; the
+    /// subscriptions of its workers end as with every change of the choice.
+    fn faltung_folgen(&mut self, groesse: (usize, usize)) -> Vec<Wirkung> {
+        let Some(alt) = self.aktiv.clone() else {
+            return Vec::new();
+        };
+        if self.sitzungen.iter().any(|s| s.id == alt) {
+            return Vec::new();
+        }
+        let Some(neu) = self
+            .sitzungen
+            .iter()
+            .find(|s| {
+                s.herkunft
+                    .as_ref()
+                    .and_then(|h| h.fortsetzung_von.as_deref())
+                    == Some(alt.as_str())
+            })
+            .map(|s| s.id.clone())
+        else {
+            return Vec::new();
+        };
+        let mut w = Vec::new();
+        let mut weg: Vec<String> = std::mem::take(&mut self.worker_abos).into_keys().collect();
+        weg.sort_unstable();
+        for s in weg {
+            w.push(Wirkung::Senden(ziel::abo(&s, false, (0, 0))));
+        }
+        self.aktiv = None;
+        w.extend(self.waehle(&neu, groesse));
         w
     }
 
@@ -815,6 +924,18 @@ impl Kern {
             Wirkung::Senden(json!({"art": "Beenden", "sitzung": id})),
             Wirkung::Notiz(format!("Sitzung {id} wird beendet")),
         ]
+    }
+
+    /// „Pausieren“ (B81, E10): the event `Pausieren` (DI-R2).
+    #[must_use]
+    pub fn pausieren(&self, id: &str) -> Vec<Wirkung> {
+        vec![Wirkung::Senden(ziel::pausieren(id))]
+    }
+
+    /// „Abschalten“ (B82, E11): the event `Abschalten` (DI-R3).
+    #[must_use]
+    pub fn abschalten(&self, id: &str) -> Vec<Wirkung> {
+        vec![Wirkung::Senden(ziel::abschalten(id))]
     }
 
     /// The answer to a dialog of a harness (B42): the event `Antwort` (`ereignis.rs:281`), options from 1.
@@ -1009,6 +1130,7 @@ impl Kern {
         zu(10, self.start.fassung2);
         zu(3, ziel::L3_EREIGNISSE.iter().all(|a| self.traegt(a)));
         zu(9, ziel::L9_EREIGNISSE.iter().all(|a| self.traegt(a)));
+        zu(12, ziel::L12_EREIGNISSE.iter().all(|a| self.traegt(a)));
         l
     }
 
@@ -1133,6 +1255,137 @@ mod tests {
         );
         assert!(!k.sitzungen[0].fortsetzbar());
         assert!(k.sitzungen[1].fortsetzbar());
+    }
+
+    #[test]
+    fn a_resting_session_has_its_own_state_text_and_never_counts_as_ended() {
+        let mut k = Kern::default();
+        k.offen(false);
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [
+                {"id": "s-1", "zustand": "laeuft", "harness": "pi", "nr": 1},
+                {"id": "s-2", "zustand": "pausiert", "harness": "pi", "nr": 2, "eingang": 2},
+                {"id": "s-3", "zustand": "aus", "harness": "pi", "nr": 3,
+                 "weckfehler": {"code": 66, "grund": "lauf.fortsetzung_fehlt"}},
+                {"id": "s-4", "zustand": "beendet", "code": 0, "harness": "pi", "nr": 4},
+                {"id": "s-5", "zustand": "pausiert", "harness": "opencode", "nr": 5},
+                {"id": "s-6", "zustand": "laeuft", "harness": "", "nr": 6}]}),
+        );
+        let s = &k.sitzungen;
+        assert_eq!(
+            s.iter().map(Sitzung::zustand_text).collect::<Vec<_>>(),
+            [
+                "läuft",
+                "pausiert · 2 im Eingang",
+                "aus",
+                "beendet · Code 0",
+                "pausiert",
+                "läuft"
+            ]
+        );
+        assert_eq!(
+            s.iter().map(Sitzung::beendet).collect::<Vec<_>>(),
+            [false, false, false, true, false, false]
+        );
+        assert_eq!(s[1].ruhe, Some(Ruhe::Pausiert));
+        assert_eq!(s[2].ruhe, Some(Ruhe::Aus));
+        assert_eq!(
+            s[2].weckfehler.as_deref(),
+            Some("Code 66 · lauf.fortsetzung_fehlt")
+        );
+        assert_eq!(s[0].ruhe_gesperrt(), None);
+        assert_eq!(
+            s[4].ruhe_gesperrt(),
+            Some(crate::woerter::GRUND_NICHT_FORTSETZBAR)
+        );
+        assert_eq!(
+            s[5].ruhe_gesperrt(),
+            Some(crate::woerter::GRUND_NICHT_PAUSIERBAR)
+        );
+    }
+
+    #[test]
+    fn a_click_wakes_only_a_paused_session_and_rest_is_announced_with_its_state() {
+        let mut k = Kern::default();
+        k.offen(false);
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [
+                {"id": "s-1", "zustand": "laeuft", "harness": "pi", "nr": 1},
+                {"id": "s-2", "zustand": "laeuft", "harness": "pi", "nr": 2}]}),
+        );
+        let w = liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [
+                {"id": "s-1", "zustand": "pausiert", "harness": "pi", "nr": 1},
+                {"id": "s-2", "zustand": "aus", "harness": "pi", "nr": 2}]}),
+        );
+        assert!(w.contains(&Wirkung::Ansage("Sitzung s-1 pausiert".to_owned())));
+        assert!(w.contains(&Wirkung::Ansage("Sitzung s-2 aus".to_owned())));
+        assert_eq!(
+            k.wecken_bei_klick("s-1"),
+            [
+                Wirkung::Senden(json!({"art": "Wecken", "sitzung": "s-1"})),
+                Wirkung::Ansage("Sitzung s-1 wacht auf".to_owned()),
+                Wirkung::Notiz("Sitzung s-1 wacht auf".to_owned())
+            ]
+        );
+        // E11: a session switched off never wakes by a click; an unknown one neither
+        assert_eq!(k.wecken_bei_klick("s-2"), Vec::<Wirkung>::new());
+        assert_eq!(k.wecken_bei_klick("s-9"), Vec::<Wirkung>::new());
+        assert_eq!(
+            k.pausieren("s-1"),
+            [Wirkung::Senden(
+                json!({"art": "Pausieren", "sitzung": "s-1"})
+            )]
+        );
+        assert_eq!(
+            k.abschalten("s-1"),
+            [Wirkung::Senden(
+                json!({"art": "Abschalten", "sitzung": "s-1"})
+            )]
+        );
+    }
+
+    #[test]
+    fn after_the_fold_the_view_chooses_the_successor_without_unsubscribing_the_old_one() {
+        let mut k = Kern::default();
+        k.offen(false);
+        let eintrag = |id: &str, zustand: &str, von: Option<&str>| {
+            let mut x = json!({"id": id, "zustand": zustand, "harness": "pi", "nr": 1, "name": "eins",
+                               "ordner": "/a/p", "projekt": "p"});
+            if let Some(v) = von {
+                x["fortsetzung_von"] = json!(v);
+            }
+            x
+        };
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [eintrag("s-1", "laeuft", None)]}),
+        );
+        assert_eq!(k.aktiv.as_deref(), Some("s-1"));
+        liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [eintrag("s-1", "pausiert", None)]}),
+        );
+        let w = liste(
+            &mut k,
+            &json!({"art": "Sitzungsliste", "sitzungen": [eintrag("s-2", "laeuft", Some("s-1"))]}),
+        );
+        assert_eq!(k.aktiv.as_deref(), Some("s-2"));
+        assert!(w.contains(&Wirkung::Senden(
+            json!({"art": "Abo", "sitzung": "s-2", "an": true, "spalten": 80, "zeilen": 24})
+        )));
+        assert!(
+            !w.iter()
+                .any(|x| matches!(x, Wirkung::Senden(e) if e["sitzung"] == "s-1")),
+            "{w:?}"
+        );
+        // a session that is gone without a successor leaves the choice as it is
+        let w = liste(&mut k, &json!({"art": "Sitzungsliste", "sitzungen": []}));
+        assert_eq!(k.aktiv.as_deref(), Some("s-2"));
+        assert!(!w.iter().any(|x| matches!(x, Wirkung::Senden(_))));
     }
 
     #[test]

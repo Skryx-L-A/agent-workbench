@@ -39,3 +39,5 @@ bin/kernsperre-probe.exe  # a probe of the tests, never part of a delivery
 bin/peerkanal-aussen.exe  # a tool of the tests of the peer channel, never part of a delivery
 !lib/gate/pi/wb-gate.js  # the shell of pi around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
 !lib/gate/opencode/wb-gate.js  # the shell of opencode around wb-gate, pinned by sha256 in its line eigen: (contract gate, E2)
+!lib/brain/pi/wb-recall.js  # the recall shell of pi around such-mcp, pinned by sha256 in its line eigen: (contract brain-hooks, 4.7)
+!lib/brain/opencode/wb-recall.js  # the recall shell of opencode around such-mcp, pinned by sha256 in its line eigen: (contract brain-hooks, 4.7)

@@ -860,7 +860,7 @@ WAEHRUNG = re.compile(r"[A-Z]{3}")
 BUDGETS_MAX, KUNDEN_MAX, GRENZE_MAX = 256, 256, 10 ** 15
 GATE_SPERR_MAX, GATE_EINTRAG_MAX, GATE_MCP_MAX, GATE_DATEI_MAX = 256, 256, 64, 1048576
 FRISTEN = [s for s in KATALOG if s.startswith("aufsicht.")]
-OPTIONEN = [s for s in KATALOG if s.startswith("optionen.")]
+OPTIONEN = [s for s in KATALOG if s.startswith("optionen.")]  # vor dem Nachtrag der Betreiberpflichten (15.19): ohne deren Optionen
 LESE_MAX = 4096
 PSEUDONYM = re.compile(r"^ps_[0-9a-f]{32}$")
 SCHLUESSEL = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -1040,6 +1040,8 @@ def wert_gueltig(eintrag, wert, klassen, gruppen=None):
                 return False
             paare.add((x["ebene"], x["wer"]))
         return True
+    if art in ("kennzeichnung", "pflege"):
+        return pflichtwert_gueltig(art, wert)  # Betreiberpflichten (README Abschnitt 15.19)
     raise AssertionError(art)
 
 
@@ -2521,7 +2523,7 @@ def bauen_vorgabe():
 
 # --- Regeldatei des Gate (Auftrag G7 und Entscheide des Orchestrators, 04.12.2026; README Abschnitt 15.15) -----------------
 # Referenz von regelebenen::gate::regeldatei. Die Fälle stehen in faelle-gate/ und erwartet-gate/. Die Form der Datei ist die von
-# rust/spec/gate/README.md Abschnitt 5.4 (Fassung 1); die Byteform folgt der the maintainers zu G7 (F1 bis F3).
+# rust/spec/gate/README.md Abschnitt 5.4 (Fassung 1); die Byteform folgt der Referenz zu G7 (F1 bis F3).
 
 
 def regeldatei(stand, wer):
@@ -2642,6 +2644,541 @@ def bauen_gate():
         if ist != f["_soll"]:
             fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {f['_soll']!r}")
         ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
+    return fehler, ausgabe
+
+
+# --- Betreiberpflichten (Auftrag des Orchestrators, 04.12.2026; A77, A78, A94; README Abschnitt 15.19) ---------------------------
+# Referenz von regelebenen::pflichten::datei und regelebenen::inventar::inventar. Die vier Schlüssel stehen seit dem Bau in KATALOG
+# (unten nachgetragen, damit die Tabelle oben unverändert bleibt). Die Fälle stehen in faelle-pflichten/ und faelle-inventar/, die
+# Fälle zu setzen und sicht in faelle-setzen/.
+
+KATALOG_PFLICHTEN = {
+    # A77 (Form: Eigentümer des Export-Tors, Nachtrag zum Auftrag, 04.12.2026): je Kunde {"an", "text", "orte"}, Vorgabe leer,
+    # das heißt aus für jeden Kunden.
+    "optionen.ki_kennzeichnung": {"bereich": "admin", "ebenen": ("firma",), "typ": ("kennzeichnung",), "vorgabe": {},
+                                  "richtung": "nur_firma"},
+    # A78: nur der Schalter; der Text der Markierung ist fest (README 15.19)
+    "optionen.entwurfsmarkierung": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": False,
+                                    "richtung": "nur_firma"},
+    # A94: Vorgabe an (bestätigt 18.11.); kein Widerspruch zu A30, „aus“ gilt nach A31 nur für Warnungen und Prüfungen (README 15.19)
+    "optionen.inventar": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": True, "richtung": "nur_firma"},
+    "inventar.pflege": {"bereich": "admin", "ebenen": ("firma",), "typ": ("pflege",), "vorgabe": [], "richtung": "nur_firma"},
+    # A78, Export-Tor (Entscheid des Orchestrators, 04.12.2026): ein nicht abgenommener Entwurf sperrt das Zielrepo; Vorgabe an ist
+    # die sichere Vorgabe, nur die Firma schaltet ab (README 15.19.1)
+    "export_tor.entwurf_sperrt": {"bereich": "admin", "ebenen": ("firma",), "typ": ("schalter",), "vorgabe": True,
+                                  "richtung": "nur_firma"},
+}
+assert not set(KATALOG_PFLICHTEN) & set(KATALOG)
+KATALOG.update(copy.deepcopy(KATALOG_PFLICHTEN))  # Zeilen 24 bis 28 der Tabelle 15.1, in dieser Reihenfolge
+ORTE = ("doku", "quelltext")
+KENNZ_MAX, PFLEGE_MAX, TEXT_MAX, ZWECK_MAX = 256, 512, 512, 256
+ARTEN_INVENTAR = ("route", "modell", "harness", "mcp")
+STATUS_INVENTAR = ("aktiv", "in_pruefung", "ausser_betrieb")
+DATUM = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+PFLEGEFELDER = ("zweck", "verantwortlich", "status", "pruefdatum")
+
+
+def ist_freitext(t, grenze):
+    """1 bis grenze Byte UTF-8, kein Steuerzeichen (U+0000 bis U+001F, U+007F), mindestens ein Zeichen außer Leerzeichen."""
+    return (isinstance(t, str) and 1 <= len(t.encode("utf-8")) <= grenze and not any(ord(c) < 0x20 or ord(c) == 0x7F for c in t)
+            and t.strip(" ") != "")
+
+
+def ist_datum(t):
+    import datetime
+    if not isinstance(t, str) or not DATUM.match(t):
+        return False
+    try:
+        datetime.date.fromisoformat(t)
+    except ValueError:
+        return False
+    return True
+
+
+def name_gueltig(art, name):
+    if not isinstance(name, str):
+        return False
+    if art == "modell":
+        return bool(MODELL.fullmatch(name))
+    if art == "harness":
+        return name in HARNESSES
+    return bool(SCHLUESSEL.fullmatch(name))
+
+
+def pflichtwert_gueltig(art, wert):
+    if art == "kennzeichnung":
+        if not isinstance(wert, dict) or len(wert) > KENNZ_MAX:
+            return False
+        for kunde, x in wert.items():
+            if not SCHLUESSEL.fullmatch(kunde) or not isinstance(x, dict) or set(x) != {"an", "text", "orte"}:
+                return False
+            if not isinstance(x["an"], bool) or not ist_freitext(x["text"], TEXT_MAX):
+                return False
+            o = x["orte"]
+            if (not isinstance(o, list) or len(o) > len(ORTE) or any(not isinstance(y, str) or y not in ORTE for y in o)
+                    or len(set(o)) != len(o) or (x["an"] and not o)):
+                return False
+        return True
+    # pflege
+    if not isinstance(wert, list) or len(wert) > PFLEGE_MAX:
+        return False
+    paare = set()
+    for x in wert:
+        if not isinstance(x, dict) or not {"art", "name"} <= set(x) or not set(x) <= {"art", "name", *PFLEGEFELDER}:
+            return False
+        if x["art"] not in ARTEN_INVENTAR or not name_gueltig(x["art"], x["name"]) or (x["art"], x["name"]) in paare:
+            return False
+        paare.add((x["art"], x["name"]))
+        if "zweck" in x and not ist_freitext(x["zweck"], ZWECK_MAX):
+            return False
+        if "verantwortlich" in x and not (isinstance(x["verantwortlich"], str) and SCHLUESSEL.fullmatch(x["verantwortlich"])):
+            return False
+        if "status" in x and x["status"] not in STATUS_INVENTAR:
+            return False
+        if "pruefdatum" in x and not ist_datum(x["pruefdatum"]):
+            return False
+    return True
+
+
+def kanon(obj):
+    # RFC 8785 fällt für diese Daten (ASCII-Schlüssel, Ganzzahl, Texte ohne Steuerzeichen) mit sortiertem kompaktem JSON zusammen;
+    # json.dumps maskiert " und \ wie RFC 8785 und schreibt Nicht-ASCII mit ensure_ascii=False roh als UTF-8.
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def firmenwert(stand, schluessel):
+    """(gueltig, wert) der Ebene firma oder die Vorgabe; Werte unter der Firma wirken nicht (nur_firma)."""
+    e = KATALOG[schluessel]
+    w = stand["werte"]["firma"]
+    if schluessel not in w:
+        return True, copy.deepcopy(e["vorgabe"])
+    wert = w[schluessel]
+    return wert is not None and wert_gueltig(e, wert, stand["klassen"], stand["gruppen"]), wert
+
+
+def pflichtendatei(datei_text, stand):
+    """regelebenen::pflichten::datei(datei, stand): die Pflichtendatei (RFC 8785 mit Zeilenende) und die Hinweise, oder genau ein
+    Code (README 15.19.2). Ein Kunde ohne Gegenstück in kunden[] der Datei wirkt nicht und ergibt den Hinweis
+    ebenen.kunde_unbekannt mit seinem Index in der byte-genau sortierten Reihenfolge der Kunden, nie mit dem Namen (Entscheid P3)."""
+    leer = {"code": None, "schluessel": None, "einst": None, "pflichtendatei": None, "hinweise": []}
+    werte = {}
+    for s in ("optionen.ki_kennzeichnung", "optionen.entwurfsmarkierung", "export_tor.entwurf_sperrt"):
+        ok, werte[s] = firmenwert(stand, s)
+        if not ok:
+            return dict(leer, code="ebenen.firmenwert_ungueltig", schluessel=s)
+    d, einst = datei_lesen(datei_text)
+    if einst is not None:
+        return dict(leer, code="ebenen.datei_ungueltig", einst=einst)
+    bekannt = {k["schluessel"] for k in d["kunden"]}
+    kunden, hinweise = {}, []
+    for i, k in enumerate(sorted(werte["optionen.ki_kennzeichnung"], key=lambda k: k.encode("utf-8"))):
+        x = werte["optionen.ki_kennzeichnung"][k]
+        if k not in bekannt:
+            hinweise.append({"code": "ebenen.kunde_unbekannt", "index": i})
+        elif x["an"]:
+            kunden[k] = {"orte": sorted(x["orte"]), "text": x["text"]}
+    datei = {"entwurf_sperrt": werte["export_tor.entwurf_sperrt"], "entwurfsmarkierung": werte["optionen.entwurfsmarkierung"],
+             "fassung": 1, "ki_kennzeichnung": kunden}
+    return dict(leer, pflichtendatei=kanon(datei) + "\n", hinweise=hinweise)
+
+
+def datei_lesen(text):
+    """Die Datei nach Vertrag 2 und None, oder None und der Code. Die Referenz erkennt nur Stufe 2 (kein JSON, doppelter
+    Schlüssel) und Stufe 7 (Fassung unbekannt); die übrigen Stufen prüft das Crate einstellungen. Die Fälle nutzen nur diese."""
+    try:
+        d = streng_lesen(text)
+    except ValueError:
+        return None, "einst.json_ungueltig"
+    if not isinstance(d, dict):
+        return None, "einst.json_ungueltig"
+    f = d.get("fassung")
+    if ist_ganzzahl(f) and f not in (1, 2, 3):
+        return None, "einst.fassung_unbekannt"
+    return d, None
+
+
+def streng_lesen(text):
+    def paare(p):
+        d = {}
+        for k, v in p:
+            if k in d:
+                raise ValueError("doppelter Schlüssel")
+            d[k] = v
+        return d
+    return json.loads(text, object_pairs_hook=paare)
+
+
+def inventar(datei_text, stand):
+    """regelebenen::inventar::inventar(datei, stand): Inventar und Export oder genau ein Code (README 15.19, Prüfreihenfolge)."""
+    leer = {"code": None, "schluessel": None, "einst": None, "inventar": None, "export": None}
+    ok, an = firmenwert(stand, "optionen.inventar")
+    if not ok:
+        return dict(leer, code="ebenen.firmenwert_ungueltig", schluessel="optionen.inventar")
+    if not an:
+        return dict(leer, code="ebenen.inventar_aus")
+    d, einst = datei_lesen(datei_text)
+    if einst is not None:
+        return dict(leer, code="ebenen.datei_ungueltig", einst=einst)
+    werte = {}
+    for s in ("inventar.pflege", "modelle", "harnesses"):
+        ok, werte[s] = firmenwert(stand, s)
+        if not ok:
+            return dict(leer, code="ebenen.firmenwert_ungueltig", schluessel=s)
+    klassen = d["klassen"]
+
+    def hoechste(ks):
+        ks = [k for k in ks if k in klassen]
+        return max(ks, key=klassen.index) if ks else None
+
+    eintraege = {}
+    for r in d["routen"]:
+        eintraege[("route", r["schluessel"])] = r["klasse"]
+    modelle = {}
+    for r in d["routen"]:
+        if "modell" in r:
+            modelle.setdefault(r["modell"], []).append(r["klasse"])
+    for k, liste in werte["modelle"].items():
+        for m in liste:
+            modelle.setdefault(m, []).append(k)
+    for m, ks in modelle.items():
+        eintraege[("modell", m)] = hoechste(ks)
+    harness = {h: [] for h in d.get("harness", {})}
+    for k, liste in werte["harnesses"].items():
+        for h in liste:
+            harness.setdefault(h, []).append(k)
+    for h, ks in harness.items():
+        eintraege[("harness", h)] = hoechste(ks)
+    for s in d.get("mcp", {}):
+        eintraege[("mcp", s)] = None  # Vertrag 2 kennt keine Klasse je MCP-Server (README 15.19, Entscheid P4)
+    pflege = {(x["art"], x["name"]): x for x in werte["inventar.pflege"]}
+    liste = []
+    for (art, name) in sorted(eintraege, key=lambda p: (ARTEN_INVENTAR.index(p[0]), p[1].encode("utf-8"))):
+        p = pflege.get((art, name), {})
+        liste.append({"art": art, "name": name, "klasse": eintraege[(art, name)], **{f: p.get(f) for f in PFLEGEFELDER}})
+    text = kanon({"eintraege": liste, "fassung": 1}) + "\n"
+    export = "".join(kanon(x) + "\n" for x in liste)
+    return dict(leer, inventar=text, export=export)
+
+
+FAELLE_AUS = []
+
+
+def fall_pi(name, teil, anforderungen, beschreibung, kern, hinweise=(), **felder):
+    FAELLE_AUS.append({"name": name, "teil": teil, "anforderungen": anforderungen, "beschreibung": beschreibung, **felder,
+                       "_kern": kern, "_hinweise": list(hinweise)})
+
+
+_T = "Wurde unter Verwendung von KI erstellt."
+_T2 = "Erstellt mit KI-Unterstützung, geprüft von \"Team Nord\"."
+_KZ = {"k-l": {"an": True, "text": _T2, "orte": ["doku"]},
+       "k-k": {"an": True, "text": _T, "orte": ["quelltext", "doku"]},
+       "k-m": {"an": False, "text": _T, "orte": []}}
+_OPT, _ENT, _INV, _PFL = "optionen.ki_kennzeichnung", "optionen.entwurfsmarkierung", "optionen.inventar", "inventar.pflege"
+_SPE = "export_tor.entwurf_sperrt"
+
+
+def pd(entwurf, kunden, sperrt=True):
+    return kanon({"entwurf_sperrt": sperrt, "entwurfsmarkierung": entwurf, "fassung": 1, "ki_kennzeichnung": kunden}) + "\n"
+
+
+# Inventar (A94). Die Datei ist die von Vertrag 2, Fall faelle/gueltig-inventar-a94 (pruefen.py vergleicht beide).
+_ROUTE_C, _ROUTE_L = "cloud-beispiel", "lokal-beispiel"
+DATEI_A94 = {
+    "fassung": 2, "klassen": ["oeffentlich", "intern", "kundendaten"], "vorgabestufe": "kundendaten",
+    "routen": [{"schluessel": _ROUTE_C, "art": "cloud", "klasse": "intern", "modell": "gpt-6-luna",
+                "netzziele": [{"host": "api.cloud.example", "port": 443, "zugriff": "verbinden"}]},
+               {"schluessel": _ROUTE_L, "art": "lokal", "klasse": "kundendaten", "ziel": "http://127.0.0.1:11434/v1",
+                "modell": "qwen3:8b", "netzziele": []}],
+    "kunden": [{"schluessel": "k-beispiel", "erlaubt": [_ROUTE_L], "verboten": []}],
+    "kundendaten_an_cloud": {"vorgabe": "nie", "freigaben": []},
+    "harness": {"copilot": {"werkzeuge_ohne_rueckfrage": []}},
+    "mcp": {"tickets": {"lesen": ["get"], "schreiben": ["update"]}},
+}
+TEXT_A94 = json.dumps(DATEI_A94, ensure_ascii=False, indent=1) + "\n"
+PFLEGE_A94 = [
+    {"art": "route", "name": _ROUTE_C, "zweck": "Copilot für interne Arbeit", "verantwortlich": "it-betrieb", "status": "aktiv",
+     "pruefdatum": "2026-11-30"},
+    {"art": "modell", "name": "qwen3:8b", "zweck": "lokales Modell für Kundendaten"},
+    {"art": "mcp", "name": "tickets", "status": "in_pruefung"},
+    {"art": "route", "name": "alt-route", "zweck": "steht nicht in der Konfiguration", "status": "ausser_betrieb"},
+]
+STAND_A94 = {_PFL: PFLEGE_A94, "harnesses": {"intern": ["copilot"]}}
+
+
+def ein(art, name, klasse, **p):
+    return {"art": art, "name": name, "klasse": klasse, **{f: p.get(f) for f in PFLEGEFELDER}}
+
+
+def anzahl(e):
+    if e["inventar"] is None:
+        return e["code"]
+    liste = json.loads(e["inventar"])["eintraege"]
+    return [len(liste), sorted({len(set(x) - {"art", "name"}) for x in liste}), len(e["export"].splitlines())]
+
+
+def eintraege(e):
+    return json.loads(e["inventar"])["eintraege"] if e["inventar"] is not None else e["code"]
+
+
+# Eine Datei, die Vertrag 2 nur wegen der Fassung ablehnt: der Text des Falls fassung-4 dort (Form der Fassung 1). Eine Datei der
+# Fassung 2 mit fassung 4 scheitert im Crate schon an Stufe 3 (einst.schluessel_unbekannt), die datei_lesen hier nicht kennt.
+TEXT_FASSUNG_4 = json.loads((HIER.parent / "einstellungen" / "faelle" / "fassung-4.json").read_text(encoding="utf-8"))["text"]
+DATEI_PFL = dict(DATEI_A94, kunden=DATEI_A94["kunden"] + [{"schluessel": k} for k in ("k-k", "k-l", "k-m")])
+TEXT_PFL = json.dumps(DATEI_PFL, ensure_ascii=False, indent=1) + "\n"
+# Pflichtendatei (A77, A78)
+fall_pi("pflichten-vorgabe-aus", "pflichten", ["A77", "A78", "A30"],
+       "keine Ebene trägt einen Wert: Kennzeichnung für keinen Kunden, keine Entwurfsmarkierung",
+       pd(False, {}), datei=TEXT_PFL, stand=stand_lauf())
+fall_pi("pflichten-kennzeichnung-an", "pflichten", ["A77"],
+       "Kunde k-k an mit Text T und beiden Orten, Kunde k-l an mit Text T2 nur doku, Kunde k-m aus: nur k-k und k-l stehen in der "
+       "Datei, Orte sortiert, Text unverändert (Umlaut roh, Anführungszeichen maskiert)",
+       pd(False, {"k-k": {"orte": ["doku", "quelltext"], "text": _T}, "k-l": {"orte": ["doku"], "text": _T2}}),
+       datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: _KZ}))
+fall_pi("pflichten-kennzeichnung-alle-aus", "pflichten", ["A77"],
+       "Texte je Kunde stehen, jeder Kunde ist aus: keine Kennzeichnung",
+       pd(False, {}), datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: {k: dict(v, an=False) for k, v in _KZ.items()}}))
+fall_pi("pflichten-entwurf-an", "pflichten", ["A78"],
+       "Firma schaltet die Entwurfsmarkierung an", pd(True, {}), datei=TEXT_PFL, stand=stand_lauf(firma={_ENT: True}))
+fall_pi("pflichten-nur-firma", "pflichten", ["A77", "A78", "A26"],
+       "Werte auf Gruppe und Nutzer wirken nicht, auch keine ungültigen; es zählt nur die Firma",
+       pd(False, {}), datei=TEXT_PFL, stand=stand_lauf(gruppen={"g-eins": {_OPT: _KZ, _ENT: True, _SPE: False}},
+                                                      nutzer={U: {_ENT: "ja", _OPT: "x", _SPE: False}}))
+fall_pi("pflichten-option-ungueltig", "pflichten", ["A77"],
+       "optionen.ki_kennzeichnung der Firma ist true statt eines Objekts: ebenen.firmenwert_ungueltig, keine Datei",
+       "ebenen.firmenwert_ungueltig", datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: True}))
+fall_pi("pflichten-text-leer", "pflichten", ["A77"],
+       "ein Kunde mit leerem Pflichttext: ebenen.firmenwert_ungueltig, auch wenn er aus ist",
+       "ebenen.firmenwert_ungueltig", datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: {"k-k": {"an": False, "text": "", "orte": []}}}))
+fall_pi("pflichten-kunde-unbekannt", "pflichten", ["A77"],
+       "Kunde k-x steht nicht in kunden[] der Datei: sein Eintrag wirkt nicht, die übrigen Kunden bleiben; Hinweis "
+       "ebenen.kunde_unbekannt mit dem Index 2 (Reihenfolge k-k, k-l, k-x), nie mit dem Namen (Entscheid P3)",
+       pd(False, {"k-k": {"orte": ["doku", "quelltext"], "text": _T}}),
+       datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: {"k-x": dict(_KZ["k-k"]), "k-k": _KZ["k-k"], "k-l": dict(_KZ["k-l"], an=False)}}),
+       hinweise=[{"code": "ebenen.kunde_unbekannt", "index": 2}])
+fall_pi("pflichten-kunde-unbekannt-aus", "pflichten", ["A77"],
+       "ein unbekannter Kunde mit an false gibt ebenfalls den Hinweis; die Datei bleibt gültig",
+       pd(True, {}), datei=TEXT_PFL, stand=stand_lauf(firma={_OPT: {"a-zuerst": dict(_KZ["k-m"])}, _ENT: True}),
+       hinweise=[{"code": "ebenen.kunde_unbekannt", "index": 0}])
+fall_pi("pflichten-datei-ungueltig", "pflichten", ["A77"],
+       "die Einstellungsdatei hat eine unbekannte Fassung (Text des Falls fassung-4 von Vertrag 2): ebenen.datei_ungueltig, keine "
+       "Pflichtendatei (fail closed)",
+       "ebenen.datei_ungueltig", datei=TEXT_FASSUNG_4, stand=stand_lauf(firma={_OPT: _KZ}))
+fall_pi("pflichten-entwurf-sperrt-aus", "pflichten", ["A78", "A27"],
+       "die Firma schaltet die Sperre des Export-Tors für nicht abgenommene Entwürfe ab: entwurf_sperrt false; Vorgabe ist true",
+       pd(True, {}, sperrt=False), datei=TEXT_PFL, stand=stand_lauf(firma={_ENT: True, _SPE: False}))
+fall_pi("pflichten-entwurf-sperrt-ungueltig", "pflichten", ["A78"],
+       "export_tor.entwurf_sperrt der Firma ist ein Text: ebenen.firmenwert_ungueltig, keine Datei (fail closed)",
+       "ebenen.firmenwert_ungueltig", datei=TEXT_PFL, stand=stand_lauf(firma={_SPE: "aus"}))
+fall_pi("pflichten-entwurf-null", "pflichten", ["A78"],
+       "optionen.entwurfsmarkierung der Firma ist null: ebenen.firmenwert_ungueltig", "ebenen.firmenwert_ungueltig",
+       datei=TEXT_PFL, stand=stand_lauf(firma={_ENT: None}))
+
+
+_A94_SOLL = [ein("route", _ROUTE_C, "intern", zweck="Copilot für interne Arbeit", verantwortlich="it-betrieb", status="aktiv",
+                 pruefdatum="2026-11-30"),
+             ein("route", _ROUTE_L, "kundendaten"),
+             ein("modell", "gpt-6-luna", "intern"),
+             ein("modell", "qwen3:8b", "kundendaten", zweck="lokales Modell für Kundendaten"),
+             ein("harness", "copilot", "intern"),
+             ein("mcp", "tickets", None, status="in_pruefung")]
+fall_pi("inventar-a94-teils-gepflegt", "inventar", ["A94"],
+       "Ausgangslage von A94: 2 Routen, 2 Modelle, 1 Harness, 1 MCP-Server, Felder teils gepflegt; sechs Einträge, jeder genau "
+       "einmal, mit fünf Feldern; die Klasse aus der Konfiguration; der Pflegeeintrag alt-route ohne Gegenstück erscheint nicht; "
+       "der Export hat dieselben sechs Zeilen",
+       [(lambda e: e["code"], None), (anzahl, [6, [5], 6]), (eintraege, _A94_SOLL)],
+       stand=stand_lauf(firma=STAND_A94), datei=TEXT_A94)
+fall_pi("inventar-ungepflegt", "inventar", ["A94"],
+       "kein Pflegefeld gesetzt: dieselben sechs Einträge, Zweck, Verantwortlicher, Status und Prüfdatum null; leere Felder sperren "
+       "nichts, es gibt keinen Code",
+       [(lambda e: e["code"], None), (anzahl, [6, [5], 6]),
+        (lambda e: sorted({x[f] for x in eintraege(e) for f in PFLEGEFELDER}, key=str), [None])],
+       stand=stand_lauf(firma={"harnesses": {"intern": ["copilot"]}}), datei=TEXT_A94)
+fall_pi("inventar-aus", "inventar", ["A94", "A30"],
+       "die Firma schaltet das Inventar aus: der Befehl meldet ebenen.inventar_aus, kein Inventar und kein Export",
+       [(lambda e: e["code"], "ebenen.inventar_aus"), (lambda e: [e["inventar"], e["export"]], [None, None])],
+       stand=stand_lauf(firma={_INV: False, _PFL: PFLEGE_A94}), datei=TEXT_A94)
+fall_pi("inventar-aus-vor-datei", "inventar", ["A94"],
+       "aus geht vor einer ungültigen Datei: ebenen.inventar_aus",
+       [(lambda e: e["code"], "ebenen.inventar_aus")], stand=stand_lauf(firma={_INV: False}), datei="{")
+fall_pi("inventar-nur-firma", "inventar", ["A94", "A26"],
+       "aus auf Gruppe und Nutzer und Pflegeeinträge dort wirken nicht; es zählt nur die Firma (nur_firma)",
+       [(lambda e: e["code"], None), (anzahl, [6, [5], 6]),
+        (lambda e: sorted({x[f] for x in eintraege(e) for f in PFLEGEFELDER}, key=str), [None])],
+       stand=stand_lauf(firma={"harnesses": {"intern": ["copilot"]}}, gruppen={"g-eins": {_INV: False, _PFL: PFLEGE_A94}},
+                        nutzer={U: {_INV: False}}), datei=TEXT_A94)
+fall_pi("inventar-klasse-hoechste", "inventar", ["A94"],
+       "Klasse eines Modells: die höchste aus den Routen mit diesem Modell und den Listen von modelle; ein Modell nur aus modelle "
+       "kommt dazu; ein Harness ohne Eintrag in harnesses hat keine Klasse (null), ein Harness nur aus harnesses kommt dazu",
+       [(lambda e: [(x["art"], x["name"], x["klasse"]) for x in eintraege(e)],
+         [("route", _ROUTE_C, "intern"), ("route", _ROUTE_L, "kundendaten"), ("modell", "gpt-6-luna", "kundendaten"),
+          ("modell", "m-a", "oeffentlich"), ("modell", "qwen3:8b", "kundendaten"), ("harness", "copilot", None),
+          ("harness", "pi", "kundendaten"), ("mcp", "tickets", None)])],
+       stand=stand_lauf(firma={"modelle": {"oeffentlich": ["m-a"], "kundendaten": ["gpt-6-luna"]},
+                               "harnesses": {"kundendaten": ["pi"]}}), datei=TEXT_A94)
+_F1 = {k: v for k, v in DATEI_A94.items() if k not in ("harness", "mcp")}
+_F1 = dict(_F1, fassung=1, routen=[{k: v for k, v in r.items() if k in ("schluessel", "art", "klasse")} for r in DATEI_A94["routen"]])
+fall_pi("inventar-fassung-1", "inventar", ["A94"],
+       "eine Datei der Fassung 1 trägt nur Routen: zwei Einträge; die Prüfung von Vertrag 2 gilt wie in jeder Fassung",
+       [(anzahl, [2, [5], 2])], stand=stand_lauf(), datei=json.dumps(_F1, ensure_ascii=False, indent=1) + "\n")
+fall_pi("inventar-datei-ungueltig", "inventar", ["A94"],
+       "die Datei ist kein JSON: ebenen.datei_ungueltig mit dem Code von Vertrag 2",
+       [(lambda e: [e["code"], e["einst"]], ["ebenen.datei_ungueltig", "einst.json_ungueltig"])], stand=stand_lauf(), datei="{")
+fall_pi("inventar-datei-fassung-4", "inventar", ["A94"],
+       "gültiges JSON, das Vertrag 2 ablehnt (Fassung 4): die Datei ist für das Inventar unlesbar, ebenen.datei_ungueltig mit "
+       "einst.fassung_unbekannt, kein leeres Inventar (Antwort zu P5)",
+       [(lambda e: [e["code"], e["einst"], e["inventar"], e["export"]],
+         ["ebenen.datei_ungueltig", "einst.fassung_unbekannt", None, None])],
+       stand=stand_lauf(firma={_PFL: PFLEGE_A94}), datei=TEXT_FASSUNG_4)
+fall_pi("inventar-pflege-firmenwert-ungueltig", "inventar", ["A94"],
+       "ein Pflegeeintrag mit einem Status außerhalb der Liste: ebenen.firmenwert_ungueltig mit dem Schlüssel inventar.pflege",
+       [(lambda e: [e["code"], e["schluessel"]], ["ebenen.firmenwert_ungueltig", _PFL])],
+       stand=stand_lauf(firma={_PFL: [{"art": "route", "name": _ROUTE_C, "status": "gesperrt"}]}), datei=TEXT_A94)
+fall_pi("inventar-option-ungueltig", "inventar", ["A94"],
+       "optionen.inventar der Firma ist eine Zahl: ebenen.firmenwert_ungueltig vor allem anderen",
+       [(lambda e: [e["code"], e["schluessel"]], ["ebenen.firmenwert_ungueltig", _INV])],
+       stand=stand_lauf(firma={_INV: 1}), datei="{")
+
+# setzen und sicht mit den vier Schlüsseln (Abschnitte 15.4 und 15.5)
+for _o, _an in ((_OPT, {"k-k": {"an": True, "text": _T, "orte": ["doku"]}}), (_ENT, True)):
+    _kurz = _o.split(".", 1)[1].replace("_", "-")
+    _aus = {} if _o == _OPT else False
+    fall_pi(f"option-{_kurz}-nutzer-abgelehnt", "setzen", ["A30", "A26", "A77" if _o == _OPT else "A78"],
+           f"ein Nutzer schaltet {_o} auf der Firmenebene an (nicht befugt) und auf seiner Ebene an (Ebene gesperrt); der Wert "
+           "bleibt aus", [(0, code, "ebenen.nicht_befugt"), (1, code, "ebenen.ebene_gesperrt"), (2, feld(_o, "wert"), _aus),
+                          (2, feld(_o, "herkunft"), "firma"), (2, feld(_o, "aenderbar"), False), (2, feld(_o, "grund"), "nur_admin")],
+           stand=stand_lauf(), schritte=[S(U, "admin", "firma", _o, _an), S(U, "admin", "nutzer", _o, _an), SI(U)])
+    fall_pi(f"option-{_kurz}-admin-angenommen", "setzen", ["A30", "A27", "A77" if _o == _OPT else "A78"],
+           f"ein Admin schaltet {_o} für die Firma an; der Nutzer sieht an mit Herkunft firma und darf ihn nicht ändern; eine Gruppe "
+           "darf ihn nicht tragen",
+           [(0, angenommen, True), (1, feld(_o, "wert"), _an), (1, feld(_o, "herkunft"), "firma"), (1, feld(_o, "aenderbar"), False),
+            (1, feld(_o, "grund"), "nur_admin"), (2, code, "ebenen.ebene_gesperrt"), (3, angenommen, True),
+            (4, feld(_o, "wert"), _aus)],
+           stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _o, _an), SI(U), S(ADM, "admin", "gruppe g-eins", _o, _aus),
+                                         S(ADM, "admin", "firma", _o, _aus), SI(U)])
+fall_pi("option-inventar-vorgabe-an", "setzen", ["A94", "A30"],
+       "ohne Wert ist das Inventar an (Vorgabe an); ein Nutzer schaltet es auf der Firmenebene aus (nicht befugt) und auf seiner "
+       "Ebene aus (Ebene gesperrt); der Wert bleibt an",
+       [(0, feld(_INV, "wert"), True), (0, feld(_INV, "herkunft"), "firma"), (0, feld(_INV, "grund"), "nur_admin"),
+        (1, code, "ebenen.nicht_befugt"), (2, code, "ebenen.ebene_gesperrt"), (3, feld(_INV, "wert"), True)],
+       stand=stand_lauf(), schritte=[SI(U), S(U, "admin", "firma", _INV, False), S(U, "admin", "nutzer", _INV, False), SI(U)])
+fall_pi("option-inventar-admin-aus", "setzen", ["A94", "A30", "A27"],
+       "ein Admin schaltet das Inventar für die Firma aus; null nimmt den Wert zurück, dann gilt wieder die Vorgabe an",
+       [(0, angenommen, True), (1, feld(_INV, "wert"), False), (2, angenommen, True), (3, feld(_INV, "wert"), True),
+        (4, code, "ebenen.wert_ungueltig")],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _INV, False), SI(U), S(ADM, "admin", "firma", _INV, None), SI(U),
+                                     S(ADM, "admin", "firma", _INV, "aus")])
+fall_pi("export-tor-entwurf-sperrt-vorgabe-an", "setzen", ["A78", "A26"],
+       "ohne Wert sperrt ein nicht abgenommener Entwurf (Vorgabe an); ein Admin schaltet auf der Gruppe und auf seiner Ebene ab, ein "
+       "Nutzer auf seiner Ebene (Ebene gesperrt) und auf der Firma (nicht befugt); der Wert bleibt an",
+       [(0, feld(_SPE, "wert"), True), (0, feld(_SPE, "herkunft"), "firma"), (0, feld(_SPE, "grund"), "nur_admin"),
+        (1, code, "ebenen.ebene_gesperrt"), (2, code, "ebenen.ebene_gesperrt"), (3, code, "ebenen.ebene_gesperrt"),
+        (4, code, "ebenen.nicht_befugt"), (5, feld(_SPE, "wert"), True)],
+       stand=stand_lauf(), schritte=[SI(U), S(ADM, "admin", "gruppe g-eins", _SPE, False), S(ADM, "admin", "nutzer", _SPE, False),
+                                     S(U, "admin", "nutzer", _SPE, False), S(U, "admin", "firma", _SPE, False), SI(U)])
+fall_pi("export-tor-entwurf-sperrt-admin-aus", "setzen", ["A78", "A27"],
+       "ein Admin schaltet die Sperre für die Firma ab; null nimmt den Wert zurück, dann gilt wieder an; ein Text ist ungültig",
+       [(0, angenommen, True), (1, feld(_SPE, "wert"), False), (2, angenommen, True), (3, feld(_SPE, "wert"), True),
+        (4, code, "ebenen.wert_ungueltig")],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _SPE, False), SI(U), S(ADM, "admin", "firma", _SPE, None), SI(U),
+                                     S(ADM, "admin", "firma", _SPE, "aus")])
+# Firmenvorgabe (15.12.6): die fünf Schlüssel stehen in werte wie jeder Schlüssel mit Bereich admin auf der Ebene firma (15.19.1)
+fall_v("vorgabe-werte-pflichten", ["A77", "A78", "A94", "A27"],
+       "die fünf Schlüssel der Betreiberpflichten in werte: gültig, sie stehen danach in werte.firma (Abschnitt 15.19.1)",
+       {_OPT: {"k-k": _KZ["k-k"]}, _ENT: True, _SPE: False, _INV: False,
+        _PFL: [{"art": "route", "name": "cloud-beispiel", "status": "aktiv", "verantwortlich": "it-betrieb"}]}, None)
+fall_v("vorgabe-werte-pflichten-ungueltig", ["A78", "A27"],
+       "export_tor.entwurf_sperrt als Text: Ladefehler, es entsteht kein Tor (fail closed)", {_SPE: "aus"}, LADEFEHLER)
+fall_pi("ki-kennzeichnung-kunden-angenommen", "setzen", ["A77", "A27"],
+       "ein Admin trägt drei Kunden ein, zwei an, einer aus mit leerer Ortsliste; der Nutzer sieht den Wert und darf ihn nicht ändern",
+       [(0, angenommen, True), (1, feld(_OPT, "wert"), _KZ), (1, feld(_OPT, "grund"), "nur_admin"),
+        (2, code, "ebenen.nicht_befugt")],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _OPT, _KZ), SI(U), S(U, "admin", "firma", _OPT, {})])
+_E = {"an": True, "text": _T, "orte": ["quelltext"]}
+_KZ_SCHLECHT = [
+    {"k-k": dict(_E, text="")},
+    {"k-k": dict(_E, text="   ")},
+    {"k-k": dict(_E, text="a\nb")},
+    {"k-k": dict(_E, text="x" * 513)},
+    {"k-k": dict(_E, orte=[])},
+    {"k-k": dict(_E, orte=["tests"])},
+    {"k-k": dict(_E, orte=["quelltext", "quelltext"])},
+    {"k-k": dict(_E, orte=["dokumentation"])},
+    {"K-K": dict(_E)},
+    {"k-k": {"an": True, "text": _T}},
+    {"k-k": dict(_E, an="ja")},
+    {"k-k": dict(_E, pruefen=True)},
+    [dict(_E, kunde="k-k")],
+    True,
+]
+fall_pi("ki-kennzeichnung-ungueltig", "setzen", ["A77"],
+       "ungültige Werte: leerer Text, nur Leerzeichen, Steuerzeichen, 513 Byte, keine Orte bei an, unbekannter Ort, Ort doppelt, "
+       "Ort in alter Schreibweise, Kunde ohne Kennungsform, orte fehlt, an kein Wahrheitswert, fremdes Feld, Liste statt Objekt, "
+       "Wahrheitswert statt Objekt; je ebenen.wert_ungueltig; die Grenze 512 Byte mit Umlauten und ein Kunde aus ohne Orte sind gültig",
+       [(i, code, "ebenen.wert_ungueltig") for i in range(len(_KZ_SCHLECHT))] + [(len(_KZ_SCHLECHT), angenommen, True)],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _OPT, w) for w in _KZ_SCHLECHT]
+       + [S(ADM, "admin", "firma", _OPT, {"k-k": dict(_E, text="ü" * 256), "k-l": {"an": False, "text": _T2, "orte": []}})])
+fall_pi("inventar-pflege-admin-angenommen", "setzen", ["A94", "A27"],
+       "ein Admin setzt die Pflegefelder teilweise, auch für einen Namen ohne Gegenstück in der Konfiguration; der Nutzer sieht "
+       "sie und darf sie nicht ändern",
+       [(0, angenommen, True), (1, feld(_PFL, "wert"), PFLEGE_A94), (1, feld(_PFL, "aenderbar"), False),
+        (2, code, "ebenen.ebene_gesperrt")],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _PFL, PFLEGE_A94), SI(U), S(U, "admin", "nutzer", _PFL, [])])
+_PF_SCHLECHT = [
+    [{"art": "route", "name": _ROUTE_C, "status": "gesperrt"}],
+    [{"art": "route", "name": _ROUTE_C, "pruefdatum": "2026-02-30"}],
+    [{"art": "route", "name": _ROUTE_C, "pruefdatum": "30.11.2026"}],
+    [{"art": "route", "name": _ROUTE_C, "zweck": ""}],
+    [{"art": "route", "name": _ROUTE_C, "zweck": None}],
+    [{"art": "route", "name": _ROUTE_C, "verantwortlich": "Max Muster"}],
+    [{"art": "route", "name": _ROUTE_C}, {"art": "route", "name": _ROUTE_C, "status": "aktiv"}],
+    [{"art": "harness", "name": "aider"}],
+    [{"art": "modell", "name": "kein modell"}],
+    [{"art": "gateway", "name": "x"}],
+    [{"art": "route", "name": _ROUTE_C, "klasse": "intern"}],
+    [{"name": _ROUTE_C}],
+]
+fall_pi("inventar-pflege-ungueltig", "setzen", ["A94"],
+       "ungültige Pflegewerte: Status außerhalb der Liste, Datum ohne Kalendertag, Datum in anderer Form, leerer Zweck, null als "
+       "Zweck (ein leeres Feld fehlt), Verantwortlicher ohne Kennungsform, Doppel, unbekannter Harness, Modellname mit Leerzeichen, "
+       "unbekannte Art, klasse als Pflegefeld (die Klasse kommt aus der Konfiguration), art fehlt; je ebenen.wert_ungueltig",
+       [(i, code, "ebenen.wert_ungueltig") for i in range(len(_PF_SCHLECHT))],
+       stand=stand_lauf(), schritte=[S(ADM, "admin", "firma", _PFL, w) for w in _PF_SCHLECHT])
+fall_pi("sicht-pflichten-vorgabe", "setzen", ["A30", "A77", "A78", "A94"],
+       "die Sicht eines Nutzers nennt die vier Schlüssel mit ihrer Vorgabe: Kennzeichnung leer (aus für jeden Kunden), "
+       "Entwurfsmarkierung aus, Inventar an, Pflege leer, Sperre des Export-Tors an; jeder mit Grund nur_admin",
+       [(0, lambda e: {s: (e["einstellungen"][s]["wert"], e["einstellungen"][s]["grund"]) for s in KATALOG_PFLICHTEN},
+         {_OPT: ({}, "nur_admin"), _ENT: (False, "nur_admin"), _INV: (True, "nur_admin"),
+          _PFL: ([], "nur_admin"), _SPE: (True, "nur_admin")})],
+       stand=stand_lauf(), schritte=[SI(U)])
+
+
+def bauen_pflichten():
+    fehler, ausgabe = [], []
+    namen = [f["name"] for f in FAELLE_AUS]
+    fehler += [f"{n}: Name doppelt" for n in sorted({n for n in namen if namen.count(n) > 1})]
+    if True:
+        for f in FAELLE_AUS:
+            if f["teil"] == "setzen":
+                erg = ausfuehren_setzen(f)
+                for i, prob, soll in f["_kern"]:
+                    try:
+                        ist = prob(erg["schritte"][i])
+                    except (KeyError, TypeError, IndexError) as e:
+                        ist = f"<{type(e).__name__}: {e}>"
+                    if ist != soll:
+                        fehler.append(f"{f['name']} Schritt {i}: Referenz {ist!r}, Tabelle {soll!r}")
+            elif f["teil"] == "pflichten":
+                erg = pflichtendatei(f["datei"], f["stand"])
+                ist = erg["pflichtendatei"] if erg["code"] is None else erg["code"]
+                if ist != f["_kern"] or erg["hinweise"] != f["_hinweise"]:
+                    fehler.append(f"{f['name']}: Referenz {ist!r} {erg['hinweise']!r}, Tabelle {f['_kern']!r} {f['_hinweise']!r}")
+            else:
+                erg = inventar(f["datei"], f["stand"])
+                for prob, soll in f["_kern"]:
+                    ist = prob(erg)
+                    if ist != soll:
+                        fehler.append(f"{f['name']}: Referenz {ist!r}, Tabelle {soll!r}")
+            ausgabe.append((f["name"], {k: v for k, v in f.items() if not k.startswith("_")}, erg))
     return fehler, ausgabe
 
 
@@ -3053,6 +3590,8 @@ def main():
     fehler += fehler_v
     fehler_g, ausgabe_g = bauen_gate()
     fehler += fehler_g
+    fehler_p, ausgabe_p = bauen_pflichten()
+    fehler += fehler_p
     fehler_k, ausgabe_k = bauen_kosten()
     fehler += fehler_k
     fehler_m, ausgabe_m = bauen_modellklassen()
@@ -3087,6 +3626,17 @@ def main():
     for name, sichtbar, erg in ausgabe_g:
         (HIER / "faelle-gate" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet-gate" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # Seit dem Bau (15.19): setzen nach faelle-setzen/, die übrigen nach faelle-pflichten/ und faelle-inventar/; ausstehend ist leer.
+    for ordner in ("faelle-ausstehend", "erwartet-ausstehend"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+    for ordner in ("faelle-pflichten", "erwartet-pflichten", "faelle-inventar", "erwartet-inventar"):
+        shutil.rmtree(HIER / ordner, ignore_errors=True)
+        (HIER / ordner).mkdir()
+    for name, sichtbar, erg in ausgabe_p:
+        teil = sichtbar.pop("teil")
+        f, e = ("faelle-setzen", "erwartet-setzen") if teil == "setzen" else (f"faelle-{teil}", f"erwartet-{teil}")
+        (HIER / f / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        (HIER / e / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for ordner in ("faelle-kosten", "erwartet-kosten"):
         shutil.rmtree(HIER / ordner, ignore_errors=True)
         (HIER / ordner).mkdir()
@@ -3112,8 +3662,8 @@ def main():
         (HIER / "faelle" / f"{name}.json").write_text(json.dumps(sichtbar, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         (HIER / "erwartet" / f"{name}.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     print(f"{len(ausgabe)} Fälle, {len(ausgabe_s)} Fälle zu setzen und sicht und {len(ausgabe_w)} Fälle zum Schreibweg und {len(ausgabe_v)} Fälle zur Firmenvorgabe "
-          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell und {len(ausgabe_a)} Fälle zur Kostenauswertung geschrieben, "
-          "Kernwerte stimmen")
+          f"und {len(ausgabe_g)} Fälle zur Regeldatei des Gate und {len(ausgabe_k)} Fälle zum Preis je Route und {len(ausgabe_m)} Fälle zu den Datenklassen je Modell und {len(ausgabe_a)} Fälle zur Kostenauswertung "
+          f"und {len(ausgabe_p)} Fälle zu den Betreiberpflichten geschrieben, Kernwerte stimmen")
     return 0
 
 

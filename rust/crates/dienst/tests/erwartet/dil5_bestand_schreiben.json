@@ -225,6 +225,12 @@
         "herkunft": "firma",
         "wert": []
        },
+       "export_tor.entwurf_sperrt": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
        "gate.mcp": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -242,6 +248,12 @@
         "grund": "nur_strenger",
         "herkunft": "firma",
         "wert": {}
+       },
+       "inventar.pflege": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": []
        },
        "kosten.auswertung": {
         "aenderbar": false,
@@ -309,6 +321,12 @@
         "herkunft": "firma",
         "wert": false
        },
+       "optionen.entwurfsmarkierung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": false
+       },
        "optionen.herabstufen": {
         "aenderbar": false,
         "grund": "nur_admin",
@@ -320,6 +338,18 @@
         "grund": "fest",
         "herkunft": "firma",
         "wert": false
+       },
+       "optionen.inventar": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": true
+       },
+       "optionen.ki_kennzeichnung": {
+        "aenderbar": false,
+        "grund": "nur_admin",
+        "herkunft": "firma",
+        "wert": {}
        },
        "optionen.lokale_ca": {
         "aenderbar": false,

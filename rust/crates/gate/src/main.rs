@@ -11,5 +11,9 @@ fn main() -> std::process::ExitCode {
     }
     let start = std::time::Instant::now();
     let argumente: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // `einrichtung` (section 13a) reads no stdin and has no limit and no decision: it runs before the program of `pruefe`.
+    if let Some(rc) = gate::einrichtung::ausfuehren(&argumente) {
+        return std::process::ExitCode::from(rc);
+    }
     std::process::ExitCode::from(gate::programm::ausfuehren(&argumente, start))
 }

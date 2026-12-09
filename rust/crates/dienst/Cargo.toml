@@ -47,6 +47,10 @@ einstellungen = { path = "../einstellungen" }
 # frist (path, leaf crate of the workspace without dependencies; no new package): every read of a socket with a time limit goes
 # through `frist::Strom`, so that a signal never ends it early (the rule of the crate, decision of 29.11.2026).
 frist = { path = "../frist" }
+# formate (path, crate of the workspace; no new package, it is in the graph already through regelebenen): the writer and reader of the
+# chain of contract 5 (`anhaengen_zeile`, `letzte_zeile_der_art`) and the checksum over RFC 8785 for the lines `vorgabe.geladen` and
+# `vorgabe.abgelehnt` (section 6.10; contract, Nachtrag 04.12.2026, DI-P3).
+formate = { path = "../formate" }
 kernabbild = { path = "../kernabbild" }
 # modellwahl (path, crate of the workspace; no new package, its dependencies einstellungen, rustix and native-tls are in the graph
 # already): the shared reader of the model list and the rule "waehlbar" for the fallback of a start by the human (Nachtrag

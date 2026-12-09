@@ -113,9 +113,10 @@ mod kreuz {
         fn zustand(&mut self) {
             let vorher = self.zustaende.len();
             self.rahmen(0x12, b"");
-            let ende = Instant::now() + Duration::from_secs(10);
+            // the service answers from its thread, which may wait for the disk itself (it writes its state with fsync)
+            let mut wache = Wache::neu();
             while self.zustaende.len() <= vorher {
-                assert!(Instant::now() < ende, "no answer to Zustand");
+                wache.pruefen("no answer to Zustand");
                 self.lesen(Duration::from_millis(20));
             }
         }
@@ -252,7 +253,7 @@ mod kreuz {
         b.ereignis(&json!({"art": "Starten", "kennung": start_kennung(), "start": {
             "fassung": 1, "harness": "copilot", "modell": "claude-sonnet-5.5", "route": "cloud-beispiel",
             "kunde": null, "arbeitsordner": arbeit.to_string_lossy()}}));
-        let ende = Instant::now() + Duration::from_secs(10);
+        let mut wache = Wache::neu();
         loop {
             if let Some(id) = b.nachrichten[n..]
                 .iter()
@@ -264,23 +265,103 @@ mod kreuz {
             if let Some(grund) = b.ablehnungen.get(a) {
                 return Err(grund.clone());
             }
-            assert!(Instant::now() < ende, "neither Gestartet nor a refusal");
+            wache.pruefen("neither Gestartet nor a refusal");
             b.lesen(Duration::from_millis(20));
         }
     }
 
-    /// Waits until the session `id` has ended and returns its entry (the upper halt only against hanging).
+    /// Waits until the session `id` has ended and returns its entry. The halt against hanging is the progress of the
+    /// service and its processes ([`Wache`]), not a fixed time.
     fn beendet(b: &mut Betrachter, id: &str) -> Value {
-        let ende = Instant::now() + Duration::from_secs(60);
+        let mut wache = Wache::neu();
         loop {
             if let Some(e) = b.eintrag(id)
                 && e["zustand"] == "beendet"
             {
                 return e;
             }
-            assert!(Instant::now() < ende, "{id} did not end");
+            wache.pruefen(&format!("{id} did not end"));
             b.lesen(Duration::from_millis(50));
         }
+    }
+
+    /// How long the service and its processes may stand still before a wait counts as hanging: no CPU time, no
+    /// process started or ended, none running or waiting for the disk (state R or D).
+    ///
+    /// A fixed time measured the disk, not the program. Measured on btrfs under disk load (`fsync` up to 29.4 s, load
+    /// 25 to 46): the end of a session waited 62.7 s in total in the state D (`wait_log_commit`, `btrfs_sync_log`) and a
+    /// start of the case below failed `s-48 did not end` at the old limit of 60 s. In the same runs the longest pause
+    /// without any of these signs was 86 ms.
+    const STILLSTAND: Duration = Duration::from_secs(20);
+
+    /// The watch of a wait: it fails when the service and its processes stood still for [`STILLSTAND`].
+    struct Wache {
+        stand: (u64, Vec<i32>),
+        seit: Instant,
+    }
+
+    impl Wache {
+        fn neu() -> Wache {
+            let (cpu, pids, _) = dienst_stand();
+            Wache {
+                stand: (cpu, pids),
+                seit: Instant::now(),
+            }
+        }
+
+        /// Panics with `was` when nothing moved since [`STILLSTAND`].
+        fn pruefen(&mut self, was: &str) {
+            let (cpu, pids, bewegt) = dienst_stand();
+            if bewegt || (cpu, &pids) != (self.stand.0, &self.stand.1) {
+                self.stand = (cpu, pids);
+                self.seit = Instant::now();
+                return;
+            }
+            assert!(
+                self.seit.elapsed() < STILLSTAND,
+                "{was}: no progress for {STILLSTAND:?} (CPU {cpu} ticks, processes {pids:?})"
+            );
+        }
+    }
+
+    /// The state of the service: the threads of this process but its main thread (the service runs in a thread of the
+    /// test) and the processes below it. Returns their CPU ticks (user and system), the PIDs of the processes, and
+    /// whether one of them runs or waits for the disk.
+    fn dienst_stand() -> (u64, Vec<i32>, bool) {
+        let ich = std::process::id();
+        let faeden: Vec<String> = std::fs::read_dir("/proc/self/task")
+            .map(|l| {
+                l.filter_map(Result::ok)
+                    .filter(|e| e.file_name().to_str() != Some(ich.to_string().as_str()))
+                    .map(|e| format!("/proc/self/task/{}/stat", e.file_name().to_string_lossy()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let mut pids: Vec<i32> = crate::gemeinsam::nachkommen(i32::try_from(ich).unwrap_or(0))
+            .iter()
+            .map(|p| p.pid)
+            .collect();
+        pids.sort_unstable();
+        let (mut cpu, mut bewegt) = (0, false);
+        for pfad in faeden
+            .into_iter()
+            .chain(pids.iter().map(|p| format!("/proc/{p}/stat")))
+        {
+            let Ok(stat) = std::fs::read_to_string(&pfad) else {
+                continue;
+            };
+            let Some((_, rest)) = stat.rsplit_once(')') else {
+                continue;
+            };
+            // the fields after the name start with field 3 (the state); fields 14 and 15 are the CPU ticks
+            let felder: Vec<&str> = rest.split_whitespace().collect();
+            bewegt |= matches!(felder.first(), Some(&("R" | "D")));
+            cpu += [11, 12]
+                .iter()
+                .filter_map(|&i| felder.get(i).and_then(|x| x.parse::<u64>().ok()))
+                .sum::<u64>();
+        }
+        (cpu, pids, bewegt)
     }
 
     fn welt_leer(w: &Welt) {
@@ -372,9 +453,24 @@ mod kreuz {
     /// service hands out all 255 numbers, one after the other, each session ended before the next starts. Then the service starts again
     /// (its count begins at `s-1`) and start number 256 must be given `s-1`: nobody but the runner removes a target list, so before the
     /// fix all 255 lists still lie and the service refuses with `nummern_erschoepft`.
+    ///
+    /// The search process and the model path are the stand-ins that write no file before the ready line
+    /// (`ohne_spur:`), as the real programs: the program waits for that line at most `kind::BEREIT_FRIST` (10 s).
+    /// Measured on btrfs under disk load with the stand-ins that record their arguments and PID first: this case ended
+    /// with 69 `lauf.modellweg_nicht_bereit` at start 96, and in a case of `einschluss` the same stand-in stood 12.2 s in
+    /// the state D (`wait_current_trans`) before its ready line.
+    ///
+    /// So the case runs with the wait of the test build (`bereit_frist_ms`) of 60 s; the delivered build keeps 10 s. The
+    /// reason is `fsync` on btrfs under disk load, measured with p99 17.4 s and max 29.4 s: the binding of the socket of the
+    /// model path in the session folder waits for the transaction of the file system, the longest piece in the state D
+    /// (`wait_current_trans`) was 10022 ms with stand-ins that write no file, and under the fixed 10 s the start ended
+    /// with 69 `lauf.modellweg_nicht_bereit` at start 138. Only this case sets the key.
     pub fn zweihundertsechsundfuenfzig_cloud_sitzungen_ohne_laeufer() {
-        let w = Welt::neu();
+        let mut w = Welt::neu();
+        w.bereit_frist_ms = Some(60_000);
         let _ = w.cloud();
+        w.verhalten("rangkern", "ohne_spur:bereit");
+        w.verhalten("modellweg", "ohne_spur:bereit");
         // the harness ends at once with 0, quietly (the bwrap of the world writes a log line for every argument)
         datei(&w.bin.join("bwrap"), b"#!/bin/sh\nexit 0\n", 0o755);
         let extra = json!({

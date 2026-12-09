@@ -1,0 +1,71 @@
+{
+  "fall": "G-26",
+  "titel": "Protokollzeile: pi im Format wb",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "write-ausserhalb",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"write\",\"eingabe\":{\"path\":\"/etc/x\",\"content\":\"x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"pi\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n"
+      }
+    },
+    {
+      "name": "read-erlaubt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{\"path\":\"/etc/passwd\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n"
+      }
+    },
+    {
+      "name": "opencode-edit-innen",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"edit\",\"eingabe\":{\"filePath\":\"a.txt\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":\"edit\",\"werkzeugklasse\":\"schreiben\"}\n"
+      }
+    }
+  ]
+}

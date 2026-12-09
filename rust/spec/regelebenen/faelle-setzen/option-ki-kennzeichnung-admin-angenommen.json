@@ -1,0 +1,80 @@
+{
+ "name": "option-ki-kennzeichnung-admin-angenommen",
+ "anforderungen": [
+  "A30",
+  "A27",
+  "A77"
+ ],
+ "beschreibung": "ein Admin schaltet optionen.ki_kennzeichnung für die Firma an; der Nutzer sieht an mit Herkunft firma und darf ihn nicht ändern; eine Gruppe darf ihn nicht tragen",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {
+     "k-k": {
+      "an": true,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "doku"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "gruppe g-eins",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {}
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "optionen.ki_kennzeichnung",
+    "wert": {}
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

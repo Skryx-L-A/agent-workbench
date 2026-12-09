@@ -27,7 +27,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -51,7 +51,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -75,7 +75,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.regeln: Regeln nicht lesbar\"}\n",
-        "stderr": "wb-gate: gate.regeln\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.regeln\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -99,7 +99,7 @@
       "erwartet": {
         "rc": 66,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.regeln\",\"grund\":\"Regeln nicht lesbar\"}\n",
-        "stderr": "wb-gate: gate.regeln\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.regeln\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -123,7 +123,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     }
   ]

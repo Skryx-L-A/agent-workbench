@@ -1,0 +1,28 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "ausgeschlossen": [
+    {
+     "aenderung": 0,
+     "datei": null,
+     "art": "rollen"
+    },
+    {
+     "aenderung": 1,
+     "datei": "AGENTS.md",
+     "art": "agents"
+    }
+   ],
+   "uebernommen": 1
+  }
+ ],
+ "gemessen": [
+  "stdout enthaelt den Pfad der Rolle nicht (Laeuferregel: kein Wert der Sperrliste)"
+ ]
+}

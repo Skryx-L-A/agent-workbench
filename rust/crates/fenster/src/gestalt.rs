@@ -253,12 +253,29 @@ pub struct Rollen {
     pub fertig: Color32,
     /// State dead or rejected.
     pub tot: Color32,
+    /// State paused: the full yellow point of a session at rest that wakes by itself (E10, `rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026
+    /// points 2 and 3).
+    pub pausiert: Color32,
+    /// The rim of 1 px around the paused point; it carries the contrast where the yellow is too light for it (the light set).
+    /// The same as [`Rollen::pausiert`] where the yellow holds the contrast itself: then the point has no rim.
+    pub pausiert_rand: Color32,
+    /// State off: the full red point of a session at rest that wakes only by „Fortsetzen“ (E11).
+    pub aus: Color32,
     /// The ground of the error field (B71), as in the browser view (`--fehlergrund`).
     pub fehlergrund: Color32,
     /// The ink of the error field on [`Rollen::fehlergrund`], as in the browser view (`--schlecht`).
     pub schlecht: Color32,
     /// Whether the set is dark.
     pub dunkel: bool,
+}
+
+impl Rollen {
+    /// The rim of a full state point of colour `farbe`: only the paused point of a set whose yellow needs one has it.
+    #[must_use]
+    pub fn rand(&self, farbe: Color32) -> Option<Color32> {
+        (farbe == self.pausiert && self.pausiert_rand != self.pausiert)
+            .then_some(self.pausiert_rand)
+    }
 }
 
 /// Light (OF3 point 1), measured.
@@ -287,6 +304,9 @@ pub const HELL: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x4d, 0x89, 0x5c),
     tot: rgb(0xb5, 0x61, 0x5e),
+    pausiert: rgb(0xf5, 0xc4, 0x00),
+    pausiert_rand: rgb(0x8f, 0x6f, 0x00),
+    aus: rgb(0xc6, 0x28, 0x28),
     fehlergrund: rgb(0xfd, 0xf0, 0xef),
     schlecht: rgb(0xb3, 0x26, 0x1e),
     dunkel: false,
@@ -320,6 +340,9 @@ pub const GRAU_DUNKEL: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x5d, 0xa4, 0x6f),
     tot: rgb(0xc6, 0x85, 0x83),
+    pausiert: rgb(0xe3, 0xc3, 0x41),
+    pausiert_rand: rgb(0xe3, 0xc3, 0x41),
+    aus: rgb(0xf2, 0x73, 0x6b),
     fehlergrund: rgb(0x3a, 0x25, 0x26),
     schlecht: rgb(0xe0, 0x7a, 0x7a),
     dunkel: true,
@@ -354,6 +377,9 @@ pub const BLAUSCHWARZ: Rollen = Rollen {
     wartet_tinte: rgb(0x1a, 0x13, 0x00),
     fertig: rgb(0x3f, 0xa6, 0x6a),
     tot: rgb(0xcd, 0x79, 0x79),
+    pausiert: rgb(0xe3, 0xc3, 0x41),
+    pausiert_rand: rgb(0xe3, 0xc3, 0x41),
+    aus: rgb(0xe5, 0x53, 0x4b),
     // the browser view keeps the error field of grey dark in blue-black
     fehlergrund: rgb(0x3a, 0x25, 0x26),
     schlecht: rgb(0xe0, 0x7a, 0x7a),
@@ -714,8 +740,15 @@ pub fn kontrastpaare(r: &Rollen, t: &Terminalfarben) -> Vec<Kontrastpaar> {
             ("wartet", r.wartet),
             ("fertig", r.fertig),
             ("tot", r.tot),
+            ("aus", r.aus),
         ] {
             v.push((name(z, g), f, c, 3.0, true));
+        }
+        // the paused point: with a rim of its own the rim carries the contrast and the yellow fill is listed only
+        let rand = r.rand(r.pausiert).is_some();
+        v.push((name("pausiert", g), r.pausiert, c, 3.0, !rand));
+        if rand {
+            v.push((name("pausiert_rand", g), r.pausiert_rand, c, 3.0, true));
         }
     }
     for (g, c) in [

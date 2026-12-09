@@ -23,7 +23,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -43,7 +43,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -63,7 +63,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -83,7 +83,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -103,7 +103,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"powershell\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -127,7 +127,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.befehl_gesperrt: Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -151,7 +151,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -171,7 +171,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.argumente: Argumente unvollstaendig\"}\n",
-        "stderr": "wb-gate: gate.argumente\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.argumente\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -191,7 +191,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.befehl_gesperrt\",\"grund\":\"Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     },
     {
@@ -211,7 +211,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.befehl_gesperrt\",\"grund\":\"Befehl gesperrt\"}\n",
-        "stderr": "wb-gate: gate.befehl_gesperrt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.befehl_gesperrt\",\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
     }
   ]

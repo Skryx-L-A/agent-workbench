@@ -70,6 +70,9 @@ pub const GRUND_SCHON_FORTGESETZT: &str = "Sitzung ist schon fortgesetzt";
 /// The reason of a locked „Fortsetzen“: the program of the session cannot continue a conversation (opencode, `lauf` 69
 /// `lauf.fortsetzung_unmoeglich`).
 pub const GRUND_NICHT_FORTSETZBAR: &str = "Mit diesem Programm nicht fortsetzbar";
+/// The reason of a locked „Pausieren“ and „Abschalten“ for a session without a stored start (the session of `kind`; E10, E11,
+/// `rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026 point 4).
+pub const GRUND_NICHT_PAUSIERBAR: &str = "Sitzung lässt sich nicht pausieren";
 /// The reason in place of the field "Denkstufe" when the route allows none.
 pub const GRUND_KEINE_DENKSTUFE: &str = "Bei dieser Route nicht wählbar";
 
@@ -91,6 +94,20 @@ pub const ZUSTAND_ABGESTUERZT: &str = "abgestürzt";
 pub const ZUSTAND_STARTET: &str = "startet…";
 /// State of a session whose start failed (today `zustand.startFehler`).
 pub const ZUSTAND_START_GESCHEITERT: &str = "Start gescheitert";
+/// State of a paused session (E10, `rust/spec/VERTRAEGE.md`, Nachtrag 08.12.2026 point 4).
+pub const ZUSTAND_PAUSIERT: &str = "pausiert";
+/// State of a session switched off (E11): the same word as a switch that is off.
+pub const ZUSTAND_AUS: &str = AUS;
+/// Pauses a running session (B81, E10).
+pub const PAUSIEREN: &str = "Pausieren";
+/// Switches a running or paused session off (B82, E11).
+pub const ABSCHALTEN: &str = "Abschalten";
+/// After the number of waiting messages of a resting session: „pausiert · 2 im Eingang“ (DI-R7).
+pub const IM_EINGANG: &str = "im Eingang";
+/// The quiet third line of a row whose waking failed (DI-R5 points 6 and 7); the code stands in the tooltip.
+pub const AUFWACHEN_GESCHEITERT: &str = "Aufwachen gescheitert";
+/// The note when a click wakes a paused session: „Sitzung s-5 wacht auf“.
+pub const WACHT_AUF: &str = "wacht auf";
 /// The exit code after the state of an ended session: „beendet · Code 129“.
 pub const CODE: &str = "Code";
 /// The separator between the parts of one line.

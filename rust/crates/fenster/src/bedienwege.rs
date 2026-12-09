@@ -61,7 +61,7 @@ mod tests {
         let zahl = |u| BEDIENWEGE.iter().filter(|b| b.umfang == u).count();
         assert_eq!(
             (zahl(Umfang::P), zahl(Umfang::N), zahl(Umfang::E)),
-            (47, 18, 4)
+            (49, 18, 4)
         );
         assert_eq!(BEDIENWEGE.iter().filter(|b| b.grundform).count(), 13);
     }
@@ -69,8 +69,10 @@ mod tests {
     #[test]
     fn the_target_state_shows_every_pilot_path_that_is_built() {
         let alle = alle_sichtbaren(Luecken::ALLE);
-        assert_eq!(alle.len(), 47 - FEHLT.len());
+        assert_eq!(alle.len(), 49 - FEHLT.len());
         assert!(alle.contains(&"B75"));
+        // pausing and switching off are built in the window (E10, E11)
+        assert!(alle.contains(&"B81") && alle.contains(&"B82"));
     }
 
     #[test]
@@ -108,9 +110,17 @@ mod tests {
 
     #[test]
     fn the_rule_equals_the_rule_of_the_browser_view_except_the_menu() {
-        // the browser view has no own button for B75; everything else shows in both views alike
-        for g in [Luecken::KEINE, Luecken::ALLE, Luecken::KEINE.mit(1).mit(5)] {
-            for b in BEDIENWEGE.iter().filter(|b| b.nr != "B75") {
+        // the browser view has no own button for B75 and does not build B81 and B82 yet (its list `FEHLT`); everything else
+        // shows in both views alike
+        let nur_fenster = |nr: &str| ansicht::bedienwege::FEHLT.iter().any(|(f, _)| *f == nr);
+        assert!(nur_fenster("B75") && nur_fenster("B81") && nur_fenster("B82"));
+        for g in [
+            Luecken::KEINE,
+            Luecken::ALLE,
+            Luecken::KEINE.mit(1).mit(5),
+            Luecken::KEINE.mit(12),
+        ] {
+            for b in BEDIENWEGE.iter().filter(|b| !nur_fenster(b.nr)) {
                 assert_eq!(
                     sichtbar(b.nr, g),
                     ansicht::bedienwege::im_browser(b.nr, g),

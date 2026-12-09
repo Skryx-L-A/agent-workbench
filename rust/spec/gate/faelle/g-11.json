@@ -26,7 +26,7 @@
       "erwartet": {
         "rc": 2,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.eingabe_gross: Eingabe zu gross\"}\n",
-        "stderr": "wb-gate: gate.eingabe_gross\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe_gross\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -49,7 +49,7 @@
       "erwartet": {
         "rc": 65,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.eingabe_gross\",\"grund\":\"Eingabe zu gross\"}\n",
-        "stderr": "wb-gate: gate.eingabe_gross\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe_gross\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -72,7 +72,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
       }
     }
   ]

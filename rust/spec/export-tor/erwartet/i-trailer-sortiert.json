@@ -1,0 +1,44 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "drei-treffer",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.trailer",
+   "funde": [
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 3,
+     "art": "trailer",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 4,
+     "art": "trailer",
+     "eintrag": 2
+    },
+    {
+     "stufe": "et.trailer",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 5,
+     "art": "trailer",
+     "eintrag": 1
+    }
+   ]
+  }
+ ],
+ "gemessen": [
+  "Der Lader sortiert Byte fuer Byte: Grossbuchstaben vor Kleinbuchstaben, also Co-authored-by (1), Signed-off-by (2), generated-by (3)",
+  "Kein Fund nennt einen Namen aus der Liste"
+ ]
+}

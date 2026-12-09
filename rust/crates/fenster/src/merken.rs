@@ -202,6 +202,22 @@ impl Merken {
         aus
     }
 
+    /// Puts session `neu` in the place of session `alt` in every remembered order: a woken session takes the place of its
+    /// predecessor (contract `dienst`, DI-R5 point 5). Whether an order changed.
+    pub fn umbenennen(&mut self, alt: &str, neu: &str) -> bool {
+        let mut geaendert = false;
+        for (_, liste) in &mut self.reihenfolge {
+            if liste.iter().any(|x| x == neu) {
+                continue;
+            }
+            if let Some(x) = liste.iter_mut().find(|x| *x == alt) {
+                neu.clone_into(x);
+                geaendert = true;
+            }
+        }
+        geaendert
+    }
+
     /// Moves session `id` of project `projekt` to position `nach` (B19).
     pub fn verschieben(&mut self, projekt: &str, ids: &[String], id: &str, nach: usize) {
         let mut liste = self.ordnen(projekt, ids);
@@ -217,6 +233,22 @@ impl Merken {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_woken_session_takes_the_remembered_place_of_its_predecessor() {
+        let mut m = Merken::default();
+        let ids: Vec<String> = ["s-1", "s-2", "s-3"].map(String::from).to_vec();
+        m.verschieben("werkbank", &ids, "s-2", 0);
+        assert!(m.umbenennen("s-2", "s-9"));
+        // without the rename the new session would come last
+        assert_eq!(
+            m.ordnen("werkbank", &["s-1".into(), "s-3".into(), "s-9".into()]),
+            ["s-9", "s-1", "s-3"]
+        );
+        // nothing to rename, and a successor that has its own place keeps it
+        assert!(!m.umbenennen("s-7", "s-8"));
+        assert!(!m.umbenennen("s-3", "s-1"));
+    }
 
     #[test]
     fn a_written_file_reads_back_the_same() {

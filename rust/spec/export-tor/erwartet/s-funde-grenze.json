@@ -1,0 +1,915 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "150",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/n000.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "doku/n001.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 2,
+     "commit": null,
+     "datei": "doku/n002.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 3,
+     "commit": null,
+     "datei": "doku/n003.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 4,
+     "commit": null,
+     "datei": "doku/n004.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 5,
+     "commit": null,
+     "datei": "doku/n005.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 6,
+     "commit": null,
+     "datei": "doku/n006.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 7,
+     "commit": null,
+     "datei": "doku/n007.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 8,
+     "commit": null,
+     "datei": "doku/n008.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 9,
+     "commit": null,
+     "datei": "doku/n009.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 10,
+     "commit": null,
+     "datei": "doku/n010.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 11,
+     "commit": null,
+     "datei": "doku/n011.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 12,
+     "commit": null,
+     "datei": "doku/n012.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 13,
+     "commit": null,
+     "datei": "doku/n013.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 14,
+     "commit": null,
+     "datei": "doku/n014.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 15,
+     "commit": null,
+     "datei": "doku/n015.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 16,
+     "commit": null,
+     "datei": "doku/n016.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 17,
+     "commit": null,
+     "datei": "doku/n017.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 18,
+     "commit": null,
+     "datei": "doku/n018.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 19,
+     "commit": null,
+     "datei": "doku/n019.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 20,
+     "commit": null,
+     "datei": "doku/n020.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 21,
+     "commit": null,
+     "datei": "doku/n021.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 22,
+     "commit": null,
+     "datei": "doku/n022.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 23,
+     "commit": null,
+     "datei": "doku/n023.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 24,
+     "commit": null,
+     "datei": "doku/n024.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 25,
+     "commit": null,
+     "datei": "doku/n025.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 26,
+     "commit": null,
+     "datei": "doku/n026.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 27,
+     "commit": null,
+     "datei": "doku/n027.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 28,
+     "commit": null,
+     "datei": "doku/n028.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 29,
+     "commit": null,
+     "datei": "doku/n029.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 30,
+     "commit": null,
+     "datei": "doku/n030.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 31,
+     "commit": null,
+     "datei": "doku/n031.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 32,
+     "commit": null,
+     "datei": "doku/n032.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 33,
+     "commit": null,
+     "datei": "doku/n033.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 34,
+     "commit": null,
+     "datei": "doku/n034.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 35,
+     "commit": null,
+     "datei": "doku/n035.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 36,
+     "commit": null,
+     "datei": "doku/n036.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 37,
+     "commit": null,
+     "datei": "doku/n037.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 38,
+     "commit": null,
+     "datei": "doku/n038.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 39,
+     "commit": null,
+     "datei": "doku/n039.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 40,
+     "commit": null,
+     "datei": "doku/n040.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 41,
+     "commit": null,
+     "datei": "doku/n041.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 42,
+     "commit": null,
+     "datei": "doku/n042.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 43,
+     "commit": null,
+     "datei": "doku/n043.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 44,
+     "commit": null,
+     "datei": "doku/n044.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 45,
+     "commit": null,
+     "datei": "doku/n045.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 46,
+     "commit": null,
+     "datei": "doku/n046.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 47,
+     "commit": null,
+     "datei": "doku/n047.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 48,
+     "commit": null,
+     "datei": "doku/n048.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 49,
+     "commit": null,
+     "datei": "doku/n049.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 50,
+     "commit": null,
+     "datei": "doku/n050.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 51,
+     "commit": null,
+     "datei": "doku/n051.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 52,
+     "commit": null,
+     "datei": "doku/n052.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 53,
+     "commit": null,
+     "datei": "doku/n053.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 54,
+     "commit": null,
+     "datei": "doku/n054.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 55,
+     "commit": null,
+     "datei": "doku/n055.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 56,
+     "commit": null,
+     "datei": "doku/n056.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 57,
+     "commit": null,
+     "datei": "doku/n057.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 58,
+     "commit": null,
+     "datei": "doku/n058.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 59,
+     "commit": null,
+     "datei": "doku/n059.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 60,
+     "commit": null,
+     "datei": "doku/n060.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 61,
+     "commit": null,
+     "datei": "doku/n061.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 62,
+     "commit": null,
+     "datei": "doku/n062.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 63,
+     "commit": null,
+     "datei": "doku/n063.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 64,
+     "commit": null,
+     "datei": "doku/n064.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 65,
+     "commit": null,
+     "datei": "doku/n065.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 66,
+     "commit": null,
+     "datei": "doku/n066.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 67,
+     "commit": null,
+     "datei": "doku/n067.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 68,
+     "commit": null,
+     "datei": "doku/n068.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 69,
+     "commit": null,
+     "datei": "doku/n069.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 70,
+     "commit": null,
+     "datei": "doku/n070.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 71,
+     "commit": null,
+     "datei": "doku/n071.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 72,
+     "commit": null,
+     "datei": "doku/n072.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 73,
+     "commit": null,
+     "datei": "doku/n073.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 74,
+     "commit": null,
+     "datei": "doku/n074.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 75,
+     "commit": null,
+     "datei": "doku/n075.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 76,
+     "commit": null,
+     "datei": "doku/n076.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 77,
+     "commit": null,
+     "datei": "doku/n077.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 78,
+     "commit": null,
+     "datei": "doku/n078.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 79,
+     "commit": null,
+     "datei": "doku/n079.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 80,
+     "commit": null,
+     "datei": "doku/n080.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 81,
+     "commit": null,
+     "datei": "doku/n081.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 82,
+     "commit": null,
+     "datei": "doku/n082.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 83,
+     "commit": null,
+     "datei": "doku/n083.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 84,
+     "commit": null,
+     "datei": "doku/n084.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 85,
+     "commit": null,
+     "datei": "doku/n085.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 86,
+     "commit": null,
+     "datei": "doku/n086.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 87,
+     "commit": null,
+     "datei": "doku/n087.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 88,
+     "commit": null,
+     "datei": "doku/n088.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 89,
+     "commit": null,
+     "datei": "doku/n089.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 90,
+     "commit": null,
+     "datei": "doku/n090.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 91,
+     "commit": null,
+     "datei": "doku/n091.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 92,
+     "commit": null,
+     "datei": "doku/n092.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 93,
+     "commit": null,
+     "datei": "doku/n093.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 94,
+     "commit": null,
+     "datei": "doku/n094.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 95,
+     "commit": null,
+     "datei": "doku/n095.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 96,
+     "commit": null,
+     "datei": "doku/n096.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 97,
+     "commit": null,
+     "datei": "doku/n097.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 98,
+     "commit": null,
+     "datei": "doku/n098.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 99,
+     "commit": null,
+     "datei": "doku/n099.md",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ],
+   "weitere": 50
+  }
+ ],
+ "gemessen": []
+}

@@ -274,6 +274,16 @@ fn lauf_kind(a: &[String]) -> i32 {
                 .get("text")
                 .and_then(serde_json::Value::as_str)
                 .unwrap_or("");
+            // Nachtrag 08.12.2026 (`tests/ruhe.rs`): with `"laeuft": true` the child plays `lauf` that started its harness: the
+            // line `laeuft` on the report socket, which stays open while the child runs
+            let _gemeldet = (p.get("laeuft") == Some(&serde_json::Value::Bool(true)))
+                .then_some(meldung.as_deref())
+                .flatten()
+                .and_then(|pfad| crate::sys::UnixStream::connect(pfad).ok())
+                .map(|mut s| {
+                    let _ = s.write_all(crate::meldung::LAEUFT);
+                    s
+                });
             schreibe(format!("MARKE {marke}\r\n").as_bytes());
             if modus == "eingabe" {
                 let n = zahl_von("n", 1.0);

@@ -1,0 +1,44 @@
+{
+ "name": "vorgabe-werte-pflichten",
+ "code": null,
+ "admins": [
+  "ps_00000000000000000000000000000b01"
+ ],
+ "werte_firma": {
+  "optionen.lokale_ca": false,
+  "aufsicht.einloesefrist_ms": 600000,
+  "optionen.ki_kennzeichnung": {
+   "k-k": {
+    "an": true,
+    "text": "Wurde unter Verwendung von KI erstellt.",
+    "orte": [
+     "quelltext",
+     "doku"
+    ]
+   }
+  },
+  "optionen.entwurfsmarkierung": true,
+  "export_tor.entwurf_sperrt": false,
+  "optionen.inventar": false,
+  "inventar.pflege": [
+   {
+    "art": "route",
+    "name": "cloud-beispiel",
+    "status": "aktiv",
+    "verantwortlich": "it-betrieb"
+   }
+  ],
+  "leseklassen": [
+   {
+    "ebene": "gruppe",
+    "wer": "g-eins",
+    "klasse": "intern"
+   },
+   {
+    "ebene": "nutzer",
+    "wer": "ps_00000000000000000000000000000c01",
+    "klasse": "oeffentlich"
+   }
+  ]
+ }
+}

@@ -1,5 +1,5 @@
 //! The target protocol of the view: every name and field the view reads from the core and the service, or sends to them, for the
-//! gaps L1 to L11 (`rust/spec/VERTRAEGE.md` section 4), at exactly one place: one read function per message, one builder per event.
+//! gaps L1 to L12 (`rust/spec/VERTRAEGE.md` section 4), at exactly one place: one read function per message, one builder per event.
 //!
 //! The names and fields are those of the contracts:
 //! - `zustandskern` and `dienst`, section "Nachtrag 26.11.2026: Oberfläche L1, L2, L3, L5, L6, L11" (R-L1, R-L2, R-L6, DI-L1 to DI-L6);
@@ -183,6 +183,78 @@ pub fn loeschen(sitzung: &str) -> Value {
 #[must_use]
 pub fn gestartet_lesen(n: &Value) -> Option<String> {
     text(n, "sitzung")
+}
+
+// ---- L12: a session at rest, E10 „Pausieren“ and E11 „Abschalten“ (`dienst`, Nachtrag 08.12.2026, DI-R1 to DI-R8) ----
+
+/// The events of L12: pause, switch off, wake by a click (DI-R2 to DI-R4).
+pub const L12_EREIGNISSE: [&str; 3] = ["Pausieren", "Abschalten", "Wecken"];
+/// The most waiting messages a session has (DI-R7 point 3).
+const EINGANG_MAX: u64 = 999;
+
+/// The rest of a session (DI-R1): `pausiert` wakes by a click or a direct message (E10), `aus` only by „Fortsetzen“ (E11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ruhe {
+    /// `pausiert`, the yellow point.
+    Pausiert,
+    /// `aus`, the red point.
+    Aus,
+}
+
+/// The rest of one entry of `Sitzungsliste` (DI-R8 point 1): `None` for every other `zustand`.
+#[must_use]
+pub fn ruhe_lesen(eintrag: &Value) -> Option<Ruhe> {
+    match eintrag.get("zustand").and_then(Value::as_str) {
+        Some("pausiert") => Some(Ruhe::Pausiert),
+        Some("aus") => Some(Ruhe::Aus),
+        _ => None,
+    }
+}
+
+/// The number of waiting messages of one entry (DI-R7 point 4): 1 to 999, else 0.
+#[must_use]
+pub fn eingang_lesen(eintrag: &Value) -> u32 {
+    eintrag
+        .get("eingang")
+        .and_then(Value::as_u64)
+        .filter(|n| (1..=EINGANG_MAX).contains(n))
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+/// The failed waking of one entry (DI-R5 points 6 and 7) as the text of its tooltip: „`Code 66 · lauf.fortsetzung_fehlt`“, or only the
+/// code; `None` without the field or with a field of another form.
+#[must_use]
+pub fn weckfehler_lesen(eintrag: &Value) -> Option<String> {
+    let f = eintrag.get("weckfehler")?;
+    let code = f
+        .get("code")
+        .and_then(Value::as_u64)
+        .filter(|c| *c <= 255)?;
+    let mut t = format!("{} {code}", crate::woerter::CODE);
+    if let Some(g) = text(f, "grund") {
+        t.push_str(crate::woerter::TRENNER);
+        t.push_str(&g);
+    }
+    Some(t)
+}
+
+/// `Pausieren {sitzung}` (DI-R2, B81).
+#[must_use]
+pub fn pausieren(sitzung: &str) -> Value {
+    json!({"art": "Pausieren", "sitzung": sitzung})
+}
+
+/// `Abschalten {sitzung}` (DI-R3, B82).
+#[must_use]
+pub fn abschalten(sitzung: &str) -> Value {
+    json!({"art": "Abschalten", "sitzung": sitzung})
+}
+
+/// `Wecken {sitzung}`: the click on a paused session (DI-R4, B10).
+#[must_use]
+pub fn wecken(sitzung: &str) -> Value {
+    json!({"art": "Wecken", "sitzung": sitzung})
 }
 
 // ---- L5: name, folder, project and history of a session in `Sitzungsliste` (`dienst` DI-L5) ----
@@ -721,6 +793,48 @@ mod tests {
             None
         );
         assert_eq!(efforts_lesen(&json!({"schluessel": "r"})), Vec::new());
+    }
+
+    #[test]
+    fn the_rest_of_an_entry_is_read() {
+        assert_eq!(
+            ruhe_lesen(&json!({"zustand": "pausiert"})),
+            Some(Ruhe::Pausiert)
+        );
+        assert_eq!(ruhe_lesen(&json!({"zustand": "aus"})), Some(Ruhe::Aus));
+        for z in [json!("laeuft"), json!("beendet"), json!(1), Value::Null] {
+            assert_eq!(ruhe_lesen(&json!({"zustand": z})), None);
+        }
+        assert_eq!(eingang_lesen(&json!({"eingang": 2})), 2);
+        assert_eq!(eingang_lesen(&json!({"eingang": 999})), 999);
+        for n in [json!(0), json!(1000), json!(-1), json!(1.5), json!("2")] {
+            assert_eq!(eingang_lesen(&json!({"eingang": n})), 0, "{n}");
+        }
+        assert_eq!(
+            weckfehler_lesen(
+                &json!({"weckfehler": {"code": 66, "grund": "lauf.fortsetzung_fehlt"}})
+            )
+            .as_deref(),
+            Some("Code 66 · lauf.fortsetzung_fehlt")
+        );
+        assert_eq!(
+            weckfehler_lesen(&json!({"weckfehler": {"code": 70}})).as_deref(),
+            Some("Code 70")
+        );
+        assert_eq!(
+            weckfehler_lesen(&json!({"weckfehler": {"code": 256}})),
+            None
+        );
+        assert_eq!(weckfehler_lesen(&json!({})), None);
+        assert_eq!(
+            pausieren("s-1"),
+            json!({"art": "Pausieren", "sitzung": "s-1"})
+        );
+        assert_eq!(
+            abschalten("s-1"),
+            json!({"art": "Abschalten", "sitzung": "s-1"})
+        );
+        assert_eq!(wecken("s-1"), json!({"art": "Wecken", "sitzung": "s-1"}));
     }
 
     #[test]

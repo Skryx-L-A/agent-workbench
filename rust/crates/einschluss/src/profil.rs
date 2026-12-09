@@ -15,6 +15,7 @@
 //! | `--clearenv` and five `--setenv` | the harness gets `HOME`, `PATH`, `TERM`, `LANG`, `TMPDIR` and nothing of the caller |
 //! | `--tmpfs` for `/tmp`, `/run`, home | private and empty; the home is empty before any mount below it |
 //! | `--dir /run/user/<uid>` | an empty folder where the bus and the key ring of the person would be |
+//! | `--perms 0500 --tmpfs <home>/.opencode`, `--symlink /dev/null <home>/.opencode/.gitignore`, then `--remount-ro <home>/.opencode` | only and always in the profile of `opencode`, right after the home: opencode reads `opencode.json` there even with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and its `such-mcp` replaced the search tool of the session (measured with 1.19.5). Read-only, no process of the session can put a file there, and a mount point can be neither removed nor renamed; the link is there because opencode ends when it cannot write `.gitignore` ([`OPENCODE_HEIM_ORDNER`], [`OPENCODE_HEIM_GITIGNORE`]) |
 //! | no `--new-session` | the harness keeps its terminal (size changes, Ctrl-C); the start checks that `TIOCSTI` is closed |
 //! | `--ro-bind /dev/null /usr/bin/werkbank-ordnermarke` | only when that file exists on the host: the command of the human is hidden inside (`/usr` is visible); the one bind of `/dev/null` the text check accepts |
 //! | `--ro-bind <package> <home>/.cache/copilot/pkg/<platform>/<version>` | only for the cloud harness with a package: the folder the CLI extracts itself into otherwise (see [`crate::paket`]); read-only, checked on the host before |
@@ -34,9 +35,10 @@ use std::process::Command;
 use crate::beschreibung::{
     Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
     GAST_ANFORDERN_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER, HARNESS_COPILOT,
-    HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE,
-    OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND,
-    ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
+    HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS,
+    OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE,
+    OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD, PI_UMGEBUNG,
+    WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
 };
 use crate::fehler::Fehler;
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
@@ -689,6 +691,10 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
         &mut k,
         &["--size", &klein, "--perms", "0700", "--tmpfs", &heim],
     );
+    if b.harness == HARNESS_OPENCODE {
+        zeichen(&mut k, &["--size", &klein]);
+        k.extend(opencode_heim_teil(&b.heim));
+    }
     for ordner in &b.programmordner {
         let o = text(ordner);
         zeichen(&mut k, &["--ro-bind", &o, &o]);
@@ -756,6 +762,34 @@ pub(crate) fn nur_lesend_machen(k: &mut Vec<String>) {
     for ort in NUR_LESEND {
         zeichen(k, &["--remount-ro", ort]);
     }
+}
+
+/// The folder of settings of opencode below the home ([`OPENCODE_HEIM_ORDNER`]), as text.
+fn opencode_heim_ordner(heim: &Path) -> String {
+    text(&gast_pfad(heim, OPENCODE_HEIM_ORDNER))
+}
+
+/// The words that make [`OPENCODE_HEIM_ORDNER`] (after its `--size`): an empty tmpfs with mode [`OPENCODE_HEIM_MODUS`],
+/// in it the link [`OPENCODE_HEIM_GITIGNORE`] to `/dev/null`, then the folder read-only.
+fn opencode_heim_teil(heim: &Path) -> Vec<String> {
+    let ordner = opencode_heim_ordner(heim);
+    let link = text(&gast_pfad(Path::new(&ordner), OPENCODE_HEIM_GITIGNORE));
+    let mut k = Vec::new();
+    zeichen(
+        &mut k,
+        &[
+            "--perms",
+            OPENCODE_HEIM_MODUS,
+            "--tmpfs",
+            &ordner,
+            "--symlink",
+            "/dev/null",
+            &link,
+            "--remount-ro",
+            &ordner,
+        ],
+    );
+    k
 }
 
 /// `true` when the description has the configuration of the shell of the gate for `opencode` ([`OPENCODE_KONFIG_ZIEL`]).
@@ -889,12 +923,13 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
 }
 
 /// The remounts of [`NUR_LESEND`] stand in the text exactly once each and in their order, and no switch after the first
-/// of them mounts, links or makes anything.
-fn nur_lesend_pruefen(kopf: &[String]) -> Result<(), Fehler> {
+/// of them mounts, links or makes anything. `eigener` is the one other place a remount may name: the folder of settings
+/// of opencode ([`opencode_heim_pruefen`] checks it), `None` for every other harness.
+fn nur_lesend_pruefen(kopf: &[String], eigener: Option<&str>) -> Result<(), Fehler> {
     let stellen: Vec<(usize, &str)> = kopf
         .windows(2)
         .enumerate()
-        .filter(|(_, w)| w[0] == "--remount-ro")
+        .filter(|(_, w)| w[0] == "--remount-ro" && Some(w[1].as_str()) != eigener)
         .map(|(i, w)| (i, w[1].as_str()))
         .collect();
     if !stellen.iter().map(|(_, o)| *o).eq(NUR_LESEND) {
@@ -906,6 +941,43 @@ fn nur_lesend_pruefen(kopf: &[String]) -> Result<(), Fehler> {
     let erste = stellen[0].0;
     if kopf[erste..].iter().any(|a| BAUEND.contains(&a.as_str())) {
         return Err(Fehler::Verboten("a mount after the read-only root"));
+    }
+    Ok(())
+}
+
+/// The profile of opencode carries the part of its folder of settings below the home ([`opencode_heim_teil`]) exactly
+/// once, as one run of words after the tmpfs of the home. No other word of the text names that folder or a path below
+/// it. Other harnesses have no such part.
+fn opencode_heim_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Fehler> {
+    if harness != HARNESS_OPENCODE {
+        return Ok(());
+    }
+    let fehlt = Fehler::Verboten("profile of opencode lacks its empty read-only .opencode");
+    let teil = opencode_heim_teil(heim);
+    let stellen: Vec<usize> = kopf
+        .windows(teil.len())
+        .enumerate()
+        .filter(|(_, w)| *w == teil.as_slice())
+        .map(|(i, _)| i)
+        .collect();
+    let &[s] = stellen.as_slice() else {
+        return Err(fehlt);
+    };
+    // the tmpfs of the home stands before the part; one after it would hide the folder
+    let heim_davor = kopf[..s]
+        .windows(2)
+        .any(|w| w[0] == "--tmpfs" && Path::new(&w[1]) == heim);
+    if !heim_davor {
+        return Err(fehlt);
+    }
+    let ordner = opencode_heim_ordner(heim);
+    let fremd = kopf.iter().enumerate().any(|(i, a)| {
+        !(s..s + teil.len()).contains(&i) && innerhalb(Path::new(a), Path::new(&ordner))
+    });
+    if fremd {
+        return Err(Fehler::Verboten(
+            "a word of the profile names the .opencode of opencode",
+        ));
     }
     Ok(())
 }
@@ -1006,10 +1078,12 @@ pub(crate) fn kopf_pruefen(
     if VERBOTEN.iter().any(|s| hat(s)) {
         return Err(fehlt("profile carries a forbidden switch"));
     }
-    nur_lesend_pruefen(kopf)?;
+    let eigener = (harness == HARNESS_OPENCODE).then(|| opencode_heim_ordner(heim));
+    nur_lesend_pruefen(kopf, eigener.as_deref())?;
     benutzer_pruefen(kopf, harness)?;
     daten_text_pruefen(kopf, harness)?;
     module_pruefen(kopf, heim)?;
+    opencode_heim_pruefen(kopf, heim, harness)?;
     let nutzer = format!("/run/user/{uid}");
     if stelle("--tmpfs", &text(heim)).is_none() {
         return Err(fehlt("home is not a private tmpfs"));

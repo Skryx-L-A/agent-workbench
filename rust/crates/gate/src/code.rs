@@ -11,6 +11,8 @@ pub enum Code {
     PfadAusserhalb,
     /// `gate.befehl_gesperrt`: a shell command starts with an entry of the deny list.
     BefehlGesperrt,
+    /// `gate.push_…`: the push stage between stages 9 and 10 found a way around the hooks of git (section 5.1, stage 9a).
+    Push(crate::push::Code),
     /// `gate.frist`: no decision within 2000 ms.
     Frist,
     /// `gate.eingabe`: stdin is no strict JSON object of the form of its format.
@@ -32,6 +34,7 @@ impl Code {
             Code::Argumente => "gate.argumente",
             Code::PfadAusserhalb => "gate.pfad_ausserhalb",
             Code::BefehlGesperrt => "gate.befehl_gesperrt",
+            Code::Push(c) => c.name(),
             Code::Frist => "gate.frist",
             Code::Eingabe => "gate.eingabe",
             Code::EingabeGross => "gate.eingabe_gross",
@@ -48,6 +51,7 @@ impl Code {
             Code::Argumente => "Argumente unvollstaendig",
             Code::PfadAusserhalb => "Pfad ausserhalb des Arbeitsordners",
             Code::BefehlGesperrt => "Befehl gesperrt",
+            Code::Push(c) => c.grund(),
             Code::Frist => "Frist ueberschritten",
             Code::Eingabe => "Eingabe ungueltig",
             Code::EingabeGross => "Eingabe zu gross",
@@ -63,7 +67,8 @@ impl Code {
             Code::WerkzeugUnbekannt
             | Code::Argumente
             | Code::PfadAusserhalb
-            | Code::BefehlGesperrt => 0,
+            | Code::BefehlGesperrt
+            | Code::Push(_) => 0,
             Code::Frist | Code::Eingabe | Code::EingabeGross | Code::Regeln | Code::Intern => 2,
         }
     }
@@ -76,6 +81,7 @@ impl Code {
             | Code::Argumente
             | Code::PfadAusserhalb
             | Code::BefehlGesperrt
+            | Code::Push(_)
             | Code::Frist => 1,
             Code::Eingabe | Code::EingabeGross => 65,
             Code::Regeln => 66,
@@ -87,6 +93,7 @@ impl Code {
 #[cfg(test)]
 mod tests {
     use super::Code;
+    use crate::push::Code as P;
 
     /// The table of section 6.2, row by row.
     #[test]
@@ -117,6 +124,34 @@ mod tests {
                 Code::BefehlGesperrt,
                 "gate.befehl_gesperrt",
                 "Befehl gesperrt",
+                0,
+                1,
+            ),
+            (
+                Code::Push(P::GitConfigEnv),
+                "gate.push_git_config_env",
+                "GIT_CONFIG im Befehl",
+                0,
+                1,
+            ),
+            (
+                Code::Push(P::Hookpfad),
+                "gate.push_hookpfad",
+                "Hookpfad im Aufruf ueberschrieben",
+                0,
+                1,
+            ),
+            (
+                Code::Push(P::NoVerify),
+                "gate.push_no_verify",
+                "Push ohne Hooks",
+                0,
+                1,
+            ),
+            (
+                Code::Push(P::Unklar),
+                "gate.push_unklar",
+                "Push nicht sicher lesbar",
                 0,
                 1,
             ),

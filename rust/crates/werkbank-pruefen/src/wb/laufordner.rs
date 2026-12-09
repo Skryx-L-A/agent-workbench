@@ -1,11 +1,16 @@
 //! `wb laufordner anlegen <konto>` (contract `rust/spec/paket`, section "Das Programm wb unter Windows"; decision of the
 //! orchestrator, 01.12.2026): an administrator makes the folder `%ProgramData%\agent-workbench\lauf\<SID>\` of one person. The
-//! MSI makes only `%ProgramData%\agent-workbench\lauf\`; `wb` never makes a folder above the run folder.
+//! MSI makes only the folders `lauf\` and `protokoll\` below `%ProgramData%\agent-workbench\`; `wb` never makes a folder above
+//! the folders of the person.
 //!
 //! Order of the steps, each one ends the call with its fixed code: the form of the argument, the elevation of the process
 //! (`winsys::erhoeht`), the SID of the person (`winsys::konto_person` for a name, `winsys::sid_person` for a SID in text form),
-//! the folder `%ProgramData%`, the path, the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`), the creation
-//! (`winsys::verwaltet_anlegen_mit_leser`).
+//! the folder `%ProgramData%`, the two paths, the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`), the creation of
+//! the run folder (`winsys::verwaltet_anlegen_mit_leser`) and then, in the same elevated call, of the log folder
+//! `%ProgramData%\agent-workbench\protokoll\<SID>\` (decision of the orchestrator, 05.12.2026): there the person may write
+//! lines but not change the list. Each of the two folders is made on its own and never written over. The call ends with
+//! [`Ende::Besteht`] only when both exist already; a folder that exists is left as it is, and the other one is still made, so a
+//! person whose run folder is older than the log folder gets it with the next call.
 
 use super::{Ende, System};
 use winsys::Sid;
@@ -59,6 +64,14 @@ pub fn pfad(programmdaten: &str, sid: &Sid) -> Option<String> {
     winsys::windows_pfad(&p).then_some(p)
 }
 
+/// The path `<programmdaten>\agent-workbench\protokoll\<SID>` of the log folder of the person `sid`, next to the run folder
+/// ([`pfad`]). `None` when the result is not a Windows path of the contract (`winsys::windows_pfad`).
+#[must_use]
+pub fn protokoll_pfad(programmdaten: &str, sid: &Sid) -> Option<String> {
+    let p = format!("{}\\protokoll\\{}", ebene(programmdaten)?, sid.text());
+    winsys::windows_pfad(&p).then_some(p)
+}
+
 /// The SID of the argument. A SID in text form is read without the system and checked in its form ([`person_form`]); only then
 /// the system judges its kind through [`System::sid_person`]. A name is looked up through [`System::konto_person`], which takes
 /// only a user, and its SID is checked in its form. Both ways take only a user (decision of the orchestrator, 01.12.2026).
@@ -93,7 +106,8 @@ pub fn person(konto: &str, system: &impl System) -> Result<Sid, Ende> {
 /// [`System::erhoeht`]; the errors of [`person`]; the errors of [`System::programmdaten`], and [`Ende::OrtFremd`] when the level or
 /// the path has no valid form (decision of the orchestrator, 02.12.2026; alt: [`Ende::System`]); the errors of
 /// [`System::ebene_pruefen`] for the level [`ebene`] (decision of the orchestrator, 01.12.2026: every user of the level checks it,
-/// fail closed); the errors of [`System::laufordner_anlegen`].
+/// fail closed); the errors of [`System::laufordner_anlegen`]; then the errors of [`System::protokollordner_anlegen`], also
+/// [`Ende::Baustein`] while `winsys` has no call for it (the run folder is made by then).
 pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     if !ist_sid_text(konto) && !konto_form(konto) {
         return Err(Ende::Aufruf);
@@ -105,8 +119,23 @@ pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
     let basis = system.programmdaten()?;
     let oben = ebene(&basis).ok_or(Ende::OrtFremd)?;
     let ziel = pfad(&basis, &sid).ok_or(Ende::OrtFremd)?;
+    let protokoll = protokoll_pfad(&basis, &sid).ok_or(Ende::OrtFremd)?;
     system.ebene_pruefen(&oben)?;
-    system.laufordner_anlegen(&ziel, &sid)
+    let lauf_besteht = match system.laufordner_anlegen(&ziel, &sid) {
+        Ok(()) => false,
+        Err(Ende::Besteht) => true,
+        Err(e) => return Err(e),
+    };
+    match (
+        system.protokollordner_anlegen(&protokoll, &sid),
+        lauf_besteht,
+    ) {
+        // both exist already: the call ends with 73
+        (Err(Ende::Besteht), true) => Err(Ende::Besteht),
+        // one of the two is new: made, the call ends with 0
+        (Ok(()) | Err(Ende::Besteht), _) => Ok(()),
+        (Err(e), _) => Err(e),
+    }
 }
 
 #[cfg(test)]
@@ -281,7 +310,6 @@ mod tests {
         assert!(s.angelegt.borrow().is_empty());
 
         for e in [
-            Ende::Besteht,
             Ende::System,
             Ende::PaketordnerFehlt,
             Ende::PaketordnerUnsicher,
@@ -292,6 +320,10 @@ mod tests {
             assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Err(e));
             assert_eq!(s.angelegt.borrow().len(), 1);
         }
+        // a run folder that exists is no end of the call (the log folder is then made, see `an_existing_folder_does_not_stop_…`)
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        assert_eq!(anlegen("S-1-5-21-1-2-3-1001", &s), Ok(()));
 
         // the level is checked after the path and before the creation; each refusal makes nothing
         for e in [
@@ -312,6 +344,142 @@ mod tests {
         s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
         assert_eq!(anlegen("beispiel", &s), Err(Ende::OrtFremd));
         assert!(s.ebene_gefragt.borrow().is_empty());
+    }
+
+    #[test]
+    fn the_log_folder_lies_next_to_the_run_folder() {
+        let s = sid("S-1-5-21-1-2-3-1001");
+        assert_eq!(
+            protokoll_pfad("C:\\ProgramData", &s).as_deref(),
+            Some("C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001")
+        );
+        assert_eq!(
+            protokoll_pfad("C:\\ProgramData\\", &s),
+            protokoll_pfad("C:\\ProgramData", &s)
+        );
+        // the same level, the same SID, another folder than the run folder
+        let lauf = pfad("C:\\ProgramData", &s).expect("run folder");
+        let prot = protokoll_pfad("C:\\ProgramData", &s).expect("log folder");
+        assert_ne!(lauf, prot);
+        assert_eq!(
+            lauf.rsplit_once('\\').map(|x| x.1),
+            prot.rsplit_once('\\').map(|x| x.1)
+        );
+        assert_eq!(
+            lauf.rsplit_once("\\lauf\\").map(|x| x.0),
+            prot.rsplit_once("\\protokoll\\").map(|x| x.0)
+        );
+        for basis in ["", "ProgramData", "\\\\server\\freigabe", "/heim/beispiel"] {
+            assert_eq!(protokoll_pfad(basis, &s), None, "{basis}");
+        }
+    }
+
+    /// Both folders are made in one call, the run folder first and the log folder second, for the same SID, below the same level,
+    /// and the level is checked once, before the first creation.
+    #[test]
+    fn both_folders_are_made_in_one_elevated_call_in_this_order() {
+        let s = Probe::gut();
+        assert_eq!(anlegen("beispiel", &s), Ok(()));
+        let id = "S-1-5-21-1-2-3-1001".to_owned();
+        assert_eq!(
+            s.angelegt.borrow().as_slice(),
+            &[(
+                "C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001".to_owned(),
+                id.clone()
+            )]
+        );
+        assert_eq!(
+            s.protokoll_angelegt.borrow().as_slice(),
+            &[(
+                "C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001".to_owned(),
+                id
+            )]
+        );
+        assert_eq!(
+            s.ablauf.borrow().as_slice(),
+            &[
+                "lauf C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001".to_owned(),
+                "protokoll C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001"
+                    .to_owned()
+            ]
+        );
+        assert_eq!(s.ebene_gefragt.borrow().len(), 1);
+    }
+
+    /// The log folder is made only after the run folder; a refusal before or at the run folder makes no log folder. Counter-check
+    /// to the test above: every end before the second creation leaves the list of log folders empty.
+    #[test]
+    fn no_log_folder_is_made_when_an_earlier_step_ends_the_call() {
+        for e in [
+            Ende::System,
+            Ende::PaketordnerFehlt,
+            Ende::PaketordnerUnsicher,
+            Ende::OrtFremd,
+        ] {
+            let mut s = Probe::gut();
+            s.anlegen = Err(e);
+            assert_eq!(anlegen("beispiel", &s), Err(e), "{e:?}");
+            assert!(s.protokoll_angelegt.borrow().is_empty(), "{e:?}");
+        }
+        let mut s = Probe::gut();
+        s.ebene = Err(Ende::PaketordnerUnsicher);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::PaketordnerUnsicher));
+        assert!(s.angelegt.borrow().is_empty() && s.protokoll_angelegt.borrow().is_empty());
+        let mut s = Probe::gut();
+        s.erhoeht = Ok(false);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::NichtErhoeht));
+        assert!(s.protokoll_angelegt.borrow().is_empty());
+        let mut s = Probe::gut();
+        s.programmdaten = Ok("\\\\server\\freigabe".to_owned());
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::OrtFremd));
+        assert!(s.protokoll_angelegt.borrow().is_empty() && s.ebene_gefragt.borrow().is_empty());
+    }
+
+    /// Every end of the creation of the log folder is the end of the call, with its code; the run folder was made by then.
+    #[test]
+    fn each_end_of_the_log_folder_keeps_its_code() {
+        for e in [
+            Ende::Protokollordner,
+            Ende::PaketordnerUnsicher,
+            Ende::OrtFremd,
+            Ende::System,
+        ] {
+            let mut s = Probe::gut();
+            s.protokoll = Err(e);
+            assert_eq!(anlegen("beispiel", &s), Err(e), "{e:?}");
+            assert_eq!(
+                s.angelegt.borrow().len(),
+                1,
+                "{e:?}: the run folder is made first"
+            );
+            assert_eq!(s.protokoll_angelegt.borrow().len(), 1, "{e:?}");
+        }
+    }
+
+    /// An existing folder is left as it is and never written over; the call ends with `Besteht` only when both exist already.
+    #[test]
+    fn an_existing_folder_does_not_stop_the_other_one() {
+        // both exist: 73
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        s.protokoll = Err(Ende::Besteht);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::Besteht));
+        assert_eq!(s.angelegt.borrow().len(), 1);
+        assert_eq!(s.protokoll_angelegt.borrow().len(), 1);
+        // the run folder exists, the log folder is new (a run folder from before the log folder): made, the call ends with 0
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        assert_eq!(anlegen("beispiel", &s), Ok(()));
+        assert_eq!(s.protokoll_angelegt.borrow().len(), 1);
+        // the log folder exists, the run folder is new: 0
+        let mut s = Probe::gut();
+        s.protokoll = Err(Ende::Besteht);
+        assert_eq!(anlegen("beispiel", &s), Ok(()));
+        // counter-check: a run folder that exists is no end of the call when the log folder then fails
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        s.protokoll = Err(Ende::Protokollordner);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::Protokollordner));
     }
 
     #[test]

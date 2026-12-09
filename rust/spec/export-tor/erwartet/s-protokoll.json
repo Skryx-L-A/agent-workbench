@@ -1,0 +1,57 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "abgelehnt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 2,
+     "art": "name",
+     "eintrag": 3
+    }
+   ],
+   "protokoll": {
+    "aktionsname": "pushtor.entschieden",
+    "anzahl": 1,
+    "code": "et.sperrliste",
+    "ergebnis": "abgelehnt",
+    "fassung": 2,
+    "kopf": "1111111111111111111111111111111111111111",
+    "kunde": null,
+    "projekt": "p-beispiel",
+    "seite": "push",
+    "ziel": "{sha256:git.example.invalid/team/produkt}"
+   }
+  },
+  {
+   "name": "nicht-eingetragen",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": [],
+   "protokoll": {
+    "aktionsname": "pushtor.entschieden",
+    "anzahl": 0,
+    "code": null,
+    "ergebnis": "nicht_eingetragen",
+    "fassung": 2,
+    "kopf": "1111111111111111111111111111111111111111",
+    "kunde": null,
+    "projekt": "p-beispiel",
+    "seite": "push",
+    "ziel": "{sha256:git.example.invalid/team/anderes}"
+   }
+  }
+ ],
+ "gemessen": [
+  "Die Zeile hat genau die zwoelf Felder aus dem Abschnitt Protokollzeile",
+  "Kein Text der Zeile kommt aus einem Pfad, einer Datei, einer Commit-Nachricht oder der Sperrliste"
+ ]
+}

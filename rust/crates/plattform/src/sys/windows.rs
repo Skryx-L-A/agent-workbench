@@ -208,13 +208,15 @@ impl<B: Bediener + Sync + 'static> Dienst for Plattform<B> {
             if let steuerpipe::Ausgang::Beantwortet {
                 antwort: Antwort::Fehler(code),
                 op,
+                quelle,
                 ..
             } = ausgang
             {
+                // finding W16 (09.12.2026): the line of event 118 names the source of a `dienst.intern` of the core
                 let zeilen = self
                     .bremse
                     .lock()
-                    .map(|mut bremse| bremse.melden(Instant::now(), code, op))
+                    .map(|mut bremse| bremse.melden_mit(Instant::now(), code, op, quelle))
                     .unwrap_or_default();
                 for e in &zeilen {
                     ereignis_schreiben(e);

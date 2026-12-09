@@ -1,0 +1,46 @@
+{
+ "name": "inventar-klasse-hoechste",
+ "anforderungen": [
+  "A94"
+ ],
+ "beschreibung": "Klasse eines Modells: die höchste aus den Routen mit diesem Modell und den Listen von modelle; ein Modell nur aus modelle kommt dazu; ein Harness ohne Eintrag in harnesses hat keine Klasse (null), ein Harness nur aus harnesses kommt dazu",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {
+    "modelle": {
+     "oeffentlich": [
+      "m-a"
+     ],
+     "kundendaten": [
+      "gpt-6-luna"
+     ]
+    },
+    "harnesses": {
+     "kundendaten": [
+      "pi"
+     ]
+    }
+   },
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "datei": "{\n \"fassung\": 2,\n \"klassen\": [\n  \"oeffentlich\",\n  \"intern\",\n  \"kundendaten\"\n ],\n \"vorgabestufe\": \"kundendaten\",\n \"routen\": [\n  {\n   \"schluessel\": \"cloud-beispiel\",\n   \"art\": \"cloud\",\n   \"klasse\": \"intern\",\n   \"modell\": \"gpt-6-luna\",\n   \"netzziele\": [\n    {\n     \"host\": \"api.cloud.example\",\n     \"port\": 443,\n     \"zugriff\": \"verbinden\"\n    }\n   ]\n  },\n  {\n   \"schluessel\": \"lokal-beispiel\",\n   \"art\": \"lokal\",\n   \"klasse\": \"kundendaten\",\n   \"ziel\": \"http://127.0.0.1:11434/v1\",\n   \"modell\": \"qwen3:8b\",\n   \"netzziele\": []\n  }\n ],\n \"kunden\": [\n  {\n   \"schluessel\": \"k-beispiel\",\n   \"erlaubt\": [\n    \"lokal-beispiel\"\n   ],\n   \"verboten\": []\n  }\n ],\n \"kundendaten_an_cloud\": {\n  \"vorgabe\": \"nie\",\n  \"freigaben\": []\n },\n \"harness\": {\n  \"copilot\": {\n   \"werkzeuge_ohne_rueckfrage\": []\n  }\n },\n \"mcp\": {\n  \"tickets\": {\n   \"lesen\": [\n    \"get\"\n   ],\n   \"schreiben\": [\n    \"update\"\n   ]\n  }\n }\n}\n"
+}

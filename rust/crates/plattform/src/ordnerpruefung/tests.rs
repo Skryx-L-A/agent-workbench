@@ -83,6 +83,16 @@ struct Attrappe {
     geloescht: Vec<String>,
     /// The entries removed over their handle ([`System::verwerfen`]).
     verworfen: Vec<String>,
+    /// The entries opened to change their descriptor ([`System::oeffnen_setzen`]), with the kind the caller gave.
+    zum_setzen: Vec<(String, bool)>,
+    /// Every descriptor set ([`System::setzen`]), in the order of the calls: path, text, `wurzel`.
+    gesetzt: Vec<(String, String, bool)>,
+    /// The descriptor `setzen` stores at one path instead of the one it is given.
+    setzen_verfaelschen: Option<(String, String)>,
+    /// The reading and setting calls in their order: `lesen`, `hash` and `setzen` with the path.
+    folge: Vec<String>,
+    /// At the first [`System::setzen`], the data of the file at this path change (a write between two checks).
+    beim_setzen: Option<(String, Vec<u8>)>,
 }
 
 type G = (u8, Vec<Vec<u16>>);
@@ -164,6 +174,7 @@ impl System for Attrappe {
 
     fn oeffnen_datei(&mut self, ordner: &G, name: &str) -> Result<G, u32> {
         let neu = self.oeffnen(ordner, name)?;
+        self.fall("oeffnen_datei", &neu)?;
         self.als_datei.push(text(&neu));
         Ok(neu)
     }
@@ -213,6 +224,7 @@ impl System for Attrappe {
 
     fn lesen(&mut self, griff: &G, hoechstens: u64) -> Result<Vec<u8>, u32> {
         self.fall("lesen", griff)?;
+        self.folge.push(format!("lesen {}", text(griff)));
         let d = &self.knoten(griff).daten;
         let n = usize::try_from(hoechstens + 1).expect("limit").min(d.len());
         Ok(d[..n].to_vec())
@@ -220,6 +232,7 @@ impl System for Attrappe {
 
     fn hash(&mut self, griff: &G) -> Result<[u8; 32], u32> {
         self.fall("hash", griff)?;
+        self.folge.push(format!("hash {}", text(griff)));
         let mut h = Sha256::default();
         h.dazu(&self.knoten(griff).daten);
         Ok(h.ende())
@@ -237,6 +250,40 @@ impl System for Attrappe {
         self.geloescht.push(text(&neu));
         Ok(())
     }
+    fn oeffnen_setzen(&mut self, ordner: &G, name: &str, ist_ordner: bool) -> Result<G, u32> {
+        let mut neu = ordner.clone();
+        neu.1.push(w(name));
+        self.fall("oeffnen_setzen", &neu)?;
+        if !self.knoten(ordner).kinder.contains_key(&w(name)) {
+            return Err(FEHLT_DATEI);
+        }
+        self.zum_setzen.push((text(&neu), ist_ordner));
+        Ok(neu)
+    }
+
+    fn setzen(&mut self, griff: &G, sddl: &str, wurzel: bool) -> Result<(), u32> {
+        self.fall("setzen", griff)?;
+        let pfad = text(griff);
+        self.gesetzt.push((pfad.clone(), sddl.to_owned(), wurzel));
+        self.folge.push(format!("setzen {pfad}"));
+        if let Some((p, d)) = self.beim_setzen.take() {
+            self.bei(&p).daten = d;
+        }
+        let neu = match &self.setzen_verfaelschen {
+            Some((p, s)) if *p == pfad => s.clone(),
+            _ => sddl.to_owned(),
+        };
+        let k = self.knoten_mut(griff);
+        // as the system: with `wurzel` owner, group and DACL from the text, otherwise the DACL only, owner and group stay
+        k.sddl = if wurzel {
+            neu
+        } else {
+            let kopf = k.sddl.split("D:").next().unwrap_or("").to_owned();
+            kopf + &neu
+        };
+        Ok(())
+    }
+
     fn verwerfen(&mut self, griff: G) -> Result<(), u32> {
         self.fall("verwerfen", &griff)?;
         let (eltern, name) = {
@@ -1581,4 +1628,746 @@ fn die_gefaehrlichen_rechte_sind_genau_fuenf_bits() {
         0x0001_0000 + 0x0004_0000 + 0x0008_0000 + 0x40 + 0x1000_0000
     );
     assert_eq!(GEFAEHRLICH.count_ones(), 5);
+}
+
+// ---- --angleichen ---------------------------------------------------------------------------------------------------------
+
+/// The sha256 of the manifest of `a`, as the MSI gives it in the call.
+fn manifest_sha(a: &mut Attrappe) -> [u8; 32] {
+    let mut h = Sha256::default();
+    h.dazu(&a.bei(&format!("{AW}\\manifest.json")).daten);
+    h.ende()
+}
+
+/// `--angleichen` on `a` with the sha256 of its own manifest.
+fn gleiche(a: &mut Attrappe) -> Result<(), Fehler> {
+    let sha = manifest_sha(a);
+    ausfuehren(a, Modus::Angleichen(sha), &z())
+}
+
+/// A folder below the product folder after the installer set the list of the folder at an upgrade from a version with the
+/// list of the drive: the old entries, protected, as a copy (measured in the Windows VM, 08.12.2026).
+const KOPIE_ORDNER: &str = "O:SYG:SYD:P(A;OICIIO;SDGXGWGR;;;AU)(A;;0x1301bf;;;AU)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+/// A file in such a folder: it inherits the change of the authenticated users.
+const KOPIE_DATEI: &str =
+    "O:SYG:SYD:AI(A;ID;0x1301bf;;;AU)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)";
+
+/// The product folder after `InstallFiles` of an upgrade from such a version: the folder with its list, the folders below as
+/// protected copies, every file with the change of the authenticated users, and a file of the older version that the manifest
+/// does not name.
+fn nach_upgrade() -> Attrappe {
+    let mut a = installiert();
+    a.setzen(
+        &format!("{AW}\\bin\\alt.exe"),
+        datei_knoten(b"alte fassung"),
+    );
+    for p in ["bin", "lizenzen"] {
+        a.bei(&format!("{AW}\\{p}")).sddl = KOPIE_ORDNER.to_owned();
+    }
+    for p in [
+        "bin\\wb.exe",
+        "bin\\wb-plattform.exe",
+        "bin\\alt.exe",
+        "lizenzen\\sbom.cdx.json",
+        "manifest.json",
+    ] {
+        a.bei(&format!("{AW}\\{p}")).sddl = KOPIE_DATEI.to_owned();
+    }
+    a
+}
+
+/// Every descriptor below the product folder (path, SDDL), the folder itself first.
+fn alle_listen(a: &Attrappe) -> Vec<(String, String)> {
+    fn sammeln(k: &Knoten, pfad: &str, aus: &mut Vec<(String, String)>) {
+        aus.push((pfad.to_owned(), k.sddl.clone()));
+        for (n, kind) in &k.kinder {
+            sammeln(
+                kind,
+                &format!("{pfad}\\{}", String::from_utf16_lossy(n)),
+                aus,
+            );
+        }
+    }
+    let mut aus = Vec::new();
+    let pf = &a.laufwerke[&b'C'].kinder[&w("Program Files")];
+    sammeln(&pf.kinder[&w("agent-workbench")], AW, &mut aus);
+    aus
+}
+
+#[test]
+fn angleichen_wird_mit_ordner_und_sha256_aufgerufen() {
+    let a = |t: &[&str]| aufruf(&t.iter().map(OsString::from).collect::<Vec<_>>());
+    let sha = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+    let gross = sha.to_uppercase();
+    let lang = format!("{sha}0");
+    let (m, zz) = a(&["--angleichen", "C:\\x\\", sha]).expect("a call");
+    assert_eq!(m, Modus::Angleichen(hex_lesen(sha).expect("hex")));
+    assert_eq!(zz.stufen, vec!["x".to_owned()]);
+    assert_eq!(m.wort(), "--angleichen");
+    // the hex digits in lower case only, exactly 64; without the third argument, or with it on another mode, no call (64)
+    for falsch in [
+        &["--angleichen", "C:\\x\\"][..],
+        &["--angleichen", "C:\\x\\", gross.as_str()],
+        &["--angleichen", "C:\\x\\", &sha[..63]],
+        &["--angleichen", "C:\\x\\", lang.as_str()],
+        &["--angleichen", "C:\\x\\", ""],
+        &["--angleichen", "C:\\x", sha],
+        &["--pruefen", "C:\\x\\", sha],
+        &["--anlegen", "C:\\x\\", sha],
+        &["--zurueck", "C:\\x\\", sha],
+        &["--angleichen", "C:\\x\\", sha, sha],
+    ] {
+        assert_eq!(a(falsch), None, "{falsch:?}");
+        let ende = programm(falsch.iter().map(OsString::from));
+        assert_eq!(
+            format!("{ende:?}"),
+            format!("{:?}", ExitCode::from(AUFRUF)),
+            "{falsch:?}"
+        );
+    }
+}
+
+#[cfg(not(windows))]
+#[test]
+fn angleichen_endet_ausserhalb_von_windows_mit_69() {
+    let sha = "00".repeat(32);
+    let ende = programm(
+        [
+            OsString::from("--angleichen"),
+            OsString::from("C:\\x\\"),
+            OsString::from(sha),
+        ]
+        .into_iter(),
+    );
+    assert_eq!(
+        format!("{ende:?}"),
+        format!("{:?}", ExitCode::from(NICHT_WINDOWS))
+    );
+}
+
+#[test]
+fn das_ereignis_von_angleichen_nennt_den_pfad() {
+    let m = Modus::Angleichen([0; 32]);
+    let f = fehler(ORT, "besitzer", 0, Some("lib/fremd.txt"));
+    assert_eq!(
+        f.ereignis_text(m),
+        "wb-ordner --angleichen: 71 ordner.besitzer lib/fremd.txt (Fehler 0)"
+    );
+    assert_eq!(f.ereignis_text(m), f.zeile(m));
+    assert_eq!(f.ereignis_id(), 271);
+    // the other modes keep the event without the path
+    assert_eq!(
+        f.ereignis_text(Modus::Pruefen),
+        "wb-ordner --pruefen: 71 ordner.besitzer (Fehler 0)"
+    );
+}
+
+#[test]
+fn die_liste_eines_kindes_ist_die_geerbte_des_ordners() {
+    assert_eq!(
+        kind_sddl(true),
+        Ok("D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)".to_owned())
+    );
+    assert_eq!(
+        kind_sddl(false),
+        Ok(
+            "D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)"
+                .to_owned()
+        )
+    );
+    for ordner in [true, false] {
+        let t = kind_sddl(ordner).expect("text");
+        assert_eq!(kind_pruefen(&format!("O:SYG:SY{t}"), ordner), Ok(()));
+        assert_eq!(kind_pruefen(&format!("O:BAG:SY{t}"), ordner), Ok(()));
+        assert_eq!(kind_pruefen(&format!("O:SYG:SY{t}"), !ordner), Err("liste"));
+    }
+}
+
+#[test]
+fn der_besitzer_eines_kindes_ist_system_oder_die_administratoren() {
+    assert!(besitzer_pruefen(KIND_DATEI).is_ok());
+    assert!(besitzer_pruefen(KIND_ORDNER).is_ok());
+    assert_eq!(
+        besitzer_pruefen(&format!("O:{PERSON}D:AI(A;ID;FA;;;SY)")).map(|_| ()),
+        Err("besitzer")
+    );
+    assert_eq!(
+        besitzer_pruefen("D:AI(A;ID;FA;;;SY)").map(|_| ()),
+        Err("besitzer")
+    );
+    assert_eq!(besitzer_pruefen("O:BA").map(|_| ()), Err("liste"));
+}
+
+#[test]
+fn angleichen_macht_den_baum_nach_dem_upgrade_gleich() {
+    let mut a = nach_upgrade();
+    assert_eq!(gleiche(&mut a), Ok(()));
+    // the folder carries ORDNER_RECHTE, every entry below only the inherited list; no entry of the authenticated users is left
+    let listen = alle_listen(&a);
+    assert_eq!(listen[0], (AW.to_owned(), ORDNER_RECHTE.to_owned()));
+    for (pfad, sddl) in &listen[1..] {
+        assert!(!sddl.contains("AU"), "{pfad} {sddl}");
+        let ordner = a.bei(pfad).attribute & ATTR_ORDNER != 0;
+        assert_eq!(kind_pruefen(sddl, ordner), Ok(()), "{pfad}");
+    }
+    assert_eq!(listen.len(), 8);
+    // the folder first, with owner and group, then each folder before its entries; every entry once, by its handle
+    let gesetzt: Vec<(String, bool)> = a
+        .gesetzt
+        .iter()
+        .map(|(p, _, wz)| (p.clone(), *wz))
+        .collect();
+    let n = |p: &str| (format!("{AW}{p}"), p.is_empty());
+    assert_eq!(
+        gesetzt,
+        vec![
+            n(""),
+            n("\\bin"),
+            n("\\bin\\alt.exe"),
+            n("\\bin\\wb-plattform.exe"),
+            n("\\bin\\wb.exe"),
+            n("\\lizenzen"),
+            n("\\lizenzen\\sbom.cdx.json"),
+            n("\\manifest.json"),
+        ]
+    );
+    let soll_ordner = kind_sddl(true).expect("folder");
+    let soll_datei = kind_sddl(false).expect("file");
+    assert_eq!(a.zum_setzen.len(), 8);
+    for (p, s, wz) in a.gesetzt.clone() {
+        let erwartet = if wz {
+            ORDNER_RECHTE
+        } else if a.bei(&p).attribute & ATTR_ORDNER != 0 {
+            &soll_ordner
+        } else {
+            &soll_datei
+        };
+        assert_eq!(s, erwartet, "{p}");
+    }
+    // the opens for the change name the kind of the listing
+    assert!(a.zum_setzen.contains(&(AW.to_owned(), true)));
+    assert!(a.zum_setzen.contains(&(format!("{AW}\\bin"), true)));
+    assert!(
+        a.zum_setzen
+            .contains(&(format!("{AW}\\bin\\wb.exe"), false))
+    );
+    // the content: the manifest and each file of it over the open that shares only reading; the old file is not hashed
+    assert!(a.als_datei.contains(&format!("{AW}\\bin\\wb.exe")));
+    assert!(a.als_datei.contains(&format!("{AW}\\manifest.json")));
+    assert!(!a.als_datei.contains(&format!("{AW}\\bin\\alt.exe")));
+}
+
+#[test]
+fn angleichen_ist_bei_einem_gleichen_baum_ohne_fehler() {
+    // a later upgrade: the tree has the lists already
+    let mut a = installiert();
+    assert_eq!(gleiche(&mut a), Ok(()));
+    let erst = alle_listen(&a);
+    assert_eq!(gleiche(&mut a), Ok(()));
+    assert_eq!(alle_listen(&a), erst);
+    // the same after the measured case
+    let mut b = nach_upgrade();
+    assert_eq!(gleiche(&mut b), Ok(()));
+    let erst = alle_listen(&b);
+    assert_eq!(gleiche(&mut b), Ok(()));
+    assert_eq!(alle_listen(&b), erst);
+}
+
+#[test]
+fn angleichen_aendert_nichts_bei_einem_fremden_eintrag() {
+    let fall = |vorbereiten: &dyn Fn(&mut Attrappe), schritt: &'static str, pfad: &str| {
+        let mut a = nach_upgrade();
+        vorbereiten(&mut a);
+        let vorher = alle_listen(&a);
+        assert_eq!(
+            gleiche(&mut a),
+            Err(fehler(ORT, schritt, 0, Some(pfad))),
+            "{schritt} {pfad}"
+        );
+        assert_eq!(a.gesetzt, Vec::new(), "{schritt} {pfad}");
+        assert_eq!(alle_listen(&a), vorher, "{schritt} {pfad}");
+    };
+    // a junction, seen in the listing
+    fall(
+        &|a| {
+            let mut j = ordner_knoten(KOPIE_ORDNER);
+            j.attribute = ATTR_ORDNER | ATTR_UMLENKUNG;
+            a.setzen(&format!("{AW}\\bin\\j"), j);
+        },
+        "umgelenkt",
+        "bin/j",
+    );
+    // a reparse point seen only at the open handle
+    fall(
+        &|a| {
+            let k = a.bei(&format!("{AW}\\bin\\alt.exe"));
+            k.liste_attribute = Some(0x20);
+            k.attribute = 0x20 | ATTR_UMLENKUNG;
+        },
+        "umgelenkt",
+        "bin/alt.exe",
+    );
+    // a hard link: a file with a second name
+    fall(
+        &|a| a.bei(&format!("{AW}\\bin\\alt.exe")).verweise = 2,
+        "verweis",
+        "bin/alt.exe",
+    );
+    // a file of a person
+    fall(
+        &|a| {
+            a.bei(&format!("{AW}\\bin\\alt.exe")).sddl =
+                KOPIE_DATEI.replace("O:SY", &format!("O:{PERSON}"));
+        },
+        "besitzer",
+        "bin/alt.exe",
+    );
+    // a folder of a person, deeper
+    fall(
+        &|a| {
+            let mut k = ordner_knoten(&KOPIE_ORDNER.replace("O:SY", &format!("O:{PERSON}")));
+            k.kinder.insert(w("x"), datei_knoten(b"x"));
+            a.setzen(&format!("{AW}\\lizenzen\\tief"), k);
+        },
+        "besitzer",
+        "lizenzen/tief",
+    );
+    // listing and handle disagree on the kind
+    fall(
+        &|a| {
+            let k = a.bei(&format!("{AW}\\bin\\alt.exe"));
+            k.attribute = ATTR_ORDNER;
+            k.liste_attribute = Some(0x20);
+        },
+        "art",
+        "bin/alt.exe",
+    );
+    // a name the program never opens
+    fall(
+        &|a| a.setzen(&format!("{AW}\\bin\\a:b"), datei_knoten(b"x")),
+        "name",
+        "bin/a?b",
+    );
+    fall(
+        &|a| {
+            a.bei(&format!("{AW}\\bin"))
+                .kinder
+                .insert(vec![0xD800], datei_knoten(b"x"));
+        },
+        "name",
+        "bin/?",
+    );
+}
+
+#[test]
+fn angleichen_braucht_den_ordner() {
+    let mut a = leer();
+    assert_eq!(
+        ausfuehren(&mut a, Modus::Angleichen([0; 32]), &z()),
+        Err(fehler(ORT, "fehlt", FEHLT_DATEI, Some("")))
+    );
+    let mut b = nach_upgrade();
+    b.bei(AW).attribute = ATTR_ORDNER | ATTR_UMLENKUNG;
+    assert_eq!(gleiche(&mut b), Err(fehler(ORT, "umgelenkt", 0, Some(""))));
+    assert_eq!(b.gesetzt, Vec::new());
+    let mut c = nach_upgrade();
+    c.bei(AW).attribute = 0x20;
+    assert_eq!(gleiche(&mut c), Err(fehler(ORT, "art", 0, Some(""))));
+    assert_eq!(c.gesetzt, Vec::new());
+    // the folders on the way are checked as by every mode
+    let mut d = nach_upgrade();
+    d.bei(PF).sddl = format!("O:{PERSON}D:(A;OICI;FA;;;{PERSON})");
+    assert_eq!(
+        gleiche(&mut d).map_err(|f| f.schritt),
+        Err("eltern_besitzer")
+    );
+}
+
+#[test]
+fn angleichen_bricht_bei_jedem_gescheiterten_aufruf_ab() {
+    let bin = format!("{AW}\\bin");
+    let exe = format!("{AW}\\bin\\wb.exe");
+    let m = format!("{AW}\\manifest.json");
+    for (art, pfad, schritt) in [
+        ("oeffnen_setzen", AW, "oeffnen"),
+        ("oeffnen_setzen", bin.as_str(), "oeffnen"),
+        ("oeffnen_setzen", exe.as_str(), "oeffnen"),
+        ("setzen", AW, "setzen"),
+        ("setzen", bin.as_str(), "setzen"),
+        ("setzen", exe.as_str(), "setzen"),
+        ("eintraege", AW, "liste"),
+        ("eintraege", bin.as_str(), "liste"),
+        ("info", AW, "info"),
+        ("info", exe.as_str(), "info"),
+        ("sddl", exe.as_str(), "sddl"),
+        ("sddl", AW, "sddl"),
+        ("oeffnen", exe.as_str(), "oeffnen"),
+        ("oeffnen", bin.as_str(), "oeffnen"),
+        ("hash", exe.as_str(), "hash"),
+        ("lesen", m.as_str(), "lesen"),
+    ] {
+        let mut a = nach_upgrade();
+        a.fehler.push((art, pfad.to_owned(), 1117));
+        assert_eq!(
+            gleiche(&mut a),
+            Err(fehler(SYSTEMAUFRUF, schritt, 1117, None)),
+            "{art} {pfad}"
+        );
+    }
+}
+
+#[test]
+fn angleichen_prueft_das_ergebnis() {
+    // the system keeps another list than the one set: the check after the change stops
+    let mut a = nach_upgrade();
+    a.setzen_verfaelschen = Some((
+        format!("{AW}\\bin\\wb.exe"),
+        KOPIE_DATEI
+            .split("D:")
+            .nth(1)
+            .map(|d| format!("D:{d}"))
+            .expect("dacl"),
+    ));
+    assert_eq!(
+        gleiche(&mut a),
+        Err(fehler(ORT, "liste", 0, Some("bin/wb.exe")))
+    );
+    let mut b = nach_upgrade();
+    b.setzen_verfaelschen = Some((format!("{AW}\\lizenzen"), "D:P(A;OICI;FA;;;SY)".to_owned()));
+    assert_eq!(
+        gleiche(&mut b),
+        Err(fehler(ORT, "liste", 0, Some("lizenzen")))
+    );
+    let mut c = nach_upgrade();
+    c.setzen_verfaelschen = Some((AW.to_owned(), "O:SYG:SYD:P(A;OICI;FA;;;SY)".to_owned()));
+    assert_eq!(gleiche(&mut c), Err(fehler(ORT, "besitzer", 0, Some(""))));
+}
+
+#[test]
+fn angleichen_prueft_den_inhalt_gegen_die_msi() {
+    // the manifest is not the one of the MSI (a user changed it under the older version)
+    let mut a = nach_upgrade();
+    let mut sha = manifest_sha(&mut a);
+    sha[31] ^= 1;
+    assert_eq!(
+        ausfuehren(&mut a, Modus::Angleichen(sha), &z()),
+        Err(fehler(ORT, "hash", 0, Some("manifest.json")))
+    );
+    // a file of the manifest that the installer left (changed in place, a higher version)
+    let mut b = nach_upgrade();
+    b.bei(&format!("{AW}\\bin\\wb.exe")).daten = b"programm wB".to_vec();
+    assert_eq!(
+        gleiche(&mut b),
+        Err(fehler(ORT, "hash", 0, Some("bin/wb.exe")))
+    );
+    // the same size check
+    let mut c = nach_upgrade();
+    c.bei(&format!("{AW}\\bin\\wb.exe")).groesse = Some(1);
+    assert_eq!(
+        gleiche(&mut c),
+        Err(fehler(ORT, "hash", 0, Some("bin/wb.exe")))
+    );
+    // a file of the manifest is missing, also with its folder
+    let mut d = nach_upgrade();
+    d.weg(&format!("{AW}\\bin\\wb.exe"));
+    assert_eq!(
+        gleiche(&mut d),
+        Err(fehler(ORT, "fehlt", 0, Some("bin/wb.exe")))
+    );
+    let mut e = nach_upgrade();
+    e.weg(&format!("{AW}\\lizenzen\\sbom.cdx.json"));
+    e.weg(&format!("{AW}\\lizenzen"));
+    assert_eq!(
+        gleiche(&mut e),
+        Err(fehler(ORT, "fehlt", 0, Some("lizenzen/sbom.cdx.json")))
+    );
+    // a folder at the path of a file
+    let mut f = nach_upgrade();
+    f.weg(&format!("{AW}\\bin\\wb.exe"));
+    f.setzen(&format!("{AW}\\bin\\wb.exe"), ordner_knoten(KOPIE_ORDNER));
+    assert_eq!(
+        gleiche(&mut f),
+        Err(fehler(ORT, "art", 0, Some("bin/wb.exe")))
+    );
+    // the manifest itself
+    let mut g = nach_upgrade();
+    g.weg(&format!("{AW}\\manifest.json"));
+    assert_eq!(
+        gleiche_mit(&mut g, [0; 32]),
+        Err(fehler(ORT, "fehlt", 0, Some("manifest.json")))
+    );
+    let mut h = nach_upgrade();
+    h.bei(&format!("{AW}\\manifest.json")).daten = b"{}".to_vec();
+    let sha = manifest_sha(&mut h);
+    assert_eq!(
+        gleiche_mit(&mut h, sha),
+        Err(fehler(ORT, "manifest", 0, Some("manifest.json")))
+    );
+}
+
+fn gleiche_mit(a: &mut Attrappe, sha: [u8; 32]) -> Result<(), Fehler> {
+    ausfuehren(a, Modus::Angleichen(sha), &z())
+}
+
+#[test]
+fn angleichen_hat_die_grenzen_von_pruefen() {
+    let p15 = kette("d", 15);
+    let mut a = installiert_mit(&[(p15.as_str(), b"1")]);
+    assert_eq!(gleiche(&mut a), Ok(()));
+    let p16 = kette("d", 16);
+    let mut b = installiert_mit(&[(p16.as_str(), b"1")]);
+    assert_eq!(
+        gleiche(&mut b).map_err(|f| (f.code, f.schritt)),
+        Err((ORT, "zu_viele"))
+    );
+    let pfade: Vec<String> = (0..273).map(|i| kette(&format!("k{i}x"), 14)).collect();
+    let dateien: Vec<(&str, &[u8])> = pfade.iter().map(|p| (p.as_str(), &b"1"[..])).collect();
+    let mut c = installiert_mit(&dateien);
+    assert_eq!(gleiche(&mut c), Ok(()));
+    let mut mehr = dateien.clone();
+    mehr.push(("z", b"1"));
+    let mut d = installiert_mit(&mehr);
+    assert_eq!(
+        gleiche(&mut d).map_err(|f| (f.code, f.schritt)),
+        Err((ORT, "zu_viele"))
+    );
+}
+
+/// `--angleichen` on `a` with `sha` that must end before any list is set: no `setzen` call and every list as before.
+fn ohne_setzen(a: &mut Attrappe, sha: [u8; 32]) -> Result<(), Fehler> {
+    let vorher = alle_listen(a);
+    let aus = gleiche_mit(a, sha);
+    assert_eq!(a.gesetzt, Vec::new());
+    assert_eq!(alle_listen(a), vorher);
+    assert!(!a.folge.iter().any(|f| f.starts_with("setzen")));
+    aus
+}
+
+#[test]
+fn angleichen_prueft_den_inhalt_vor_jedem_setzen() {
+    // the measured case: manifest.json changed under the older version; nothing is set, every list stays as it was
+    let mut a = nach_upgrade();
+    let mut sha = manifest_sha(&mut a);
+    sha[0] ^= 0x80;
+    assert_eq!(
+        ohne_setzen(&mut a, sha),
+        Err(fehler(ORT, "hash", 0, Some("manifest.json")))
+    );
+    assert_eq!(a.folge, vec![format!("lesen {AW}\\manifest.json")]);
+    // a file of the manifest changed in place (a higher version the installer left), or with another size
+    let mut b = nach_upgrade();
+    b.bei(&format!("{AW}\\bin\\wb-plattform.exe")).daten = b"programm Plattform".to_vec();
+    let sha = manifest_sha(&mut b);
+    assert_eq!(
+        ohne_setzen(&mut b, sha),
+        Err(fehler(ORT, "hash", 0, Some("bin/wb-plattform.exe")))
+    );
+    assert_eq!(
+        b.folge,
+        vec![
+            format!("lesen {AW}\\manifest.json"),
+            format!("hash {AW}\\bin\\wb-plattform.exe"),
+        ]
+    );
+    let mut c = nach_upgrade();
+    c.bei(&format!("{AW}\\lizenzen\\sbom.cdx.json")).groesse = Some(3);
+    let sha = manifest_sha(&mut c);
+    assert_eq!(
+        ohne_setzen(&mut c, sha),
+        Err(fehler(ORT, "hash", 0, Some("lizenzen/sbom.cdx.json")))
+    );
+    // a file of the manifest is missing, a folder stands at its path, the manifest is missing or unreadable
+    let mut d = nach_upgrade();
+    d.weg(&format!("{AW}\\bin\\wb.exe"));
+    let sha = manifest_sha(&mut d);
+    assert_eq!(
+        ohne_setzen(&mut d, sha),
+        Err(fehler(ORT, "fehlt", 0, Some("bin/wb.exe")))
+    );
+    let mut e = nach_upgrade();
+    e.weg(&format!("{AW}\\bin\\wb.exe"));
+    e.setzen(&format!("{AW}\\bin\\wb.exe"), ordner_knoten(KOPIE_ORDNER));
+    let sha = manifest_sha(&mut e);
+    assert_eq!(
+        ohne_setzen(&mut e, sha),
+        Err(fehler(ORT, "art", 0, Some("bin/wb.exe")))
+    );
+    let mut f = nach_upgrade();
+    f.weg(&format!("{AW}\\manifest.json"));
+    assert_eq!(
+        ohne_setzen(&mut f, [0; 32]),
+        Err(fehler(ORT, "fehlt", 0, Some("manifest.json")))
+    );
+    let mut g = nach_upgrade();
+    g.bei(&format!("{AW}\\manifest.json")).daten = b"{}".to_vec();
+    let sha = manifest_sha(&mut g);
+    assert_eq!(
+        ohne_setzen(&mut g, sha),
+        Err(fehler(ORT, "manifest", 0, Some("manifest.json")))
+    );
+    // a file of the manifest that cannot be opened, hashed or read ends the call; nothing is skipped
+    let exe = format!("{AW}\\bin\\wb.exe");
+    let m = format!("{AW}\\manifest.json");
+    for (art, pfad, schritt) in [
+        ("oeffnen_datei", exe.as_str(), "oeffnen"),
+        ("oeffnen_datei", m.as_str(), "oeffnen"),
+        ("hash", exe.as_str(), "hash"),
+        ("lesen", m.as_str(), "lesen"),
+    ] {
+        let mut h = nach_upgrade();
+        h.fehler.push((art, pfad.to_owned(), 5));
+        let sha = manifest_sha(&mut h);
+        assert_eq!(
+            ohne_setzen(&mut h, sha),
+            Err(fehler(SYSTEMAUFRUF, schritt, 5, None)),
+            "{art} {pfad}"
+        );
+    }
+}
+
+#[test]
+fn angleichen_liest_vor_dem_setzen_und_danach_noch_einmal() {
+    let mut a = nach_upgrade();
+    assert_eq!(gleiche(&mut a), Ok(()));
+    let lesend = || {
+        vec![
+            format!("lesen {AW}\\manifest.json"),
+            format!("hash {AW}\\bin\\wb-plattform.exe"),
+            format!("hash {AW}\\bin\\wb.exe"),
+            format!("hash {AW}\\lizenzen\\sbom.cdx.json"),
+        ]
+    };
+    let gesetzt: Vec<String> = a
+        .gesetzt
+        .iter()
+        .map(|(p, _, _)| format!("setzen {p}"))
+        .collect();
+    assert_eq!(gesetzt.len(), 8);
+    let mut erwartet = lesend();
+    erwartet.extend(gesetzt);
+    erwartet.extend(lesend());
+    assert_eq!(a.folge, erwartet);
+}
+
+#[test]
+fn angleichen_prueft_den_inhalt_auch_nach_dem_setzen() {
+    // a write between the first check and the setting: the check after the setting finds it
+    let mut a = nach_upgrade();
+    a.beim_setzen = Some((format!("{AW}\\bin\\wb.exe"), b"programm wB".to_vec()));
+    assert_eq!(
+        gleiche(&mut a),
+        Err(fehler(ORT, "hash", 0, Some("bin/wb.exe")))
+    );
+    assert_eq!(a.gesetzt.len(), 8);
+    assert_eq!(a.folge.last(), Some(&format!("hash {AW}\\bin\\wb.exe")));
+}
+
+#[test]
+fn eine_datei_des_manifests_wird_am_griff_geprueft() {
+    let wurzel: G = (b'C', vec![w("Program Files"), w("agent-workbench")]);
+    let (groesse, sha) = (11, {
+        let mut h = Sha256::default();
+        h.dazu(b"programm wb");
+        h.ende()
+    });
+    let mut a = installiert();
+    assert_eq!(
+        datei_pruefen(&mut a, &wurzel, "bin/wb.exe", groesse, &sha),
+        Ok(())
+    );
+    assert_eq!(a.folge, vec![format!("hash {AW}\\bin\\wb.exe")]);
+    // a reparse point at the handle of a folder on the way or of the file: umgelenkt, with the path of the step, never followed
+    let mut b = installiert();
+    b.bei(&format!("{AW}\\bin")).attribute = ATTR_ORDNER | ATTR_UMLENKUNG;
+    assert_eq!(
+        datei_pruefen(&mut b, &wurzel, "bin/wb.exe", groesse, &sha),
+        Err(fehler(ORT, "umgelenkt", 0, Some("bin")))
+    );
+    assert_eq!(b.als_datei, Vec::<String>::new());
+    let mut c = installiert();
+    c.bei(&format!("{AW}\\bin\\wb.exe")).attribute = 0x20 | ATTR_UMLENKUNG;
+    assert_eq!(
+        datei_pruefen(&mut c, &wurzel, "bin/wb.exe", groesse, &sha),
+        Err(fehler(ORT, "umgelenkt", 0, Some("bin/wb.exe")))
+    );
+    assert_eq!(c.folge, Vec::<String>::new());
+    // a file on the way where a folder belongs, a file with a second name
+    let mut d = installiert();
+    d.bei(&format!("{AW}\\bin")).attribute = 0x20;
+    assert_eq!(
+        datei_pruefen(&mut d, &wurzel, "bin/wb.exe", groesse, &sha),
+        Err(fehler(ORT, "art", 0, Some("bin")))
+    );
+    let mut e = installiert();
+    e.bei(&format!("{AW}\\bin\\wb.exe")).verweise = 2;
+    assert_eq!(
+        datei_pruefen(&mut e, &wurzel, "bin/wb.exe", groesse, &sha),
+        Err(fehler(ORT, "verweis", 0, Some("bin/wb.exe")))
+    );
+    assert_eq!(e.folge, Vec::<String>::new());
+    // a folder on the way that cannot be looked at
+    let mut f = installiert();
+    f.fehler.push(("info", format!("{AW}\\bin"), 5));
+    assert_eq!(
+        datei_pruefen(&mut f, &wurzel, "bin/wb.exe", groesse, &sha),
+        Err(fehler(SYSTEMAUFRUF, "info", 5, None))
+    );
+}
+
+#[test]
+fn der_inhalt_wird_vor_dem_setzen_auch_bei_alter_liste_gelesen() {
+    // the manifest still has the list of the older version: the first check reads it, the walk after the setting checks it
+    let mut a = nach_upgrade();
+    assert!(
+        a.bei(&format!("{AW}\\manifest.json"))
+            .sddl
+            .contains("0x1301bf;;;AU")
+    );
+    assert_eq!(gleiche(&mut a), Ok(()));
+    // a reparse point at the manifest: umgelenkt in the walk before, nothing set
+    let mut b = nach_upgrade();
+    let k = b.bei(&format!("{AW}\\manifest.json"));
+    k.liste_attribute = Some(0x20);
+    k.attribute = 0x20 | ATTR_UMLENKUNG;
+    let sha = manifest_sha(&mut b);
+    assert_eq!(
+        ohne_setzen(&mut b, sha),
+        Err(fehler(ORT, "umgelenkt", 0, Some("manifest.json")))
+    );
+}
+
+/// A folder below the product folder after an abort in the check after the setting (measured in the Windows VM, 08.12.2026): the
+/// inherited entries of `ORDNER_RECHTE`, which the folder of the drive no longer explains.
+const GEMISCHT_ORDNER: &str = "O:SYG:SYD:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)";
+/// A file after that abort: protected, the old entries explicit.
+const GEMISCHT_DATEI: &str =
+    "O:SYG:SYD:P(A;;0x1301bf;;;AU)(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1200a9;;;BU)";
+/// The folder itself after the rollback of the MSI: the list of the drive again.
+const GEMISCHT_WURZEL: &str = "O:SYG:SYD:(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;0x1200a9;;;BU)(A;ID;0x1301bf;;;AU)(A;OICIIOID;SDGXGWGR;;;AU)";
+
+#[test]
+fn angleichen_gleicht_den_gemischten_stand_an() {
+    // the next upgrade after such an abort: the owners are SYSTEM, the walk before passes, every list is set again
+    let mut a = installiert();
+    a.bei(AW).sddl = GEMISCHT_WURZEL.to_owned();
+    a.bei(&format!("{AW}\\bin")).sddl = GEMISCHT_ORDNER.to_owned();
+    a.bei(&format!("{AW}\\lizenzen")).sddl = GEMISCHT_ORDNER.to_owned();
+    for p in [
+        "bin\\wb.exe",
+        "bin\\wb-plattform.exe",
+        "lizenzen\\sbom.cdx.json",
+    ] {
+        a.bei(&format!("{AW}\\{p}")).sddl = GEMISCHT_DATEI.to_owned();
+    }
+    a.bei(&format!("{AW}\\manifest.json")).sddl = GEMISCHT_ORDNER.replace("OICIID", "ID");
+    assert_eq!(gleiche(&mut a), Ok(()));
+    let listen = alle_listen(&a);
+    assert_eq!(listen[0], (AW.to_owned(), ORDNER_RECHTE.to_owned()));
+    for (pfad, sddl) in &listen[1..] {
+        assert!(!sddl.contains("AU"), "{pfad} {sddl}");
+        assert!(!sddl.contains("D:P"), "{pfad} {sddl}");
+        let ordner = a.bei(pfad).attribute & ATTR_ORDNER != 0;
+        assert_eq!(kind_pruefen(sddl, ordner), Ok(()), "{pfad}");
+    }
+    assert_eq!(a.gesetzt.len(), listen.len());
 }

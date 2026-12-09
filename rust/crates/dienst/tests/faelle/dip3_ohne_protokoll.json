@@ -1,0 +1,113 @@
+{
+ "beschreibung": "Firmenvorgabe gültig, aber ohne lauf.protokoll: keine Zeile möglich, die Firmenvorgabe gilt nicht (firmenvorgabe.protokoll, fail closed); Starten geht weiter",
+ "datensatz": "A",
+ "firmenvorgabe": {
+  "inhalt": {
+   "admins": [
+    "konto-admin"
+   ],
+   "leseklassen": [
+    {
+     "ebene": "nutzer",
+     "klasse": "intern",
+     "wer": "konto-nutzer"
+    }
+   ]
+  }
+ },
+ "name": "dip3_ohne_protokoll",
+ "regeln": [
+  "DI-E2",
+  "DI-P3"
+ ],
+ "schritte": [
+  {
+   "art": "Verbinden",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Ereignis",
+   "betrachter": "c1",
+   "ereignis": {
+    "art": "Starten",
+    "kennung": "3a9e5f0923bc10955775a2c23f7cd31f",
+    "start": {
+     "arbeitsordner": "/home/beispiel/pröjekt",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "claude-sonnet-5-5",
+     "route": "cloud-beispiel"
+    }
+   }
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "nachricht": {
+     "art": "Gestartet",
+     "sitzung": "s-1"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "liste": {
+     "id": "s-1",
+     "zustand": "laeuft"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  }
+ ],
+ "start": {
+  "anfang": {
+   "personen": {
+    "anna": {
+     "art": "mensch",
+     "rolle": "nutzer"
+    }
+   }
+  },
+  "betrachter": {
+   "ansicht": "fenster",
+   "person": "anna",
+   "raum": "raum-nord"
+  },
+  "deflate": false,
+  "lauf": {
+   "einstellungen": "@einstellungen",
+   "env": {
+    "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}}",
+    "LC_ALL": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "TERM": "xterm-256color"
+   },
+   "firmenvorgabe": "@firmenvorgabe",
+   "groesse": [
+    120,
+    14
+   ],
+   "programm": "@laufkind",
+   "protokoll": "@protokoll"
+  },
+  "pruefmodus": true,
+  "socket": {
+   "ordner": "@ordner"
+  }
+ }
+}

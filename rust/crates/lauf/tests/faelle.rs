@@ -518,6 +518,21 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
             let _ = fs::remove_file(w.bin.join(h));
         }
     }
+    // the program of the search tool (`programme.such_mcp`, step 8)
+    let such_mcp = w.bin.join("such-mcp");
+    match lage.get("such_mcp").and_then(Value::as_str) {
+        Some("fehlt") => fs::remove_file(&such_mcp).expect("remove"),
+        Some("modus:0644") => {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&such_mcp, fs::Permissions::from_mode(0o644)).expect("mode");
+        }
+        Some("verweis") => {
+            let echt = w.bin.join("such-mcp-echt");
+            fs::rename(&such_mcp, &echt).expect("rename");
+            std::os::unix::fs::symlink(&echt, &such_mcp).expect("link");
+        }
+        _ => {}
+    }
     if lage.get("sitzungen_ordner").and_then(Value::as_str) == Some("fehlt") {
         fs::remove_dir(w.zustand.join("sitzungen")).expect("remove");
     }
@@ -1084,13 +1099,53 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
                         .replace("<fassung>", gemeinsam::FASSUNG)
                 )
             });
+            // opencode has one more place: its folder of settings, an empty tmpfs mounted read-only right after the home
+            let leer = h["unter_heim_leer_nur_lesend"]
+                .as_str()
+                .map(|rel| format!("{heim}/{rel}"));
+            if let Some(l) = &leer {
+                let tmpfs = a.windows(2).position(|f| f[0] == "--tmpfs" && f[1] == *l);
+                let heim_tmpfs = a.windows(2).position(|f| f[0] == "--tmpfs" && f[1] == heim);
+                let nur_lesend = a
+                    .windows(2)
+                    .position(|f| f[0] == "--remount-ro" && f[1] == *l);
+                gleich(
+                    "leerer Ordner unter dem Heim nur lesend",
+                    format!(
+                        "{:?}",
+                        matches!((heim_tmpfs, tmpfs, nur_lesend), (Some(vorn), Some(mitte), Some(hinten)) if vorn < mitte && mitte < hinten)
+                    ),
+                    "true".to_owned(),
+                );
+                gleich(
+                    "leerer Ordner einmal genannt",
+                    a.iter()
+                        .filter(|x| x.as_str() == l || x.starts_with(&format!("{l}/")))
+                        .count()
+                        .to_string(),
+                    "3".to_owned(),
+                );
+                // its only entry: .gitignore as a link to /dev/null (opencode ends when it cannot write that file)
+                gleich(
+                    "einziger Eintrag .gitignore nach /dev/null",
+                    a.windows(3)
+                        .any(|f| {
+                            f[0] == "--symlink"
+                                && f[1] == "/dev/null"
+                                && f[2] == format!("{l}/.gitignore")
+                        })
+                        .to_string(),
+                    "true".to_owned(),
+                );
+            }
             gleich(
                 "unter dem Heim nur der Zustandsordner",
                 format!(
                     "{:?}",
                     unter.iter().all(|z| **z == erlaubt
                         || z.starts_with(&format!("{erlaubt}/"))
-                        || paket.as_deref() == Some(z.as_str()))
+                        || paket.as_deref() == Some(z.as_str())
+                        || leer.as_deref() == Some(z.as_str()))
                 ),
                 "true".to_owned(),
             );

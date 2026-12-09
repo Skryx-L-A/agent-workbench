@@ -8,6 +8,7 @@
 use std::time::{Duration, Instant};
 
 use crate::antwort::{Antwort, Code};
+use crate::ereignis::Quelle;
 use crate::form::{Anfrage, Op};
 use crate::zeile::{Leser, Stand};
 
@@ -63,6 +64,9 @@ pub enum Ausgang {
         /// The op of the request once stage 3 passed ([`crate::form::pruefen_mit_op`]); `None` before, and when the caller could
         /// not be measured. Only for the protocol line of a refusal ([`crate::ereignis`]).
         op: Option<Op>,
+        /// Where a `dienst.intern` of the core came from ([`Bediener::antworten_mit_quelle`]); `None` for a request that ended
+        /// before the core. Only for the protocol line of event 118 ([`crate::ereignis::zeile_mit`]).
+        quelle: Option<Quelle>,
         /// The caller, if it could be measured.
         aufrufer: Option<Aufrufer>,
         /// Whether writing succeeded.
@@ -80,6 +84,15 @@ pub enum Ausgang {
 pub trait Bediener {
     /// The answer to `anfrage` of `aufrufer`.
     fn antworten(&self, anfrage: &Anfrage, aufrufer: &Aufrufer) -> Antwort;
+    /// [`Bediener::antworten`] with the source of a `dienst.intern` for the protocol line of event 118 (finding W16, 09.12.2026);
+    /// by default no source.
+    fn antworten_mit_quelle(
+        &self,
+        anfrage: &Anfrage,
+        aufrufer: &Aufrufer,
+    ) -> (Antwort, Option<Quelle>) {
+        (self.antworten(anfrage, aufrufer), None)
+    }
     /// Called by the frame after a panic of a connection was caught; by default nothing.
     fn nach_panik(&self) {}
 }
@@ -235,18 +248,22 @@ pub fn bedienen<V: Verbindung, B: Bediener + ?Sized>(
         },
         None => None,
     };
-    let (op, antwort) = match (&aufrufer, gelesen) {
-        (None, _) => (None, Antwort::Fehler(Code::Intern)),
-        (Some(_), Err(code)) => (None, Antwort::Fehler(code)),
+    let (op, antwort, quelle) = match (&aufrufer, gelesen) {
+        (None, _) => (None, Antwort::Fehler(Code::Intern), None),
+        (Some(_), Err(code)) => (None, Antwort::Fehler(code), None),
         (Some(a), Ok(z)) => match crate::form::pruefen_mit_op(&z) {
-            (op, Ok(anfrage)) => (op, bediener.antworten(&anfrage, a)),
-            (op, Err(code)) => (op, Antwort::Fehler(code)),
+            (op, Ok(anfrage)) => {
+                let (antwort, quelle) = bediener.antworten_mit_quelle(&anfrage, a);
+                (op, antwort, quelle)
+            }
+            (op, Err(code)) => (op, Antwort::Fehler(code), None),
         },
     };
     let geschrieben = v.schreiben(&antwort.zeile());
     Ausgang::Beantwortet {
         antwort,
         op,
+        quelle,
         aufrufer,
         geschrieben,
     }
@@ -402,6 +419,7 @@ mod tests {
             Ausgang::Beantwortet {
                 antwort: Antwort::Fehler(Code::Intern),
                 op: Some(Op::LaufEnde),
+                quelle: None,
                 aufrufer: Some(Aufrufer {
                     sid: "S-1-5-21-1-2-3-1001".to_owned(),
                     pid: 4242
@@ -412,6 +430,53 @@ mod tests {
         assert_eq!(
             v.geschrieben,
             b"{\"ok\":false,\"code\":\"dienst.intern\"}\n"
+        );
+    }
+
+    /// A core that answers `dienst.intern` and names its source (finding W16).
+    struct MitQuelle;
+
+    impl Bediener for MitQuelle {
+        fn antworten(&self, _anfrage: &Anfrage, _aufrufer: &Aufrufer) -> Antwort {
+            unreachable!("the frame asks for the source")
+        }
+        fn antworten_mit_quelle(
+            &self,
+            _anfrage: &Anfrage,
+            _aufrufer: &Aufrufer,
+        ) -> (Antwort, Option<Quelle>) {
+            (Antwort::Fehler(Code::Intern), Some(Quelle::ProjektSid))
+        }
+    }
+
+    /// The source of the core reaches the outcome of the connection; the answer on the pipe stays the one without it. A core
+    /// without its own source gives none, and neither does a request that ends before the core.
+    #[test]
+    fn der_ausgang_traegt_die_quelle_des_kerns() {
+        let quelle = |b: &dyn Bediener, roh: &[u8]| {
+            let mut v = Attrappe::neu(&[roh]);
+            let aus = bedienen(&mut v, b, jetzt(), &Plaetze::default());
+            match aus {
+                Ausgang::Beantwortet {
+                    quelle, antwort, ..
+                } => {
+                    // the line on the pipe never carries the source
+                    assert_eq!(v.geschrieben, antwort.zeile());
+                    (antwort, quelle)
+                }
+                anders => panic!("{anders:?}"),
+            }
+        };
+        let gut = b"{\"op\":\"lauf_ende\",\"sitzung\":\"s-1\"}\n";
+        assert_eq!(
+            quelle(&MitQuelle, gut),
+            (Antwort::Fehler(Code::Intern), Some(Quelle::ProjektSid))
+        );
+        assert_eq!(quelle(&Intern, gut), (Antwort::Fehler(Code::Intern), None));
+        // stage 3 before the core: no source
+        assert_eq!(
+            quelle(&MitQuelle, b"{\"op\":\"setze\"}\n"),
+            (Antwort::Fehler(Code::OpUnbekannt), None)
         );
     }
 

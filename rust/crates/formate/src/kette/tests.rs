@@ -149,12 +149,71 @@ fn null_class_and_customer_are_allowed_and_written_as_null() {
 fn abschnitt_checks_the_source_before_the_time() {
     assert_eq!(abschnitt("audit", -1), Err(Fehler::FeldUngueltig("quelle")));
     assert_eq!(abschnitt("brain", -1), Err(Fehler::ZeitUngueltig));
-    for quelle in ["gateway", "stelle", "brain", "halter", "ordnermarke"] {
+    for quelle in [
+        "gateway",
+        "stelle",
+        "brain",
+        "halter",
+        "ordnermarke",
+        "vorgabe",
+    ] {
         assert_eq!(
             abschnitt(quelle, 1_795_179_600_000),
             Ok(format!("{quelle}-2026-11.jsonl"))
         );
     }
+}
+
+/// The kinds `vorgabe.geladen` and `vorgabe.abgelehnt` of section 6.10 stand in the register (registered, form not yet checked;
+/// decision of the project, 04.12.2026): the writer takes them and the chain stays green; a kind outside the register stays
+/// `feld_ungueltig:zeile`.
+#[test]
+fn the_kinds_of_section_6_10_are_registered() {
+    let ordner =
+        std::env::temp_dir().join(format!("formate-register-vorgabe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let geladen = serde_json::json!({"aktionsname": "vorgabe.geladen", "alt": null, "code": null, "ergebnis": "geladen", "neu": "a".repeat(64)});
+    let abgelehnt = serde_json::json!({"aktionsname": "vorgabe.abgelehnt", "alt": "a".repeat(64), "code": "firmenvorgabe.ladefehler", "ergebnis": "abgelehnt", "neu": null});
+    assert!(super::anhaengen_zeile(&ordner, "vorgabe", 1_795_179_600_000, &geladen).is_ok());
+    assert!(super::anhaengen_zeile(&ordner, "vorgabe", 1_795_179_600_001, &abgelehnt).is_ok());
+    let letzte = super::letzte_zeile_der_art(&ordner, "vorgabe", NULL_HASH, &[]).expect("green");
+    assert_eq!(
+        letzte.map(|g| g.zeile["aktionsname"].clone()),
+        Some(serde_json::json!("vorgabe.abgelehnt"))
+    );
+    let fremd = serde_json::json!({"aktionsname": "vorgabe.unbekannt", "ergebnis": "geladen"});
+    assert_eq!(
+        super::anhaengen_zeile(&ordner, "vorgabe", 1_795_179_600_002, &fremd),
+        Err(Fehler::FeldUngueltig("zeile"))
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
+}
+
+/// The source `vorgabe` (decision of the project, 04.12.2026): the writer and the reader of section 5.7 take it, a source outside the
+/// list stays `feld_ungueltig:quelle`.
+#[test]
+fn the_source_vorgabe_is_taken_and_an_unknown_one_is_refused() {
+    let ordner =
+        std::env::temp_dir().join(format!("formate-quelle-vorgabe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ordner);
+    std::fs::create_dir_all(&ordner).expect("folder");
+    let zeile = serde_json::json!({"aktionsname": "vorgabe.geladen", "alt": null, "code": null, "ergebnis": "geladen", "neu": "a".repeat(64)});
+    assert!(super::anhaengen_zeile(&ordner, "vorgabe", 1_795_179_600_000, &zeile).is_ok());
+    let gefunden = super::letzte_zeile_der_art(&ordner, "vorgabe", NULL_HASH, &[]).expect("green");
+    assert_eq!(
+        gefunden.map(|g| g.zeile["aktionsname"].clone()),
+        Some(serde_json::json!("vorgabe.geladen"))
+    );
+    assert_eq!(
+        super::anhaengen_zeile(&ordner, "vorgabe-x", 1_795_179_600_000, &zeile),
+        Err(Fehler::FeldUngueltig("quelle"))
+    );
+    assert_eq!(
+        super::letzte_zeile_der_art(&ordner, "audit", NULL_HASH, &[]).map(|g| g.is_some()),
+        Err(Fehler::FeldUngueltig("quelle"))
+    );
+    let _ = std::fs::remove_dir_all(&ordner);
 }
 
 #[test]

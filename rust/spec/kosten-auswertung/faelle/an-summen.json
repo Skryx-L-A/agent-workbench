@@ -1,0 +1,50 @@
+{
+ "name": "an-summen",
+ "anforderungen": ["A86", "A85"],
+ "beschreibung": "Option an, ohne Budget: Summen je Monat, Projekt, Kunde, Worker (Sitzung) und Route; die Startlast steht in jeder Summe als eigene Zahl; eine Zeile ohne Betrag zaehlt in ohne_preis. Gegenprobe zu aus-vorgabe. Volle Ausgabe.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {"p-eins": "k-eins"}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 100, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": 5, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 4, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:04.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": null, "waehrung": null, "einheit": null}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "stdout": {
+   "bis": "2026-12",
+   "budgets": [],
+   "einheit": 9,
+   "export": null,
+   "gesamt": {"aufrufe": 3, "aufrufkosten": "8", "ohne_preis": 1, "startlaeufe": 1, "startlast": "100", "summe": "108"},
+   "je_kunde": [
+    {"aufrufe": 1, "aufrufkosten": "3", "kunde": "k-eins", "ohne_preis": 0, "startlaeufe": 1, "startlast": "100", "summe": "103"},
+    {"aufrufe": 2, "aufrufkosten": "5", "kunde": null, "ohne_preis": 1, "startlaeufe": 0, "startlast": "0", "summe": "5"}
+   ],
+   "je_monat": [
+    {"aufrufe": 3, "aufrufkosten": "8", "monat": "2026-12", "ohne_preis": 1, "startlaeufe": 1, "startlast": "100", "summe": "108"}
+   ],
+   "je_projekt": [
+    {"aufrufe": 1, "aufrufkosten": "3", "kunde": "k-eins", "ohne_preis": 0, "projekt": "p-eins", "startlaeufe": 1, "startlast": "100", "summe": "103"},
+    {"aufrufe": 2, "aufrufkosten": "5", "kunde": null, "ohne_preis": 1, "projekt": "p-zwei", "startlaeufe": 0, "startlast": "0", "summe": "5"}
+   ],
+   "je_route": [
+    {"aufrufe": 1, "aufrufkosten": "3", "ohne_preis": 0, "route": "cloud-beispiel", "startlaeufe": 1, "startlast": "100", "summe": "103"},
+    {"aufrufe": 2, "aufrufkosten": "5", "ohne_preis": 1, "route": "lokal-beispiel", "startlaeufe": 0, "startlast": "0", "summe": "5"}
+   ],
+   "je_worker": [
+    {"aufrufe": 1, "aufrufkosten": "3", "ohne_preis": 0, "sitzung": "s-1", "startlaeufe": 1, "startlast": "100", "summe": "103"},
+    {"aufrufe": 2, "aufrufkosten": "5", "ohne_preis": 1, "sitzung": "s-2", "startlaeufe": 0, "startlast": "0", "summe": "5"}
+   ],
+   "kostenzeilen": 4,
+   "ok": true,
+   "von": "2026-12",
+   "waehrung": "EUR",
+   "warnungen": []
+  },
+  "export": null
+ }
+}

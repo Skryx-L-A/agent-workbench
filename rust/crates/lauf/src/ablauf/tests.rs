@@ -366,7 +366,7 @@ fn welt(w: &Path) -> PathBuf {
     ordner_0700(&w.join("zustand"));
     ordner_0700(&w.join("zustand/sitzungen"));
     programm_schreiben(&w.join("bin/kind"), TRAMPOLIN);
-    for p in ["rangkern", "modellweg", "pi", "copilot"] {
+    for p in ["rangkern", "modellweg", "pi", "copilot", "such-mcp"] {
         programm_schreiben(&w.join("bin").join(p), KIND);
     }
     schreiben(&w.join("einst/e.json"), EINST, 0o600);
@@ -375,7 +375,7 @@ fn welt(w: &Path) -> PathBuf {
     gate_schreiben(w);
     let t = |p: &str| w.join(p).display().to_string();
     let konfig = format!(
-        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"/usr/lib/werkbank/such-mcp","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}"}}}}"#,
+        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"{}","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}"}}}}"#,
         t("einst/e.json"),
         t("vault"),
         t("protokoll"),
@@ -387,6 +387,7 @@ fn welt(w: &Path) -> PathBuf {
         t("bin/rangkern"),
         t("bin/modellweg"),
         t("bin/kind"),
+        t("bin/such-mcp"),
         t("bin/pi"),
         t("bin/copilot"),
         t("bin"),
@@ -1077,6 +1078,68 @@ fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
     std::fs::remove_dir_all(w.join("gate")).expect("remove");
     assert!(gate_bereit(&l.konfig.gate, "claude"));
     assert!(!gate_bereit(&l.konfig.gate, "pi"));
+}
+
+/// A case of a missing program of the search tool: the name of the case and the change of the world.
+type SuchFall = (&'static str, fn(&Path));
+
+#[test]
+fn a_start_without_its_search_tool_ends_as_harness_missing_and_makes_no_session() {
+    fn modus(w: &Path, m: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(w.join("bin/such-mcp"), std::fs::Permissions::from_mode(m))
+            .expect("mode");
+    }
+    let faelle: [SuchFall; 6] = [
+        ("fehlt", |w| {
+            std::fs::remove_file(w.join("bin/such-mcp")).expect("remove");
+        }),
+        ("nicht ausfuehrbar", |w| modus(w, 0o644)),
+        ("nur fuer andere ausfuehrbar", |w| modus(w, 0o655)),
+        ("fuer die Gruppe schreibbar", |w| modus(w, 0o775)),
+        ("ist ein Verweis auf ein Programm", |w| {
+            let p = w.join("bin/such-mcp");
+            std::fs::rename(&p, w.join("bin/such-mcp-echt")).expect("rename");
+            std::os::unix::fs::symlink(w.join("bin/such-mcp-echt"), &p).expect("link");
+        }),
+        ("ist ein Ordner", |w| {
+            std::fs::remove_file(w.join("bin/such-mcp")).expect("remove");
+            std::fs::create_dir(w.join("bin/such-mcp")).expect("folder");
+        }),
+    ];
+    for harness in ["pi", "opencode", "copilot"] {
+        let sitzung = if harness == "opencode" {
+            "sitzungen/s-4"
+        } else {
+            "sitzungen/s-1"
+        };
+        for (i, (fall, vorher)) in faelle.iter().enumerate() {
+            let (o, b) =
+                beschreibung_von(&format!("such-mcp-nein-{harness}-{i}"), harness, *vorher);
+            assert_eq!(
+                b.map(|_| ()),
+                Err(Fehler::HarnessFehlt),
+                "{harness}: {fall}"
+            );
+            assert!(
+                !o.0.join(sitzung).exists(),
+                "{harness}: {fall}: no session folder"
+            );
+        }
+        // the program as a regular file 0755 (or 0700) of the own user: the start goes on as before
+        let gut: [fn(&Path); 2] = [|_| {}, |w| modus(w, 0o700)];
+        for (i, vorher) in gut.into_iter().enumerate() {
+            let (o, b) = beschreibung_von(&format!("such-mcp-ja-{harness}-{i}"), harness, vorher);
+            assert_eq!(b.map(|b| b.harness), Ok(harness.to_owned()), "{harness}");
+            assert!(o.0.join(sitzung).is_dir(), "{harness}: the session folder");
+        }
+    }
+    // no harness of this rule (claude) needs the program; the three do
+    let fehlt = Path::new("/werkbank-fehlt/such-mcp");
+    assert!(such_mcp_bereit(fehlt, "claude"));
+    for harness in ["pi", "opencode", "copilot"] {
+        assert!(!such_mcp_bereit(fehlt, harness), "{harness}");
+    }
 }
 
 #[test]
@@ -1837,7 +1900,7 @@ fn a_new_start_of_opencode_keeps_its_conversation_without_a_key_and_its_file_wit
     );
     assert_eq!(
         std::fs::read_to_string(&datei[0].quelle).expect("file"),
-        harness::opencode_konfig("qwen3:8b", None)
+        harness::opencode_konfig("qwen3:8b", None, Some(&w.join("bin/such-mcp")))
     );
 }
 

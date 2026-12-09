@@ -1,0 +1,274 @@
+{
+  "fall": "G-34",
+  "titel": "Einrichtung je Stufe",
+  "anforderungen": [
+    "A18",
+    "A02",
+    "A65",
+    "A165"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "proben": [
+    {
+      "name": "copilot-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"sandbox\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "copilot-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"werkzeuge\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "copilot-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"dateien\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "copilot-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"alles\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "pi-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "pi-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "pi-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"dateien\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "pi-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"alles\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "opencode-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "opencode-werkzeuge",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "werkzeuge"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stderr": ""
+      }
+    },
+    {
+      "name": "opencode-dateien",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "dateien"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_nicht_eingerichtet\n"
+      }
+    },
+    {
+      "name": "opencode-alles",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "alles"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "",
+        "stderr": "wb-gate: gate.stufe_nicht_eingerichtet\n"
+      }
+    },
+    {
+      "name": "optionen-andersherum",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--stufe",
+        "werkzeuge",
+        "--harness",
+        "pi"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stderr": ""
+      }
+    }
+  ]
+}

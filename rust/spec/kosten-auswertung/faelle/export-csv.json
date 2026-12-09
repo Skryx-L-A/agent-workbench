@@ -1,0 +1,25 @@
+{
+ "name": "export-csv",
+ "anforderungen": ["A86", "A85"],
+ "beschreibung": "Export der Zeilen aus an-summen: je Monat, Projekt und Art eine Zeile mit Projekt, Kunde und Summe; die Startlast ist eine eigene Zeile; p-zwei hat keinen Kunden (leeres Feld). betrag: 3 bei Einheit 9 wird 0000000003 und dann 0.000000003.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {"p-eins": "k-eins"}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 100, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "cloud-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": 5, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 4, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:04.000Z", "sitzung": "s-2", "projekt": "p-zwei", "route": "lokal-beispiel", "kosten": null, "waehrung": null, "einheit": null}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["export", "gesamt", "warnungen"],
+  "stdout": {
+   "export": {"zeilen": 3},
+   "gesamt": {"aufrufe": 3, "aufrufkosten": "8", "ohne_preis": 1, "startlaeufe": 1, "startlast": "100", "summe": "108"},
+   "warnungen": []
+  },
+  "export": "monat;projekt;kunde;art;anzahl;ohne_preis;waehrung;einheit;summe;betrag\r\n2026-12;p-eins;k-eins;aufruf;1;0;EUR;9;3;0.000000003\r\n2026-12;p-eins;k-eins;startlast;1;0;EUR;9;100;0.000000100\r\n2026-12;p-zwei;;aufruf;2;1;EUR;9;5;0.000000005\r\n"
+ }
+}

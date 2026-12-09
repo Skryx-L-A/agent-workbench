@@ -837,6 +837,15 @@ AUFRUFE_N2 = [
     ("aufruf-heim-copilot", "copilot: HOME ist <heim>, <heim> ein tmpfs, darunter nur .copilot",
      {"start": datei(COPILOT, "s-3"), "einstellungen": EINSTELLUNGEN_2, "zustandsordner": ZUSTAND},
      {"exec": "copilot", "heim_im_einschluss": {"home": "<heim>", "tmpfs": "<heim>", "unter_heim_nur": ".copilot", "unter_heim_nur_lesend": ".cache/copilot/pkg/<plattform>/<fassung>"}}),
+    # <heim>/.opencode (Entscheid des Orchestrators, 08.12.2026): opencode liest dort opencode.json auch mit
+    # OPENCODE_DISABLE_PROJECT_CONFIG=1, und dessen such-mcp ersetzte den Server von lauf (gemessen). Der Ordner ist darum ein
+    # tmpfs mit nur dem Verweis .gitignore auf /dev/null (ohne ihn bricht opencode ab), gleich nach dem Heim nur lesend.
+# Der Schlüssel unter_heim_leer_nur_lesend prüft tmpfs, Verweis und Remount.
+    ("aufruf-heim-opencode", "opencode: HOME ist <heim>, <heim> ein tmpfs, darunter nur .opencode-sitzung und das nur "
+     "lesende .opencode mit dem Verweis .gitignore",
+     {"start": datei(dict(LOKAL, harness="opencode"), "s-2"), "einstellungen": EINSTELLUNGEN_2},
+     {"exec": "opencode", "heim_im_einschluss": {"home": "<heim>", "tmpfs": "<heim>", "unter_heim_nur": ".opencode-sitzung",
+                                                 "unter_heim_leer_nur_lesend": ".opencode"}}),
     # Eigene Konfiguration (Entscheidung vom 21.11.2026): zwei feste Gründe, Code 78, kein Kind
     ("aufruf-konfig-fehlt", "die Konfigurationsdatei fehlt: 78, kein Kind",
      {"start": datei(LOKAL, "s-2"), "einstellungen": EINSTELLUNGEN_2, "konfig": "fehlt"},
@@ -1070,6 +1079,20 @@ AUFRUFE_N2 += [
     ]
 ]
 AUFRUFE += AUFRUFE_N2
+
+# Programm der Wissenssuche in Schritt 8 (Entscheid des Orchestrators, 08.12.2026): fehlt programme.such_mcp, ist es nicht für
+# seinen Eigner ausführbar oder ein Verweis, endet der Start für pi, opencode und copilot vor der Übergabe mit lauf.harness_fehlt.
+# Ist es da, startet der Harness wie bisher (aufruf-gueltig-lokal, aufruf-gueltig-copilot, aufruf-effort-opencode-ohne-vorgabe).
+AUFRUFE += [
+    (f"aufruf-such-mcp-{name}-{harness}", f"{harness}: Programm der Wissenssuche {was}",
+     {"start": datei(start, sitzung), "einstellungen": EINSTELLUNGEN_2, "such_mcp": lage},
+     {"exit": 69, "stderr": "lauf.harness_fehlt: Harness nicht startbar", "suche_gestartet": True,
+      "suche_beendet": True, "modellweg_beendet": True})
+    for harness, start, sitzung in [("pi", LOKAL, "s-2"), ("opencode", dict(LOKAL, harness="opencode"), "s-2"),
+                                    ("copilot", COPILOT, "s-3")]
+    for name, was, lage in [("fehlt", "fehlt", "fehlt"), ("nicht-ausfuehrbar", "hat Modus 0644", "modus:0644"),
+                            ("verweis", "ist ein Verweis auf ein ausführbares Programm", "verweis")]
+]
 
 
 

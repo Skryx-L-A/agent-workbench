@@ -18,7 +18,7 @@ use std::process::ExitCode;
 
 use winsys::{Art, Fehler, Sid};
 
-use crate::einrichten::{self, Ende, Entfernt, Geprueft, Modus, Objekt, Rahmen, System};
+use crate::einrichten::{self, Ende, Entfernt, Geprueft, Getauscht, Modus, Objekt, Rahmen, System};
 use crate::ladepfad;
 
 type Handle = *mut c_void;
@@ -98,6 +98,8 @@ unsafe extern "system" {
         sacl: *mut *mut c_void,
         sd: *mut *mut c_void,
     ) -> u32;
+    // the signature of `ordner_windows.rs` (the program `wb-ordner`)
+    fn SetKernelObjectSecurity(griff: Handle, teile: u32, sd: *mut c_void) -> i32;
     fn GetSecurityDescriptorDacl(
         sd: *const c_void,
         vorhanden: *mut i32,
@@ -435,6 +437,10 @@ const SDDL_FASSUNG: u32 = 1;
 const BESITZER: u32 = 0x1;
 /// `DACL_SECURITY_INFORMATION`.
 const DACL: u32 = 0x4;
+/// `PROTECTED_DACL_SECURITY_INFORMATION`: the written DACL is protected, nothing is inherited from the parent.
+const DACL_GESCHUETZT: u32 = 0x8000_0000;
+/// `WRITE_DAC`.
+const WRITE_DAC: u32 = 0x0004_0000;
 /// `SE_FILE_OBJECT`.
 const DATEIOBJEKT: i32 = 1;
 /// `RPC_C_AUTHN_WINNT`.
@@ -664,6 +670,30 @@ fn ordner_ohne_umweg(pfad: &Path, zugriff: u32) -> Result<File, Fehler> {
         return Err(Fehler::Art);
     }
     winsys::nicht_umgelenkt(pfad, &f)?;
+    Ok(f)
+}
+
+/// Opens the file `pfad` without following a reparse point (it must be a file that is no reparse point, is not redirected and
+/// has exactly one name), with the rights `zugriff` and without sharing deletion.
+fn datei_ohne_umweg(pfad: &Path, zugriff: u32) -> Result<File, Fehler> {
+    let f = OpenOptions::new()
+        .access_mode(zugriff)
+        .share_mode(TEILEN_OHNE_LOESCHEN)
+        // a folder of that name opens as well and is then refused as another art
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(pfad)
+        .map_err(|e| aus_io(&e))?;
+    let m = f.metadata().map_err(|e| aus_io(&e))?;
+    if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err(Fehler::Umgelenkt);
+    }
+    if !m.is_file() {
+        return Err(Fehler::Art);
+    }
+    winsys::nicht_umgelenkt(pfad, &f)?;
+    if winsys::link_zahl(&f)? != 1 {
+        return Err(Fehler::Art);
+    }
     Ok(f)
 }
 
@@ -1229,6 +1259,33 @@ impl System for WinEinrichtung {
             .collect::<Result<Vec<_>, _>>()?;
         let f = winsys::verwaltet_oeffnen_leser(pfad, Art::Datei, &leser)?;
         sddl_von_griff(&f)
+    }
+
+    fn liste_tauschen(
+        &mut self,
+        pfad: &Path,
+        ordner: bool,
+        wenn: &dyn Fn(&str) -> bool,
+        neu: &str,
+    ) -> Result<Getauscht, Fehler> {
+        let zugriff = READ_CONTROL | WRITE_DAC | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+        let f = if ordner {
+            ordner_ohne_umweg(pfad, zugriff)?
+        } else {
+            datei_ohne_umweg(pfad, zugriff)?
+        };
+        let ist = sddl_von_griff(&f)?;
+        if !wenn(&ist) {
+            return Ok(Getauscht::Nein(ist));
+        }
+        let d = Deskriptor::aus(neu)?;
+        // SAFETY: `f` is open with `WRITE_DAC`; `d` is a descriptor of `ConvertStringSecurityDescriptorToSecurityDescriptorW` that
+        // lives for the call, the system only reads it. Only the DACL of this one object is written, protected; the owner stays.
+        // The call walks no entry below it and follows no path.
+        if unsafe { SetKernelObjectSecurity(f.as_raw_handle(), DACL | DACL_GESCHUETZT, d.0) } == 0 {
+            return Err(os(letzter()));
+        }
+        Ok(Getauscht::Ja(sddl_von_griff(&f)?))
     }
 
     fn rahmen_setzen(&mut self, name: &str, rechte: &[&str]) -> Result<(), Fehler> {
@@ -1803,6 +1860,64 @@ mod tests {
         assert_eq!(s.ordner_lesen(&link), Err(Fehler::Umgelenkt));
         assert_eq!(s.ordner_entfernen(&link, &|_| true), Err(Fehler::Umgelenkt));
         assert!(ziel.is_dir());
+        std::fs::remove_dir(&link).expect("remove junction");
+        std::fs::remove_dir_all(&basis).expect("remove");
+    }
+
+    /// The setter of the readers on one handle: nothing is written when the check does not hold; otherwise the new DACL stands
+    /// and is read back; a junction, a file with a second name and the wrong art are refused before anything is written.
+    #[test]
+    fn liste_tauschen_am_griff() {
+        let basis = ordner("tauschen");
+        let mut s = WinEinrichtung::default();
+        let alt = eigene_liste();
+        let neu = format!("{alt}(A;;FR;;;BU)");
+        let o = basis.join("halter");
+        s.ordner_anlegen(&o, &alt).expect("make");
+        let d = basis.join("halter.json");
+        assert_eq!(s.datei_anlegen(&d, &alt, b"{}"), Ok(true));
+        for (p, ordner) in [(&o, true), (&d, false)] {
+            let vorher = if ordner {
+                s.ordner_lesen(p).expect("list")
+            } else {
+                sddl_von_griff(&File::open(p).expect("open")).expect("list")
+            };
+            assert!(matches!(
+                s.liste_tauschen(p, ordner, &|_| false, &neu),
+                Ok(Getauscht::Nein(ref ist)) if *ist == vorher
+            ));
+            let Ok(Getauscht::Ja(zurueck)) = s.liste_tauschen(p, ordner, &|_| true, &neu) else {
+                panic!("not written: {}", p.display());
+            };
+            eprintln!("GEMESSEN tauschen {zurueck}");
+            assert!(zurueck.contains(";;;BU)"), "{zurueck}");
+            // the wrong art
+            assert_eq!(
+                s.liste_tauschen(p, !ordner, &|_| true, &neu),
+                Err(Fehler::Art)
+            );
+        }
+        // a second name of the file
+        std::fs::hard_link(&d, basis.join("zweiter")).expect("link");
+        assert_eq!(
+            s.liste_tauschen(&d, false, &|_| true, &neu),
+            Err(Fehler::Art)
+        );
+        // a junction
+        let ziel = basis.join("ziel");
+        std::fs::create_dir(&ziel).expect("target");
+        let link = basis.join("umweg");
+        let rc = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(&link)
+            .arg(&ziel)
+            .output()
+            .expect("mklink");
+        assert!(rc.status.success(), "mklink");
+        assert_eq!(
+            s.liste_tauschen(&link, true, &|_| true, &neu),
+            Err(Fehler::Umgelenkt)
+        );
         std::fs::remove_dir(&link).expect("remove junction");
         std::fs::remove_dir_all(&basis).expect("remove");
     }

@@ -1,0 +1,121 @@
+{
+ "beschreibung": "In der Quelle vorgabe steht eine Zeile einer Art außerhalb des Registers von Vertrag 5: die Kette gilt als gebrochen, die Firmenvorgabe gilt nicht (firmenvorgabe.protokoll), nichts wird angehängt",
+ "datensatz": "A",
+ "firmenvorgabe": {
+  "inhalt": {
+   "admins": [
+    "konto-admin"
+   ],
+   "leseklassen": [
+    {
+     "ebene": "nutzer",
+     "klasse": "intern",
+     "wer": "konto-nutzer"
+    }
+   ]
+  }
+ },
+ "kette": {
+  "vorher": [
+   {
+    "aktionsname": "vorgabe.unbekannt",
+    "ergebnis": "geladen"
+   }
+  ]
+ },
+ "name": "dip3_kette_art_unbekannt",
+ "regeln": [
+  "DI-E2",
+  "DI-P3"
+ ],
+ "schritte": [
+  {
+   "art": "Verbinden",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  },
+  {
+   "art": "Ereignis",
+   "betrachter": "c1",
+   "ereignis": {
+    "art": "Starten",
+    "kennung": "b54ecce8938b68443159461b2fff6820",
+    "start": {
+     "arbeitsordner": "/home/beispiel/pröjekt",
+     "fassung": 1,
+     "harness": "claude",
+     "kunde": null,
+     "modell": "claude-sonnet-5-5",
+     "route": "cloud-beispiel"
+    }
+   }
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "nachricht": {
+     "art": "Gestartet",
+     "sitzung": "s-1"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Warte",
+   "betrachter": "c1",
+   "bis": {
+    "liste": {
+     "id": "s-1",
+     "zustand": "laeuft"
+    }
+   },
+   "frist": 30,
+   "takt": 16
+  },
+  {
+   "art": "Zustand",
+   "betrachter": "c1"
+  }
+ ],
+ "start": {
+  "anfang": {
+   "personen": {
+    "anna": {
+     "art": "mensch",
+     "rolle": "nutzer"
+    }
+   }
+  },
+  "betrachter": {
+   "ansicht": "fenster",
+   "person": "anna",
+   "raum": "raum-nord"
+  },
+  "deflate": false,
+  "lauf": {
+   "einstellungen": "@einstellungen",
+   "env": {
+    "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}}",
+    "LC_ALL": "C.UTF-8",
+    "PATH": "/usr/bin:/bin",
+    "TERM": "xterm-256color"
+   },
+   "firmenvorgabe": "@firmenvorgabe",
+   "groesse": [
+    120,
+    14
+   ],
+   "programm": "@laufkind",
+   "protokoll": "@protokoll"
+  },
+  "pruefmodus": true,
+  "socket": {
+   "ordner": "@ordner"
+  }
+ }
+}

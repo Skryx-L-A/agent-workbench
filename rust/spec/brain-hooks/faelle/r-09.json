@@ -1,0 +1,58 @@
+{
+  "fall": "R-9",
+  "titel": "leere Frage",
+  "anforderungen": [
+    "A12",
+    "A34",
+    "A49"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "leer",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\"\"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": []
+      }
+    },
+    {
+      "name": "nur-leerraum",
+      "aufruf": [
+        "hook",
+        "recall",
+        "--format",
+        "wb",
+        "--socket",
+        "{socket}"
+      ],
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"ereignis\":\"prompt\",\"text\":\" \\n\\t \"}"
+      },
+      "attrappe": {
+        "antwort": "{\"fallback\":false,\"hits\":[{\"rel\":\"betrieb/presse.md\",\"score\":0.5,\"title\":\"Presse\",\"snippet\":\"Druck 200 bar\",\"match\":\"semantic\",\"cosine\":0.71},{\"rel\":\"betrieb/wartung.md\",\"score\":0.5,\"title\":\"Wartung\",\"snippet\":\"Dienstag\",\"match\":\"semantic\",\"cosine\":0.65}],\"gesperrt\":0}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"kontext\":null}\n",
+        "stderr": "",
+        "anfragen": []
+      }
+    }
+  ]
+}

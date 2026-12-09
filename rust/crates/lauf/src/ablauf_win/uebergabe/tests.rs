@@ -183,7 +183,7 @@ fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
     assert!(!t.contains("11434") && !t.ends_with('\n'), "{t}");
     assert_eq!(
         t,
-        crate::harness::opencode_konfig("qwen3:8b", Some("low"))
+        crate::harness::opencode_konfig("qwen3:8b", Some("low"), None)
             .trim_end()
             .replace("11434", "40001")
             .replace(
@@ -191,6 +191,42 @@ fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
                 &format!("\"baseURL\":\"http://127.0.0.1:40001/v1\",\"apiKey\":\"{SCHEIN}\"")
             )
     );
+}
+
+#[test]
+fn the_entry_of_the_search_keeps_the_base_address_and_its_entry_exactly_once() {
+    // the Unix form with the entry `mcp` (a program path of Unix and one of Windows): both replacements of the form of
+    // Windows still find their place exactly once, and the entry comes through unchanged
+    for such in [
+        "/usr/lib/werkbank/such-mcp",
+        r"C:\Program Files\Werkbank\bin\such-mcp.exe",
+    ] {
+        let unix = crate::harness::opencode_konfig("qwen3:8b", Some("low"), Some(Path::new(such)));
+        assert_eq!(
+            unix.matches(crate::harness::LOKAL_BASIS).count(),
+            1,
+            "{unix}"
+        );
+        assert_eq!(unix.matches("\"baseURL\"").count(), 1, "{unix}");
+        let mit = mit_basis(unix.trim_end(), 40001).expect("base address once");
+        let eintrag = format!("\"baseURL\":\"{}\"", basis(40001));
+        let t = einmal_ersetzen(
+            &mit,
+            &eintrag,
+            &format!("{eintrag},\"apiKey\":\"{SCHEIN}\""),
+        )
+        .expect("entry once");
+        assert!(
+            t.contains(&format!("{eintrag},\"apiKey\":\"{SCHEIN}\"")),
+            "{t}"
+        );
+        let wert: serde_json::Value = serde_json::from_str(&t).expect("JSON");
+        assert_eq!(
+            wert["mcp"]["such-mcp"]["command"],
+            serde_json::json!([such])
+        );
+        assert_eq!(wert["mcp"].as_object().map(serde_json::Map::len), Some(1));
+    }
 }
 
 #[test]

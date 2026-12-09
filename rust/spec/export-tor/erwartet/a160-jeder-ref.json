@@ -1,0 +1,88 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "tag",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "refs-for-main",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "ohne-namen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "tag-freigabe",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "tag-freigabe-fuer-zweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.freigabe_ungueltig",
+   "funde": []
+  },
+  {
+   "name": "leere-liste",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "tag-branchmodell",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_modell",
+   "funde": []
+  },
+  {
+   "name": "tag-muster",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "tag-ticket",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.ticket_fehlt",
+   "funde": []
+  },
+  {
+   "name": "hook-tag",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "hook-tag-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  }
+ ],
+ "gemessen": [
+  "hook-tag: der Tag steht danach nicht am Remote",
+  "hook-tag-freigabe: der Tag steht am Remote, und die Kennung der Freigabe steht vor dem Push in der Liste verbraucht"
+ ]
+}

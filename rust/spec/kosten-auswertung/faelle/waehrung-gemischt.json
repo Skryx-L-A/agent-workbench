@@ -1,0 +1,18 @@
+{
+ "name": "waehrung-gemischt",
+ "anforderungen": ["A86"],
+ "beschreibung": "Zeile 1 in EUR, Zeile 2 in USD. Zwischen Waehrungen gibt es keinen festen Kurs: Der Befehl endet mit ka.waehrung_gemischt an Zeile 2, ohne Summen und ohne Export. Gegenprobe: an-summen (nur EUR).",
+ "einstellung": {"an": true, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:01.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 3, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-1", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 4, "waehrung": "USD", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 65,
+  "stdout": {"code": "ka.waehrung_gemischt", "datei": "gateway-2026-12.jsonl", "ok": false, "zeile": 2},
+  "export": null
+ }
+}

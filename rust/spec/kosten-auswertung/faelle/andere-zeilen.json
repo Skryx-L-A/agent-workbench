@@ -1,0 +1,33 @@
+{
+ "name": "andere-zeilen",
+ "anforderungen": ["A86", "A85"],
+ "beschreibung": "Nur Kostenzeilen mit Ziel zaehlen. Zeile 1 (kanal.abgewiesen) und Zeile 2 (abgelehnt) zaehlen nicht. Zeile 3 (modell.aufruf aus Vertrag 7, ohne projekt und startlast) zaehlt als Aufruf ohne Projekt; ihr Feld kunde wirkt nicht. Zeile 4 (Betriebsart 2, ohne Kostenfelder) zaehlt in ohne_preis. Zeile 5 ist eine Startlast von p-eins.",
+ "einstellung": {"an": true, "budgets": [], "kunden": {"p-eins": "k-eins"}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [
+  {"datei": "gateway-2026-12.jsonl", "zeile": 1, "wert": {"aktionsname": "kanal.abgewiesen", "fassung": 2, "ergebnis": "abgewiesen", "zeit": "2026-12-01T00:00:01.000Z"}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 2, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "abgelehnt", "startlast": false, "zeit": "2026-12-01T00:00:02.000Z", "sitzung": "s-3", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": null, "waehrung": null, "einheit": null}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 3, "wert": {"aktionsname": "modell.aufruf", "fassung": 2, "ergebnis": "ok", "zeit": "2026-12-01T00:00:03.000Z", "sitzung": "s-1", "kunde": "k-beispiel", "route": "cloud-beispiel", "kosten": 8100000, "waehrung": "EUR", "einheit": 9}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 4, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "zeit": "2026-12-01T00:00:04.000Z", "sitzung": "s-2", "route": "cloud-beispiel"}},
+  {"datei": "gateway-2026-12.jsonl", "zeile": 5, "wert": {"aktionsname": "modellweg.aufruf", "fassung": 2, "ergebnis": "weitergereicht", "startlast": true, "zeit": "2026-12-01T00:00:05.000Z", "sitzung": "s-3", "projekt": "p-eins", "route": "lokal-beispiel", "kosten": 2, "waehrung": "EUR", "einheit": 9}}
+ ],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {
+  "exit": 0,
+  "felder": ["kostenzeilen", "gesamt", "je_projekt", "je_kunde"],
+  "stdout": {
+   "kostenzeilen": 3,
+   "gesamt": {"aufrufe": 2, "aufrufkosten": "8100000", "ohne_preis": 1, "startlaeufe": 1, "startlast": "2", "summe": "8100002"},
+   "je_projekt": [
+    {"aufrufe": 0, "aufrufkosten": "0", "kunde": "k-eins", "ohne_preis": 0, "projekt": "p-eins", "startlaeufe": 1, "startlast": "2", "summe": "2"},
+    {"aufrufe": 2, "aufrufkosten": "8100000", "kunde": null, "ohne_preis": 1, "projekt": null, "startlaeufe": 0, "startlast": "0", "summe": "8100000"}
+   ],
+   "je_kunde": [
+    {"aufrufe": 0, "aufrufkosten": "0", "kunde": "k-eins", "ohne_preis": 0, "startlaeufe": 1, "startlast": "2", "summe": "2"},
+    {"aufrufe": 2, "aufrufkosten": "8100000", "kunde": null, "ohne_preis": 1, "startlaeufe": 0, "startlast": "0", "summe": "8100000"}
+   ]
+  },
+  "export": null
+ }
+}

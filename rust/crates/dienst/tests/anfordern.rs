@@ -273,6 +273,16 @@ fn firmenvorgabe(w: &Wegwerf, einst: &Value, lauf: &mut Value) {
     std::fs::write(&datei, inhalt.to_string()).expect("Firmenvorgabe");
     std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o600)).expect("mode");
     lauf["firmenvorgabe"] = json!(datei.to_string_lossy());
+    lauf["protokoll"] = json!(protokoll(w));
+}
+
+/// The folder of the chain `<w>/protokoll` with the mode 0700, for `lauf.protokoll` next to every `lauf.firmenvorgabe` (contract, Nachtrag
+/// 04.12.2026, DI-P3: without it the Firmenvorgabe does not count).
+fn protokoll(w: &Wegwerf) -> String {
+    let ordner = w.0.join("protokoll");
+    std::fs::create_dir_all(&ordner).expect("folder");
+    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    ordner.to_string_lossy().into_owned()
 }
 
 /// [`dienst`] with more keys of `lauf`.

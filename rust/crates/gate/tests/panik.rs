@@ -14,7 +14,9 @@ const WAECHTER: &str = "WB_GATE_TESTPANIK_WAECHTER";
 const DENY: &str = "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n";
 const WB_INTERN: &str =
     "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.intern\",\"grund\":\"Interner Fehler\"}\n";
-const FEHLER: &str = "wb-gate: gate.intern\n";
+const FEHLER: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n";
+const FEHLER_WB: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n";
+const VIEW: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n";
 
 fn programm() -> PathBuf {
     std::env::var_os("GATE_PROGRAMM").map_or_else(
@@ -93,7 +95,7 @@ fn hauptfaden() {
     );
     assert_eq!(
         lauf(befehl("wb", "vor", &[HAUPT]), WB, false),
-        erwartet(70, WB_INTERN, FEHLER)
+        erwartet(70, WB_INTERN, FEHLER_WB)
     );
 }
 
@@ -105,7 +107,7 @@ fn waechter() {
     );
     assert_eq!(
         lauf_offen(befehl("wb", "vor", &[WAECHTER])),
-        erwartet(70, WB_INTERN, FEHLER)
+        erwartet(70, WB_INTERN, FEHLER_WB)
     );
     for art in ["nach", "start"] {
         assert_eq!(
@@ -127,7 +129,7 @@ fn beide_faeden() {
         );
         assert_eq!(
             lauf(befehl("wb", "vor", &[HAUPT, WAECHTER]), WB, false),
-            erwartet(70, WB_INTERN, FEHLER),
+            erwartet(70, WB_INTERN, FEHLER_WB),
             "wb, run {n}"
         );
     }
@@ -139,7 +141,7 @@ fn schreiben_im_hook_scheitert() {
     let r = lauf(befehl("copilot", "vor", &[HAUPT]), COPILOT, true);
     assert_eq!((r.0, r.2.as_str()), (Some(2), FEHLER));
     let r = lauf(befehl("wb", "vor", &[HAUPT]), WB, true);
-    assert_eq!((r.0, r.2.as_str()), (Some(70), FEHLER));
+    assert_eq!((r.0, r.2.as_str()), (Some(70), FEHLER_WB));
 }
 
 /// Without a named place the feature build decides as the delivered program.
@@ -147,6 +149,6 @@ fn schreiben_im_hook_scheitert() {
 fn ohne_stelle() {
     assert_eq!(
         lauf(befehl("copilot", "vor", &[]), COPILOT, false),
-        erwartet(0, "", "")
+        erwartet(0, "", VIEW)
     );
 }

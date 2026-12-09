@@ -1220,6 +1220,7 @@ mod tests {
             gespraeche: None,
             firmenvorgabe: None,
             vorgabe_helfer: None,
+            protokoll: None,
             einschluss_probelauf: None,
             halter_eingerichtet: None,
             firmendatei: None,

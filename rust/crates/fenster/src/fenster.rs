@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use ansicht::kern::{Kern, Sitzung, Wirkung};
 use ansicht::modellwahl::Modellwahl;
 use ansicht::tasten::Deutung;
+use ansicht::ziel::Ruhe;
 use egui::accesskit::{Live, Role};
 use egui::{
     Align, Align2, Color32, CornerRadius, FontId, Frame, Id, Key, Layout, Margin, Modifiers, Pos2,
@@ -212,6 +213,8 @@ struct Bedienung {
     sitzungen: Option<Sitzungsfenster>,
     einstellungen: Option<Seite>,
     menue: Option<(String, Pos2)>,
+    /// A situation asked for the menu of this session: it opens below its row once the row is drawn (pictures, runner).
+    menue_szene: Option<String>,
     rueckfrage: Option<Rueckfrage>,
     kachelform: Kachelform,
     tab: usize,
@@ -232,6 +235,7 @@ impl Default for Bedienung {
             sitzungen: None,
             einstellungen: None,
             menue: None,
+            menue_szene: None,
             rueckfrage: None,
             kachelform: Kachelform::Gekachelt,
             tab: 0,
@@ -263,6 +267,11 @@ pub enum Szene {
     SitzungenGewaehlt(String),
     /// The settings at this page.
     Einstellungen(Seite),
+    /// View "Orchestrator" with a session in each state of the list: running, paused, off, ended (E10, E11); the path adds
+    /// the two resting sessions ([`Weg::ruhende_zeigen`]).
+    Zustaende,
+    /// [`Szene::Zustaende`] with the menu of this session open.
+    Kontextmenue(String),
 }
 
 /// Where the focus of the window came from.
@@ -382,6 +391,8 @@ fn behaelter(ui: &Ui, rolle: Role, name: &str, bnn: Option<&str>) {
 fn zustand_farbe(r: &Rollen, zustand: &str) -> Color32 {
     match zustand {
         "laeuft" => r.laeuft,
+        "pausiert" => r.pausiert,
+        "aus" => r.aus,
         "wartet" => r.wartet,
         "fertig" => r.fertig,
         _ => r.tot,
@@ -389,10 +400,22 @@ fn zustand_farbe(r: &Rollen, zustand: &str) -> Color32 {
 }
 
 fn punkt(ui: &mut Ui, farbe: Color32, voll: bool) {
+    punkt_mit_rand(ui, farbe, None, voll);
+}
+
+/// [`punkt`] with the rim of the paused point of the light set ([`Rollen::rand`]).
+fn punkt_mit_rand(ui: &mut Ui, farbe: Color32, rand: Option<Color32>, voll: bool) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(MASSE.punkt), Sense::hover());
     let p = ui.painter();
     if voll {
         p.circle_filled(rect.center(), MASSE.punkt / 2.0, farbe);
+        if let Some(rand) = rand {
+            p.circle_stroke(
+                rect.center(),
+                MASSE.punkt / 2.0 - 0.5,
+                Stroke::new(1.0, rand),
+            );
+        }
     } else {
         p.circle_stroke(
             rect.center(),
@@ -623,10 +646,30 @@ pub(crate) fn nach_ordner(sitzungen: &[Sitzung], zusatz: &Zusatz) -> Vec<(String
     gruppen
 }
 
-/// The colour of the point of a session, the same in the sidebar and in the window "Sitzungen": running, ended with code
-/// 0, or ended with another code.
+/// The inner margin of the context menu of a session row: the gap between rows of the sidebar (`MASSE.abstand`).
+const MENUE_RAND: i8 = 6;
+/// The inset of the text of an entry inside its button: with [`MENUE_RAND`] it begins `MASSE.zeile_punkt` (15 points) from the edge
+/// of the menu, where the point of a row of the sidebar begins.
+const MENUE_EINZUG: f32 = MASSE.zeile_punkt - MASSE.abstand;
+/// [`MENUE_EINZUG`] as a margin of the hints below the entries.
+const MENUE_EINZUG_RAND: i8 = 9;
+
+/// The place of the context menu of a session row (`rect` the row, `innen` its chosen ground): beside the row, the gap of the sidebar
+/// right of it, at the top of its ground. So it covers no other row, and the window keeps it inside (egui moves an area into the
+/// screen).
+fn menue_anker(rect: Rect, innen: Rect) -> Pos2 {
+    pos2(rect.right() + MASSE.abstand, innen.top())
+}
+
+/// The colour of the point of a session, the same in the sidebar and in the window "Sitzungen": running, paused (yellow, E10),
+/// off (red, E11), ended with code 0, or ended with another code.
 fn sitzung_farbe(r: &Rollen, s: &Sitzung) -> Color32 {
-    if s.laeuft {
+    if let Some(ruhe) = s.ruhe {
+        match ruhe {
+            Ruhe::Pausiert => r.pausiert,
+            Ruhe::Aus => r.aus,
+        }
+    } else if s.laeuft {
         r.laeuft
     } else if s.code == "0" {
         r.gedaempft
@@ -653,11 +696,26 @@ pub(crate) fn zeile_hinweis(m: Option<&Modellwahl>) -> Option<&'static str> {
     m.map(Modellwahl::kurz)
 }
 
+/// The hint of a row of a session: „Aufwachen gescheitert“ when the waking of a resting session failed (E10, E11), else
+/// [`zeile_hinweis`]. The failed waking goes first: it is newer than the choice of model of the start.
+pub(crate) fn sitzung_hinweis(s: &Sitzung, m: Option<&Modellwahl>) -> Option<&'static str> {
+    s.weckfehler
+        .as_ref()
+        .map(|_| ansicht::woerter::AUFWACHEN_GESCHEITERT)
+        .or_else(|| zeile_hinweis(m))
+}
+
+/// The reason in the tooltip and the description of a row: the code of a failed waking, else the reason of the choice of
+/// model ([`Modellwahl::grund`]).
+pub(crate) fn sitzung_grund(s: &Sitzung, m: Option<&Modellwahl>) -> Option<String> {
+    s.weckfehler.clone().or_else(|| m.map(Modellwahl::grund))
+}
+
 /// The name of a row of the sidebar for assistive technology: name, id and state, then the hint like the `aria-label` of
 /// the browser view („…, Modell von der Werkbank gewählt“).
 pub(crate) fn zeile_name(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> String {
     let mut t = format!("{name}, {}, {}", s.id, s.zustand_text());
-    if let Some(h) = zeile_hinweis(m) {
+    if let Some(h) = sitzung_hinweis(s, m) {
         t.push_str(", ");
         t.push_str(h);
     }
@@ -668,7 +726,7 @@ pub(crate) fn zeile_name(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> Str
 /// browser view (`option-zustand`).
 pub(crate) fn option_text(name: &str, s: &Sitzung, m: Option<&Modellwahl>) -> String {
     let mut t = vec![name.to_owned(), s.zustand_text()];
-    t.extend(zeile_hinweis(m).map(str::to_owned));
+    t.extend(sitzung_hinweis(s, m).map(str::to_owned));
     t.join(ansicht::woerter::TRENNER)
 }
 
@@ -1369,7 +1427,12 @@ impl Fenster {
 
     /// The height of the row of session `id` in the sidebar: one line higher with the hint of the choice of model.
     fn zeilenhoehe(&self, id: &str) -> f32 {
-        if self.kern.modellwahl.contains_key(id) {
+        let weckfehler = self
+            .kern
+            .sitzungen
+            .iter()
+            .any(|s| s.id == id && s.weckfehler.is_some());
+        if weckfehler || self.kern.modellwahl.contains_key(id) {
             MASSE.sitzungszeile + MASSE.zeile_hinweis
         } else {
             MASSE.sitzungszeile
@@ -1443,6 +1506,14 @@ impl Fenster {
                 });
             }
             Szene::Einstellungen(seite) => self.b.einstellungen = Some(*seite),
+            Szene::Zustaende | Szene::Kontextmenue(_) => {
+                self.weg.ruhende_zeigen();
+                self.b.mitte = Mitte::Orchestrator;
+                self.merken.inspektor_offen = false;
+                if let Szene::Kontextmenue(id) = s {
+                    self.b.menue_szene = Some(id.clone());
+                }
+            }
         }
     }
 
@@ -1495,11 +1566,31 @@ impl Fenster {
             }
             let w = self.kern.rahmen(r.art, &r.nutz, self.jetzt, self.groesse);
             self.wirkungen(w);
+            self.faltung_merken();
         }
         if !self.weg.offen() && !self.getrennt {
             self.getrennt = true;
             let w = self.kern.ende();
             self.wirkungen(w);
+        }
+    }
+
+    /// A woken session takes the place of its predecessor (DI-R5 point 5): a session whose `fortsetzung_von` names an id that
+    /// is no longer in the list takes that id's place in the remembered order (B19).
+    fn faltung_merken(&mut self) {
+        let gefaltet: Vec<(String, String)> = self
+            .kern
+            .sitzungen
+            .iter()
+            .filter_map(|s| {
+                let alt = s.herkunft.as_ref()?.fortsetzung_von.clone()?;
+                (!self.kern.sitzungen.iter().any(|x| x.id == alt)).then(|| (alt, s.id.clone()))
+            })
+            .collect();
+        for (alt, neu) in gefaltet {
+            if self.merken.umbenennen(&alt, &neu) {
+                self.merken_geaendert = true;
+            }
         }
     }
 
@@ -1988,6 +2079,25 @@ impl Fenster {
             if self.zeigt("B11") {
                 sitzung.push(e(MenueTat::Fortsetzen, "Fortsetzen", !s.laeuft, "B11"));
             }
+            // E10, E11: pausing needs a running session, switching off a running or paused one; both a session that can
+            // be continued
+            let ruhe_frei = s.ruhe_gesperrt().is_none();
+            if self.zeigt("B81") {
+                sitzung.push(e(
+                    MenueTat::Pausieren,
+                    ansicht::woerter::PAUSIEREN,
+                    s.laeuft && ruhe_frei,
+                    "B81",
+                ));
+            }
+            if self.zeigt("B82") {
+                sitzung.push(e(
+                    MenueTat::Abschalten,
+                    ansicht::woerter::ABSCHALTEN,
+                    (s.laeuft || s.ruhe == Some(Ruhe::Pausiert)) && ruhe_frei,
+                    "B82",
+                ));
+            }
             if self.zeigt("B12") {
                 sitzung.push(e(MenueTat::Umbenennen, "Namen ändern …", true, "B12"));
             }
@@ -1995,7 +2105,7 @@ impl Fenster {
                 sitzung.push(e(
                     MenueTat::Schliessen,
                     "Sitzung schließen",
-                    s.laeuft,
+                    !s.beendet(),
                     "B15",
                 ));
             }
@@ -2003,7 +2113,7 @@ impl Fenster {
                 sitzung.push(e(
                     MenueTat::Loeschen,
                     "Endgültig löschen …",
-                    !s.laeuft,
+                    s.beendet(),
                     "B16",
                 ));
             }
@@ -2091,14 +2201,28 @@ impl Fenster {
                     self.b.rueckfrage = Some(Rueckfrage::Umbenennen(s.id.clone(), alt));
                 }
             }
+            MenueTat::Pausieren => {
+                if let Some(s) = aktiv.filter(|s| s.laeuft && s.ruhe_gesperrt().is_none()) {
+                    let w = self.kern.pausieren(&s.id);
+                    self.wirkungen(w);
+                }
+            }
+            MenueTat::Abschalten => {
+                if let Some(s) = aktiv.filter(|s| {
+                    (s.laeuft || s.ruhe == Some(Ruhe::Pausiert)) && s.ruhe_gesperrt().is_none()
+                }) {
+                    let w = self.kern.abschalten(&s.id);
+                    self.wirkungen(w);
+                }
+            }
             MenueTat::Schliessen => {
-                if let Some(s) = aktiv.filter(|s| s.laeuft) {
+                if let Some(s) = aktiv.filter(|s| !s.beendet()) {
                     let w = self.kern.beenden(&s.id);
                     self.wirkungen(w);
                 }
             }
             MenueTat::Loeschen => {
-                if let Some(s) = aktiv.filter(|s| !s.laeuft) {
+                if let Some(s) = aktiv.filter(Sitzung::beendet) {
                     self.b.rueckfrage = Some(Rueckfrage::Loeschen(s.id.clone()));
                 }
             }
@@ -2520,12 +2644,13 @@ impl Fenster {
         let gewaehlt = self.kern.aktiv.as_deref() == Some(id);
         // the choice of model at the start (field `modellwahl`): a quiet third line, the reason as tooltip and description
         let modellwahl = self.kern.modellwahl.get(id).cloned();
-        let hinweis = zeile_hinweis(modellwahl.as_ref());
+        let hinweis = sitzung_hinweis(&s, modellwahl.as_ref());
+        let grund = sitzung_grund(&s, modellwahl.as_ref());
         let breite = ui.available_width();
         let (rect, resp) =
             ui.allocate_exact_size(vec2(breite, self.zeilenhoehe(id)), Sense::click_and_drag());
-        let resp = match &modellwahl {
-            Some(m) => resp.on_hover_text(m.grund()),
+        let resp = match &grund {
+            Some(g) => resp.on_hover_text(g.as_str()),
             None => resp,
         };
         let innen = rect.shrink2(vec2(MASSE.innen, 0.5));
@@ -2549,7 +2674,14 @@ impl Fenster {
             innen.left() + MASSE.zeile_punkt + MASSE.punkt / 2.0,
             oben + 8.0,
         );
-        symbole::punkt(ui, punkt_mitte, farbe, s.laeuft);
+        // a resting session keeps a full point in its colour; only an ended one has the ring (E10, E11)
+        symbole::punkt_mit_rand(
+            ui,
+            punkt_mitte,
+            farbe,
+            r.rand(farbe),
+            s.laeuft || s.ruhe.is_some(),
+        );
         let x = innen.left() + MASSE.zeile_text;
         let breite = innen.right() - MASSE.innen - x;
         text_gekuerzt(
@@ -2580,7 +2712,6 @@ impl Fenster {
             );
         }
         let label = zeile_name(&name, &s, modellwahl.as_ref());
-        let grund = modellwahl.as_ref().map(Modellwahl::grund);
         ui.ctx().accesskit_node_builder(resp.id, |n| {
             n.set_role(Role::Button);
             n.set_label(label);
@@ -2594,15 +2725,23 @@ impl Fenster {
         self.halt(LEISTE, &resp);
         self.fokus_nehmen(&resp, &FokusZiel::Sitzung(id.to_owned()));
         if resp.clicked() {
-            let w = self.kern.waehle(id, self.groesse);
+            let mut w = self.kern.waehle(id, self.groesse);
+            // E10: a click wakes a paused session, once the path carries the events of L12 (OF8)
+            if self.hat(12) {
+                w.extend(self.kern.wecken_bei_klick(id));
+            }
             self.wirkungen(w);
             self.kachel_abo.clear();
         }
+        // the menu stands beside its row, at the top of it: it keeps the inset of the sidebar from the edge of the window and covers no
+        // other row (rust/spec/VERTRAEGE.md, Nachtrag 08.12.2026 point 5); the same place for the pointer and for the keys
+        let anker = menue_anker(rect, innen);
+        if self.b.menue_szene.as_deref() == Some(id) {
+            self.b.menue_szene = None;
+            self.b.menue = Some((id.to_owned(), anker));
+        }
         if resp.secondary_clicked() || (menue_taste && resp.has_focus()) {
-            self.b.menue = Some((
-                id.to_owned(),
-                resp.interact_pointer_pos().unwrap_or(rect.left_bottom()),
-            ));
+            self.b.menue = Some((id.to_owned(), anker));
         }
         // B19: drag to reorder, remembered per device
         if resp.drag_started() {
@@ -2698,7 +2837,12 @@ impl Fenster {
             && let Some(s) = self.kern.aktive_sitzung().cloned()
         {
             let kopf = Rect::from_min_size(flaeche.min, vec2(flaeche.width(), MASSE.pane_kopf));
-            let zustand = if s.laeuft { "laeuft" } else { "beendet" };
+            let zustand = match s.ruhe {
+                Some(Ruhe::Pausiert) => "pausiert",
+                Some(Ruhe::Aus) => "aus",
+                None if s.laeuft => "laeuft",
+                None => "beendet",
+            };
             self.pane_kopf(
                 ui,
                 r,
@@ -3090,7 +3234,13 @@ impl Fenster {
             );
             ui.spacing_mut().item_spacing.x = MASSE.abstand + 2.0;
             ui.add_space(MASSE.innen);
-            punkt(ui, zustand_farbe(r, zustand), zustand == "laeuft");
+            let farbe = zustand_farbe(r, zustand);
+            punkt_mit_rand(
+                ui,
+                farbe,
+                r.rand(farbe),
+                matches!(zustand, "laeuft" | "pausiert" | "aus"),
+            );
             // the role in the bold cut, as today (`fontWeight(.semibold)`)
             ui.label(
                 RichText::new(rolle)
@@ -3523,100 +3673,145 @@ impl Fenster {
                 .order(egui::Order::Foreground)
                 .fixed_pos(pos)
                 .show(&ctx, |ui| {
-                    Frame::menu(ui.style()).fill(r.erhoben).show(ui, |ui| {
-                        ui.set_width(220.0);
-                        ui.scope_builder(UiBuilder::new().id_salt("menue-inhalt"), |ui| {
-                            behaelter(ui, Role::Menu, "Sitzung", None);
-                            let eintrag = |ui: &mut Ui,
-                                           text: &str,
-                                           bnn: &str,
-                                           an: bool,
-                                           grund: &str|
-                             -> bool {
-                                let k = ui.add_enabled(
-                                    an,
-                                    egui::Button::new(text)
-                                        .frame(false)
-                                        .min_size(vec2(200.0, 24.0)),
-                                );
-                                let k = if an || grund.is_empty() {
-                                    k
-                                } else {
-                                    k.on_disabled_hover_text(grund)
+                    Frame::menu(ui.style())
+                        .fill(r.erhoben)
+                        .inner_margin(Margin::same(MENUE_RAND))
+                        .show(ui, |ui| {
+                            ui.set_width(220.0);
+                            // the text of an entry begins where the point of a row of the sidebar begins
+                            ui.spacing_mut().button_padding.x = MENUE_EINZUG;
+                            ui.scope_builder(UiBuilder::new().id_salt("menue-inhalt"), |ui| {
+                                behaelter(ui, Role::Menu, "Sitzung", None);
+                                let eintrag = |ui: &mut Ui,
+                                               text: &str,
+                                               bnn: &str,
+                                               an: bool,
+                                               grund: &str|
+                                 -> bool {
+                                    let k = ui.add_enabled(
+                                        an,
+                                        // the frame only under the pointer: it keeps the inset of the button (a button
+                                        // without a frame has none)
+                                        egui::Button::new(text)
+                                            .frame(true)
+                                            .frame_when_inactive(false)
+                                            .min_size(vec2(200.0, 24.0)),
+                                    );
+                                    let k = if an || grund.is_empty() {
+                                        k
+                                    } else {
+                                        k.on_disabled_hover_text(grund)
+                                    };
+                                    ui.ctx().accesskit_node_builder(k.id, |n| {
+                                        n.set_role(Role::MenuItem);
+                                        n.set_author_id(bnn.to_owned());
+                                        if !an && !grund.is_empty() {
+                                            n.set_description(grund.to_owned());
+                                        }
+                                    });
+                                    k.clicked()
                                 };
-                                ui.ctx().accesskit_node_builder(k.id, |n| {
-                                    n.set_role(Role::MenuItem);
-                                    n.set_author_id(bnn.to_owned());
-                                    if !an && !grund.is_empty() {
-                                        n.set_description(grund.to_owned());
-                                    }
-                                });
-                                k.clicked()
-                            };
-                            let beendet = !s.laeuft;
-                            if beendet
-                                && self.zeigt("B11")
-                                && eintrag(ui, "Fortsetzen", "B11", true, "")
-                            {
-                                self.senden(&json!({"art": "Fortsetzen", "sitzung": id}));
-                                zu = true;
-                            }
-                            if self.zeigt("B12") && eintrag(ui, "Namen ändern …", "B12", true, "")
-                            {
-                                let alt = self
-                                    .zusatz
-                                    .sitzung(&id)
-                                    .map(|x| x.name.clone())
-                                    .unwrap_or_default();
-                                self.b.rueckfrage = Some(Rueckfrage::Umbenennen(id.clone(), alt));
-                                zu = true;
-                            }
-                            if self.zeigt("B15")
-                                && eintrag(
-                                    ui,
-                                    "Sitzung schließen",
-                                    "B15",
-                                    !beendet,
-                                    "Sitzung ist beendet",
-                                )
-                            {
-                                let w = self.kern.beenden(&id);
-                                self.wirkungen(w);
-                                zu = true;
-                            }
-                            if beendet
-                                && s.code != "0"
-                                && self.zeigt("B17")
-                                && eintrag(ui, "Wiederbeleben …", "B17", true, "")
-                            {
-                                self.b.rueckfrage = Some(Rueckfrage::Wiederbeleben(id.clone()));
-                                zu = true;
-                            }
-                            if beendet
-                                && self.zeigt("B16")
-                                && eintrag(ui, "Endgültig löschen …", "B16", true, "")
-                            {
-                                self.b.rueckfrage = Some(Rueckfrage::Loeschen(id.clone()));
-                                zu = true;
-                            }
-                            if self.zeigt("B19") {
-                                let h = ui.label(
-                                    RichText::new("Ziehen ordnet die Sitzungen")
-                                        .size(MASSE.schrift_klein)
-                                        .color(r.gedaempft),
-                                );
-                                kennung(ui, h.id, "B19");
-                            }
-                            if self.zeigt("B76") {
-                                let h = ui.label(
-                                    RichText::new("Escape schließt")
-                                        .size(MASSE.schrift_klein)
-                                        .color(r.gedaempft),
-                                );
-                                kennung(ui, h.id, "B76");
-                            }
+                                // E10, E11: a resting session is neither running nor ended; „Fortsetzen“ wakes it
+                                let beendet = s.beendet();
+                                if !s.laeuft
+                                    && self.zeigt("B11")
+                                    && eintrag(ui, "Fortsetzen", "B11", true, "")
+                                {
+                                    self.senden(&json!({"art": "Fortsetzen", "sitzung": id}));
+                                    zu = true;
+                                }
+                                let gesperrt = s.ruhe_gesperrt();
+                                if s.laeuft
+                                    && self.zeigt("B81")
+                                    && eintrag(
+                                        ui,
+                                        ansicht::woerter::PAUSIEREN,
+                                        "B81",
+                                        gesperrt.is_none(),
+                                        gesperrt.unwrap_or(""),
+                                    )
+                                {
+                                    let w = self.kern.pausieren(&id);
+                                    self.wirkungen(w);
+                                    zu = true;
+                                }
+                                if (s.laeuft || s.ruhe == Some(Ruhe::Pausiert))
+                                    && self.zeigt("B82")
+                                    && eintrag(
+                                        ui,
+                                        ansicht::woerter::ABSCHALTEN,
+                                        "B82",
+                                        gesperrt.is_none(),
+                                        gesperrt.unwrap_or(""),
+                                    )
+                                {
+                                    let w = self.kern.abschalten(&id);
+                                    self.wirkungen(w);
+                                    zu = true;
+                                }
+                                if self.zeigt("B12")
+                                    && eintrag(ui, "Namen ändern …", "B12", true, "")
+                                {
+                                    let alt = self
+                                        .zusatz
+                                        .sitzung(&id)
+                                        .map(|x| x.name.clone())
+                                        .unwrap_or_default();
+                                    self.b.rueckfrage =
+                                        Some(Rueckfrage::Umbenennen(id.clone(), alt));
+                                    zu = true;
+                                }
+                                if self.zeigt("B15")
+                                    && eintrag(
+                                        ui,
+                                        "Sitzung schließen",
+                                        "B15",
+                                        !beendet,
+                                        "Sitzung ist beendet",
+                                    )
+                                {
+                                    let w = self.kern.beenden(&id);
+                                    self.wirkungen(w);
+                                    zu = true;
+                                }
+                                if beendet
+                                    && s.code != "0"
+                                    && self.zeigt("B17")
+                                    && eintrag(ui, "Wiederbeleben …", "B17", true, "")
+                                {
+                                    self.b.rueckfrage = Some(Rueckfrage::Wiederbeleben(id.clone()));
+                                    zu = true;
+                                }
+                                if beendet
+                                    && self.zeigt("B16")
+                                    && eintrag(ui, "Endgültig löschen …", "B16", true, "")
+                                {
+                                    self.b.rueckfrage = Some(Rueckfrage::Loeschen(id.clone()));
+                                    zu = true;
+                                }
+                                // the hints in the inset of the entries
+                                Frame::NONE
+                                    .inner_margin(Margin::symmetric(MENUE_EINZUG_RAND, 2))
+                                    .show(ui, |ui| {
+                                        if self.zeigt("B19") {
+                                            let h = ui.label(
+                                                RichText::new("Ziehen ordnet die Sitzungen")
+                                                    .size(MASSE.schrift_klein)
+                                                    .color(r.gedaempft),
+                                            );
+                                            kennung(ui, h.id, "B19");
+                                        }
+                                        if self.zeigt("B76") {
+                                            let h = ui.label(
+                                                RichText::new("Escape schließt")
+                                                    .size(MASSE.schrift_klein)
+                                                    .color(r.gedaempft),
+                                            );
+                                            kennung(ui, h.id, "B76");
+                                        }
+                                    });
+                            });
                         });
-                    });
                 });
             if zu
                 || (ctx.input(|i| i.pointer.any_click())
@@ -3764,7 +3959,7 @@ impl Fenster {
         );
         let beenden_grund = match &s {
             None => T_KEINE_GEWAEHLT,
-            Some(s) if !s.laeuft => T_IST_BEENDET,
+            Some(s) if s.beendet() => T_IST_BEENDET,
             Some(_) => "",
         };
         let fortsetzen_grund = fortsetzen_grund(s.as_ref());
@@ -3924,11 +4119,12 @@ impl Fenster {
                                     .rect_filled(rect, rad, r.wahl.gamma_multiply(0.5));
                             }
                             let farbe = sitzung_farbe(r, &s);
-                            symbole::punkt(
+                            symbole::punkt_mit_rand(
                                 ui,
                                 pos2(rect.left() + 10.0 + MASSE.punkt / 2.0, rect.center().y),
                                 farbe,
-                                s.laeuft,
+                                r.rand(farbe),
+                                s.laeuft || s.ruhe.is_some(),
                             );
                             text_gekuerzt(
                                 ui,
@@ -5282,6 +5478,21 @@ mod tests {
     use super::*;
     use crate::ziel::Schutz;
 
+    #[test]
+    fn the_context_menu_keeps_the_insets_of_the_sidebar_beside_its_row() {
+        // the margin is the gap of the sidebar, the text of an entry begins where the point of a row begins
+        assert!((f32::from(MENUE_RAND) - MASSE.abstand).abs() < f32::EPSILON);
+        assert!((f32::from(MENUE_RAND) + MENUE_EINZUG - MASSE.zeile_punkt).abs() < f32::EPSILON);
+        assert!((f32::from(MENUE_EINZUG_RAND) - MENUE_EINZUG).abs() < f32::EPSILON);
+        // beside the row of the sidebar (0 to 240 wide), at the top of its chosen ground
+        let zeile = Rect::from_min_size(pos2(0.0, 100.0), vec2(MASSE.leiste, MASSE.sitzungszeile));
+        let innen = zeile.shrink2(vec2(MASSE.innen, 0.5));
+        assert_eq!(
+            menue_anker(zeile, innen),
+            pos2(MASSE.leiste + MASSE.abstand, 100.5)
+        );
+    }
+
     fn sitzung(id: &str, laeuft: bool, code: &str) -> Sitzung {
         Sitzung {
             id: id.to_owned(),
@@ -5293,6 +5504,9 @@ mod tests {
             code: code.to_owned(),
             nr: None,
             herkunft: None,
+            ruhe: None,
+            eingang: 0,
+            weckfehler: None,
         }
     }
 

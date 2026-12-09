@@ -1,0 +1,83 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "autor-name",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "kunde",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "committer-name",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "host",
+     "eintrag": 1
+    }
+   ]
+  },
+  {
+   "name": "zweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": null,
+     "datei": null,
+     "zeile": null,
+     "art": "kunde",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "tag",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.sperrliste",
+   "funde": [
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": null,
+     "commit": null,
+     "datei": null,
+     "zeile": null,
+     "art": "kunde",
+     "eintrag": 2
+    }
+   ]
+  },
+  {
+   "name": "sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Kein Fund nennt Name, Anschrift oder Zweig; ein Fund im Zweig hat weder aenderung noch commit"
+ ]
+}

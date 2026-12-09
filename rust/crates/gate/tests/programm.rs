@@ -109,7 +109,7 @@ fn erlaubt_im_format_wb() {
         (
             Some(0),
             "{\"entscheidung\":\"erlaubt\"}\n".to_owned(),
-            String::new()
+            "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"read\",\"werkzeugklasse\":\"lesen\"}\n".to_owned()
         )
     );
 }
@@ -196,6 +196,13 @@ const COPILOT_JA: &str = r#"{"sessionId":"s-1","timestamp":1795179600000,"cwd":"
 #[cfg(unix)]
 const WB_NEIN: &str =
     r#"{"fassung":1,"harness":"pi","werkzeug":"gibt_es_nicht","eingabe":{},"cwd":"/p"}"#;
+/// The log lines of these three on stderr (section 15.1).
+#[cfg(unix)]
+const NEIN_ZEILE: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n";
+#[cfg(unix)]
+const JA_ZEILE: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n";
+#[cfg(unix)]
+const UNBEKANNT_ZEILE: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n";
 #[cfg(unix)]
 const VOR_COPILOT: [&str; 5] = ["pruefe", "--format", "copilot", "--ereignis", "vor"];
 #[cfg(unix)]
@@ -262,18 +269,18 @@ fn geschlossen(args: &[&str]) -> Command {
 #[cfg(unix)]
 #[test]
 fn stdout_ohne_leser() {
-    let nein = "wb-gate: gate.pfad_ausserhalb\n";
+    let nein = NEIN_ZEILE;
     assert_eq!(
         lauf_ohne_stdout(|| direkt(&VOR_COPILOT), Stdio::piped, true, COPILOT_NEIN),
         (Some(2), nein.to_owned())
     );
     assert_eq!(
         lauf_ohne_stdout(|| direkt(&VOR_COPILOT), Stdio::piped, true, COPILOT_JA),
-        (Some(0), String::new())
+        (Some(0), JA_ZEILE.to_owned())
     );
     assert_eq!(
         lauf_ohne_stdout(|| direkt(&VOR_WB), Stdio::piped, true, WB_NEIN),
-        (Some(1), "wb-gate: gate.werkzeug_unbekannt\n".to_owned())
+        (Some(1), UNBEKANNT_ZEILE.to_owned())
     );
 }
 
@@ -282,7 +289,7 @@ fn stdout_ohne_leser() {
 #[cfg(unix)]
 #[test]
 fn stdout_geschlossen() {
-    let nein = (Some(2), "wb-gate: gate.pfad_ausserhalb\n".to_owned());
+    let nein = (Some(2), NEIN_ZEILE.to_owned());
     assert_eq!(
         lauf_ohne_stdout(
             || geschlossen(&VOR_COPILOT),

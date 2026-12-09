@@ -213,7 +213,7 @@ pub fn opencode_konfig(
     let eintrag = format!("\"baseURL\":\"{}\"", basis(port));
     einmal_ersetzen(
         &mit_basis(
-            crate::harness::opencode_konfig(modell, effort).trim_end(),
+            crate::harness::opencode_konfig(modell, effort, None).trim_end(),
             port,
         )?,
         &eintrag,

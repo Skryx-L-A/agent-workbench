@@ -20,6 +20,52 @@
                    "items": {"type": "string", "pattern": "^(?=[\\t -~]*[!-~])[\\t -~]{1,256}$"}}
    }
   },
+  "pflichtendatei": {
+   "description": "Pflichtendatei, Fassung 1, wie sie regelebenen::pflichten::datei schreibt (README Abschnitt 15.19; A77, A78). Nicht im Schema: Byteform RFC 8785, Sortierung der Orte, Zeilenende.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["entwurf_sperrt", "entwurfsmarkierung", "fassung", "ki_kennzeichnung"],
+   "properties": {
+    "entwurf_sperrt": {"type": "boolean"},
+    "entwurfsmarkierung": {"type": "boolean"},
+    "fassung": {"const": 1},
+    "ki_kennzeichnung": {
+     "type": "object", "maxProperties": 256, "propertyNames": {"pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+     "additionalProperties": {
+      "type": "object", "additionalProperties": false, "required": ["orte", "text"],
+      "properties": {
+       "orte": {"type": "array", "minItems": 1, "maxItems": 2, "uniqueItems": true, "items": {"enum": ["doku", "quelltext"]}},
+       "text": {"type": "string", "minLength": 1, "pattern": "^[^\\u0000-\\u001f\\u007f]*[^\\u0000-\\u0020\\u007f][^\\u0000-\\u001f\\u007f]*$"}
+      }
+     }
+    }
+   }
+  },
+  "inventar_eintrag": {
+   "description": "Ein Eintrag des Inventars (README Abschnitt 15.19; A94): art und name, dazu genau fünf Felder; leere Pflegefelder sind null.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["art", "name", "klasse", "zweck", "verantwortlich", "status", "pruefdatum"],
+   "properties": {
+    "art": {"enum": ["route", "modell", "harness", "mcp"]},
+    "name": {"type": "string", "minLength": 1, "maxLength": 128},
+    "klasse": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "zweck": {"type": ["string", "null"], "minLength": 1},
+    "verantwortlich": {"type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"},
+    "status": {"enum": ["aktiv", "in_pruefung", "ausser_betrieb", null]},
+    "pruefdatum": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+   }
+  },
+  "inventar": {
+   "description": "Inventar, Fassung 1, wie es regelebenen::inventar::inventar schreibt (README Abschnitt 15.19; A94). Nicht im Schema: Byteform RFC 8785, Reihenfolge, jedes Paar aus art und name genau einmal.",
+   "type": "object",
+   "additionalProperties": false,
+   "required": ["eintraege", "fassung"],
+   "properties": {
+    "eintraege": {"type": "array", "items": {"$ref": "#/$defs/inventar_eintrag"}},
+    "fassung": {"const": 1}
+   }
+  },
   "kosten_preis": {
    "description": "Preis eines Aufrufs je Route und Modell (README Abschnitt 15.16, A85), wie regelebenen::kosten::Preis::bytes ihn schreibt und Lauf starten ihn an den Modellweg reicht. Nicht im Schema: Byteform RFC 8785 ohne Zeilenende.",
    "type": "object",

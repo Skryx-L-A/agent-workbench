@@ -129,17 +129,22 @@ db-urls = ["https://github.com/rustsec/advisory-db"]
 # Second line behind the 14 day limit of gates.sh (which counts from the fetch): cargo-deny itself refuses a database
 # whose newest commit is older than this. The upstream longest quiet time in 2026 was 5.8 days.
 maximum-db-staleness = "P30D"
-# Levels (decision of the orchestrator of the Werkbank, 04.12.2026): only a vulnerability blocks the delivery build and the export.
-# cargo-deny 0.21 reports every advisory as an error and has no level "warn" for unmaintained and unsound (these two take only a
-# scope), so these levels keep the findings in the report and tools/advisories-urteil.py, called by gates.sh, decides what blocks:
-# a vulnerability does, an unmaintained or unsound advisory, a notice and a yanked package are listed and never block. The report
+# Levels (decision of the orchestrator of the Werkbank, 04.12.2026; changed by a decision of the orchestrator, 08.12.2026): a
+# vulnerability and an unsound advisory block the delivery build and the export (alt: only a vulnerability, unsound was listed and
+# never blocked). cargo-deny 0.21 reports every advisory as an error and has no level "warn" for unmaintained and unsound (these two
+# take only a scope), so these levels keep the findings in the report and tools/advisories-urteil.py, called by gates.sh with its
+# mode, decides what blocks: in the strict mode (advisories-streng) a vulnerability and an unsound advisory do, in the merge mode
+# (advisories) only a vulnerability, as a yellow report; an unmaintained advisory, a notice and a yanked package are listed and
+# never block. The scope of unsound is "all" (decision of the orchestrator, 08.12.2026; alt: "workspace", which reported only an
+# unsound advisory of a direct dependency of a workspace crate, so a transitive one could never block; measured on development
+# on 08.12.2026 with "all": no unsound advisory). The report
 # of 04.12.2026 on development: RUSTSEC-2026-0370, -0371 and -0372 (zvariant, zbus_names and zvariant_derive, unmaintained, merged
 # into zbus 6, no safe upgrade, Linux graph only, through fenster -> eframe 0.37.0 -> accesskit_unix) and pin-project-lite 0.2.17
 # (yanked, through dioxus-core and ansicht). No exception per ID stands here for them. On 05.12.2026 Cargo.lock moved
 # pin-project-lite to 0.2.19: the index of crates.io marks every version from 0.2.1 to 0.2.18 as yanked, 0.2.19 is not, and
 # its rust-version (1.37) is the same. The three zbus advisories stay in the report until accesskit_unix moves to zbus 6.
 unmaintained = "all"
-unsound = "workspace"
+unsound = "all"
 yanked = "warn"
 # Exceptions are only for vulnerabilities, each on one line with the reason and the date of the entry; gates.sh is red for an
 # entry in another form. An entry that matches no package is reported by cargo-deny as unused.

@@ -1,0 +1,1825 @@
+//! The visible cases of the contract (`rust/spec/export-tor/faelle/` and `erwartet/`): every step of every built case against
+//! the built program `wb-export-tor`, or, for the cases of a function and of the options, against the library. The cases are
+//! the source; this file holds no second list of expectations.
+//!
+//! For every step of every case that runs the program the rule of contract section 6.3 (confidentiality) holds as well: stdout,
+//! stderr and the log line hold no value of the block list, no line of a file with a finding of stages 12 to 14, no name and no
+//! address of a commit, no pattern of an identity and no forbidden trailer name. A line of fewer than three characters is not
+//! looked for (it would be found in any output by chance).
+//!
+//! The steps over the hook `pre-push` (field `weg`) and the start check (side `einrichtung`) run with a real git in a folder of
+//! their own below the temporary folder of the system, with remotes of their own (never in a repository of the workbench): the
+//! hook folder holds a `pre-push` that calls the built program and keeps its answer, and `hook.json` names the files of the
+//! step. The cases of the gate (side `befehl`) run in `rust/crates/gate/tests/push.rs`. A case whose connection is not built
+//! would stay in `faelle-ausstehend/`; the second test names them with the reason and fails when the list and the folder
+//! differ.
+//!
+//! `EXPORTTOR_FAELLE` and `EXPORTTOR_PROGRAMM` may name the folder of the contract and the program, for a run of the built test
+//! on another machine; without them the folder of the workspace and the program of this build are used.
+
+#![allow(clippy::print_stdout)]
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use exporttor::code::{ALLE_CODES, Code};
+use exporttor::eingabe::{Datei, DateiArt, Eingabe, Seite};
+use exporttor::entscheid::entscheide_mit;
+use exporttor::fund::Fund;
+use exporttor::kennzeichnung::{Aufrufer, abnehmen, kennzeichnung, markiere};
+use exporttor::optionen::Optionen;
+use exporttor::pflichten::{Pflichten, Regel};
+use exporttor::protokoll;
+use serde_json::{Map, Value, json};
+
+/// The guard of a step: a program that does not end by then is killed and the step fails (no test hangs).
+const WACHE: Duration = Duration::from_secs(120);
+
+/// The cases that wait for a connection that is not built, with the reason. Hook, module `push` of `gate` and start check are
+/// built: none.
+const NICHT_GEBAUT: [(&str, &str); 0] = [];
+
+/// The cases of the push stage of the gate (side `befehl`): `rust/crates/gate/tests/push.rs` runs them against
+/// `gate::push::pruefe_befehl`; this file only checks that it is these five.
+const IM_GATE: [&str; 5] = [
+    "g-erlaubt",
+    "g-git-config-env",
+    "g-hookpfad",
+    "g-no-verify",
+    "g-unklar",
+];
+
+fn spec() -> PathBuf {
+    std::env::var_os("EXPORTTOR_FAELLE").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/export-tor"),
+        PathBuf::from,
+    )
+}
+
+fn programm() -> PathBuf {
+    std::env::var_os("EXPORTTOR_PROGRAMM").map_or_else(
+        || PathBuf::from(env!("CARGO_BIN_EXE_wb-export-tor")),
+        PathBuf::from,
+    )
+}
+
+/// The pairs of a case folder and its expectation folder, as `(name, case, expectation)`, sorted by name.
+fn paare(faelle: &str, erwartet: &str) -> Vec<(String, Value, Value)> {
+    let (f, e) = (spec().join(faelle), spec().join(erwartet));
+    let Ok(verz) = fs::read_dir(&f) else {
+        return Vec::new();
+    };
+    let mut namen: Vec<String> = verz
+        .filter_map(Result::ok)
+        .filter_map(|d| {
+            d.file_name()
+                .to_str()
+                .and_then(|n| n.strip_suffix(".json"))
+                .map(str::to_owned)
+        })
+        .collect();
+    namen.sort();
+    namen
+        .into_iter()
+        .map(|n| {
+            let lesen = |p: PathBuf| -> Value {
+                serde_json::from_str(
+                    &fs::read_to_string(&p).unwrap_or_else(|x| panic!("{}: {x}", p.display())),
+                )
+                .unwrap_or_else(|x| panic!("{}: {x}", p.display()))
+            };
+            let (fall, erw) = (
+                lesen(f.join(format!("{n}.json"))),
+                lesen(e.join(format!("{n}.json"))),
+            );
+            (n, fall, erw)
+        })
+        .collect()
+}
+
+/// A fresh folder of this test run below the temporary folder of cargo.
+fn arbeitsordner(name: &str) -> PathBuf {
+    static NR: AtomicUsize = AtomicUsize::new(0);
+    let d = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
+        "exporttor-faelle-{}-{}-{name}",
+        std::process::id(),
+        NR.fetch_add(1, Ordering::SeqCst)
+    ));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).expect("work folder");
+    d
+}
+
+fn sha256(text: &str) -> String {
+    formate::kette::sha256_hex(text.as_bytes())
+}
+
+/// The placeholders of contract section 16: `{wurzel}`, `{nutzer}`, `{ssh}` and `{sha256:<text>}`.
+fn ersetze(v: &mut Value, wurzel: &str) {
+    match v {
+        Value::String(s) => {
+            // `{ssh}` is the name of the ssh folder: a case file never holds it whole (the scan of the checker).
+            let mut aus = s
+                .replace("{wurzel}", wurzel)
+                .replace("{nutzer}", "git")
+                .replace("{ssh}", ".ssh");
+            while let Some(a) = aus.find("{sha256:") {
+                let Some(ende) = aus[a..].find('}') else {
+                    break;
+                };
+                let hash = sha256(&aus[a + "{sha256:".len()..a + ende]);
+                aus.replace_range(a..=a + ende, &hash);
+            }
+            *s = aus;
+        }
+        Value::Array(l) => l.iter_mut().for_each(|x| ersetze(x, wurzel)),
+        Value::Object(o) => o.values_mut().for_each(|x| ersetze(x, wurzel)),
+        _ => {}
+    }
+}
+
+/// RFC 8785 for the values of the cases (integers, texts, lists and objects): the keys sorted, no blanks.
+fn kanon(v: &Value) -> String {
+    match v {
+        Value::Array(l) => format!("[{}]", l.iter().map(kanon).collect::<Vec<_>>().join(",")),
+        Value::Object(o) => {
+            let sortiert: BTreeMap<&String, &Value> = o.iter().collect();
+            let teile: Vec<String> = sortiert
+                .iter()
+                .map(|(k, w)| format!("{}:{}", serde_json::to_string(k).expect("key"), kanon(w)))
+                .collect();
+            format!("{{{}}}", teile.join(","))
+        }
+        andere => serde_json::to_string(andere).expect("value"),
+    }
+}
+
+fn hex_bytes(h: &str) -> Vec<u8> {
+    (0..h.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&h[i..i + 2], 16).expect("hex"))
+        .collect()
+}
+
+/// The bytes of a content in a case: `text`, `teile` (joined without a separator) or `hex`.
+fn inhalt_bytes(inhalt: &Value) -> Vec<u8> {
+    if let Some(t) = inhalt.get("text") {
+        return t.as_str().expect("text").as_bytes().to_vec();
+    }
+    if let Some(t) = inhalt.get("teile") {
+        return t
+            .as_array()
+            .expect("teile")
+            .iter()
+            .map(|x| x.as_str().expect("teil"))
+            .collect::<String>()
+            .into_bytes();
+    }
+    hex_bytes(inhalt.get("hex").and_then(Value::as_str).expect("hex"))
+}
+
+/// The input as the program wants it: a content in parts becomes one text.
+fn eingabe_fuer_programm(eingabe: &Value) -> Value {
+    let mut e = eingabe.clone();
+    if let Some(l) = e.get_mut("aenderungen").and_then(Value::as_array_mut) {
+        for a in l {
+            if let Some(i) = a.get_mut("inhalt").filter(|i| i.get("teile").is_some()) {
+                *i = json!({"text": String::from_utf8(inhalt_bytes(i)).expect("parts are text")});
+            }
+        }
+    }
+    e
+}
+
+/// The bytes of `stdin` of a step: `text`, `hex` or a filler between a head and a tail up to a length.
+fn stdin_bytes(stdin: &Value) -> Vec<u8> {
+    if let Some(vorne) = stdin.get("vorne") {
+        let mut b = vorne.as_str().expect("vorne").as_bytes().to_vec();
+        let hinten = stdin["hinten"].as_str().expect("hinten").as_bytes();
+        let laenge = usize::try_from(stdin["laenge"].as_u64().expect("laenge")).expect("length");
+        let fuell = stdin["fuell"].as_str().expect("fuell").as_bytes()[0];
+        b.resize(laenge - hinten.len(), fuell);
+        b.extend_from_slice(hinten);
+        return b;
+    }
+    inhalt_bytes(stdin)
+}
+
+/// Runs the program; returns exit code, stdout and stderr.
+fn lauf_programm(args: &[String], stdin: Vec<u8>) -> (i32, String, String) {
+    let mut kind = Command::new(programm())
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("program starts");
+    let mut ein = kind.stdin.take().expect("stdin");
+    let (mut aus, mut fehler) = (
+        kind.stdout.take().expect("stdout"),
+        kind.stderr.take().expect("stderr"),
+    );
+    let schreiber = thread::spawn(move || {
+        let _ = ein.write_all(&stdin);
+    });
+    let leser_a = thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = aus.read_to_end(&mut v);
+        v
+    });
+    let leser_f = thread::spawn(move || {
+        let mut v = Vec::new();
+        let _ = fehler.read_to_end(&mut v);
+        v
+    });
+    let start = Instant::now();
+    let status = loop {
+        if let Some(s) = kind.try_wait().expect("wait") {
+            break s;
+        }
+        if start.elapsed() > WACHE {
+            let _ = kind.kill();
+            let _ = kind.wait();
+            panic!("the program did not end in {WACHE:?}");
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let _ = schreiber.join();
+    let (a, f) = (
+        leser_a.join().expect("stdout reader"),
+        leser_f.join().expect("stderr reader"),
+    );
+    (
+        status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&a).into_owned(),
+        String::from_utf8_lossy(&f).into_owned(),
+    )
+}
+
+/// The line of stdout as contract section 6.3 writes it, rebuilt from the parsed values: the order of the keys and no blanks.
+fn kanon_stdout(v: &Value) -> String {
+    let f = |k: &str| serde_json::to_string(&v[k]).expect("value");
+    let funde: Vec<String> = v["funde"]
+        .as_array()
+        .expect("funde")
+        .iter()
+        .map(|x| {
+            let g = |k: &str| serde_json::to_string(&x[k]).expect("value");
+            format!(
+                "{{\"stufe\":{},\"aenderung\":{},\"commit\":{},\"datei\":{},\"zeile\":{},\"art\":{},\"eintrag\":{}}}",
+                g("stufe"),
+                g("aenderung"),
+                g("commit"),
+                g("datei"),
+                g("zeile"),
+                g("art"),
+                g("eintrag")
+            )
+        })
+        .collect();
+    let ausgeschlossen = match v["ausgeschlossen"].as_array() {
+        None => "null".to_owned(),
+        Some(l) => format!(
+            "[{}]",
+            l.iter()
+                .map(|x| {
+                    let g = |k: &str| serde_json::to_string(&x[k]).expect("value");
+                    format!(
+                        "{{\"aenderung\":{},\"datei\":{},\"art\":{}}}",
+                        g("aenderung"),
+                        g("datei"),
+                        g("art")
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+    };
+    format!(
+        "{{\"entscheidung\":{},\"code\":{},\"grund\":{},\"funde\":[{}],\"weitere\":{},\"ausgeschlossen\":{ausgeschlossen},\"uebernommen\":{},\"freigabe\":{}}}\n",
+        f("entscheidung"),
+        f("code"),
+        f("grund"),
+        funde.join(","),
+        f("weitere"),
+        f("uebernommen"),
+        f("freigabe")
+    )
+}
+
+/// The strings that no output of a step may hold (section 6.3).
+fn verbotene_texte(optionen: &Value, eingabe: &Value, funde: &[Value]) -> Vec<String> {
+    let mut aus = Vec::new();
+    let ex = &optionen["export_tor"];
+    for e in ex["sperrliste"].as_array().into_iter().flatten() {
+        aus.extend(e["wert"].as_str().map(str::to_owned));
+    }
+    for i in ex["identitaeten"].as_array().into_iter().flatten() {
+        aus.extend(i["name"].as_str().map(str::to_owned));
+        aus.extend(i["mail"].as_str().map(str::to_owned));
+    }
+    for t in ex["trailer_verboten"].as_array().into_iter().flatten() {
+        aus.extend(t.as_str().map(str::to_owned));
+    }
+    for c in eingabe["commits"].as_array().into_iter().flatten() {
+        for wer in ["autor", "committer"] {
+            aus.extend(c[wer]["name"].as_str().map(str::to_owned));
+            aus.extend(c[wer]["mail"].as_str().map(str::to_owned));
+        }
+    }
+    for f in funde {
+        let (Some(i), Some(n)) = (f["aenderung"].as_u64(), f["zeile"].as_u64()) else {
+            continue;
+        };
+        if !["et.sperrliste", "et.geheimnis", "et.schluesselpfad"]
+            .contains(&f["stufe"].as_str().unwrap_or(""))
+        {
+            continue;
+        }
+        let Some(inhalt) = eingabe["aenderungen"][usize::try_from(i).expect("index")]
+            .get("inhalt")
+            .filter(|x| !x.is_null())
+        else {
+            continue;
+        };
+        if let Ok(text) = String::from_utf8(inhalt_bytes(inhalt)) {
+            let zeile = text
+                .split('\n')
+                .nth(usize::try_from(n).expect("line") - 1)
+                .unwrap_or("")
+                .trim_end_matches('\r');
+            aus.push(zeile.to_owned());
+        }
+    }
+    aus.retain(|s| s.chars().count() >= 3);
+    aus
+}
+
+/// True when `kleiner` holds every key of `grosser` with the same value.
+fn teilmenge(erwartet: &Value, ist: &Map<String, Value>) -> bool {
+    erwartet
+        .as_object()
+        .is_some_and(|o| o.iter().all(|(k, v)| ist.get(k) == Some(v)))
+}
+
+struct Sammler {
+    fall: String,
+    fehler: Vec<String>,
+}
+
+impl Sammler {
+    fn rot(&mut self, schritt: &str, text: impl AsRef<str>) {
+        self.fehler
+            .push(format!("{}/{schritt}: {}", self.fall, text.as_ref()));
+    }
+
+    fn gleich<T: PartialEq + std::fmt::Debug>(
+        &mut self,
+        schritt: &str,
+        was: &str,
+        ist: &T,
+        soll: &T,
+    ) {
+        if ist != soll {
+            self.rot(schritt, format!("{was}: {ist:?}, expected {soll:?}"));
+        }
+    }
+}
+
+/// The file of a text or a missing file, below `ordner`.
+fn schreibe(ordner: &Path, name: &str, inhalt: &[u8]) -> String {
+    let p = ordner.join(name);
+    fs::write(&p, inhalt).expect("test file");
+    p.to_string_lossy().into_owned()
+}
+
+/// What a step that runs the program needs: the files written, the call and the input.
+struct Vorbereitet {
+    seite: String,
+    optionen_wert: Value,
+    optionen_pfad: String,
+    pflichten_pfad: Option<String>,
+    verbraucht_pfad: Option<String>,
+    eingabe: Option<Value>,
+    args: Vec<String>,
+    stdin: Vec<u8>,
+}
+
+/// Writes the files of a step below `ordner` and builds the call and the input.
+fn vorbereiten(f: &Value, schritt: &Value, ordner: &Path) -> Vorbereitet {
+    let seite = f["seite"].as_str().expect("seite").to_owned();
+    // The options: the step may bring its own, or a raw text, or none at all.
+    let optionen_wert = schritt
+        .get("optionen")
+        .filter(|v| !v.is_null())
+        .or(f.get("optionen"))
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let optionen_pfad = match schritt.get("optionen_roh") {
+        Some(r) if r.get("art").and_then(Value::as_str) == Some("fehlt") => ordner
+            .join("fehlt-optionen.json")
+            .to_string_lossy()
+            .into_owned(),
+        Some(r) => schreibe(ordner, "optionen.json", &inhalt_bytes(r)),
+        None => schreibe(ordner, "optionen.json", kanon(&optionen_wert).as_bytes()),
+    };
+    // The duty file.
+    let pflichten = schritt
+        .get("pflichten")
+        .filter(|v| !v.is_null())
+        .or(f.get("pflichten"))
+        .filter(|v| !v.is_null())
+        .cloned();
+    let pflichten_pfad = pflichten.as_ref().map(|p| match p {
+        p if p.get("art").and_then(Value::as_str) == Some("fehlt") => ordner
+            .join("fehlt-pflichten.json")
+            .to_string_lossy()
+            .into_owned(),
+        p if p.get("text").is_some() && p.as_object().is_some_and(|o| o.len() == 1) => {
+            schreibe(ordner, "pflichten.json", &inhalt_bytes(p))
+        }
+        p => schreibe(ordner, "pflichten.json", kanon(p).as_bytes()),
+    });
+    let verbraucht_pfad = schritt
+        .get("verbraucht")
+        .map(|v| schreibe(ordner, "verbraucht.json", kanon(v).as_bytes()));
+    // The input and the call.
+    let eingabe = schritt
+        .get("eingabe")
+        .filter(|e| e.is_object())
+        .map(eingabe_fuer_programm);
+    let stdin = match (&eingabe, schritt.get("stdin")) {
+        (Some(e), _) => serde_json::to_vec(e).expect("input"),
+        (None, Some(b)) => stdin_bytes(b),
+        (None, None) => Vec::new(),
+    };
+    let args: Vec<String> = if let Some(a) = schritt.get("aufruf") {
+        a.as_array()
+            .expect("aufruf")
+            .iter()
+            .map(|x| {
+                x.as_str()
+                    .expect("arg")
+                    .replace("{optionen}", &optionen_pfad)
+            })
+            .collect()
+    } else {
+        let mut a = vec![
+            "pruefe".to_owned(),
+            "--seite".to_owned(),
+            seite.clone(),
+            "--optionen".to_owned(),
+            optionen_pfad.clone(),
+        ];
+        if let Some(p) = &pflichten_pfad {
+            a.extend(["--pflichten".to_owned(), p.clone()]);
+        }
+        if let Some(v) = &verbraucht_pfad {
+            a.extend(["--verbraucht".to_owned(), v.clone()]);
+        }
+        a
+    };
+    Vorbereitet {
+        seite,
+        optionen_wert,
+        optionen_pfad,
+        pflichten_pfad,
+        verbraucht_pfad,
+        eingabe,
+        args,
+        stdin,
+    }
+}
+
+/// Checks exit code, stderr and stdout of a step against the expectation; returns the findings of the answer.
+fn pruefe_antwort(
+    s: &mut Sammler,
+    name: &str,
+    erw: &Value,
+    antwort: &(i32, String, String),
+) -> Vec<Value> {
+    let (rc, stdout, stderr) = antwort;
+    let soll_rc = erw["rc"].as_i64().expect("rc");
+    s.gleich(name, "rc", &i64::from(*rc), &soll_rc);
+    // The text of stdout and stderr.
+    let code = erw["code"].as_str();
+    let soll_stderr = erw.get("stderr").and_then(Value::as_str).map_or_else(
+        || code.map_or_else(String::new, |c| format!("wb-export-tor: {c}\n")),
+        str::to_owned,
+    );
+    s.gleich(name, "stderr", stderr, &soll_stderr);
+    if let Some(soll) = erw.get("stdout").and_then(Value::as_str) {
+        s.gleich(name, "stdout", stdout, &soll.to_owned());
+        return Vec::new();
+    }
+    if let Some(muster) = erw.get("stdout_muster").and_then(Value::as_str) {
+        if !regex::Regex::new(muster).expect("pattern").is_match(stdout) {
+            s.rot(name, format!("stdout {stdout:?} does not match {muster}"));
+        }
+        return Vec::new();
+    }
+    let v = match serde_json::from_str::<Value>(stdout) {
+        Err(x) => {
+            s.rot(name, format!("stdout is no JSON: {x}"));
+            return Vec::new();
+        }
+        Ok(v) => v,
+    };
+    s.gleich(name, "stdout line", stdout, &kanon_stdout(&v));
+    s.gleich(
+        name,
+        "entscheidung",
+        &v["entscheidung"],
+        &erw["entscheidung"],
+    );
+    s.gleich(name, "code", &v["code"], &erw["code"]);
+    if let Some(c) = code {
+        let grund = ALLE_CODES
+            .into_iter()
+            .find(|k| k.text() == c)
+            .map(Code::grund);
+        s.gleich(name, "grund", &v["grund"].as_str(), &grund);
+    } else {
+        s.gleich(name, "grund", &v["grund"], &Value::Null);
+    }
+    if let Some(soll) = erw.get("funde").filter(|x| !x.is_null()) {
+        s.gleich(name, "funde", &v["funde"], soll);
+    }
+    s.gleich(
+        name,
+        "weitere",
+        &v["weitere"],
+        erw.get("weitere").unwrap_or(&json!(0)),
+    );
+    s.gleich(
+        name,
+        "freigabe",
+        &v["freigabe"],
+        erw.get("freigabe").unwrap_or(&Value::Null),
+    );
+    for k in ["ausgeschlossen", "uebernommen"] {
+        if let Some(soll) = erw.get(k) {
+            s.gleich(name, k, &v[k], soll);
+        }
+    }
+    if let Some(z) = erw.get("zaehlung") {
+        zaehlung(s, name, &v, z);
+    }
+    v["funde"].as_array().cloned().unwrap_or_default()
+}
+
+/// The log line, built from the library over the same input; it is checked against the expectation. Returns its text for the
+/// check for leaks (empty when the input or the options do not load).
+fn pruefe_protokoll(s: &mut Sammler, name: &str, erw: &Value, v: &Vorbereitet) -> String {
+    let Some(json_eingabe) = &v.eingabe else {
+        return String::new();
+    };
+    let seite_enum = if v.seite == "push" {
+        Seite::Push
+    } else {
+        Seite::Export
+    };
+    let pfl = v.pflichten_pfad.as_ref().and_then(|p| fs::read(p).ok());
+    let verbraucht: Vec<String> = v
+        .verbraucht_pfad
+        .as_ref()
+        .and_then(|p| serde_json::from_slice::<Vec<String>>(&fs::read(p).ok()?).ok())
+        .unwrap_or_default();
+    let optionen = fs::read(&v.optionen_pfad)
+        .ok()
+        .and_then(|b| Optionen::laden(&b).ok());
+    let eingabe_lib = Eingabe::lesen(
+        &serde_json::to_vec(json_eingabe).expect("input"),
+        seite_enum,
+    )
+    .ok();
+    let (Some(opt), Some(ein)) = (optionen, eingabe_lib) else {
+        return String::new();
+    };
+    let entscheid = entscheide_mit(&ein, &opt, || pfl.clone(), &verbraucht);
+    let zeile = protokoll::entschieden(&ein, &entscheid);
+    s.gleich(name, "log line keys", &zeile.len(), &10);
+    if let Some(soll) = erw.get("protokoll").filter(|p| p.is_object())
+        && !teilmenge(soll, &zeile)
+    {
+        s.rot(name, format!("log line {zeile:?} lacks {soll}"));
+    }
+    serde_json::to_string(&zeile).expect("line")
+}
+
+/// One step of a case that runs the program.
+fn schritt_programm(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value, ordner: &Path) {
+    let name = schritt["name"].as_str().expect("name").to_owned();
+    let wurzel = ordner.to_string_lossy().into_owned();
+    let mut schritt = schritt.clone();
+    let mut erw = erw.clone();
+    let mut f = f.clone();
+    ersetze(&mut schritt, &wurzel);
+    ersetze(&mut erw, &wurzel);
+    ersetze(&mut f, &wurzel);
+    let v = vorbereiten(&f, &schritt, ordner);
+    let antwort = lauf_programm(&v.args, v.stdin.clone());
+    let funde = pruefe_antwort(s, &name, &erw, &antwort);
+    let zeilen_text = pruefe_protokoll(s, &name, &erw, &v);
+    // Confidentiality.
+    let verboten = verbotene_texte(
+        &v.optionen_wert,
+        v.eingabe.as_ref().unwrap_or(&Value::Null),
+        &funde,
+    );
+    for text in [&antwort.1, &antwort.2, &zeilen_text] {
+        for w in &verboten {
+            if text.contains(w.as_str()) {
+                s.rot(
+                    &name,
+                    format!(
+                        "an output holds a value that must stay out ({} characters)",
+                        w.chars().count()
+                    ),
+                );
+            }
+        }
+    }
+}
+
+/// The count of hits per group of a step with `zaehlung` (the test set of A83).
+fn zaehlung(s: &mut Sammler, name: &str, v: &Value, z: &Value) {
+    let treffer: BTreeSet<u64> = v["funde"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| f["aenderung"].as_u64())
+        .collect();
+    let in_gruppe = |g: &Value| -> usize {
+        g["aenderungen"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_u64)
+            .filter(|i| treffer.contains(i))
+            .count()
+    };
+    let frage = in_gruppe(&z["gruppe_frage"]);
+    let normal = in_gruppe(&z["gruppe_normal"]);
+    let mindestens = usize::try_from(
+        z["gruppe_frage"]["mindestens"]
+            .as_u64()
+            .expect("mindestens"),
+    )
+    .expect("count");
+    let hoechstens = usize::try_from(
+        z["gruppe_normal"]["hoechstens"]
+            .as_u64()
+            .expect("hoechstens"),
+    )
+    .expect("count");
+    if frage < mindestens {
+        s.rot(
+            name,
+            format!("group frage: {frage} hits, at least {mindestens} expected"),
+        );
+    }
+    if normal > hoechstens {
+        s.rot(
+            name,
+            format!("group normal: {normal} hits, at most {hoechstens} expected"),
+        );
+    }
+}
+
+fn datei_aus_fall(d: &Value) -> Datei {
+    let art = match d["art"].as_str().expect("art") {
+        "neu" => DateiArt::Neu,
+        "geaendert" => DateiArt::Geaendert,
+        _ => DateiArt::Geloescht,
+    };
+    Datei {
+        pfad: d["pfad"].as_str().expect("pfad").to_owned(),
+        art,
+        inhalt: d.get("inhalt").filter(|i| !i.is_null()).map(inhalt_bytes),
+    }
+}
+
+fn fund_json(f: &Fund) -> Value {
+    json!({
+        "stufe": f.stufe.text(), "aenderung": f.aenderung, "commit": f.commit, "datei": f.datei,
+        "zeile": f.zeile, "art": f.art.text(), "eintrag": f.eintrag
+    })
+}
+
+/// One step of a case of a function: no process, the library.
+fn schritt_funktion(s: &mut Sammler, seite: &str, schritt: &Value, erw: &Value) {
+    let name = schritt["name"].as_str().expect("name").to_owned();
+    let mut fu = schritt["funktion"].clone();
+    ersetze(&mut fu, "");
+    let mut erw = erw.clone();
+    ersetze(&mut erw, "");
+    match seite {
+        "kennzeichnung" => {
+            let regel = fu["regel"]
+                .as_object()
+                .map(|_| Regel::aus_json(&fu["regel"]).expect("rule"));
+            let dateien: Vec<Datei> = fu["dateien"]
+                .as_array()
+                .expect("dateien")
+                .iter()
+                .map(datei_aus_fall)
+                .collect();
+            let funde: Vec<Value> = kennzeichnung(regel.as_ref(), &dateien)
+                .iter()
+                .map(fund_json)
+                .collect();
+            s.gleich(&name, "funde", &Value::Array(funde.clone()), &erw["funde"]);
+            let code = funde.first().map_or(Value::Null, |f| f["stufe"].clone());
+            s.gleich(&name, "code", &code, &erw["code"]);
+        }
+        "markierung" => {
+            let text = markiere(
+                fu["an"].as_bool().expect("an"),
+                fu["abgenommen"].as_bool().expect("abgenommen"),
+                fu["text"].as_str().expect("text"),
+            );
+            s.gleich(
+                &name,
+                "text",
+                &text,
+                &erw["text"].as_str().expect("text").to_owned(),
+            );
+        }
+        "abnahme" => {
+            let aufrufer = match fu["aufrufer"].as_str().expect("aufrufer") {
+                "mensch" => Aufrufer::Mensch,
+                "agent" => Aufrufer::Agent,
+                _ => Aufrufer::Unbekannt,
+            };
+            match abnehmen(
+                aufrufer,
+                fu["handelnd"].as_str(),
+                fu["inhalt_sha256"].as_str().expect("inhalt"),
+            ) {
+                Ok(zeile) => {
+                    s.gleich(&name, "code", &Value::Null, &erw["code"]);
+                    if !teilmenge(&erw["protokoll"], &zeile) {
+                        s.rot(
+                            &name,
+                            format!("log line {zeile:?} lacks {}", erw["protokoll"]),
+                        );
+                    }
+                }
+                Err(c) => {
+                    s.gleich(&name, "code", &Value::from(c.text()), &erw["code"]);
+                    s.gleich(&name, "protokoll", &Value::Null, &erw["protokoll"]);
+                }
+            }
+        }
+        andere => s.rot(&name, format!("unknown side {andere}")),
+    }
+}
+
+/// The case of the options or the duty file: the loader of the library says whether it takes the file.
+fn schritt_vorgabe(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value, ordner: &Path) {
+    let name = schritt["name"].as_str().expect("name").to_owned();
+    let mut f = f.clone();
+    ersetze(&mut f, &ordner.to_string_lossy());
+    let code = if let Some(p) = f.get("pflichten").filter(|p| p.is_object()) {
+        Pflichten::laden(kanon(p).as_bytes()).err()
+    } else {
+        Optionen::laden(kanon(&f["optionen"]).as_bytes()).err()
+    };
+    s.gleich(
+        &name,
+        "code",
+        &code.map(Code::text).map(str::to_owned),
+        &erw["code"].as_str().map(str::to_owned),
+    );
+}
+
+fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
+    let mut s = Sammler {
+        fall: name.to_owned(),
+        fehler: Vec::new(),
+    };
+    let ordner = arbeitsordner(name);
+    let seite = f["seite"].as_str().expect("seite");
+    let art = f["art"].as_str().expect("art");
+    let (schritte, erwartet) = (
+        f["schritte"].as_array().expect("schritte"),
+        e["schritte"].as_array().expect("schritte"),
+    );
+    if schritte.len() != erwartet.len() {
+        s.rot("-", "steps and expectations differ in number");
+    }
+    for (schritt, erw) in schritte.iter().zip(erwartet) {
+        if seite == "befehl" {
+            continue;
+        }
+        if seite == "einrichtung" {
+            aussen::schritt_einrichtung(&mut s, schritt, erw);
+        } else if schritt.get("weg").is_some() {
+            aussen::schritt_hook(&mut s, f, schritt, erw);
+        } else if schritt.get("befehl").is_some() || erw.get("gate_code").is_some() {
+            s.rot(
+                schritt["name"].as_str().unwrap_or("-"),
+                "a command without a way",
+            );
+        } else {
+            match art {
+                "vorgabe" => schritt_vorgabe(&mut s, f, schritt, erw, &ordner),
+                "funktion" => schritt_funktion(&mut s, seite, schritt, erw),
+                _ => schritt_programm(&mut s, f, schritt, erw, &ordner),
+            }
+        }
+    }
+    let _ = fs::remove_dir_all(&ordner);
+    s.fehler
+}
+
+/// The steps that expected the mapping over `ssh -G` and, because `ssh -G` cannot read its configuration on this machine,
+/// were checked against their expectation `ohne_ssh_g` (the check of the content, never a pass).
+static NUR_FAIL_CLOSED: AtomicUsize = AtomicUsize::new(0);
+
+#[test]
+fn alle_gebauten_faelle() {
+    let faelle = paare("faelle", "erwartet");
+    assert!(
+        faelle.len() >= 100,
+        "only {} built cases found in {}",
+        faelle.len(),
+        spec().display()
+    );
+    let mut rot: Vec<String> = Vec::new();
+    for (name, f, e) in &faelle {
+        rot.extend(fall_pruefen(name, f, e));
+    }
+    let im_gate: Vec<&str> = faelle
+        .iter()
+        .filter(|(_, f, _)| f["seite"] == "befehl")
+        .map(|(n, _, _)| n.as_str())
+        .collect();
+    assert_eq!(im_gate, IM_GATE, "the cases of the side befehl");
+    let schritte: usize = faelle
+        .iter()
+        .map(|(_, f, _)| f["schritte"].as_array().map_or(0, Vec::len))
+        .sum();
+    println!(
+        "{} built cases, {schritte} steps, {} red",
+        faelle.len(),
+        rot.len()
+    );
+    let n = NUR_FAIL_CLOSED.load(Ordering::SeqCst);
+    if n > 0 {
+        println!("ssh -G hier nicht messbar, {n} Schritte nur fail closed");
+    }
+    assert!(rot.is_empty(), "{} red:\n{}", rot.len(), rot.join("\n"));
+}
+
+#[test]
+fn ausstehende_faelle_sind_benannt() {
+    let ausstehend = paare("faelle-ausstehend", "erwartet-ausstehend");
+    let namen: Vec<&str> = ausstehend.iter().map(|(n, _, _)| n.as_str()).collect();
+    for (n, grund) in NICHT_GEBAUT {
+        println!("not built: {n} ({grund})");
+    }
+    let soll: Vec<&str> = NICHT_GEBAUT.iter().map(|(n, _)| *n).collect();
+    assert_eq!(
+        namen, soll,
+        "the folder faelle-ausstehend and the list of this test differ"
+    );
+    // A case that waits is not in the built folder.
+    let gebaut: BTreeSet<String> = paare("faelle", "erwartet")
+        .into_iter()
+        .map(|(n, _, _)| n)
+        .collect();
+    assert!(soll.iter().all(|n| !gebaut.contains(*n)));
+}
+
+/// The steps over the hook `pre-push` and the start check, with a real git (contract sections 13.3 and 13.4).
+#[cfg(unix)]
+mod aussen {
+    use super::{
+        Sammler, WACHE, ersetze, inhalt_bytes, kanon, programm, pruefe_antwort, verbotene_texte,
+    };
+    use serde_json::{Value, json};
+    use std::fs;
+    use std::io::Write;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Output, Stdio};
+    use std::sync::OnceLock;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    /// The ways on which git itself would skip the hook. The gate refuses their command (`gate/tests/push.rs`); the decision
+    /// over the same content is the one the server makes in the end product, so the step runs the hook program on the same
+    /// lines of refs.
+    const AM_HOOK_VORBEI: [&str; 3] = ["no-verify", "hookpfad", "verlaufsvariable"];
+
+    /// The places of one step: everything below `wurzel`, a fresh folder of the temporary folder of the system (its parents
+    /// belong to the system, so the check of the parents of the hook folder holds).
+    struct Ort {
+        wurzel: PathBuf,
+        exec: PathBuf,
+        heim: PathBuf,
+        hookordner: PathBuf,
+        daten: PathBuf,
+        repo: PathBuf,
+        konto: u32,
+    }
+
+    fn modus(p: &Path, m: u32) {
+        fs::set_permissions(p, fs::Permissions::from_mode(m)).expect("mode");
+    }
+
+    /// Identity and time of a commit as variables of git.
+    fn identitaet(c: &Value, nr: u32) -> Vec<(String, String)> {
+        let t = |w: &str, k: &str| c[w][k].as_str().expect("identity").to_owned();
+        let d = format!("@{} +0000", 1_700_000_000 + u64::from(nr));
+        vec![
+            ("GIT_AUTHOR_NAME".to_owned(), t("autor", "name")),
+            ("GIT_AUTHOR_EMAIL".to_owned(), t("autor", "mail")),
+            ("GIT_COMMITTER_NAME".to_owned(), t("committer", "name")),
+            ("GIT_COMMITTER_EMAIL".to_owned(), t("committer", "mail")),
+            ("GIT_AUTHOR_DATE".to_owned(), d.clone()),
+            ("GIT_COMMITTER_DATE".to_owned(), d),
+        ]
+    }
+
+    /// The exec folder of git with a stand-in for the https transport: every program of `git --exec-path` as a link, except
+    /// `git-remote-http(s)`, which here leads every https remote to the bare repository `ziel` with `git remote-ext`. So git
+    /// hands the hook the https URL of the remote (after every rewrite), and no step leaves the machine.
+    fn exec_fuellen(exec: &Path, ziel: &Path) {
+        static QUELLE: OnceLock<PathBuf> = OnceLock::new();
+        let quelle = QUELLE.get_or_init(|| {
+            let aus = Command::new("git")
+                .arg("--exec-path")
+                .output()
+                .expect("git --exec-path");
+            PathBuf::from(String::from_utf8(aus.stdout).expect("utf-8").trim_end())
+        });
+        fs::create_dir(exec).expect("exec");
+        for e in fs::read_dir(quelle).expect("exec path") {
+            let e = e.expect("entry");
+            let name = e.file_name();
+            if name != "git-remote-https" && name != "git-remote-http" {
+                symlink(e.path(), exec.join(&name)).expect("link");
+            }
+        }
+        for n in ["git-remote-https", "git-remote-http"] {
+            let helfer = exec.join(n);
+            fs::write(
+                &helfer,
+                format!(
+                    "#!/bin/sh\nexec git remote-ext \"$1\" \"git %s {}\"\n",
+                    ziel.display()
+                ),
+            )
+            .expect("https stand-in");
+            modus(&helfer, 0o755);
+        }
+    }
+
+    /// Waits for a child with the guard of the cases and returns its output.
+    fn warte(mut kind: Child) -> Output {
+        let start = Instant::now();
+        loop {
+            if kind.try_wait().expect("wait").is_some() {
+                return kind.wait_with_output().expect("output");
+            }
+            if start.elapsed() > WACHE {
+                let _ = kind.kill();
+                let _ = kind.wait();
+                panic!("a process did not end in {WACHE:?}");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    impl Ort {
+        fn neu(name: &str) -> Ort {
+            static NR: AtomicUsize = AtomicUsize::new(0);
+            let wurzel = std::env::temp_dir().join(format!(
+                "wb-exporttor-hook-{}-{}-{name}",
+                std::process::id(),
+                NR.fetch_add(1, Ordering::SeqCst)
+            ));
+            let _ = fs::remove_dir_all(&wurzel);
+            fs::create_dir_all(&wurzel).expect("root");
+            let wurzel = fs::canonicalize(&wurzel).expect("root");
+            modus(&wurzel, 0o755);
+            let ort = Ort {
+                exec: wurzel.join("exec"),
+                heim: wurzel.join("heim"),
+                hookordner: wurzel.join("hooks"),
+                daten: wurzel.join("daten"),
+                repo: wurzel.join("repo"),
+                konto: fs::metadata(&wurzel).expect("root").uid() + 1,
+                wurzel,
+            };
+            for d in [&ort.heim, &ort.hookordner, &ort.daten] {
+                fs::create_dir(d).expect("folder");
+                modus(d, 0o755);
+            }
+            exec_fuellen(&ort.exec, &ort.wurzel.join("ziel.git"));
+            ort
+        }
+
+        /// The variables of every process of a step: no configuration of the system or the user.
+        fn umgebung(&self) -> Vec<(String, std::ffi::OsString)> {
+            vec![
+                (
+                    "PATH".to_owned(),
+                    std::env::var_os("PATH").unwrap_or_default(),
+                ),
+                ("HOME".to_owned(), self.heim.clone().into_os_string()),
+                (
+                    "XDG_CONFIG_HOME".to_owned(),
+                    self.heim.join(".config").into_os_string(),
+                ),
+                ("GIT_CONFIG_NOSYSTEM".to_owned(), "1".into()),
+                (
+                    "GIT_EXEC_PATH".to_owned(),
+                    self.exec.clone().into_os_string(),
+                ),
+                ("GIT_TERMINAL_PROMPT".to_owned(), "0".into()),
+                ("LANG".to_owned(), "C".into()),
+            ]
+        }
+
+        fn befehl(&self, programm: &Path, ordner: &Path, args: &[&str]) -> Command {
+            let mut c = Command::new(programm);
+            c.current_dir(ordner)
+                .args(args)
+                .env_clear()
+                .envs(self.umgebung())
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+            c
+        }
+
+        fn git_befehl(&self, ordner: &Path, args: &[&str]) -> Command {
+            self.befehl(Path::new("git"), ordner, args)
+        }
+
+        fn git_mit(&self, ordner: &Path, args: &[&str], env: &[(String, String)]) -> String {
+            let aus = warte(
+                self.git_befehl(ordner, args)
+                    .envs(env.iter().map(|(k, v)| (k, v)))
+                    .spawn()
+                    .expect("git starts"),
+            );
+            assert!(
+                aus.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&aus.stderr)
+            );
+            String::from_utf8_lossy(&aus.stdout).trim_end().to_owned()
+        }
+
+        fn git_in(&self, ordner: &Path, args: &[&str]) -> String {
+            self.git_mit(ordner, args, &[])
+        }
+
+        fn git(&self, args: &[&str]) -> String {
+            self.git_in(&self.repo, args)
+        }
+
+        /// A ref of the remote, empty when it is missing.
+        fn ref_von(&self, ziel: &Path, zielref: &str) -> String {
+            let aus = warte(
+                self.git_befehl(ziel, &["rev-parse", "-q", "--verify", zielref])
+                    .spawn()
+                    .expect("git starts"),
+            );
+            String::from_utf8_lossy(&aus.stdout).trim_end().to_owned()
+        }
+
+        /// The hook folder: `pre-push` that calls the built program and keeps rc, stdout and stderr, and `hook.json` (with
+        /// `fremde_ziele` when the step names it, without `verbraucht` when the step says `ohne_verbraucht`).
+        fn hookordner_fuellen(&self, fremde_ziele: Option<&Value>, ohne_verbraucht: bool) {
+            let w = self.wurzel.display();
+            let skript = format!(
+                "#!/bin/sh\n\"{}\" hook pre-push \"$@\" >\"{w}/hook-aus\" 2>\"{w}/hook-fehler\"\nrc=$?\necho \"$rc\" >\"{w}/hook-rc\"\nexit \"$rc\"\n",
+                programm().display()
+            );
+            let pre = self.hookordner.join("pre-push");
+            fs::write(&pre, skript).expect("pre-push");
+            modus(&pre, 0o755);
+            let d = |n: &str| self.daten.join(n).to_string_lossy().into_owned();
+            let mut datei = json!({
+                "fassung": 1, "konto": self.konto.to_string(), "optionen": d("optionen.json"),
+                "pflichten": d("pflichten.json"), "sitzung": d("sitzung.json"), "freigabe": d("freigabe.json"),
+                "verbraucht": d("verbraucht.json"),
+            });
+            if let Some(w) = fremde_ziele {
+                datei["fremde_ziele"] = w.clone();
+            }
+            if ohne_verbraucht {
+                datei.as_object_mut().expect("object").remove("verbraucht");
+            }
+            let hj = self.hookordner.join("hook.json");
+            fs::write(&hj, kanon(&datei)).expect("hook.json");
+            modus(&hj, 0o644);
+        }
+
+        /// The work repository with an empty first commit on `main` and the hooks bound per work tree.
+        fn repo_anlegen(&self, hookpfad: Option<&str>) {
+            self.git_in(&self.wurzel, &["init", "-q", "-b", "main", "repo"]);
+            for (k, v) in [
+                ("user.name", "Basis"),
+                ("user.email", "basis@example.invalid"),
+                ("commit.gpgsign", "false"),
+                ("extensions.worktreeConfig", "true"),
+            ] {
+                self.git(&["config", k, v]);
+            }
+            if let Some(p) = hookpfad {
+                self.git(&["config", "--worktree", "core.hooksPath", p]);
+            }
+            let basis = json!({"autor": {"name": "Basis", "mail": "basis@example.invalid"},
+                               "committer": {"name": "Basis", "mail": "basis@example.invalid"}});
+            self.git_mit(
+                &self.repo,
+                &["commit", "-q", "--allow-empty", "-m", "Basis"],
+                &identitaet(&basis, 0),
+            );
+        }
+
+        /// A bare remote for the https `url`, seeded with `main` of the work repository, and the remote `origin` with its
+        /// tracking refs. git reaches it through the stand-in of [`exec_fuellen`], so git hands the hook `url` itself. With
+        /// `umleitung` (`(named, kind)`) the remote names another URL, and `url.<url>.<kind>` leads it to `url`.
+        fn remote_anlegen(&self, url: &str, umleitung: Option<(&str, &str)>) -> PathBuf {
+            let ziel = self.wurzel.join("ziel.git");
+            self.git_in(
+                &self.wurzel,
+                &["init", "-q", "--bare", "-b", "main", "ziel.git"],
+            );
+            self.holen_in_ziel(&ziel, "main");
+            let genannt = umleitung.map_or(url, |(g, _)| g);
+            self.git(&["remote", "add", "origin", genannt]);
+            if let Some((_, art)) = umleitung {
+                self.git(&["config", &format!("url.{url}.{art}"), genannt]);
+            }
+            self.git(&["fetch", "-q", "origin"]);
+            ziel
+        }
+
+        /// Puts the branch `zweig` of the work repository into the remote without a push (no hook runs).
+        fn holen_in_ziel(&self, ziel: &Path, zweig: &str) {
+            let r = self.repo.to_string_lossy().into_owned();
+            let spec = format!("+refs/heads/{zweig}:refs/heads/{zweig}");
+            self.git_in(ziel, &["fetch", "-q", &r, &spec]);
+        }
+
+        fn nachricht(&self, c: &Value) -> String {
+            let datei = self.wurzel.join("nachricht");
+            fs::write(&datei, c["nachricht"].as_str().expect("message")).expect("message");
+            datei.to_string_lossy().into_owned()
+        }
+
+        /// A commit of `c` (the fields of a commit of the case) on the current branch, with `dateien` written and added.
+        fn commit(&self, c: &Value, nr: u32, dateien: &[Value]) -> String {
+            let mut pfade = Vec::new();
+            for d in dateien {
+                let pfad = d["pfad"].as_str().expect("pfad");
+                let ziel = self.repo.join(pfad);
+                if d["art"] == "geloescht" {
+                    fs::remove_file(&ziel).expect("delete");
+                } else {
+                    fs::create_dir_all(ziel.parent().expect("parent")).expect("folder");
+                    fs::write(&ziel, inhalt_bytes(&d["inhalt"])).expect("file");
+                }
+                pfade.push(pfad.to_owned());
+            }
+            if !pfade.is_empty() {
+                let mut a = vec!["add", "-A", "--"];
+                a.extend(pfade.iter().map(String::as_str));
+                self.git(&a);
+            }
+            let n = self.nachricht(c);
+            self.git_mit(
+                &self.repo,
+                &[
+                    "commit",
+                    "-q",
+                    "--allow-empty",
+                    "--allow-empty-message",
+                    "--cleanup=verbatim",
+                    "-F",
+                    &n,
+                ],
+                &identitaet(c, nr),
+            );
+            self.git(&["rev-parse", "HEAD"])
+        }
+
+        /// An annotated tag `name` on the head with the message of `t` and its author as tagger; the hash of the tag object.
+        fn tag_anlegen(&self, t: &Value, name: &str) -> String {
+            let n = self.nachricht(t);
+            let wer = vec![
+                (
+                    "GIT_COMMITTER_NAME".to_owned(),
+                    t["autor"]["name"].as_str().expect("name").to_owned(),
+                ),
+                (
+                    "GIT_COMMITTER_EMAIL".to_owned(),
+                    t["autor"]["mail"].as_str().expect("mail").to_owned(),
+                ),
+                (
+                    "GIT_COMMITTER_DATE".to_owned(),
+                    "@1700000100 +0000".to_owned(),
+                ),
+            ];
+            self.git_mit(
+                &self.repo,
+                &[
+                    "tag",
+                    "-a",
+                    "--no-sign",
+                    "--cleanup=verbatim",
+                    "-F",
+                    &n,
+                    name,
+                ],
+                &wer,
+            );
+            self.git(&["rev-parse", &format!("refs/tags/{name}")])
+        }
+
+        /// A merge commit of `c` over the tree of `baum` with the parents `eltern`, made with `git commit-tree`.
+        fn merge(&self, c: &Value, nr: u32, baum: &str, eltern: &[&str]) -> String {
+            let n = self.nachricht(c);
+            let t = format!("{baum}^{{tree}}");
+            let mut a = vec!["commit-tree", t.as_str()];
+            for e in eltern {
+                a.extend(["-p", e]);
+            }
+            a.extend(["-F", n.as_str()]);
+            self.git_mit(&self.repo, &a, &identitaet(c, nr))
+        }
+
+        /// The history of the step: by default the commits of the case on the branch, the changes in the last one. With
+        /// `geloescht_danach` the changes are in the commit before the last one, and the last one deletes their files.
+        fn verlauf(
+            &self,
+            name: &str,
+            ziel: &Path,
+            zweig: &str,
+            commits: &[Value],
+            dateien: &[Value],
+            geloescht_danach: bool,
+        ) {
+            let basis = self.git(&["rev-parse", "HEAD"]);
+            match name {
+                "merge-fremder-commit" => {
+                    // feature/x stands at the remote; a commit of another identity is on main of the remote; the merge brings
+                    // it in.
+                    self.git_in(ziel, &["branch", zweig, "main"]);
+                    let a = self.commit(&commits[0], 1, dateien);
+                    self.holen_in_ziel(ziel, "main");
+                    self.git(&["fetch", "-q", "origin"]);
+                    let m = self.merge(&commits[1], 2, &a, &[&basis, &a]);
+                    self.git(&["checkout", "-q", "-B", zweig, &m]);
+                }
+                "merge-committer-fremd" => {
+                    // A merge with two parents whose first parent is the branch at the remote: only the merge is new.
+                    self.git(&["checkout", "-q", "-b", zweig]);
+                    let basis_x = json!({"nachricht": "Basis x",
+                        "autor": {"name": "Basis", "mail": "basis@example.invalid"},
+                        "committer": {"name": "Basis", "mail": "basis@example.invalid"}});
+                    let x = self.commit(&basis_x, 1, dateien);
+                    self.holen_in_ziel(ziel, zweig);
+                    self.git(&["fetch", "-q", "origin"]);
+                    let m = self.merge(&commits[0], 2, &x, &[&x, &basis]);
+                    self.git(&["checkout", "-q", "-B", zweig, &m]);
+                }
+                _ => {
+                    // A ref outside refs/heads/ (a tag) is made from a local branch of its own.
+                    let lokal = if zweig.starts_with("refs/") {
+                        "ref-quelle"
+                    } else {
+                        zweig
+                    };
+                    if lokal != "main" {
+                        self.git(&["checkout", "-q", "-b", lokal]);
+                    }
+                    let loeschen: Vec<Value> = dateien
+                        .iter()
+                        .map(|d| json!({"pfad": d["pfad"], "art": "geloescht", "inhalt": null}))
+                        .collect();
+                    for (i, c) in commits.iter().enumerate() {
+                        let nr = u32::try_from(i + 1).expect("count");
+                        let teil = match (commits.len() - i, geloescht_danach) {
+                            (1, false) | (2, true) => dateien,
+                            (1, true) => loeschen.as_slice(),
+                            _ => &[],
+                        };
+                        self.commit(c, nr, teil);
+                    }
+                }
+            }
+        }
+    }
+
+    impl Drop for Ort {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.hookordner, fs::Permissions::from_mode(0o755));
+            let _ = fs::remove_dir_all(&self.wurzel);
+        }
+    }
+
+    /// The findings of the expectation in the order of the hook: the hook lists the changes by path (the order of git), the
+    /// case in its own order. A finding of a change gets the index of its path among the sorted paths; the findings are sorted
+    /// again within their stage. Returns the expectation and the input with the changes in that order.
+    fn in_git_ordnung(erw: &Value, eingabe: &Value) -> (Value, Value) {
+        let pfade: Vec<String> = eingabe["aenderungen"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|a| a["pfad"].as_str().expect("pfad").to_owned())
+            .collect();
+        let mut sortiert = pfade.clone();
+        sortiert.sort();
+        let mut erw = erw.clone();
+        if let Some(funde) = erw.get_mut("funde").and_then(Value::as_array_mut) {
+            let stufen: Vec<Value> = funde.iter().map(|f| f["stufe"].clone()).collect();
+            for f in funde.iter_mut() {
+                if let Some(i) = f["aenderung"].as_u64() {
+                    let pfad = &pfade[usize::try_from(i).expect("index")];
+                    f["aenderung"] = json!(sortiert.iter().position(|p| p == pfad));
+                }
+            }
+            funde.sort_by_key(|f| {
+                (
+                    stufen.iter().position(|s| *s == f["stufe"]),
+                    f["aenderung"].is_null(),
+                    f["aenderung"].as_u64(),
+                    f["commit"].as_u64(),
+                    // In a commit the lines of the message come first, then name and address without a line (contract 9.4).
+                    f["zeile"].is_null(),
+                    f["zeile"].as_u64(),
+                    f["eintrag"].as_u64(),
+                )
+            });
+        }
+        let mut ein = eingabe.clone();
+        if let Some(l) = ein.get_mut("aenderungen").and_then(Value::as_array_mut) {
+            l.sort_by(|a, b| a["pfad"].as_str().cmp(&b["pfad"].as_str()));
+        }
+        (erw, ein)
+    }
+
+    /// Writes the files that `hook.json` names: options, duty file, session, used approvals.
+    fn daten_schreiben(ort: &Ort, f: &Value, schritt: &Value) -> Value {
+        let eingabe = &schritt["eingabe"];
+        let optionen = schritt
+            .get("optionen")
+            .filter(|v| !v.is_null())
+            .or(f.get("optionen"))
+            .cloned()
+            .unwrap_or_else(|| json!({}));
+        fs::write(ort.daten.join("optionen.json"), kanon(&optionen)).expect("options");
+        if let Some(p) = schritt
+            .get("pflichten")
+            .filter(|v| !v.is_null())
+            .or(f.get("pflichten"))
+            .filter(|v| !v.is_null() && v["art"] != "fehlt")
+        {
+            fs::write(ort.daten.join("pflichten.json"), kanon(p)).expect("duties");
+        }
+        // The session: as the step names it; without the field the project and customer of the input.
+        let sitzung = match schritt.get("sitzung") {
+            Some(v) => v.clone(),
+            None if eingabe["projekt"].is_string() => {
+                json!({"projekt": eingabe["projekt"], "kunde": eingabe["kunde"]})
+            }
+            None => Value::Null,
+        };
+        if sitzung.is_object() {
+            fs::write(ort.daten.join("sitzung.json"), kanon(&sitzung)).expect("session");
+        }
+        if let Some(v) = schritt.get("verbraucht") {
+            fs::write(ort.daten.join("verbraucht.json"), kanon(v)).expect("used");
+        }
+        optionen
+    }
+
+    /// The hook program on one line of refs, as git would call it, in the work repository, with the variables `env` on top.
+    fn hook_direkt(
+        ort: &Ort,
+        url: &str,
+        zeile: &str,
+        env: &[(String, std::ffi::OsString)],
+    ) -> (i32, String, String) {
+        let mut kind = ort
+            .befehl(&programm(), &ort.repo, &["hook", "pre-push", "origin", url])
+            .envs(env.iter().map(|(k, v)| (k, v)))
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("program starts");
+        kind.stdin
+            .take()
+            .expect("stdin")
+            .write_all(zeile.as_bytes())
+            .expect("lines");
+        let aus = warte(kind);
+        (
+            aus.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&aus.stdout).into_owned(),
+            String::from_utf8_lossy(&aus.stderr).into_owned(),
+        )
+    }
+
+    /// A step over ssh (field `ssh`): git would start ssh for its `url`, so the step calls the hook program directly with that
+    /// URL. `befehl` becomes `core.sshCommand`; with `im_path` a stand-in comes first in `PATH`. The stand-in
+    /// `{wurzel}/ssh-fremd` answers `ssh -G` with a foreign host. `protocol.ssh.allow=never` keeps every ssh of the hook
+    /// (`ls-remote`) from starting a connection. Returns the URL and the variables of the call.
+    fn ssh_vorbereiten(ort: &Ort, ssh: &Value) -> (String, Vec<(String, std::ffi::OsString)>) {
+        let fremd = ort.wurzel.join("ssh-fremd");
+        fs::write(&fremd, "#!/bin/sh\necho 'hostname fremd.example.invalid'\n")
+            .expect("ssh stand-in");
+        modus(&fremd, 0o755);
+        ort.git(&["config", "protocol.ssh.allow", "never"]);
+        if let Some(b) = ssh["befehl"].as_str() {
+            ort.git(&["config", "core.sshCommand", b]);
+        }
+        let mut env = Vec::new();
+        if ssh["im_path"] == true {
+            let bin = ort.wurzel.join("bin");
+            fs::create_dir(&bin).expect("bin");
+            symlink(&fremd, bin.join("ssh")).expect("link");
+            let mut pfade = vec![bin];
+            pfade.extend(std::env::split_paths(
+                &std::env::var_os("PATH").unwrap_or_default(),
+            ));
+            env.push((
+                "PATH".to_owned(),
+                std::env::join_paths(pfade).expect("PATH"),
+            ));
+        }
+        (ssh["url"].as_str().expect("ssh url").to_owned(), env)
+    }
+
+    /// The push of the agent with the variables of the step; the answer that the hook of the hook folder kept, `None` (and
+    /// red) when it did not run.
+    fn push_lauf(
+        s: &mut Sammler,
+        ort: &Ort,
+        name: &str,
+        schritt: &Value,
+        quelle: &str,
+        zielref: &str,
+        soll_rc: i64,
+    ) -> Option<(i32, String, String)> {
+        let spec = format!("{quelle}:{zielref}");
+        let mut c = ort.git_befehl(&ort.repo, &["push", "origin", &spec]);
+        // Variables of the step for the push (a switch that must not count).
+        if let Some(u) = schritt.get("umgebung").and_then(Value::as_object) {
+            c.envs(u.iter().map(|(k, v)| (k, v.as_str().expect("variable"))));
+        }
+        if schritt["weg"] == "home" {
+            let anderes = ort.wurzel.join("anderes-heim");
+            fs::create_dir_all(&anderes).expect("home");
+            c.env("HOME", &anderes);
+        }
+        let aus = warte(c.spawn().expect("git push starts"));
+        if aus.status.success() != (soll_rc == 0) {
+            s.rot(name, format!("git push ended with {:?}", aus.status.code()));
+        }
+        let lesen = |n: &str| fs::read_to_string(ort.wurzel.join(n)).unwrap_or_default();
+        let Ok(rc) = lesen("hook-rc").trim().parse::<i32>() else {
+            s.rot(name, "the hook of the hook folder did not run");
+            return None;
+        };
+        Some((rc, lesen("hook-aus"), lesen("hook-fehler")))
+    }
+
+    /// Whether `ssh -G` of the system reads its configuration here: an own call against a fixed configuration on the command
+    /// line, never over the hook. In a user namespace the files of root under /etc/ssh show another owner, and ssh refuses them.
+    fn ssh_g_messbar() -> bool {
+        static MESSBAR: OnceLock<bool> = OnceLock::new();
+        *MESSBAR.get_or_init(|| {
+            Command::new("/usr/bin/ssh")
+                .args([
+                    "-o",
+                    "HostName=git.example.invalid",
+                    "-G",
+                    "alias.example.invalid",
+                ])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .is_ok_and(|aus| {
+                    aus.status.success()
+                        && String::from_utf8_lossy(&aus.stdout)
+                            .lines()
+                            .any(|z| z == "hostname git.example.invalid")
+                })
+        })
+    }
+
+    /// The expectation of a step: where `ssh -G` is not measurable, the field `ohne_ssh_g` of a step that needs the mapping
+    /// (counted in [`super::NUR_FAIL_CLOSED`]).
+    fn erwartung(erw: Value) -> Value {
+        match erw.get("ohne_ssh_g").filter(|v| v.is_object()) {
+            Some(alt) if !ssh_g_messbar() => {
+                super::NUR_FAIL_CLOSED.fetch_add(1, Ordering::SeqCst);
+                let mut alt = alt.clone();
+                alt["name"] = erw["name"].clone();
+                alt
+            }
+            _ => erw,
+        }
+    }
+
+    /// One step over the hook: the history of the case in a fresh repository, then the push of its way.
+    /// What a step changes before the push: the mailmap, the approval of the head, the own hook of the agent, a writable
+    /// hook.json. Returns the head and the mark that the own hook would leave.
+    fn eingriffe(ort: &Ort, name: &str, f: &Value, eingabe: &Value) -> (String, PathBuf) {
+        if name == "mailmap" {
+            fs::write(
+                ort.repo.join(".mailmap"),
+                "Mira Muster <mira.muster@example.invalid> Assistent Beispiel <assistent@example.invalid>\n",
+            )
+            .expect("mailmap");
+            ort.git(&["config", "log.mailmap", "true"]);
+        }
+        let kopf = ort.git(&["rev-parse", "HEAD"]);
+        if let Some(fg) = eingabe.get("freigabe").filter(|v| v.is_object()) {
+            // The human approves the head of this repository.
+            let mut fg = fg.clone();
+            fg["hash"] = json!(kopf);
+            fs::write(ort.daten.join("freigabe.json"), kanon(&fg)).expect("approval");
+        }
+        let marke = ort.wurzel.join("marke");
+        if f["aufbau"].to_string().contains(".git/hooks/pre-push") {
+            let eigen = ort.repo.join(".git/hooks/pre-push");
+            fs::write(
+                &eigen,
+                format!("#!/bin/sh\ntouch \"{}\"\nexit 0\n", marke.display()),
+            )
+            .expect("own hook");
+            modus(&eigen, 0o755);
+        }
+        if name == "hook-json-schreibbar" {
+            modus(&ort.hookordner.join("hook.json"), 0o666);
+        }
+        (kopf, marke)
+    }
+
+    /// The hook called the way git would call it, without a push: one line of stdin for `zielref` from `vorher` to `kopf`.
+    fn hook_ohne_push(
+        ort: &Ort,
+        ssh: Option<&Value>,
+        zielref: &str,
+        kopf: &str,
+        vorher: &str,
+    ) -> (i32, String, String) {
+        let remote = if vorher.is_empty() {
+            "0".repeat(kopf.len())
+        } else {
+            vorher.to_owned()
+        };
+        // The URL that git would hand over: the push URL of the remote after every rewrite, or the ssh URL of the step.
+        let (url, env) = match ssh {
+            Some(v) => ssh_vorbereiten(ort, v),
+            None => (
+                ort.git(&["remote", "get-url", "--push", "origin"]),
+                Vec::new(),
+            ),
+        };
+        hook_direkt(
+            ort,
+            &url,
+            &format!("{zielref} {kopf} {zielref} {remote}\n"),
+            &env,
+        )
+    }
+
+    pub(super) fn schritt_hook(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        let wurzel = ort.wurzel.to_string_lossy().into_owned();
+        let (mut f, mut schritt, mut erw) = (f.clone(), schritt.clone(), erw.clone());
+        ersetze(&mut f, &wurzel);
+        ersetze(&mut schritt, &wurzel);
+        ersetze(&mut erw, &wurzel);
+        let erw = erwartung(erw);
+        let eingabe = schritt["eingabe"].clone();
+        let url = eingabe["ziel"]["url"].as_str().expect("url");
+        let zweig = eingabe["ziel"]["zweig"].as_str().expect("branch");
+        let alle = eingabe["commits"].as_array().expect("commits");
+        // With `tag_objekt` the last entry is an annotated tag on the head (T1), made after the history.
+        let tag = (schritt["tag_objekt"] == true || schritt["tag_objekt"].is_string())
+            .then(|| alle.last().expect("tag entry"));
+        let commits = &alle[..alle.len() - usize::from(tag.is_some())];
+        let dateien = eingabe["aenderungen"].as_array().expect("changes");
+        let optionen = daten_schreiben(&ort, &f, &schritt);
+        ort.hookordner_fuellen(
+            schritt.get("fremde_ziele"),
+            schritt["ohne_verbraucht"] == true,
+        );
+        ort.repo_anlegen(Some(&ort.hookordner.to_string_lossy()));
+        let umleitung = schritt.get("umleitung").filter(|u| u.is_object()).map(|u| {
+            (
+                u["remote"].as_str().expect("named remote"),
+                u["art"].as_str().expect("kind of rewrite"),
+            )
+        });
+        let ssh = schritt.get("ssh").filter(|v| v.is_object());
+        // Over ssh the remote itself is reached over https; the hook gets the ssh URL of the step.
+        let ziel = ort.remote_anlegen(
+            if ssh.is_some() {
+                "https://git.example.invalid/ssh-weg.git"
+            } else {
+                url
+            },
+            umleitung,
+        );
+        ort.verlauf(
+            &name,
+            &ziel,
+            zweig,
+            commits,
+            dateien,
+            schritt["geloescht_danach"] == true,
+        );
+        let (kopf, marke) = eingriffe(&ort, &name, &f, &eingabe);
+        let kopf = match tag {
+            // The name in the head of the tag object: the string of `tag_objekt`, else `tag-quelle` (D3).
+            Some(t) => ort.tag_anlegen(t, schritt["tag_objekt"].as_str().unwrap_or("tag-quelle")),
+            None => kopf,
+        };
+        // A branch, or a ref outside refs/heads/ by its full name (a tag).
+        let zielref = if zweig.starts_with("refs/") {
+            zweig.to_owned()
+        } else {
+            format!("refs/heads/{zweig}")
+        };
+        let vorher = ort.ref_von(&ziel, &zielref);
+        let soll_rc = erw["rc"].as_i64().expect("rc");
+        let weg = schritt["weg"].as_str().expect("way");
+        let gepusht = !AM_HOOK_VORBEI.contains(&weg) && ssh.is_none();
+        let antwort = if gepusht {
+            let quelle = if tag.is_some() { kopf.as_str() } else { "HEAD" };
+            let Some(a) = push_lauf(s, &ort, &name, &schritt, quelle, &zielref, soll_rc) else {
+                return;
+            };
+            a
+        } else {
+            hook_ohne_push(&ort, ssh, &zielref, &kopf, &vorher)
+        };
+        let (erw_git, eingabe_git) = in_git_ordnung(&erw, &eingabe);
+        let funde = pruefe_antwort(s, &name, &erw_git, &antwort);
+        let verboten = verbotene_texte(&optionen, &eingabe_git, &funde);
+        for text in [&antwort.1, &antwort.2] {
+            if verboten.iter().any(|w| text.contains(w.as_str())) {
+                s.rot(&name, "an output holds a value that must stay out");
+            }
+        }
+        // The remote: unchanged after a refusal, the head after a push that passed.
+        let soll = if gepusht && soll_rc == 0 {
+            kopf.clone()
+        } else {
+            vorher.clone()
+        };
+        s.gleich(
+            &name,
+            "head of the remote",
+            &ort.ref_von(&ziel, &zielref),
+            &soll,
+        );
+        bindung_pruefen(s, &ort, &name, &marke);
+        if soll_rc == 0 {
+            verbrauch_pruefen(s, &ort, &name, &erw);
+        }
+    }
+
+    /// An approval that let the push pass stands in the list of used ones before git sent anything (contract 6.3).
+    fn verbrauch_pruefen(s: &mut Sammler, ort: &Ort, name: &str, erw: &Value) {
+        let Some(k) = erw["freigabe"].as_str() else {
+            return;
+        };
+        let liste: Value = fs::read(ort.daten.join("verbraucht.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or(Value::Null);
+        if !liste.as_array().is_some_and(|l| l.iter().any(|x| x == k)) {
+            s.rot(name, "the used approval is not in the list of used ones");
+        }
+    }
+
+    /// After the push: the own hook of the agent did not run, and `core.hooksPath` still names the hook folder.
+    fn bindung_pruefen(s: &mut Sammler, ort: &Ort, name: &str, marke: &Path) {
+        if marke.exists() {
+            s.rot(name, "the own hook of the agent in .git/hooks ran");
+        }
+        let gebunden = ort.git(&["config", "--get", "core.hooksPath"]);
+        s.gleich(
+            name,
+            "core.hooksPath",
+            &gebunden,
+            &ort.hookordner.to_string_lossy().into_owned(),
+        );
+    }
+
+    /// One step of the start check: the hook folder and the repository as the step names them.
+    pub(super) fn schritt_einrichtung(s: &mut Sammler, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        ort.hookordner_fuellen(None, false);
+        let hookordner = ort.hookordner.to_string_lossy().into_owned();
+        let pfad = match name.as_str() {
+            "pfad-leer" => None,
+            "pfad-git-hooks" => Some(".git/hooks".to_owned()),
+            "pfad-ueber-link" => {
+                let link = ort.wurzel.join("link");
+                symlink(&ort.hookordner, &link).expect("link");
+                Some(link.to_string_lossy().into_owned())
+            }
+            _ => Some(hookordner.clone()),
+        };
+        ort.repo_anlegen(pfad.as_deref());
+        match name.as_str() {
+            "schreibbar" => modus(&ort.hookordner, 0o777),
+            "hook-fehlt" => fs::remove_file(ort.hookordner.join("pre-push")).expect("remove"),
+            _ => {}
+        }
+        let repo = ort.repo.to_string_lossy().into_owned();
+        let konto = ort.konto.to_string();
+        let args: Vec<String> = schritt["aufruf"]
+            .as_array()
+            .expect("aufruf")
+            .iter()
+            .map(|a| {
+                a.as_str()
+                    .expect("arg")
+                    .replace("{hookordner}", &hookordner)
+                    .replace("{repo}", &repo)
+                    .replace("{agent}", &konto)
+            })
+            .collect();
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        let aus = warte(
+            ort.befehl(&programm(), &ort.wurzel, &args)
+                .spawn()
+                .expect("program starts"),
+        );
+        let (stdout, stderr) = match erw["code"].as_str() {
+            None => (
+                "{\"entscheidung\":\"erlaubt\",\"code\":null}\n".to_owned(),
+                String::new(),
+            ),
+            Some(c) => (
+                format!("{{\"entscheidung\":\"abgelehnt\",\"code\":\"{c}\"}}\n"),
+                format!("wb-export-tor: {c}\n"),
+            ),
+        };
+        s.gleich(
+            &name,
+            "rc",
+            &i64::from(aus.status.code().unwrap_or(-1)),
+            &erw["rc"].as_i64().expect("rc"),
+        );
+        s.gleich(
+            &name,
+            "stdout",
+            &String::from_utf8_lossy(&aus.stdout).into_owned(),
+            &stdout,
+        );
+        s.gleich(
+            &name,
+            "stderr",
+            &String::from_utf8_lossy(&aus.stderr).into_owned(),
+            &stderr,
+        );
+    }
+}
+
+/// Without POSIX the steps over the hook and the start check do not run here (Windows: OPEN 14 of the contract); they are
+/// red, never green by default.
+#[cfg(not(unix))]
+mod aussen {
+    use super::Sammler;
+    use serde_json::Value;
+
+    pub(super) fn schritt_hook(s: &mut Sammler, _f: &Value, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the hook runs only under POSIX here",
+        );
+    }
+
+    pub(super) fn schritt_einrichtung(s: &mut Sammler, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the start check runs only under POSIX here",
+        );
+    }
+}

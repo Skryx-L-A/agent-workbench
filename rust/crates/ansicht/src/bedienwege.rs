@@ -1,8 +1,8 @@
-//! The operating paths of section 2 of the surface part of contract `seite` (B01 to B80) and the rule which of them
+//! The operating paths of section 2 of the surface part of contract `seite` (B01 to B82) and the rule which of them
 //! a view shows (OF7, OF8), outside of Dioxus, so that the window can take it over.
 //!
 //! The table and the rule [`sichtbar`] have the meaning of the rule of the app window (OF14): scope P, N or E, the gaps
-//! L1 to L11 of section 4, carriers. The browser view adds the base forms that the contract `seite` asks for
+//! L1 to L12 of section 4, carriers. The browser view adds the base forms that the contract `seite` asks for
 //! with the messages of today (column "Grundform", [`im_browser`]). A test reads section 2 from the contract file and compares it
 //! with this table, so the two cannot drift.
 
@@ -26,7 +26,7 @@ pub struct Bedienweg {
     pub name: &'static str,
     /// Its scope.
     pub umfang: Umfang,
-    /// The gaps of section 4 it needs (`L1` to `L11` as 1 to 11).
+    /// The gaps of section 4 it needs (`L1` to `L12` as 1 to 12).
     pub luecken: &'static [u8],
     /// Column "Grundform" of section 2: it shows before its gaps in the form the contract `seite` asks for today
     /// (SE2, SE3, SE6, SE7); only the parts that need the gap stay away until it is closed (OF8 point 3).
@@ -61,8 +61,8 @@ const fn g(
     }
 }
 
-/// The 69 operating paths of section 2, in its order.
-pub const BEDIENWEGE: [Bedienweg; 69] = [
+/// The 71 operating paths of section 2, in its order.
+pub const BEDIENWEGE: [Bedienweg; 71] = [
     w("B01", "Umschalter Code / Agents", Umfang::N, &[]),
     g(
         "B02",
@@ -147,6 +147,8 @@ pub const BEDIENWEGE: [Bedienweg; 69] = [
     w("B78", "Admin-Einstellungen", Umfang::P, &[4]),
     w("B79", "Umschalter Chat / Terminal", Umfang::N, &[]),
     w("B80", "Leiste ein- und ausblenden", Umfang::P, &[8]),
+    w("B81", "„Pausieren“", Umfang::P, &[12]),
+    w("B82", "„Abschalten“", Umfang::P, &[12]),
 ];
 
 /// Gap L8 (widths, inspector, order of the sessions) needs no message: the window keeps it in a file of the user.
@@ -159,8 +161,8 @@ pub struct Luecken(u16);
 impl Luecken {
     /// No gap closed: the messages and events of today's contract `dienst`.
     pub const KEINE: Luecken = Luecken(0);
-    /// Every gap L1 to L11 closed: the target state the mock-up shows.
-    pub const ALLE: Luecken = Luecken(0b1111_1111_1110);
+    /// Every gap L1 to L12 closed: the target state the mock-up shows.
+    pub const ALLE: Luecken = Luecken(0b1_1111_1111_1110);
 
     /// Whether gap `n` is closed.
     #[must_use]
@@ -180,14 +182,24 @@ impl Luecken {
 }
 
 /// Operating paths of scope P that the browser view does not build, with the reason.
-pub const FEHLT: [(&str, &str); 1] = [(
-    "B75",
-    "in der Browser-Ansicht kein eigener Knopf (OBERFLAECHE.md Abschnitt 2, B75)",
-)];
+pub const FEHLT: [(&str, &str); 3] = [
+    (
+        "B75",
+        "in der Browser-Ansicht kein eigener Knopf (OBERFLAECHE.md Abschnitt 2, B75)",
+    ),
+    (
+        "B81",
+        "die Browser-Ansicht ruht nach M1; kommt mit ihrem nächsten Umbau (OBERFLAECHE.md, Nachtrag 08.12.2026 Punkt 11)",
+    ),
+    (
+        "B82",
+        "die Browser-Ansicht ruht nach M1; kommt mit ihrem nächsten Umbau (OBERFLAECHE.md, Nachtrag 08.12.2026 Punkt 11)",
+    ),
+];
 
 /// Operating paths that live inside another one: they show only when one of their carriers shows (the menu of a
 /// session row, the window "Sitzungen", the settings, the worker view, the inspector). The same list as in the window.
-const TRAEGER: [(&str, &[&str]); 21] = [
+const TRAEGER: [(&str, &[&str]); 23] = [
     ("B03", &["B56"]),
     ("B04", &["B51"]),
     ("B07", &["B56"]),
@@ -209,6 +221,8 @@ const TRAEGER: [(&str, &[&str]); 21] = [
     ("B71", &["B68"]),
     ("B76", &["B68", "B29", "B10", "B72"]),
     ("B77", &["B72"]),
+    ("B81", &["B10"]),
+    ("B82", &["B10"]),
 ];
 
 /// The carriers of operating path `nr` (empty when it lives on its own).
@@ -290,7 +304,7 @@ mod tests {
         let zahl = |u| BEDIENWEGE.iter().filter(|b| b.umfang == u).count();
         assert_eq!(
             (zahl(Umfang::P), zahl(Umfang::N), zahl(Umfang::E)),
-            (47, 18, 4)
+            (49, 18, 4)
         );
         assert_eq!(BEDIENWEGE.iter().filter(|b| b.grundform).count(), 13);
     }
@@ -305,8 +319,10 @@ mod tests {
             ]
         );
         let alle = alle_sichtbaren(Luecken::ALLE);
-        assert_eq!(alle.len(), 47 - FEHLT.len());
+        assert_eq!(alle.len(), 49 - FEHLT.len());
         assert!(!alle.contains(&"B75"));
+        // E10, E11: the browser view rests after M1 and does not build B81 and B82
+        assert!(!alle.contains(&"B81") && !alle.contains(&"B82"));
     }
 
     #[test]
@@ -362,7 +378,7 @@ mod tests {
     #[test]
     fn the_table_of_the_view_equals_section_2() {
         let spec = abschnitt_2();
-        assert_eq!(spec.len(), 69, "Abschnitt 2 hat 69 Bedienwege");
+        assert_eq!(spec.len(), 71, "Abschnitt 2 hat 71 Bedienwege");
         let tabelle: Vec<(String, String, Vec<u8>, bool)> = BEDIENWEGE
             .iter()
             .map(|b| {

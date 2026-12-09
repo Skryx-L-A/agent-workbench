@@ -431,6 +431,111 @@ def pruefen_gate(fehler, p_gate):
     return zahl
 
 
+# Betreiberpflichten (README Abschnitt 15.19; A77, A78, A94): faelle-pflichten/ und faelle-inventar/ mit ihren Erwartungen. Die Fälle
+# zu setzen und sicht der vier Schlüssel stehen in faelle-setzen/ und gehen durch pruefen_setzen.
+FALL_FELDER_PI = {"name", "anforderungen", "beschreibung", "stand", "datei"}
+CODES_PFLICHTEN = {"ebenen.firmenwert_ungueltig", "ebenen.datei_ungueltig"}
+CODES_INVENTAR = {"ebenen.inventar_aus", "ebenen.datei_ungueltig", "ebenen.firmenwert_ungueltig"}
+SCHLUESSEL_PI = {"optionen.ki_kennzeichnung", "optionen.entwurfsmarkierung", "export_tor.entwurf_sperrt", "optionen.inventar",
+                 "inventar.pflege", "modelle",
+                 "harnesses"}
+ARTEN_A = ("route", "modell", "harness", "mcp")
+
+
+def kanon(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def text_mit_zeilenende(t):
+    """Das Objekt eines Texts in der Byteform RFC 8785 mit Zeilenende, sonst None."""
+    if not isinstance(t, str) or not t.endswith("\n"):
+        return None
+    try:
+        obj = streng(t[:-1])
+    except ValueError:
+        return None
+    return obj if t == kanon(obj) + "\n" else None
+
+
+def pruefen_pflichten_inventar(fehler, p_pflichten, p_inventar, p_v2):
+    """Paarung, Felder, Codes (je Code mindestens ein Fall), Byteform und Schema beider Ausgaben, Hinweise nur mit Code und Index
+    (nie ein Kundenname), jedes Paar aus art und name genau einmal in fester Reihenfolge, Export gleich den Einträgen, und die Datei
+    des Falls A94 gleich dem Fall gueltig-inventar-a94 von Vertrag 2."""
+    zahl = 0
+    for teil, codes_teil, felder_erw in (("pflichten", CODES_PFLICHTEN, {"code", "schluessel", "einst", "pflichtendatei", "hinweise"}),
+                                         ("inventar", CODES_INVENTAR, {"code", "schluessel", "einst", "inventar", "export"})):
+        faelle = {p.name for p in (HIER / f"faelle-{teil}").glob("*.json")}
+        erwartet = {p.name for p in (HIER / f"erwartet-{teil}").glob("*.json")}
+        if not faelle:
+            fehler.append(f"{teil}: keine Fälle in faelle-{teil}/")
+        for name in sorted(faelle ^ erwartet):
+            fehler.append(f"{teil} {name}: ohne Gegenstück")
+        codes = set()
+        for name in sorted(faelle & erwartet):
+            zahl += 1
+            wo = f"{teil} {name}"
+            try:
+                fall = streng((HIER / f"faelle-{teil}" / name).read_text(encoding="utf-8"))
+                text = (HIER / f"erwartet-{teil}" / name).read_text(encoding="utf-8")
+                erw = streng(text)
+            except ValueError as e:
+                fehler.append(f"{wo}: {e}")
+                continue
+            if set(fall) != FALL_FELDER_PI or fall["name"] + ".json" != name or set(fall["stand"]) - STAND_LAUF_OPTIONAL != STAND_LAUF \
+                    or not isinstance(fall["datei"], str) or set(erw) != felder_erw:
+                fehler.append(f"{wo}: Felder des Falls, des Stands oder der Erwartung, oder Name falsch")
+                continue
+            if "konto-" in text:
+                fehler.append(f"{wo}: ein Ergebnis nennt ein Konto (S10)")
+            codes.add(erw["code"])
+            ausgabe = "pflichtendatei" if teil == "pflichten" else "inventar"
+            if erw["code"] is not None:
+                if erw["code"] not in codes_teil or erw[ausgabe] is not None \
+                        or (erw["code"] == "ebenen.datei_ungueltig") != (erw["einst"] is not None) \
+                        or (erw["code"] == "ebenen.firmenwert_ungueltig") != (erw["schluessel"] in SCHLUESSEL_PI) \
+                        or (teil == "inventar" and erw["export"] is not None) or (teil == "pflichten" and erw["hinweise"]):
+                    fehler.append(f"{wo}: mit Code nur {sorted(codes_teil)}, passende Angabe und keine Ausgabe")
+                continue
+            obj = text_mit_zeilenende(erw[ausgabe])
+            if obj is None:
+                fehler.append(f"{wo}: {ausgabe} nicht in der Byteform von RFC 8785 mit Zeilenende")
+                continue
+            if p_v2 is not None and not p_v2.is_valid(json.loads(fall["datei"])):
+                fehler.append(f"{wo}: die Datei des Falls verletzt Vertrag 2")
+            if teil == "pflichten":
+                if p_pflichten is not None and not p_pflichten.is_valid(obj):
+                    fehler.append(f"{wo}: Pflichtendatei verletzt das Schema: {next(p_pflichten.iter_errors(obj)).message}")
+                if any(v["orte"] != sorted(v["orte"]) for v in obj["ki_kennzeichnung"].values()):
+                    fehler.append(f"{wo}: Orte nicht sortiert")
+                kunden = {k["schluessel"] for k in json.loads(fall["datei"])["kunden"]}
+                if not set(obj["ki_kennzeichnung"]) <= kunden:
+                    fehler.append(f"{wo}: ein Kunde ohne Gegenstück in kunden[] steht in der Pflichtendatei")
+                for h in erw["hinweise"]:
+                    if set(h) != {"code", "index"} or h["code"] != "ebenen.kunde_unbekannt" or not isinstance(h["index"], int):
+                        fehler.append(f"{wo}: Hinweis nicht genau Code ebenen.kunde_unbekannt und Index")
+                namen = set(fall["stand"]["werte"]["firma"].get("optionen.ki_kennzeichnung", {})) - kunden
+                if any(n in json.dumps(erw["hinweise"]) for n in namen):
+                    fehler.append(f"{wo}: ein Hinweis nennt einen Kundennamen")
+                continue
+            if p_inventar is not None and not p_inventar.is_valid(obj):
+                fehler.append(f"{wo}: Inventar verletzt das Schema: {next(p_inventar.iter_errors(obj)).message}")
+                continue
+            paare = [(x["art"], x["name"]) for x in obj["eintraege"]]
+            if len(set(paare)) != len(paare) or paare != sorted(paare, key=lambda p: (ARTEN_A.index(p[0]), p[1].encode("utf-8"))):
+                fehler.append(f"{wo}: ein Paar aus art und name doppelt oder Reihenfolge falsch")
+            if erw["export"] != "".join(kanon(x) + "\n" for x in obj["eintraege"]):
+                fehler.append(f"{wo}: Export hat nicht dieselben Zeilen wie das Inventar")
+            if name == "inventar-a94-teils-gepflegt.json":
+                v2 = HIER.parent / "einstellungen" / "faelle" / "gueltig-inventar-a94.json"
+                if not v2.exists() or json.loads(json.loads(v2.read_text(encoding="utf-8"))["text"]) != json.loads(fall["datei"]):
+                    fehler.append(f"{wo}: Datei gleicht nicht einstellungen/faelle/gueltig-inventar-a94.json")
+        for c in sorted((codes_teil | {None}) - codes, key=str):
+            fehler.append(f"{teil}: kein Fall für den Code {c}")
+    if (HIER / "faelle-ausstehend").exists() or (HIER / "erwartet-ausstehend").exists():
+        fehler.append("ausstehend: seit dem Bau von 15.19 gibt es keine ausstehenden Fälle; die Ordner sollen fehlen")
+    return zahl
+
+
 # Preis je Route und Modell (README Abschnitt 15.16, A85): faelle-kosten/ und erwartet-kosten/.
 FALL_FELDER_K = {"name", "anforderungen", "beschreibung", "stand", "route", "modell"}
 CODES_KOSTEN = {"ebenen.wert_ungueltig"}
@@ -616,6 +721,8 @@ def main():
         p_v2 = jsonschema.Draft202012Validator(json.loads(SCHEMA_V2.read_text(encoding="utf-8")))
         jsonschema.Draft202012Validator.check_schema(p_ebenen.schema)
         p_gate = jsonschema.Draft202012Validator({"$ref": "#/$defs/gate_regeldatei", "$defs": p_ebenen.schema["$defs"]})
+        p_pflichten = jsonschema.Draft202012Validator({"$ref": "#/$defs/pflichtendatei", "$defs": p_ebenen.schema["$defs"]})
+        p_inventar = jsonschema.Draft202012Validator({"$ref": "#/$defs/inventar", "$defs": p_ebenen.schema["$defs"]})
         p_preis = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_preis", "$defs": p_ebenen.schema["$defs"]})
         p_mk = jsonschema.Draft202012Validator({"$ref": "#/$defs/modellklassen_wirksam", "$defs": p_ebenen.schema["$defs"]})
         p_auswertung = jsonschema.Draft202012Validator({"$ref": "#/$defs/kosten_auswertung", "$defs": p_ebenen.schema["$defs"]})
@@ -624,7 +731,7 @@ def main():
             print("pruefen.py: das Modul jsonschema fehlt, das Schema wäre ungeprüft; Exit 2 "
                   "(mit --ohne-schema bewusst ohne Schema prüfen)", file=sys.stderr)
             return 2
-        p_ebenen = p_v2 = p_gate = p_preis = p_mk = p_auswertung = None
+        p_ebenen = p_v2 = p_gate = p_pflichten = p_inventar = p_preis = p_mk = p_auswertung = None
     fehler, zahl, schritte_zahl, nur_bau = [], 0, 0, 0
     faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
@@ -713,11 +820,13 @@ def main():
     zahl_schreiben = pruefen_schreiben(fehler)
     zahl_vorgabe = pruefen_vorgabe(fehler)
     zahl_gate = pruefen_gate(fehler, p_gate)
+    zahl_pi = pruefen_pflichten_inventar(fehler, p_pflichten, p_inventar, p_v2)
     zahl_kosten = pruefen_kosten(fehler, p_preis)
     zahl_mk = pruefen_modellklassen(fehler, p_mk)
     zahl_auswertung = pruefen_auswertung(fehler, p_auswertung)
     print(f"{zahl} Fälle, {zahl_setzen} Fälle zu setzen und {zahl_schreiben} Fälle zum Schreibweg und {zahl_vorgabe} Fälle zur Firmenvorgabe "
-          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell und {zahl_auswertung} Fälle zur Kostenauswertung, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
+          f"und {zahl_gate} Fälle zur Regeldatei des Gate und {zahl_kosten} Fälle zum Preis je Route und {zahl_mk} Fälle zu den Datenklassen je Modell und {zahl_auswertung} Fälle zur Kostenauswertung und "
+          f"{zahl_pi} Fälle zu Pflichtendatei und Inventar, {schritte_zahl} Schritte, {len(fehler)} Fehler, "
           f"Schema {'geprüft' if p_ebenen else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}; "
           f"{nur_bau} Ablehnungen erst mit dem Bau prüfbar (Bezug, Befugnis, Lockerung, Ladefehler)")
     for zeile in fehler:

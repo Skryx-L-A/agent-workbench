@@ -1,0 +1,11 @@
+{
+ "name": "aus-vor-export",
+ "anforderungen": ["A86"],
+ "beschreibung": "Option aus und die Exportdatei gibt es schon: Schritt 4 (ka.aus) kommt vor Schritt 5 (ka.export_vorhanden); die alte Datei bleibt unveraendert.",
+ "einstellung": {"an": false, "budgets": [], "kunden": {}, "waehrung": "EUR", "einheit": 9},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12", "--export", "@export"],
+ "export_vorhanden": true,
+ "erwartet": {"exit": 2, "stdout": {"code": "ka.aus", "ok": false}, "export": "alt"}
+}

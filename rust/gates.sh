@@ -45,7 +45,8 @@
 #                         does not fit), an exception in deny.toml lacks reason and date, or the check does not give a result;
 #                         the last gate of `all`, whose exit code a yellow result does not change
 #   ./gates.sh advisories-streng  the mode of the delivery build (paket.sh) and the export (publish/baue-repo.sh): a vulnerability,
-#                         a missing, old or tampered copy is red; unmaintained, unsound, notice and yanked are listed, never red
+#                         an unsound advisory, a missing, old or tampered copy is red; unmaintained, notice and yanked are listed,
+#                         never red (decision of the orchestrator, 08.12.2026; alt: unsound was listed and never red here too)
 #   ./gates.sh advisories-pin  not a gate: only the checks of the copy against its pin, no cargo-deny run
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
@@ -548,12 +549,16 @@ advisories_ausnahmen_pruefen() {
 #            when the copy is missing or older than the limit (nothing was checked) and when a vulnerability is found (the
 #            delivery build and the export would be blocked). Red when the copy was tampered with (the pin does not fit) or the
 #            check itself fails. No other gate turns red because of a yellow one, and the licence gate does not look at it.
+#            An unsound advisory is listed here and never yellow or red.
 #   streng   (./gates.sh advisories-streng): the delivery build (paket.sh) and the export (publish/baue-repo.sh). A vulnerability
-#            is red (exit 1); a missing, old or tampered copy is red too: nothing is delivered that was not checked.
-# Only a vulnerability blocks. Unmaintained, unsound and notice advisories and yanked packages are listed and never block
-# (decision of the orchestrator of the Werkbank, 04.12.2026, after a measurement of development: 3 unmaintained notices of the
-# Linux graph, no safe upgrade, and one yanked package). cargo-deny 0.21 has no level "warn" for unmaintained and unsound, only a
-# scope, so tools/advisories-urteil.py reads the JSON output and sorts by the code of each finding.
+#            or an unsound advisory is red (exit 1); a missing, old or tampered copy is red too: nothing is delivered that was not
+#            checked.
+# What blocks: a vulnerability in both modes (yellow in bericht, red in streng), an unsound advisory only in streng (decision of
+# the orchestrator, 08.12.2026; alt: only a vulnerability blocked, unsound was listed in both modes). Unmaintained and notice
+# advisories and yanked packages are listed and never block (decision of the orchestrator of the Werkbank, 04.12.2026, after a
+# measurement of development: 3 unmaintained notices of the Linux graph, no safe upgrade, and one yanked package). cargo-deny 0.21
+# has no level "warn" for unmaintained and unsound, only a scope, so tools/advisories-urteil.py reads the JSON output and sorts by
+# the code of each finding; this function gives it the mode.
 ADVISORIES_GELB=10
 advisories_lauf() {
   local modus="$1" rc=0 tmp drc urc was
@@ -581,7 +586,7 @@ advisories_lauf() {
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-advisories.XXXXXX")" || return 64
   cargo deny --locked --offline --all-features --format json check advisories > "$tmp/stdout" 2> "$tmp/deny.json"
   drc=$?
-  python3 -I -B "$HERE/tools/advisories-urteil.py" "$tmp/deny.json" "$drc"
+  python3 -I -B "$HERE/tools/advisories-urteil.py" "$modus" "$tmp/deny.json" "$drc"
   urc=$?
   if [ "$urc" -ne 0 ] && [ "$urc" -ne 3 ]; then
     echo "advisories: cargo-deny exit $drc, first lines of its output:" >&2
@@ -594,13 +599,19 @@ advisories_lauf() {
   fi
   case "$tmp" in "${TMPDIR:-/tmp}"/gates-advisories.??????) rm -rf -- "$tmp" ;; esac
   case "$urc" in
-    0) echo "advisories: green: no vulnerability in Cargo.lock ($modus)"; return 0 ;;
+    0)
+      if [ "$modus" = bericht ]; then
+        echo "advisories: green: no vulnerability in Cargo.lock ($modus)"
+      else
+        echo "advisories: green: no vulnerability and no unsound advisory in Cargo.lock ($modus)"
+      fi
+      return 0 ;;
     3)
       if [ "$modus" = bericht ]; then
         echo "advisories: YELLOW (exit $ADVISORIES_GELB): a vulnerability is in Cargo.lock; this is a report and no gate is red; the delivery build and the export are blocked until it is gone"
         return "$ADVISORIES_GELB"
       fi
-      echo "advisories: RED (exit 1): a vulnerability is in Cargo.lock; the delivery build and the export are blocked"
+      echo "advisories: RED (exit 1): a vulnerability or an unsound advisory is in Cargo.lock; the delivery build and the export are blocked"
       return 1 ;;
     *) echo "advisories: RED (exit 1): the check did not give a result"; return 1 ;;
   esac
@@ -991,7 +1002,7 @@ gate_notices() {
 # mutate it (decision of the orchestrator on E5, 03.12.2026).
 # gate is in the list because the hook program wb-gate decides about every tool call of an agent before it runs (contract
 # rust/spec/gate, E7; decision of the orchestrator, 04.12.2026).
-MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate anker"
+MUTANTS_PFLICHT="anmelden einschluss stelle datentor modellweg halter dienst peerkanal werkbank-pruefen lauf vorgabe-helfer vorgabe-leser frist plattform plattform-helfer winsys winpfad dienstrahmen gate anker exporttor"
 
 # The merge base of HEAD and WB_MUTANTS_BASIS, set by mutants_plan; empty means every run is a full run.
 MUTANTS_GABEL=""

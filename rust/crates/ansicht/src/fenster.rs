@@ -117,7 +117,7 @@ pub(crate) fn sitzungen(a: A) -> Element {
     );
     let beenden_grund = match &gewaehlt {
         None => woerter::GRUND_KEINE_GEWAEHLT,
-        Some(s) if !s.laeuft => woerter::GRUND_IST_BEENDET,
+        Some(s) if s.beendet() => woerter::GRUND_IST_BEENDET,
         Some(_) => "",
     };
     let fortsetzen_grund = match &gewaehlt {

@@ -1,0 +1,11 @@
+{
+ "name": "budget-ohne-preise",
+ "anforderungen": ["A86"],
+ "beschreibung": "Ein Budget ist gesetzt, kosten.preise ist {} (keine Waehrung und Einheit fuer die Grenze). Fail closed mit ka.budget_ohne_preise, Exit 78; keine Kostenzeile wird gelesen.",
+ "einstellung": {"an": true, "budgets": [{"projekt": "p-eins", "grenze": 10}], "kunden": {}, "waehrung": null, "einheit": null},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "aufruf": ["auswertung", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 78, "stdout": {"code": "ka.budget_ohne_preise", "ok": false}, "export": null}
+}

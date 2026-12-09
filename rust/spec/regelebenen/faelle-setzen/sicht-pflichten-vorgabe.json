@@ -1,0 +1,41 @@
+{
+ "name": "sicht-pflichten-vorgabe",
+ "anforderungen": [
+  "A30",
+  "A77",
+  "A78",
+  "A94"
+ ],
+ "beschreibung": "die Sicht eines Nutzers nennt die vier Schlüssel mit ihrer Vorgabe: Kennzeichnung leer (aus für jeden Kunden), Entwurfsmarkierung aus, Inventar an, Pflege leer, Sperre des Export-Tors an; jeder mit Grund nur_admin",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  }
+ ]
+}

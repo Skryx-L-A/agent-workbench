@@ -6,8 +6,10 @@
 //! named pipe).
 
 pub mod aufruf;
+pub mod hook;
 pub mod mac;
 pub mod pipe;
+pub mod recall;
 pub mod rpc;
 pub mod suche;
 pub mod zeilen;

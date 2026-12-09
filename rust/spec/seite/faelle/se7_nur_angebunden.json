@@ -1,5 +1,5 @@
 {
- "beschreibung": "Nur, was zum Pilot gehört und angebunden ist (rust/spec/VERTRAEGE.md OF7, OF8): kein Element eines Bedienwegs mit Umfang N oder E und keine Marke „noch nicht angebunden“, weder in der Hauptansicht noch im Fenster Sitzungen noch mit offenem Inspektor.",
+ "beschreibung": "Nur, was zum Pilot gehört und angebunden ist (Oberflächenvertrag OF7, OF8): kein Element eines Bedienwegs mit Umfang N oder E und keine Marke „noch nicht angebunden“, weder in der Hauptansicht noch im Fenster Sitzungen noch mit offenem Inspektor.",
  "datensatz": "A",
  "name": "se7_nur_angebunden",
  "regeln": [

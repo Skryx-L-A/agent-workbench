@@ -1,0 +1,161 @@
+{
+ "beschreibung": "ssh-ordner prueft auch den Pfad; id_ed25519_sk, id_ecdsa_sk, .jks und .p8 sind Schluessel",
+ "anforderungen": [
+  "A82"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.schluesselpfad",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.schluesselpfad"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "pfade",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "{ssh}/config",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt eins\n"
+      }
+     },
+     {
+      "pfad": "home/{ssh}/authorized_keys",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt zwei\n"
+      }
+     },
+     {
+      "pfad": "keys/id_ed25519_sk",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt drei\n"
+      }
+     },
+     {
+      "pfad": "keys/id_ecdsa_sk",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt vier\n"
+      }
+     },
+     {
+      "pfad": "keys/server.jks",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt fuenf\n"
+      }
+     },
+     {
+      "pfad": "keys/app.p8",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt sechs\n"
+      }
+     },
+     {
+      "pfad": "keys/id_ed25519_sk.pub",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt sieben\n"
+      }
+     },
+     {
+      "pfad": "doku/ssh.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt acht\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
+   "name": "oeffentlich",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "keys/id_ed25519_sk.pub",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt\n"
+      }
+     },
+     {
+      "pfad": "doku/ssh.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Beispielinhalt\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

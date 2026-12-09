@@ -52,6 +52,12 @@ struct Sitzung {
     nr: u8,
     /// The field `modellwahl` of the list (contract `dienst`, addendum „Modellwahl beim Start“, point 5); `None`: no field.
     modellwahl: Option<Value>,
+    /// The state of rest, `pausiert` or `aus` (contract `dienst`, DI-R1); `None`: running or ended after `laeuft`.
+    ruhe: Option<&'static str>,
+    /// The waiting messages (DI-R7); 0: no field.
+    eingang: u32,
+    /// The field `fortsetzung_von` of the list.
+    fortsetzung_von: Option<String>,
 }
 
 /// One worker of the mock-up (L1).
@@ -117,6 +123,9 @@ fn sitzung(
         code,
         nr,
         modellwahl: None,
+        ruhe: None,
+        eingang: 0,
+        fortsetzung_von: None,
     }
 }
 
@@ -420,9 +429,15 @@ impl Stand {
             .sitzungen
             .iter()
             .map(|s| {
+                let zustand = match s.ruhe {
+                    Some(r) => r,
+                    None if s.laeuft => "laeuft",
+                    None => "beendet",
+                };
                 let mut x = json!({"id": s.id, "harness": s.harness, "modell": s.modell, "route": s.route, "kunde": "",
-                    "zustand": if s.laeuft { "laeuft" } else { "beendet" }, "nr": s.nr});
-                if !s.laeuft {
+                    "zustand": zustand, "nr": s.nr});
+                // a resting session carries no code (DI-R8 point 1)
+                if !s.laeuft && s.ruhe.is_none() {
                     x["code"] = json!(s.code);
                 }
                 // a field of today's contract `dienst` (addendum „Modellwahl beim Start“, point 5), in both forms
@@ -433,6 +448,12 @@ impl Stand {
                     x["name"] = json!(s.name);
                     x["ordner"] = json!(s.ordner);
                     x["projekt"] = json!(s.projekt);
+                    if s.eingang > 0 {
+                        x["eingang"] = json!(s.eingang);
+                    }
+                    if let Some(v) = &s.fortsetzung_von {
+                        x["fortsetzung_von"] = json!(v);
+                    }
                 }
                 x
             })
@@ -667,8 +688,47 @@ impl Stand {
                 if let Some(x) = self.sitzung_mut(&s) {
                     x.laeuft = false;
                     x.code = 0;
+                    // a resting session ends, its waiting messages go (DI-R6 point 1)
+                    x.ruhe = None;
+                    x.eingang = 0;
                 }
                 self.liste();
+            }
+            "Pausieren" | "Abschalten" if ziel => {
+                let neu = if art == "Pausieren" {
+                    "pausiert"
+                } else {
+                    "aus"
+                };
+                match self.sitzungen.iter_mut().find(|x| x.id == s) {
+                    None => self.ablehnen("sitzung_unbekannt"),
+                    Some(x) if x.ruhe == Some(neu) => {
+                        let grund = if neu == "pausiert" {
+                            "schon_pausiert"
+                        } else {
+                            "schon_aus"
+                        };
+                        self.ablehnen(grund);
+                    }
+                    Some(x) if x.ruhe == Some("aus") => self.ablehnen("sitzung_aus"),
+                    Some(x) if !x.laeuft && x.ruhe.is_none() => self.ablehnen("sitzung_beendet"),
+                    Some(x) => {
+                        x.laeuft = false;
+                        x.ruhe = Some(neu);
+                        self.liste();
+                    }
+                }
+            }
+            "Wecken" if ziel => match self.sitzungen.iter().find(|x| x.id == s).map(|x| x.ruhe) {
+                None => self.ablehnen("sitzung_unbekannt"),
+                Some(Some("pausiert")) => self.aufwecken(&s),
+                Some(Some(_)) => self.ablehnen("sitzung_aus"),
+                Some(None) => {}
+            },
+            "Fortsetzen"
+                if ziel && self.sitzungen.iter().any(|x| x.id == s && x.ruhe.is_some()) =>
+            {
+                self.aufwecken(&s);
             }
             "Starten" if self.start_ohne_antwort => {}
             "Starten" => {
@@ -817,7 +877,58 @@ impl Stand {
         }
     }
 
+    /// Wakes the resting session `alt` and folds it at once (DI-R5): a new id at the same place, with name, picture and
+    /// workers of the predecessor; the predecessor leaves the list.
+    fn aufwecken(&mut self, alt: &str) {
+        let neu = format!("s-{}", self.sitzungen.len() + 10);
+        if let Some(x) = self.sitzungen.iter_mut().find(|x| x.id == alt) {
+            x.id.clone_from(&neu);
+            x.laeuft = true;
+            x.ruhe = None;
+            x.eingang = 0;
+            x.fortsetzung_von = Some(alt.to_owned());
+        }
+        for a in &mut self.arbeiter {
+            if a.sitzung == alt {
+                a.sitzung.clone_from(&neu);
+            }
+        }
+        self.liste();
+        self.agenten();
+    }
+
     // ------------------------------------------------------------------ situations for the runner and the pictures
+
+    /// Adds a paused session with two waiting messages (s-5) and a switched off session (s-6) to the list (E10, E11).
+    pub fn ruhende(&mut self) {
+        if self.sitzungen.iter().any(|x| x.ruhe.is_some()) {
+            return;
+        }
+        let mut p = sitzung(
+            "s-5",
+            "Recherche Ablage",
+            "werkbank",
+            ("copilot", "sonnet", "cloud"),
+            false,
+            0,
+            5,
+        );
+        p.ruhe = Some("pausiert");
+        p.eingang = 2;
+        let mut a = sitzung(
+            "s-6",
+            "Nachtlauf Prüfung",
+            "kunde-nord",
+            ("pi", "qwen3-coder", "lokal"),
+            false,
+            0,
+            6,
+        );
+        a.ruhe = Some("aus");
+        self.sitzungen.push(p);
+        self.sitzungen.push(a);
+        self.liste();
+    }
 
     /// Ends the stream (B05).
     pub fn trennen(&mut self) {
@@ -930,6 +1041,10 @@ impl Weg for Attrappe {
 
     fn ist_attrappe(&self) -> bool {
         true
+    }
+
+    fn ruhende_zeigen(&mut self) {
+        self.stand.borrow_mut().ruhende();
     }
 }
 
@@ -1054,6 +1169,142 @@ mod tests {
         assert_eq!(griff.borrow().anfragen.len(), 1);
         a.senden(&json!({"art": "Freigabe", "anfragen": ["a-1"], "entscheidung": "erteilen"}));
         assert_eq!(griff.borrow().anfragen.len(), 0);
+    }
+
+    /// The last list of sessions and the refusals among the frames waiting now.
+    fn liste_und_ablehnungen(a: &mut Attrappe) -> (Option<Vec<Value>>, Vec<String>) {
+        let mut liste = None;
+        let mut nein = Vec::new();
+        for r in a.abholen() {
+            if r.art == ABLEHNUNG {
+                nein.push(String::from_utf8_lossy(&r.nutz).into_owned());
+            } else if r.art == NACHRICHT {
+                let n: Value = serde_json::from_slice(&r.nutz).expect("json");
+                if n["art"] == "Sitzungsliste" {
+                    liste = Some(n["sitzungen"].as_array().expect("sitzungen").clone());
+                }
+            }
+        }
+        (liste, nein)
+    }
+
+    /// State, code and waiting messages of the entry `id` in a list of sessions.
+    fn felder(liste: &[Value], id: &str) -> (Value, Option<Value>, Option<Value>) {
+        let x = liste.iter().find(|x| x["id"] == id).expect(id);
+        (
+            x["zustand"].clone(),
+            x.get("code").cloned(),
+            x.get("eingang").cloned(),
+        )
+    }
+
+    /// E10 and E11 in the target form as in the contract `dienst` (DI-R2, DI-R5, DI-R6, DI-R8): the fields of a resting
+    /// session in the list, the refusals of a second rest and of an ended session, the fold of `Fortsetzen` that only a
+    /// resting session takes, and the end of a paused session.
+    #[test]
+    fn the_mock_up_lets_sessions_rest_as_the_service_does() {
+        let (mut a, griff) = Attrappe::neu(Form::Ziel);
+        a.abholen();
+        a.ruhende_zeigen();
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        let liste = liste.expect("Sitzungsliste");
+        assert_eq!(felder(&liste, "s-1"), (json!("laeuft"), None, None));
+        assert_eq!(
+            felder(&liste, "s-4"),
+            (json!("beendet"), Some(json!(137)), None)
+        );
+        assert_eq!(
+            felder(&liste, "s-5"),
+            (json!("pausiert"), None, Some(json!(2)))
+        );
+        assert_eq!(felder(&liste, "s-6"), (json!("aus"), None, None));
+
+        for (art, id, grund) in [
+            ("Pausieren", "s-5", "schon_pausiert"),
+            ("Abschalten", "s-6", "schon_aus"),
+            ("Pausieren", "s-6", "sitzung_aus"),
+            ("Wecken", "s-6", "sitzung_aus"),
+            ("Pausieren", "s-3", "sitzung_beendet"),
+            ("Abschalten", "s-3", "sitzung_beendet"),
+            ("Pausieren", "s-9", "sitzung_unbekannt"),
+        ] {
+            a.senden(&json!({"art": art, "sitzung": id}));
+            assert_eq!(
+                liste_und_ablehnungen(&mut a),
+                (None, vec![format!(r#"{{"grund":"{grund}"}}"#)]),
+                "{art} {id}"
+            );
+        }
+
+        // an ended session keeps its id when it goes on; a switched off one folds into a successor
+        a.senden(&json!({"art": "Fortsetzen", "sitzung": "s-3"}));
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        let liste = liste.expect("Sitzungsliste");
+        assert_eq!(felder(&liste, "s-3").0, json!("laeuft"));
+        a.senden(&json!({"art": "Fortsetzen", "sitzung": "s-6"}));
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        let liste = liste.expect("Sitzungsliste");
+        assert!(liste.iter().all(|x| x["id"] != "s-6"), "{liste:?}");
+        let neu = liste
+            .iter()
+            .find(|x| x["fortsetzung_von"] == "s-6")
+            .expect("Nachfolger");
+        assert_eq!(neu["zustand"], "laeuft");
+
+        a.senden(&json!({"art": "Beenden", "sitzung": "s-5"}));
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        let liste = liste.expect("Sitzungsliste");
+        assert_eq!(
+            felder(&liste, "s-5"),
+            (json!("beendet"), Some(json!(0)), None)
+        );
+
+        // a paused session wakes into a successor, and only its own workers follow it
+        a.senden(&json!({"art": "Pausieren", "sitzung": "s-2"}));
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        assert_eq!(
+            felder(&liste.expect("Sitzungsliste"), "s-2"),
+            (json!("pausiert"), None, None)
+        );
+        a.senden(&json!({"art": "Wecken", "sitzung": "s-2"}));
+        let (liste, nein) = liste_und_ablehnungen(&mut a);
+        assert_eq!(nein, Vec::<String>::new());
+        let liste = liste.expect("Sitzungsliste");
+        let neu = liste
+            .iter()
+            .find(|x| x["fortsetzung_von"] == "s-2")
+            .expect("Nachfolger");
+        assert_eq!(neu["zustand"], "laeuft");
+        let neu = neu["id"].as_str().expect("id");
+        let s = griff.borrow();
+        let sitzung_von = |w: &str| {
+            s.arbeiter
+                .iter()
+                .find(|x| x.id == w)
+                .map(|x| x.sitzung.clone())
+        };
+        assert_eq!(sitzung_von("w-9").as_deref(), Some(neu));
+        assert_eq!(sitzung_von("w-1").as_deref(), Some("s-1"));
+    }
+
+    /// In the base form the mock-up knows no rest: today's contract has none of its events.
+    #[test]
+    fn heute_ohne_ruhe() {
+        let (mut a, _griff) = Attrappe::neu(Form::Heute);
+        a.abholen();
+        for art in ["Pausieren", "Abschalten", "Wecken", "Fortsetzen"] {
+            a.senden(&json!({"art": art, "sitzung": "s-1"}));
+            assert_eq!(
+                ablehnungen(&mut a),
+                [r#"{"grund":"art_nicht_erlaubt"}"#],
+                "{art}"
+            );
+        }
     }
 
     /// In the base form the mock-up decides nothing.

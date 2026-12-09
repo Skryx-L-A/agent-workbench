@@ -1,0 +1,82 @@
+{
+ "name": "inventar-pflege-admin-angenommen",
+ "anforderungen": [
+  "A94",
+  "A27"
+ ],
+ "beschreibung": "ein Admin setzt die Pflegefelder teilweise, auch für einen Namen ohne Gegenstück in der Konfiguration; der Nutzer sieht sie und darf sie nicht ändern",
+ "stand": {
+  "klassen": [
+   "oeffentlich",
+   "intern",
+   "kundendaten"
+  ],
+  "admins": [
+   "ps_00000000000000000000000000000b01",
+   "ps_00000000000000000000000000000b02"
+  ],
+  "gruppen": {
+   "g-eins": [
+    "ps_00000000000000000000000000000c01"
+   ],
+   "g-zwei": [
+    "ps_00000000000000000000000000000c02"
+   ]
+  },
+  "werte": {
+   "firma": {},
+   "gruppen": {},
+   "nutzer": {}
+  }
+ },
+ "schritte": [
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000b01",
+    "bereich": "admin",
+    "ebene": "firma",
+    "schluessel": "inventar.pflege",
+    "wert": [
+     {
+      "art": "route",
+      "name": "cloud-beispiel",
+      "zweck": "Copilot für interne Arbeit",
+      "verantwortlich": "it-betrieb",
+      "status": "aktiv",
+      "pruefdatum": "2026-11-30"
+     },
+     {
+      "art": "modell",
+      "name": "qwen3:8b",
+      "zweck": "lokales Modell für Kundendaten"
+     },
+     {
+      "art": "mcp",
+      "name": "tickets",
+      "status": "in_pruefung"
+     },
+     {
+      "art": "route",
+      "name": "alt-route",
+      "zweck": "steht nicht in der Konfiguration",
+      "status": "ausser_betrieb"
+     }
+    ]
+   }
+  },
+  {
+   "sicht": {
+    "wer": "ps_00000000000000000000000000000c01"
+   }
+  },
+  {
+   "setzen": {
+    "wer": "ps_00000000000000000000000000000c01",
+    "bereich": "admin",
+    "ebene": "nutzer",
+    "schluessel": "inventar.pflege",
+    "wert": []
+   }
+  }
+ ]
+}

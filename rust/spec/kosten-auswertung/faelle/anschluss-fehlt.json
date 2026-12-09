@@ -1,0 +1,11 @@
+{
+ "name": "anschluss-fehlt",
+ "anforderungen": ["A86"],
+ "beschreibung": "Anschluss: Die Firmenvorgabe fehlt (genau die Datei; Ordner und Eltern bestehen die Pruefung H3). Die Firma hat keinen Wert gesetzt; der Lader gibt die Vorgaben, und der Befehl meldet aus.",
+ "einstellung": {"firmenvorgabe": null},
+ "kette": {"ok": true},
+ "zeilen": [],
+ "aufruf": ["aufrufe", "--protokoll", "@@", "--von", "2026-12", "--bis", "2026-12"],
+ "export_vorhanden": false,
+ "erwartet": {"exit": 2, "stdout": {"code": "ka.aus", "ok": false}, "export": null}
+}

@@ -362,7 +362,11 @@ und gibt die Antwort unverändert zurück. Es kennt weder Vault noch Einstellung
 Umgebungsvariable, schreibt keine Datei, hält keinen Zwischenspeicher und baut keine Netzverbindung.
 
 - **Aufruf:** `such-mcp` verbindet sich mit `/run/brain/such.sock`. Nur für Tests außerhalb des Einschlusses gibt es
-  `such-mcp --socket <pfad>`. Jede andere Angabe ergibt Exit 64 (`EX_USAGE`) ohne Ausgabe. Ein Lesefehler von stdin oder ein Schreibfehler von stdout ergibt Exit 74 (`EX_IOERR`; bis 21.11.2026 war es 1). Am Ende von stdin endet es mit Exit 0.
+  `such-mcp --socket <pfad>`. Jede andere Angabe ergibt Exit 64 (`EX_USAGE`) ohne Ausgabe. **Nachtrag (Vertrag `brain-hooks`,
+  Abschnitt 3):** Ausgenommen ist ein Aufruf, dessen erstes Argument `hook` ist. Er gehört zum Recall des Harness:
+  `such-mcp hook recall --format wb [--socket <pfad>]`. Unter macOS und Windows ist `--socket` dort Pflicht, wie hier. Ein falscher
+  Aufruf mit `hook` endet mit Exit 64 und der Zeile `such-mcp: brain.aufruf` auf stderr. Der MCP-Server ändert sich nicht. alt: „Jede
+  andere Angabe ergibt Exit 64 (`EX_USAGE`) ohne Ausgabe.“ ohne Ausnahme. Ein Lesefehler von stdin oder ein Schreibfehler von stdout ergibt Exit 74 (`EX_IOERR`; bis 21.11.2026 war es 1). Am Ende von stdin endet es mit Exit 0.
 - **Transport:** MCP über stdio, je Nachricht eine Zeile JSON-RPC 2.0 in UTF-8 mit LF. stdout trägt nur Protokoll.
 - **Methoden:** `initialize` mit den Fassungen 2025-11-25 und 2025-06-18. Die Antwort nennt die Fassung des Clients, wenn sie
   dazugehört, sonst 2025-11-25, dazu `capabilities: {"tools": {}}` und `serverInfo.name` `such-mcp`.

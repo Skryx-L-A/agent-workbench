@@ -56,9 +56,11 @@ fn pruefen_ist_rot_solange_nichts_gesammelt_wird() {
 
 /// The whole case of the run folder for the own account, once elevated and once as a standard user. As a standard user every
 /// call ends with 77 before anything is looked up or made. Elevated: with `%ProgramData%\agent-workbench\lauf` of the package the
-/// call ends with 0, the folder passes `verwaltet_oeffnen` with the own SID as reader, a second call ends with 73, and the test
-/// removes the folder again; without that folder the call ends with 69 `wb.paketordner_fehlt`. A SID of a domain that does not
-/// exist ends with 69 `wb.konto_nicht_pruefbar` and makes nothing. The test prints what it measured.
+/// call makes the folder, which passes `verwaltet_oeffnen` with the own SID as reader, and next to it the log folder, which passes
+/// `protokoll_oeffnen`; a second call ends with 73, and the test removes both again. Without the parent `protokoll\` of the package
+/// the call makes the run folder and ends with 69 `wb.protokollordner`, also at the second call. Without `lauf\` the call ends with
+/// 69 `wb.paketordner_fehlt`. A SID of a domain that does not exist ends with 69 `wb.konto_nicht_pruefbar` and makes nothing. The
+/// test prints what it measured.
 #[cfg(windows)]
 #[test]
 #[allow(clippy::print_stderr)]
@@ -107,7 +109,31 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
         !ziel.exists(),
         "the run folder of the own account must not exist before the test"
     );
+    // The log folder `protokoll\<SID>` next to it needs the parent `protokoll\` of the package. Without it the run folder is made and
+    // the call ends with 69 `wb.protokollordner`, also at the second call (the run folder exists, the log folder is still missing).
+    let eltern = lauf.parent().expect("level").join("protokoll");
+    let protokoll = eltern.join(ich.text());
+    assert!(
+        !protokoll.exists(),
+        "the log folder of the own account must not exist before the test"
+    );
     let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &name]);
+    if !eltern.is_dir() {
+        eprintln!("wb: GEMESSEN ohne protokoll\\ des Pakets");
+        let zeile = "wb.protokollordner: Der Protokollordner der Person fehlt im Paket oder seine Liste weicht ab; nichts ist ueberschrieben.\n";
+        assert_eq!(rc, Some(69), "{fehler}");
+        assert_eq!(aus, "");
+        assert_eq!(fehler, zeile);
+        let griff = winsys::verwaltet_oeffnen(&ziel, winsys::Art::Ordner, &ich);
+        assert!(griff.is_ok(), "{:?}", griff.err());
+        drop(griff);
+        let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+        assert_eq!(rc, Some(69));
+        assert_eq!(fehler, zeile);
+        assert!(!protokoll.exists(), "no log folder in a weaker form");
+        std::fs::remove_dir(&ziel).expect("remove the run folder");
+        return;
+    }
     assert_eq!(rc, Some(0), "{fehler}");
     assert_eq!(
         aus,
@@ -116,12 +142,16 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
     let griff = winsys::verwaltet_oeffnen(&ziel, winsys::Art::Ordner, &ich);
     assert!(griff.is_ok(), "{:?}", griff.err());
     drop(griff);
+    let griff = winsys::protokoll_oeffnen(&protokoll, &ich);
+    assert!(griff.is_ok(), "{:?}", griff.err());
+    drop(griff);
     let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
     assert_eq!(rc, Some(73));
     assert_eq!(
         fehler,
         "wb.laufordner_besteht: Der Laufordner der Person besteht schon.\n"
     );
+    std::fs::remove_dir(&protokoll).expect("remove the log folder");
     std::fs::remove_dir(&ziel).expect("remove the run folder");
 }
 

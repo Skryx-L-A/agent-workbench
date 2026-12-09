@@ -1,0 +1,51 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "gesperrt-ohne-freigabe",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "gesperrt-mit-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "frei-streng",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "nicht-eingetragen",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "nullhash-mit-aenderung",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "nullhash-mit-nachricht",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "frei-streng: Branchmodell, Ticket, Identitaeten und Sperrliste (im Zweignamen) greifen beim Loeschen nicht"
+ ]
+}

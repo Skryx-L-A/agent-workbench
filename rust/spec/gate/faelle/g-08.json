@@ -27,7 +27,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
       }
     },
     {
@@ -51,7 +51,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -71,7 +71,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -95,7 +95,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -119,7 +119,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     },
     {
@@ -143,7 +143,7 @@
       "erwartet": {
         "rc": 0,
         "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
-        "stderr": ""
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
       }
     },
     {
@@ -167,7 +167,7 @@
       "erwartet": {
         "rc": 1,
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
-        "stderr": "wb-gate: gate.werkzeug_unbekannt\n"
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
       }
     }
   ]

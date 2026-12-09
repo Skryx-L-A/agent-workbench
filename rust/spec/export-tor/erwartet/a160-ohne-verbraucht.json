@@ -1,0 +1,69 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "ohne",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "mit-leerer-liste",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  },
+  {
+   "name": "ohne-freigabe",
+   "rc": 0,
+   "entscheidung": "nicht_eingetragen",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hook-ohne-liste",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hook-ohne-liste-mit-freigabe",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "hook-datei-fehlt-mit-freigabe",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": []
+  },
+  {
+   "name": "hook-datei-fehlt-ohne-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hook-leere-liste-mit-freigabe",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "freigabe": "fg-beispiel-1"
+  }
+ ],
+ "gemessen": [
+  "hook-ohne-liste: hook.json ohne verbraucht und ohne Freigabe; der Push geht durch",
+  "hook-ohne-liste-mit-freigabe: der Kopf des Remotes bleibt unveraendert",
+  "hook-datei-fehlt-mit-freigabe: hook.json nennt verbraucht, die Datei fehlt; der Kopf bleibt (F2)",
+  "hook-leere-liste-mit-freigabe: die Kennung steht danach in der Liste"
+ ]
+}

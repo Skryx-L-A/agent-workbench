@@ -1,0 +1,45 @@
+{
+ "beschreibung": "Groesse der Eingabe: 64 MiB gehen, ein Byte mehr nicht",
+ "anforderungen": [],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.eingabe_gross",
+ "kriterium": false,
+ "gegenprobe_fuer": [
+  "et.eingabe_gross"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "genau",
+   "stdin": {
+    "vorne": "{\"aenderungen\":[{\"art\":\"neu\",\"inhalt\":{\"text\":\"",
+    "fuell": "a",
+    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"autor\":{\"mail\":\"mira.muster@example.invalid\",\"name\":\"Mira Muster\"},\"committer\":{\"mail\":\"mira.muster@example.invalid\",\"name\":\"Mira Muster\"},\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.example.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
+    "laenge": 67108864
+   }
+  },
+  {
+   "name": "ein-byte-mehr",
+   "stdin": {
+    "vorne": "{\"aenderungen\":[{\"art\":\"neu\",\"inhalt\":{\"text\":\"",
+    "fuell": "a",
+    "hinten": "\"},\"pfad\":\"a.txt\"}],\"commits\":[{\"autor\":{\"mail\":\"mira.muster@example.invalid\",\"name\":\"Mira Muster\"},\"committer\":{\"mail\":\"mira.muster@example.invalid\",\"name\":\"Mira Muster\"},\"hash\":\"1111111111111111111111111111111111111111\",\"nachricht\":\"Gross\"}],\"fassung\":1,\"freigabe\":null,\"kunde\":null,\"projekt\":\"p-beispiel\",\"seite\":\"push\",\"ziel\":{\"hauptzweig\":\"main\",\"url\":\"https://git.example.invalid/team/produkt.git\",\"zweig\":\"feature/x\"}}",
+    "laenge": 67108865
+   }
+  }
+ ]
+}

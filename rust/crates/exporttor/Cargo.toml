@@ -1,0 +1,45 @@
+[package]
+name = "exporttor"
+version = "0.1.0"
+description = "Export and push gate for company and customer repositories (contract rust/spec/export-tor): pure stages with fixed codes, the program wb-export-tor, no value of a block list or of a secret in any output."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "wb-export-tor"
+path = "src/main.rs"
+
+# The panic case against the built program; it needs the place of the feature below.
+[[test]]
+name = "panik"
+path = "tests/panik.rs"
+required-features = ["pruefbau"]
+
+[features]
+# Test build only, never in the delivered build: a panic of the main thread when `WB_EXPORT_TOR_TESTPANIK` is set
+# (`src/programm.rs`). Without the feature the program holds neither the place nor the name.
+pruefbau = []
+
+# serde (no derive) and serde_json: the strict reader that refuses a duplicate key (`src/json.rs`, the same reader as in `gate`).
+#   Both are already in the graph.
+# regex: the ticket pattern of a project (contract, section 5: the syntax of the crate `regex`) and the fixed patterns of
+#   stages 13 to 15; already in the graph (`gate` dev-dependency, `rangkern`), same version.
+# unicode-normalization: NFC before the comparison of the block list (contract 9.4); already in the graph (`notiz-kern`), same
+#   version, default features as there.
+# formate (path, workspace crate): `sha256_hex` for the target and the content of the log lines; no new package.
+[dependencies]
+serde = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+regex = "1"
+unicode-normalization = "0.1.26"
+formate = { path = "../formate" }
+
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
+
+[lints]
+workspace = true
