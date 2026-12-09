@@ -154,9 +154,12 @@ pub fn opencode_ordner(heim: &Path, ordner: &str) -> PathBuf {
 
 /// The configuration files of a harness that "Lauf starten" writes outside and that the enclosure binds read-only, as
 /// (harness, place below the home). The agent cannot change its own provider and MCP configuration. No other place
-/// and no other harness is allowed.
-pub const DATEI_ZIELE: [(&str, &str); 3] = [
+/// and no other harness is allowed. `pi` has two: its provider file and its MCP file with the search tool of the session;
+/// bound read-only, `pi mcp add` of the agent cannot change or replace the server (a mount point can be neither written
+/// nor removed nor renamed).
+pub const DATEI_ZIELE: [(&str, &str); 4] = [
     ("pi", ".pi/agent/models.json"),
+    ("pi", ".pi/agent/mcp.json"),
     ("copilot", ".copilot/wb-mcp.json"),
     (
         "opencode",

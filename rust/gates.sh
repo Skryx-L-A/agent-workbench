@@ -454,9 +454,12 @@ gate_advisories_pin() {
     echo "gates.sh: advisories: $pin lacks one of the keys url, verzeichnis, commit, commit_zeit, geholt, dateien, sha256, or repeats one" >&2
     return 1
   }
-  if ! printf '%s\n' "$commit" | grep -Eq '^[0-9a-f]{40}$' || ! printf '%s\n' "$summe" | grep -Eq '^[0-9a-f]{64}$' \
-    || ! printf '%s\n' "$geholt" | grep -Eq '^[0-9]{9,11}$' || ! printf '%s\n' "$dateien" | grep -Eq '^[0-9]{1,6}$' \
-    || ! printf '%s\n' "$verz" | grep -Eq '^advisory-db-[0-9a-f]{16}$'; then
+  # The whole value must have the form (no pipe into grep: under pipefail a grep -q that ends early makes printf fail with
+  # SIGPIPE). The patterns stand in variables, so that bash 3.2 and later read them alike.
+  local form_commit='^[0-9a-f]{40}$' form_summe='^[0-9a-f]{64}$' form_geholt='^[0-9]{9,11}$' form_dateien='^[0-9]{1,6}$'
+  local form_verz='^advisory-db-[0-9a-f]{16}$'
+  if ! [[ $commit =~ $form_commit ]] || ! [[ $summe =~ $form_summe ]] || ! [[ $geholt =~ $form_geholt ]] \
+    || ! [[ $dateien =~ $form_dateien ]] || ! [[ $verz =~ $form_verz ]]; then
     echo "gates.sh: advisories: $pin holds a value in a wrong form" >&2
     return 1
   fi

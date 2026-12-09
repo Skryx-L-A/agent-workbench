@@ -720,38 +720,118 @@ fn kurzer_bwrap(w: &Welt) {
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
+/// A `bwrap` whose final call becomes a harness that ends with 0 once the test has seen what it waits for: it waits
+/// for the file `frei` in the root of the world (a normal end at a moment the test chooses, not after a fixed time).
+fn gehaltener_bwrap(w: &Welt) {
+    let skript = format!(
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nwhile [ ! -e '{frei}' ]; do sleep 0.05; done\nexit 0\n",
+        frei = w.wurzel.join("frei").display()
+    );
+    datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
+}
+
 /// Session folder: a normal end of the harness. The folder exists while the harness runs (the harness reads its
 /// configuration from it) and is gone after the end. Counter probe: with the removal taken out (a watcher without the
 /// session folder, here a trampoline that does nothing) the folder stays.
+///
+/// The harness ends only after the test saw the folder ([`gehaltener_bwrap`]), and the wait for the folder lasts as long
+/// as the program lives and shows progress ([`gemeinsam::Fortschritt`]): under load the program waited up to 30.9 s for
+/// the disk before the folder was there (measured on btrfs), so a fixed 20 s and a harness of 2 s both made the test red.
 #[test]
 fn the_session_folder_is_removed_at_the_normal_end_of_the_harness() {
     let w = Welt::neu();
-    kurzer_bwrap(&w);
+    gehaltener_bwrap(&w);
     let args = w.lokal();
+    let fehler = w.wurzel.join("lauf-stderr");
     let mut kind = gemeinsam::ohne_fremde_deskriptoren(&w.bin.join("werkbank-lauf"))
         .args(&args)
         .env_clear()
         .env("TERM", "xterm")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(std::fs::File::create(&fehler).expect("stderr file"))
         .gesperrt_spawn()
         .expect("start");
-    let ende = std::time::Instant::now() + Duration::from_secs(20);
+    let mut fortschritt = gemeinsam::Fortschritt::neu(kind.id());
     while !w.sitzungen.join("s-1/zustand").is_dir() {
-        assert!(std::time::Instant::now() < ende, "no session folder");
+        if let Some(status) = kind.try_wait().expect("wait") {
+            panic!(
+                "no session folder: the program ended with {status}: {}",
+                std::fs::read_to_string(&fehler).unwrap_or_default()
+            );
+        }
+        if let Err(e) = fortschritt.pruefen() {
+            let _ = kind.kill();
+            let _ = kind.wait();
+            panic!("no session folder: {e}");
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(
         w.sitzungen.join("s-1").is_dir(),
         "it exists while the harness runs"
     );
-    assert_eq!(kind.wait().expect("end").code(), Some(0));
+    datei(&w.wurzel.join("frei"), b"", 0o600);
+    assert_eq!(
+        kind.wait().expect("end").code(),
+        Some(0),
+        "{}",
+        std::fs::read_to_string(&fehler).unwrap_or_default()
+    );
     ordner_weg(&w);
     assert!(
         !w.sitzungen.join("s-1").exists(),
         "the session folder is gone after the end of the harness"
     );
+}
+
+/// The wait by progress ([`gemeinsam::Fortschritt`]) fails for a program that stands still: a sleeper shows no CPU time,
+/// no new process and no state `R` or `D`, so the wait ends red once the bound of standing still has passed (here 300 ms
+/// instead of [`gemeinsam::STILLSTAND_MS`]).
+#[test]
+fn the_wait_by_progress_fails_for_a_program_that_stands_still() {
+    let mut kind = Command::new("/bin/sleep")
+        .arg("600")
+        .stdin(Stdio::null())
+        .gesperrt_spawn()
+        .expect("sleep");
+    let mut f = gemeinsam::Fortschritt::mit(kind.id(), Duration::from_millis(300));
+    let anfang = std::time::Instant::now();
+    let mut ergebnis = Ok(());
+    while ergebnis.is_ok() && anfang.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(20));
+        ergebnis = f.pruefen();
+    }
+    let _ = kind.kill();
+    let _ = kind.wait();
+    let text = ergebnis.expect_err("standing still is found");
+    assert!(text.starts_with("no progress for "), "{text}");
+    assert!(
+        anfang.elapsed() >= Duration::from_millis(300),
+        "not before the bound: {:?}",
+        anfang.elapsed()
+    );
+}
+
+/// Counter probe of the wait by progress: a program that works (a shell in a loop, so CPU time or the state `R`) keeps
+/// the wait going for many times the bound of standing still.
+#[test]
+fn counter_probe_the_wait_by_progress_holds_for_a_working_program() {
+    let mut kind = Command::new("/bin/sh")
+        .args(["-c", "while :; do :; done"])
+        .stdin(Stdio::null())
+        .gesperrt_spawn()
+        .expect("sh");
+    let mut f = gemeinsam::Fortschritt::mit(kind.id(), Duration::from_millis(300));
+    let anfang = std::time::Instant::now();
+    let mut ergebnis = Ok(());
+    while ergebnis.is_ok() && anfang.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(20));
+        ergebnis = f.pruefen();
+    }
+    let _ = kind.kill();
+    let _ = kind.wait();
+    assert_eq!(ergebnis, Ok(()), "the working program counts as progress");
 }
 
 /// Counter probe of the removal: a watcher that does nothing leaves the folder (so the tests above fail without it).

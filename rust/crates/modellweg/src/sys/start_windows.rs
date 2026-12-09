@@ -154,7 +154,7 @@ fn vorbereiten_eins(
         schein: Some(schein),
     };
     Ok(Bereit {
-        dienst: Arc::new(Dienst::neu(lage, Box::new(verbinder), uhr)),
+        dienst: Arc::new(Dienst::neu(lage, Box::new(verbinder), uhr).mit_kosten(a.kosten)),
         paar,
         sitzung,
         probelauf,

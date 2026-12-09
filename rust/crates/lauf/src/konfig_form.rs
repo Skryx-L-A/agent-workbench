@@ -232,6 +232,28 @@ impl Felder {
     }
 }
 
+/// The key `gate`: the files of the gate, every path by the rule `pfad_gut`, `pi_recall` optional.
+fn gate_lesen(wert: Wert, pfad_gut: fn(&str) -> bool) -> Option<crate::gate::Gate> {
+    let mut g = Felder::aus(wert, pfad_gut)?;
+    let gate = crate::gate::Gate {
+        programm: g.pfad("programm")?,
+        copilot_policy: g.pfad("copilot_policy")?,
+        pi_huelle: g.pfad("pi")?,
+        pi_sha256: g
+            .text("pi_sha256")
+            .filter(|t| crate::gate::sha_form_gut(t))?,
+        opencode_huelle: g.pfad("opencode")?,
+        // optional: without the key the start of pi has no recall shell
+        pi_recall: if g.hat("pi_recall") {
+            Some(g.pfad("pi_recall")?)
+        } else {
+            None
+        },
+    };
+    g.fertig()?;
+    Some(gate)
+}
+
 /// Reads the text of the configuration with the rule `pfad_gut` for every path. `None` for every fault: no JSON, an unknown
 /// or missing key, a wrong type, a path that breaks the rule, a harness outside the table, a route that is no key.
 #[must_use]
@@ -299,18 +321,7 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
     };
     let bereit_frist = bereit_frist(&mut f, cfg!(feature = "pruefbau")).ok()?;
     let gate = if f.hat("gate") {
-        let mut g = Felder::aus(f.nehmen("gate")?, pfad_gut)?;
-        let gate = crate::gate::Gate {
-            programm: g.pfad("programm")?,
-            copilot_policy: g.pfad("copilot_policy")?,
-            pi_huelle: g.pfad("pi")?,
-            pi_sha256: g
-                .text("pi_sha256")
-                .filter(|t| crate::gate::sha_form_gut(t))?,
-            opencode_huelle: g.pfad("opencode")?,
-        };
-        g.fertig()?;
-        gate
+        gate_lesen(f.nehmen("gate")?, pfad_gut)?
     } else {
         crate::gate::Gate::installation()
     };

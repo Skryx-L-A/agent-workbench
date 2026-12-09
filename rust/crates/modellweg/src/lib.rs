@@ -34,6 +34,7 @@ pub mod eingang;
 pub mod halter;
 mod http;
 mod json;
+pub mod kosten;
 #[cfg(unix)]
 mod loeschen;
 #[cfg(unix)]

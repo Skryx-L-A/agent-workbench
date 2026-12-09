@@ -640,6 +640,84 @@ pub fn endet_binnen(pid: i32, ms: u64) -> bool {
     !lebt(pid)
 }
 
+/// How long a started program and all its descendants may stand still before a wait for one of its steps fails.
+pub const STILLSTAND_MS: u64 = 20_000;
+
+/// The wait for a step of a started program, measured by its progress instead of fixed seconds. Progress is any change
+/// of the tree of the program (its CPU time and that of its descendants, or the set of descendants) and any process of
+/// the tree that is runnable (`R`) or in the kernel (`D`, such as an `fsync` on a busy disk). The wait fails only after
+/// [`STILLSTAND_MS`] without any of it: a hang, not a slow machine. The caller checks the end of the program itself.
+pub struct Fortschritt {
+    pid: i32,
+    stand: (u64, Vec<i32>),
+    seit: std::time::Instant,
+    stillstand: std::time::Duration,
+}
+
+impl Fortschritt {
+    pub fn neu(pid: u32) -> Fortschritt {
+        Fortschritt::mit(pid, std::time::Duration::from_millis(STILLSTAND_MS))
+    }
+
+    pub fn mit(pid: u32, stillstand: std::time::Duration) -> Fortschritt {
+        let pid = i32::try_from(pid).expect("pid");
+        let (cpu, pids, _) = baum_stand(pid);
+        Fortschritt {
+            pid,
+            stand: (cpu, pids),
+            seit: std::time::Instant::now(),
+            stillstand,
+        }
+    }
+
+    /// `Ok` while the tree progresses; `Err` with the last state once it stood still for the whole bound.
+    pub fn pruefen(&mut self) -> Result<(), String> {
+        let (cpu, pids, bewegt) = baum_stand(self.pid);
+        let neu = (cpu, pids);
+        if bewegt || neu != self.stand {
+            self.stand = neu;
+            self.seit = std::time::Instant::now();
+            return Ok(());
+        }
+        if self.seit.elapsed() < self.stillstand {
+            return Ok(());
+        }
+        Err(format!(
+            "no progress for {:?} (CPU {} ticks, processes {:?})",
+            self.seit.elapsed(),
+            self.stand.0,
+            self.stand.1
+        ))
+    }
+}
+
+/// The CPU time (user and system, in ticks) of `pid` and its live descendants, their PIDs in order, and whether one of
+/// them is runnable or in the kernel (`R`, `D`).
+fn baum_stand(pid: i32) -> (u64, Vec<i32>, bool) {
+    let mut pids: Vec<i32> = std::iter::once(pid)
+        .chain(nachkommen(pid).iter().map(|p| p.pid))
+        .collect();
+    pids.sort_unstable();
+    let mut cpu = 0;
+    let mut bewegt = false;
+    for p in &pids {
+        let Ok(roh) = fs::read_to_string(format!("/proc/{p}/stat")) else {
+            continue;
+        };
+        let Some((_, rest)) = roh.rsplit_once(')') else {
+            continue;
+        };
+        let felder: Vec<&str> = rest.split_whitespace().collect();
+        // the fields after the name start with field 3 (the state); fields 14 and 15 are the user and system time
+        bewegt |= matches!(felder.first(), Some(&"R" | &"D"));
+        cpu += [11, 12]
+            .iter()
+            .filter_map(|i| felder.get(*i).and_then(|t| t.parse::<u64>().ok()))
+            .sum::<u64>();
+    }
+    (cpu, pids, bewegt)
+}
+
 /// Settings of version 2 with a cloud route (one bound and one unbound target) and a local route.
 pub const EINST: &str = r#"{"fassung":2,"klassen":["oeffentlich","intern","kundendaten"],"vorgabestufe":"kundendaten","routen":[{"schluessel":"cloud-beispiel","art":"cloud","klasse":"intern","netzziele":[{"host":"api.cloud.example","port":443,"zugriff":"kopf-einsetzen","schluessel":true,"pfade":[{"methode":"GET","pfad":"/copilot_internal/*"}]},{"host":"telemetry.cloud.example","port":443,"zugriff":"kopf-einsetzen","schluessel":false,"pfade":[{"methode":"POST","pfad":"/telemetry"}]}]},{"schluessel":"lokal-beispiel","art":"lokal","klasse":"kundendaten","ziel":"http://127.0.0.1:11434/v1","modell":"qwen3:8b","netzziele":[]}],"kunden":[{"schluessel":"k-beispiel","erlaubt":["lokal-beispiel"],"verboten":[]}],"kundendaten_an_cloud":{"vorgabe":"nie","freigaben":[]}}"#;
 

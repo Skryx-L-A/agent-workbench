@@ -58,6 +58,9 @@ struct Lage {
     /// Step 4b: the measured list names more than `off` for the model of the start (contract 1, "Startform `pi` mit
     /// `reasoning`"). Only with `--worker`; without it there is no measurement and the value is `false`.
     denkt: bool,
+    /// The state of the company default when it was read and is valid (`Firmenstand::Da`): the source of the price of step 7a
+    /// (contract 8, section 8a). `None` without one; the run then hands no price to the model path.
+    firma: Option<regelebenen::Stand>,
 }
 
 impl Lage {
@@ -312,6 +315,10 @@ fn pruefen_mit_wahl(
     let fortsetzbar = harness::fortsetzen_optionen(start.harness(), "").is_some()
         && !konfig.ohne_fortsetzen.iter().any(|h| h == start.harness());
     let fortsetzung = gespraech::pruefen(&konfig.gespraeche, &start, fortsetzbar)?;
+    let firma = match firma {
+        Some(crate::ziele::admin::Firmenstand::Da(stand)) => Some(stand),
+        _ => None,
+    };
     Ok(Lage {
         start,
         einst,
@@ -320,6 +327,7 @@ fn pruefen_mit_wahl(
         ordner,
         fortsetzung,
         denkt,
+        firma,
     })
 }
 
@@ -837,6 +845,15 @@ fn modellweg_starten(
                 "--schluessel-datei".to_owned(),
                 text(schluessel),
             ]);
+            // the cost options (contract 8, section 8a): only this mode takes them; the price of the route and the model from the
+            // level `firma` (`regelebenen::kosten::preis`), none without a company default or on an error of the level
+            let preis = lage.firma.as_ref().and_then(|stand| {
+                crate::kostenoptionen::preis_der_firma(stand, lage.start.route(), modell)
+            });
+            a.extend(crate::kostenoptionen::optionen(
+                preis.as_ref(),
+                lage.start.projekt(),
+            ));
             (a, None)
         }
         Routenart::Cloud => cloud_vorbereiten(lage, route, socket, spuren)?,
@@ -1025,6 +1042,47 @@ pub fn geschuetzte_ordner(
 
 /// Step 8, second part: the session folders (folder of the configuration file 0700 with the file 0600), the
 /// conversation ([`gespraech_bereitstellen`]) and the typed description of the enclosure.
+/// The configuration files of the harness that the enclosure binds read-only: written into `konfig_ordner` of the session.
+fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::Datei>, Fehler> {
+    let k = &lage.konfig;
+    let harness_name = lage.start.harness();
+    let intern = |_| Fehler::Intern;
+    let mut dateien_liste = Vec::new();
+    if let (Some(ziel), Some(inhalt)) = (
+        harness::datei_ziel(harness_name),
+        harness::datei_text(
+            harness_name,
+            lage.start.modell(),
+            &k.programme.such_mcp,
+            start::effort(&lage.start, &lage.einst),
+            lage.denkt,
+        ),
+    ) {
+        dateien::ordner_neu(konfig_ordner).map_err(intern)?;
+        let name = Path::new(ziel)
+            .file_name()
+            .ok_or(Fehler::Intern)?
+            .to_owned();
+        let quelle = konfig_ordner.join(name);
+        dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(intern)?;
+        dateien_liste.push(einschluss::Datei {
+            quelle,
+            ziel: k.heim.join(ziel),
+        });
+    }
+    if harness_name == einschluss::HARNESS_PI {
+        // the second file of pi: its MCP file with the search tool of the session, read-only like the first
+        let quelle = konfig_ordner.join(PI_MCP_NAME);
+        dateien::datei_neu(&quelle, harness::pi_mcp(&k.programme.such_mcp).as_bytes())
+            .map_err(intern)?;
+        dateien_liste.push(einschluss::Datei {
+            quelle,
+            ziel: k.heim.join(harness::PI_MCP_ZIEL),
+        });
+    }
+    Ok(dateien_liste)
+}
+
 fn beschreibung_bauen(
     lage: &Lage,
     umgebung: &Umgebung,
@@ -1045,7 +1103,6 @@ fn beschreibung_bauen(
     }
     let sitzung = k.sitzungen.join(lage.start.sitzung());
     let konfig_ordner = sitzung.join("konfig");
-    let intern = |_| Fehler::Intern;
     // the folder of a session is made once: a session that ran before (or was refused after this step) has it already
     dateien::ordner_neu(&sitzung).map_err(|e| match e.kind() {
         std::io::ErrorKind::AlreadyExists => Fehler::SitzungBelegt,
@@ -1053,29 +1110,7 @@ fn beschreibung_bauen(
     })?;
     // recorded as soon as it exists, so a later fault removes it again (and a refused name never)
     kinder.sitzung = Some(sitzung.clone());
-    let mut dateien_liste = Vec::new();
-    if let (Some(ziel), Some(inhalt)) = (
-        harness::datei_ziel(harness_name),
-        harness::datei_text(
-            harness_name,
-            lage.start.modell(),
-            &k.programme.such_mcp,
-            start::effort(&lage.start, &lage.einst),
-            lage.denkt,
-        ),
-    ) {
-        dateien::ordner_neu(&konfig_ordner).map_err(intern)?;
-        let name = Path::new(ziel)
-            .file_name()
-            .ok_or(Fehler::Intern)?
-            .to_owned();
-        let quelle = konfig_ordner.join(name);
-        dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(intern)?;
-        dateien_liste.push(einschluss::Datei {
-            quelle,
-            ziel: k.heim.join(ziel),
-        });
-    }
+    let mut dateien_liste = harness_dateien(lage, &konfig_ordner)?;
     let daten = gate_einrichten(
         &k.gate,
         harness_name,
@@ -1150,8 +1185,20 @@ fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<
         start::effort(&lage.start, &lage.einst),
         sitzungsoption,
     );
-    crate::gate::argv_ergaenzen(&mut argv, harness_name, &lage.konfig.gate);
+    // only `pi` takes the options of the gate; the check reads the recall shell for it alone
+    let recall = harness_name == einschluss::HARNESS_PI && pi_recall_bereit(&lage.konfig.gate);
+    crate::gate::argv_ergaenzen(&mut argv, harness_name, &lage.konfig.gate, recall);
     argv
+}
+
+/// Step 8, the recall shell of `pi` (contract `brain-hooks`, section 4.7; contract 1, "Einrichtung des Gate"): `true`
+/// when the configuration names one, it is a file after [`crate::gate::datei_gut`] (checked with `lstat`, no link) and
+/// its sha256 is [`crate::gate::PI_RECALL_SHA256`]. Fail-safe: `false` leaves only the recall out, the start goes on.
+fn pi_recall_bereit(gate: &crate::gate::Gate) -> bool {
+    gate.pi_recall.as_deref().is_some_and(|r| {
+        datei_ohne_verweis_gut(r, false)
+            && huelle_summe(r).is_some_and(|s| s == crate::gate::PI_RECALL_SHA256)
+    })
 }
 
 /// Step 8, the gate (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): `true` when the harness needs no
@@ -1333,6 +1380,9 @@ fn gate_einrichten(
 /// The name of the system configuration of `opencode` in the folder of the configuration files of the session; never
 /// the name of its own configuration file (`opencode.json`).
 pub const GATE_OPENCODE_NAME: &str = "gate-opencode.json";
+
+/// The name of the MCP file of `pi` ([`harness::PI_MCP_ZIEL`]) in the folder of the configuration files of the session.
+pub const PI_MCP_NAME: &str = "mcp.json";
 
 /// The name of the lock file of `opencode` ([`einschluss::OPENCODE_SPERRE`]) in the folder of the configuration files
 /// of the session.

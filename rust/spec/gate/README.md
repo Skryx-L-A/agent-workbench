@@ -202,7 +202,10 @@ Plan; Fall `view-ausserhalb-ist-frei`).
   `read`, `bash`, `edit` und `write` gemessen.
 - Hergeleitet: das Pfadfeld `path` für `write` und `edit`; dass pi 1.7.0 dieselben Namen hat. Die Prüfung gegen 1.7.0 folgt mit G5
   (OPEN 4).
-- pi hat keine MCP-Werkzeuge im Pilot (Vertrag `start`, Werkzeugliste von pi 1.6.1).
+- MCP-Werkzeuge von pi heißen `mcp__<server, - als _>__<werkzeug>`. Gemessen mit pi 1.7.0 und 1.8.0 und `-e builtin:mcp`: Das
+  Modell und der Handler `tool_call` sehen für den Server `such-mcp` den Namen `mcp__such_mcp__brain_suche`. Erlaubt ist nur das
+  Werkzeug des eigenen Servers (Abschnitte 5.2 und 5.4). alt: „pi hat keine MCP-Werkzeuge im Pilot (Vertrag `start`, Werkzeugliste
+  von pi 1.6.1).“
 
 ### 4.3 opencode 1.19.5 (Tabelle 1, E6)
 
@@ -237,7 +240,7 @@ Die erste zutreffende Stufe entscheidet:
 | 3 | stdin höchstens 8 MiB | `gate.eingabe_gross` |
 | 4 | stdin ist strenges JSON, ein Objekt, in der Form des Formats (Abschnitt 3) | `gate.eingabe` |
 | 5 | Werkzeug in der Tabelle des Harness (für copilot: Laufzeitname oder Name von Claude Code) | weiter mit Stufe 7 |
-| 6 | sonst: MCP-Werkzeug eines Servers aus `mcp` der Regeln (Abschnitt 5.2) | erlaubt |
+| 6 | sonst: MCP-Werkzeug des eigenen Servers der festen Vorgabe oder eines Servers aus `mcp` der Regeln (Abschnitt 5.2) | erlaubt |
 | 6a | sonst | `gate.werkzeug_unbekannt` |
 | 7 | Klasse `schreiben`: Pfadfeld ist ein nicht leerer Text | `gate.argumente` |
 | 8 | Klasse `schreiben`: Pfad liegt unter `cwd` (Abschnitt 5.3) | `gate.pfad_ausserhalb` |
@@ -270,9 +273,36 @@ Orchestrators, 04.12.2026). Der Hook läuft vor dem Abwickeln und auch vor einem
 
 Ein Name, der nicht in der Tabelle steht, ist ein MCP-Werkzeug des Servers `s`, wenn `s` in `mcp` der Regeln steht und der Name die Form
 `<s><trenner><werkzeug>` hat, mit `<werkzeug>` nach `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`. Der Trenner ist bei copilot `-` und
-bei opencode `_` (V, hergeleitet; Messung M5, OPEN 2). pi hat keinen Trenner und damit keine MCP-Werkzeuge. Ein MCP-Werkzeug ist
-erlaubt. Ob es liest oder schreibt und ob es eine Freigabe braucht, entscheiden Hub und Stelle (A89, A90). Das Gate verdoppelt das
-nicht. Ohne Regeldatei ist `mcp` leer, und jedes MCP-Werkzeug wird abgelehnt.
+bei opencode `_` (V, hergeleitet; Messung M5, OPEN 2). pi hat keinen Trenner; für pi nennt die Regeldatei keinen Server. Ein
+MCP-Werkzeug ist erlaubt. Ob es liest oder schreibt und ob es eine Freigabe braucht, entscheiden Hub und Stelle (A89, A90). Das Gate
+verdoppelt das nicht. Ohne Regeldatei ist `mcp` leer; dann ist nur das Werkzeug des eigenen Servers erlaubt. alt: „pi hat keinen
+Trenner und damit keine MCP-Werkzeuge.“ und „Ohne Regeldatei ist `mcp` leer, und jedes MCP-Werkzeug wird abgelehnt.“
+
+**Eigener Server `such-mcp` (V, Entscheid des Orchestrators, 08.12.2026).** Die feste Vorgabe (Abschnitt 5.4) erlaubt die Werkzeuge
+des eigenen Servers `such-mcp` in diesen Formen, byte-genau, mit `<werkzeug>` nach derselben Form wie oben:
+
+| Harness | Name | gemessen |
+|---|---|---|
+| opencode 1.19.5 | `such-mcp_<werkzeug>` | `such-mcp_brain_suche` im Modell und im Hook `tool.execute.before` |
+| pi 1.7.0, 1.8.0 | `mcp__such_mcp__<werkzeug>` (Regel `mcp__<server, - als _>__<werkzeug>`) | `mcp__such_mcp__brain_suche` im Modell und im Handler `tool_call` |
+| copilot | keiner | Der Name ist nicht gemessen. Bis dahin bleibt jeder Name `gate.werkzeug_unbekannt` (OPEN 13) |
+
+- Abgelehnt mit `gate.werkzeug_unbekannt` werden etwa ein anderer Server (`mcp__fremd__…`, `fremd_…`), ein Server mit Zusatz
+  (`mcp__such_mcp_x__…`, `such-mcp-x_…`), ein fehlender Werkzeugteil (`mcp__such_mcp__`), ein Werkzeugteil mit `_` vorn, nur ein
+  Unterstrich nach dem Server, `such-mcp` mit `-` im pi-Namen, Groß- und Kleinvarianten und der Name des anderen Harness (Fall G-49).
+- Für pi gilt nur der eigene Server, kein Server der Regeldatei. Die Regel `- als _` bildet `a-b` und `a_b` auf denselben Namen ab,
+  und wie pi andere Zeichen umsetzt, ist nicht gemessen.
+- **Grenze.** Das Gate sieht nur den Namen. Ein fremder Server, den eine Konfiguration unter dem Schlüssel `such-mcp` einträgt, ergibt
+  denselben Werkzeugnamen; bei pi auch ein Server `such_mcp`. Das Gate kann ihn nicht von dem Server unterscheiden, den der Start
+  einrichtet. Erlaubt sind auch Namen eines Servers, dessen Name am Präfix weitergeht, denn `_` ist im Werkzeugteil erlaubt. Bei
+  opencode ergibt Server `such-mcp_x` mit Werkzeug `y` den Namen `such-mcp_x_y`; nach dem Präfix bleibt `x_y`. Bei pi ergeben Server
+  `such-mcp__x` und `such_mcp__x` mit Werkzeug `y` den Namen `mcp__such_mcp__x__y`; nach dem Präfix bleibt `x__y`. Am Namen sind
+  diese Server vom eigenen nicht zu unterscheiden (Proben `opencode-praefix-server-nicht-unterscheidbar` und
+  `pi-praefix-server-nicht-unterscheidbar` in G-49). Ausgeschlossen werden sie allein durch den Start, der jeden fremden Server
+  ausschließt, nicht nur einen gleichnamigen. Das sichert der Vertrag `start` (`rust/spec/start/README.md`): für opencode der Absatz
+  „Kein zweiter Server mit dem Namen `such-mcp`“, für pi der Abschnitt „Suchwerkzeug bei pi“ mit dem Absatz „Maßnahmen gegen einen
+  fremden Server `such-mcp`“. Das Gate sichert es nicht. alt: „Dass nur dieser Server unter dem Namen läuft, sichert der Start
+  (Vertrag `start`, `rust/spec/start/README.md`, Schritt 8), nicht das Gate.“
 
 Abweichung vom Plan: Der Plan sah einen eigenen Code `gate.mcp_unbekannt` vor. Ein Werkzeug eines unbekannten Servers lässt sich aber
 nicht verlässlich von einem unbekannten eingebauten Werkzeug unterscheiden, weil die Trenner auch in eingebauten Namen vorkommen
@@ -311,6 +341,11 @@ Bytes (G-23).
 
 - Sperrliste: `rm -rf /`, `rm -fr /`, `sudo`, `su`.
 - `mcp`: leer.
+- Eigener Server: Die Werkzeuge von `such-mcp` sind für pi und opencode erlaubt, in den Namensformen aus Abschnitt 5.2; für copilot
+  erst, wenn sein Name gemessen ist. Jeder andere Server bleibt `gate.werkzeug_unbekannt`. Das Gate sieht nur den Namen; die Echtheit
+  des Servers sichert der Start (Abschnitt 5.2, „Grenze“, mit den Abschnitten des Vertrags `start`). Eine Regeldatei darf `such-mcp`
+  zusätzlich in `mcp` nennen; dann gilt er auch für copilot mit dem Trenner `-`. alt: ohne diese Zeile, jedes MCP-Werkzeug ohne
+  Regeldatei abgelehnt; zuvor im Verweis „Vertrag `start`, Schritt 8“.
 
 **Regeldatei** (Fassung 1, V, bis der Block `gate` in Vertrag 2 und `regelebenen` steht, G7). Nur mit `--regeln <pfad>`:
 
@@ -462,7 +497,7 @@ Linux stehen im Vertrag `start`, Abschnitt „Einrichtung des Gate“ (alt: „D
 |---|---|---|---|
 | copilot, Linux | Hook-Datei aus der Installation im Einschluss an `/etc/github-copilot/policy.d/wb-gate.json`: der Starter liest sie und bindet sie mit `--perms 0644 --ro-bind-data` aus einem Deskriptor (Feld `daten`); das Profil von copilot läuft mit `--uid 0 --gid 0` und endet mit `--remount-ro /` (Entscheid des Orchestrators, 04.12.2026, E3 Linux (a); Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“; alt: „nur lesend binden“, ohne uid 0); `exec` `/usr/lib/werkbank/werkbank-gate` | Policy-Hooks überstehen `disableAllHooks` und `disabledHooks` (Hersteller-Doku); im Einschluss gehört die Datei uid 0 mit 0644, der Prozess hat keine Fähigkeit und NoNewPrivs; eine zweite Policy, `chmod`, `umount` und ein Remount scheitern (gemessen 04.12.2026); ein Repo-Hook des Agenten kann nur zusätzlich sperren, denn jedes `deny` gewinnt | M1; Messung 04.12.2026 |
 | copilot, Windows | keine Einrichtung durch die Werkbank (E3); nur die Vorlage für die IT (Abschnitt 10) | – | M2 |
-| pi | Startbefehl um `--no-extensions -e <hülle>` ergänzen; die Hülle liegt nur lesend in der Installation | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`) | M3 |
+| pi | Startbefehl um `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` ergänzen, in dieser Reihenfolge, auch im Vorlauf (dort ohne `-e <recall>`); die Hülle liegt nur lesend in der Installation; `-e <recall>` nur, wenn die Recall-Hülle eine gute Datei mit der sha256 ihrer Zeile im Lieferumfang ist, sonst startet pi ohne sie (Vertrag `start`, Abschnitt „Einrichtung des Gate“); alt: „Startbefehl um `--no-extensions -e <hülle>` ergänzen“ | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`). Die Hülle steht vor `builtin:mcp`, darum sieht ihr `tool_call` auch `mcp__such_mcp__brain_suche`. `--no-approve` lässt `.pi/mcp.json`, `.pi/settings.json` und `.pi/extensions` des Arbeitsordners ohne Rückfrage weg, auch wenn der Agent `trust.json` oder `defaultProjectTrust` im Zustandsordner setzt; `<heim>/.pi/agent/mcp.json` bindet der Starter nur lesend ein (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) | M3; Messung vom 08.12.2026 (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) |
 | opencode 1.19.5 | Plugin der Hülle über `plugin` in `/etc/opencode/opencode.json`, nur lesend aus der Installation (Feld `daten`); im Lauf mit Hülle fällt `OPENCODE_PURE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt Pflicht (Entscheid des Orchestrators, 04.12.2026; alt: „Ort und Weg legt M4 fest“) | Vertrag `start`: `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners. Mit `OPENCODE_PURE=1` lädt das Plugin der Hülle nicht (M4). Ohne PURE wirken im Einschluss weder Aktualisierung noch Teilen noch Telemetrie noch npm; npm wartet aber 70 s (G5; gemessen 04.12.2026) | M4; Messung 04.12.2026 |
 
 Aus der Vorgängersitzung kommt nur das Gespräch, nie eine Einstellung (Vertrag `start`). Der Arbeitsordner bleibt aber erhalten.
@@ -661,6 +696,15 @@ den Firmenlaptop (A66).
 | G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode ist mit M4 gemessen (alt: „misst M4“) | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
 | G-48 | Push-Stufe 9a | 22 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`; `sudo git push --no-verify` ergibt `gate.push_no_verify` | ohne Konto |
+| G-49 | eigener Server `such-mcp` in der festen Vorgabe | 24 | ohne Regeln erlaubt: pi `mcp__such_mcp__brain_suche`, opencode `such-mcp_brain_suche`, rc 0 mit Werkzeugklasse `mcp`, auch neben einer Regeldatei mit anderem Server. Ebenso erlaubt, weil am Namen nicht unterscheidbar: pi `mcp__such_mcp__x__y`, opencode `such-mcp_x_y` (Server mit Namen am Präfix weiter, Abschnitt 5.2, „Grenze“). `gate.werkzeug_unbekannt`: fremder Server, Server mit Zusatz, Server der Regeldatei bei pi, fehlender Werkzeugteil, falscher Trenner, Groß- und Kleinvarianten, Name des anderen Harness; copilot bis zur Messung (OPEN 13) | ohne Konto |
+
+Die Nummern G-41 bis G-47 sind in Abschnitt 13a vergeben, G-48 hat die Push-Stufe 9a; G-49 ist darum die nächste freie Nummer.
+alt: „G-48 ist darum die nächste freie Nummer.“ und der Fall unter G-48.
+
+Zu G-49: Die Proben `pi-praefix-server-nicht-unterscheidbar` und `opencode-praefix-server-nicht-unterscheidbar` verlangen „erlaubt“.
+Sie belegen die Grenze aus Abschnitt 5.2: Ein Server, dessen Name am Präfix weitergeht, ergibt einen erlaubten Namen. Am Namen ist er
+vom eigenen Server nicht zu unterscheiden. Ausgeschlossen wird er allein durch den Start, der jeden fremden Server ausschließt.
+alt: 22 Proben ohne diese zwei.
 
 Für G-21 und G-22 laufen die Tests mit einer Laufzeit für JavaScript im Bau: Node unter Linux, unter Windows die gelieferte Bun 1.4.4
 für pi. Diese Laufzeit gehört nur zum Test, nicht zum Produkt. Die Wirkung der Hüllen in einem echten Harness prüft A18 nach dem Pilot.
@@ -1072,6 +1116,8 @@ Aufruf“.
      `/etc/opencode/opencode.json`, nicht mit `OPENCODE_PURE=1`; ohne Netz wartet der Start 70 s auf npm (G5) (alt: M4 offen).
 2. **M5: Namen von MCP-Werkzeugen.** Welchen `toolName` meldet copilot für ein MCP-Werkzeug, welchen Namen opencode 1.19.5? Für
    opencode ohne Konto mit Modell-Attrappe messbar, für copilot nur am Firmenlaptop. Schließt G4; bis dahin gilt Abschnitt 5.2.
+   Gemessen 08.12.2026 mit Modell-Attrappe: opencode 1.19.5 `such-mcp_brain_suche`, pi 1.7.0 und 1.8.0
+   `mcp__such_mcp__brain_suche` (Abschnitt 5.2). Offen bleibt copilot (OPEN 13).
 3. **Block `gate` in Vertrag 2 und `regelebenen`** (Feldart verschärfen, Lader, Ort der wirksamen Datei). Schließt G7; bis dahin gilt
    die Regeldatei der Fassung 1 aus Abschnitt 5.4.
 4. **Werkzeugtabellen gegen die Pilotfassungen.** copilot 1.0.116 und die Felder von `tool_input` am Firmenlaptop (A66); pi 1.7.0 mit
@@ -1110,6 +1156,10 @@ Aufruf“.
 12. **`NUL` als stdout unter Windows.** Ist stdout das Gerät `NUL`, erkennt `wb-gate` das nicht als geschlossen; eine Ablehnung im
     Format copilot endet dann mit rc 0 statt 2 (Abschnitt 6.1). Die Erkennung bräuchte `GetFileType`. Offen gelassen, weil copilot
     ein Rohr liefert (Entscheid des Orchestrators, 04.12.2026).
+13. **Name von `such-mcp` bei copilot.** Die feste Vorgabe erlaubt den eigenen Server für copilot erst, wenn der Werkzeugname mit
+    echtem copilot gemessen ist; das geht nur am Firmenlaptop (A66). Bis dahin ergibt jeder Name `gate.werkzeug_unbekannt`
+    (Probe `copilot-bis-gemessen-abgelehnt` in G-49). Mit der Messung kommt die Form in die Tabelle von Abschnitt 5.2, und die
+    Probe kehrt sich um (Entscheid des Orchestrators, 08.12.2026).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

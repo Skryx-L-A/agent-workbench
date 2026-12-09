@@ -145,6 +145,19 @@ function zeileRueckfall(e, vorher) {
 const MW_1 = ['aktionsname', 'betriebsart', 'ergebnis', 'fassung', 'grund', 'host', 'modell', 'pfad', 'route', 'sitzung', 'status', 'token_aus', 'token_ein', 'vorher', 'zeit'];
 const MW_2 = ['aktionsname', 'betriebsart', 'ergebnis', 'fassung', 'grund', 'host', 'kopf', 'methode', 'pfad', 'pfadregel', 'route', 'sitzung', 'status', 'vorher', 'zeit', 'ziel'];
 const MW_ERGEBNIS = ['weitergereicht', 'abgelehnt', 'ziel_fehler', 'leck_gesperrt'];
+// Kostenfelder in openai-lokal (Vertrag 8, Abschnitt 8a; Nachtrag A85): alle fuenf oder keines, nur mit pfad und host; Kopplung hier geprueft.
+const MW_KOSTEN = ['einheit', 'kosten', 'projekt', 'startlast', 'waehrung'];
+const MW_KOSTEN_MAX = 8589934590000000;
+function kostenMw(w) {
+  const weiter = w.ergebnis === 'weitergereicht';
+  const erfolg = Number.isInteger(w.status) && w.status >= 200 && w.status <= 299;
+  const startlast = w.startlast === false || (w.startlast === true && weiter && erfolg);
+  const projekt = w.projekt === null || (typeof w.projekt === 'string' && SCHLUESSEL.test(w.projekt));
+  const leer = w.kosten === null && w.waehrung === null && w.einheit === null;
+  const gesetzt = weiter && Number.isInteger(w.token_ein) && Number.isInteger(w.token_aus) && Number.isInteger(w.kosten) && w.kosten >= 0 && w.kosten <= MW_KOSTEN_MAX
+    && typeof w.waehrung === 'string' && /^[A-Z]{3}$/.test(w.waehrung) && Number.isInteger(w.einheit) && w.einheit >= 0 && w.einheit <= 9;
+  return startlast && projekt && (leer || gesetzt);
+}
 const MW_METHODEN = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const MW_PFAD = /^(\*|\/|(\/(\*|[A-Za-z0-9._~-]+))+)$/;
 const MW_HOST = /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
@@ -152,7 +165,8 @@ const MW_REGEL = /^(\/\*|(\/[A-Za-z0-9._~-]+)+(\/\*)?)$/;
 function geschlossenMw(w) {
   if (!['openai-lokal', 'kopf-einsetzen'].includes(w.betriebsart)) return false;
   const neu = has(w, 'pfad') || has(w, 'host');
-  const soll = (w.betriebsart === 'openai-lokal' ? MW_1 : MW_2).filter((f) => neu || !['pfad', 'host'].includes(f));
+  const kosten = w.betriebsart === 'openai-lokal' && neu && has(w, 'kosten');
+  const soll = [...(w.betriebsart === 'openai-lokal' ? MW_1 : MW_2).filter((f) => neu || !['pfad', 'host'].includes(f)), ...(kosten ? MW_KOSTEN : [])].sort();
   const keys = Object.keys(w).sort();
   if (keys.length !== soll.length || keys.some((k, i) => k !== soll[i])) return false;
   const schl = (v) => typeof v === 'string' && SCHLUESSEL.test(v);
@@ -160,6 +174,7 @@ function geschlossenMw(w) {
   const u32 = (v) => v === null || (Number.isInteger(v) && v >= 0 && v <= 4294967295);
   const eigen = w.betriebsart === 'openai-lokal'
     ? typeof w.modell === 'string' && w.modell.length >= 1 && w.modell.length <= 128 && u32(w.token_ein) && u32(w.token_aus) && (!neu || w.host === null)
+      && (!kosten || kostenMw(w))
     : (w.ziel === null || schl(w.ziel)) && (w.methode === null || MW_METHODEN.includes(w.methode))
       && (w.pfadregel === null || text(w.pfadregel, MW_REGEL)) && [null, 'ersetzt', 'keiner', 'abgewiesen', 'halter'].includes(w.kopf);
   const status = w.status === null ? w.betriebsart === 'kopf-einsetzen' : Number.isInteger(w.status) && w.status >= 100 && w.status <= 599;
@@ -875,12 +890,30 @@ delete MW_HALB.host;
 pFall('nur pfad, host fehlt: Form falsch', [datei(GATE, [jcs(MW_HALB)])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 pFall('pfad mit Abfrage: Form falsch', [datei(GATE, [jcs({ ...MW_BASIS_1, pfad: '/v1/models?a=b' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 pFall('zusaetzliches Feld in der modellweg-Zeile: Form falsch', [datei(GATE, [jcs({ ...MW_BASIS_1, titel: 'geheim' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+// Nachtrag A85 (Vertrag 8, Abschnitt 8a): die fuenf Kostenfelder in openai-lokal.
+const MW_KOSTEN_1 = { ...MW_BASIS_1, ergebnis: 'weitergereicht', grund: null, pfad: null, status: 200, token_ein: 1200, token_aus: 300, projekt: 'p-1', startlast: true,
+  kosten: 8100000, waehrung: 'EUR', einheit: 9 };
+const MWK = jcs(MW_KOSTEN_1);
+pFall('modellweg-Zeile mit den fuenf Kostenfeldern: gruen', [datei(GATE, [MWK])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(MWK) });
+const MWK0 = jcs({ ...MW_BASIS_1, projekt: null, startlast: false, kosten: null, waehrung: null, einheit: null });
+pFall('modellweg-Zeile ohne Betrag: gruen', [datei(GATE, [MWK0])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(MWK0) });
+{
+  const ohne = { ...MW_KOSTEN_1 };
+  delete ohne.projekt;
+  for (const [name, w] of [['vier der fuenf Kostenfelder', ohne], ['Kosten ohne Tokens', { ...MW_KOSTEN_1, token_ein: null, token_aus: null }],
+    ['Kosten ueber der Grenze', { ...MW_KOSTEN_1, kosten: 8589934590000001 }], ['Waehrung klein', { ...MW_KOSTEN_1, waehrung: 'eur' }],
+    ['startlast bei 401', { ...MW_KOSTEN_1, status: 401, kosten: null, waehrung: null, einheit: null }]]) {
+    pFall(`${name}: Form falsch`, [datei(GATE, [jcs(w)])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
+  }
+}
 const MW_BASIS_2 = { aktionsname: 'modellweg.aufruf', betriebsart: 'kopf-einsetzen', ergebnis: 'abgelehnt', fassung: 2, grund: 'mw.ziel_nicht_erlaubt', host: null,
   kopf: null, methode: null, pfad: null, pfadregel: null, route: 'cloud-beispiel', sitzung: 's-1', status: 403, vorher: NULL64, zeit: zeitText(T0), ziel: null };
 pFall('host mit Port: Form falsch', [datei(GATE, [jcs({ ...MW_BASIS_2, host: 'api.beispiel.invalid:443' })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 // kopf: halter (Nachtrag 25.11.2026) steht im Register; ein Wert ausserhalb des Registers bleibt abgewiesen.
 const MW_HALTER = jcs({ ...JSON.parse(MWZ2), kopf: 'halter', vorher: NULL64 });
 pFall('kopf halter auf dem Halterweg: gruen', [datei(GATE, [MW_HALTER])], ['pruefe', `@${GATE}`], { ...ok(1), letzte: sha(MW_HALTER) });
+pFall('Kostenfelder in kopf-einsetzen: Form falsch', [datei(GATE, [jcs({ ...JSON.parse(MWZ2), vorher: NULL64, projekt: null, startlast: false, kosten: null, waehrung: null, einheit: null })])],
+  ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 pFall('kopf ausserhalb des Registers: Form falsch', [datei(GATE, [jcs({ ...JSON.parse(MWZ2), kopf: 'halters', vorher: NULL64 })])], ['pruefe', `@${GATE}`], br(GATE, 1, 'form_falsch', 0));
 // Register (Abschnitt 3): fail closed fuer die Fassung 2, kein Register fuer die Fassungen 1g und 1s.
 {

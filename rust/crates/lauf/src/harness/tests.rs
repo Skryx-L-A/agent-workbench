@@ -185,8 +185,11 @@ fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
 #[test]
 fn the_places_match_the_fixed_places_of_the_enclosure() {
     for (h, ort) in einschluss::DATEI_ZIELE {
-        assert_eq!(datei_ziel(h), Some(ort));
+        let mcp_von_pi = h == "pi" && ort == PI_MCP_ZIEL;
+        assert!(mcp_von_pi || datei_ziel(h) == Some(ort), "{h} {ort}");
     }
+    let fest: Vec<_> = einschluss::DATEI_ZIELE.iter().map(|(_, o)| *o).collect();
+    assert!(fest.contains(&PI_MCP_ZIEL));
 }
 
 #[test]
@@ -616,4 +619,22 @@ fn copilot_with_a_left_out_effort_keeps_the_model_without_an_effort_option() {
         z["argv"],
         "copilot --model gpt-6-luna --disable-builtin-mcps --additional-mcp-config --session-id"
     );
+}
+
+/// The MCP file of pi names the search tool of the session as its only server, as a local program without arguments and
+/// with `exposure` `direct`; its place is the second fixed place of pi below the home.
+#[test]
+fn pi_gets_the_mcp_file_of_the_search() {
+    let mcp = pi_mcp(Path::new("/usr/lib/werkbank/such-mcp"));
+    assert_eq!(
+        mcp,
+        "{\"mcpServers\":{\"such-mcp\":{\"command\":\"/usr/lib/werkbank/such-mcp\",\"args\":[],\"exposure\":\"direct\"}}}\n"
+    );
+    assert!(einstellungen::json::lesen(mcp.as_bytes()).is_ok());
+    assert!(
+        einstellungen::json::lesen(pi_mcp(Path::new("/a\"b")).as_bytes()).is_ok(),
+        "escaped"
+    );
+    assert_eq!(PI_MCP_ZIEL, ".pi/agent/mcp.json");
+    assert_ne!(Some(PI_MCP_ZIEL), datei_ziel("pi"));
 }

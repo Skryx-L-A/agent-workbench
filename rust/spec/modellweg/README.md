@@ -31,7 +31,7 @@ Der Modellweg ist ein **Weiterreicher außerhalb des Einschlusses**. Er nimmt An
 - **Kern-Dienst und Ansicht** brauchen im Durchstich nichts vom Modellweg (Projektentscheid, 20.11.2026). Fehler des Ziels sieht die Person im Terminal des Harness.
 - Der Modellweg entscheidet nicht über Wissen. Welche Kundendaten der Agent sieht, entscheiden `darf` (Vertrag 3) und der Einschluss.
 
-Nicht in diesem Vertrag: Kosten in Geld, Registry, mehrere Modelle je Route, Lauf-Schein (alles Vertrag 7); ein lesender Stand je Sitzung (später, Abschnitt 18); ein Mitschnitt von Inhalten (zurückgezogen, Abschnitt 9).
+Nicht in diesem Vertrag: Registry, mehrere Modelle je Route, Lauf-Schein (alles Vertrag 7); ein lesender Stand je Sitzung (später, Abschnitt 18); ein Mitschnitt von Inhalten (zurückgezogen, Abschnitt 9). Kosten in Geld schreibt der Modellweg in Betriebsart 1 mit (Abschnitt 8a, Nachtrag A85, 04.12.2026); die Auswertung legt `kosten-auswertung` fest (OPEN 73). alt: „Nicht in diesem Vertrag: Kosten in Geld, Registry, mehrere Modelle je Route, Lauf-Schein (alles Vertrag 7); …“ Grund: Im Pilot gibt es kein Gateway; das Mitschreiben der Kosten bleibt im Pilot (PLAN, „Nach dem Pilot“), also schreibt es der Weiterreicher.
 
 ---
 
@@ -442,6 +442,75 @@ Dazu kommen die Felder der Betriebsart: `modell`, `token_ein`, `token_aus` in Be
 Der Modellweg kennt nichts davon. Eine eigene Zeilenart hält jede geschlossene Form am Namen prüfbar und erfindet keine leeren Felder.
 Kompatibel heißt: `route`, `sitzung`, `modell`, `token_ein`, `token_aus`, `zeit` und `vorher` haben in beiden Zeilenarten dieselbe Form und Bedeutung. Eine Auswertung je Route, Sitzung und Modell liest beide.
 `ergebnis` hat je Zeilenart eigene Werte. Vertrag 7 übernimmt `status` und `grund` in `modell.aufruf`, wenn er weitergeführt wird.
+
+## 8a. Kosten in Geld (Nachtrag A85, 04.12.2026)
+
+**Stand des Baus (Schritt 2, 04.12.2026).** Gebaut sind die Optionen (Abschnitt 4, Schritt 4), die fünf Felder der Zeile, die Regel der Startlast und der Prüfer der Kette für 20 Felder (Vertrag 5, Abschnitt 6.7). Die Fälle von `faelle/kosten.json` laufen in `tests/faelle.rs`; OPEN 76 ist geschlossen. Nicht gebaut ist das Weiterreichen der Optionen durch „Lauf starten“ (OPEN 70). alt: „Dieser Abschnitt ist Vertragstext; gebaut ist davon nichts.“ Er ergänzt die Abschnitte 4, 8 und 11 für Betriebsart 1. Wo er von ihnen abweicht, gilt er ab dem Bau. Die Fälle stehen in `faelle/kosten.json`.
+
+**Herkunft des Preises (abgestimmt mit Vertrag 2).** Die Firmenvorgabe trägt zwei Schlüssel im Bereich `admin`, nur auf der Ebene `firma`:
+`kosten.preise` mit der Form `{"waehrung":"EUR","einheit":9,"routen":{"<route>":[{"modell":"<modell>","preis_ein":3000,"preis_aus":15000}]}}` (Vorgabe `{}`) und `kosten.mitschreiben` (Wahrheitswert, Vorgabe `true`).
+Der Preis gilt je Route und Modell. Ein Preis für eine unbekannte Route wirkt nicht; eine Bezugsprüfung gibt es nicht.
+Leser ist „Lauf starten“ (Vertrag 1), nicht der Modellweg. Der Modellweg liest keine Einstellungsdatei; er bekommt den Eintrag als Optionen (OPEN 70).
+
+**1. Optionen (V).** Vier Optionen gehören zusammen, dazu eine fünfte für das Projekt:
+
+| Option | Herkunft | Form |
+|---|---|---|
+| `--kosten-preis-ein` | `preis_ein` des Eintrags für Route und Modell der Sitzung | Ganzzahl `^(0\|[1-9][0-9]{0,6})$`, höchstens 1000000; je Eingabetoken in 10^-`einheit` der Währung |
+| `--kosten-preis-aus` | `preis_aus` desselben Eintrags | wie `--kosten-preis-ein`, je Ausgabetoken |
+| `--kosten-waehrung` | `waehrung` von `kosten.preise` | `^[A-Z]{3}$` (ISO 4217) |
+| `--kosten-einheit` | `einheit` von `kosten.preise` | `^[0-9]$` |
+| `--projekt` | Kennung des Projekts aus der Startdatei (Vertrag 1, OPEN 71) | Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` wie `--sitzung` |
+
+- Die vier Kosten-Optionen kommen alle vier oder keine. Jede steht höchstens einmal, als zwei Argumente; nur ASCII-Ziffern, kein Vorzeichen, keine führende Null, kein Bruch, kein Exponent.
+- Ein Verstoß ist ein Aufruffehler: Exit 64, `mw.aufruf`, geprüft in Schritt 4 der Prüffolge (Abschnitt 4, Vollständigkeit und Form nach der Betriebsart). Fail closed: Bei falscher Form startet der Modellweg nicht, statt ohne Kosten zu starten.
+  Grund für `mw.aufruf` statt eines eigenen Codes: Die Form prüft schon der Lader von Vertrag 2; eine falsche Form hier ist ein Fehler von „Lauf starten“, und „Lauf starten“ bildet jedes Ende vor der Bereitschaft gleich ab.
+- **Kein eigener Schalter im Modellweg.** `kosten.mitschreiben` mit `false` und ein fehlender Eintrag haben dieselbe Wirkung: „Lauf starten“ gibt die vier Optionen nicht weiter. Grund: Eine Option hat eine Bedeutung, und der Modellweg prüft nichts gegen Einstellungen (wie OPEN 26). Ohne die Optionen bleiben die Tokenfelder wie heute, und die Kostenfelder sind `null`.
+- `--projekt` ist frei; fehlt die Option, ist `projekt` in der Zeile `null`.
+- **Nur Betriebsart 1.** In Betriebsart 2 sind die fünf Optionen fremd und ein Aufruffehler (`mw.aufruf`), wie `--ziel-oeffentlich`. Wo Betriebsart 2 nicht gebaut ist, endet der Aufruf vorher mit `mw.betriebsart_unbekannt` (Fälle mit `erwartet_gebaut`). Grund und Vorschlag für Betriebsart 2: OPEN 72.
+
+**2. Felder der Zeile `modellweg.aufruf` in Betriebsart 1 (V).** Zu den 15 Feldern aus den Abschnitten 8 und 11 kommen fünf. Die geschlossene Form hat dann 20 Felder. alt: „15 Felder in Betriebsart 1“ (Abschnitt 8, „Geschlossene Form je Betriebsart“).
+
+| Feld | Wert |
+|---|---|
+| `projekt` | Wert von `--projekt` oder `null` |
+| `startlast` | `true` genau auf der ersten Zeile des Prozesses mit `ergebnis` `weitergereicht` und `status` 200 bis 299, sonst `false` (Punkt 4) |
+| `kosten` | `token_ein * preis_ein + token_aus * preis_aus` als Ganzzahl in 10^-`einheit` der Währung; `null`, wenn die Kosten-Optionen fehlen, das Ergebnis nicht `weitergereicht` ist oder ein Tokenfeld `null` ist |
+| `waehrung` | Wert von `--kosten-waehrung`, wenn `kosten` gesetzt ist, sonst `null` |
+| `einheit` | Wert von `--kosten-einheit`, wenn `kosten` gesetzt ist, sonst `null` |
+
+- **`kosten`, `waehrung` und `einheit` sind zugleich gesetzt oder zugleich `null`.** Grund: Eine Zeile mit Währung ohne Betrag sagt nichts, und eine Regel ist leichter zu prüfen als drei.
+- **Keine Rundung.** Der Preis ist eine Ganzzahl je Token in 10^-`einheit`, die Tokenzahl ist eine Ganzzahl. Das Produkt ist darum genau. Mit Tokens bis 4294967295 und Preisen bis 1000000 bleibt `kosten` höchstens 8589934590000000, also unter 2^53; die Zahl steht genau als JSON-Zahl (RFC 8785) und passt in `u64`. Gerundet wird erst in einer Anzeige, nie in der Kette. Dieselbe Rechnung gilt in Vertrag 7, Abschnitt 6.
+- **Kein Preis in der Zeile.** Die Zeile trägt den Betrag, nicht den Preis, wie `modell.aufruf` von Vertrag 7. Den Preis nennt die Firmenvorgabe; eine geänderte Vorgabe ändert keine geschriebene Zeile.
+- **Betriebsart 2 (Tunnel).** Der Modellweg zählt dort keine Tokens; die Zeile der Betriebsart 2 bleibt mit 16 Feldern unverändert. Für die Abnahme von A85 gilt Betriebsart 2 ohne Kosten je Aufruf (Entscheid des Orchestrators, 04.12.2026, OPEN 72).
+- **Kompatibel mit `modell.aufruf` (Abschnitt 8, Ende).** `kosten`, `waehrung` und `einheit` haben in beiden Zeilenarten dieselbe Form und Bedeutung, wenn sie gesetzt sind. Anders ist nur: In `modellweg.aufruf` dürfen sie `null` sein, weil ein Preis fehlen kann; in `modell.aufruf` kommen `waehrung` und `einheit` immer aus der Registry. `projekt` und `startlast` gibt es in `modell.aufruf` noch nicht (Vorschlag in OPEN 75).
+- **Bibliothek.** `Modellweg` der Betriebsart 1 bekommt `projekt`, `startlast` und einen optionalen Preis (`preis_ein`, `preis_aus`, `waehrung`, `einheit`); die Bibliothek rechnet `kosten` selbst, wie `zeile_aufruf` in Vertrag 7. Fehlerfolge der Betriebsart 1: `betriebsart`, `route`, `sitzung`, `modell`, `ergebnis`, `grund`, `status`, `token_ein`, `token_aus`, `pfad`, `host`, `projekt`, `startlast`, `preis_ein`, `preis_aus`, `waehrung`, `einheit`, `vorher`; danach `zeit_ungueltig`. Ein `startlast` `true` bei einem anderen Ergebnis als `weitergereicht` oder außerhalb von 2xx ist `feld_ungueltig:startlast`. Der Prüfer der Kette (Vertrag 5) braucht dafür die Form mit 20 Feldern (OPEN 77).
+
+Beispiel (Bytes ohne LF, aus `faelle/kosten.json`, Kette `a85_handrechnung`, dritte Zeile):
+
+```
+{"aktionsname":"modellweg.aufruf","betriebsart":"openai-lokal","einheit":9,"ergebnis":"weitergereicht","fassung":2,"grund":null,"host":null,"kosten":8100000,"modell":"lokal-beispiel/modell-a","pfad":null,"projekt":"p-1","route":"lokal-beispiel","sitzung":"s-1","startlast":false,"status":200,"token_aus":300,"token_ein":1200,"vorher":"<64 hex>","waehrung":"EUR","zeit":"2026-12-04T10:00:02.000Z"}
+```
+
+**3. Worker und Projekt (V; Worker entschieden, OPEN 71; Weiterreichen des Projekts ist Vorschlag für Vertrag 1).**
+- **Worker ist die Sitzung.** Ein Modellweg-Prozess gehört zu genau einer Sitzung und einem Harness-Lauf (Abschnitt 2). Kosten je Worker sind darum Kosten je `sitzung`; ein neues Feld braucht es dafür nicht.
+  Grund: `sitzung` ist eine Kennung ohne Personenbezug. Eine Kennung der Person in jeder Zeile hätte Auskunft und Löschen nach A12 auf die ganze Kette ausgedehnt. Kosten je Person gehören nicht zu A85; wer sie braucht, ordnet `sitzung` außerhalb der Kette einem Pseudonym zu (Entscheid des Orchestrators, 04.12.2026, OPEN 71).
+- **Projekt kommt aus `--projekt`.** Heute kennt der Modellweg kein Projekt. „Lauf starten“ reicht die Kennung des Projekts aus der Startdatei weiter (OPEN 70).
+  Nach A12 und A104 steht in der Zeile nur eine Kennung, nie der Name des Projekts: Ein Projektname kann Namen von Kunden oder Personen tragen. Die Form `^[a-z0-9][a-z0-9._-]{0,63}$` lässt keinen Freitext zu; dass die Kennung kein lesbarer Name ist, sichert Vertrag 2, wo die Kennung vergeben wird (OPEN 71).
+
+**4. Startlast (V).** Die Startlast einer Sitzung ist der **erste Aufruf des Prozesses, den das Ziel mit 2xx beantwortet hat**. Seine Zeile trägt `startlast` `true` und seine vollen Kosten. Jede andere Zeile trägt `false`.
+- Maßgeblich ist die Reihenfolge der Zeilen dieses Prozesses in der Kette, nicht der Beginn der Anfragen. Der Modellweg zählt das im Speicher; ein Prozess gehört zu genau einer Sitzung.
+- Eine eigene Ablehnung und eine Antwort des Ziels außerhalb von 2xx (etwa 401) zählen nicht: Ein Harness wiederholt danach seinen ersten Aufruf, und erst der Erfolg trägt die Last des Starts.
+- Liefert der erste 2xx keine Tokens, trägt er trotzdem `startlast` `true` mit `kosten` `null`. Kein späterer Aufruf rückt nach. Grund: Sonst würde ein Arbeitsaufruf als Startlast gezählt.
+- **Messbar:** Mit der Attrappe aus A85 (beim Start 100000 Eingabetoken) trägt die erste 2xx-Zeile jeder Sitzung `token_ein` 100000 und `startlast` `true`. Die Auswertung zeigt die Summe dieser Zeilen als eigene Zeile.
+- Begründung gegen eine Ableitung in der Auswertung („erste Zeile je `sitzung`“, Vertrag 7, OPEN 2): Die Kette einer Sitzung kann über zwei Monatsdateien laufen, und Zeilen mehrerer Sitzungen mischen sich. Das Feld macht die Startlast an der Zeile prüfbar.
+- **Grenze, benannt:** Der erste Aufruf enthält neben der Last des Harness auch die erste Eingabe der Person. Ein Harness, dessen erster Aufruf nicht der Start ist (etwa ein kurzer Aufruf für einen Titel), verschiebt die Startlast. Das misst der Bau je Harness (OPEN 74).
+
+**5. Auswertung.** Die Abfrage je Aufruf, je Worker und je Projekt legt der Vertrag `kosten-auswertung` fest (Entscheid des Orchestrators, 04.12.2026, OPEN 73). Der Modellweg schreibt nur Zeilen. `faelle/kosten.json` enthält je Kette die Handrechnung (Feld `auswertung`). alt: „Die Abfrage je Aufruf, je Worker und je Projekt gehört nicht in diesen Vertrag. […] Der Vorschlag für Empfänger und Form steht in OPEN 73; `faelle/kosten.json` enthält die erwarteten Ergebnisse dafür (Feld `auswertung`).“
+
+**6. Fälle und Bau.** `faelle/kosten.json` enthält Fälle für den Aufruf (gültig, unvollständig, doppelt, falsche Formen, Betriebsart 2), eine Zeile an der Grenze, ungültige Zeilen und sechs Ketten. Dazu gehören die Handrechnung von A85, ein Projekt mit zwei Workern, die Startlast nach Ablehnung und 401, die Startlast ohne Tokens, Ketten ohne Preis und ohne Projekt.
+Vor dem Bau waren die Fälle rot (alt: „Die Fälle sind heute rot“): Der Bau kannte die Optionen nicht und schrieb die Felder nicht. Die Fälle mit falscher Form endeten schon vor dem Bau mit `mw.aufruf`, aber aus einem anderen Grund (unbekannte Option); das Feld `heute` nennt das je Fall.
+Die Datei erzeugt jetzt `bau-faelle.mjs`, und `tests/faelle.rs` liest sie (Schritt 2, OPEN 76 geschlossen). alt: „Die Datei ist von Hand erzeugt und noch nicht Teil von `bau-faelle.mjs`. `tests/faelle.rs` liest nur benannte Dateien; die neue Datei ändert den heutigen Test darum nicht. Der Bau (Schritt 2) nimmt sie in den Erzeuger und in `tests/faelle.rs` auf und erzeugt `faelle/zeile.json` mit 20 Feldern neu (OPEN 76).
 
 ## 9. Probelauf mit Marker-Zählung (V, gleiche Form wie Vertrag 4; Bedingung Projektentscheid, 20.11.2026)
 
@@ -1716,6 +1785,22 @@ alt (Abschnitt 16): „Neue Datei `faelle/teile.json`“. Die Fälle von dort st
 56. **Schein unter Windows: Verdrahten und copilot mit Konto (17a.3, Bau der Startseite).** Erstens ruft die Reihenfolge von „Lauf starten“ unter Windows die Bausteine von 7b und 8 noch nicht auf; ohne das erreicht kein Lauf den Prüfteil. Zu bauen: den Schein einmal je Lauf vor 7b ziehen und denselben Wert an den Modellweg und an die Umgebung des Harness geben. Zweitens sendet copilot mit Konto keinen Schein. Führt seine Route durch den Prüfteil, lehnt dieser jede Anfrage mit 403 `mw.schein_falsch` ab (fail closed). copilot hat unter Windows heute keine Form. Empfehlung: copilot mit Konto unter Windows nur über den Ausgang (Betriebsart 2), nie über den Prüfteil. Grund: Der Kopf mit dem Konto gehört dem Ziel, nicht dem Modellweg.
 57. **Leserliste von `halter\` von Hand erweitert (Querprüfung des Rahmens, 08.12.2026).** Die Regel des Halters lässt einem Leser am Ordner auch `FILE_ADD_SUBDIRECTORY` zu (`0x1200ad`). Setzt ein Administrator für `wb-modellweg` von Hand `0x1200ad` statt `0x1200a9`, startet der Halter; nur `wb-plattform --einrichten` verlangt die genaue Liste. Offen: ob der Halter für den Dienstteil genau `0x1200a9` verlangen soll.
 58. **Gerüst ohne `bin/modellweg.exe` (Querprüfung des Rahmens, 08.12.2026).** Ein Baum ohne `modellweg.exe` endet bei `--einrichten` mit 71 `dienst_wb-modellweg`, wie schon bei `wb-stelle`. Offen: ob ein Gerüst ohne Dienstteil eine eigene Form braucht.
+70. **Weiterreichen der Kosten-Optionen durch „Lauf starten“ (Vorschlag an Vertrag 1, Nachtrag A85, 04.12.2026).** Dieser Vertrag legt nur die Optionen des Modellwegs fest (Abschnitt 8a, Punkt 1).
+    Vorschlag: „Lauf starten“ nimmt aus der Ausgabe des Laders von Vertrag 2 `kosten.mitschreiben` und in `kosten.preise` den Eintrag mit genau der Route und dem Modell der Sitzung. Ist `kosten.mitschreiben` `true`, gibt es diesen Eintrag und hat die Sitzung Betriebsart 1, reicht es `--kosten-preis-ein`, `--kosten-preis-aus`, `--kosten-waehrung` und `--kosten-einheit` weiter; sonst keine der vier. `--projekt` reicht es weiter, wenn die Startdatei eine Projektkennung trägt.
+    Die erwartete Abbildung steht als Vorschlag in `faelle/kosten.json`, Feld `weiterreichen` (sechs Fälle, darunter `kosten.mitschreiben` `false`, ein Modell ohne Eintrag und Betriebsart 2). Name und Weg legt Vertrag 1 fest; dieser Vertrag ändert dort nichts. Empfänger: Inhaber von Vertrag 1.
+71. **Projektkennung und Personenbezug (Vorschlag an Vertrag 1 und Vertrag 2, Nachtrag A85, 04.12.2026; Worker entschieden).** Der Modellweg nimmt eine Kennung `^[a-z0-9][a-z0-9._-]{0,63}$` (Abschnitt 8a, Punkt 3).
+    **Entschieden (Entscheid des Orchestrators, 04.12.2026):** Worker ist die Sitzung. Grund: `sitzung` trägt keinen Personenbezug; eine eigene Worker-Kennung brächte nur eine zweite Kennung für dieselbe Sache. Kosten je Person gehören nicht zu A85; wer sie braucht, ordnet `sitzung` außerhalb der Kette einem Pseudonym zu. alt: „Worker ist in Fassung 1 die Sitzung. Braucht die Firma Kosten je Person, ordnet der Kern-Dienst `sitzung` außerhalb der Kette einem Pseudonym zu; […] die Frage nach Kosten je Person entscheidet die Projektleitung.“
+    Offen bleibt der Vorschlag: Vertrag 2 vergibt je Projekt eine Kennung, die kein lesbarer Name ist (etwa `p-` und eine fortlaufende Nummer); der Name steht nur in der Einstellungsdatei, nie in der Kette (A12, A104). Vertrag 1 trägt die Kennung in der Startdatei. Empfänger: Inhaber von Vertrag 1 und Vertrag 2.
+72. **Kosten in Betriebsart 2 (Nachtrag A85, 04.12.2026): entschieden.** Im Tunnel liest der Modellweg keine Tokens (Abschnitt 13), und die Copilot CLI rechnet über ihren Dienst ab. Festgelegt: Die Zeile der Betriebsart 2 bleibt unverändert, und die Kosten-Optionen sind dort `mw.aufruf` (Abschnitt 8a, Punkt 1).
+    **Entschieden (Entscheid des Orchestrators, 04.12.2026):** Betriebsart 2 ohne Kosten je Aufruf gilt für die Abnahme von A85. Grund wie oben. alt: „Vorschlag: A85 gilt für eine Route mit eigenem Dienst nur über die Abrechnung des Dienstes […]. Empfänger: Projektleitung (Abnahme von A85) und Inhaber von Vertrag 7.“
+    Weiter offen für Vertrag 7: Die Anzeige der Route nennt „keine Kosten je Aufruf“ (Vertrag 7, Abschnitt 8 und dessen OPEN 9).
+73. **Auswertung der Kosten (Nachtrag A85, 04.12.2026): entschieden.** A85 verlangt eine Abfrage je Aufruf, je Worker und je Projekt mit der Startlast als eigener Zeile. **Entschieden (Entscheid des Orchestrators, 04.12.2026):** Die Auswertung legt ein eigener Vertrag fest, `kosten-auswertung`. Er liest die Zeilen, die Abschnitt 8a festlegt; dieser Vertrag legt nur die Zeilen fest. Die Felder `auswertung` in `faelle/kosten.json` bleiben als Handrechnung der Ketten stehen; maßgeblich für die Form der Abfrage ist der neue Vertrag. alt: „Vorschlag an Vertrag 5: eine reine Lesefunktion über die Kette der Quelle `gateway` im Crate `formate` mit einem Befehl neben `kette pruefe`, etwa `kette kosten <ordner>` […]. Empfänger: Inhaber von Vertrag 5; Anzeige: Inhaber von Vertrag 6.“
+74. **Startlast je Harness messen (Nachtrag A85, 04.12.2026).** Die Festlegung „erster 2xx-Aufruf des Prozesses“ (Abschnitt 8a, Punkt 4) ist mit der Attrappe messbar. Für echte Harnesses ist nicht gemessen, ob ihr erster Aufruf der Start ist oder ein kurzer Nebenaufruf (etwa ein Titel).
+    Vorschlag: Beim Bau je Harness der lokalen Route einen Lauf mit leerer erster Eingabe messen und `token_ein` der ersten Zeile mit der zweiten vergleichen. Weicht ein Harness ab, kommt ein Nachtrag mit einer Regel je Harness. Empfänger: Bau von Schritt 2.
+75. **`projekt` und `startlast` in `modell.aufruf` (Vorschlag an Vertrag 7, Nachtrag A85, 04.12.2026).** Vertrag 7 nennt Kosten je Worker und Projekt offen (dessen OPEN 11) und will die Startlast aus der ersten Zeile je Sitzung ableiten (dessen OPEN 2).
+    Vorschlag: `modell.aufruf` übernimmt `projekt` und `startlast` mit derselben Form und Bedeutung wie Abschnitt 8a; damit liest die Auswertung aus OPEN 73 beide Zeilenarten gleich. Empfänger: Inhaber von Vertrag 7.
+76. **Bau der Kostenfelder (Schritt 2, Nachtrag A85, 04.12.2026): geschlossen.** Gebaut im Schritt 2 (04.12.2026): `kosten.json` steht im Erzeuger und in `tests/faelle.rs`, `zeile.json` hat 20 Felder, die Fälle der Anfragen und Antworten tragen die Kostenfelder. Ein Fall mit `startlast` ungleich Wahrheitswert prüft nur andere Schreiber: In der Bibliothek ist `startlast` ein `bool`. alt: „Der Bau nimmt `faelle/kosten.json` in `bau-faelle.mjs` und in `tests/faelle.rs` auf und erzeugt `faelle/zeile.json` mit 20 Feldern neu; die Fälle von `anfragen.json` und `antworten.json` mit Feldern der Zeile bekommen `projekt` und `startlast`. Bis dahin liest kein Test die neue Datei.“
+77. **Prüfer der Kette für 20 Felder (Nachtrag A85, 04.12.2026): entschieden, gehört in den Bau der Kostenfelder.** Der Prüfer (Vertrag 5, Abschnitt 6.7) kannte für `modellweg.aufruf` der Betriebsart 1 nur 15 und 13 Felder (OPEN 28). Ohne neue Form hängt der Bau keine Zeile mit Kosten an. **Entschieden (Entscheid des Orchestrators, 04.12.2026):** Der Prüfer im Crate `formate` nimmt die Form mit 20 Feldern im selben Bau an (Vertrag 5, Abschnitt 6.7). Er prüft: `projekt` Kennung oder `null`; `startlast` Wahrheitswert, `true` nur bei `weitergereicht` und `status` 200 bis 299; `kosten`, `waehrung` und `einheit` zugleich gesetzt oder `null`, gesetzt nur bei `weitergereicht` mit beiden Tokenfeldern; `kosten` Ganzzahl 0 bis 8589934590000000; `waehrung` `^[A-Z]{3}$`; `einheit` 0 bis 9. Alte Formen bleiben gültig; der Schreiber baut nur noch die neue. alt: „Vorschlag: Der Prüfer nimmt zusätzlich die Form mit 20 Feldern an […]. Empfänger: Inhaber von Vertrag 5.“
 
 ## 20. Frage an den Halter-Vertrag (Bau des Halterwegs, 25.11.2026)
 

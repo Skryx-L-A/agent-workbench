@@ -524,11 +524,11 @@ In `faelle/letzte-zeile.json` tragen die Regelzeilen seit dem Bau die geschlosse
 Stand 23.11.2026. Die Zeile `modellweg.aufruf` gehört Vertrag 8 (`rust/spec/modellweg/`, Abschnitte 8, 11 und 13.4): Er legt ihre Felder und die Kopplung der Werte fest, und der Schreiber steht im Crate `modellweg`.
 Dieser Vertrag legt nur fest, **was der Prüfer der Kette von ihr verlangt**, damit eine fremde oder geänderte Zeile dieser Art die Prüfung rot macht (A102, A104).
 
-**Geschlossene Form je Betriebsart.** `betriebsart` nennt die Form: `openai-lokal` hat 15 Felder, `kopf-einsetzen` 16.
+**Geschlossene Form je Betriebsart.** `betriebsart` nennt die Form: `openai-lokal` hat 20 Felder, `kopf-einsetzen` 16 (Nachtrag A85, 04.12.2026). alt: „`openai-lokal` hat 15 Felder, `kopf-einsetzen` 16.“ Grund: Vertrag 8, Abschnitt 8a schreibt in `openai-lokal` die Kosten in Geld mit; ohne diese Form hängt der Schreiber keine Zeile mit Kosten an (Vertrag 8, OPEN 77, Entscheid des Orchestrators, 04.12.2026).
 
 | Betriebsart | Felder |
 |---|---|
-| `openai-lokal` | `aktionsname`, `betriebsart`, `ergebnis`, `fassung`, `grund`, `host`, `modell`, `pfad`, `route`, `sitzung`, `status`, `token_aus`, `token_ein`, `vorher`, `zeit` |
+| `openai-lokal` | `aktionsname`, `betriebsart`, `einheit`, `ergebnis`, `fassung`, `grund`, `host`, `kosten`, `modell`, `pfad`, `projekt`, `route`, `sitzung`, `startlast`, `status`, `token_aus`, `token_ein`, `vorher`, `waehrung`, `zeit` |
 | `kopf-einsetzen` | dieselben ohne `modell`, `token_aus`, `token_ein`, dazu `kopf`, `methode`, `pfadregel`, `ziel` |
 
 - `aktionsname` ist genau `modellweg.aufruf`, `fassung` die Zahl 2, `ergebnis` einer von `weitergereicht`, `abgelehnt`, `ziel_fehler`, `leck_gesperrt`.
@@ -541,15 +541,16 @@ Dieser Vertrag legt nur fest, **was der Prüfer der Kette von ihr verlangt**, da
 - `modell` ist ein Text von 1 bis 128 Zeichen; `token_ein` und `token_aus` sind je eine Ganzzahl von 0 bis 4294967295 oder `null`.
 - `ziel` ist ein Schlüssel oder `null`; `methode` eine der sieben bekannten oder `null`; `kopf` einer von `ersetzt`, `keiner`, `abgewiesen`, `halter` oder `null`;
   Nachtrag 25.11.2026: `halter` für ein gebundenes Ziel auf dem Halterweg (Vertrag 8, Abschnitt 13.4).
+- **Kostenfelder in `openai-lokal` (Nachtrag A85, 04.12.2026).** `projekt` ist ein Schlüssel oder `null`. `startlast` ist ein Wahrheitswert; `true` nur bei `ergebnis` `weitergereicht` und `status` 200 bis 299. `kosten`, `waehrung` und `einheit` sind zugleich gesetzt oder zugleich `null`; gesetzt nur bei `weitergereicht` mit beiden Tokenfeldern als Zahl. `kosten` ist eine Ganzzahl von 0 bis 8589934590000000, `waehrung` folgt `^[A-Z]{3}$`, `einheit` ist eine Ganzzahl von 0 bis 9. Diese Kopplung prüft der Prüfer selbst, anders als die übrigen Felder: Eine Zeile, deren Kosten nicht zu ihren Tokens passen, zählte falsches Geld.
   `pfadregel` ist `null` oder ein Regelpfad (`/*`, oder Segmente `/[A-Za-z0-9._~-]+` ohne `.` und `..` mit einem `/*` am Ende), nie der Pfad einer Anfrage.
-- **Ältere Zeilen ohne `pfad` und `host`** (13 Felder in `openai-lokal`, 14 in `kopf-einsetzen`) gelten weiter: Der Prüfer kennt für Fassung 2 keine Unterfassungen, und eine Kette, die vor dem 23.11.2026 geschrieben wurde, darf nicht rot werden.
+- **Ältere Zeilen** gelten weiter: in `openai-lokal` die Form mit 15 Feldern ohne die fünf Kostenfelder (Nachtrag A85, 04.12.2026); die fünf kommen nur zusammen und nur mit `pfad` und `host`. Ebenso die Zeilen ohne `pfad` und `host` (13 Felder in `openai-lokal`, 14 in `kopf-einsetzen`): Der Prüfer kennt für Fassung 2 keine Unterfassungen, und eine Kette, die vor dem 23.11.2026 geschrieben wurde, darf nicht rot werden.
   Es gelten genau diese zwei Formen: beide Felder da oder beide weg. Ein einzelnes von ihnen ist `form_falsch`. Ob die alte Form wegfällt, entscheidet das Projekt (Vertrag 8, OPEN 19).
-- **Die Kopplung der Werte** (welches Ergebnis welchen Grund trägt, wann `pfad` gesetzt ist, dass `host` genau mit `ziel` steht) prüft der Schreiber in Vertrag 8, nicht dieser Prüfer. Er prüft die Form.
+- **Die Kopplung der Werte** (welches Ergebnis welchen Grund trägt, wann `pfad` gesetzt ist, dass `host` genau mit `ziel` steht) prüft der Schreiber in Vertrag 8, nicht dieser Prüfer. Er prüft die Form; die einzige Ausnahme sind die Kostenfelder oben.
 
 **Prüfen.** `kette pruefe` und `kette pruefe-quelle` prüfen diese Form nach dem Schritt „`aktionsname` ist `ausgabe.gesperrt`“ aus Abschnitt 3, wie für `kanal.abgewiesen`:
 Ist `aktionsname` `modellweg.aufruf` und die Zeile nicht Fassung 2 oder weicht sie von der Form oben ab, gilt `form_falsch`. `anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab (`feld_ungueltig:zeile`, `zeile_ungueltig:form_falsch`).
 
-**Sichtbare Fälle** in `faelle/pruefe.json` (Erzeuger `bau-faelle.mjs`): eine Kette aus zwei Zeilen beider Betriebsarten (grün), eine alte Zeile ohne `pfad` und `host` (grün), eine Zeile mit nur einem der zwei Felder, eine mit einem Pfad samt Abfrage und eine mit einem zusätzlichen Feld (je `form_falsch`).
+**Sichtbare Fälle** in `faelle/pruefe.json` (Erzeuger `bau-faelle.mjs`): eine Kette aus zwei Zeilen beider Betriebsarten (grün), eine alte Zeile ohne `pfad` und `host` (grün), eine Zeile mit nur einem der zwei Felder, eine mit einem Pfad samt Abfrage und eine mit einem zusätzlichen Feld (je `form_falsch`). Nachtrag A85: eine Zeile mit den fünf Kostenfeldern (grün), eine ohne Betrag (grün), und je `form_falsch` eine mit vier der fünf Felder, Kosten ohne Tokens, Kosten über der Grenze, Währung klein, `startlast` bei 401 und die Kostenfelder in `kopf-einsetzen`.
 
 ### 6.8 Die Zeilenarten der Entscheidungsstelle
 

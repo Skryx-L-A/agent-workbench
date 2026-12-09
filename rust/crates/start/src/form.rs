@@ -11,6 +11,7 @@ pub(crate) struct Felder {
     pub(crate) modell: String,
     pub(crate) route: String,
     pub(crate) kunde: Option<String>,
+    pub(crate) projekt: Option<String>,
     pub(crate) arbeitsordner: String,
     pub(crate) effort: Option<String>,
     pub(crate) name: Option<String>,
@@ -41,6 +42,8 @@ pub trait Startform {
     fn route(&self) -> &str;
     /// The key of the customer, or `None` for a session without a customer.
     fn kunde(&self) -> Option<&str>;
+    /// The key of the project for the costs in money (addendum A85), or `None` for a session without a project.
+    fn projekt(&self) -> Option<&str>;
     /// The working folder: an absolute, normalized path.
     fn arbeitsordner(&self) -> &str;
     /// The advising model (version 2, optional key `berater`; contract `modellwahl`, section 10.4), or `None`: the start
@@ -205,6 +208,9 @@ impl Startform for Startanfrage {
     fn kunde(&self) -> Option<&str> {
         self.felder.kunde.as_deref()
     }
+    fn projekt(&self) -> Option<&str> {
+        self.felder.projekt.as_deref()
+    }
     fn arbeitsordner(&self) -> &str {
         &self.felder.arbeitsordner
     }
@@ -234,6 +240,9 @@ impl Startform for Startdatei {
     }
     fn kunde(&self) -> Option<&str> {
         self.felder.kunde.as_deref()
+    }
+    fn projekt(&self) -> Option<&str> {
+        self.felder.projekt.as_deref()
     }
     fn arbeitsordner(&self) -> &str {
         &self.felder.arbeitsordner

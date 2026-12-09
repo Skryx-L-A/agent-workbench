@@ -19,6 +19,10 @@
    {
     "quelle": "<quelle>",
     "ziel": "<heim>/.pi/agent/models.json"
+   },
+   {
+    "quelle": "<quelle>",
+    "ziel": "<heim>/.pi/agent/mcp.json"
    }
   ],
   "daten": [],
@@ -27,7 +31,7 @@
    "--no-extensions",
    "-e",
    "/usr/lib/werkbank/gate/pi/wb-gate.js",
-   "--provider"
+   "-e"
   ],
   "umgebung_des_harness_fest": {
    "PI_OFFLINE": "1",

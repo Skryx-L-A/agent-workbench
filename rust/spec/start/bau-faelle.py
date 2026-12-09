@@ -15,9 +15,10 @@ HIER = Path(__file__).resolve().parent
 
 # Die erste Zeile jeder Ablehnung des Starters (Exit 3 und 5 bis 9); dazu kommt die zweite Zeile mit dem Teilcode.
 STARTER_ZEILE = "lauf.einschluss_fehlt: Einschluss nicht verfuegbar"
-# Die Hülle des Gate für pi direkt nach dem Programm (Abschnitt „Einrichtung des Gate“); <gate> ist der Ordner der Gate-Dateien
-# aus `lauf.json` (Schlüssel `gate`), im Läufer die Testwelt.
-PI_GATE = ["--no-extensions", "-e", "<gate>/pi/wb-gate.js"]
+# Die Hülle des Gate für pi direkt nach dem Programm, dann die eingebaute MCP-Unterstützung und --no-approve (Abschnitt
+# „Einrichtung des Gate“); <gate> ist der Ordner der Gate-Dateien aus `lauf.json` (Schlüssel `gate`), im Läufer die Testwelt.
+# Die Testwelt nennt keine Recall-Hülle, darum fehlt `-e <recall>` hier (Abschnitt „Recall-Hülle von pi“).
+PI_GATE = ["--no-extensions", "-e", "<gate>/pi/wb-gate.js", "-e", "builtin:mcp", "--no-approve"]
 
 # Einstellungsdatei nach Vertrag 2 (rust/spec/einstellungen/vorfuehrung.json), hier eingebettet,
 # damit dieser Vertrag allein prüfbar ist.
@@ -319,6 +320,26 @@ fall("datei-route-unbekannt-andere-einstellungen", D, "Route fehlt in dieser Ein
 fall("anfrage-kunde-unbekannt", A, "Kunde steht nicht in der Einstellungsdatei",
      mit(CLOUD, lambda o: o.update(kunde="k-anders")), "start.kunde_unbekannt")
 
+# Nachtrag A85 (04.12.2026): projekt, optional, Kennung oder null; fehlt es, gilt null. Nur die Form wird geprüft.
+fall("anfrage-gueltig-projekt", A, "projekt als Kennung", mit(CLOUD, lambda o: o.update(projekt="p-1")), route_art="cloud")
+fall("datei-gueltig-projekt", D, "Startdatei mit projekt", mit(datei(LOKAL, "s-2"), lambda o: o.update(projekt="p-1")),
+     route_art="lokal")
+fall("anfrage-gueltig-projekt-null", A, "projekt null: ohne Projekt", mit(CLOUD, lambda o: o.update(projekt=None)),
+     route_art="cloud")
+fall("anfrage-gueltig-projekt-64", A, "Projektkennung mit 64 Zeichen ist die Grenze",
+     mit(CLOUD, lambda o: o.update(projekt="p" * 64)), route_art="cloud")
+fall("anfrage-gueltig-projekt-ohne-kunde-in-kosten", A, "ein Projekt, das keine Liste kennt: nur die Form zählt",
+     mit(CLOUD, lambda o: o.update(projekt="p-unbekannt", kunde=None)), route_art="cloud")
+fall("anfrage-projekt-65", A, "Projektkennung mit 65 Zeichen", mit(CLOUD, lambda o: o.update(projekt="p" * 65)),
+     "start.kennung_form")
+fall("anfrage-projekt-leer", A, "leeres Projekt (ohne Projekt steht null oder fehlt das Feld)",
+     mit(CLOUD, lambda o: o.update(projekt="")), "start.kennung_form")
+fall("datei-projekt-name", D, "ein lesbarer Name statt einer Kennung",
+     mit(datei(CLOUD), lambda o: o.update(projekt="Umbau Nord")), "start.kennung_form")
+fall("anfrage-projekt-zahl", A, "projekt als Zahl", mit(CLOUD, lambda o: o.update(projekt=7)), "start.typ_falsch")
+fall("anfrage-projekt-vor-kunde-unbekannt", A, "Form des Projekts (Stufe 9) geht vor unbekanntem Kunden (Stufe 16)",
+     mit(CLOUD, lambda o: o.update(projekt="P", kunde="k-anders")), "start.kennung_form")
+
 # start.harness_route_unvertraeglich
 fall("anfrage-claude-lokale-route", A, "claude mit lokaler Route",
      mit(CLOUD, lambda o: o.update(route="lokal-beispiel")), "start.harness_route_unvertraeglich")
@@ -463,6 +484,8 @@ AUFRUFE = [
       "anbieter_datei": "<heim>/.pi/agent/models.json",
       "anbieter": {"providers": {"wb-lokal": {"baseUrl": "http://127.0.0.1:11434/v1", "api": "openai-completions",
                                              "apiKey": "wb-ohne-schluessel", "models": [{"id": "qwen3:8b"}]}}},
+      "mcp_datei": "<heim>/.pi/agent/mcp.json", "mcp_datei_nur_lesend": True,
+      "mcp": {"mcpServers": {"such-mcp": {"command": "<such-mcp>", "args": [], "exposure": "direct"}}},
       "e5_agent": {"gast_11434": "erreichbar, fuehrt zum Modellweg",
                    "rechner_loopback_bruecke": "scheitert", "rechner_loopback_route_direkt": "scheitert",
                    "gast_8402": "scheitert", "aussen_beliebig": "scheitert"},
@@ -530,8 +553,9 @@ AUFRUFE = [
         ("pi", "pi auf lokaler Route: lokal_weiter und modell_socket gesetzt, dateien mit models.json, die Hülle des Gate im argv, PI_OFFLINE und PI_TELEMETRY nur hier",
          LOKAL, "s-2",
          {"harness": "pi", "modell_socket": "<socket>", "lokal_weiter": "<einschluss-weiter>", "cloud": None,
-          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/models.json"}], "daten": [],
-          "argv_beginnt": ["<pi>", "--no-extensions", "-e", "/usr/lib/werkbank/gate/pi/wb-gate.js", "--provider"],
+          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/models.json"},
+                      {"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/mcp.json"}], "daten": [],
+          "argv_beginnt": ["<pi>", "--no-extensions", "-e", "/usr/lib/werkbank/gate/pi/wb-gate.js", "-e"],
           "umgebung_des_harness_fest": {"PI_OFFLINE": "1", "PI_TELEMETRY": "0"}, "zustandsordner_beim_start": "leer"}),
         ("copilot", "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, daten mit der Policy des Gate, kein PI_OFFLINE",
          COPILOT, "s-3",

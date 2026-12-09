@@ -5,6 +5,9 @@
   "--no-extensions",
   "-e",
   "<gate>/pi/wb-gate.js",
+  "-e",
+  "builtin:mcp",
+  "--no-approve",
   "--provider",
   "wb-lokal",
   "--model",
@@ -29,7 +32,7 @@
  "zustandsordner_beim_start": "gespraech der vorgaengersitzung",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "pi --no-extensions --provider --model qwen3:8b --thinking low --session",
+  "argv": "pi --no-extensions --no-approve --provider --model qwen3:8b --thinking low --session",
   "effort": "low",
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

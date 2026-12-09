@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system};
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, SlavePty, native_pty_system};
 
 use crate::abschluss::{Abschluss, Aktion, Prozessende};
 use crate::ereignis::Ereignis;
@@ -97,6 +97,8 @@ pub struct Kind {
     schlange: Arc<Schlange>,
     empfaenger: Receiver<Stueck>,
     prozess: Box<dyn Child + Send + Sync>,
+    /// The slave of the PTY, held by the carrier until it sees the end of the process (`SLAVE_HALTEN`: macOS); otherwise `None`.
+    slave: Option<Box<dyn SlavePty + Send>>,
     ende: bool,
     /// A64: the end of the process under `ConPTY`, where the output does not end by itself.
     abschluss: Abschluss,
@@ -117,12 +119,18 @@ impl Kind {
     /// opened, no child started and no size reaches the grid), or `cwd` is not a folder (TR15: no fall back to another
     /// folder), or the PTY could not be opened or the child could not be started.
     pub fn starten(start: Start) -> Result<Self, Fehler> {
-        Self::starten_mit(start, VORSPANN_ERWARTEN)
+        Self::starten_mit(start, VORSPANN_ERWARTEN, SLAVE_HALTEN, None)
     }
 
-    /// [`Kind::starten`]; `vorspann` says whether the child starts behind the prelude of `ConPTY` (W7). A parameter, so that a test under
-    /// Linux reaches the wiring.
-    fn starten_mit(start: Start, vorspann: bool) -> Result<Self, Fehler> {
+    /// [`Kind::starten`]; `vorspann` says whether the child starts behind the prelude of `ConPTY` (W7), `halten` whether the carrier holds
+    /// the slave of the PTY until the end of the process ([`SLAVE_HALTEN`]). Parameters, so that a test under Linux reaches the wiring;
+    /// `verzoegerung` lets the reading thread start late, as under load (tests only, otherwise `None`).
+    fn starten_mit(
+        start: Start,
+        vorspann: bool,
+        halten: bool,
+        verzoegerung: Option<Duration>,
+    ) -> Result<Self, Fehler> {
         let fehler = |e: &dyn fmt::Display| Fehler::Start(e.to_string());
         let Start {
             argv,
@@ -157,7 +165,8 @@ impl Kind {
         }
         .map_err(|e| fehler(&e))?;
         let prozess = paar.slave.spawn_command(befehl).map_err(|e| fehler(&e))?;
-        drop(paar.slave);
+        // macOS drops the output a child has not had read when it ends; the held slave keeps it (see `SLAVE_HALTEN`)
+        let slave = halten.then_some(paar.slave);
         let mut leser = paar.master.try_clone_reader().map_err(|e| fehler(&e))?;
         let mut schreiber = paar.master.take_writer().map_err(|e| fehler(&e))?;
         // TR15: the writing thread takes the queue; `schreibe` never waits for the PTY. It ends when the queue is closed
@@ -170,6 +179,9 @@ impl Kind {
         }
         let (sender, empfaenger) = channel::<Stueck>();
         let faden = std::thread::spawn(move || {
+            if let Some(pause) = verzoegerung {
+                std::thread::sleep(pause);
+            }
             let mut puffer = vec![0u8; 4096];
             loop {
                 match leser.read(&mut puffer) {
@@ -191,6 +203,7 @@ impl Kind {
             schlange,
             empfaenger,
             prozess,
+            slave,
             ende: false,
             abschluss: Abschluss::default(),
             beobachte_ende: ENDE_BEOBACHTEN,
@@ -223,6 +236,7 @@ impl Kind {
                 ereignisse
             }
             Ok(Stueck::Ende) | Err(RecvTimeoutError::Disconnected) => {
+                self.slave = None;
                 let aktion = self.abschluss_schritt(true);
                 debug_assert_eq!(aktion, Aktion::Melden);
                 self.ende = true;
@@ -233,11 +247,22 @@ impl Kind {
                 self.raster.kindende(code)
             }
             Err(RecvTimeoutError::Timeout) => {
+                self.slave_nach_dem_ende_loslassen();
                 if self.beobachte_ende {
                     let _ = self.abschluss_schritt(false);
                 }
                 Vec::new()
             }
+        }
+    }
+
+    /// Drops the held slave of the PTY ([`SLAVE_HALTEN`]) once the process has ended (asked without waiting). From then on the carrier
+    /// holds nothing of the PTY but the master, as on Linux: a grandchild that keeps the PTY open delays the end of the output, the
+    /// carrier does not. Dropping it here, also before a late reading thread has read, is safe; why, see [`SLAVE_HALTEN`]. The status
+    /// `try_wait` collects here stays in the child, so `Kindende` still carries the exit code.
+    fn slave_nach_dem_ende_loslassen(&mut self) {
+        if self.slave.is_some() && matches!(self.prozess.try_wait(), Ok(Some(_))) {
+            self.slave = None;
         }
     }
 
@@ -388,6 +413,20 @@ fn code_nach_beenden(code: u32, beendet: bool, windows: bool) -> u32 {
         code
     }
 }
+
+/// Whether the carrier holds the slave of the PTY until it sees the end of the process: macOS. There the output a child wrote and the
+/// master has not read yet is dropped when the child ends and nothing else holds the slave (measured 09.12.2026 on macOS 27.2: the
+/// reading thread started 1 s after the start of the child `tr --kind umgebung_alle`, which wrote 37 bytes and ended at once; 10 of 10
+/// runs read 0 bytes, with the slave held 10 of 10 read all 37; children started through `/bin/sh` kept their output also without it).
+///
+/// Why the carrier may drop the slave as soon as `try_wait` reports the end (`slave_nach_dem_ende_loslassen`, about 50 ms after it,
+/// possibly before a late reading thread has read anything): macOS drops the output at the end of the child, when nothing else holds
+/// the slave then, not at a later last close of the slave. With the slave held, the end of the child itself waits until the master has
+/// read its output (measured: `wait` returned only after the late reading thread had read, at 200, 1000 and 3000 ms), so the end the
+/// carrier sees comes after the output is safe. `spaet_gelesene_ausgabe_eines_sofort_endenden_kindes_geht_nicht_verloren` shows it
+/// with a reading thread 1 s late. Dropping the slave later is not needed, and dropping it before the end of the process loses the
+/// output again. Linux and Windows keep their output; there the slave is closed right after the start.
+const SLAVE_HALTEN: bool = cfg!(target_os = "macos");
 
 /// A64: where the output does not end when the child ends, the session watches the process itself. That is `ConPTY` (Windows); under Unix
 /// the reading of the output ends with the child.
@@ -816,6 +855,8 @@ mod tests {
                     "printf '\\033]0;/bin/sh\\007\\033]0;eigen\\007'",
                 ]),
                 vorspann,
+                SLAVE_HALTEN,
+                None,
             )
             .expect("sh starts");
             let mut texte = Vec::new();
@@ -842,5 +883,143 @@ mod tests {
             )
         );
         assert_eq!(VORSPANN_ERWARTEN, cfg!(windows));
+    }
+
+    /// The child of [`spaet_gelesene_ausgabe_eines_sofort_endenden_kindes_geht_nicht_verloren`]: this test binary itself, started with
+    /// `TRAEGER_SPAETKIND` set, writes one line and ends at once. In an ordinary run of the tests it does nothing.
+    #[cfg(unix)]
+    #[test]
+    fn spaetkind() {
+        if std::env::var_os("TRAEGER_SPAETKIND").is_some() {
+            use std::io::Write;
+            let mut aus = std::io::stdout().lock();
+            let _ = aus.write_all(b"\r\nAUSGABE\r\n");
+            let _ = aus.flush();
+            std::process::exit(0);
+        }
+    }
+
+    /// The output of a child that ends at once, read late: the reading thread starts 1 s after the start, as under load. Under macOS
+    /// the carrier holds the slave (`SLAVE_HALTEN`), so the output is not lost; without it, it is (measured 09.12.2026, see
+    /// `SLAVE_HALTEN`). Under Linux the output stays anyway. The child is this test binary ([`spaetkind`]), started directly with
+    /// `SHELL` in its environment, as the child `tr` of the cases: on macOS the loss was measured with such a program, not with `/bin/sh`.
+    #[cfg(unix)]
+    #[test]
+    fn spaet_gelesene_ausgabe_eines_sofort_endenden_kindes_geht_nicht_verloren() {
+        let exe = std::env::current_exe().expect("own path");
+        let exe = exe.to_str().expect("own path in UTF-8");
+        let mut st = start(&[exe, "--exact", "kind::tests::spaetkind", "--nocapture"]);
+        st.env = vec![
+            ("SHELL".to_owned(), "/bin/sh".to_owned()),
+            ("TRAEGER_SPAETKIND".to_owned(), "1".to_owned()),
+        ];
+        st.zeilen = 40;
+        let mut kind = Kind::starten_mit(st, false, SLAVE_HALTEN, Some(Duration::from_secs(1)))
+            .expect("the child starts");
+        let frist = Instant::now() + Duration::from_secs(15);
+        while !kind.ist_zu_ende() {
+            assert!(Instant::now() < frist, "Kindende did not come");
+            kind.lies(Duration::from_millis(50));
+        }
+        let zeilen = kind.raster().zeilen();
+        assert!(
+            zeilen.iter().any(|z| z.trim_end() == "AUSGABE"),
+            "the output of the child was lost: {zeilen:?}"
+        );
+        assert!(
+            kind.slave.is_none(),
+            "after the end the carrier holds no slave"
+        );
+    }
+
+    /// The exit code after the held slave was dropped in the time-out branch of `lies`: there `try_wait` collects the status before the
+    /// output ends (the reading thread starts 1 s late), and `Kindende` must still carry the code 3.
+    #[cfg(unix)]
+    #[test]
+    fn nach_dem_loslassen_im_zeitzweig_traegt_kindende_den_exitcode() {
+        let mut kind = Kind::starten_mit(
+            start(&["/bin/sh", "-c", "exit 3"]),
+            false,
+            true,
+            Some(Duration::from_secs(1)),
+        )
+        .expect("sh starts");
+        let mut ereignisse = Vec::new();
+        let mut vor_dem_ende_losgelassen = false;
+        let frist = Instant::now() + Duration::from_secs(15);
+        while !kind.ist_zu_ende() {
+            assert!(Instant::now() < frist, "Kindende did not come");
+            ereignisse.extend(kind.lies(Duration::from_millis(50)));
+            if kind.slave.is_none() && !kind.ist_zu_ende() {
+                vor_dem_ende_losgelassen = true;
+            }
+        }
+        assert!(
+            vor_dem_ende_losgelassen,
+            "the time-out branch did not drop the slave before the end of the output"
+        );
+        let kindende: Vec<&Ereignis> = ereignisse
+            .iter()
+            .filter(|e| matches!(e, Ereignis::Kindende { .. }))
+            .collect();
+        assert!(
+            matches!(kindende[..], [Ereignis::Kindende { code: 3 }]),
+            "{ereignisse:?}"
+        );
+    }
+
+    /// A held slave stays while the child runs (`slave_nach_dem_ende_loslassen` asks the process; a running one keeps it).
+    #[cfg(unix)]
+    #[test]
+    fn ein_laufendes_kind_behaelt_den_gehaltenen_slave() {
+        let mut kind = Kind::starten_mit(start(&["/bin/sleep", "60"]), false, true, None)
+            .expect("sleep starts");
+        for _ in 0..4 {
+            kind.lies(Duration::from_millis(50));
+        }
+        assert!(kind.slave.is_some(), "a running child keeps the held slave");
+    }
+
+    /// A grandchild keeps the PTY open after the child has ended: it ignores SIGHUP and sleeps 2 s. With the slave held (the build of
+    /// macOS) and without it (the build of Linux, and macOS before 09.12.2026), `Kindende` comes at most 5 s after the end of the child,
+    /// and the carrier then holds no slave. The held slave is dropped as soon as `lies` sees the end of the process, so it never holds the
+    /// output open longer than the grandchild does.
+    #[cfg(unix)]
+    #[test]
+    fn haelt_ein_enkel_die_pty_kommt_kindende_hoechstens_5_s_nach_dem_ende_des_kindes() {
+        for halten in [true, false] {
+            let mut kind = Kind::starten_mit(
+                start(&[
+                    "/bin/sh",
+                    "-c",
+                    "trap \x27\x27 HUP; /bin/sleep 2 & printf kind",
+                ]),
+                false,
+                halten,
+                None,
+            )
+            .expect("sh starts");
+            let frist = Instant::now() + Duration::from_secs(15);
+            let mut kind_ende = None;
+            while !kind.ist_zu_ende() {
+                assert!(
+                    Instant::now() < frist,
+                    "halten {halten}: Kindende did not come"
+                );
+                kind.lies(Duration::from_millis(20));
+                if kind_ende.is_none() && matches!(kind.prozess.try_wait(), Ok(Some(_))) {
+                    kind_ende = Some(Instant::now());
+                }
+            }
+            let nach = kind_ende.map_or(Duration::ZERO, |t| t.elapsed());
+            assert!(
+                nach <= Duration::from_secs(5),
+                "halten {halten}: Kindende came {nach:?} after the end of the child"
+            );
+            assert!(
+                kind.slave.is_none(),
+                "halten {halten}: the carrier still holds the slave"
+            );
+        }
     }
 }

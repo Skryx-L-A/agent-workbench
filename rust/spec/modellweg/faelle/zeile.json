@@ -17,12 +17,15 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "dc155b386fb36c68643b720c4246c89d044613b3c2375ab2aad751026dbcd079"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "fb331c108b604bc2ff58e31f98684de2e196e2046264b1b88f265f6ef32bccf2"
    }
   },
   {
@@ -40,12 +43,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":200,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "a85ea4d7e38f0b9a868da0db99f10eed3df0a9a56b8c43224597c2a86fb9f1fa"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "7c4f6bd0e8851e1f5ee346e976b6da61f9f01cfdac73f23315a623faf5aa71a5"
    }
   },
   {
@@ -63,12 +69,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "af8fe612242a85391a42a253630ada9ac6456d4f625acdc5610f20284734d15f"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "4cddeba4f58cf087f41cb91028172e784a668156b9ac657ef25ee8778b10f72d"
    }
   },
   {
@@ -86,12 +95,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.modell_nicht_erlaubt\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "88ac8a1351d62d9ebe19d8ed93e8f803878196ad968f7253ef5cf78bbabac5b4"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.modell_nicht_erlaubt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "f4b1d859fa13d5811ede5e1438d98ec4ee1e8ce6dce43de1907b7ef0aefe218d"
    }
   },
   {
@@ -109,12 +121,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"ziel_fehler\",\"fassung\":2,\"grund\":\"mw.ziel_nicht_erreichbar\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":502,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "5aae27319a1402e1ba0aaae59be7939b0261250e09365e02bb28f00f81345b13"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"ziel_fehler\",\"fassung\":2,\"grund\":\"mw.ziel_nicht_erreichbar\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":502,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "b4ed6e18fa2666d7fb431bd0f82d4192f4c80ee52bec6881512163cf361f842f"
    }
   },
   {
@@ -132,12 +147,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"leck_gesperrt\",\"fassung\":2,\"grund\":\"mw.leck_gesperrt\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":502,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "a1a9c3bcbcf54391df0e64de9176e896e636ecf654c68a121f243b275238f033"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"leck_gesperrt\",\"fassung\":2,\"grund\":\"mw.leck_gesperrt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":502,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "2723a88b872016107b4a15d9c0c3515e210efacb81d1ea30d90e7d7e98fc9d48"
    }
   },
   {
@@ -155,12 +173,15 @@
     "token_ein": 4294967295,
     "token_aus": 4294967295,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":200,\"token_aus\":4294967295,\"token_ein\":4294967295,\"vorher\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "fef9fb5dd8cfb1c982fcf4f0687bc93036ca35faaa77cc0b1e32e54b81807f1f"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":4294967295,\"token_ein\":4294967295,\"vorher\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "dcc6dc331999f80555860427d5f7b9aa0c79f59ddb71bb5c8433c59483411fc6"
    }
   },
   {
@@ -178,12 +199,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": "/v1/models",
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/v1/models\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "c4e7c4501609fe0442b90ad5e471ab254f701665b7787ab3f375f73d9f87899a"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/v1/models\",\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "90a2e846bc078b3b8d40e8f06739b8ed023e1cab5b75ad29cab3ee80019413f6"
    }
   },
   {
@@ -201,12 +225,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": "/*",
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/*\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "fa782f9336dbc586741dac2016cf2847e3204e031f4778ec4c5d9cca96729053"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/*\",\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "1c7c58ccf6936083c311d556144ff1683d7ca3b590beef285f2a870c2b46cbd3"
    }
   },
   {
@@ -224,12 +251,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_fremde_sitzung\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "a8e318e621d37feadcc0f16da011e681f3f1ea1bd8037ace429b08a1d4ce31d3"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_fremde_sitzung\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "1e8492f9d6c2c7c9155dfd8eb797755cb127c7849b402d54d3f58cb3638a4310"
    }
   },
   {
@@ -247,12 +277,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_frist\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "94a932434cc13c86b8fc12caa52c83970d8ba5c55129d6c611499b50ea5dd1aa"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_frist\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "a5395386b8f13978ecf6ee982ceb215a40483e8b7860bad2be0632c5ca1f3762"
    }
   },
   {
@@ -270,12 +303,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_fehler\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "80755e8cec7e03da45f049d94b5e12071178a6a9150166e5aef22917d2007077"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.peer_fehler\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "e13a6ee2c7743e942c566963eb1dc3eaab3406a00965d915671e036797495b43"
    }
   },
   {
@@ -293,12 +329,15 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
-    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.schein_falsch\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
-    "sha256": "e782cb0986606c87170fc4823ac3b377b35c1685fafab7fd5a188ce212a8bf0e"
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.schein_falsch\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}",
+    "sha256": "5589deebec3db3a3ce49e0590a370a52c8d8f031a9591587492837a41a01c535"
    }
   },
   {
@@ -316,7 +355,10 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -338,7 +380,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": "/v1/chat",
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -360,7 +405,10 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": "/v1/models?a=b",
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -382,7 +430,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": "api.beispiel.invalid"
+    "host": "api.beispiel.invalid",
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -404,7 +455,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -426,7 +480,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -448,7 +505,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -470,7 +530,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -492,7 +555,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -514,7 +580,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -536,7 +605,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -558,7 +630,10 @@
     "token_ein": null,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -580,7 +655,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -602,7 +680,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -624,7 +705,10 @@
     "token_ein": 9,
     "token_aus": null,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -646,7 +730,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -668,7 +755,10 @@
     "token_ein": 9,
     "token_aus": 3,
     "pfad": null,
-    "host": null
+    "host": null,
+    "projekt": null,
+    "startlast": false,
+    "preis": null
    },
    "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
    "erwartet": {
@@ -695,7 +785,10 @@
      "token_ein": 9,
      "token_aus": 3,
      "pfad": null,
-     "host": null
+     "host": null,
+     "projekt": null,
+     "startlast": false,
+     "preis": null
     },
     {
      "zeit_ms": 1795186801000,
@@ -709,7 +802,10 @@
      "token_ein": null,
      "token_aus": null,
      "pfad": null,
-     "host": null
+     "host": null,
+     "projekt": null,
+     "startlast": false,
+     "preis": null
     },
     {
      "zeit_ms": 1795186802000,
@@ -723,19 +819,22 @@
      "token_ein": null,
      "token_aus": null,
      "pfad": null,
-     "host": null
+     "host": null,
+     "projekt": null,
+     "startlast": false,
+     "preis": null
     }
    ],
    "erwartet": {
     "rueckgaben": [
-     "dc155b386fb36c68643b720c4246c89d044613b3c2375ab2aad751026dbcd079",
-     "40ca417ee88957c650f0f6e6593764d88890743eac8f7ff2a52bd4850f31cd9b",
-     "c89146ffde5723f14c430b3b685035ee6fe92102915681825e641ba30e833eb8"
+     "fb331c108b604bc2ff58e31f98684de2e196e2046264b1b88f265f6ef32bccf2",
+     "d5184be470aa46ebd99a8e3ca3c9b8f70bfba7edfcbe6e9f4f3c7bad4b1ef2b2",
+     "24c94b2521c7df6215cb9c2a79cc5ba1b7cdd0dcbecb3cb36b076c629c754d65"
     ],
-    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.modell_nicht_erlaubt\",\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"dc155b386fb36c68643b720c4246c89d044613b3c2375ab2aad751026dbcd079\",\"zeit\":\"2026-11-20T15:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"40ca417ee88957c650f0f6e6593764d88890743eac8f7ff2a52bd4850f31cd9b\",\"zeit\":\"2026-11-20T15:00:02.000Z\"}\n",
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.modell_nicht_erlaubt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"fb331c108b604bc2ff58e31f98684de2e196e2046264b1b88f265f6ef32bccf2\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":403,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"d5184be470aa46ebd99a8e3ca3c9b8f70bfba7edfcbe6e9f4f3c7bad4b1ef2b2\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:02.000Z\"}\n",
     "pruefe": {
      "bruch": null,
-     "letzte": "c89146ffde5723f14c430b3b685035ee6fe92102915681825e641ba30e833eb8",
+     "letzte": "24c94b2521c7df6215cb9c2a79cc5ba1b7cdd0dcbecb3cb36b076c629c754d65",
      "ok": true,
      "zeilen": 3
     }
@@ -759,17 +858,20 @@
      "token_ein": 9,
      "token_aus": 3,
      "pfad": null,
-     "host": null
+     "host": null,
+     "projekt": null,
+     "startlast": false,
+     "preis": null
     }
    ],
    "erwartet": {
     "rueckgaben": [
-     "c23e41d3d7045fcc161ff6b8f438717cd7ddc1e8e05d5b5cc548f3338fe8691a"
+     "87d5deb578c28bdceaabafd9a69f3063afe2768a6046a11ab5c8157632c621c1"
     ],
-    "inhalt": "{\"aktionsname\":\"sitzung.angemeldet\",\"ergebnis\":\"ok\",\"grund\":\"passkey\",\"person\":\"anna\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-10-31T23:59:58.500Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"cc93a534ce4b330dabe7c47b77753a593b0d9f0bac3686c12791e7be64b3b8d7\",\"zeit\":\"2026-11-20T15:00:00.000Z\"}\n",
+    "inhalt": "{\"aktionsname\":\"sitzung.angemeldet\",\"ergebnis\":\"ok\",\"grund\":\"passkey\",\"person\":\"anna\",\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-10-31T23:59:58.500Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":3,\"token_ein\":9,\"vorher\":\"cc93a534ce4b330dabe7c47b77753a593b0d9f0bac3686c12791e7be64b3b8d7\",\"waehrung\":null,\"zeit\":\"2026-11-20T15:00:00.000Z\"}\n",
     "pruefe": {
      "bruch": null,
-     "letzte": "c23e41d3d7045fcc161ff6b8f438717cd7ddc1e8e05d5b5cc548f3338fe8691a",
+     "letzte": "87d5deb578c28bdceaabafd9a69f3063afe2768a6046a11ab5c8157632c621c1",
      "ok": true,
      "zeilen": 2
     }

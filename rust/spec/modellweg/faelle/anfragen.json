@@ -125,7 +125,12 @@
      "grund": "mw.modell_nicht_erlaubt",
      "status": 403,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -150,7 +155,12 @@
      "grund": "mw.modell_nicht_erlaubt",
      "status": 403,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -175,7 +185,12 @@
      "grund": "mw.json_ungueltig",
      "status": 400,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -200,7 +215,12 @@
      "grund": "mw.modell_nicht_erlaubt",
      "status": 403,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -225,7 +245,12 @@
      "grund": "mw.pfad_unbekannt",
      "status": 404,
      "pfad": "/v1/models",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -250,7 +275,12 @@
      "grund": "mw.pfad_unbekannt",
      "status": 404,
      "pfad": "/v1/completions",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -275,7 +305,12 @@
      "grund": "mw.pfad_unbekannt",
      "status": 404,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -300,7 +335,12 @@
      "grund": "mw.pfad_unbekannt",
      "status": 404,
      "pfad": "/v1/..",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -325,7 +365,12 @@
      "grund": "mw.methode_falsch",
      "status": 405,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -350,7 +395,12 @@
      "grund": "mw.methode_falsch",
      "status": 405,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -375,7 +425,12 @@
      "grund": "mw.koerper_zu_gross",
      "status": 413,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -400,7 +455,12 @@
      "grund": "mw.chunked_nicht_unterstuetzt",
      "status": 411,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -425,7 +485,12 @@
      "grund": "mw.laenge_fehlt",
      "status": 411,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -450,7 +515,12 @@
      "grund": "mw.anfrage_unlesbar",
      "status": 400,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -475,7 +545,12 @@
      "grund": "mw.anfrage_unlesbar",
      "status": 400,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -500,7 +575,12 @@
      "grund": "mw.anfrage_unlesbar",
      "status": 400,
      "pfad": null,
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -525,7 +605,12 @@
      "grund": "mw.json_ungueltig",
      "status": 400,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -550,7 +635,12 @@
      "grund": "mw.json_ungueltig",
      "status": 400,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -575,7 +665,12 @@
      "grund": "mw.ausgelastet",
      "status": 429,
      "pfad": "/v1/chat",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   },
@@ -619,7 +714,12 @@
      "grund": "mw.pfad_unbekannt",
      "status": 404,
      "pfad": "/admin",
-     "host": null
+     "host": null,
+     "projekt": null,
+     "kosten": null,
+     "waehrung": null,
+     "einheit": null,
+     "startlast": false
     }
    }
   }

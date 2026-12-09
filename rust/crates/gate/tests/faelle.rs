@@ -430,4 +430,5 @@ faelle! {
     g30_zeile_frist => "g-30",
     g31_zeile_stderr_ohne_leser => "g-31",
     g48_push_stufe => "g-48",
+    g49_eigener_server => "g-49",
 }

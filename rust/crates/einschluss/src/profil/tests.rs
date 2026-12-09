@@ -1106,6 +1106,52 @@ fn the_configuration_file_is_bound_read_only_after_the_state_folder() {
     );
 }
 
+/// pi has two fixed places: its provider file and its MCP file, both read-only over the writable state folder. No other
+/// harness may use the place of the MCP file of pi.
+#[test]
+fn pi_binds_its_provider_file_and_its_mcp_file_read_only() {
+    let mut b = pi_muster();
+    b.dateien.push(crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/mcp.json"),
+        ziel: gast_pfad(&b.heim, ".pi/agent/mcp.json"),
+    });
+    let a = bauen(&b).expect("builds").argumente();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let zustand = folge(&a, &format!("--bind /var/tmp/z/s-1 {heim}/.pi")).expect("state");
+    for name in ["models.json", "mcp.json"] {
+        let datei = folge(
+            &a,
+            &format!("--ro-bind /var/tmp/d/s-1/{name} {heim}/.pi/agent/{name}"),
+        )
+        .unwrap_or_else(|| panic!("{name}"));
+        assert!(
+            zustand < datei,
+            "{name} must cover the writable state folder"
+        );
+        assert!(
+            folge(
+                &a,
+                &format!("--bind /var/tmp/d/s-1/{name} {heim}/.pi/agent/{name}")
+            )
+            .is_none(),
+            "{name} never writable"
+        );
+    }
+    let ziel = Fehler::BeschreibungUngueltig("dateien.ziel (not a fixed place of the harness)");
+    let mut copilot = cloud_muster(Verteilung::Ubuntu);
+    copilot.dateien = vec![crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/mcp.json"),
+        ziel: gast_pfad(&copilot.heim, ".pi/agent/mcp.json"),
+    }];
+    assert_eq!(bauen(&copilot).expect_err("not a place of copilot"), ziel);
+    let mut zweimal = b.clone();
+    zweimal.dateien[0].ziel = gast_pfad(&zweimal.heim, ".pi/agent/mcp.json");
+    assert_eq!(
+        bauen(&zweimal).expect_err("the same place twice"),
+        Fehler::BeschreibungUngueltig("dateien.ziel twice")
+    );
+}
+
 #[test]
 fn a_configuration_file_at_another_place_or_twice_is_refused() {
     let ziel = Fehler::BeschreibungUngueltig("dateien.ziel (not a fixed place of the harness)");

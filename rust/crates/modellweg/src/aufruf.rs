@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::betriebsart::{self, ArtOptionen, Betriebsart};
+use crate::kosten::{self, Kosten};
 
 /// The options for every mode, except `--betriebsart`.
 #[cfg(unix)]
@@ -93,6 +94,8 @@ pub struct Aufruf {
     pub ziel_oeffentlich: bool,
     /// The trial run, if all three options are given.
     pub probelauf: Option<Probelauf>,
+    /// The cost options of mode 1 (section 8a); empty in mode 2, where they are a call error.
+    pub kosten: Kosten,
 }
 
 /// Reads the arguments after the program name in the order of section 4: all options (unknown or doubled:
@@ -117,6 +120,12 @@ pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
         // a switch of the local route only, like an option of another mode: mode 2 resolves no target at the start
         return Err(Aufruffehler::Aufruf);
     }
+    // The cost options belong to mode 1 only (section 8a); in mode 2 they stay in `werte` and are a call error below.
+    let kosten = if art == Betriebsart::OpenaiLokal {
+        kosten::lies(&mut werte).map_err(|()| Aufruffehler::Aufruf)?
+    } else {
+        Kosten::default()
+    };
     let [sitzung, route, protokoll] = [SITZUNG, ROUTE, PROTOKOLL].map(|name| werte.remove(name));
     #[cfg(unix)]
     let eingang = [SOCKET, SOCKET_RECHTE].map(|name| werte.remove(name));
@@ -152,6 +161,7 @@ pub fn lies(args: &[OsString]) -> Result<Aufruf, Aufruffehler> {
         pfad_voll,
         ziel_oeffentlich,
         probelauf,
+        kosten,
     })
 }
 
@@ -211,7 +221,9 @@ fn optionen_lesen(args: &[OsString]) -> Option<(BTreeMap<String, String>, Vec<&'
         }
         let bekannt = [BETRIEBSART, MARKER, MARKER_ZAEHLUNG].contains(&name)
             || GEMEINSAM.contains(&name)
-            || betriebsart::alle_optionen().contains(&name);
+            || betriebsart::alle_optionen().contains(&name)
+            || kosten::OPTIONEN.contains(&name)
+            || name == kosten::PROJEKT;
         let (wert, danach) = danach.split_first()?;
         if !bekannt {
             return None;

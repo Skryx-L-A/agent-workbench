@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 
-use super::{Gate, PI_HUELLE_SHA256, argv_ergaenzen, datei_gut, sha_form_gut, vorlauf_gut};
+use super::{
+    Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, argv_ergaenzen, datei_gut, sha_form_gut, vorlauf_gut,
+};
 
 fn w(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| (*s).to_owned()).collect()
@@ -13,6 +15,7 @@ fn probe() -> Gate {
         pi_huelle: PathBuf::from("/g/pi/wb-gate.js"),
         pi_sha256: "0".repeat(64),
         opencode_huelle: PathBuf::from("/g/opencode/wb-gate.js"),
+        pi_recall: Some(PathBuf::from("/g/brain/pi/wb-recall.js")),
     }
 }
 
@@ -33,6 +36,11 @@ fn the_installation_names_the_paths_of_the_package() {
         Path::new("/usr/lib/werkbank/gate/opencode/wb-gate.js")
     );
     assert_eq!(g.pi_sha256, PI_HUELLE_SHA256);
+    assert_eq!(
+        g.pi_recall.as_deref(),
+        Some(Path::new("/usr/lib/werkbank/brain/pi/wb-recall.js"))
+    );
+    assert!(sha_form_gut(PI_RECALL_SHA256));
     assert!(sha_form_gut(&g.pi_sha256));
 }
 
@@ -53,7 +61,7 @@ fn each_harness_needs_its_own_file_and_claude_none() {
 fn pi_gets_the_shell_right_after_the_program_and_no_other_harness_changes() {
     let g = probe();
     let mut a = w(&["/x/pi", "--provider", "wb-lokal", "--model", "m"]);
-    argv_ergaenzen(&mut a, "pi", &g);
+    argv_ergaenzen(&mut a, "pi", &g, false);
     assert_eq!(
         a,
         w(&[
@@ -61,6 +69,9 @@ fn pi_gets_the_shell_right_after_the_program_and_no_other_harness_changes() {
             "--no-extensions",
             "-e",
             "/g/pi/wb-gate.js",
+            "-e",
+            "builtin:mcp",
+            "--no-approve",
             "--provider",
             "wb-lokal",
             "--model",
@@ -68,13 +79,56 @@ fn pi_gets_the_shell_right_after_the_program_and_no_other_harness_changes() {
         ])
     );
     for h in ["claude", "copilot", "opencode"] {
-        let mut a = w(&["/x/h", "--model", "m"]);
-        argv_ergaenzen(&mut a, h, &g);
-        assert_eq!(a, w(&["/x/h", "--model", "m"]), "{h}");
+        for recall in [false, true] {
+            let mut a = w(&["/x/h", "--model", "m"]);
+            argv_ergaenzen(&mut a, h, &g, recall);
+            assert_eq!(a, w(&["/x/h", "--model", "m"]), "{h}");
+        }
     }
     let mut leer = Vec::new();
-    argv_ergaenzen(&mut leer, "pi", &g);
-    assert_eq!(leer, w(&["--no-extensions", "-e", "/g/pi/wb-gate.js"]));
+    argv_ergaenzen(&mut leer, "pi", &g, false);
+    assert_eq!(
+        leer,
+        w(&[
+            "--no-extensions",
+            "-e",
+            "/g/pi/wb-gate.js",
+            "-e",
+            "builtin:mcp",
+            "--no-approve"
+        ])
+    );
+}
+
+/// The recall shell stands between the shell of the gate and the MCP support, and only when the start asks for it and
+/// the configuration names one.
+#[test]
+fn pi_gets_the_recall_shell_after_the_shell_of_the_gate_only_when_asked() {
+    let g = probe();
+    let mut a = w(&["/x/pi", "--provider", "wb-lokal"]);
+    argv_ergaenzen(&mut a, "pi", &g, true);
+    assert_eq!(
+        a,
+        w(&[
+            "/x/pi",
+            "--no-extensions",
+            "-e",
+            "/g/pi/wb-gate.js",
+            "-e",
+            "/g/brain/pi/wb-recall.js",
+            "-e",
+            "builtin:mcp",
+            "--no-approve",
+            "--provider",
+            "wb-lokal"
+        ])
+    );
+    let ohne = Gate {
+        pi_recall: None,
+        ..probe()
+    };
+    assert_eq!(ohne.pi_optionen(true), probe().pi_optionen(false));
+    assert_eq!(probe().pi_optionen(false).len(), 6);
 }
 
 #[test]
@@ -115,6 +169,9 @@ fn the_pre_run_starts_pi_with_the_shell_offline_and_only_for_the_list_of_models(
             "--no-extensions",
             "-e",
             "/g/pi/wb-gate.js",
+            "-e",
+            "builtin:mcp",
+            "--no-approve",
             "--offline",
             "--list-models"
         ])
@@ -180,6 +237,28 @@ fn the_sha256_of_the_pi_shell_is_that_of_its_file_and_of_the_lists() {
         let zeilen: Vec<&str> = text
             .lines()
             .filter(|z| !z.starts_with('#') && z.contains("eigen:huellen/pi/wb-gate.js:"))
+            .collect();
+        assert_eq!(zeilen.len(), 1, "{liste}: {zeilen:?}");
+        assert!(zeilen[0].ends_with(&eintrag), "{liste}: {}", zeilen[0]);
+    }
+}
+
+/// The sha256 of the recall shell of `pi` is that of its source file and that of its line in both positive lists of the
+/// package (`eigen:huellen/pi/wb-recall.js:<sha256>`); a changed shell without a new value fails here, not at a start.
+#[test]
+fn the_sha256_of_the_pi_recall_shell_is_that_of_its_file_and_of_the_lists() {
+    let wurzel = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let quelle = wurzel.join("huellen").join("pi").join("wb-recall.js");
+    let inhalt = std::fs::read(&quelle).unwrap_or_else(|e| panic!("{}: {e}", quelle.display()));
+    assert_eq!(formate::kette::sha256_hex(&inhalt), PI_RECALL_SHA256);
+    let eintrag = format!("eigen:huellen/pi/wb-recall.js:{PI_RECALL_SHA256}");
+    for liste in ["ubuntu-26.04-x64", "windows-x64"] {
+        let pfad = wurzel.join("paket").join(liste).join("lieferumfang.txt");
+        let text =
+            std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+        let zeilen: Vec<&str> = text
+            .lines()
+            .filter(|z| !z.starts_with('#') && z.contains("eigen:huellen/pi/wb-recall.js:"))
             .collect();
         assert_eq!(zeilen.len(), 1, "{liste}: {zeilen:?}");
         assert!(zeilen[0].ends_with(&eintrag), "{liste}: {}", zeilen[0]);

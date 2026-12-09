@@ -1188,6 +1188,8 @@ def start_lesen_roh(roh):
     # their presence and type (stages 5 to 7); the forms of stages 11a, 11b and 13a are the crate's (the cases of the service use null)
     f2 = isinstance(o.get("fassung"), Ganz) and o["fassung"].t == "2"
     schluessel = ANFRAGE_SCHLUESSEL + (("effort", "name") if f2 else ())
+    # contract `start`, addendum A85 (04.12.2026): `projekt` is optional in both versions, a key or null (stages 7 and 9)
+    schluessel += ("projekt",)
     if "sitzung" in o and not m("starten_sitzung_ok"):
         v.add(3)
     if "marker" in o and not m("stufe_04_marker_ok") and not (m("marker_anfrage_ersetzt") and MARKER_DIENST is not None):
@@ -1244,6 +1246,12 @@ def start_lesen_roh(roh):
             kunde = k
             if not m("stufe_09_kennung_ok") and not kennung_ok(k):
                 v.add(9)
+    if "projekt" in o and o["projekt"] is not None:
+        if not isinstance(o["projekt"], str):
+            if not m("stufe_07_typ_ok"):
+                v.add(7)
+        elif not m("stufe_09_kennung_ok") and not kennung_ok(o["projekt"]):
+            v.add(9)
     mo = text("modell")
     if mo is not None and not modell_ok(mo):
         v.add(10)

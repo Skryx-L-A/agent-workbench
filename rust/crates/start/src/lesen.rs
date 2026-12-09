@@ -12,42 +12,46 @@ use crate::{EFFORT_WEGLASSEN, Fehler, Marker, Startanfrage, Startdatei};
 const GROESSE_MAX: usize = 4096;
 const ORDNER_MAX: usize = 1024;
 const MODELL_MAX: usize = 128;
-const ANFRAGE: [&str; 6] = [
+const ANFRAGE: [&str; 7] = [
     "fassung",
     "harness",
     "modell",
     "route",
     "kunde",
+    "projekt",
     "arbeitsordner",
 ];
-const DATEI: [&str; 8] = [
+const DATEI: [&str; 9] = [
     "fassung",
     "sitzung",
     "harness",
     "modell",
     "route",
     "kunde",
+    "projekt",
     "arbeitsordner",
     "marker",
 ];
-const ANFRAGE_2: [&str; 9] = [
+const ANFRAGE_2: [&str; 10] = [
     "fassung",
     "harness",
     "modell",
     "route",
     "kunde",
+    "projekt",
     "arbeitsordner",
     "effort",
     "name",
     "berater",
 ];
-const DATEI_2: [&str; 12] = [
+const DATEI_2: [&str; 13] = [
     "fassung",
     "sitzung",
     "harness",
     "modell",
     "route",
     "kunde",
+    "projekt",
     "arbeitsordner",
     "marker",
     "effort",
@@ -215,6 +219,7 @@ fn formlesen(
     }
     let route = kennung(felder, "route", befund).unwrap_or_default();
     let kunde = kunde(felder, befund);
+    let projekt = projekt(felder, befund);
     let modell = modell(felder, harness, befund).unwrap_or_default();
     let arbeitsordner = ordner(felder, pfadform, befund).unwrap_or_default();
     let marker = if datei { marker(felder, befund) } else { None };
@@ -252,6 +257,7 @@ fn formlesen(
             modell: modell.to_owned(),
             route: route.to_owned(),
             kunde,
+            projekt,
             arbeitsordner: arbeitsordner.to_owned(),
             effort,
             name,
@@ -376,6 +382,24 @@ fn fassung(felder: &[(String, Wert)], befund: &mut Befund) {
 /// The customer: `null` for a session without a customer, otherwise a key (stage 9).
 fn kunde(felder: &[(String, Wert)], befund: &mut Befund) -> Option<String> {
     match pflicht(felder, "kunde", befund)? {
+        Wert::Null => None,
+        Wert::Text(t) => {
+            if !einstellungen::ist_kennung(t) {
+                befund.melde(Fehler::KennungForm);
+            }
+            Some(t.clone())
+        }
+        _ => {
+            befund.melde(Fehler::TypFalsch);
+            None
+        }
+    }
+}
+
+/// The project (addendum A85, contract 8, section 8a): optional in both forms and versions; missing or `null` is a session
+/// without a project, a text must have the form of a key (stage 9). Only the form counts: no list of projects is asked.
+fn projekt(felder: &[(String, Wert)], befund: &mut Befund) -> Option<String> {
+    match feld(felder, "projekt")? {
         Wert::Null => None,
         Wert::Text(t) => {
             if !einstellungen::ist_kennung(t) {

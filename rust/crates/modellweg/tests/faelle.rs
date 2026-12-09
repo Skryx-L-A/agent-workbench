@@ -30,9 +30,13 @@ use gemeinsam::{
 #[cfg(unix)]
 use gemeinsam::{Prozess, argv, lauf_bis_ende};
 use modellweg::aufruf::{self, Aufruffehler};
+use modellweg::betriebsart::openai_lokal::Optionen;
+use modellweg::dienst::{Dienst, Lage};
+use modellweg::kosten::{Kosten, Preis};
 use modellweg::pfad::{pfad_feld, pfad_feld_ok};
 use modellweg::protokoll::{Modellweg, anhaengen_modellweg, zeile_modellweg};
 use modellweg::schluessel::{self, Schluesselfehler};
+use modellweg::ziel::{Verbinder, Verbindung, Ziel};
 use serde_json::Value;
 
 fn args(v: &Value) -> Vec<OsString> {
@@ -367,7 +371,18 @@ fn anfragen_cases() {
             continue;
         }
         let z = &alle[0];
-        for feld in ["ergebnis", "grund", "status", "pfad", "host"] {
+        for feld in [
+            "ergebnis",
+            "grund",
+            "status",
+            "pfad",
+            "host",
+            "projekt",
+            "startlast",
+            "kosten",
+            "waehrung",
+            "einheit",
+        ] {
             assert_eq!(z[feld], e["zeile"][feld], "{name}: {feld}");
         }
         assert_eq!(z["modell"], lage["modell"], "{name}");
@@ -452,6 +467,11 @@ fn antworten_cases() {
             "token_aus",
             "pfad",
             "host",
+            "projekt",
+            "startlast",
+            "kosten",
+            "waehrung",
+            "einheit",
         ] {
             assert_eq!(alle[0][feld], e["zeile"][feld], "{name}: {feld}");
         }
@@ -473,7 +493,24 @@ fn modellweg_aus(a: &Value) -> Modellweg {
         token_aus: tok(&a["token_aus"]),
         pfad: a["pfad"].as_str().map(str::to_owned),
         host: a["host"].as_str().map(str::to_owned),
+        projekt: a["projekt"].as_str().map(str::to_owned),
+        startlast: a["startlast"].as_bool().expect("startlast"),
+        preis: preis_aus(&a["preis"]),
     }
+}
+
+/// The price of a case (contract 8, section 8a), or `None` for `null`.
+fn preis_aus(p: &Value) -> Option<Preis> {
+    if p.is_null() {
+        return None;
+    }
+    let zahl = |k: &str| p[k].as_u64().expect("number");
+    Some(Preis {
+        preis_ein: zahl("preis_ein"),
+        preis_aus: zahl("preis_aus"),
+        waehrung: text(&p["waehrung"]).to_owned(),
+        einheit: zahl("einheit"),
+    })
 }
 
 #[test]
@@ -601,4 +638,277 @@ fn a_refused_line_writes_nothing() {
         anhaengen_modellweg(w.ordner(), &m).map_err(|f| f.code()),
         Err("zeit_ungueltig".to_owned())
     );
+}
+
+/// The call with the cost options (contract 8, section 8a): `kosten.json`, through the library and the program.
+#[test]
+#[cfg(unix)]
+fn kosten_aufruf_cases() {
+    let f = fall_datei("kosten.json");
+    let faelle = f["aufruf"].as_array().expect("cases");
+    assert_eq!(faelle.len(), 34);
+    for fall in faelle {
+        let name = text(&fall["name"]);
+        let argv = args(&fall["argv"]);
+        let e = match fall.get("erwartet_gebaut") {
+            Some(gebaut) if cfg!(target_os = "linux") => gebaut,
+            _ => &fall["erwartet"],
+        };
+        let ist = aufruf::lies(&argv);
+        if e["bis_schritt"] == "aufruf_gut" {
+            let a = ist.unwrap_or_else(|f| panic!("{name}: {f:?}"));
+            if let Some(p) = fall.get("erwartet_preis") {
+                assert_eq!(a.kosten.preis, preis_aus(p), "{name}");
+            }
+            continue;
+        }
+        let soll = match text(&e["stderr"]).split(':').next().expect("code") {
+            "mw.aufruf" => Aufruffehler::Aufruf,
+            "mw.betriebsart_unbekannt" => Aufruffehler::BetriebsartUnbekannt,
+            anders => panic!("{name}: code {anders}"),
+        };
+        assert_eq!(ist.err(), Some(soll), "{name}");
+        let (exit, out, err) = lauf_bis_ende(&argv);
+        assert_eq!(i64::from(exit), e["exit"].as_i64().expect("exit"), "{name}");
+        assert_eq!(out, latin1(text(&e["stdout"])), "{name}");
+        assert_eq!(err, latin1(text(&e["stderr"])), "{name}");
+    }
+}
+
+/// The call under Windows (and every system) through the library: the cost options of mode 1 (section 8a).
+#[test]
+fn kosten_aufruf_library() {
+    let f = fall_datei("kosten.json");
+    let gut = &f["aufruf"][0];
+    assert_eq!(text(&gut["name"]), "kosten_gueltig");
+    let a = aufruf::lies(&args(&gut["argv"])).expect("call");
+    assert_eq!(a.kosten.preis, preis_aus(&gut["erwartet_preis"]));
+    assert_eq!(a.kosten.projekt, None);
+}
+
+/// The lines of `kosten.json`: the bound line byte for byte and the invalid lines with their code (section 8a).
+#[test]
+fn kosten_zeilen_cases() {
+    let f = fall_datei("kosten.json");
+    for fall in f["zeilen"].as_array().expect("lines") {
+        let name = text(&fall["name"]);
+        let z = zeile_modellweg(&modellweg_aus(&fall["aufruf"]), text(&fall["vorher"]))
+            .unwrap_or_else(|f| panic!("{name}: {}", f.code()));
+        assert_eq!(z, text(&fall["erwartet"]["zeile"]), "{name}");
+        assert_eq!(
+            sha256_hex(z.as_bytes()),
+            text(&fall["erwartet"]["sha256"]),
+            "{name}"
+        );
+    }
+    let ungueltig = f["ungueltig"].as_array().expect("invalid");
+    assert_eq!(ungueltig.len(), 7);
+    for fall in ungueltig {
+        let name = text(&fall["name"]);
+        // `startlast` is a `bool` in the library: a value that is not a truth value cannot reach the writer; the case is
+        // for other writers of the line, and its code is the one of the field.
+        if !fall["aufruf"]["startlast"].is_boolean() {
+            assert_eq!(
+                text(&fall["erwartet"]["fehler"]),
+                "feld_ungueltig:startlast",
+                "{name}"
+            );
+            continue;
+        }
+        let ist = zeile_modellweg(&modellweg_aus(&fall["aufruf"]), text(&fall["vorher"]));
+        assert_eq!(
+            ist.map_err(|f| f.code()),
+            Err(text(&fall["erwartet"]["fehler"]).to_owned()),
+            "{name}"
+        );
+    }
+}
+
+/// The chains of `kosten.json` through the library: return values, bytes and `kette pruefe` (sections 8 and 8a).
+#[test]
+fn kosten_ketten_library() {
+    let f = fall_datei("kosten.json");
+    let ketten = f["ketten"].as_array().expect("chains");
+    assert_eq!(ketten.len(), 6);
+    for kette in ketten {
+        let name = text(&kette["name"]);
+        let w = Wegwerf::neu("kk");
+        let datei = w.pfad(text(&kette["datei"]));
+        let rueckgaben: Vec<Value> = kette["aufrufe"]
+            .as_array()
+            .expect("calls")
+            .iter()
+            .map(|a| {
+                Value::from(anhaengen_modellweg(w.ordner(), &modellweg_aus(a)).expect("append"))
+            })
+            .collect();
+        let e = &kette["erwartet"];
+        assert_eq!(&Value::from(rueckgaben), &e["rueckgaben"], "{name}");
+        assert_eq!(
+            fs::read(&datei).expect("read"),
+            latin1(text(&e["inhalt"])),
+            "{name}"
+        );
+        let pruefung: Value =
+            serde_json::from_str(&pruefe(&[&datei], NULL_HASH, None).ausgabe()).expect("JSON");
+        assert_eq!(pruefung, e["pruefe"], "{name}");
+    }
+}
+
+/// One connection after the other of a list of scripted targets: the n-th request gets the n-th answer.
+struct Folge {
+    skripte: Vec<Skript>,
+    naechste: std::sync::atomic::AtomicUsize,
+}
+
+impl Verbinder for Folge {
+    fn verbinde(&self) -> Option<Verbindung> {
+        let n = self.naechste.fetch_add(1, Ordering::SeqCst);
+        self.skripte.get(n)?.verbinde()
+    }
+}
+
+/// The answer of the target for one call of a chain: its status and, with tokens, a body with `usage`.
+fn ziel_antwort(a: &Value) -> Vec<u8> {
+    let status = a["status"].as_u64().expect("status");
+    let koerper = match (a["token_ein"].as_u64(), a["token_aus"].as_u64()) {
+        (Some(ein), Some(aus)) => format!(
+            r#"{{"choices":[],"usage":{{"prompt_tokens":{ein},"completion_tokens":{aus}}}}}"#
+        ),
+        _ => "{}".to_owned(),
+    };
+    format!("HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n\r\n{koerper}").into_bytes()
+}
+
+/// The chains of `kosten.json` through the service (section 8a, items 1 and 4): one service per session with the cost
+/// options of the chain, the target answers each call with its tokens, a rejected call is a `GET /v1/models`. The
+/// service sets `startlast` itself, so the bytes of the chain show the rule of the start load end to end.
+#[test]
+fn kosten_ketten_dienst() {
+    let f = fall_datei("kosten.json");
+    for kette in f["ketten"].as_array().expect("chains") {
+        let name = text(&kette["name"]);
+        let w = Wegwerf::neu("kd");
+        let aufrufe = kette["aufrufe"].as_array().expect("calls");
+        let mut sitzungen: Vec<&str> = aufrufe.iter().map(|a| text(&a["sitzung"])).collect();
+        sitzungen.dedup();
+        sitzungen.sort_unstable();
+        sitzungen.dedup();
+        let uhr = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let zeiten: Arc<Vec<i64>> = Arc::new(
+            aufrufe
+                .iter()
+                .map(|a| a["zeit_ms"].as_i64().expect("time"))
+                .collect(),
+        );
+        let datei = w.schluessel(b"mw-testschluessel-1\n");
+        let dienste: Vec<(&str, Arc<Dienst>)> = sitzungen
+            .iter()
+            .map(|s| {
+                let eigene: Vec<&Value> = aufrufe
+                    .iter()
+                    .filter(|a| text(&a["sitzung"]) == *s)
+                    .collect();
+                // a rejected call never reaches the target, so it takes no answer of the list
+                let skripte = eigene
+                    .iter()
+                    .filter(|a| a["ergebnis"] != "abgelehnt")
+                    .map(|a| Skript::antwortet(vec![ziel_antwort(a)]))
+                    .collect();
+                #[cfg(unix)]
+                let schluessel =
+                    schluessel::lies(&datei, rustix::process::getuid().as_raw()).expect("key file");
+                #[cfg(windows)]
+                let schluessel = schluessel::lies(&datei).expect("key file");
+                let lage = Lage {
+                    art: Optionen {
+                        ziel: Ziel::lies("https://modelle.firma.beispiel.invalid/v1")
+                            .expect("target"),
+                        modell: gemeinsam::MODELL.to_owned(),
+                        schluessel_datei: datei.clone(),
+                    },
+                    sitzung: (*s).to_owned(),
+                    route: "lokal-beispiel".to_owned(),
+                    protokoll: w.protokoll(),
+                    schluessel,
+                    probelauf: None,
+                    pfad_voll: false,
+                    schein: None,
+                };
+                let (uhr, zeiten) = (Arc::clone(&uhr), Arc::clone(&zeiten));
+                let verbinder = Folge {
+                    skripte,
+                    naechste: std::sync::atomic::AtomicUsize::new(0),
+                };
+                let d = Dienst::neu(
+                    lage,
+                    Box::new(verbinder),
+                    Box::new(move || zeiten[uhr.fetch_add(1, Ordering::SeqCst)]),
+                )
+                .mit_kosten(Kosten {
+                    preis: preis_aus(&eigene[0]["preis"]),
+                    projekt: eigene[0]["projekt"].as_str().map(str::to_owned),
+                });
+                (*s, Arc::new(d))
+            })
+            .collect();
+        for a in aufrufe {
+            let d = &dienste
+                .iter()
+                .find(|(s, _)| *s == text(&a["sitzung"]))
+                .expect("service")
+                .1;
+            let roh = if a["ergebnis"] == "abgelehnt" {
+                b"GET /v1/models HTTP/1.1\r\nHost: x\r\n\r\n".to_vec()
+            } else {
+                gemeinsam::post(&gemeinsam::koerper("Hallo"), "")
+            };
+            let antwort = Antwort::lies(&anfrage(d, &roh));
+            assert_eq!(
+                u64::from(antwort.status),
+                a["status"].as_u64().expect("status"),
+                "{name}"
+            );
+        }
+        let e = &kette["erwartet"];
+        let protokoll = w.protokoll().join(text(&kette["datei"]));
+        assert_eq!(
+            String::from_utf8_lossy(&fs::read(&protokoll).expect("read")),
+            text(&e["inhalt"]),
+            "{name}"
+        );
+        let pruefung: Value =
+            serde_json::from_str(&pruefe(&[&protokoll], NULL_HASH, None).ausgabe()).expect("JSON");
+        assert_eq!(pruefung, e["pruefe"], "{name}");
+    }
+}
+
+/// Without cost options (no price for the route and model, or `kosten.mitschreiben` false) the line keeps its 20 fields,
+/// the tokens stand as before, and `kosten`, `waehrung` and `einheit` are `null`; only the first success of the
+/// process is the start load (section 8a, items 1, 2 and 4).
+#[test]
+fn kosten_ohne_preis_bleiben_null_und_der_schalter_aus_schreibt_keine_kosten() {
+    let w = Wegwerf::neu("ka");
+    let d = dienst(
+        &w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        "mw-testschluessel-1",
+        Box::new(Skript::antwortet(vec![ziel_antwort(&serde_json::json!({
+            "status": 200, "token_ein": 100_000, "token_aus": 0
+        }))])),
+    );
+    let _ = anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""));
+    let _ = anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""));
+    let z = zeilen(&w.protokoll());
+    assert_eq!(z.len(), 2);
+    for (i, zeile) in z.iter().enumerate() {
+        assert_eq!(zeile.as_object().expect("object").len(), 20);
+        assert_eq!(zeile["token_ein"], 100_000);
+        assert!(
+            zeile["kosten"].is_null() && zeile["waehrung"].is_null() && zeile["einheit"].is_null()
+        );
+        assert!(zeile["projekt"].is_null());
+        assert_eq!(zeile["startlast"], i == 0, "{i}");
+    }
 }

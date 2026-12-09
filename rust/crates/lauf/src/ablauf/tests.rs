@@ -375,7 +375,7 @@ fn welt(w: &Path) -> PathBuf {
     gate_schreiben(w);
     let t = |p: &str| w.join(p).display().to_string();
     let konfig = format!(
-        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"{}","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}"}}}}"#,
+        r#"{{"fassung":1,"einstellungen":"{}","vault":"{}","protokoll":"{}","zustand":"{}","laufzeit":"{}","sitzungen":"{}","gespraeche":"{}","heim":"{}","path":"/usr/bin:/bin","programme":{{"rangkern":"{}","modellweg":"{}","kind":"{}","such_mcp":"{}","weiter":"/usr/lib/werkbank/einschluss-weiter"}},"harness":{{"pi":"{}","copilot":"{}"}},"programmordner":["{}"],"schluessel":{{"lokal-beispiel":"{}","cloud-beispiel":"{}"}},"ca_zulassung":"offen","gate":{{"programm":"{}","copilot_policy":"{}","pi":"{}","pi_sha256":"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16","opencode":"{}","pi_recall":"{}"}}}}"#,
         t("einst/e.json"),
         t("vault"),
         t("protokoll"),
@@ -397,6 +397,7 @@ fn welt(w: &Path) -> PathBuf {
         t("gate/policy.json"),
         t("gate/pi/wb-gate.js"),
         t("gate/opencode/wb-gate.js"),
+        t("gate/pi/wb-recall.js"),
     );
     let pfad = w.join("lauf.json");
     schreiben(&pfad, &konfig, 0o600);
@@ -449,6 +450,7 @@ fn lage(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> Lage {
         ordner: w.join("arbeit"),
         fortsetzung: None,
         denkt: false,
+        firma: None,
     }
 }
 
@@ -1080,6 +1082,135 @@ fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
     assert!(!gate_bereit(&l.konfig.gate, "pi"));
 }
 
+/// The recall shell of pi of the world `w` as the source file of the package, mode 0644.
+fn recall_schreiben(w: &Path) {
+    let quelle = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../huellen/pi/wb-recall.js");
+    let inhalt = std::fs::read_to_string(&quelle).expect("the recall shell of the package");
+    schreiben(&w.join("gate/pi/wb-recall.js"), &inhalt, 0o644);
+}
+
+/// The recall shell is fail-safe (B-9): with a good file of the right sha256 pi gets it as the second `-e` after the
+/// shell of the gate; for a missing file, another sha256, a link or a file others can write pi starts without it,
+/// never not at all. A missing shell of the gate still ends the start.
+#[test]
+fn pi_starts_with_the_recall_shell_only_when_its_file_and_sum_are_right() {
+    use std::os::unix::fs::PermissionsExt;
+    let mit = |o: &crate::testhilfe::Ordner| {
+        [
+            o.0.join("bin/pi").display().to_string(),
+            "--no-extensions".to_owned(),
+            "-e".to_owned(),
+            o.0.join("gate/pi/wb-gate.js").display().to_string(),
+            "-e".to_owned(),
+            o.0.join("gate/pi/wb-recall.js").display().to_string(),
+            "-e".to_owned(),
+            "builtin:mcp".to_owned(),
+            "--no-approve".to_owned(),
+            "--provider".to_owned(),
+        ]
+    };
+    let (o, b) = beschreibung_von("recall-stimmt", "pi", recall_schreiben);
+    let b = b.expect("description");
+    assert_eq!(b.argv[..10], mit(&o), "recall right");
+    let ohne = |o: &crate::testhilfe::Ordner| {
+        [
+            o.0.join("bin/pi").display().to_string(),
+            "--no-extensions".to_owned(),
+            "-e".to_owned(),
+            o.0.join("gate/pi/wb-gate.js").display().to_string(),
+            "-e".to_owned(),
+            "builtin:mcp".to_owned(),
+            "--no-approve".to_owned(),
+            "--provider".to_owned(),
+        ]
+    };
+    let faelle: [SuchFall; 5] = [
+        ("recall fehlt", |_| {}),
+        ("recall anders", |w| {
+            schreiben(&w.join("gate/pi/wb-recall.js"), "// anders\n", 0o644);
+        }),
+        ("recall fuer andere schreibbar", |w| {
+            recall_schreiben(w);
+            std::fs::set_permissions(
+                w.join("gate/pi/wb-recall.js"),
+                std::fs::Permissions::from_mode(0o666),
+            )
+            .expect("mode");
+        }),
+        ("recall ist ein Verweis", |w| {
+            recall_schreiben(w);
+            let r = w.join("gate/pi/wb-recall.js");
+            std::fs::rename(&r, w.join("gate/recall-echt.js")).expect("rename");
+            std::os::unix::fs::symlink(w.join("gate/recall-echt.js"), &r).expect("link");
+        }),
+        ("recall ist ein Ordner", |w| {
+            std::fs::create_dir(w.join("gate/pi/wb-recall.js")).expect("folder");
+        }),
+    ];
+    for (i, (fall, vorher)) in faelle.into_iter().enumerate() {
+        let (o, b) = beschreibung_von(&format!("recall-nein-{i}"), "pi", vorher);
+        let b = b.unwrap_or_else(|f| panic!("{fall}: pi starts without recall, not {f:?}"));
+        assert_eq!(b.argv[..8], ohne(&o), "{fall}");
+        assert!(o.0.join("sitzungen/s-1").is_dir(), "{fall}: the session");
+    }
+    // the shell of the gate stays required: a right recall shell does not make up for a missing one
+    let (o, b) = beschreibung_von("recall-ohne-gate", "pi", |w| {
+        recall_schreiben(w);
+        std::fs::remove_file(w.join("gate/pi/wb-gate.js")).expect("remove");
+    });
+    assert_eq!(b.map(|_| ()), Err(Fehler::HarnessFehlt));
+    assert!(!o.0.join("sitzungen/s-1").exists(), "no session folder");
+    // a configuration without the key has no recall shell
+    let o = crate::testhilfe::Ordner::neu("recall-ohne-schluessel");
+    let mut l = lage(&o.0, "pi", "lokal-beispiel", None);
+    recall_schreiben(&o.0);
+    assert!(pi_recall_bereit(&l.konfig.gate));
+    l.konfig.gate.pi_recall = None;
+    assert!(!pi_recall_bereit(&l.konfig.gate));
+}
+
+/// pi gets its MCP file with the search tool of the session beside its provider file, 0600 in the folder of the
+/// configuration files, bound read-only at `.pi/agent/mcp.json` of the home; no other harness gets it.
+#[test]
+fn pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let (o, b) = beschreibung_von("pi-mcp", "pi", |_| {});
+    let b = b.expect("description");
+    let quelle = o.0.join("sitzungen/s-1/konfig/mcp.json");
+    assert_eq!(
+        b.dateien,
+        [
+            einschluss::Datei {
+                quelle: o.0.join("sitzungen/s-1/konfig/models.json"),
+                ziel: o.0.join("heim/.pi/agent/models.json"),
+            },
+            einschluss::Datei {
+                quelle: quelle.clone(),
+                ziel: o.0.join("heim/.pi/agent/mcp.json"),
+            },
+        ]
+    );
+    assert_eq!(
+        std::fs::read_to_string(&quelle).expect("file"),
+        harness::pi_mcp(&o.0.join("bin/such-mcp"))
+    );
+    let modus = std::fs::metadata(&quelle)
+        .expect("mode")
+        .permissions()
+        .mode();
+    assert_eq!(modus & 0o777, 0o600);
+    for harness in ["copilot", "opencode"] {
+        let (_o, b) = beschreibung_von(&format!("pi-mcp-nicht-{harness}"), harness, |_| {});
+        let b = b.expect("description");
+        assert!(
+            !b.dateien
+                .iter()
+                .any(|d| d.ziel.ends_with(".pi/agent/mcp.json")),
+            "{harness}"
+        );
+    }
+}
+
 /// A case of a missing program of the search tool: the name of the case and the change of the world.
 type SuchFall = (&'static str, fn(&Path));
 
@@ -1394,7 +1525,10 @@ fn continuing_binds_only_the_conversation_and_never_the_settings_of_the_predeces
             .iter()
             .map(|d| d.quelle.clone())
             .collect::<Vec<_>>(),
-        [w.join("sitzungen/s-4/konfig/models.json")]
+        [
+            w.join("sitzungen/s-4/konfig/models.json"),
+            w.join("sitzungen/s-4/konfig/mcp.json")
+        ]
     );
 }
 
@@ -1598,6 +1732,47 @@ fn step_4b_compares_the_values_of_the_admins_with_the_state_read() {
         lauf(&liste, Firmenstand::Unsicher),
         (Err(Fehler::VorgabeUnsicher), klassen)
     );
+}
+
+/// Steps 1 to 5d keep the state of a valid company default (`Firmenstand::Da`) for the price of step 7a (contract 8, section 8a);
+/// any other state leaves no state, so step 7a hands no price.
+#[test]
+fn the_checked_start_keeps_the_state_of_the_company_default_only_when_it_is_there() {
+    use crate::ziele::admin::Firmenstand;
+    let o = crate::testhilfe::Ordner::neu("vorgabe-firma-preis");
+    let w = &o.0;
+    let konfig = welt(w);
+    let start = w.join("start/start.json");
+    schreiben(
+        &start,
+        &start_text(w, "copilot", "cloud-beispiel", None),
+        0o600,
+    );
+    schreiben(&w.join("einst/e.json"), EINST, 0o600);
+    let args = [start.into_os_string()];
+    let lauf = |firma: Firmenstand| {
+        pruefen_mit_wahl(
+            &args,
+            || Some(konfig.clone()),
+            || Ok(einstellungen::lesen(EINST.as_bytes()).expect("default")),
+            Some(|_: &[String]| firma),
+            None,
+        )
+        .map(|l| l.firma)
+    };
+    let mut stand = regelebenen::Stand {
+        klassen: ["oeffentlich", "intern", "kundendaten"]
+            .map(str::to_owned)
+            .to_vec(),
+        ..regelebenen::Stand::default()
+    };
+    stand.werte.firma.insert(
+        "kosten.preise".to_owned(),
+        serde_json::json!({"waehrung": "EUR", "einheit": 9, "routen": {}}),
+    );
+    assert_eq!(lauf(Firmenstand::Da(stand.clone())), Ok(Some(stand)));
+    assert_eq!(lauf(Firmenstand::Fehlt), Ok(None));
+    assert_eq!(lauf(Firmenstand::Unsicher), Ok(None));
 }
 
 #[test]
@@ -2693,7 +2868,120 @@ fn lage_route_without_a_model(w: &Path, harness: &str, modell: Option<&str>) -> 
         ordner: w.join("arbeit"),
         fortsetzung: None,
         denkt: false,
+        firma: None,
     }
+}
+
+/// Step 7a with a project in the start (contract 1, "Feld `projekt`"; contract 8, section 8a): the model path of the local route
+/// gets `--projekt` after its own options; mode `kopf-einsetzen` gets no cost option, because it ends with `mw.aufruf` on one.
+#[cfg(target_os = "linux")]
+#[test]
+fn step_7a_hands_the_project_of_the_start_only_to_the_local_model_path() {
+    let mit_projekt = |w: &Path, route: &str| {
+        let mut l = lage(w, "pi", route, None);
+        let text = start_text(w, "pi", route, None).replacen('{', r#"{"projekt":"p-1","#, 1);
+        l.start =
+            start::lesen_datei_nach(text.as_bytes(), start::Pfadform::Posix).expect("start file");
+        assert_eq!(l.start.projekt(), Some("p-1"));
+        l
+    };
+    let basis = crate::testhilfe::Ordner::neu("modellweg-projekt");
+    let w = &basis.0;
+    let sock = w.join("m.sock");
+    let l = mit_projekt(w, "lokal-beispiel");
+    let mut spuren = Spuren::default();
+    let (k, _) =
+        modellweg_starten(&l, route(&l, "lokal-beispiel"), &sock, &mut spuren).expect("local");
+    let args = std::fs::read_to_string(w.join("bin/modellweg.args")).expect("arguments");
+    let mut erwartet = modellweg_basis(&l, "openai-lokal", &sock);
+    erwartet.extend(strings(&[
+        "--ziel",
+        "http://127.0.0.1:11434/v1",
+        "--modell",
+        "qwen3:8b",
+        "--schluessel-datei",
+    ]));
+    erwartet.push(w.join("k/lokal").display().to_string());
+    erwartet.extend(strings(&["--projekt", "p-1"]));
+    assert_eq!(args.lines().collect::<Vec<_>>(), erwartet);
+    k.beenden();
+    let basis2 = crate::testhilfe::Ordner::neu("modellweg-projekt-cloud");
+    let l = mit_projekt(&basis2.0, "cloud-beispiel");
+    let (k, _) =
+        modellweg_starten(&l, route(&l, "cloud-beispiel"), &sock, &mut spuren).expect("cloud");
+    let args = std::fs::read_to_string(basis2.0.join("bin/modellweg.args")).expect("arguments");
+    assert!(args.lines().any(|z| z == "kopf-einsetzen"), "{args}");
+    assert!(
+        !args
+            .lines()
+            .any(|z| z == "--projekt" || z.starts_with("--kosten-")),
+        "{args}"
+    );
+    k.beenden();
+    spuren.loeschen();
+}
+
+/// Step 7a with a price of the level `firma` (contract 8, section 8a; `regelebenen::kosten::preis`): from the state of the
+/// company default to the arguments of the model path. A hit on the route and the model of the session gives the four price
+/// options before `--projekt`; a state without an entry for the model gives none of them.
+#[cfg(target_os = "linux")]
+#[test]
+fn step_7a_hands_the_price_of_the_firm_from_the_state_to_the_local_model_path() {
+    let stand = |modell: &str| {
+        regelebenen::Stand::aus_wert(&serde_json::json!({
+            "klassen": ["oeffentlich", "intern"], "admins": [], "gruppen": {},
+            "werte": {"firma": {"kosten.preise": {"waehrung": "EUR", "einheit": 9, "routen": {
+                "lokal-beispiel": [{"modell": modell, "preis_ein": 3000, "preis_aus": 15000}]}}},
+                "gruppen": {}, "nutzer": {}}
+        }))
+        .expect("state")
+    };
+    let lauf = |name: &str, firma: regelebenen::Stand| {
+        let basis = crate::testhilfe::Ordner::neu(name);
+        let w = &basis.0;
+        let sock = w.join("m.sock");
+        let mut l = lage(w, "pi", "lokal-beispiel", None);
+        let text =
+            start_text(w, "pi", "lokal-beispiel", None).replacen('{', r#"{"projekt":"p-1","#, 1);
+        l.start =
+            start::lesen_datei_nach(text.as_bytes(), start::Pfadform::Posix).expect("start file");
+        l.firma = Some(firma);
+        let mut spuren = Spuren::default();
+        let (k, cloud) =
+            modellweg_starten(&l, route(&l, "lokal-beispiel"), &sock, &mut spuren).expect("local");
+        assert!(cloud.is_none());
+        let args = std::fs::read_to_string(w.join("bin/modellweg.args")).expect("arguments");
+        let mut erwartet = modellweg_basis(&l, "openai-lokal", &sock);
+        erwartet.extend(strings(&[
+            "--ziel",
+            "http://127.0.0.1:11434/v1",
+            "--modell",
+            "qwen3:8b",
+            "--schluessel-datei",
+        ]));
+        erwartet.push(w.join("k/lokal").display().to_string());
+        k.beenden();
+        spuren.loeschen();
+        (args, erwartet)
+    };
+    let (args, mut erwartet) = lauf("modellweg-preis", stand("qwen3:8b"));
+    erwartet.extend(strings(&[
+        "--kosten-preis-ein",
+        "3000",
+        "--kosten-preis-aus",
+        "15000",
+        "--kosten-waehrung",
+        "EUR",
+        "--kosten-einheit",
+        "9",
+        "--projekt",
+        "p-1",
+    ]));
+    assert_eq!(args.lines().collect::<Vec<_>>(), erwartet);
+    // the entry names another model: no price, the project alone
+    let (args, mut erwartet) = lauf("modellweg-preis-anders", stand("qwen3:14b"));
+    erwartet.extend(strings(&["--projekt", "p-1"]));
+    assert_eq!(args.lines().collect::<Vec<_>>(), erwartet);
 }
 
 /// Step 7a without a model: no model path at all (fail closed). Only `copilot` may leave the model out; step 4 never lets

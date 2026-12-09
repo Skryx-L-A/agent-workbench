@@ -4,7 +4,9 @@
 //! "Lauf starten" sets the gate up at each start, never an agent:
 //! - `copilot`: the policy of the installation as a data file at `einschluss::COPILOT_POLICY_ZIEL` (the starter binds it
 //!   with mode 0644 from a descriptor; the profile of copilot runs as uid 0 inside).
-//! - `pi`: `--no-extensions -e <shell of pi>` right after the program.
+//! - `pi`: `--no-extensions -e <shell of pi> [-e <recall shell>] -e builtin:mcp --no-approve` right after the program
+//!   ([`Gate::pi_optionen`]). The recall shell is optional and fail-safe: it is loaded only when its file passes
+//!   [`datei_gut`] and its sha256 is [`PI_RECALL_SHA256`]; otherwise pi starts without it, never not at all.
 //! - `opencode`: a data file at `einschluss::OPENCODE_KONFIG_ZIEL` whose `plugin` names the shell of opencode.
 //! - `claude`: nothing.
 //!
@@ -38,6 +40,21 @@ pub const OPENCODE_HUELLE: &str = "/usr/lib/werkbank/gate/opencode/wb-gate.js";
 /// the package (contract `paket`; a test compares both).
 pub const PI_HUELLE_SHA256: &str =
     "e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832";
+/// The recall shell of `pi` in the installation (contract `brain-hooks`, section 4.7). It is no file of the gate: a
+/// start without it goes on without recall.
+pub const PI_RECALL: &str = "/usr/lib/werkbank/brain/pi/wb-recall.js";
+/// The sha256 of the recall shell of `pi` in lower-case hex: the one of its line in the positive list of the package
+/// (contract `paket`; a test compares both).
+pub const PI_RECALL_SHA256: &str =
+    "f6ad281e4ab7e320600da9047bca62bc5faefd3a728fe1d685908a38911a82ca";
+/// The built-in MCP support of `pi`, loaded explicitly after `--no-extensions` (contract 4, the search tool of the
+/// session; the server comes from the file `.pi/agent/mcp.json` of the home).
+pub const PI_MCP: &str = "builtin:mcp";
+/// The option that makes `pi` ignore the project files under trust (`.pi/mcp.json`, `.pi/settings.json`, `.pi/extensions`
+/// in the working folder) without asking. Without it a `.pi/mcp.json` of the working folder holds the interactive start
+/// in the question of trust, and after "Trust" its server `such-mcp` replaces the one of the session (measured with
+/// pi 1.7.0 and 1.8.0).
+pub const PI_OHNE_VERTRAUEN: &str = "--no-approve";
 /// The line the shell of `pi` writes on standard error when `pi` loads it with `--list-models` (contract `gate`,
 /// section 9).
 pub const PI_MARKE: &str = "wb-gate: geladen";
@@ -62,6 +79,8 @@ pub struct Gate {
     pub pi_sha256: String,
     /// The shell of `opencode`.
     pub opencode_huelle: PathBuf,
+    /// The recall shell of `pi`, `None` for none; its sha256 must be [`PI_RECALL_SHA256`].
+    pub pi_recall: Option<PathBuf>,
 }
 
 impl Gate {
@@ -74,14 +93,16 @@ impl Gate {
             pi_huelle: PathBuf::from(PI_HUELLE),
             pi_sha256: PI_HUELLE_SHA256.to_owned(),
             opencode_huelle: PathBuf::from(OPENCODE_HUELLE),
+            pi_recall: Some(PathBuf::from(PI_RECALL)),
         }
     }
 
-    /// The argv of the pre-run of `pi`: the program, the options of the gate and [`VORLAUF_OPTIONEN`].
+    /// The argv of the pre-run of `pi`: the program, the options of the gate without the recall shell and
+    /// [`VORLAUF_OPTIONEN`].
     #[must_use]
     pub fn vorlauf_argv(&self, programm: &str) -> Vec<String> {
         let mut argv = vec![programm.to_owned()];
-        argv.extend(self.pi_optionen());
+        argv.extend(self.pi_optionen(false));
         argv.extend(VORLAUF_OPTIONEN.map(str::to_owned));
         argv
     }
@@ -99,14 +120,22 @@ impl Gate {
     }
 
     /// The options of `pi` right after its program: `--no-extensions` leaves out every extension of the working folder
-    /// and of the settings, `-e` loads the shell all the same.
+    /// and of the settings, `-e` loads the shell all the same, then the recall shell when `recall` is set and the
+    /// configuration names one, then [`PI_MCP`] and [`PI_OHNE_VERTRAUEN`]. The order is fixed: the shell of the gate
+    /// first, so its handler of `tool_call` sees every call, also those of MCP tools.
     #[must_use]
-    pub fn pi_optionen(&self) -> [String; 3] {
-        [
+    pub fn pi_optionen(&self, recall: bool) -> Vec<String> {
+        let mut o = vec![
             "--no-extensions".to_owned(),
             "-e".to_owned(),
             self.pi_huelle.to_string_lossy().into_owned(),
-        ]
+        ];
+        if let Some(r) = self.pi_recall.as_ref().filter(|_| recall) {
+            o.push("-e".to_owned());
+            o.push(r.to_string_lossy().into_owned());
+        }
+        o.extend(["-e", PI_MCP, PI_OHNE_VERTRAUEN].map(str::to_owned));
+        o
     }
 
     /// The system configuration of `opencode` (`/etc/opencode/opencode.json` inside): only the shell as plugin.
@@ -117,11 +146,12 @@ impl Gate {
     }
 }
 
-/// Puts the options of `pi` ([`Gate::pi_optionen`]) right after the program in `argv`; every other harness keeps it.
-pub fn argv_ergaenzen(argv: &mut Vec<String>, harness: &str, gate: &Gate) {
+/// Puts the options of `pi` ([`Gate::pi_optionen`] with `recall`) right after the program in `argv`; every other
+/// harness keeps it.
+pub fn argv_ergaenzen(argv: &mut Vec<String>, harness: &str, gate: &Gate, recall: bool) {
     if harness == "pi" {
         let nach = 1.min(argv.len());
-        argv.splice(nach..nach, gate.pi_optionen());
+        argv.splice(nach..nach, gate.pi_optionen(recall));
     }
 }
 

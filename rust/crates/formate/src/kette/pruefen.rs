@@ -299,6 +299,53 @@ const MODELLWEG_1: [&str; 15] = [
     "zeit",
 ];
 
+/// The five cost fields that a line of mode 1 carries since the money costs (contract 8, section 8a; contract 5,
+/// section 6.7): with them the closed form of `openai-lokal` has 20 fields.
+const MODELLWEG_1_KOSTEN: [&str; 5] = ["einheit", "kosten", "projekt", "startlast", "waehrung"];
+
+/// The largest cost of one call: 4294967295 tokens in and out at a price of 1000000 each (contract 8, section 8a).
+const KOSTEN_MAX: u64 = 8_589_934_590_000_000;
+
+/// The cost fields of a line of mode 1 (contract 8, section 8a): `projekt` an identifier or `null`; `startlast` a
+/// boolean, `true` only for `weitergereicht` with a status 200 to 299; `kosten`, `waehrung` and `einheit` all set or all
+/// `null`, set only for `weitergereicht` with both token fields; `kosten` an integer up to [`KOSTEN_MAX`], `waehrung`
+/// `^[A-Z]{3}$`, `einheit` 0 to 9.
+fn kosten_felder_ok(map: &Map<String, Value>) -> bool {
+    let weiter = map.get("ergebnis").and_then(Value::as_str) == Some("weitergereicht");
+    let erfolg = map
+        .get("status")
+        .and_then(Value::as_u64)
+        .is_some_and(|s| (200..=299).contains(&s));
+    let startlast = match map.get("startlast") {
+        Some(Value::Bool(wahr)) => !*wahr || (weiter && erfolg),
+        _ => false,
+    };
+    let zahl = |schluessel: &str| map.get(schluessel).is_some_and(Value::is_u64);
+    let null = |schluessel: &str| map.get(schluessel) == Some(&Value::Null);
+    let betrag = match (map.get("kosten"), map.get("waehrung"), map.get("einheit")) {
+        (Some(Value::Null), Some(Value::Null), Some(Value::Null)) => true,
+        (Some(kosten), Some(Value::String(waehrung)), Some(einheit)) => {
+            weiter
+                && zahl("token_ein")
+                && zahl("token_aus")
+                && kosten.as_u64().is_some_and(|k| k <= KOSTEN_MAX)
+                && kosten.is_u64()
+                && waehrung.len() == 3
+                && waehrung.bytes().all(|c| c.is_ascii_uppercase())
+                && einheit.as_u64().is_some_and(|e| e <= 9)
+                && einheit.is_u64()
+        }
+        _ => false,
+    };
+    (null("projekt")
+        || map
+            .get("projekt")
+            .and_then(Value::as_str)
+            .is_some_and(schluessel_ok))
+        && startlast
+        && betrag
+}
+
 /// The fields of a line `modellweg.aufruf` of mode 2 `kopf-einsetzen` (contract 8, sections 8 and 13.4).
 const MODELLWEG_2: [&str; 16] = [
     "aktionsname",
@@ -392,13 +439,17 @@ fn text_oder_null(map: &Map<String, Value>, schluessel: &str, form: impl Fn(&str
 /// The line is a closed `modellweg.aufruf` line of version 2 (contract 8, sections 8, 11 and 13.4). The mode names
 /// the form: 15 fields for `openai-lokal`, 16 for `kopf-einsetzen`. A line of an older model without `pfad` and
 /// `host` keeps the form it had (13 and 14 fields), so a chain written before them stays whole; the coupling of the
-/// fields belongs to the writer (crate `modellweg`), not to this check.
+/// fields belongs to the writer (crate `modellweg`), not to this check. Since the money costs (contract 8, section 8a) a
+/// line of `openai-lokal` may carry the five cost fields as well (20 fields); for these this check does test the
+/// coupling ([`kosten_felder_ok`]), because a cost line that does not fit its tokens would count wrong money.
 pub(super) fn modellweg_form(map: &Map<String, Value>) -> bool {
     let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
     let Some(art @ ("openai-lokal" | "kopf-einsetzen")) = text("betriebsart") else {
         return false;
     };
     let neu = map.contains_key("pfad") || map.contains_key("host");
+    // The cost fields come only with `pfad` and `host` and only in mode 1 (contract 8, section 8a).
+    let kosten = art == "openai-lokal" && neu && map.contains_key("kosten");
     let felder: &[&str] = if art == "openai-lokal" {
         &MODELLWEG_1
     } else {
@@ -408,6 +459,7 @@ pub(super) fn modellweg_form(map: &Map<String, Value>) -> bool {
         .iter()
         .copied()
         .filter(|f| neu || !["pfad", "host"].contains(f))
+        .chain(MODELLWEG_1_KOSTEN.into_iter().filter(|_| kosten))
         .collect();
     if map.len() != ohne.len() || !ohne.iter().all(|f| map.contains_key(*f)) {
         return false;
@@ -430,6 +482,7 @@ pub(super) fn modellweg_form(map: &Map<String, Value>) -> bool {
             && zahl_oder_null("token_ein")
             && zahl_oder_null("token_aus")
             && (!neu || map.get("host") == Some(&Value::Null))
+            && (!kosten || kosten_felder_ok(map))
     } else {
         text_oder_null(map, "ziel", schluessel_ok)
             && text_oder_null(map, "methode", |m| {
@@ -1190,6 +1243,96 @@ mod tests {
         let mut weniger = mw2();
         weniger.remove("ziel");
         assert!(!modellweg_form(&weniger));
+    }
+
+    /// A line of mode 1 with the five cost fields (contract 8, section 8a): 20 fields.
+    fn mw1_kosten() -> Map<String, Value> {
+        let mut o = mw1();
+        for (feld, wert) in [
+            ("ergebnis", json!("weitergereicht")),
+            ("grund", Value::Null),
+            ("pfad", Value::Null),
+            ("status", json!(200)),
+            ("token_ein", json!(1200)),
+            ("token_aus", json!(300)),
+            ("projekt", json!("p-1")),
+            ("startlast", json!(true)),
+            ("kosten", json!(8_100_000)),
+            ("waehrung", json!("EUR")),
+            ("einheit", json!(9)),
+        ] {
+            o.insert(feld.to_owned(), wert);
+        }
+        o
+    }
+
+    /// The cost fields of mode 1 (contract 8, section 8a; contract 5, section 6.7): all five or none, each in its form,
+    /// and the coupling to result, status and tokens.
+    #[test]
+    fn a_line_of_mode_one_carries_its_cost_fields() {
+        let gut = mw1_kosten();
+        assert_eq!(gut.len(), 20);
+        assert!(modellweg_form(&gut));
+        let mut ohne_betrag = gut.clone();
+        for feld in ["kosten", "waehrung", "einheit", "projekt"] {
+            ohne_betrag.insert(feld.to_owned(), Value::Null);
+        }
+        ohne_betrag.insert("startlast".to_owned(), json!(false));
+        assert!(modellweg_form(&ohne_betrag));
+        // The largest cost of one call is still taken; one more is not.
+        let mut grenze = gut.clone();
+        grenze.insert("kosten".to_owned(), json!(8_589_934_590_000_000_u64));
+        assert!(modellweg_form(&grenze));
+        for (feld, wert) in [
+            ("kosten", json!(8_589_934_590_000_001_u64)),
+            ("kosten", json!(-1)),
+            ("kosten", json!(1.5)),
+            ("kosten", json!("8100000")),
+            ("kosten", Value::Null),
+            ("waehrung", json!("eur")),
+            ("waehrung", json!("EURO")),
+            ("waehrung", json!("EU")),
+            ("waehrung", Value::Null),
+            ("einheit", json!(10)),
+            ("einheit", json!(-1)),
+            ("einheit", Value::Null),
+            ("projekt", json!("P-1")),
+            ("projekt", json!("")),
+            ("startlast", Value::Null),
+            ("startlast", json!(1)),
+            ("token_ein", Value::Null),
+            ("status", json!(401)),
+            ("ergebnis", json!("leck_gesperrt")),
+        ] {
+            let mut map = gut.clone();
+            map.insert(feld.to_owned(), wert.clone());
+            assert!(!modellweg_form(&map), "{feld} {wert}");
+        }
+        // `startlast` true needs `weitergereicht` and 2xx; false needs nothing.
+        let mut fehler = ohne_betrag.clone();
+        fehler.insert("status".to_owned(), json!(401));
+        assert!(modellweg_form(&fehler));
+        fehler.insert("startlast".to_owned(), json!(true));
+        assert!(!modellweg_form(&fehler));
+        let mut oben = ohne_betrag.clone();
+        oben.insert("status".to_owned(), json!(299));
+        oben.insert("startlast".to_owned(), json!(true));
+        assert!(modellweg_form(&oben));
+        oben.insert("status".to_owned(), json!(300));
+        assert!(!modellweg_form(&oben));
+        // All five or none; never in mode 2 and never in the old form without `pfad` and `host`.
+        for feld in ["einheit", "kosten", "projekt", "startlast", "waehrung"] {
+            let mut weniger = gut.clone();
+            weniger.remove(feld);
+            assert!(!modellweg_form(&weniger), "{feld}");
+        }
+        let mut zwei = mw2();
+        zwei.insert("kosten".to_owned(), Value::Null);
+        assert!(!modellweg_form(&zwei));
+        let mut alt = gut;
+        alt.remove("pfad");
+        alt.remove("host");
+        assert!(!modellweg_form(&alt));
     }
 
     /// The register of the field `kopf` takes `halter` since 25.11.2026: a bound target of mode 2 on the holder

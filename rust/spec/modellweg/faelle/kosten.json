@@ -1,0 +1,2569 @@
+{
+ "fassung": 1,
+ "hinweis": "Vertrag 8, Abschnitt 8a (Kosten in Geld, A85). aufruf: argv nach dem Programmnamen wie in aufruf.json; erwartet_preis nennt die Werte, die der Aufruf traegt. zeilen und ungueltig: Felder von Modellweg der Betriebsart 1 mit projekt, startlast und preis (null: keine Kosten-Optionen); die Bibliothek rechnet kosten selbst. ketten: Folgen auf einen leeren Abschnitt mit rueckgaben, inhalt (Bytes mit LF), pruefe (Ausgabe von kette pruefe) und auswertung (Handrechnung; die Abfrage legt kosten-auswertung fest). Kosten in 10^-einheit der Waehrung, genau, ohne Rundung. Die Ketten laufen auch durch den Dienst: je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. weiterreichen ist ein Vorschlag an Vertrag 1 und kein Pruefgegenstand dieses Vertrags.",
+ "codes": {
+  "mw.aufruf": [
+   64,
+   "Aufruf ungueltig"
+  ],
+  "mw.betriebsart_unbekannt": [
+   64,
+   "Betriebsart unbekannt oder nicht gebaut"
+  ]
+ },
+ "aufruf": [
+  {
+   "name": "kosten_gueltig",
+   "beschreibung": "die vier Kosten-Optionen",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   },
+   "erwartet_preis": {
+    "preis_ein": 3000,
+    "preis_aus": 15000,
+    "waehrung": "EUR",
+    "einheit": 9
+   }
+  },
+  {
+   "name": "kosten_vorn",
+   "beschreibung": "die vier Kosten-Optionen vor den Pflichtoptionen",
+   "argv": [
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9",
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "kosten_mit_projekt",
+   "beschreibung": "Kosten-Optionen und --projekt",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9",
+    "--projekt",
+    "p-1"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "projekt_allein",
+   "beschreibung": "--projekt ohne Kosten-Optionen: gueltig, kosten bleiben null",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--projekt",
+    "p-1"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "ohne_kosten",
+   "beschreibung": "ohne Kosten-Optionen: wie bisher",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "preis_null",
+   "beschreibung": "Preis 0 ist gueltig (kostenfreie Route)",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "0",
+    "--kosten-preis-aus",
+    "0",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "preis_grenze",
+   "beschreibung": "Preis 1000000 ist gueltig",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "1000000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "einheit_null",
+   "beschreibung": "Einheit 0 ist gueltig",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "0"
+   ],
+   "erwartet": {
+    "bis_schritt": "aufruf_gut"
+   }
+  },
+  {
+   "name": "kosten_unvollstaendig_eins",
+   "beschreibung": "nur --kosten-preis-ein",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "kosten_unvollstaendig_drei",
+   "beschreibung": "ohne --kosten-einheit",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "kosten_doppelt",
+   "beschreibung": "--kosten-preis-ein zweimal",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9",
+    "--kosten-preis-ein",
+    "3000"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "kosten_gleichzeichen",
+   "beschreibung": "--kosten-preis-ein=3000",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein=3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "kosten_ohne_wert",
+   "beschreibung": "--kosten-einheit am Ende ohne Wert",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_ueber_grenze",
+   "beschreibung": "Preis 1000001",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "1000001",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_negativ",
+   "beschreibung": "Preis -1",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "-1",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_plus",
+   "beschreibung": "Preis +3000",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "+3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_fuehrende_null",
+   "beschreibung": "Preis 03000",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "03000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_bruch",
+   "beschreibung": "Preis 3000.5",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000.5",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_exponent",
+   "beschreibung": "Preis 3e3",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3e3",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_leer",
+   "beschreibung": "Preis leer",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_leerzeichen",
+   "beschreibung": "Preis mit Leerzeichen",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    " 3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "preis_unicode_ziffer",
+   "beschreibung": "Preis mit arabisch-indischen Ziffern",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "٣٠٠٠",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "waehrung_klein",
+   "beschreibung": "Waehrung eur",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "eur",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "waehrung_vier",
+   "beschreibung": "Waehrung EURO",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EURO",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "waehrung_zeichen",
+   "beschreibung": "Waehrung mit Eurozeichen",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "€",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "einheit_zehn",
+   "beschreibung": "Einheit 10",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "10"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "einheit_negativ",
+   "beschreibung": "Einheit -1",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "-1"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "einheit_fuehrende_null",
+   "beschreibung": "Einheit 09",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "09"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "projekt_gross",
+   "beschreibung": "--projekt P-1 (keine Kennung)",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--projekt",
+    "P-1"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "projekt_leer",
+   "beschreibung": "--projekt leer",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--projekt",
+    ""
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "projekt_lang",
+   "beschreibung": "--projekt mit 65 Zeichen",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--projekt",
+    "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "projekt_doppelt",
+   "beschreibung": "--projekt zweimal",
+   "argv": [
+    "--socket",
+    "/run/user/1000/wb/s-2/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--ziel",
+    "https://modelle.firma.beispiel.invalid/v1",
+    "--modell",
+    "lokal-beispiel/modell-a",
+    "--schluessel-datei",
+    "/home/beispiel/.config/wb/modellweg.schluessel",
+    "--sitzung",
+    "s-2",
+    "--route",
+    "lokal-beispiel",
+    "--protokoll",
+    "/home/beispiel/.local/state/wb/protokoll",
+    "--projekt",
+    "p-1",
+    "--projekt",
+    "p-2"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "kosten_in_zwei",
+   "beschreibung": "Kosten-Optionen in Betriebsart 2",
+   "argv": [
+    "--betriebsart",
+    "kopf-einsetzen",
+    "--socket",
+    "/run/user/1000/wb/s-1/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--sitzung",
+    "s-1",
+    "--route",
+    "cloud-beispiel",
+    "--protokoll",
+    "/srv/beispiel/.local/state/wb/protokoll",
+    "--zielliste",
+    "/run/user/1000/wb/s-1/zielliste.json",
+    "--ca-schluessel",
+    "/run/user/1000/wb/s-1/ca.key",
+    "--ca-zertifikat",
+    "/run/user/1000/wb/s-1/ca.crt",
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.betriebsart_unbekannt: Betriebsart unbekannt oder nicht gebaut\n",
+    "stdout": ""
+   },
+   "erwartet_gebaut": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  },
+  {
+   "name": "projekt_in_zwei",
+   "beschreibung": "--projekt in Betriebsart 2",
+   "argv": [
+    "--betriebsart",
+    "kopf-einsetzen",
+    "--socket",
+    "/run/user/1000/wb/s-1/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--sitzung",
+    "s-1",
+    "--route",
+    "cloud-beispiel",
+    "--protokoll",
+    "/srv/beispiel/.local/state/wb/protokoll",
+    "--zielliste",
+    "/run/user/1000/wb/s-1/zielliste.json",
+    "--ca-schluessel",
+    "/run/user/1000/wb/s-1/ca.key",
+    "--ca-zertifikat",
+    "/run/user/1000/wb/s-1/ca.crt",
+    "--projekt",
+    "p-1"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.betriebsart_unbekannt: Betriebsart unbekannt oder nicht gebaut\n",
+    "stdout": ""
+   },
+   "erwartet_gebaut": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
+  }
+ ],
+ "zeilen": [
+  {
+   "name": "grenze_genau",
+   "beschreibung": "Tokens 4294967295 und Preise 1000000: kosten 8589934590000000 < 2^53, genau",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 4294967295,
+    "token_aus": 4294967295,
+    "pfad": null,
+    "host": null,
+    "projekt": "p-1",
+    "startlast": true,
+    "preis": {
+     "preis_ein": 1000000,
+     "preis_aus": 1000000,
+     "waehrung": "EUR",
+     "einheit": 0
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "zeile": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":0,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8589934590000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":4294967295,\"token_ein\":4294967295,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}",
+    "sha256": "2f7af0bb0d77d453231140bf803e94a78ecb21d667d51e6c5e1ebd37e80789ae"
+   }
+  }
+ ],
+ "ungueltig": [
+  {
+   "name": "projekt_form",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "P-1",
+    "startlast": false,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:projekt"
+   }
+  },
+  {
+   "name": "projekt_leer",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "",
+    "startlast": false,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:projekt"
+   }
+  },
+  {
+   "name": "startlast_kein_wahrheitswert",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "p-1",
+    "startlast": null,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:startlast"
+   }
+  },
+  {
+   "name": "startlast_bei_ablehnung",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "abgelehnt",
+    "grund": "mw.pfad_unbekannt",
+    "status": 404,
+    "token_ein": null,
+    "token_aus": null,
+    "pfad": "/v1/models",
+    "host": null,
+    "projekt": "p-1",
+    "startlast": true,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:startlast"
+   }
+  },
+  {
+   "name": "preis_ueber_grenze",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "p-1",
+    "startlast": false,
+    "preis": {
+     "preis_ein": 1000001,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:preis_ein"
+   }
+  },
+  {
+   "name": "waehrung_klein",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "p-1",
+    "startlast": false,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "eur",
+     "einheit": 9
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:waehrung"
+   }
+  },
+  {
+   "name": "einheit_zehn",
+   "aufruf": {
+    "zeit_ms": 1796378400000,
+    "betriebsart": "openai-lokal",
+    "sitzung": "s-1",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "ergebnis": "weitergereicht",
+    "grund": null,
+    "status": 200,
+    "token_ein": 1200,
+    "token_aus": 300,
+    "pfad": null,
+    "host": null,
+    "projekt": "p-1",
+    "startlast": false,
+    "preis": {
+     "preis_ein": 3000,
+     "preis_aus": 15000,
+     "waehrung": "EUR",
+     "einheit": 10
+    }
+   },
+   "vorher": "0000000000000000000000000000000000000000000000000000000000000000",
+   "erwartet": {
+    "fehler": "feld_ungueltig:einheit"
+   }
+  }
+ ],
+ "ketten": [
+  {
+   "name": "a85_handrechnung",
+   "beschreibung": "A85: Startlast 100000 Eingabetoken je Sitzung, drei Aufrufe von zwei Workern (s-1 in p-1, s-2 in p-2); Abweichung 0",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-2",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378402000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 1200,
+     "token_aus": 300,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378403000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-2",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 800,
+     "token_aus": 100,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378404000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 2000,
+     "token_aus": 500,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "cc9bf7819c467b4d6fb226afd2a3ded08b09075fef337d3691e1abfdf6631d7f",
+     "714d70ea72cd5552975e2a5b643a88bdbd087d00c0ca510991bfe41fd575aa45",
+     "4846e6ee49e4d2753e31a1cffc9aca60e35c8089454782b7cdcca8b1c9b065ed",
+     "32c0e2db0cc0db62f26cd039359e9c682ac47551b876c46c6ad5fddd10d155ce",
+     "07db055cc3727967ad455dd8f96f2218632819f8b3f6165b8dc2c8a8788c9ba9"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"cc9bf7819c467b4d6fb226afd2a3ded08b09075fef337d3691e1abfdf6631d7f\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"714d70ea72cd5552975e2a5b643a88bdbd087d00c0ca510991bfe41fd575aa45\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:02.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":3900000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":100,\"token_ein\":800,\"vorher\":\"4846e6ee49e4d2753e31a1cffc9aca60e35c8089454782b7cdcca8b1c9b065ed\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:03.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":13500000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":500,\"token_ein\":2000,\"vorher\":\"32c0e2db0cc0db62f26cd039359e9c682ac47551b876c46c6ad5fddd10d155ce\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:04.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "07db055cc3727967ad455dd8f96f2218632819f8b3f6165b8dc2c8a8788c9ba9",
+     "ok": true,
+     "zeilen": 5
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 1,
+       "sitzung": "s-2",
+       "projekt": "p-2",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 2,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 8100000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 3,
+       "sitzung": "s-2",
+       "projekt": "p-2",
+       "startlast": false,
+       "kosten": 3900000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 4,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 13500000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 3,
+       "start": 300000000,
+       "arbeit": 21600000,
+       "summe": 321600000
+      },
+      {
+       "sitzung": "s-2",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 3900000,
+       "summe": 303900000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 3,
+       "start": 300000000,
+       "arbeit": 21600000,
+       "summe": 321600000
+      },
+      {
+       "projekt": "p-2",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 3900000,
+       "summe": 303900000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 2,
+       "summe": 600000000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 625500000
+      }
+     ],
+     "ohne_kosten": 0
+    }
+   }
+  },
+  {
+   "name": "projekt_mit_zwei_workern",
+   "beschreibung": "drei Sitzungen, zwei davon in p-2: je Projekt ist nicht je Worker",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-2",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378402000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-3",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378403000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-2",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 800,
+     "token_aus": 100,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378404000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-3",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 500,
+     "token_aus": 40,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-2",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "cc9bf7819c467b4d6fb226afd2a3ded08b09075fef337d3691e1abfdf6631d7f",
+     "714d70ea72cd5552975e2a5b643a88bdbd087d00c0ca510991bfe41fd575aa45",
+     "f399e6572420f757291dfa142d692db1dee0da612f5f38fffed24aeeb42ca548",
+     "b2377e609f98818e94ab966c9d46546d489692697cfe47bd117dc40526dc2f43",
+     "671be0616483eaf8c60180dcfcd23c48152d25b5f4fc3cfa13ad84a51f2f2d48"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"cc9bf7819c467b4d6fb226afd2a3ded08b09075fef337d3691e1abfdf6631d7f\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-3\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"714d70ea72cd5552975e2a5b643a88bdbd087d00c0ca510991bfe41fd575aa45\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:02.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":3900000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":200,\"token_aus\":100,\"token_ein\":800,\"vorher\":\"f399e6572420f757291dfa142d692db1dee0da612f5f38fffed24aeeb42ca548\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:03.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":2100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-2\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-3\",\"startlast\":false,\"status\":200,\"token_aus\":40,\"token_ein\":500,\"vorher\":\"b2377e609f98818e94ab966c9d46546d489692697cfe47bd117dc40526dc2f43\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:04.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "671be0616483eaf8c60180dcfcd23c48152d25b5f4fc3cfa13ad84a51f2f2d48",
+     "ok": true,
+     "zeilen": 5
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 1,
+       "sitzung": "s-2",
+       "projekt": "p-2",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 2,
+       "sitzung": "s-3",
+       "projekt": "p-2",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 3,
+       "sitzung": "s-2",
+       "projekt": "p-2",
+       "startlast": false,
+       "kosten": 3900000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 4,
+       "sitzung": "s-3",
+       "projekt": "p-2",
+       "startlast": false,
+       "kosten": 2100000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      },
+      {
+       "sitzung": "s-2",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 3900000,
+       "summe": 303900000
+      },
+      {
+       "sitzung": "s-3",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 2100000,
+       "summe": 302100000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      },
+      {
+       "projekt": "p-2",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 4,
+       "start": 600000000,
+       "arbeit": 6000000,
+       "summe": 606000000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 3,
+       "summe": 900000000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 906000000
+      }
+     ],
+     "ohne_kosten": 0
+    }
+   }
+  },
+  {
+   "name": "startlast_nach_ablehnung_und_401",
+   "beschreibung": "erst eine eigene Ablehnung, dann 401 vom Ziel ohne usage; der erste 2xx ist die Startlast",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "abgelehnt",
+     "grund": "mw.pfad_unbekannt",
+     "status": 404,
+     "token_ein": null,
+     "token_aus": null,
+     "pfad": "/v1/models",
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 401,
+     "token_ein": null,
+     "token_aus": null,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378402000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378403000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 1200,
+     "token_aus": 300,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "801717a002329cab8ef77ae4801b21de698fa1c3dcb90ff4e89eea3c480583cb",
+     "00097fb0373d601c0a49bd8009823cffc8964675933cba0e96728c4571a18725",
+     "ba07f9aee327b6d35d264ecd058f5981b39169481f2f7dce3ce923cd058425b5",
+     "b29415a9a4a17e5a0e6684432dab0cf2118bad11092ad07afa524c5b21d59547"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/v1/models\",\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":401,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"801717a002329cab8ef77ae4801b21de698fa1c3dcb90ff4e89eea3c480583cb\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"00097fb0373d601c0a49bd8009823cffc8964675933cba0e96728c4571a18725\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:02.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"ba07f9aee327b6d35d264ecd058f5981b39169481f2f7dce3ce923cd058425b5\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:03.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "b29415a9a4a17e5a0e6684432dab0cf2118bad11092ad07afa524c5b21d59547",
+     "ok": true,
+     "zeilen": 4
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 2,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 3,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 8100000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 8100000,
+       "summe": 308100000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 2,
+       "start": 300000000,
+       "arbeit": 8100000,
+       "summe": 308100000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 1,
+       "summe": 300000000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 308100000
+      }
+     ],
+     "ohne_kosten": 2
+    }
+   }
+  },
+  {
+   "name": "startlast_ohne_usage",
+   "beschreibung": "der erste 2xx liefert keine usage: er bleibt die Startlast mit kosten null; der naechste Aufruf ist keine Startlast",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": null,
+     "token_aus": null,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 1200,
+     "token_aus": 300,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "554461a38e12bbe5fd2ca5413ce4f84f44ab91f6dc27718b8365b3358d2dadaf",
+     "9a86505cfb2f76b3d122d0108bfd1a4a5bcfe4fcf348d63448c7acf4b5c5d600"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"554461a38e12bbe5fd2ca5413ce4f84f44ab91f6dc27718b8365b3358d2dadaf\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "9a86505cfb2f76b3d122d0108bfd1a4a5bcfe4fcf348d63448c7acf4b5c5d600",
+     "ok": true,
+     "zeilen": 2
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 1,
+       "sitzung": "s-1",
+       "projekt": "p-1",
+       "startlast": false,
+       "kosten": 8100000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 0,
+       "arbeit": 8100000,
+       "summe": 8100000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 0,
+       "arbeit": 8100000,
+       "summe": 8100000
+      }
+     ],
+     "startlast": [],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 8100000
+      }
+     ],
+     "ohne_kosten": 1
+    }
+   }
+  },
+  {
+   "name": "ohne_preis",
+   "beschreibung": "ohne die Kosten-Optionen (kein Eintrag fuer Route und Modell oder kosten.mitschreiben false): Tokenfelder wie heute, kosten, waehrung und einheit null",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": null
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 1200,
+     "token_aus": 300,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": false,
+     "preis": null
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "aec41061d45cc8e278dec0973ab85fe2be454fb5db7c8a37ac1a1cae9755b854",
+     "8b40cf1cbbc56a50f7d4e4011177a13714de8fdd4e723d1f9379c74d39630a06"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"aec41061d45cc8e278dec0973ab85fe2be454fb5db7c8a37ac1a1cae9755b854\",\"waehrung\":null,\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "8b40cf1cbbc56a50f7d4e4011177a13714de8fdd4e723d1f9379c74d39630a06",
+     "ok": true,
+     "zeilen": 2
+    },
+    "auswertung": {
+     "aufrufe": [],
+     "je_worker": [],
+     "je_projekt": [],
+     "startlast": [],
+     "gesamt": [],
+     "ohne_kosten": 2
+    }
+   }
+  },
+  {
+   "name": "ohne_projekt",
+   "beschreibung": "ohne --projekt: projekt null; die Handrechnung fuehrt die Gruppe null zuletzt",
+   "datei": "gateway-2026-12.jsonl",
+   "anfang": "",
+   "aufrufe": [
+    {
+     "zeit_ms": 1796378400000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-1",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": null,
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    },
+    {
+     "zeit_ms": 1796378401000,
+     "betriebsart": "openai-lokal",
+     "sitzung": "s-2",
+     "route": "lokal-beispiel",
+     "modell": "lokal-beispiel/modell-a",
+     "ergebnis": "weitergereicht",
+     "grund": null,
+     "status": 200,
+     "token_ein": 100000,
+     "token_aus": 0,
+     "pfad": null,
+     "host": null,
+     "projekt": "p-1",
+     "startlast": true,
+     "preis": {
+      "preis_ein": 3000,
+      "preis_aus": 15000,
+      "waehrung": "EUR",
+      "einheit": 9
+     }
+    }
+   ],
+   "erwartet": {
+    "rueckgaben": [
+     "4b31ae834e7ae1cdfa71a680eb4ec81ed2dc2b80ae72f9c6593c2280100a9fed",
+     "8f8c37a06cd1cd542d3e2e3b10571716f4e4abf7236da715070ecfac560fcb29"
+    ],
+    "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-1\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:00.000Z\"}\n{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":300000000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":0,\"token_ein\":100000,\"vorher\":\"4b31ae834e7ae1cdfa71a680eb4ec81ed2dc2b80ae72f9c6593c2280100a9fed\",\"waehrung\":\"EUR\",\"zeit\":\"2026-12-04T10:00:01.000Z\"}\n",
+    "pruefe": {
+     "bruch": null,
+     "letzte": "8f8c37a06cd1cd542d3e2e3b10571716f4e4abf7236da715070ecfac560fcb29",
+     "ok": true,
+     "zeilen": 2
+    },
+    "auswertung": {
+     "aufrufe": [
+      {
+       "nr": 0,
+       "sitzung": "s-1",
+       "projekt": null,
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      },
+      {
+       "nr": 1,
+       "sitzung": "s-2",
+       "projekt": "p-1",
+       "startlast": true,
+       "kosten": 300000000,
+       "waehrung": "EUR",
+       "einheit": 9
+      }
+     ],
+     "je_worker": [
+      {
+       "sitzung": "s-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      },
+      {
+       "sitzung": "s-2",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      }
+     ],
+     "je_projekt": [
+      {
+       "projekt": "p-1",
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      },
+      {
+       "projekt": null,
+       "waehrung": "EUR",
+       "einheit": 9,
+       "aufrufe": 1,
+       "start": 300000000,
+       "arbeit": 0,
+       "summe": 300000000
+      }
+     ],
+     "startlast": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "sitzungen": 2,
+       "summe": 600000000
+      }
+     ],
+     "gesamt": [
+      {
+       "waehrung": "EUR",
+       "einheit": 9,
+       "summe": 600000000
+      }
+     ],
+     "ohne_kosten": 0
+    }
+   }
+  }
+ ],
+ "weiterreichen": [
+  {
+   "name": "eintrag_passt",
+   "kosten": {
+    "preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "lokal-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       }
+      ],
+      "fremd-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    },
+    "mitschreiben": true
+   },
+   "sitzung": {
+    "betriebsart": "openai-lokal",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "projekt": "p-1"
+   },
+   "erwartet_argv_zusatz": [
+    "--kosten-preis-ein",
+    "3000",
+    "--kosten-preis-aus",
+    "15000",
+    "--kosten-waehrung",
+    "EUR",
+    "--kosten-einheit",
+    "9",
+    "--projekt",
+    "p-1"
+   ]
+  },
+  {
+   "name": "mitschreiben_aus",
+   "kosten": {
+    "preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "lokal-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       }
+      ],
+      "fremd-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    },
+    "mitschreiben": false
+   },
+   "sitzung": {
+    "betriebsart": "openai-lokal",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "projekt": "p-1"
+   },
+   "erwartet_argv_zusatz": [
+    "--projekt",
+    "p-1"
+   ]
+  },
+  {
+   "name": "modell_ohne_eintrag",
+   "kosten": {
+    "preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "lokal-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       }
+      ],
+      "fremd-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    },
+    "mitschreiben": true
+   },
+   "sitzung": {
+    "betriebsart": "openai-lokal",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-b",
+    "projekt": "p-1"
+   },
+   "erwartet_argv_zusatz": [
+    "--projekt",
+    "p-1"
+   ]
+  },
+  {
+   "name": "route_ohne_eintrag",
+   "kosten": {
+    "preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "fremd-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    },
+    "mitschreiben": true
+   },
+   "sitzung": {
+    "betriebsart": "openai-lokal",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "projekt": null
+   },
+   "erwartet_argv_zusatz": []
+  },
+  {
+   "name": "vorgabe_leer",
+   "kosten": {
+    "preise": {},
+    "mitschreiben": true
+   },
+   "sitzung": {
+    "betriebsart": "openai-lokal",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "projekt": "p-1"
+   },
+   "erwartet_argv_zusatz": [
+    "--projekt",
+    "p-1"
+   ]
+  },
+  {
+   "name": "betriebsart_zwei",
+   "kosten": {
+    "preise": {
+     "waehrung": "EUR",
+     "einheit": 9,
+     "routen": {
+      "lokal-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 3000,
+        "preis_aus": 15000
+       }
+      ],
+      "fremd-beispiel": [
+       {
+        "modell": "lokal-beispiel/modell-a",
+        "preis_ein": 1,
+        "preis_aus": 1
+       }
+      ]
+     }
+    },
+    "mitschreiben": true
+   },
+   "sitzung": {
+    "betriebsart": "kopf-einsetzen",
+    "route": "lokal-beispiel",
+    "modell": "lokal-beispiel/modell-a",
+    "projekt": "p-1"
+   },
+   "erwartet_argv_zusatz": []
+  }
+ ]
+}

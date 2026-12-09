@@ -1,0 +1,499 @@
+{
+  "fall": "G-49",
+  "titel": "eigener Server such-mcp in der festen Vorgabe",
+  "anforderungen": [
+    "A89",
+    "A90"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "pi-such-mcp-erlaubt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
+      }
+    },
+    {
+      "name": "pi-such-mcp-mit-fremden-regeln",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[\"tickets\"]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
+      }
+    },
+    {
+      "name": "pi-praefix-server-nicht-unterscheidbar",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp__x__y\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
+      }
+    },
+    {
+      "name": "pi-fremder-server",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__fremd__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-server-aus-regeln",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--regeln",
+        "{regeln}"
+      ],
+      "regeln": {
+        "text": "{\"fassung\":1,\"sperrliste\":[],\"mcp\":[\"tickets\"]}"
+      },
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__tickets__get\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-server-mit-zusatz",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp_x__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-ohne-werkzeug",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp__\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-werkzeug-mit-unterstrich-vorn",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp___brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-ein-trenner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such_mcp_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-bindestrich-im-server",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__such-mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-gross-vorn",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"MCP__such_mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-gross-server",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"mcp__Such_mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "pi-name-von-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"such-mcp_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"pi\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-such-mcp-erlaubt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"such-mcp_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
+      }
+    },
+    {
+      "name": "opencode-praefix-server-nicht-unterscheidbar",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"such-mcp_x_y\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":\"mcp\"}\n"
+      }
+    },
+    {
+      "name": "opencode-fremder-server",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"fremd_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-server-mit-zusatz",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"such-mcp-x_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-unterstrich-im-server",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"such_mcp_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-ohne-werkzeug",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"such-mcp_\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-gross",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"Such-mcp_brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "opencode-name-von-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"mcp__such_mcp__brain_suche\",\"eingabe\":{\"query\":\"frage\",\"k\":2},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.werkzeug_unbekannt\",\"grund\":\"Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"opencode\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "copilot-bis-gemessen-abgelehnt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"such-mcp-brain_suche\",\"toolArgs\":{\"query\":\"frage\",\"k\":2}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "copilot-trenner-von-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"such-mcp_brain_suche\",\"toolArgs\":{\"query\":\"frage\",\"k\":2}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    },
+    {
+      "name": "copilot-name-von-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"mcp__such_mcp__brain_suche\",\"toolArgs\":{\"query\":\"frage\",\"k\":2}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.werkzeug_unbekannt: Werkzeug unbekannt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.werkzeug_unbekannt\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+      }
+    }
+  ]
+}

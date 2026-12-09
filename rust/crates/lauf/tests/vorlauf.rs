@@ -52,6 +52,9 @@ fn pi_starts_after_a_pre_run_that_loaded_the_shell() {
             "--no-extensions".to_owned(),
             "-e".to_owned(),
             huelle,
+            "-e".to_owned(),
+            "builtin:mcp".to_owned(),
+            "--no-approve".to_owned(),
             "--offline".to_owned(),
             "--list-models".to_owned()
         ]

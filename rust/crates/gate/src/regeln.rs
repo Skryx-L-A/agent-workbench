@@ -8,6 +8,10 @@ pub const FESTE_SPERRLISTE: [&str; 4] = ["rm -rf /", "rm -fr /", "sudo", "su"];
 /// The largest rules file in bytes (1 MiB); one byte more is `gate.regeln`.
 pub const DATEI_GRENZE: usize = 1 << 20;
 
+/// The own search server of the run. The fixed default lets its tools through for pi and opencode; copilot waits for a
+/// measured name (section 5.4). A rules file may list it as well.
+pub const EIGENER_SERVER: &str = "such-mcp";
+
 const EINTRAEGE: usize = 256;
 const EINTRAG_BYTES: usize = 256;
 const SERVER: usize = 64;
@@ -77,6 +81,12 @@ impl Regeln {
                 .is_some_and(werkzeug_gueltig)
         })
     }
+}
+
+/// Whether `name` is `<praefix><werkzeug>` with a valid tool name, byte for byte (section 5.2).
+#[must_use]
+pub fn werkzeug_mit_praefix(name: &str, praefix: &str) -> bool {
+    name.strip_prefix(praefix).is_some_and(werkzeug_gueltig)
 }
 
 /// The words of a command or an entry: split at space, tab, `\n` and `\r`; empty words fall away.
@@ -153,6 +163,27 @@ mod tests {
             assert!(!r.gesperrt(b), "{b:?}");
         }
         assert!(!r.mcp_erlaubt("a-b", '-'));
+        assert!(!r.mcp_erlaubt("such-mcp-a", '-'));
+    }
+
+    #[test]
+    fn werkzeug_hinter_praefix() {
+        assert!(werkzeug_mit_praefix("p__a", "p__"));
+        assert!(werkzeug_mit_praefix("p__a.b-c_9", "p__"));
+        for n in [
+            "p__", "p___a", "p__.a", "p__a b", "P__a", "p_a", "q__a", "a",
+        ] {
+            assert!(!werkzeug_mit_praefix(n, "p__"), "{n}");
+        }
+        assert!(werkzeug_mit_praefix(
+            &format!("p__{}", "a".repeat(128)),
+            "p__"
+        ));
+        assert!(!werkzeug_mit_praefix(
+            &format!("p__{}", "a".repeat(129)),
+            "p__"
+        ));
+        assert!(datei("[]", &format!("[\"{EIGENER_SERVER}\"]")).is_some());
     }
 
     #[test]

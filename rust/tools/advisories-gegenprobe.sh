@@ -149,7 +149,7 @@ fall() {
   local name="$1" want="$2" text="$3" gate="$4" out rc
   out="$(WB_TESTUMGEBUNG=1 WB_RUST_WERKZEUGE_ORT="$ORT" bash "$GATES" "$gate" 2>&1)"
   rc=$?
-  if [ "$rc" = "$want" ] && printf '%s\n' "$out" | grep -Fq -- "$text"; then
+  if [ "$rc" = "$want" ] && grep -Fq -- "$text" <<<"$out"; then
     pass=$((pass + 1))
     echo "ok   $name: exit $rc, output has '$text'"
   else
@@ -163,7 +163,7 @@ fall_ohne() {
   local name="$1" want="$2" text="$3" gate="$4" out rc
   out="$(WB_TESTUMGEBUNG=1 WB_RUST_WERKZEUGE_ORT="$ORT" bash "$GATES" "$gate" 2>&1)"
   rc=$?
-  if [ "$rc" = "$want" ] && ! printf '%s\n' "$out" | grep -Fq -- "$text"; then
+  if [ "$rc" = "$want" ] && ! grep -Fq -- "$text" <<<"$out"; then
     pass=$((pass + 1))
     echo "ok   $name: exit $rc, output has no '$text'"
   else
@@ -213,6 +213,20 @@ fall "delivery: wrong pin (checksum) is red" 1 "differs from the pin" advisories
 frisch; pin_setzen dateien 1
 fall "merge: wrong pin (number of files) is red" 1 "differs from the pin" advisories
 
+# The form of each pin value (the whole value, checked before any value is used); the intact copy above is the green side.
+frisch; pin_setzen commit 0123456789abcdef0123456789abcdef0123456
+fall "pin value in a wrong form (commit of 39 digits) is red" 1 "holds a value in a wrong form" advisories
+frisch; pin_setzen commit 0123456789ABCDEF0123456789abcdef01234567
+fall "pin value in a wrong form (commit in capitals) is red" 1 "holds a value in a wrong form" advisories
+frisch; pin_setzen sha256 000000000000000000000000000000000000000000000000000000000000000
+fall "pin value in a wrong form (checksum of 63 digits) is red" 1 "holds a value in a wrong form" advisories
+frisch; pin_setzen geholt 17650000x
+fall "pin value in a wrong form (time with a letter) is red" 1 "holds a value in a wrong form" advisories-streng
+frisch; pin_setzen dateien 1234567
+fall "pin value in a wrong form (seven digit number of files) is red" 1 "holds a value in a wrong form" advisories
+frisch; pin_setzen verzeichnis advisory-db-0123456789abcdeg
+fall "pin value in a wrong form (folder name) is red" 1 "holds a value in a wrong form" advisories
+
 frisch; pin_setzen url https://example.invalid/advisory-db
 fall "merge: wrong pin (other URL) is red" 1 "name https://github.com/rustsec/advisory-db only" advisories
 
@@ -243,7 +257,7 @@ fall "delivery: a vulnerability is red" 1 "RED (exit 1): a vulnerability or an u
 fall "delivery: the vulnerability is listed" 1 "advisories: vulnerability RUSTSEC-2099-0002 $P_VULN" advisories-streng
 # `all` with the one gate advisories: yellow does not turn it red, and says so in one line.
 out="$(WB_TESTUMGEBUNG=1 WB_RUST_WERKZEUGE_ORT="$ORT" WB_GATES_LISTE=advisories bash "$GATES" all 2>&1)"; rc=$?
-if [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -Fq "gate advisories exit 10 (YELLOW" && printf '%s\n' "$out" | grep -Fq "yellow: advisories"; then
+if [ "$rc" = 0 ] && grep -Fq "gate advisories exit 10 (YELLOW" <<<"$out" && grep -Fq "yellow: advisories" <<<"$out"; then
   pass=$((pass + 1)); echo "ok   all: a yellow gate leaves the exit code 0 and names itself"
 else
   fail=$((fail + 1)); echo "FAIL all with a yellow gate: exit $rc (expected 0), output:"; printf '%s\n' "$out" | tail -n 6 | sed 's/^/     /'
@@ -287,8 +301,8 @@ ausfall() {
   local name="$1" want="$2" eintrag="$3" out rc
   ausnahme_datei "$eintrag"
   out="$(WB_TESTUMGEBUNG=1 WB_ADVISORIES_DENY_TOML="$AUS" WB_RUST_WERKZEUGE_ORT="$ORT" bash "$GATES" advisories 2>&1)"; rc=$?
-  if { [ "$want" = rot ] && [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -Fq "an exception in [advisories]"; } \
-    || { [ "$want" = gut ] && ! printf '%s\n' "$out" | grep -Fq "an exception in [advisories]"; }; then
+  if { [ "$want" = rot ] && [ "$rc" = 1 ] && grep -Fq "an exception in [advisories]" <<<"$out"; } \
+    || { [ "$want" = gut ] && ! grep -Fq "an exception in [advisories]" <<<"$out"; }; then
     pass=$((pass + 1)); echo "ok   $name"
   else
     fail=$((fail + 1)); echo "FAIL $name: exit $rc, output:"; printf '%s\n' "$out" | tail -n 5 | sed 's/^/     /'

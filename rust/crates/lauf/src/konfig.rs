@@ -21,9 +21,10 @@
 //!   "bwrap": str,              only in the test build: the bwrap of the direct way
 //!   "ohne_fortsetzen": [str],  only in the test build: harnesses taken as without an option to continue
 //!   "bereit_frist_ms": int,    only in the test build: the wait for the ready line of a child, 10000 to 120000
-//!   "gate": {"programm": str, "copilot_policy": str, "pi": str, "pi_sha256": str, "opencode": str} }
+//!   "gate": {"programm": str, "copilot_policy": str, "pi": str, "pi_sha256": str, "opencode": str, "pi_recall": str} }
 //!                              optional: the files of the gate and the sha256 of the shell of pi (64 digits of lower-case
-//!                              hex); without the key those of the installation ([`crate::gate`])
+//!                              hex); without the key those of the installation ([`crate::gate`]); inside it `pi_recall`
+//!                              (the recall shell of pi) is optional, without it pi starts without recall
 //! ```
 //!
 //! The keys and their checks stand in [`crate::konfig_form`], on every system; this module adds the Unix rule for a path

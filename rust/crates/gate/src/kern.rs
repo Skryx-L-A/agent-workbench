@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use crate::code::Code;
 use crate::pfad;
 use crate::push;
-use crate::regeln::Regeln;
+use crate::regeln::{self, Regeln};
 
 /// The harness that reports the event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,12 +29,23 @@ impl Harness {
         }
     }
 
-    /// The separator of the names of MCP tools (section 5.2); pi has none and so no MCP tools.
+    /// The separator of the names of MCP tools of the servers in `mcp` of the rules (section 5.2). pi has none: for pi the
+    /// rules name no server, only the fixed default does.
     fn mcp_trenner(self) -> Option<char> {
         match self {
             Harness::Copilot => Some('-'),
             Harness::Opencode => Some('_'),
             Harness::Pi => None,
+        }
+    }
+
+    /// The prefix of the tools of the own server [`regeln::EIGENER_SERVER`] in the fixed default (sections 5.2 and 5.4):
+    /// opencode `<server>_`, pi `mcp__<server, - as _>__`. copilot has none until its name is measured.
+    fn eigener_praefix(self) -> Option<&'static str> {
+        match self {
+            Harness::Copilot => None,
+            Harness::Opencode => Some("such-mcp_"),
+            Harness::Pi => Some("mcp__such_mcp__"),
         }
     }
 }
@@ -193,12 +204,17 @@ pub fn einordnen(regeln: &Regeln, ereignis: &Ereignis) -> Einordnung {
     }
 }
 
-/// Whether the event names an MCP tool of a server in `mcp` of the rules (section 5.2).
+/// Whether the event names an MCP tool of the own server of the fixed default or of a server in `mcp` of the rules
+/// (section 5.2).
 fn mcp(regeln: &Regeln, ereignis: &Ereignis) -> bool {
-    ereignis
-        .harness
-        .mcp_trenner()
-        .is_some_and(|t| regeln.mcp_erlaubt(&ereignis.werkzeug, t))
+    let harness = ereignis.harness;
+    let name = &ereignis.werkzeug;
+    harness
+        .eigener_praefix()
+        .is_some_and(|p| regeln::werkzeug_mit_praefix(name, p))
+        || harness
+            .mcp_trenner()
+            .is_some_and(|t| regeln.mcp_erlaubt(name, t))
 }
 
 /// Decides about `ereignis` under `regeln` (section 5.1, stages 5 to 11, with the push stage 9a between 9 and 10). The same
@@ -395,6 +411,70 @@ mod tests {
         assert_eq!(e(Harness::Pi, "s_a"), UNBEKANNT);
         assert_eq!(e(Harness::Pi, "s-a"), UNBEKANNT);
         assert_eq!(e(Harness::Pi, "sa"), UNBEKANNT);
+    }
+
+    /// The fixed default lets the tools of the own server through for pi and opencode, not for copilot, and nothing of
+    /// any other server (sections 5.2 and 5.4).
+    #[test]
+    fn eigener_server_in_der_vorgabe() {
+        let e = |h, w: &str| ent(h, w, &json!({}));
+        assert_eq!(e(Harness::Pi, "mcp__such_mcp__brain_suche"), ERLAUBT);
+        assert_eq!(e(Harness::Pi, "mcp__such_mcp__a"), ERLAUBT);
+        assert_eq!(e(Harness::Opencode, "such-mcp_brain_suche"), ERLAUBT);
+        assert_eq!(e(Harness::Opencode, "such-mcp_9"), ERLAUBT);
+        let abgelehnt = [
+            (Harness::Copilot, "such-mcp-brain_suche"),
+            (Harness::Copilot, "such-mcp_brain_suche"),
+            (Harness::Copilot, "mcp__such_mcp__brain_suche"),
+            (Harness::Pi, "mcp__such_mcp_x__brain_suche"),
+            (Harness::Pi, "mcp__fremd__brain_suche"),
+            (Harness::Pi, "mcp__such_mcp__"),
+            (Harness::Pi, "mcp__such_mcp___a"),
+            (Harness::Pi, "mcp__such_mcp_brain_suche"),
+            (Harness::Pi, "mcp_such_mcp__brain_suche"),
+            (Harness::Pi, "mcp__such-mcp__brain_suche"),
+            (Harness::Pi, "MCP__such_mcp__brain_suche"),
+            (Harness::Pi, "mcp__SUCH_MCP__brain_suche"),
+            (Harness::Pi, "mcp__such_mcp__a b"),
+            (Harness::Pi, "such-mcp_brain_suche"),
+            (Harness::Pi, "brain_suche"),
+            (Harness::Opencode, "such_mcp_brain_suche"),
+            (Harness::Opencode, "such-mcp-brain_suche"),
+            (Harness::Opencode, "such-mcp_"),
+            (Harness::Opencode, "Such-mcp_brain_suche"),
+            (Harness::Opencode, "such-mcp-x_brain_suche"),
+            (Harness::Opencode, "fremd_brain_suche"),
+            (Harness::Opencode, "mcp__such_mcp__brain_suche"),
+        ];
+        for (h, w) in abgelehnt {
+            assert_eq!(e(h, w), UNBEKANNT, "{w}");
+        }
+        assert_eq!(Harness::Copilot.eigener_praefix(), None);
+        assert_eq!(
+            Harness::Opencode.eigener_praefix(),
+            Some(format!("{}_", regeln::EIGENER_SERVER).as_str())
+        );
+        assert_eq!(
+            Harness::Pi.eigener_praefix(),
+            Some(format!("mcp__{}__", regeln::EIGENER_SERVER.replace('-', "_")).as_str())
+        );
+        let r = Regeln::aus_datei(br#"{"fassung":1,"sperrliste":[],"mcp":["such-mcp"]}"#)
+            .expect("rules");
+        let mit =
+            |h, w: &str| entscheide(&r, &Ereignis::neu(h, w, Map::new(), CWD).expect("event"));
+        assert_eq!(mit(Harness::Copilot, "such-mcp-brain_suche"), ERLAUBT);
+        assert_eq!(mit(Harness::Pi, "mcp__such_mcp__brain_suche"), ERLAUBT);
+        assert_eq!(mit(Harness::Opencode, "such-mcp_brain_suche"), ERLAUBT);
+        assert_eq!(mit(Harness::Pi, "mcp__such_mcp_x__brain_suche"), UNBEKANNT);
+        let e = |w: &str| {
+            einordnen(
+                &Regeln::vorgabe(),
+                &Ereignis::neu(Harness::Pi, w, Map::new(), CWD).expect("event"),
+            )
+            .klasse
+        };
+        assert_eq!(e("mcp__such_mcp__brain_suche"), Some("mcp"));
+        assert_eq!(e("mcp__fremd__brain_suche"), None);
     }
 
     /// The log line names the entry of the table and its class, `mcp` for an MCP tool of a listed server, and nothing for an

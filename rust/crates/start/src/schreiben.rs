@@ -6,10 +6,14 @@ use crate::form::Startform;
 /// Writes a start file in the compact form that [`crate::lesen_datei`] reads back unchanged, in the version it was read
 /// in: version 1 without `effort`, `name` and `fortsetzung_von`, version 2 with all three (`null` where unset) and with
 /// `berater` only when the start has one, so a start without an adviser is written as before. A start
-/// without a model (only `copilot`) has `"modell":null`.
+/// without a model (only `copilot`) has `"modell":null`. `projekt` (addendum A85) stands only when it is set, so a start
+/// without a project keeps the bytes it had before the field existed.
 #[must_use]
 pub fn schreiben(start: &Startdatei) -> Vec<u8> {
     let kunde = oder_null(start.kunde());
+    let projekt = start.projekt().map_or_else(String::new, |p| {
+        format!(",\"projekt\":{}", text_schreiben(p))
+    });
     let zwei = if start.fassung() == 2 {
         format!(
             ",\"effort\":{},\"name\":{},\"fortsetzung_von\":{}",
@@ -31,13 +35,14 @@ pub fn schreiben(start: &Startdatei) -> Vec<u8> {
         )
     });
     format!(
-        "{{\"fassung\":{},\"sitzung\":{},\"harness\":{},\"modell\":{},\"route\":{},\"kunde\":{},\"arbeitsordner\":{}{}{}}}",
+        "{{\"fassung\":{},\"sitzung\":{},\"harness\":{},\"modell\":{},\"route\":{},\"kunde\":{}{},\"arbeitsordner\":{}{}{}}}",
         start.fassung(),
         text_schreiben(start.sitzung()),
         text_schreiben(start.harness()),
         oder_null(Some(start.modell()).filter(|m| !m.is_empty())),
         text_schreiben(start.route()),
         kunde,
+        projekt,
         text_schreiben(start.arbeitsordner()),
         zwei,
         marker,

@@ -5,6 +5,9 @@
   "--no-extensions",
   "-e",
   "<gate>/pi/wb-gate.js",
+  "-e",
+  "builtin:mcp",
+  "--no-approve",
   "--provider",
   "wb-lokal",
   "--model",
@@ -49,6 +52,17 @@
       "id": "qwen3:8b"
      }
     ]
+   }
+  }
+ },
+ "mcp_datei": "<heim>/.pi/agent/mcp.json",
+ "mcp_datei_nur_lesend": true,
+ "mcp": {
+  "mcpServers": {
+   "such-mcp": {
+    "command": "<such-mcp>",
+    "args": [],
+    "exposure": "direct"
    }
   }
  },

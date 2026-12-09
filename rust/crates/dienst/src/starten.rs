@@ -1157,6 +1157,60 @@ mod tests {
         let _ = std::fs::remove_dir_all(&o);
     }
 
+    /// The project of a start (contract `start`, addendum A85): the check of stages 1 to 13 takes it as an optional key, refuses a
+    /// value outside the form of a key with `start.kennung_form`, and `start.json` carries it unchanged; without it the file has none.
+    #[test]
+    fn das_projekt_geht_durch_die_pruefung_in_die_start_json() {
+        let o = temp("projekt");
+        let wurzel = offen(&o);
+        let start = start_form(&mit(&gut(), json!({"projekt": "p-1"}))).expect("valid");
+        let (_, mit_projekt) = ordner_anlegen(
+            &o,
+            std::os::fd::AsFd::as_fd(&wurzel),
+            "s-1",
+            &start,
+            None,
+            None,
+        )
+        .expect("created");
+        let gelesen =
+            start::lesen_datei(&std::fs::read(&mit_projekt).expect("read")).expect("start file");
+        assert_eq!(gelesen.projekt(), Some("p-1"));
+        for ohne in [gut(), mit(&gut(), json!({"projekt": null}))] {
+            assert_eq!(start_form(&ohne).expect("valid").projekt(), None);
+        }
+        let (_, ohne) = ordner_anlegen(
+            &o,
+            std::os::fd::AsFd::as_fd(&wurzel),
+            "s-2",
+            &start_form(&gut()).expect("valid"),
+            None,
+            None,
+        )
+        .expect("created");
+        let bytes = std::fs::read(&ohne).expect("read");
+        assert!(!String::from_utf8_lossy(&bytes).contains("projekt"));
+        for falsch in ["P", "", "Umbau Nord"] {
+            let a = start_form(&mit(&gut(), json!({ "projekt": falsch }))).expect_err("form");
+            assert_eq!(
+                tripel(&a),
+                (
+                    "start_pruefung",
+                    "start.kennung_form",
+                    "Kennung hat falsche Form"
+                ),
+                "{falsch:?}"
+            );
+        }
+        assert_eq!(
+            start_form(&mit(&gut(), json!({"projekt": 7})))
+                .expect_err("type")
+                .code,
+            "start.typ_falsch"
+        );
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
     /// The fixed texts of the reasons of the addendum of 26.11.2026 (DI-L1, DI-L3), as the contract names them.
     #[test]
     fn die_texte_der_neuen_gruende() {

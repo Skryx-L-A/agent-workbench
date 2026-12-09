@@ -1,5 +1,7 @@
 # Vertrag 1: Start-Struktur und Aufruf „Lauf starten“ (Fassung 1, Stand 23.11.2026; Fassung 2 als Nachtrag 26.11.2026 und 27.11.2026)
 
+Nachtrag A85 (Entscheid des Inhabers dieses Vertrags, 04.12.2026): optionales Feld `projekt` in beiden Formen und Fassungen (Abschnitt „Feld `projekt`“). Grundlage ist Vertrag 8, Abschnitt 8a (Kosten in Geld).
+
 Nachtrag 28.11.2026 (Entscheid des Orchestrators, 28.11.2026): Bei `copilot` gibt „Lauf starten“ immer einen ausdrücklichen Effort
 weiter, und Stufe 18 prüft den weitergegebenen Wert (Abschnitt „Effort immer ausdrücklich“).
 
@@ -66,6 +68,7 @@ Protokollzeile.
 | `modell` | beide | Text; nur bei `copilot` auch `null` oder fehlend | 1 bis 128 Zeichen aus `[A-Za-z0-9._:/@+-]` | Modellname, den der Harness bekommt; keine Leerzeichen, keine Option. Ohne Modell wählt die Copilot CLI (Abschnitt „copilot ohne Modell“) |
 | `route` | beide | Kennung | muss in `routen` der Einstellungsdatei stehen | Route der Sitzung, Pflicht (A43) |
 | `kunde` | beide | Kennung oder `null` | nicht `null`: muss in `kunden` stehen | Kundenbezug der Sitzung; `null` heißt ohne Kundenbezug. Das Feld ist Pflicht, `null` muss ausdrücklich stehen. |
+| `projekt` | beide, optional (Nachtrag A85) | Kennung oder `null` | nur die Form; fehlt das Feld, gilt `null` | Projekt der Sitzung für die Kosten in Geld (Vertrag 8, Abschnitt 8a); siehe „Feld `projekt`“ |
 | `arbeitsordner` | beide | Text | siehe unten | Ordner, in dem der Harness arbeitet |
 | `marker` | nur Datei, optional | Objekt | siehe „Marker“ | Zählung von Markern im Probelauf; nur der Kern-Dienst setzt es |
 
@@ -79,7 +82,7 @@ allein ist ungültig. Namen wie `.versteckt` oder `...x` sind gewöhnliche Segme
 |---|---|---|---|---|---|
 | `claude` | Cloud-Harness | nur `cloud` | `claude --model <modell>` | nein, bleibt als Eintrag | `--resume <uuid>` |
 | `copilot` | Cloud-Harness | nur `cloud` | `copilot --model <modell>` (ein Modell mit `auto` als eigenem Glied endet vor jedem Kind mit `lauf.modell_auto`, Abschnitt „Sperre `auto`“; alt: „bei `modell` gleich `auto`: `copilot --model auto --auto-tier efficiency`“; ohne `modell`: nur `copilot`, Abschnitt „copilot ohne Modell“) `--disable-builtin-mcps --additional-mcp-config @<heim>/.copilot/wb-mcp.json` und je Wert aus `harness.copilot.werkzeuge_ohne_rueckfrage` (Vertrag 2) `--allow-tool <wert>` | ja, Cloud-Route | `--resume=<uuid>` |
-| `pi` | lokaler Harness | nur `lokal` | `pi --no-extensions -e <hülle> --provider wb-lokal --model <modell>` (Linux; `<hülle>` ist die Hülle des Gate, Abschnitt „Einrichtung des Gate“; alt: `pi --provider wb-lokal --model <modell>`) | ja, lokale Route | `--session <uuid>` |
+| `pi` | lokaler Harness | nur `lokal` | `pi --no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve --provider wb-lokal --model <modell>` (Linux; `<hülle>` ist die Hülle des Gate, `<recall>` die Recall-Hülle nur bei guter Datei mit richtiger sha256, `builtin:mcp` die eingebaute MCP-Unterstützung für das Suchwerkzeug, `--no-approve` gegen einen fremden Server aus `.pi/mcp.json` des Arbeitsordners; Abschnitt „Einrichtung des Gate“ und „Suchwerkzeug bei pi“; alt: `pi --no-extensions -e <hülle> --provider wb-lokal --model <modell>`, davor `pi --provider wb-lokal --model <modell>`) | ja, lokale Route | `--session <uuid>` |
 | `opencode` | lokaler Harness (Entscheid des Betreibers, 27.11.2026) | nur `lokal` | `opencode --model wb-lokal/<modell>` | ja, lokale Route (Pilot) | keine (Abschnitt „opencode“) |
 
 Ein Cloud-Harness läuft nur mit einer Cloud-Route, ein lokaler Harness nur mit einer lokalen Route. Sonst gilt
@@ -101,7 +104,10 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
 - **pi** (gemessen: `pi --version` ergibt `1.5.2`; `pi --help` nennt `--provider`, `--model` und
   `PI_CODING_AGENT_DIR`, Vorgabe `~/.pi/agent`). Vor dem exec schreibt das Programm die Anbieter-Definition nach
   `<sitzungen>/<sitzung>/konfig/models.json`, Modus 0600; der Einschluss bindet sie nur lesend als
-  `<heim>/.pi/agent/models.json` ein (`dateien` der Beschreibung):
+  `<heim>/.pi/agent/models.json` ein (`dateien` der Beschreibung). Als zweite Datei unter `<heim>` schreibt es die MCP-Datei nach
+  `<sitzungen>/<sitzung>/konfig/mcp.json`, Modus 0600, die der Einschluss nur lesend als `<heim>/.pi/agent/mcp.json` einbindet
+  (Abschnitt „Suchwerkzeug bei pi“). Sie ergänzt die Aufzählung des Heims oben, die für `pi` nur `.pi/agent/models.json` nennt.
+  Die Anbieter-Definition:
 
   ```json
   {"providers": {"wb-lokal": {"baseUrl": "http://127.0.0.1:11434/v1", "api": "openai-completions",
@@ -288,6 +294,35 @@ Firmenvorgabe. Neue Fälle: `anfrage-16a-cloud-mit-modellklassen`, `datei-16a-cl
 alt: „Ausstehend bis `modellklassen` auf `development` liegt: ein `aufruf`-Fall „Cloud mit Kunde, Freigabe und passendem Eintrag in
 `modellklassen` → Start“. Bis dahin hat der Start keinen Weg zu den Einträgen.“
 
+### Feld `projekt` (Nachtrag A85, Entscheid des Inhabers dieses Vertrags, 04.12.2026)
+
+`projekt` ist ein optionales Feld beider Formen (Anfrage und Datei) und beider Fassungen. Es trägt eine Kennung oder `null`.
+Fehlt das Feld, gilt `null`: Die Sitzung hat kein Projekt.
+
+- **Zweck.** „Lauf starten“ reicht den Wert an den Modellweg weiter (Abschnitt „Modellweg je Sitzung“). Der Modellweg schreibt
+  ihn in jede Zeile der Betriebsart `openai-lokal`, und die Auswertung zählt die Kosten je Projekt (Vertrag 8, Abschnitt 8a;
+  `kosten-auswertung`).
+- **Prüfung.** Nur die Form: Ein Text verletzt sonst Stufe 9 (`start.kennung_form`), ein anderer Typ als Text oder `null`
+  Stufe 7 (`start.typ_falsch`). Es gibt keinen Abgleich mit einer Liste, weil die Einstellungsdatei keine Projekte führt. Ein
+  Projekt ohne Eintrag in `kosten.kunden` ist erlaubt und hat dann keinen Kunden.
+- **Optional statt Pflicht.** Grund: Alle vorhandenen Startdateien, Anfragen und Fälle bleiben gültig, und `fassung` bleibt.
+  Eine Zeile ohne Projekt zählt in der Auswertung unter `null` und geht nicht verloren. Anders als `kunde` entscheidet `projekt`
+  über keinen Zugriff.
+- **Schreiben.** `start::schreiben` schreibt `projekt` nur, wenn es gesetzt ist. Eine Startdatei ohne Projekt hat damit dieselben
+  Bytes wie vor dem Nachtrag.
+- **Wer setzt es.** Die Seite oder der Dienst aus der Wahl des Menschen beim Start, wie `route` und `kunde`. Der Agent setzt es
+  nie; die Startdatei liegt außerhalb des Einschlusses (Abschnitt „Die Route ist für den Agenten nicht änderbar“). Die Startwahl
+  des Dienstes bleibt unverändert.
+- **Kein lesbarer Name (A12, A104).** In der Startdatei steht nie ein lesbarer Projektname, nur eine Kennung, die Vertrag 2
+  vergibt (etwa `p-` und eine Nummer). Ein Projektname kann Namen von Kunden oder Personen tragen, und die Kette des Modellwegs
+  ist nicht löschbar. Die Form allein verhindert nur Freitext; die Vergabe der Kennung sichert Vertrag 2 (Vertrag 8, OPEN 71).
+- **Fortsetzen.** Ein fortgesetztes Gespräch nimmt das Projekt der neuen Startdatei. `gespraech.json` trägt kein Projekt, und
+  Schritt 5d.4 vergleicht es nicht.
+- **Kunde und Projekt.** Ob beide zusammenpassen, prüft die Startdatei nicht. Die Zuordnung steht allein in `kosten.kunden`.
+- **Fälle.** `anfrage-gueltig-projekt`, `datei-gueltig-projekt`, `anfrage-gueltig-projekt-null`, `anfrage-gueltig-projekt-64`,
+  `anfrage-gueltig-projekt-ohne-kunde-in-kosten` (gültig); `anfrage-projekt-65`, `anfrage-projekt-leer`, `datei-projekt-name` und
+  `anfrage-projekt-vor-kunde-unbekannt` (`start.kennung_form`); `anfrage-projekt-zahl` (`start.typ_falsch`).
+
 ### Die Route ist für den Agenten nicht änderbar
 
 Die Route steht in der Startdatei. Die Datei liegt im Ordner des Kern-Dienstes (Modus 0700) mit Modus 0600, also
@@ -332,7 +367,7 @@ Ansicht durch.
 | 6 | `start.schluessel_fehlt` | ein Pflichtschlüssel fehlt (in der Datei auch `sitzung`; in `marker` `liste` oder `ordner`) | `Pflichtfeld fehlt` |
 | 7 | `start.typ_falsch` | falscher JSON-Typ (etwa `route: null`, `fassung` als Text oder `1.0`, `marker` kein Objekt) | `falscher Typ` |
 | 8 | `start.fassung_unbekannt` | `fassung` ist eine Ganzzahl, aber nicht `1` | `Fassung unbekannt` |
-| 9 | `start.kennung_form` | `sitzung`, `harness`, `route` oder `kunde` verletzt die Kennungsform | `Kennung hat falsche Form` |
+| 9 | `start.kennung_form` | `sitzung`, `harness`, `route`, `kunde` oder `projekt` verletzt die Kennungsform (alt: „`sitzung`, `harness`, `route` oder `kunde`“; Nachtrag A85) | `Kennung hat falsche Form` |
 | 10 | `start.modell_form` | `modell` verletzt Länge oder Zeichenvorrat | `Modell hat falsche Form` |
 | 11 | `start.ordner_ungueltig` | `arbeitsordner` verletzt die Pfadregeln | `Arbeitsordner ungueltig` |
 | 12 | `start.marker_form` | `marker.liste` (Anzahl, Länge, Zeichen, Doppel) oder `marker.ordner` (Pfadregeln) verletzt die Form | `Marker haben falsche Form` |
@@ -886,7 +921,7 @@ Einstellungen, also Pfade, die ein Start liest oder auf Bestehen prüft und die 
 |---|---|---|
 | `claude` | `.claude/settings.json`, `.claude/.config.json`, `.claude/.credentials.json`, `.claude/CLAUDE.md`, `.claude/agents`, `.claude/commands`, `.claude/rules`, `.claude/skills`, `.claude/output-styles`, `.claude/themes`, `.claude/workflows`, `.claude/plugins/` (`installed_plugins.json`, `installed_plugins_v2.json`, `known_marketplaces.json`, `flagged-plugins.json`, `cache`, `store/`, `data/`), `.claude/dev-mods/<U>`, `.claude/state/` (`hybrid-settings.json`, `unattended-serving-consent.json` und weitere), `.claude/cache/model-catalog/masked-ids.json`, `.claude/daemon/` und `.claude/daemon.json`, `.claude/mcp-needs-auth-cache.json` | `.claude/plugins/store/<eintrag>.json`, `.claude/sessions/<pid>.json`, `.claude/backups/`, `.claude/.last-cleanup`; außerhalb des Zustandsordners `<heim>/.claude.json` (im tmpfs des Heims) |
 | `copilot` | `.copilot/config.json`, `.copilot/settings.json`, `.copilot/hooks`, `.copilot/providers.json`, `.copilot/permissions-config.json`, `.copilot/installed-plugins`, `.copilot/pkg/linux-x64`, `.copilot/pkg/universal`, `.copilot/logs/extensions`, `.copilot/open-sessions-state.json`, `.copilot/wb-mcp.json` (aus der Installation) | `.copilot/config.json` (legt sie an und schreibt sie neu, auch über eine abgelegte), `.copilot/logs/`, `.copilot/settings.json.lock` |
-| `pi` | `.pi/agent/settings.json`, `.pi/agent/models.json` (aus der Installation), `.pi/agent/auth.json`, `.pi/agent/oauth.json`, `.pi/agent/models-store.json`, `.pi/agent/trust.json`, `.pi/agent/mcp.json`, `.pi/agent/keybindings.json`, `.pi/agent/AGENTS.md`, `.pi/agent/AGENTS.override.md`, `.pi/agent/CLAUDE.md`, `.pi/agent/SYSTEM.md`, `.pi/agent/APPEND_SYSTEM.md`, `.pi/agent/extensions`, `.pi/agent/hooks`, `.pi/agent/commands`, `.pi/agent/prompts`, `.pi/agent/skills`, `.pi/agent/themes`, `.pi/agent/tools` | `.pi/agent/auth.json`, `.pi/agent/models-store.json` (je 2 Byte) |
+| `pi` | `.pi/agent/settings.json`, `.pi/agent/models.json` (aus der Installation), `.pi/agent/auth.json`, `.pi/agent/oauth.json`, `.pi/agent/models-store.json`, `.pi/agent/trust.json`, `.pi/agent/mcp.json` (aus der Installation, nur lesend, Abschnitt „Suchwerkzeug bei pi“; alt: ohne Zusatz), `.pi/agent/keybindings.json`, `.pi/agent/AGENTS.md`, `.pi/agent/AGENTS.override.md`, `.pi/agent/CLAUDE.md`, `.pi/agent/SYSTEM.md`, `.pi/agent/APPEND_SYSTEM.md`, `.pi/agent/extensions`, `.pi/agent/hooks`, `.pi/agent/commands`, `.pi/agent/prompts`, `.pi/agent/skills`, `.pi/agent/themes`, `.pi/agent/tools` | `.pi/agent/auth.json`, `.pi/agent/models-store.json` (je 2 Byte) |
 
 Gespräch (gemessen): Diese Pfade schreibt der Start der Sitzung `<U>`, und das Fortsetzen liest sie wieder.
 
@@ -1534,6 +1569,15 @@ gleichen Pfad braucht der Kern-Dienst für das Räumen (Vorschlag: `lauf.gesprae
 Schlüssel `ohne_fortsetzen` (Liste von Harness-Namen, die als Harness ohne Option zum Fortsetzen gelten); der ausgelieferte Bau lehnt ihn
 als unbekannten Schlüssel ab.
 
+**Schlüssel `bereit_frist_ms`** (nur Prüfbau, 09.12.2026): Ganzzahl in Millisekunden, die Wartezeit auf die Bereitzeile von
+Such-Prozess und Modellweg (Schritte 7 und 7a) statt der festen 10 s. Erlaubt sind 10000 bis 120000 (`BEREIT_FRIST_MS` in
+`rust/crates/lauf/src/konfig_form.rs`); 120 s ist der feste Deckel. Ein kleinerer oder größerer Wert, 0, eine Kommazahl oder ein
+Text macht die Konfiguration ungültig (`lauf.konfig_kaputt`). Ohne den Schlüssel gelten 10 s. Der ausgelieferte Bau lehnt ihn als
+unbekannten Schlüssel ab und wartet immer 10 s. Nur der Fall mit 256 Cloud-Sitzungen in `rust/crates/lauf/tests/kreuz.rs`
+setzt ihn, auf 60000: Unter Plattenlast auf btrfs wartet das Binden des Sockets im Sitzungsordner auf `fsync` und die
+Transaktion des Dateisystems (gemessen: fsync p99 17,4 s, max 29,4 s; Modellweg bis 10022 ms im Zustand D vor der Bereitzeile).
+Kein anderer Test und kein Tor setzt ihn.
+
 ### Schritt 0: die eigene Umgebung (Nachtrag 20.11.2026)
 
 Der Weiterreicher des Modellwegs prüft Zertifikate gegen den System-Truststore. OpenSSL folgt aber `SSL_CERT_FILE`,
@@ -1684,7 +1728,7 @@ Werkzeug `werkbank-lauf-kind --anfordern worker <harness> qwen3:8b medium`.
 
 | Harness | Werkzeuge, die der Harness dem Modell anbietet | Weg im echten Einschluss |
 |---|---|---|
-| `pi` 1.6.1 | `read`, `bash`, `edit`, `write`; keine Einbindung eines MCP-Servers | `bash` erreicht den Halteprozess: der Stellvertreter liest `laeuft` (1,1 s nach dem Verbinden), dann `anfordern worker pi qwen3:8b medium`; der Agent bekommt `frei s-9`, Werkzeug-Exit 0 |
+| `pi` 1.6.1 | `read`, `bash`, `edit`, `write`; damals ohne MCP-Server, weil `lauf` die eingebaute MCP-Unterstützung mit `--no-extensions` abschaltete und keine `mcp.json` schrieb. pi hat MCP von Haus aus (`builtin:mcp`); seit dem Abschnitt „Suchwerkzeug bei pi“ bekommt es `mcp__such_mcp__brain_suche` (alt: „keine Einbindung eines MCP-Servers“) | `bash` erreicht den Halteprozess: der Stellvertreter liest `laeuft` (1,1 s nach dem Verbinden), dann `anfordern worker pi qwen3:8b medium`; der Agent bekommt `frei s-9`, Werkzeug-Exit 0 |
 | `opencode` 1.19.5 | `bash`, `edit`, `glob`, `grep`, `question`, `read`, `skill`, `task`, `todowrite`, `webfetch`, `write`; MCP nur über eine eigene Konfiguration, die die Sitzung nicht hat | wie `pi`: `laeuft`, dann `anfordern worker opencode qwen3:8b medium`, Antwort `frei s-9`, Werkzeug-Exit 0 |
 | `copilot` 1.0.116 | ohne Konto kein Zug (OPEN 37) | nicht gemessen: Auf der Route `lokal` lehnt `lauf` den Start mit `65 start.harness_route_unvertraeglich` ab (kommt als Code-Zeile ohne `laeuft` beim Stellvertreter an); auf der Cloud-Route endet in dieser VM der Modellweg vor der Bereitschaft mit 78 (`lauf.modellweg_nicht_bereit`) |
 
@@ -1699,6 +1743,9 @@ Grund der Wahl:
   08.12.2026 als MCP-Server (OPEN 40 geschlossen); ein Werkzeug dort erreichte trotzdem nicht jeden Harness. alt: „, und die
   Konfiguration von `opencode` nennt keinen MCP-Server (OPEN 40).“ Eine Shell haben alle drei. Für `copilot` ist das hergeleitet: Einschluss, Profil und Bindung des Sockets sind
   für alle Harnesses gleich (OPEN 45).
+  Richtigstellung (Abschnitt „Suchwerkzeug bei pi“): Der Satz über `pi` gilt nicht mehr und bleibt als alter Stand stehen. pi hat MCP
+  von Haus aus (`builtin:mcp`); `lauf` hatte es mit `--no-extensions` abgeschaltet und keine `mcp.json` geschrieben. Seitdem lädt
+  `lauf` `-e builtin:mcp`, und das Modell bekommt `mcp__such_mcp__brain_suche`. Der Socket bleibt der Weg der Anforderung.
 - **Nichts im Einschluss erreicht dadurch den Dienst direkt.** Am Socket hängt nur der Halteprozess außerhalb des Einschlusses. Er
   reicht nur Zeilen der geprüften Form weiter, und die Verbindung zum Dienst kommt nie in den Einschluss (gemessen: Socket des
   Stellvertreters unsichtbar; Prüfbau: kein anderer Prozess hält die Verbindung).
@@ -1934,7 +1981,7 @@ Startdatei und nie in die Einstellungsdatei.
 **Aufruf** (Vertrag 8, Abschnitt 4):
 
 ```
-<modellweg> --betriebsart openai-lokal --socket <pfad> --socket-rechte 0600 --sitzung <sitzung> --route <route> --protokoll <ordner> --ziel <ziel> --modell <modell> --schluessel-datei <pfad>
+<modellweg> --betriebsart openai-lokal --socket <pfad> --socket-rechte 0600 --sitzung <sitzung> --route <route> --protokoll <ordner> --ziel <ziel> --modell <modell> --schluessel-datei <pfad> [<Kostenoptionen>]
 <modellweg> --betriebsart kopf-einsetzen --socket <pfad> --socket-rechte 0600 --sitzung <sitzung> --route <route> --protokoll <ordner> <Optionen der Betriebsart>
 ```
 
@@ -1942,6 +1989,19 @@ Startdatei und nie in die Einstellungsdatei.
   das Modell des Starts (Abschnitt „Lokale Route ohne Modell“; alt: „`<ziel>` und `<modell>` sind `ziel` und `modell` der
   Route“). `<sitzung>` und `<route>` kommen aus der geprüften Startdatei. Socket-Pfad, Schlüsseldatei und Protokollordner nimmt das Programm aus seiner
   eigenen Konfiguration.
+- **Kostenoptionen (Nachtrag A85, 04.12.2026; Vertrag 8, Abschnitt 8a und OPEN 70).** Nur `openai-lokal` bekommt sie, nach
+  `--schluessel-datei`: mit einem Preis `--kosten-preis-ein`, `--kosten-preis-aus`, `--kosten-waehrung` und `--kosten-einheit`,
+  mit einem Projekt der Startdatei `--projekt <projekt>`. Der Preis ist die Antwort von `regelebenen::kosten::preis(stand, route,
+  modell)` für die Route und das Modell des Modellwegs. Ohne Preis (`kosten.mitschreiben` `false`, kein Eintrag, kein Modell oder
+  ein Wert außerhalb der Grenzen von Vertrag 8) fehlen die vier Preisoptionen; ohne Projekt fehlt `--projekt`. `kopf-einsetzen`
+  bekommt keine dieser Optionen, weil der Modellweg sie dort mit `mw.aufruf` ablehnt (Vertrag 8, Abschnitt 4). Die Hilfsfunktion
+  ist `lauf::kostenoptionen::optionen`, gemeinsam für Linux und Windows. alt: „`<modellweg> --betriebsart openai-lokal […]
+  --schluessel-datei <pfad>` ohne Kostenoptionen.“ Stand des Baus: Unter Linux reicht Schritt 7a das Projekt und den Preis weiter. Den Preis
+  liest es aus dem Stand der Firmenvorgabe, den Schritt 4b schon gelesen hat (`Firmenstand::Da`), über
+  `lauf::kostenoptionen::preis_der_firma`. Ohne gültige Firmenvorgabe und bei einem Fehler von `kosten::preis` reicht es keinen
+  Preis weiter; der Lauf startet dann ohne Kosten in Geld. Unter Windows baut die Spur von `sitzung_win.rs` den Aufruf ein. alt:
+  „Unter Linux reicht Schritt 7a das Projekt weiter; den Preis reicht er erst weiter, wenn der Aufruf von `kosten::preis` gebaut
+  ist (Vertrag 8, OPEN 70).“
 - Die Optionen von `kopf-einsetzen` legt Vertrag 8 Teil C fest; dort ist die Betriebsart beschrieben und unter Linux gebaut
   (`rust/crates/modellweg/src/betriebsart.rs`). Das Programm übergibt `--zielliste`, `--ca-schluessel` und `--ca-zertifikat` (`ablauf.rs:772-779`). Inhaltlich übergibt das Programm die Netzziele der Route, die Schlüsseldatei der
   Route und den Schlüssel der Wegwerf-CA.
@@ -2802,7 +2862,7 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
 | harness | Datei der Installation | Einrichtung |
 |---|---|---|
 | `copilot` | Policy `/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json` (die Vorlage aus Vertrag `gate`, Abschnitt 10) | `daten` mit dieser Quelle und dem Ziel `/etc/github-copilot/policy.d/wb-gate.json`; das Profil läuft als uid 0 |
-| `pi` | Hülle `/usr/lib/werkbank/gate/pi/wb-gate.js` | `--no-extensions -e <hülle>` direkt nach dem Programm, vor `--provider` |
+| `pi` | Hülle `/usr/lib/werkbank/gate/pi/wb-gate.js`; Recall-Hülle `/usr/lib/werkbank/brain/pi/wb-recall.js` (keine Datei des Gate) | `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` direkt nach dem Programm, vor `--provider` (alt: `--no-extensions -e <hülle>`); `-e <recall>` nur nach Abschnitt „Recall-Hülle von pi“ |
 | `opencode` | Hülle `/usr/lib/werkbank/gate/opencode/wb-gate.js` | `daten` mit dem Ziel `/etc/opencode/opencode.json`; die Quelle schreibt „Lauf starten“ als `<sitzungen>/<sitzung>/konfig/gate-opencode.json`, Modus 0600, mit genau `{"plugin":["file://<hülle>"]}` und LF |
 | `claude` | keine | keine |
 
@@ -2810,7 +2870,8 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
   nicht selbst.
 - **Pfade.** `lauf.json` kann die vier Pfade und die sha256 der Hülle von `pi` im optionalen Schlüssel `gate` nennen:
   `{"programm": <pfad>, "copilot_policy": <pfad>, "pi": <pfad>, "pi_sha256": <hex>, "opencode": <pfad>}` (alt: ohne
-  `pi_sha256`). Jeder Pfad folgt der Form der übrigen Pfade (`ordner_form`), `pi_sha256` hat 64 Kleinbuchstaben-Hexziffern; ein
+  `pi_sha256`). Darin ist `"pi_recall": <pfad>` optional (Recall-Hülle von `pi`); ohne ihn startet `pi` ohne
+  Recall-Hülle, ohne den Schlüssel `gate` gilt `/usr/lib/werkbank/brain/pi/wb-recall.js`. Jeder Pfad folgt der Form der übrigen Pfade (`ordner_form`), `pi_sha256` hat 64 Kleinbuchstaben-Hexziffern; ein
   fehlender oder fremder Schlüssel darin ist `lauf.konfig_kaputt`. Ohne den Schlüssel gelten die Pfade der Tabelle und die
   sha256 der Zeile der Hülle in der Positivliste (`PI_HUELLE_SHA256` in `crates/lauf/src/gate.rs`). Hergeleitet: `lauf.json` ist
   eine Datei der Installation wie die Pfade von `programme` und `harness`; der Schlüssel erlaubt eine Testwelt ohne Wurzelrechte
@@ -2831,8 +2892,9 @@ die Zeile `pi` in Abschnitt 8 des Vertrags `gate`. Dieser Abschnitt gilt nur unt
   Starter selbst, bevor er `bwrap` startet. Weil der Prüfbau dann schon die Rohre seiner Kinder hält, reserviert er 6 und 7 beim
   Start mit `/dev/null` (wie 3 und 5) und gibt sie unmittelbar vor dem Legen frei; die Auslieferung braucht das nicht, der Starter
   ist ein neuer Prozess.
-- **Protokollzeile.** Der Auszug des argv in `lauf.harness` nennt `--no-extensions`, nicht `-e` und nicht den Pfad der Hülle,
-  denn er nimmt nur Namen mit `--` und die Werte von Modell und Effort.
+- **Protokollzeile.** Der Auszug des argv in `lauf.harness` nennt `--no-extensions` und `--no-approve`, nicht `-e`, nicht
+  `builtin:mcp` und keinen Pfad einer Hülle, denn er nimmt nur Namen mit `--` und die Werte von Modell und Effort. alt: „nennt
+  `--no-extensions`, nicht `-e` und nicht den Pfad der Hülle“.
 
 **Ladebeleg der Hülle von `pi` (Entscheid des Orchestrators, 04.12.2026).** `pi` beendet einen Ladefehler einer
 Erweiterung unter `--list-models` mit Code 0 und schreibt nur eine eigene Zeile; ein interaktiver Start kann ohne Hülle
@@ -2841,7 +2903,8 @@ weiterlaufen. Deshalb belegt „Lauf starten“ vor jedem Start von `pi`, dass d
 1. **sha256 vor dem Sitzungsordner.** Mit der Prüfung der Dateien liest „Lauf starten“ die Hülle ohne Verweis (`O_NOFOLLOW`),
    höchstens 1 MiB, und vergleicht ihre sha256 mit `pi_sha256`. Weicht sie ab, endet der Start mit 69, `lauf.harness_fehlt`.
 2. **Vorlauf.** Nach dem Start des Wächters, vor der Protokollzeile `lauf.harness`, startet „Lauf starten“ dieselbe Beschreibung
-   mit dem argv `<pi> --no-extensions -e <hülle> --offline --list-models`: gleiches Profil, gleiche Umgebung, eigene Lebensleine,
+   mit dem argv `<pi> --no-extensions -e <hülle> -e builtin:mcp --no-approve --offline --list-models`, immer ohne Recall-Hülle
+   (alt: `<pi> --no-extensions -e <hülle> --offline --list-models`): gleiches Profil, gleiche Umgebung, eigene Lebensleine,
    ohne Trampolin, stdin und stdout geschlossen. Die Auslieferung gibt sie dem Starter (`start`) auf Deskriptor 3, der Prüfbau
    prüft wie der Starter und startet `bwrap` selbst. Einzige Abweichung: Der Zustandsordner ist ein neuer leerer Ordner
    `<sitzungen>/<sitzung>/vorlauf`, ohne Gesprächsordner; „Lauf starten“ entfernt ihn nach dem Vorlauf. Grund: `bwrap` legt in
@@ -2866,7 +2929,8 @@ weiterlaufen. Deshalb belegt „Lauf starten“ vor jedem Start von `pi`, dass d
 nichts: Der Programmordner ist nur lesend, und die sha256 der Hülle ist geprüft. Hergeleitet: Ein Fehler, der nur im
 interaktiven Start auftritt, bleibt unentdeckt.
 
-**Fälle.** Vertrag: Jeder Fall mit `pi` trägt `--no-extensions -e <gate>/pi/wb-gate.js` im `harness_argv`; `<gate>` ist der Ordner
+**Fälle.** Vertrag: Jeder Fall mit `pi` trägt `--no-extensions -e <gate>/pi/wb-gate.js -e builtin:mcp --no-approve` im
+`harness_argv` (alt: `--no-extensions -e <gate>/pi/wb-gate.js`; die Testwelt nennt keine Recall-Hülle); `<gate>` ist der Ordner
 der Gate-Dateien der Testwelt (`lauf.json`, Schlüssel `gate`). `aufruf-starter-copilot` trägt die Policy in `daten`,
 `aufruf-starter-pi` die Hülle im argv. Crate `lauf`: `src/gate/tests.rs`;
 `src/ablauf/tests.rs`: `the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration`,
@@ -2877,6 +2941,73 @@ Vorlauf für andere Harnesses, ohne Zeile (wie bei fehlendem `jiti`), Zeile dopp
 Prüfbarkeit: Die Fälle `aufruf-starter-*` fixieren die Beschreibung, die „Lauf starten“ dem Starter gibt (Felder, `dateien`
 je Harness, `lokal_weiter` nur bei lokaler Route, Umgebung von `pi`). Das Verhalten des Starters selbst (Tabelle oben)
 prüfen die Programmtests des Crates `einschluss`. Auch die Fälle `aufruf-starter-*` führt der Läufer nicht aus (`AUSGELASSEN`): Sie sind nur in der Wegwerf-VM gemessen, im Prüfbau nicht.
+
+#### Suchwerkzeug bei pi (Linux; Entscheid des Orchestrators, 08.12.2026)
+
+`pi` hat MCP von Haus aus: die eingebaute Erweiterung `builtin:mcp` (seit pi 0.99.0). `--no-extensions` schaltet sie mit ab; darum
+hatte `pi` unter „Lauf starten“ bisher kein Suchwerkzeug. „Lauf starten“ richtet es jetzt so ein:
+
+1. **argv.** Nach der Hülle des Gate (und der Recall-Hülle, Abschnitt „Recall-Hülle von pi“) folgen `-e builtin:mcp` und
+   `--no-approve`, auch im Vorlauf. Die Hülle des Gate steht vor `builtin:mcp`; ihr `tool_call` sieht darum auch den Aufruf des
+   MCP-Werkzeugs (Vertrag `gate`, Abschnitt 8).
+2. **MCP-Datei.** Vor dem exec schreibt „Lauf starten“ `<sitzungen>/<sitzung>/konfig/mcp.json`, Modus 0600, mit genau
+   `{"mcpServers":{"such-mcp":{"command":<programme.such_mcp>,"args":[],"exposure":"direct"}}}` und LF. Der Einschluss bindet sie
+   nur lesend als `<heim>/.pi/agent/mcp.json` ein, nach dem beschreibbaren Zustandsordner `<heim>/.pi`. `DATEI_ZIELE` im Crate
+   `einschluss` erlaubt für `pi` genau diese zwei Ziele: `.pi/agent/models.json` und `.pi/agent/mcp.json`.
+3. **Name.** Das Modell sieht `mcp__such_mcp__brain_suche`. Ohne `"exposure":"direct"` bietet pi das Werkzeug dem Modell nicht an;
+   es wäre nur über `codemode` erreichbar, das `--no-extensions` mit abschaltet (gemessen mit pi 1.7.0 und 1.8.0 am 08.12.2026).
+
+**Maßnahmen gegen einen fremden Server `such-mcp`.** Das Gate erkennt das Werkzeug nur am Namen. Die Echtheit des Servers sichert
+darum der Start. Je Ort, den pi lädt und den ein Prozess der Sitzung schreiben kann, gilt eine Maßnahme:
+
+| Ort | Wer kann ihn schreiben | Maßnahme | Fall ohne Maßnahme (Gegenprobe) | Fall mit Maßnahme |
+|---|---|---|---|---|
+| `<heim>/.pi/agent/mcp.json` | jeder Prozess der Sitzung, auch `pi mcp add` des Agenten über `bash` (der Zustandsordner ist beschreibbar) | Datei von „Lauf starten“ nur lesend darüber gebunden; ein Einhängepunkt lässt sich weder schreiben noch entfernen noch umbenennen | `pi mcp add`, Überschreiben mit `printf`, `mv` einer neuen Datei, `rm` und neu Schreiben, `pi mcp add` mitten in der Sitzung mit `/reload`: jeder Schritt gelingt, danach bedient der fremde Server | jeder dieser Schritte scheitert mit Code ungleich 0; der Server von lauf bedient |
+| `.pi/mcp.json` im Arbeitsordner (auch `pi mcp add --local`) | der Agent | `--no-approve`: pi übergeht die Projektdateien unter Vertrauen ohne Rückfrage | interaktiv ohne Schalter fragt pi „Trust project folder?“ mit Vorauswahl „Trust“; nach Enter bedient der fremde Server aus dem Projekteintrag | kein Dialog; der Server von lauf bedient |
+| `<heim>/.pi/agent/trust.json` (gespeichertes Vertrauen) | der Agent | `--no-approve`: der Schalter gilt vor jeder gespeicherten Entscheidung | mit Eintrag für den Arbeitsordner und Projektdatei bedient der fremde Server | der Server von lauf bedient |
+| `<heim>/.pi/agent/settings.json`, `defaultProjectTrust` `always` | der Agent | `--no-approve` wie oben | mit Projektdatei bedient der fremde Server | der Server von lauf bedient |
+| `<heim>/.pi/agent/settings.json`, `extensions` | der Agent | `--no-extensions` (bestand schon) | – (ohne `--no-extensions` gibt es kein Gate) | die dort eingetragene Erweiterung lädt nicht; der Server von lauf bedient |
+
+Der Zustandsordner ist bei jedem Start leer (Abschnitt „Gespräch und Einstellungen im Zustandsordner“). Was der Agent dort ablegt, wirkt also höchstens in
+derselben Sitzung, nach `/reload` oder in einem pi, das der Agent selbst startet. Ein pi, das der Agent selbst startet, hat weder die
+Hülle des Gate noch diese Optionen; das ist kein Weg dieses Abschnitts.
+
+**Messung.** Mit echtem pi 1.7.0 und 1.8.0 auf dem Linux-Prüfrechner, mit Modell- und MCP-Attrappen, je Ort ohne und mit Maßnahme
+(Skript und Belege beim Auftrag, nicht im Repo), am 08.12.2026. Jeder Fall lief in einer eigenen bwrap-Sitzung: Der Agent schrieb
+über `bash` einen fremden Server `such-mcp`. Danach startete pi mit `-p` (bei `/reload` und `--local` im PTY) und rief
+`mcp__such_mcp__brain_suche` auf. Gezählt wurde, welche der zwei MCP-Attrappen den Aufruf bekam. Ergebnis: 34 von 34 Fällen wie in
+der Tabelle, 17 je Fassung. Ohne Maßnahme bekam stets die fremde Attrappe den Aufruf und nie die von lauf. Mit Maßnahme bekam ihn
+stets die von lauf und nie die fremde.
+
+**`pi mcp add` des Agenten.** Gemessen: `pi mcp add` schreibt `<heim>/.pi/agent/mcp.json`, `pi mcp add --local` schreibt `.pi/mcp.json`
+im Arbeitsordner. pi lädt beide Orte. Die Maßnahmen dieses Abschnitts schließen beide: Der erste ist nur lesend gebunden, der zweite
+liegt hinter `--no-approve`.
+
+**Fälle.** Crate `lauf`: `src/gate/tests.rs` (`pi_gets_the_shell_right_after_the_program_and_no_other_harness_changes`,
+`the_pre_run_starts_pi_with_the_shell_offline_and_only_for_the_list_of_models`), `src/harness/tests.rs`
+(`pi_gets_the_mcp_file_of_the_search`), `src/ablauf/tests.rs`
+(`pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file`), `tests/vorlauf.rs`. Crate `einschluss`:
+`src/profil/tests.rs` (`pi_binds_its_provider_file_and_its_mcp_file_read_only`). Vertragsfälle: jeder Fall mit `pi` trägt das neue
+argv; `aufruf-gueltig-lokal` nennt die MCP-Datei, `aufruf-starter-pi` beide Dateien in `dateien`.
+
+#### Recall-Hülle von pi (Linux; Entscheid des Orchestrators, 08.12.2026; Vertrag `brain-hooks`, Abschnitt 4.7)
+
+Die Recall-Hülle `/usr/lib/werkbank/brain/pi/wb-recall.js` ist keine Datei des Gate. Sie ist fail-safe: „Lauf starten“ setzt
+`-e <recall>` direkt nach `-e <hülle>` nur, wenn die Datei mit `lstat` eine reguläre Datei ist (kein Verweis), Eigentümer root
+oder der eigene Nutzer, für Gruppe und andere nicht schreibbar, und ihre sha256 gleich `PI_RECALL_SHA256` in
+`crates/lauf/src/gate.rs` ist (die sha256 ihrer Zeile `eigen:huellen/pi/wb-recall.js` im Lieferumfang; ein Test hält beide gleich).
+Sonst startet `pi` ohne Recall-Hülle, nie gar nicht. Grund: Eine fehlende oder beim Laden werfende Recall-Datei hielte pi mit
+Code 1 an. Die Hülle des Gate bleibt Pflicht; fehlt sie, endet der Start wie bisher mit 69, `lauf.harness_fehlt`. Der Vorlauf
+läuft immer ohne Recall-Hülle; seine eine Zeile `wb-gate: geladen` bleibt so unberührt.
+
+`lauf.json` nennt die Recall-Hülle im Schlüssel `gate` als optionales `"pi_recall"` (Abschnitt „Einrichtung des Gate“).
+
+**Fälle.** Crate `lauf`: `src/gate/tests.rs` (`pi_gets_the_recall_shell_after_the_shell_of_the_gate_only_when_asked`,
+`the_sha256_of_the_pi_recall_shell_is_that_of_its_file_and_of_the_lists`), `src/ablauf/tests.rs`
+(`pi_starts_with_the_recall_shell_only_when_its_file_and_sum_are_right`: Recall stimmt, Recall anders, Recall fehlt, für andere
+schreibbar, Verweis, Ordner; Hülle des Gate fehlt ergibt keinen Start; Konfiguration ohne Schlüssel). Die Testwelt der
+Vertragsfälle nennt keine Recall-Hülle.
+
 
 ## Prüfbarkeit der Fälle
 

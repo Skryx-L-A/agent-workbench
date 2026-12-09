@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "werkbank:start/fassung-1-und-2",
  "title": "Start-Struktur, Fassung 1 und 2",
- "description": "Zwei Formen: $defs/anfrage (Ansicht an Kern-Dienst, ohne sitzung) und $defs/datei (Kern-Dienst an 'Lauf starten', mit sitzung und optional marker). Fassung 2 trägt dazu effort und name, die Datei auch fortsetzung_von; in Fassung 1 sind die drei unbekannte Schlüssel. Nicht im Schema: Größe in Byte, BOM, doppelte JSON-Schlüssel, Pfadlänge in Byte, Harness-Tabelle, Effort-Werte je Harness und Grenze (Stufen 13a und 18), fortsetzung_von gleich sitzung (Stufe 9a), Querverweise auf die Einstellungsdatei und der Fehlercode. Siehe README.md.",
+ "description": "Zwei Formen: $defs/anfrage (Ansicht an Kern-Dienst, ohne sitzung) und $defs/datei (Kern-Dienst an 'Lauf starten', mit sitzung und optional marker). Beide Formen tragen optional projekt (Nachtrag A85). Fassung 2 trägt dazu effort und name, die Datei auch fortsetzung_von; in Fassung 1 sind die drei unbekannte Schlüssel. Nicht im Schema: Größe in Byte, BOM, doppelte JSON-Schlüssel, Pfadlänge in Byte, Harness-Tabelle, Effort-Werte je Harness und Grenze (Stufen 13a und 18), fortsetzung_von gleich sitzung (Stufe 9a), Querverweise auf die Einstellungsdatei und der Fehlercode. Siehe README.md.",
  "$ref": "#/$defs/datei",
  "$defs": {
   "kennung": {
@@ -35,6 +35,17 @@
     "$ref": "#/$defs/kennung"
    },
    "kunde": {
+    "anyOf": [
+     {
+      "type": "null"
+     },
+     {
+      "$ref": "#/$defs/kennung"
+     }
+    ]
+   },
+   "projekt": {
+    "description": "Optional, beide Formen und Fassungen (Nachtrag A85, 04.12.2026): Kennung des Projekts für die Kosten in Geld (Vertrag 8, Abschnitt 8a) oder null; fehlt das Feld, gilt null. Nie ein lesbarer Projektname (A12, A104).",
     "anyOf": [
      {
       "type": "null"
@@ -151,6 +162,9 @@
     "kunde": {
      "$ref": "#/$defs/felder/kunde"
     },
+    "projekt": {
+     "$ref": "#/$defs/felder/projekt"
+    },
     "arbeitsordner": {
      "$ref": "#/$defs/felder/arbeitsordner"
     },
@@ -242,6 +256,9 @@
     },
     "kunde": {
      "$ref": "#/$defs/felder/kunde"
+    },
+    "projekt": {
+     "$ref": "#/$defs/felder/projekt"
     },
     "arbeitsordner": {
      "$ref": "#/$defs/felder/arbeitsordner"

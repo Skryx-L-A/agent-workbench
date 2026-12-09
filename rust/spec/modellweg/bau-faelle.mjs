@@ -27,7 +27,24 @@ const KOERPER_MAX = 33554432;
 const PARALLEL_MAX = 8;
 const TUNNEL_MAX = 32;
 const PFAD = '/v1/chat/completions';
-const ZEILE_FELDER = ['aktionsname', 'betriebsart', 'ergebnis', 'fassung', 'grund', 'host', 'modell', 'pfad', 'route', 'sitzung', 'status', 'token_aus', 'token_ein', 'vorher', 'zeit'];
+const ZEILE_FELDER = ['aktionsname', 'betriebsart', 'einheit', 'ergebnis', 'fassung', 'grund', 'host', 'kosten', 'modell', 'pfad', 'projekt', 'route', 'sitzung', 'startlast',
+  'status', 'token_aus', 'token_ein', 'vorher', 'waehrung', 'zeit'];
+// Kosten in Geld (Abschnitt 8a): vier Optionen, alle oder keine, dazu --projekt; nur Betriebsart 1.
+const KOSTEN_OPT = ['--kosten-preis-ein', '--kosten-preis-aus', '--kosten-waehrung', '--kosten-einheit'];
+const PROJEKT_OPT = '--projekt';
+const PREIS_MAX = 1000000;
+const KOSTEN_MAX = 8589934590000000;
+if (BigInt(U32) * BigInt(PREIS_MAX) * 2n !== BigInt(KOSTEN_MAX) || KOSTEN_MAX > Number.MAX_SAFE_INTEGER) throw new Error('Kostengrenze');
+const WAEHRUNG = /^[A-Z]{3}$/;
+// Kosten eines Aufrufs genau als Ganzzahl (BigInt, dann Number unter 2^53); null ohne Preis, ohne weitergereicht oder ohne Tokens.
+function betrag(a) {
+  const p = a.preis ?? null;
+  if (p === null || a.ergebnis !== 'weitergereicht' || a.token_ein === null || a.token_aus === null) return { kosten: null, waehrung: null, einheit: null };
+  const k = BigInt(a.token_ein) * BigInt(p.preis_ein) + BigInt(a.token_aus) * BigInt(p.preis_aus);
+  if (k > BigInt(KOSTEN_MAX)) throw new Error('Kosten ueber der Grenze');
+  return { kosten: Number(k), waehrung: p.waehrung, einheit: p.einheit };
+}
+const startlastErlaubt = (a) => a.ergebnis === 'weitergereicht' && a.status >= 200 && a.status <= 299;
 
 // eigene Ablehnungen: Code, Status, fester Text
 const ABLEHNUNG = {
@@ -325,15 +342,26 @@ function zeileModellweg(a, vorher) {
   // Ein GET kommt in dieser Betriebsart nie durch Stufe 4 oder 5; nur eine Ablehnung traegt einen Pfad.
   f('pfad', a.pfad === null || (pfadFeldOk(a.pfad) && a.ergebnis === 'abgelehnt'));
   f('host', a.host === null);
+  for (const k of ['projekt', 'startlast', 'preis']) if (!(k in a)) abbruch(`zeile: Feld ${k} fehlt in der Eingabe`);
+  f('projekt', a.projekt === null || (typeof a.projekt === 'string' && KENNUNG.test(a.projekt)));
+  f('startlast', typeof a.startlast === 'boolean' && (!a.startlast || startlastErlaubt(a)));
+  if (a.preis !== null) {
+    const preisOk = (v) => Number.isInteger(v) && v >= 0 && v <= PREIS_MAX;
+    f('preis_ein', preisOk(a.preis.preis_ein));
+    f('preis_aus', preisOk(a.preis.preis_aus));
+    f('waehrung', typeof a.preis.waehrung === 'string' && WAEHRUNG.test(a.preis.waehrung));
+    f('einheit', Number.isInteger(a.preis.einheit) && a.preis.einheit >= 0 && a.preis.einheit <= 9);
+  }
   f('vorher', HEX.test(vorher));
   const zeit = zeitText(a.zeit_ms);
-  return jcs({ aktionsname: 'modellweg.aufruf', betriebsart: a.betriebsart, ergebnis: a.ergebnis, fassung: 2, grund: a.grund, host: a.host, modell: a.modell,
-    pfad: a.pfad, route: a.route, sitzung: a.sitzung, status: a.status, token_aus: a.token_aus, token_ein: a.token_ein, vorher, zeit });
+  return jcs({ aktionsname: 'modellweg.aufruf', betriebsart: a.betriebsart, ...betrag(a), ergebnis: a.ergebnis, fassung: 2, grund: a.grund, host: a.host, modell: a.modell,
+    pfad: a.pfad, projekt: a.projekt, route: a.route, sitzung: a.sitzung, startlast: a.startlast, status: a.status, token_aus: a.token_aus, token_ein: a.token_ein, vorher, zeit });
 }
 function zeileVonHand(a, vorher) {
-  const s = (v) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `"${v}"`);
-  const w = { aktionsname: 'modellweg.aufruf', betriebsart: a.betriebsart, ergebnis: a.ergebnis, fassung: 2, grund: a.grund, host: a.host, modell: a.modell,
-    pfad: a.pfad, route: a.route, sitzung: a.sitzung, status: a.status, token_aus: a.token_aus, token_ein: a.token_ein, vorher, zeit: new Date(a.zeit_ms).toISOString() };
+  const s = (v) => (v === null ? 'null' : typeof v === 'number' || typeof v === 'boolean' ? String(v) : `"${v}"`);
+  const w = { aktionsname: 'modellweg.aufruf', betriebsart: a.betriebsart, ...betrag(a), ergebnis: a.ergebnis, fassung: 2, grund: a.grund, host: a.host, modell: a.modell,
+    pfad: a.pfad, projekt: a.projekt, route: a.route, sitzung: a.sitzung, startlast: a.startlast, status: a.status, token_aus: a.token_aus, token_ein: a.token_ein, vorher,
+    zeit: new Date(a.zeit_ms).toISOString() };
   return `{${ZEILE_FELDER.map((k) => `"${k}":${s(w[k])}`).join(',')}}`;
 }
 
@@ -356,7 +384,8 @@ function argvLesen(argv, erlaubt) {
   const w = new Map();
   for (let i = 0; i < argv.length;) {
     const o = argv[i];
-    if (!(erlaubt.includes(o) || o === '--betriebsart' || MARKER_OPT.includes(o) || o === PFAD_VOLL_OPT || o === ZIEL_OEFF_OPT) || w.has(o)) throw fehler('mw.aufruf');
+    if (!(erlaubt.includes(o) || o === '--betriebsart' || MARKER_OPT.includes(o) || o === PFAD_VOLL_OPT || o === ZIEL_OEFF_OPT || KOSTEN_OPT.includes(o) || o === PROJEKT_OPT)
+      || w.has(o)) throw fehler('mw.aufruf');
     if (SCHALTER.includes(o)) { w.set(o, true); i += 1; continue; }
     if (i + 1 >= argv.length) throw fehler('mw.aufruf');
     w.set(o, argv[i + 1]); i += 2;
@@ -390,11 +419,29 @@ function aufrufLesen(argv) {
   if (!w.has('--betriebsart')) w.set('--betriebsart', 'openai-lokal');
   if (!BETRIEBSARTEN.includes(w.get('--betriebsart'))) throw fehler('mw.betriebsart_unbekannt');
   markerPruefen(w);
-  if ([...w.keys()].filter((k) => !MARKER_OPT.includes(k) && k !== PFAD_VOLL_OPT && k !== ZIEL_OEFF_OPT).length !== OPTIONEN.length + 1) throw fehler('mw.aufruf');
+  w.kosten = kostenLesen(w);
+  if ([...w.keys()].filter((k) => !MARKER_OPT.includes(k) && k !== PFAD_VOLL_OPT && k !== ZIEL_OEFF_OPT && !KOSTEN_OPT.includes(k) && k !== PROJEKT_OPT).length
+    !== OPTIONEN.length + 1) throw fehler('mw.aufruf');
   if (!PFAD_ABS(w.get('--socket'), 107) || w.get('--socket-rechte') !== '0600' || !zielTeile(w.get('--ziel')) || !MODELL.test(w.get('--modell'))
     || !PFAD_ABS(w.get('--schluessel-datei'), 1024) || !KENNUNG.test(w.get('--sitzung')) || !KENNUNG.test(w.get('--route'))
     || !PFAD_ABS(w.get('--protokoll'), 1024)) throw fehler('mw.aufruf');
   return w;
+}
+// Abschnitt 8a: die vier Kosten-Optionen alle oder keine, jede Zahl ASCII-Ziffern ohne Vorzeichen und ohne fuehrende Null.
+function kostenLesen(w) {
+  const da = KOSTEN_OPT.map((o) => w.has(o));
+  const projekt = w.has(PROJEKT_OPT) ? w.get(PROJEKT_OPT) : null;
+  if (projekt !== null && !KENNUNG.test(projekt)) throw fehler('mw.aufruf');
+  if (da.every((x) => !x)) return { preis: null, projekt };
+  if (!da.every((x) => x)) throw fehler('mw.aufruf');
+  const zahl = (v, stellen, max) => {
+    if (!new RegExp(`^(0|[1-9][0-9]{0,${stellen - 1}})$`).test(v) || Number(v) > max) throw fehler('mw.aufruf');
+    return Number(v);
+  };
+  const waehrung = w.get(KOSTEN_OPT[2]);
+  if (!WAEHRUNG.test(waehrung)) throw fehler('mw.aufruf');
+  return { preis: { preis_ein: zahl(w.get(KOSTEN_OPT[0]), 7, PREIS_MAX), preis_aus: zahl(w.get(KOSTEN_OPT[1]), 7, PREIS_MAX), waehrung,
+    einheit: zahl(w.get(KOSTEN_OPT[3]), 1, 9) }, projekt };
 }
 function schluesselLesen(d) {
   if (d.art === 'fehlt' || d.art !== 'datei' || !d.eigen || d.modus !== '0600') throw fehler('mw.schluessel_datei');
@@ -457,6 +504,8 @@ const ANFRAGEN = [
   ['reihenfolge_pfad_vor_methode', 'GET auf einen fremden Pfad: der Pfad zaehlt zuerst', LAGE, roh('GET', '/admin', [['Host', 'x']], ''), { code: 'mw.pfad_unbekannt' }],
 ];
 
+// Die Kostenfelder einer Zeile ohne Kosten-Optionen (Abschnitt 8a).
+const OHNE_KOSTEN = { projekt: null, kosten: null, waehrung: null, einheit: null };
 function baueAnfragen() {
   const faelle = [];
   for (const [name, beschreibung, lage, r, erw] of ANFRAGEN) {
@@ -473,7 +522,7 @@ function baueAnfragen() {
     if (ist.an_ziel && ist.an_ziel.split(`Bearer ${SCHL}`).length !== 2) abbruch(`anfrage ${name}: Schluessel nicht genau einmal`);
     const e = erw.code
       ? { ziel_beruehrt: false, status: ABLEHNUNG[erw.code][0], koerper: fehlerKoerper(erw.code),
-        zeile: { ergebnis: 'abgelehnt', grund: erw.code, status: ABLEHNUNG[erw.code][0], pfad: pfadInZeile(pfad, 'abgelehnt', null), host: null } }
+        zeile: { ergebnis: 'abgelehnt', grund: erw.code, status: ABLEHNUNG[erw.code][0], pfad: pfadInZeile(pfad, 'abgelehnt', null), host: null, ...OHNE_KOSTEN, startlast: false } }
       : { ziel_beruehrt: true, an_ziel: erw.an_ziel };
     if (erw.code === 'mw.protokoll_fehlt') e.zeile = null;
     faelle.push({ name, beschreibung, lage, anfrage: r, erwartet: e });
@@ -548,7 +597,8 @@ function baueAntworten() {
     if (ist.art === 'antwort' && ist.koerper !== ziel.teile.join('')) abbruch(`antwort ${name}: Koerper nicht unveraendert`);
     const ergErw = ist.art === 'antwort' ? 'weitergereicht' : 'leck_gesperrt';
     if (ergErw !== ergebnis) abbruch(`antwort ${name}: Ergebnis ${ergErw}`);
-    faelle.push({ name, beschreibung, ziel, erwartet: { an_harness: ist, zeile: { ergebnis, grund: ergebnis === 'leck_gesperrt' ? 'mw.leck_gesperrt' : null, status: ist.status, ...tok, pfad: pfadInZeile(pfadFeld(PFAD, false), ergebnis, 'POST'), host: null } } });
+    faelle.push({ name, beschreibung, ziel, erwartet: { an_harness: ist, zeile: { ergebnis, grund: ergebnis === 'leck_gesperrt' ? 'mw.leck_gesperrt' : null, status: ist.status, ...tok, pfad: pfadInZeile(pfadFeld(PFAD, false), ergebnis, 'POST'), host: null,
+      ...OHNE_KOSTEN, startlast: startlastErlaubt({ ergebnis, status: ist.status }) } } });
   }
   return { fassung: 1, hinweis: 'Vertrag 8, Abschnitte 7 und 11 (Betriebsart openai-lokal). Schluessel der Lage: ' + SCHL + ' (erfunden). ziel.teile sind die Teile des Koerpers in der Reihenfolge des Eintreffens (latin1). an_harness: antwort (Status, Koepfe ausser der Rahmung, Koerper), ersetzt (eigene 502) oder abgerissen (gesendet = Bytes vor dem Abriss).', schluessel: SCHL, faelle };
 }
@@ -697,7 +747,8 @@ function baueAufrufWindows() {
 
 function baueZeile() {
   const T0 = Date.UTC(2026, 10, 20, 15, 0, 0, 0);
-  const B = { zeit_ms: T0, betriebsart: 'openai-lokal', sitzung: 's-2', route: 'lokal-beispiel', modell: MOD, ergebnis: 'weitergereicht', grund: null, status: 200, token_ein: 9, token_aus: 3, pfad: null, host: null };
+  const B = { zeit_ms: T0, betriebsart: 'openai-lokal', sitzung: 's-2', route: 'lokal-beispiel', modell: MOD, ergebnis: 'weitergereicht', grund: null, status: 200, token_ein: 9, token_aus: 3, pfad: null, host: null,
+    projekt: null, startlast: false, preis: null };
   const Z = [
     ['weitergereicht', 'Antwort 200 mit usage', B, NULL64, null],
     ['ohne_tokens', 'Antwort ohne usage', { ...B, token_ein: null, token_aus: null }, NULL64, null],
@@ -2304,6 +2355,218 @@ function baueEingang() {
   return { fassung: 1, hinweis: 'Vertrag 8, Abschnitt 17a.3 (Eingang unter Windows, Nachtrag E1 und Punkt Schein je Anfrage; Betriebsart openai-lokal). lage.schein ist der Schein des Laufs (erfundener Testwert), lage.sitzung die eigene Sitzung. lage.plattform ist die Antwort des Plattformdienstes auf peer (RFC 8785; null: die Frage scheitert), nach_frist true: sie kommt erst nach 500 ms. anfrage und an_ziel sind die Bytes (latin1) der HTTP-Anfrage; das Ziel antwortet 200 mit {}. ziel_beruehrt false heisst: keine Verbindung zum Ziel. antwort null heisst: die Verbindung schliesst ohne ein Byte; sonst Status und Koerper der Antwort an den Harness. zeile nennt die Felder ergebnis, grund, status und pfad der einen Protokollzeile. Der Schein steht nie in an_ziel und nie in der Zeile.', faelle };
 }
 
+// --- Abschnitt 8a: Kosten in Geld (A85) ---
+
+// Auswertung der Handrechnung je Kette (Vertrag kosten-auswertung legt die Abfrage fest; hier nur die Summen zum Nachrechnen):
+// nur Zeilen mit kosten; Gruppen je Waehrung und Einheit; die Gruppe null zuletzt.
+function kostenAuswertung(aufrufe) {
+  const zeilen = []; const worker = new Map(); const projekt = new Map(); const start = new Map(); const gesamt = new Map();
+  let ohne = 0;
+  const schl = (...t) => JSON.stringify(t);
+  aufrufe.forEach((a, nr) => {
+    const b = betrag(a);
+    if (b.kosten === null) { ohne++; return; }
+    zeilen.push({ nr, sitzung: a.sitzung, projekt: a.projekt, startlast: a.startlast, kosten: b.kosten, waehrung: b.waehrung, einheit: b.einheit });
+    for (const [tab, name, wert] of [[worker, 'sitzung', a.sitzung], [projekt, 'projekt', a.projekt]]) {
+      const k = schl(wert, b.waehrung, b.einheit);
+      if (!tab.has(k)) tab.set(k, { [name]: wert, waehrung: b.waehrung, einheit: b.einheit, aufrufe: 0, start: 0, arbeit: 0, summe: 0 });
+      const g = tab.get(k); g.aufrufe++; g[a.startlast ? 'start' : 'arbeit'] += b.kosten; g.summe += b.kosten;
+    }
+    if (a.startlast) {
+      const k = schl(b.waehrung, b.einheit);
+      if (!start.has(k)) start.set(k, { waehrung: b.waehrung, einheit: b.einheit, sitzungen: 0, summe: 0 });
+      start.get(k).sitzungen++; start.get(k).summe += b.kosten;
+    }
+    const k = schl(b.waehrung, b.einheit);
+    if (!gesamt.has(k)) gesamt.set(k, { waehrung: b.waehrung, einheit: b.einheit, summe: 0 });
+    gesamt.get(k).summe += b.kosten;
+  });
+  const sortiert = (tab, name) => [...tab.values()].sort((x, y) => (x[name] === null) - (y[name] === null) || String(x[name]).localeCompare(String(y[name]))
+    || x.waehrung.localeCompare(y.waehrung) || x.einheit - y.einheit);
+  const summen = [...gesamt.values(), ...start.values()].map((g) => g.summe);
+  if (summen.some((s) => !Number.isSafeInteger(s))) abbruch('kosten: Summe ueber 2^53');
+  return { aufrufe: zeilen, je_worker: sortiert(worker, 'sitzung'), je_projekt: sortiert(projekt, 'projekt'),
+    startlast: [...start.values()], gesamt: [...gesamt.values()], ohne_kosten: ohne };
+}
+
+function baueKosten() {
+  const T0 = Date.UTC(2026, 11, 4, 10, 0, 0, 0);
+  const PREIS = { preis_ein: 3000, preis_aus: 15000, waehrung: 'EUR', einheit: 9 };
+  const auf = (ms, sitzung, projekt, ein, aus, extra = {}) => ({ zeit_ms: ms, betriebsart: 'openai-lokal', sitzung, route: 'lokal-beispiel', modell: MOD,
+    ergebnis: 'weitergereicht', grund: null, status: 200, token_ein: ein, token_aus: aus, pfad: null, host: null, projekt, startlast: false, preis: PREIS, ...extra });
+  const abgelehnt = { ergebnis: 'abgelehnt', grund: 'mw.pfad_unbekannt', status: 404, pfad: '/v1/models' };
+  // Startlast je Sitzung: die erste Zeile mit weitergereicht und 2xx (Abschnitt 8a, Punkt 4).
+  const startlast = (liste) => { const da = new Set(); return liste.map((a) => { const s = startlastErlaubt(a) && !da.has(a.sitzung); if (s) da.add(a.sitzung); return { ...a, startlast: s }; }); };
+  const wert = (o, pfad) => pfad.split('.').reduce((x, t) => (x === undefined ? x : x[/^\d+$/.test(t) ? Number(t) : t]), o);
+  const kette = (name, beschreibung, aufrufe0, hand) => {
+    const aufrufe = startlast(aufrufe0);
+    let inhalt = ''; let vorher = NULL64; const rueck = [];
+    for (const a of aufrufe) {
+      const z = zeileModellweg(a, vorher);
+      if (zeileVonHand(a, vorher) !== z) abbruch(`kosten ${name}: jcs und Handform weichen ab`);
+      if (Object.keys(JSON.parse(z)).length !== 20) abbruch(`kosten ${name}: nicht 20 Felder`);
+      inhalt += z + '\n'; vorher = sha(z); rueck.push(vorher);
+    }
+    const auswertung = kostenAuswertung(aufrufe);
+    for (const [pfad, soll] of Object.entries(hand)) if (jcs(wert(auswertung, pfad)) !== jcs(soll)) abbruch(`kosten ${name}: ${pfad} ist ${jcs(wert(auswertung, pfad))}, Handrechnung ${jcs(soll)}`);
+    return { name, beschreibung, datei: 'gateway-2026-12.jsonl', anfang: '', aufrufe,
+      erwartet: { rueckgaben: rueck, inhalt, pruefe: { bruch: null, letzte: vorher, ok: true, zeilen: aufrufe.length }, auswertung } };
+  };
+  const ketten = [
+    kette('a85_handrechnung', 'A85: Startlast 100000 Eingabetoken je Sitzung, drei Aufrufe von zwei Workern (s-1 in p-1, s-2 in p-2); Abweichung 0',
+      [auf(T0, 's-1', 'p-1', 100000, 0), auf(T0 + 1000, 's-2', 'p-2', 100000, 0), auf(T0 + 2000, 's-1', 'p-1', 1200, 300),
+        auf(T0 + 3000, 's-2', 'p-2', 800, 100), auf(T0 + 4000, 's-1', 'p-1', 2000, 500)],
+      { 'aufrufe.0.kosten': 300000000, 'aufrufe.2.kosten': 8100000, 'aufrufe.3.kosten': 3900000, 'aufrufe.4.kosten': 13500000,
+        'je_worker.0.start': 300000000, 'je_worker.0.arbeit': 21600000, 'je_worker.0.summe': 321600000,
+        'je_worker.1.start': 300000000, 'je_worker.1.arbeit': 3900000, 'je_worker.1.summe': 303900000,
+        'je_projekt.0.summe': 321600000, 'je_projekt.1.summe': 303900000,
+        'startlast.0.summe': 600000000, 'startlast.0.sitzungen': 2, 'gesamt.0.summe': 625500000, ohne_kosten: 0 }),
+    kette('projekt_mit_zwei_workern', 'drei Sitzungen, zwei davon in p-2: je Projekt ist nicht je Worker',
+      [auf(T0, 's-1', 'p-1', 100000, 0), auf(T0 + 1000, 's-2', 'p-2', 100000, 0), auf(T0 + 2000, 's-3', 'p-2', 100000, 0),
+        auf(T0 + 3000, 's-2', 'p-2', 800, 100), auf(T0 + 4000, 's-3', 'p-2', 500, 40)],
+      { 'je_worker.2.summe': 302100000, 'je_projekt.1.aufrufe': 4, 'je_projekt.1.start': 600000000, 'je_projekt.1.arbeit': 6000000,
+        'je_projekt.1.summe': 606000000, 'startlast.0.sitzungen': 3, 'gesamt.0.summe': 906000000 }),
+    kette('startlast_nach_ablehnung_und_401', 'erst eine eigene Ablehnung, dann 401 vom Ziel ohne usage; der erste 2xx ist die Startlast',
+      [auf(T0, 's-1', 'p-1', null, null, abgelehnt), auf(T0 + 1000, 's-1', 'p-1', null, null, { status: 401 }),
+        auf(T0 + 2000, 's-1', 'p-1', 100000, 0), auf(T0 + 3000, 's-1', 'p-1', 1200, 300)],
+      { 'aufrufe.0.nr': 2, 'aufrufe.0.startlast': true, 'aufrufe.1.startlast': false, 'startlast.0.summe': 300000000, ohne_kosten: 2 }),
+    kette('startlast_ohne_usage', 'der erste 2xx liefert keine usage: er bleibt die Startlast mit kosten null; der naechste Aufruf ist keine Startlast',
+      [auf(T0, 's-1', 'p-1', null, null), auf(T0 + 1000, 's-1', 'p-1', 1200, 300)],
+      { 'aufrufe.0.startlast': false, startlast: [], 'je_worker.0.start': 0, 'je_worker.0.arbeit': 8100000, ohne_kosten: 1 }),
+    kette('ohne_preis', 'ohne die Kosten-Optionen (kein Eintrag fuer Route und Modell oder kosten.mitschreiben false): Tokenfelder wie heute, kosten, waehrung und einheit null',
+      [auf(T0, 's-1', 'p-1', 100000, 0, { preis: null }), auf(T0 + 1000, 's-1', 'p-1', 1200, 300, { preis: null })],
+      { aufrufe: [], je_worker: [], je_projekt: [], startlast: [], gesamt: [], ohne_kosten: 2 }),
+    kette('ohne_projekt', 'ohne --projekt: projekt null; die Handrechnung fuehrt die Gruppe null zuletzt',
+      [auf(T0, 's-1', null, 100000, 0), auf(T0 + 1000, 's-2', 'p-1', 100000, 0)],
+      { 'je_projekt.0.projekt': 'p-1', 'je_projekt.1.projekt': null, 'je_projekt.1.summe': 300000000 }),
+  ];
+
+  // Zeile an der Grenze und ungueltige Zeilen (Fehlerfolge Abschnitt 8a)
+  const grenze = auf(T0, 's-1', 'p-1', U32, U32, { startlast: true, preis: { preis_ein: PREIS_MAX, preis_aus: PREIS_MAX, waehrung: 'EUR', einheit: 0 } });
+  const gz = zeileModellweg(grenze, NULL64);
+  if (JSON.parse(gz).kosten !== KOSTEN_MAX) abbruch('kosten: Grenze');
+  const zeilen = [{ name: 'grenze_genau', beschreibung: 'Tokens 4294967295 und Preise 1000000: kosten 8589934590000000 < 2^53, genau', aufruf: grenze, vorher: NULL64,
+    erwartet: { zeile: gz, sha256: sha(gz) } }];
+  const basis = auf(T0, 's-1', 'p-1', 1200, 300);
+  const ungueltig = [];
+  for (const [name, aend, code] of [
+    ['projekt_form', { projekt: 'P-1' }, 'feld_ungueltig:projekt'],
+    ['projekt_leer', { projekt: '' }, 'feld_ungueltig:projekt'],
+    ['startlast_kein_wahrheitswert', { startlast: null }, 'feld_ungueltig:startlast'],
+    ['startlast_bei_ablehnung', { ...abgelehnt, token_ein: null, token_aus: null, startlast: true }, 'feld_ungueltig:startlast'],
+    ['preis_ueber_grenze', { preis: { ...PREIS, preis_ein: 1000001 } }, 'feld_ungueltig:preis_ein'],
+    ['waehrung_klein', { preis: { ...PREIS, waehrung: 'eur' } }, 'feld_ungueltig:waehrung'],
+    ['einheit_zehn', { preis: { ...PREIS, einheit: 10 } }, 'feld_ungueltig:einheit'],
+  ]) {
+    const a = { ...basis, ...aend };
+    let ist = null;
+    try { zeileModellweg(a, NULL64); } catch (x) { if (!(x instanceof Fehler)) throw x; ist = x.message; }
+    if (ist !== code) abbruch(`kosten ${name}: Modell ${ist} gegen ${code}`);
+    ungueltig.push({ name, aufruf: a, vorher: NULL64, erwartet: { fehler: code } });
+  }
+
+  // Aufruf (Abschnitte 4 und 8a)
+  const B1 = ['--socket', '/run/user/1000/wb/s-2/modell.sock', '--socket-rechte', '0600', '--ziel', ZIEL_FIRMA, '--modell', MOD,
+    '--schluessel-datei', '/home/beispiel/.config/wb/modellweg.schluessel', '--sitzung', 's-2', '--route', 'lokal-beispiel', '--protokoll', '/home/beispiel/.local/state/wb/protokoll'];
+  const B2 = ['--betriebsart', 'kopf-einsetzen', '--socket', '/run/user/1000/wb/s-1/modell.sock', '--socket-rechte', '0600', '--sitzung', 's-1', '--route', 'cloud-beispiel',
+    '--protokoll', '/srv/beispiel/.local/state/wb/protokoll', '--zielliste', '/run/user/1000/wb/s-1/zielliste.json', '--ca-schluessel', '/run/user/1000/wb/s-1/ca.key',
+    '--ca-zertifikat', '/run/user/1000/wb/s-1/ca.crt'];
+  const K = ['--kosten-preis-ein', '3000', '--kosten-preis-aus', '15000', '--kosten-waehrung', 'EUR', '--kosten-einheit', '9'];
+  const GUT = { bis_schritt: 'aufruf_gut' };
+  const fehlerErw = (code) => ({ exit: 64, stderr: `${code}: ${START_CODES[code][1]}\n`, stdout: '' });
+  const setze = (liste, opt, w) => { const l = [...liste]; l[l.indexOf(opt) + 1] = w; return l; };
+  const F = 'mw.aufruf';
+  const faelle = [
+    ['kosten_gueltig', 'die vier Kosten-Optionen', [...B1, ...K], null, PREIS],
+    ['kosten_vorn', 'die vier Kosten-Optionen vor den Pflichtoptionen', [...K, ...B1], null],
+    ['kosten_mit_projekt', 'Kosten-Optionen und --projekt', [...B1, ...K, '--projekt', 'p-1'], null],
+    ['projekt_allein', '--projekt ohne Kosten-Optionen: gueltig, kosten bleiben null', [...B1, '--projekt', 'p-1'], null],
+    ['ohne_kosten', 'ohne Kosten-Optionen: wie bisher', B1, null],
+    ['preis_null', 'Preis 0 ist gueltig (kostenfreie Route)', setze(setze([...B1, ...K], '--kosten-preis-ein', '0'), '--kosten-preis-aus', '0'), null],
+    ['preis_grenze', 'Preis 1000000 ist gueltig', setze([...B1, ...K], '--kosten-preis-ein', '1000000'), null],
+    ['einheit_null', 'Einheit 0 ist gueltig', setze([...B1, ...K], '--kosten-einheit', '0'), null],
+    ['kosten_unvollstaendig_eins', 'nur --kosten-preis-ein', [...B1, ...K.slice(0, 2)], F],
+    ['kosten_unvollstaendig_drei', 'ohne --kosten-einheit', [...B1, ...K.slice(0, 6)], F],
+    ['kosten_doppelt', '--kosten-preis-ein zweimal', [...B1, ...K, '--kosten-preis-ein', '3000'], F],
+    ['kosten_gleichzeichen', '--kosten-preis-ein=3000', [...B1, '--kosten-preis-ein=3000', ...K.slice(2)], F],
+    ['kosten_ohne_wert', '--kosten-einheit am Ende ohne Wert', [...B1, ...K.slice(0, 6), '--kosten-einheit'], F],
+    ['preis_ueber_grenze', 'Preis 1000001', setze([...B1, ...K], '--kosten-preis-aus', '1000001'), F],
+    ['preis_negativ', 'Preis -1', setze([...B1, ...K], '--kosten-preis-ein', '-1'), F],
+    ['preis_plus', 'Preis +3000', setze([...B1, ...K], '--kosten-preis-ein', '+3000'), F],
+    ['preis_fuehrende_null', 'Preis 03000', setze([...B1, ...K], '--kosten-preis-ein', '03000'), F],
+    ['preis_bruch', 'Preis 3000.5', setze([...B1, ...K], '--kosten-preis-ein', '3000.5'), F],
+    ['preis_exponent', 'Preis 3e3', setze([...B1, ...K], '--kosten-preis-ein', '3e3'), F],
+    ['preis_leer', 'Preis leer', setze([...B1, ...K], '--kosten-preis-ein', ''), F],
+    ['preis_leerzeichen', 'Preis mit Leerzeichen', setze([...B1, ...K], '--kosten-preis-ein', ' 3000'), F],
+    ['preis_unicode_ziffer', 'Preis mit arabisch-indischen Ziffern', setze([...B1, ...K], '--kosten-preis-ein', '٣٠٠٠'), F],
+    ['waehrung_klein', 'Waehrung eur', setze([...B1, ...K], '--kosten-waehrung', 'eur'), F],
+    ['waehrung_vier', 'Waehrung EURO', setze([...B1, ...K], '--kosten-waehrung', 'EURO'), F],
+    ['waehrung_zeichen', 'Waehrung mit Eurozeichen', setze([...B1, ...K], '--kosten-waehrung', '€'), F],
+    ['einheit_zehn', 'Einheit 10', setze([...B1, ...K], '--kosten-einheit', '10'), F],
+    ['einheit_negativ', 'Einheit -1', setze([...B1, ...K], '--kosten-einheit', '-1'), F],
+    ['einheit_fuehrende_null', 'Einheit 09', setze([...B1, ...K], '--kosten-einheit', '09'), F],
+    ['projekt_gross', '--projekt P-1 (keine Kennung)', [...B1, '--projekt', 'P-1'], F],
+    ['projekt_leer', '--projekt leer', [...B1, '--projekt', ''], F],
+    ['projekt_lang', '--projekt mit 65 Zeichen', [...B1, '--projekt', 'p'.repeat(65)], F],
+    ['projekt_doppelt', '--projekt zweimal', [...B1, '--projekt', 'p-1', '--projekt', 'p-2'], F],
+  ];
+  const aufruf = [];
+  for (const [name, beschreibung, argv, code, preis] of faelle) {
+    let ist; let w = null;
+    try { w = aufrufLesen(argv); ist = null; } catch (x) { if (!(x instanceof Fehler)) throw x; ist = x.message; }
+    if (ist !== code) abbruch(`kosten aufruf ${name}: Modell ${ist} gegen ${code}`);
+    const fall = { name, beschreibung, argv, erwartet: code === null ? GUT : fehlerErw(code) };
+    if (preis) {
+      if (jcs(w.kosten.preis) !== jcs(preis)) abbruch(`kosten aufruf ${name}: Preis ${jcs(w.kosten.preis)}`);
+      fall.erwartet_preis = preis;
+    }
+    aufruf.push(fall);
+  }
+  // Betriebsart 2: wo sie nicht gebaut ist, entscheidet die Betriebsart; wo sie gebaut ist, sind die Optionen fremd.
+  for (const [name, beschreibung, argv] of [['kosten_in_zwei', 'Kosten-Optionen in Betriebsart 2', [...B2, ...K]], ['projekt_in_zwei', '--projekt in Betriebsart 2', [...B2, '--projekt', 'p-1']]]) {
+    const code = (f) => { try { f(argv); return null; } catch (x) { if (!(x instanceof Fehler)) throw x; return x.message; } };
+    // Wo Betriebsart 2 nicht gebaut ist, kennt der Aufruf ihre Optionen trotzdem und nennt die Betriebsart (wie betriebsart_kopf_einsetzen in aufruf.json).
+    const nichtGebaut = (a) => {
+      const w = argvLesen(a, [...OPTIONEN2, ...OPTIONEN]);
+      if (!BETRIEBSARTEN.includes(w.get('--betriebsart') ?? 'openai-lokal')) throw fehler('mw.betriebsart_unbekannt');
+      return w;
+    };
+    if (code(nichtGebaut) !== 'mw.betriebsart_unbekannt' || code(aufrufLesen2) !== 'mw.aufruf') abbruch(`kosten aufruf ${name}`);
+    aufruf.push({ name, beschreibung, argv, erwartet: fehlerErw('mw.betriebsart_unbekannt'), erwartet_gebaut: fehlerErw('mw.aufruf') });
+  }
+
+  // Vorschlag an Vertrag 1 (OPEN 70): was Lauf starten weiterreicht; kein Pruefgegenstand dieses Vertrags.
+  const PREISE = { waehrung: 'EUR', einheit: 9, routen: { 'lokal-beispiel': [{ modell: MOD, preis_ein: 3000, preis_aus: 15000 }],
+    'fremd-beispiel': [{ modell: MOD, preis_ein: 1, preis_aus: 1 }] } };
+  const weiterreichen = (kosten, sitzung) => {
+    const e = kosten.preise.routen?.[sitzung.route]?.find((x) => x.modell === sitzung.modell);
+    const aus = kosten.mitschreiben && e && sitzung.betriebsart === 'openai-lokal'
+      ? ['--kosten-preis-ein', String(e.preis_ein), '--kosten-preis-aus', String(e.preis_aus), '--kosten-waehrung', kosten.preise.waehrung, '--kosten-einheit', String(kosten.preise.einheit)] : [];
+    return sitzung.projekt && sitzung.betriebsart === 'openai-lokal' ? [...aus, '--projekt', sitzung.projekt] : aus;
+  };
+  const S1 = { betriebsart: 'openai-lokal', route: 'lokal-beispiel', modell: MOD, projekt: 'p-1' };
+  const weiter = [
+    ['eintrag_passt', { preise: PREISE, mitschreiben: true }, S1, [...K, '--projekt', 'p-1']],
+    ['mitschreiben_aus', { preise: PREISE, mitschreiben: false }, S1, ['--projekt', 'p-1']],
+    ['modell_ohne_eintrag', { preise: PREISE, mitschreiben: true }, { ...S1, modell: 'lokal-beispiel/modell-b' }, ['--projekt', 'p-1']],
+    ['route_ohne_eintrag', { preise: { waehrung: 'EUR', einheit: 9, routen: { 'fremd-beispiel': PREISE.routen['fremd-beispiel'] } }, mitschreiben: true }, { ...S1, projekt: null }, []],
+    ['vorgabe_leer', { preise: {}, mitschreiben: true }, S1, ['--projekt', 'p-1']],
+    ['betriebsart_zwei', { preise: PREISE, mitschreiben: true }, { ...S1, betriebsart: 'kopf-einsetzen' }, []],
+  ].map(([name, kosten, sitzung, soll]) => {
+    if (jcs(weiterreichen(kosten, sitzung)) !== jcs(soll)) abbruch(`kosten weiterreichen ${name}`);
+    return { name, kosten, sitzung, erwartet_argv_zusatz: soll };
+  });
+
+  return { fassung: 1, hinweis: 'Vertrag 8, Abschnitt 8a (Kosten in Geld, A85). aufruf: argv nach dem Programmnamen wie in aufruf.json; erwartet_preis nennt die Werte, '
+    + 'die der Aufruf traegt. zeilen und ungueltig: Felder von Modellweg der Betriebsart 1 mit projekt, startlast und preis (null: keine Kosten-Optionen); die Bibliothek '
+    + 'rechnet kosten selbst. ketten: Folgen auf einen leeren Abschnitt mit rueckgaben, inhalt (Bytes mit LF), pruefe (Ausgabe von kette pruefe) und auswertung '
+    + '(Handrechnung; die Abfrage legt kosten-auswertung fest). Kosten in 10^-einheit der Waehrung, genau, ohne Rundung. Die Ketten laufen auch durch den Dienst: '
+    + 'je Sitzung ein Dienst mit den Kosten-Optionen der Kette, die Antwort des Ziels traegt usage mit den Tokens des Aufrufs. weiterreichen ist ein Vorschlag an Vertrag 1 '
+    + 'und kein Pruefgegenstand dieses Vertrags.',
+  codes: { 'mw.aufruf': START_CODES['mw.aufruf'], 'mw.betriebsart_unbekannt': START_CODES['mw.betriebsart_unbekannt'] },
+  aufruf, zeilen, ungueltig, ketten, weiterreichen: weiter };
+}
+
 // --- schreiben oder vergleichen ---
 
 // --- Pipe des Dienstteils unter Windows (Abschnitt 17a.10, Nachtrag CA1): nicht gebaut; jeder Fall ist rot bis zum Bau ---
@@ -2608,6 +2871,7 @@ const dateien = {
   ...baueKopf(),
   'faelle/probelauf-websocket.json': baueProbelaufWs(),
   'faelle/dienstteil.json': baueDienstteil(),
+  'faelle/kosten.json': baueKosten(),
 };
 const ausgabe = Object.fromEntries(Object.entries(dateien).map(([k, v]) => [k, JSON.stringify(v, null, 1) + '\n']));
 if (process.argv.includes('--pruefen')) {

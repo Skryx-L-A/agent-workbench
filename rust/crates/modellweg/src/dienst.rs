@@ -3,8 +3,8 @@
 
 use std::io::{Read, Write};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use crate::Betriebsart;
@@ -14,6 +14,7 @@ use crate::betriebsart::Regeln;
 use crate::betriebsart::openai_lokal::{OpenaiLokal, Optionen};
 use crate::codes::Code;
 use crate::http::{self, KoerperLeser, Lesefehler};
+use crate::kosten::{self, Kosten};
 use crate::pfad::pfad_feld;
 use crate::probelauf::Zaehlung;
 use crate::protokoll::{self, Modellweg};
@@ -77,6 +78,11 @@ pub struct Dienst {
     regeln: Box<dyn Regeln>,
     verbinder: Box<dyn Verbinder>,
     betrieb: Betrieb,
+    /// The cost options of the call (section 8a).
+    kosten: Kosten,
+    /// Whether no line of this process was the start load yet (section 8a, item 4). Held while a line is appended, so
+    /// the order of the lines decides.
+    startlast_offen: Mutex<bool>,
 }
 
 impl Server for Dienst {
@@ -101,7 +107,16 @@ impl Dienst {
             lage,
             verbinder,
             betrieb: Betrieb::neu(uhr),
+            kosten: Kosten::default(),
+            startlast_offen: Mutex::new(true),
         }
+    }
+
+    /// The service with the cost options of the call (section 8a): the price and the project of each line.
+    #[must_use]
+    pub fn mit_kosten(mut self, kosten: Kosten) -> Self {
+        self.kosten = kosten;
+        self
     }
 
     /// Waits until fewer than [`FAEDEN_MAX`] connections are served and takes a place.
@@ -313,9 +328,24 @@ impl Dienst {
             token_aus,
             pfad: pfad.filter(|_| a.ergebnis == "abgelehnt"),
             host: None,
+            projekt: self.kosten.projekt.clone(),
+            startlast: false,
+            preis: self.kosten.preis.clone(),
+        };
+        // The first line of the process with a success of the target is the start load (section 8a, item 4). The lock is
+        // held over the append, so the start load is the first such line in the chain, and a failed append keeps it open.
+        let mut offen = self
+            .startlast_offen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let m = Modellweg {
+            startlast: kosten::ist_startlast(*offen, &m.ergebnis, m.status),
+            ..m
         };
         if protokoll::anhaengen_modellweg(&self.lage.protokoll, &m).is_err() {
             self.betrieb.protokoll_kaputt.store(true, Ordering::SeqCst);
+        } else if m.startlast {
+            *offen = false;
         }
     }
 }

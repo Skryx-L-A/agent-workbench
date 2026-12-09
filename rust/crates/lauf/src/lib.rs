@@ -41,6 +41,7 @@ pub mod kind;
 #[cfg(unix)]
 pub mod konfig;
 pub mod konfig_form;
+pub mod kostenoptionen;
 #[cfg(unix)]
 pub mod marke;
 pub mod marke_regel;

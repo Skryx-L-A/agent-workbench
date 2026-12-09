@@ -11,6 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::Betriebsart;
 use crate::aufruf::{kennung_ok, modell_ok};
+use crate::kosten::{self, Preis};
 use crate::pfad::pfad_feld_ok;
 
 /// The name of the line type.
@@ -46,6 +47,49 @@ pub struct Modellweg {
     pub pfad: Option<String>,
     /// The host of the bound target; in this mode always `None`, so both forms carry the same fields.
     pub host: Option<String>,
+    /// The project identifier from `--projekt`, or `None` (section 8a).
+    pub projekt: Option<String>,
+    /// The line is the start load of the process (section 8a, item 4).
+    pub startlast: bool,
+    /// The price from the cost options, or `None`; the library computes `kosten` from it (section 8a).
+    pub preis: Option<Preis>,
+}
+
+impl Modellweg {
+    /// `kosten`, `waehrung` and `einheit` of the line (section 8a): all three with a price, `weitergereicht` and both
+    /// token fields, else none.
+    fn betrag(&self) -> Option<(u64, &str, u64)> {
+        let preis = self.preis.as_ref()?;
+        if self.ergebnis != "weitergereicht" {
+            return None;
+        }
+        let kosten = preis.kosten(self.token_ein?, self.token_aus?)?;
+        Some((kosten, &preis.waehrung, preis.einheit))
+    }
+}
+
+/// The checks of the cost fields in the order of section 8a: `projekt`, `startlast`, `preis_ein`, `preis_aus`,
+/// `waehrung`, `einheit`.
+fn pruefe_kosten(m: &Modellweg) -> Result<(), Fehler> {
+    let feld = |gut: bool, name: &'static str| {
+        if gut {
+            Ok(())
+        } else {
+            Err(Fehler::FeldUngueltig(name))
+        }
+    };
+    feld(m.projekt.as_deref().is_none_or(kennung_ok), "projekt")?;
+    feld(
+        !m.startlast || kosten::ist_startlast(true, &m.ergebnis, m.status),
+        "startlast",
+    )?;
+    if let Some(p) = &m.preis {
+        feld(p.preis_ein <= kosten::PREIS_MAX, "preis_ein")?;
+        feld(p.preis_aus <= kosten::PREIS_MAX, "preis_aus")?;
+        feld(kosten::waehrung_ok(&p.waehrung), "waehrung")?;
+        feld(p.einheit <= 9, "einheit")?;
+    }
+    Ok(())
 }
 
 /// The codes that fit a result.
@@ -107,7 +151,8 @@ fn pruefe(m: &Modellweg) -> Result<(), Fehler> {
             .is_none_or(|p| pfad_feld_ok(p) && m.ergebnis == "abgelehnt"),
         "pfad",
     )?;
-    feld(m.host.is_none(), "host")
+    feld(m.host.is_none(), "host")?;
+    pruefe_kosten(m)
 }
 
 /// The object of the line without `fassung`, `vorher` and `zeit`: the closed form of `openai-lokal`.
@@ -125,6 +170,13 @@ fn objekt(m: &Modellweg) -> Map<String, Value> {
     o.insert("status".to_owned(), m.status.into());
     o.insert("token_aus".to_owned(), m.token_aus.into());
     o.insert("token_ein".to_owned(), m.token_ein.into());
+    // The five cost fields (section 8a): 20 fields with the three of the chain.
+    let betrag = m.betrag();
+    o.insert("projekt".to_owned(), m.projekt.clone().into());
+    o.insert("startlast".to_owned(), m.startlast.into());
+    o.insert("kosten".to_owned(), betrag.map(|b| b.0).into());
+    o.insert("waehrung".to_owned(), betrag.map(|b| b.1.to_owned()).into());
+    o.insert("einheit".to_owned(), betrag.map(|b| b.2).into());
     o
 }
 
@@ -132,7 +184,8 @@ fn objekt(m: &Modellweg) -> Map<String, Value> {
 ///
 /// # Errors
 /// `feld_ungueltig:<feld>` in the order `betriebsart`, `route`, `sitzung`, `modell`, `ergebnis`, `grund`, `status`,
-/// `token_ein`, `token_aus`, `pfad`, `host`, `vorher`; then `zeit_ungueltig`.
+/// `token_ein`, `token_aus`, `pfad`, `host`, `projekt`, `startlast`, `preis_ein`, `preis_aus`, `waehrung`, `einheit`,
+/// `vorher`; then `zeit_ungueltig`.
 pub fn zeile_modellweg(m: &Modellweg, vorher: &str) -> Result<String, Fehler> {
     pruefe(m)?;
     if !hex64(vorher) {
@@ -348,7 +401,7 @@ pub fn anhaengen_kopf(ordner: &Path, z: &KopfZeile) -> Result<String, Fehler> {
 
 #[cfg(test)]
 mod tests {
-    use super::{KopfZeile, Modellweg, pruefe, pruefe_kopf};
+    use super::{KopfZeile, Modellweg, Preis, pruefe, pruefe_kopf, zeile_modellweg};
 
     fn zeile_1(ergebnis: &str, grund: Option<&str>) -> Modellweg {
         Modellweg {
@@ -364,6 +417,9 @@ mod tests {
             token_aus: None,
             pfad: None,
             host: None,
+            projekt: None,
+            startlast: false,
+            preis: None,
         }
     }
 
@@ -574,5 +630,83 @@ mod tests {
         assert_eq!(code(&mit_port).as_deref(), Some("feld_ungueltig:host"));
         mit_port.host = Some("A.Beispiel.Invalid".to_owned());
         assert_eq!(code(&mit_port).as_deref(), Some("feld_ungueltig:host"));
+    }
+
+    fn preis() -> Preis {
+        Preis {
+            preis_ein: 3000,
+            preis_aus: 15000,
+            waehrung: "EUR".to_owned(),
+            einheit: 9,
+        }
+    }
+
+    /// The cost fields of section 8a: computed by the library, all three or none, and checked in their order.
+    #[test]
+    fn mode_1_computes_its_cost_and_checks_the_cost_fields() {
+        let mut mw = zeile_1("weitergereicht", None);
+        mw.status = 200;
+        mw.token_ein = Some(1200);
+        mw.token_aus = Some(300);
+        mw.preis = Some(preis());
+        mw.projekt = Some("p-1".to_owned());
+        let zeile = zeile_modellweg(&mw, &"0".repeat(64)).expect("line");
+        assert!(zeile.contains(r#""einheit":9,"#), "{zeile}");
+        assert!(zeile.contains(r#""kosten":8100000,"#), "{zeile}");
+        assert!(zeile.contains(r#""projekt":"p-1","#), "{zeile}");
+        assert!(zeile.contains(r#""startlast":false,"#), "{zeile}");
+        assert!(zeile.contains(r#""waehrung":"EUR","#), "{zeile}");
+        // Without tokens or with another result there is no cost, and no currency either.
+        mw.token_ein = None;
+        mw.token_aus = None;
+        let ohne = zeile_modellweg(&mw, &"0".repeat(64)).expect("line");
+        assert!(
+            ohne.contains(r#""einheit":null,"#) && ohne.contains(r#""kosten":null,"#),
+            "{ohne}"
+        );
+        assert!(ohne.contains(r#""waehrung":null,"#), "{ohne}");
+        // The order of the errors: projekt, startlast, preis_ein, preis_aus, waehrung, einheit.
+        let mut falsch = zeile_1("abgelehnt", Some("mw.pfad_unbekannt"));
+        falsch.projekt = Some("P".to_owned());
+        falsch.startlast = true;
+        let mut p = preis();
+        p.preis_ein = 1_000_001;
+        p.preis_aus = 1_000_001;
+        p.waehrung = "eur".to_owned();
+        p.einheit = 10;
+        falsch.preis = Some(p);
+        for erwartet in [
+            "projekt",
+            "startlast",
+            "preis_ein",
+            "preis_aus",
+            "waehrung",
+            "einheit",
+        ] {
+            assert_eq!(
+                code_1(&falsch).as_deref(),
+                Some(format!("feld_ungueltig:{erwartet}").as_str())
+            );
+            match erwartet {
+                "projekt" => falsch.projekt = None,
+                "startlast" => falsch.startlast = false,
+                _ => {
+                    let p = falsch.preis.as_mut().expect("price");
+                    match erwartet {
+                        "preis_ein" => p.preis_ein = 0,
+                        "preis_aus" => p.preis_aus = 1_000_000,
+                        "waehrung" => p.waehrung = "EUR".to_owned(),
+                        _ => p.einheit = 0,
+                    }
+                }
+            }
+        }
+        assert_eq!(code_1(&falsch), None);
+        // The start load is a success of the target only.
+        let mut start = zeile_1("weitergereicht", None);
+        start.startlast = true;
+        assert_eq!(code_1(&start).as_deref(), Some("feld_ungueltig:startlast"));
+        start.status = 204;
+        assert_eq!(code_1(&start), None);
     }
 }

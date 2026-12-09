@@ -448,6 +448,125 @@
       }
     },
     {
+      "fall": "modellweg-Zeile mit den fuenf Kostenfeldern: gruen",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"eaff1497b4287c172a03b544f9669c11c34233dc980fc4436cb598d0e9f3bbc2\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "modellweg-Zeile ohne Betrag: gruen",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"mw.pfad_unbekannt\",\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":\"/v1/models\",\"projekt\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":false,\"status\":404,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6b9b68d1c7620ed678cbcd2b73743144a723066b2daa929d36618a0efc1d66ab\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vier der fuenf Kostenfelder: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kosten ohne Tokens: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":null,\"token_ein\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kosten ueber der Grenze: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8589934590000001,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"EUR\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Waehrung klein: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":9,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":8100000,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":200,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":\"eur\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "startlast bei 401: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"openai-lokal\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":null,\"kosten\":null,\"modell\":\"lokal-beispiel/modell-a\",\"pfad\":null,\"projekt\":\"p-1\",\"route\":\"lokal-beispiel\",\"sitzung\":\"s-2\",\"startlast\":true,\"status\":401,\"token_aus\":300,\"token_ein\":1200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
       "fall": "host mit Port: Form falsch",
       "dateien": [
         {
@@ -479,6 +598,23 @@
       "erwartet": {
         "exit": 0,
         "stdout": "{\"bruch\":null,\"letzte\":\"19155c3c9d9a27f5efaff2a1ae24445c09bf538574c5efdecd19b45345f438e8\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "Kostenfelder in kopf-einsetzen: Form falsch",
+      "dateien": [
+        {
+          "name": "gateway-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"modellweg.aufruf\",\"betriebsart\":\"kopf-einsetzen\",\"einheit\":null,\"ergebnis\":\"weitergereicht\",\"fassung\":2,\"grund\":null,\"host\":\"api.beispiel.invalid\",\"kopf\":\"ersetzt\",\"kosten\":null,\"methode\":\"GET\",\"pfad\":\"/models/session\",\"pfadregel\":\"/models/*\",\"projekt\":null,\"route\":\"cloud-beispiel\",\"sitzung\":\"s-1\",\"startlast\":false,\"status\":200,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"waehrung\":null,\"zeit\":\"2026-11-20T13:00:01.000Z\",\"ziel\":\"ziel-1\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@gateway-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"gateway-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
       }
     },
     {

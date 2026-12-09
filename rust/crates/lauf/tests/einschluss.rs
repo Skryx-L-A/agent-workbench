@@ -19,7 +19,7 @@ mod vorbau;
 use std::path::PathBuf;
 use std::process::Command;
 
-use gemeinsam::{Gesperrt, Welt, gleicher_prozess, kopie, nachkommen, prozesse_unter};
+use gemeinsam::{Fortschritt, Gesperrt, Welt, gleicher_prozess, kopie, nachkommen, prozesse_unter};
 
 const MARKE: &str = "MARKE-G4-8k2q";
 
@@ -553,16 +553,13 @@ fn g1c_the_forwarder_and_the_children_end_with_the_starter() {
             .expect("start");
         // the forwarder and the harness run: wait until the descendants of the starter include both (inside the
         // enclosure their programs carry the paths of the guest, so they are found by their parent, not by a folder)
-        let ende = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let mut fortschritt = Fortschritt::neu(kind.id());
         let vor = loop {
             let liste = nachkommen(i32::try_from(kind.id()).expect("pid"));
             if programm_laeuft(&liste, "weiter") && programm_laeuft(&liste, "copilot") {
                 break liste;
             }
-            assert!(
-                std::time::Instant::now() < ende,
-                "{name}: the session did not start: {liste:?}"
-            );
+            start_pruefen(&mut kind, &mut fortschritt, name, &liste);
             std::thread::sleep(std::time::Duration::from_millis(50));
         };
         let welt_vor = prozesse_unter(&w.wurzel);
@@ -603,6 +600,30 @@ fn g1c_the_forwarder_and_the_children_end_with_the_starter() {
             uebrig.is_empty() && rest.is_empty(),
             "{name}: left after 10 s: descendants {uebrig:?}, programs of the world {rest:?}"
         );
+    }
+}
+
+/// One look at a start that has not reached the session yet: red at once when the program has ended (with its standard
+/// error, which the cases read through a pipe), red when the program and its descendants stood still for
+/// [`gemeinsam::STILLSTAND_MS`] ([`Fortschritt`]), else nothing. Measured under load with the world on btrfs: the program
+/// waited up to 57.9 s in the state D before the session started, so a fixed 30 s made the cases red without a fault.
+fn start_pruefen(
+    kind: &mut std::process::Child,
+    fortschritt: &mut Fortschritt,
+    name: &str,
+    liste: &[gemeinsam::Prozess],
+) {
+    if let Some(status) = kind.try_wait().expect("wait") {
+        let mut fehler = String::new();
+        if let Some(mut e) = kind.stderr.take() {
+            let _ = std::io::Read::read_to_string(&mut e, &mut fehler);
+        }
+        panic!("{name}: the session did not start: the program ended with {status}: {fehler}");
+    }
+    if let Err(e) = fortschritt.pruefen() {
+        let _ = kind.kill();
+        let _ = kind.wait();
+        panic!("{name}: the session did not start: {e}: {liste:?}");
     }
 }
 
@@ -782,7 +803,7 @@ fn g4_an_observer_in_the_user_namespace_finds_nothing_in_the_environment_of_the_
         .stderr(std::process::Stdio::piped())
         .gesperrt_spawn()
         .expect("start");
-    let ende = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let mut fortschritt = Fortschritt::neu(kind.id());
     let weiter_pid = loop {
         let liste = nachkommen(i32::try_from(kind.id()).expect("pid"));
         if let Some(p) = liste.iter().find(|p| name_von(p.pid) == "weiter")
@@ -790,10 +811,7 @@ fn g4_an_observer_in_the_user_namespace_finds_nothing_in_the_environment_of_the_
         {
             break p.pid;
         }
-        assert!(
-            std::time::Instant::now() < ende,
-            "the session did not start: {liste:?}"
-        );
+        start_pruefen(&mut kind, &mut fortschritt, "G4", &liste);
         std::thread::sleep(std::time::Duration::from_millis(50));
     };
     let gelesen = umgebung_im_namensraum(weiter_pid);

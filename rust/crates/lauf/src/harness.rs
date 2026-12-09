@@ -220,6 +220,22 @@ pub fn copilot_mcp(such_mcp: &Path) -> String {
     )
 }
 
+/// The place of the MCP file of `pi` below the home, its second configuration file beside [`datei_ziel`]: bound
+/// read-only like the first, so neither the agent (`pi mcp add` through `bash`) nor any other process of the session can
+/// put a server of its own there.
+pub const PI_MCP_ZIEL: &str = ".pi/agent/mcp.json";
+
+/// The MCP file of `pi`: the search tool of the session as the only server (contract 4), with `exposure` `direct`, so
+/// the model is offered `mcp__such_mcp__brain_suche` like a built-in tool. Without it the tool is reachable only through
+/// `codemode`, which `--no-extensions` switches off (measured with pi 1.7.0 and 1.8.0).
+#[must_use]
+pub fn pi_mcp(such_mcp: &Path) -> String {
+    format!(
+        "{{\"mcpServers\":{{\"such-mcp\":{{\"command\":{},\"args\":[],\"exposure\":\"direct\"}}}}}}\n",
+        text_schreiben(&such_mcp.to_string_lossy())
+    )
+}
+
 /// The text of the configuration file of the harness, if it has one. `effort` matters only for `opencode`, `denkt` only
 /// for `pi` ([`pi_anbieter`]).
 #[must_use]

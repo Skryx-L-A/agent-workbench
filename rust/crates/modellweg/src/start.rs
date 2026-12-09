@@ -265,7 +265,7 @@ fn vorbereiten_eins(
     };
     Ok(Bereit {
         probelauf,
-        dienst: Arc::new(Dienst::neu(lage, Box::new(verbinder), uhr)),
+        dienst: Arc::new(Dienst::neu(lage, Box::new(verbinder), uhr).mit_kosten(a.kosten)),
         listener,
         socket: a.socket,
         eigener_socket,
