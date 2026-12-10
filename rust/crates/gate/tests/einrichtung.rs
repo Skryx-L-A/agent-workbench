@@ -2,6 +2,9 @@
 //! G-40 (fixed targets, keys of the installation, never a writable place). Their case files hold the calls and the field
 //! `ableitung`; `tests/faelle.rs` runs the same calls for the exit code and the rule of G-16. This file checks the rule itself,
 //! from the output of the program, not against expected lines.
+//!
+//! G-50 binds the setup to the start: its field `bindung` holds per harness the options and the data targets, and the test of
+//! `lauf` reads the same file. Here the output of the program must equal it.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -112,13 +115,38 @@ fn g40_feste_ziele() {
             assert!(schluessel.iter().any(|s| s == quelle), "{name}: {quelle}");
             gesehen += 1;
         }
-        for arg in v["argv"].as_array().expect("argv") {
-            let arg = arg.as_str().expect("argument");
-            if arg.starts_with('@') {
-                assert!(schluessel.iter().any(|s| s == arg), "{name}: {arg}");
-                gesehen += 1;
+        for feld in ["argv", "argv_mit_recall"] {
+            for arg in v[feld].as_array().expect(feld) {
+                let arg = arg.as_str().expect("argument");
+                if arg.starts_with('@') {
+                    assert!(schluessel.iter().any(|s| s == arg), "{name}: {arg}");
+                    gesehen += 1;
+                }
             }
         }
     }
     assert!(gesehen > 0, "the case checked no target and no key");
+}
+
+/// G-50: for every harness the options with and without the recall shell and the data files of the line equal the field
+/// `bindung` of the case, and every harness of the setup has its entry there.
+#[test]
+fn g50_bindung() {
+    let f = fall("g-50");
+    let b = &f["bindung"];
+    assert_eq!(b["art"], "startoptionen_und_datenziele");
+    let soll = b["harness"].as_object().expect("harnesses");
+    let mut gesehen = BTreeMap::new();
+    for (harness, stufe, v) in zeilen(&f) {
+        let s = &soll[harness.as_str()];
+        for feld in ["argv", "argv_mit_recall", "daten"] {
+            assert_eq!(v[feld], s[feld], "{harness}/{stufe}: {feld}");
+        }
+        gesehen.insert(harness, stufe);
+    }
+    let alle: Vec<&String> = gesehen.keys().collect();
+    let mut auch: Vec<&String> = soll.keys().collect();
+    auch.sort();
+    assert_eq!(alle, auch, "every harness of the case has a probe that ran");
+    assert_eq!(gesehen.len(), 3);
 }

@@ -69,7 +69,7 @@ impl Stufe {
 pub enum Harness {
     /// copilot: the policy file in the enclosure, profile with uid 0.
     Copilot,
-    /// pi: `--no-extensions -e <shell>`.
+    /// pi: `--no-extensions -e <shell> [-e <recall shell>] -e builtin:mcp --no-approve`.
     Pi,
     /// opencode 1.19.5: the system file with the plugin of the shell.
     Opencode,
@@ -145,11 +145,38 @@ pub struct Einrichtung {
 }
 
 impl Einrichtung {
-    /// The arguments the starter adds to the command of the harness; a member with `@` is a key of a file of the installation.
+    /// The arguments the starter adds to the command of the harness when it starts without the recall shell (also the
+    /// pre-run of pi); a member with `@` is a key of a file of the installation. Case G-50 binds them to the start.
     #[must_use]
     pub fn argv(self) -> &'static [&'static str] {
         match self.harness {
-            Harness::Pi => &["--no-extensions", "-e", "@huelle_pi"],
+            Harness::Pi => &[
+                "--no-extensions",
+                "-e",
+                "@huelle_pi",
+                "-e",
+                "builtin:mcp",
+                "--no-approve",
+            ],
+            Harness::Copilot | Harness::Opencode => &[],
+        }
+    }
+
+    /// The arguments of [`Einrichtung::argv`] for a start with the recall shell: `-e @recall_pi` right after the shell of
+    /// the gate, so its handler of `tool_call` comes first. Empty for a harness without a recall shell.
+    #[must_use]
+    pub fn argv_mit_recall(self) -> &'static [&'static str] {
+        match self.harness {
+            Harness::Pi => &[
+                "--no-extensions",
+                "-e",
+                "@huelle_pi",
+                "-e",
+                "@recall_pi",
+                "-e",
+                "builtin:mcp",
+                "--no-approve",
+            ],
             Harness::Copilot | Harness::Opencode => &[],
         }
     }
@@ -207,8 +234,9 @@ impl Einrichtung {
             .map(|(name, wert)| format!("{}:{}", text(name), text(wert)))
             .collect();
         format!(
-            "{{\"argv\":{},\"daten\":[{}],\"fassung\":1,\"harness\":{},\"stufe\":{},\"uid0\":{},\"umgebung\":{{{}}},\"umgebung_verboten\":{}}}\n",
+            "{{\"argv\":{},\"argv_mit_recall\":{},\"daten\":[{}],\"fassung\":1,\"harness\":{},\"stufe\":{},\"uid0\":{},\"umgebung\":{{{}}},\"umgebung_verboten\":{}}}\n",
             liste(self.argv()),
+            liste(self.argv_mit_recall()),
             daten.join(","),
             text(self.harness.name()),
             text(self.stufe.name()),

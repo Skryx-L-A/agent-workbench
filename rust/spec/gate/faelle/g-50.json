@@ -1,0 +1,125 @@
+{
+  "fall": "G-50",
+  "titel": "Startoptionen und Datenziele an den Start gebunden",
+  "anforderungen": [
+    "A18",
+    "A02",
+    "A165"
+  ],
+  "lauf": "ohne Konto",
+  "zeile_hoechstens": 512,
+  "bindung": {
+    "art": "startoptionen_und_datenziele",
+    "platzhalter": [
+      "@huelle_pi",
+      "@recall_pi",
+      "@policy_copilot",
+      "@opencode_json"
+    ],
+    "harness": {
+      "copilot": {
+        "argv": [],
+        "argv_mit_recall": [],
+        "daten": [
+          {
+            "quelle": "@policy_copilot",
+            "ziel": "/etc/github-copilot/policy.d/wb-gate.json"
+          }
+        ]
+      },
+      "pi": {
+        "argv": [
+          "--no-extensions",
+          "-e",
+          "@huelle_pi",
+          "-e",
+          "builtin:mcp",
+          "--no-approve"
+        ],
+        "argv_mit_recall": [
+          "--no-extensions",
+          "-e",
+          "@huelle_pi",
+          "-e",
+          "@recall_pi",
+          "-e",
+          "builtin:mcp",
+          "--no-approve"
+        ],
+        "daten": []
+      },
+      "opencode": {
+        "argv": [],
+        "argv_mit_recall": [],
+        "daten": [
+          {
+            "quelle": "@opencode_json",
+            "ziel": "/etc/opencode/opencode.json"
+          }
+        ]
+      }
+    }
+  },
+  "proben": [
+    {
+      "name": "copilot-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "copilot",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "pi-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "pi",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0
+        ]
+      }
+    },
+    {
+      "name": "opencode-sandbox",
+      "plattform": "beide",
+      "aufruf": [
+        "einrichtung",
+        "--harness",
+        "opencode",
+        "--stufe",
+        "sandbox"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc_eins_von": [
+          0
+        ]
+      }
+    }
+  ]
+}

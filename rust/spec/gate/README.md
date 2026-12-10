@@ -497,7 +497,7 @@ Linux stehen im Vertrag `start`, Abschnitt „Einrichtung des Gate“ (alt: „D
 |---|---|---|---|
 | copilot, Linux | Hook-Datei aus der Installation im Einschluss an `/etc/github-copilot/policy.d/wb-gate.json`: der Starter liest sie und bindet sie mit `--perms 0644 --ro-bind-data` aus einem Deskriptor (Feld `daten`); das Profil von copilot läuft mit `--uid 0 --gid 0` und endet mit `--remount-ro /` (Entscheid des Orchestrators, 04.12.2026, E3 Linux (a); Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“; alt: „nur lesend binden“, ohne uid 0); `exec` `/usr/lib/werkbank/werkbank-gate` | Policy-Hooks überstehen `disableAllHooks` und `disabledHooks` (Hersteller-Doku); im Einschluss gehört die Datei uid 0 mit 0644, der Prozess hat keine Fähigkeit und NoNewPrivs; eine zweite Policy, `chmod`, `umount` und ein Remount scheitern (gemessen 04.12.2026); ein Repo-Hook des Agenten kann nur zusätzlich sperren, denn jedes `deny` gewinnt | M1; Messung 04.12.2026 |
 | copilot, Windows | keine Einrichtung durch die Werkbank (E3); nur die Vorlage für die IT (Abschnitt 10) | – | M2 |
-| pi | Startbefehl um `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` ergänzen, in dieser Reihenfolge, auch im Vorlauf (dort ohne `-e <recall>`); die Hülle liegt nur lesend in der Installation; `-e <recall>` nur, wenn die Recall-Hülle eine gute Datei mit der sha256 ihrer Zeile im Lieferumfang ist, sonst startet pi ohne sie (Vertrag `start`, Abschnitt „Einrichtung des Gate“); alt: „Startbefehl um `--no-extensions -e <hülle>` ergänzen“ | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`). Die Hülle steht vor `builtin:mcp`, darum sieht ihr `tool_call` auch `mcp__such_mcp__brain_suche`. `--no-approve` lässt `.pi/mcp.json`, `.pi/settings.json` und `.pi/extensions` des Arbeitsordners ohne Rückfrage weg, auch wenn der Agent `trust.json` oder `defaultProjectTrust` im Zustandsordner setzt; `<heim>/.pi/agent/mcp.json` bindet der Starter nur lesend ein (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) | M3; Messung vom 08.12.2026 (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) |
+| pi | Startbefehl um `--no-extensions -e <hülle> [-e <recall>] -e builtin:mcp --no-approve` ergänzen, in dieser Reihenfolge, auch im Vorlauf (dort ohne `-e <recall>`); die Hülle liegt nur lesend in der Installation; `-e <recall>` nur, wenn die Recall-Hülle eine gute Datei mit der sha256 ihrer Zeile im Lieferumfang ist, sonst startet pi ohne sie (Vertrag `start`, Abschnitt „Einrichtung des Gate“); der Fall G-50 bindet diese Form an die Ausgabe von `einrichtung` (Abschnitt 13a.2); alt: „Startbefehl um `--no-extensions -e <hülle>` ergänzen“ | `--no-extensions` lässt `.pi/extensions` und Einträge in `settings.json` weg; „explicit -e paths still work“ (`pi --help`). Die Hülle steht vor `builtin:mcp`, darum sieht ihr `tool_call` auch `mcp__such_mcp__brain_suche`. `--no-approve` lässt `.pi/mcp.json`, `.pi/settings.json` und `.pi/extensions` des Arbeitsordners ohne Rückfrage weg, auch wenn der Agent `trust.json` oder `defaultProjectTrust` im Zustandsordner setzt; `<heim>/.pi/agent/mcp.json` bindet der Starter nur lesend ein (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) | M3; Messung vom 08.12.2026 (Vertrag `start`, Abschnitt „Suchwerkzeug bei pi“) |
 | opencode 1.19.5 | Plugin der Hülle über `plugin` in `/etc/opencode/opencode.json`, nur lesend aus der Installation (Feld `daten`); im Lauf mit Hülle fällt `OPENCODE_PURE=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt Pflicht (Entscheid des Orchestrators, 04.12.2026; alt: „Ort und Weg legt M4 fest“) | Vertrag `start`: `OPENCODE_DISABLE_PROJECT_CONFIG=1` nimmt Plugins des Arbeitsordners. Mit `OPENCODE_PURE=1` lädt das Plugin der Hülle nicht (M4). Ohne PURE wirken im Einschluss weder Aktualisierung noch Teilen noch Telemetrie noch npm; npm wartet aber 70 s (G5; gemessen 04.12.2026) | M4; Messung 04.12.2026 |
 
 Aus der Vorgängersitzung kommt nur das Gespräch, nie eine Einstellung (Vertrag `start`). Der Arbeitsordner bleibt aber erhalten.
@@ -699,7 +699,8 @@ den Firmenlaptop (A66).
 | G-49 | eigener Server `such-mcp` in der festen Vorgabe | 24 | ohne Regeln erlaubt: pi `mcp__such_mcp__brain_suche`, opencode `such-mcp_brain_suche`, rc 0 mit Werkzeugklasse `mcp`, auch neben einer Regeldatei mit anderem Server. Ebenso erlaubt, weil am Namen nicht unterscheidbar: pi `mcp__such_mcp__x__y`, opencode `such-mcp_x_y` (Server mit Namen am Präfix weiter, Abschnitt 5.2, „Grenze“). `gate.werkzeug_unbekannt`: fremder Server, Server mit Zusatz, Server der Regeldatei bei pi, fehlender Werkzeugteil, falscher Trenner, Groß- und Kleinvarianten, Name des anderen Harness; copilot bis zur Messung (OPEN 13) | ohne Konto |
 
 Die Nummern G-41 bis G-47 sind in Abschnitt 13a vergeben, G-48 hat die Push-Stufe 9a; G-49 ist darum die nächste freie Nummer.
-alt: „G-48 ist darum die nächste freie Nummer.“ und der Fall unter G-48.
+alt: „G-48 ist darum die nächste freie Nummer.“ und der Fall unter G-48. G-50 (Bindung der Einrichtung an den Start) steht in
+Abschnitt 13a.4; die nächste freie Nummer ist G-51.
 
 Zu G-49: Die Proben `pi-praefix-server-nicht-unterscheidbar` und `opencode-praefix-server-nicht-unterscheidbar` verlangen „erlaubt“.
 Sie belegen die Grenze aus Abschnitt 5.2: Ein Server, dessen Name am Präfix weitergeht, ergibt einen erlaubten Namen. Am Namen ist er
@@ -788,10 +789,19 @@ Die Pfade legen G3 und G5 fest.
 | Harness | streng (`sandbox`, `werkzeuge`) | weit (`dateien`, `alles`) |
 |---|---|---|
 | copilot | `daten`: `@policy_copilot` nach `/etc/github-copilot/policy.d/wb-gate.json`; Profil mit uid 0 (Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“) | **gleich.** Im weiten Heim kann der Agent Hooks und `disableAllHooks` der Nutzerebene schreiben. Policy-Hooks überstehen beides (Hersteller-Doku, Abschnitt 14). Eine weitere Einrichtung braucht es nicht; G-46 prüft das |
-| pi | argv `--no-extensions -e @huelle_pi` | **gleich.** `--no-extensions` lässt Erweiterungen aus dem Heim und aus `settings.json` weg („explicit -e paths still work“, `pi --help`) |
+| pi | argv `--no-extensions -e @huelle_pi -e builtin:mcp --no-approve`; mit Recall-Hülle `argv_mit_recall` `--no-extensions -e @huelle_pi -e @recall_pi -e builtin:mcp --no-approve` (Abschnitt 8; Fall G-50). alt: argv `--no-extensions -e @huelle_pi` | **gleich.** `--no-extensions` lässt Erweiterungen aus dem Heim und aus `settings.json` weg („explicit -e paths still work“, `pi --help`) |
 | opencode | `daten`: `@opencode_json` nach `/etc/opencode/opencode.json`; Umgebung `OPENCODE_DISABLE_PROJECT_CONFIG=1`; `OPENCODE_PURE` nicht gesetzt (Abschnitt 8) | **gesperrt**, `gate.stufe_nicht_eingerichtet`. Grund (M6, gemessen): Ein Plugin, das der Agent im schreibbaren Konfigurationsordner von opencode ablegt, läuft beim nächsten Start im selben Prozess wie die Hülle und unterläuft sie (O7). Eine globale Konfiguration im Heim schaltet das Plugin aus `/etc/opencode/opencode.json` dagegen nicht ab und ersetzt es nicht (O1 bis O4). Der Start blockiert nach A165. Bedingungen einer späteren Freigabe: unten, „Messung M6“. alt: „**gesperrt**, `gate.stufe_nicht_eingerichtet`, bis M6 grün ist. Grund: Im weiten Heim kann der Agent die globale Konfiguration von opencode schreiben. Ob sie das Plugin aus der Systemdatei abschaltet, ist nicht gemessen. Der Start blockiert dann nach A165“ |
 
 Ein anderer Harness ergibt `gate.harness_unbekannt`. Das gilt auch für claude, das erst nach dem Pilot kommt (A171; OPEN G9-6).
+
+**Bindung an den Start (G-50; Entscheid des Vertragsinhabers, 10.12.2026).** Die Startoptionen und die Datenziele stehen an zwei Stellen: in der
+Ausgabe von `einrichtung` und im Start (`lauf`, `Gate::pi_optionen`; Ziele in `einschluss`, `DATEN_ZIELE`). Keine der beiden Stellen
+hängt von der anderen ab. Der Fall G-50 schreibt je Harness `argv`, `argv_mit_recall` und `daten` fest, mit den Schlüsseln
+`@huelle_pi`, `@recall_pi`, `@policy_copilot` und `@opencode_json` statt der Pfade. Der Test von `gate` vergleicht die Ausgabe des
+Programms mit dem Fall. Der Test von `lauf` vergleicht die Optionen des Starts, mit den Pfaden der Installation durch die Schlüssel
+ersetzt, und die Ziele aus `einschluss` mit demselben Fall. Ändert sich eine Seite allein, wird einer der beiden Tests rot.
+alt: ohne Bindung; die Ausgabe von `einrichtung` nannte für pi nur `--no-extensions -e @huelle_pi`, der Start schon die Form aus
+Abschnitt 8.
 
 **Messung M6 (10.12.2026, schließt OPEN G9-3 mit rot).** Linux-Baurechner, opencode 1.19.5 (`opencode-linux-x64`, sha256 wie in
 Vertrag `start`) im bwrap-Nachbau des Profils ohne Netz, Modell-Attrappe auf 127.0.0.1, kein Konto. Die echte Hülle lädt aus
@@ -869,7 +879,10 @@ pub fn einrichtung(harness: &str, stufe: &str) -> Result<Einrichtung, Code>;
   (`gate.stufe_aus`, `gate.stufe_unbekannt`), dann die Sperre (`gate.stufe_nicht_eingerichtet`).
 - **Erfolg:** rc 0 und auf stdout genau eine Zeile JSON mit `\n`, sortierten Schlüsseln, ohne Leerraum und nur ASCII. stderr bleibt
   leer. Die Form ist geschlossen:
-  `{"argv":[…],"daten":[{"quelle":…,"ziel":…}],"fassung":1,"harness":…,"stufe":…,"uid0":…,"umgebung":{…},"umgebung_verboten":[…]}`.
+  `{"argv":[…],"argv_mit_recall":[…],"daten":[{"quelle":…,"ziel":…}],"fassung":1,"harness":…,"stufe":…,"uid0":…,"umgebung":{…},"umgebung_verboten":[…]}`.
+  `argv` gilt für einen Start ohne Recall-Hülle und für den Vorlauf von pi, `argv_mit_recall` für einen Start mit Recall-Hülle
+  (Abschnitt 8). Der Starter nimmt genau eine der beiden Listen. Ein Harness ohne Recall-Hülle hat zwei leere Listen.
+  alt: ohne `argv_mit_recall` (Entscheid des Vertragsinhabers, 10.12.2026).
 - **Code:** rc 1, stdout leer, stderr genau `wb-gate: <code>\n`.
 - **Länge der Zeile (Nachtrag des Baus, G9a).** Die Zeile hat höchstens 512 Byte mit `\n`. Die Grenze von 200 Byte aus Abschnitt
   6.1 und G-16 gilt für `pruefe`. Die Zeile von `einrichtung` trägt nur feste Texte und den geprüften Namen der Stufe, und schon die
@@ -880,11 +893,12 @@ pub fn einrichtung(harness: &str, stufe: &str) -> Result<Einrichtung, Code>;
 - **Erwartete Zeilen für `sandbox`.** Bei `werkzeuge`, `dateien` und `alles` ändert sich nur `stufe`. Die Ausnahme ist opencode, das
   auf weiten Stufen gesperrt ist.
   - copilot:
-    `{"argv":[],"daten":[{"quelle":"@policy_copilot","ziel":"/etc/github-copilot/policy.d/wb-gate.json"}],"fassung":1,"harness":"copilot","stufe":"sandbox","uid0":true,"umgebung":{},"umgebung_verboten":[]}`
+    `{"argv":[],"argv_mit_recall":[],"daten":[{"quelle":"@policy_copilot","ziel":"/etc/github-copilot/policy.d/wb-gate.json"}],"fassung":1,"harness":"copilot","stufe":"sandbox","uid0":true,"umgebung":{},"umgebung_verboten":[]}`
   - pi:
-    `{"argv":["--no-extensions","-e","@huelle_pi"],"daten":[],"fassung":1,"harness":"pi","stufe":"sandbox","uid0":false,"umgebung":{},"umgebung_verboten":[]}`
+    `{"argv":["--no-extensions","-e","@huelle_pi","-e","builtin:mcp","--no-approve"],"argv_mit_recall":["--no-extensions","-e","@huelle_pi","-e","@recall_pi","-e","builtin:mcp","--no-approve"],"daten":[],"fassung":1,"harness":"pi","stufe":"sandbox","uid0":false,"umgebung":{},"umgebung_verboten":[]}`
   - opencode:
-    `{"argv":[],"daten":[{"quelle":"@opencode_json","ziel":"/etc/opencode/opencode.json"}],"fassung":1,"harness":"opencode","stufe":"sandbox","uid0":false,"umgebung":{"OPENCODE_DISABLE_PROJECT_CONFIG":"1"},"umgebung_verboten":["OPENCODE_PURE"]}`
+    `{"argv":[],"argv_mit_recall":[],"daten":[{"quelle":"@opencode_json","ziel":"/etc/opencode/opencode.json"}],"fassung":1,"harness":"opencode","stufe":"sandbox","uid0":false,"umgebung":{"OPENCODE_DISABLE_PROJECT_CONFIG":"1"},"umgebung_verboten":["OPENCODE_PURE"]}`
+  - alt (Entscheid des Vertragsinhabers, 10.12.2026): alle drei Zeilen ohne `argv_mit_recall`, pi mit `"argv":["--no-extensions","-e","@huelle_pi"]`.
 
 **Neue Codes** (Nachtrag zu Abschnitt 6.2). Sie gelten nur für `einrichtung`; `pruefe` erzeugt sie nie.
 
@@ -908,10 +922,11 @@ entstehen mit dem Bau nach der Annahme dieses Nachtrags. Die Nummern beginnen na
 | G-37 | unbekannte Stufe | 8: `Sandbox`, `SANDBOX`, `sandbox ` (Leerzeichen am Ende), leerer Text, `streng`, `aus2`, `sändbox` (UTF-8), 300 Byte `a` | rc 1, `gate.stufe_unbekannt`; nie rc 0 |
 | G-38 | unbekannter Harness | 4: `claude`, `codex`, leerer Text, `Copilot` | rc 1, `gate.harness_unbekannt`, auch mit gültiger Stufe; mit Stufe `aus` ebenso (Reihenfolge) |
 | G-39 | Aufruf | 6: ohne `--stufe`; `--stufe` zweimal; weiteres Argument; `--plattform linux`; `einrichtung` ohne Optionen; `pruefe --format wb --ereignis vor --stufe sandbox` | rc 64, `wb-gate: gate.aufruf`, stdout leer; stdin wird nicht gelesen |
-| G-40 | nur lesend und feste Ziele | aus G-34 abgeleitet | Jedes `ziel` ist eines der Ziele aus Vertrag `start` (`daten`), liegt unter `/etc` und nie unter `/home`, `/tmp`, `/root` oder `/run/user`. Jede `quelle` und jedes `@`-Glied in `argv` ist ein Schlüssel aus `@policy_copilot`, `@huelle_pi` und `@opencode_json` |
+| G-40 | nur lesend und feste Ziele | aus G-34 abgeleitet | Jedes `ziel` ist eines der Ziele aus Vertrag `start` (`daten`), liegt unter `/etc` und nie unter `/home`, `/tmp`, `/root` oder `/run/user`. Jede `quelle` und jedes `@`-Glied in `argv` und `argv_mit_recall` ist ein Schlüssel aus `@policy_copilot`, `@huelle_pi`, `@recall_pi` und `@opencode_json` (alt: ohne `argv_mit_recall` und `@recall_pi`) |
 | G-41 | Gleichheit der Plattformen | alle Proben von G-34 bis G-39 | unter Linux und Windows gleicher rc und gleiche Bytes (wie G-23) |
+| G-50 | Startoptionen und Datenziele an den Start gebunden | 3 (je Harness, `sandbox`) und das Feld `bindung` | Die Zeile trägt je Harness genau `argv`, `argv_mit_recall` und `daten` aus `bindung`. Der Test von `lauf` vergleicht dieselben Werte mit dem Start (13a.2, „Bindung an den Start“) |
 
-Die Fälle G-34 bis G-41 gehören zum Mutantentor von `gate` (E7, „0 MISSED“).
+Die Fälle G-34 bis G-41 und G-50 gehören zum Mutantentor von `gate` (E7, „0 MISSED“). alt: „Die Fälle G-34 bis G-41“.
 
 **Form der Dateien (Nachtrag des Baus, G9a).**
 - G-34 und G-36 bis G-39 sind Fälle der üblichen Form mit `zeile_hoechstens` 512. `tests/faelle.rs` führt sie aus. G-34 hat dazu
@@ -920,6 +935,9 @@ Die Fälle G-34 bis G-41 gehören zum Mutantentor von `gate` (E7, „0 MISSED“
   Regel (`gleich_ohne_stufe` mit `mindestens_je_harness`; `feste_ziele` mit `ziele`, `schluessel`, `nie_unter`). Die Regel prüft
   `tests/einrichtung.rs` an der Ausgabe des Programms.
 - G-41 hat keine Datei, wie G-23: Er ist der Lauf derselben Dateien unter Windows (`GATE_PROGRAMM`, `GATE_FAELLE`).
+- G-50 trägt drei Aufrufe mit `erwartet` `rc_eins_von` `[0]` und das Feld `bindung`: `art` `startoptionen_und_datenziele`,
+  `platzhalter` (die Schlüssel) und je Harness `argv`, `argv_mit_recall` und `daten`. `tests/einrichtung.rs` vergleicht die Ausgabe
+  des Programms, `crates/lauf/tests/gate_bindung.rs` den Start mit dem Feld (Entscheid des Vertragsinhabers, 10.12.2026).
 - alt: „Ihre Dateien `faelle/g-NN.json` entstehen mit dem Bau“, ohne Angabe der Form.
 
 ### 13a.5 Prüfliste mit echtem Harness (A18; erst wenn die Tür steht)

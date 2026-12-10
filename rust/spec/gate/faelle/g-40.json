@@ -16,6 +16,7 @@
     "schluessel": [
       "@policy_copilot",
       "@huelle_pi",
+      "@recall_pi",
       "@opencode_json"
     ],
     "nie_unter": [

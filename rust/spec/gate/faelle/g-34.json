@@ -26,7 +26,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"sandbox\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"sandbox\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -46,7 +46,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"werkzeuge\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"werkzeuge\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -66,7 +66,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"dateien\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"dateien\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -86,7 +86,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"alles\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@policy_copilot\",\"ziel\":\"/etc/github-copilot/policy.d/wb-gate.json\"}],\"fassung\":1,\"harness\":\"copilot\",\"stufe\":\"alles\",\"uid0\":true,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -106,7 +106,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"argv_mit_recall\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"@recall_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -126,7 +126,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"argv_mit_recall\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"@recall_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -146,7 +146,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"dateien\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"argv_mit_recall\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"@recall_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"dateien\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -166,7 +166,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"alles\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"argv_mit_recall\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"@recall_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"alles\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     },
@@ -186,7 +186,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
         "stderr": ""
       }
     },
@@ -206,7 +206,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
         "stderr": ""
       }
     },
@@ -266,7 +266,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
+        "stdout": "{\"argv\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"argv_mit_recall\":[\"--no-extensions\",\"-e\",\"@huelle_pi\",\"-e\",\"@recall_pi\",\"-e\",\"builtin:mcp\",\"--no-approve\"],\"daten\":[],\"fassung\":1,\"harness\":\"pi\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{},\"umgebung_verboten\":[]}\n",
         "stderr": ""
       }
     }
