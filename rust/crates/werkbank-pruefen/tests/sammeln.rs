@@ -12,9 +12,9 @@ use werkbank_pruefen::bewerte::{bewerte, kuerzen};
 use werkbank_pruefen::lage::{Abweichung, Lage};
 use werkbank_pruefen::manifest::{PFLICHT, PROFIL_A, PROFIL_B, STARTER};
 use werkbank_pruefen::sammeln::{
-    Ausgabe, Echt, Kennwerte, PROGRAMME, System, Umgebung, anhang_trifft, aufruf_kennung, aufrufer,
-    dienst_aus, halter_kette_aus, neustart_aus, nutzer_gut, reale_uid, rollengruppe_zustand,
-    rollenprogramm_zustand, wert,
+    Ausgabe, Echt, Kennwerte, PROGRAMME, STDERR_GRENZE, STDOUT_GRENZE, System, Umgebung,
+    anhang_trifft, aufruf_kennung, aufrufer, dienst_aus, halter_kette_aus, neustart_aus,
+    nutzer_gut, reale_uid, rollengruppe_zustand, rollenprogramm_zustand, wert,
 };
 
 /// The answer of `systemctl show` for a running unit without a main process (no judgment on a restart) and with an id of its run.
@@ -46,6 +46,8 @@ impl System for Attrappe {
                     stdout.clone()
                 },
                 stdout,
+                stdout_gekuerzt: false,
+                stderr_gekuerzt: false,
             })
     }
 
@@ -1265,8 +1267,41 @@ fn das_echte_system_gibt_code_und_beide_ausgaben_eines_beendeten_programms() {
             rc: Some(3),
             stdout: "aus".to_owned(),
             stderr: "fehler".to_owned(),
+            stdout_gekuerzt: false,
+            stderr_gekuerzt: false,
         }
     );
+}
+
+/// A program that writes more than a pipe holds (64 KiB) to both outputs ends without waiting for a reader until the limit.
+/// The result holds each output up to its limit and says that it was cut; below the limit nothing is cut.
+#[test]
+fn das_echte_system_liest_viel_ausgabe_waehrend_das_programm_laeuft() {
+    let frist = Duration::from_secs(5);
+    // 2 MiB of `a` lines on stdout and 200 KiB of `b` lines on stderr, then exit code 4.
+    let viel = "yes a | head -c 2097152; yes b | head -c 204800 >&2; exit 4";
+    let start = std::time::Instant::now();
+    let aus = Echt
+        .befehl("sh", &["-c", viel], frist)
+        .expect("the program ended before the limit");
+    assert!(start.elapsed() < frist, "{:?}", start.elapsed());
+    assert_eq!(aus.rc, Some(4));
+    assert_eq!(aus.stdout.len(), STDOUT_GRENZE);
+    assert_eq!(aus.stdout, "a\n".repeat(STDOUT_GRENZE / 2));
+    assert!(aus.stdout_gekuerzt);
+    assert_eq!(aus.stderr, "b\n".repeat(STDERR_GRENZE / 2));
+    assert!(aus.stderr_gekuerzt);
+
+    // 100 KiB on each: more than a pipe holds, below the limit of stdout, above the limit of stderr.
+    let mittel = "yes a | head -c 102400; yes b | head -c 102400 >&2";
+    let aus = Echt
+        .befehl("sh", &["-c", mittel], frist)
+        .expect("the program ended before the limit");
+    assert_eq!(aus.rc, Some(0));
+    assert_eq!(aus.stdout, "a\n".repeat(102_400 / 2));
+    assert!(!aus.stdout_gekuerzt);
+    assert_eq!(aus.stderr, "b\n".repeat(STDERR_GRENZE / 2));
+    assert!(aus.stderr_gekuerzt);
 }
 
 #[test]

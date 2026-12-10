@@ -19,7 +19,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,6 +27,11 @@ use serde_json::Value;
 
 /// The guard of a probe: a program that does not end by then is killed and the probe fails (no test hangs).
 const WACHE: Duration = Duration::from_secs(20);
+
+/// Held while a test of this file starts a child, and in a probe with `stderr_ohne_leser` until its read end of stderr is
+/// closed. A child started by another test in between may hold a copy of that read end (on macOS for its whole run, on
+/// Linux until its exec), and then the log line meets a reader after all. The same lock as in `programm.rs`.
+static START: Mutex<()> = Mutex::new(());
 
 fn ordner() -> PathBuf {
     std::env::var_os("GATE_FAELLE").map_or_else(
@@ -116,11 +121,14 @@ fn regeln(r: &Value, arbeit: &Path) -> Option<PathBuf> {
         "fehlt" => {}
         "ordner" => fs::create_dir(&pfad).expect("folder"),
         "fifo" => {
-            let ok = Command::new("mkfifo")
-                .arg(&pfad)
-                .status()
-                .expect("mkfifo starts")
-                .success();
+            let ok = {
+                let _start = START.lock().unwrap_or_else(PoisonError::into_inner);
+                Command::new("mkfifo")
+                    .arg(&pfad)
+                    .status()
+                    .expect("mkfifo starts")
+                    .success()
+            };
             assert!(ok, "mkfifo");
         }
         andere => panic!("unknown kind of rules {andere}"),
@@ -162,6 +170,7 @@ struct Lauf {
 /// pipe without a reader (field `stderr_ohne_leser` of a probe, G-31).
 fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool, ohne_leser: bool) -> Lauf {
     let start = Instant::now();
+    let start_sperre = START.lock().unwrap_or_else(PoisonError::into_inner);
     let mut kind = Command::new(programm())
         .args(aufruf)
         .stdin(Stdio::piped())
@@ -180,6 +189,7 @@ fn starten(aufruf: &[String], stdin: Vec<u8>, offen: bool, ohne_leser: bool) -> 
     } else {
         Some(fehler)
     };
+    drop(start_sperre);
     let (tx, rx) = mpsc::channel();
     let schreiber = thread::spawn(move || {
         // The program may end before it read everything (too large): a broken pipe is no fault of the probe.

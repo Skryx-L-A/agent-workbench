@@ -15,6 +15,7 @@ use std::io::Read;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use formate::kette::sha256_hex;
@@ -110,15 +111,24 @@ pub const ABGELEHNT_GRENZE: usize = 4096;
 /// The user the probes run as when no `sudo` user is known: `nobody`.
 const NIEMAND: (&str, &str) = ("65534", "65534");
 
+/// The most bytes of standard output a command keeps ([`Echt`]); the rest is read and thrown away.
+pub const STDOUT_GRENZE: usize = 1 << 20;
+/// The most bytes of standard error a command keeps ([`Echt`]); the rest is read and thrown away.
+pub const STDERR_GRENZE: usize = 1 << 16;
+
 /// The output of a command that ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ausgabe {
     /// The exit code; `None` when a signal ended the program.
     pub rc: Option<i32>,
-    /// What it wrote to standard output.
+    /// What it wrote to standard output (at most [`STDOUT_GRENZE`] bytes).
     pub stdout: String,
-    /// What it wrote to standard error (at most 64 KiB; read only after it ended).
+    /// What it wrote to standard error (at most [`STDERR_GRENZE`] bytes).
     pub stderr: String,
+    /// `true` when the program wrote more than [`STDOUT_GRENZE`] bytes to standard output and `stdout` holds only the start.
+    pub stdout_gekuerzt: bool,
+    /// `true` when the program wrote more than [`STDERR_GRENZE`] bytes to standard error and `stderr` holds only the start.
+    pub stderr_gekuerzt: bool,
 }
 
 /// Owner, group, mode and kind of a file, looked at without following a link.
@@ -161,6 +171,53 @@ pub trait System {
 /// The real system: a child process with a time limit, no shell, no standard input.
 pub struct Echt;
 
+/// What one reader thread collected: the kept bytes and whether more came than it kept; `None` when the read failed.
+type Gesammelt = Option<(Vec<u8>, bool)>;
+
+/// Reads `quelle` to its end in a thread of its own while the program runs, so the program never waits for a reader. It
+/// keeps at most `grenze` bytes and reads the rest only to throw it away; the result goes to the returned receiver.
+/// `None` when the thread cannot start.
+fn sammeln(
+    mut quelle: impl Read + Send + 'static,
+    grenze: usize,
+) -> Option<mpsc::Receiver<Gesammelt>> {
+    let (tx, rx) = mpsc::channel();
+    let leser = std::thread::Builder::new().spawn(move || {
+        let mut behalten = Vec::new();
+        let mut gekuerzt = false;
+        let mut puffer = [0_u8; 8192];
+        let ergebnis = loop {
+            match quelle.read(&mut puffer) {
+                Ok(0) => break Some((behalten, gekuerzt)),
+                Ok(n) => {
+                    let platz = grenze.saturating_sub(behalten.len()).min(n);
+                    gekuerzt |= platz < n;
+                    behalten.extend_from_slice(puffer.get(..platz).unwrap_or_default());
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break None,
+            }
+        };
+        // The receiver is gone when the limit ended the call before; then the result is not needed.
+        let _ = tx.send(ergebnis);
+    });
+    leser.ok().map(|_| rx)
+}
+
+/// The text of the kept bytes. Not UTF-8 gives `None`, as before; only a character cut at the limit is left out.
+fn text((bytes, gekuerzt): (Vec<u8>, bool)) -> Option<(String, bool)> {
+    match String::from_utf8(bytes) {
+        Ok(t) => Some((t, gekuerzt)),
+        Err(e) if gekuerzt && e.utf8_error().error_len().is_none() => {
+            let gueltig = e.utf8_error().valid_up_to();
+            let mut bytes = e.into_bytes();
+            bytes.truncate(gueltig);
+            String::from_utf8(bytes).ok().map(|t| (t, true))
+        }
+        Err(_) => None,
+    }
+}
+
 impl System for Echt {
     fn befehl(&self, programm: &str, args: &[&str], frist: Duration) -> Option<Ausgabe> {
         let mut kind = Command::new(programm)
@@ -171,6 +228,18 @@ impl System for Echt {
             .spawn()
             .ok()?;
         let start = Instant::now();
+        // Both pipes are read while the program runs: a program that writes more than a pipe holds (64 KiB) does not wait
+        // for a reader until the limit.
+        let leser = kind
+            .stdout
+            .take()
+            .and_then(|o| sammeln(o, STDOUT_GRENZE))
+            .zip(kind.stderr.take().and_then(|e| sammeln(e, STDERR_GRENZE)));
+        let Some((aus, fehler)) = leser else {
+            kind.kill().ok();
+            kind.wait().ok();
+            return None;
+        };
         let status = loop {
             if let Some(s) = kind.try_wait().ok()? {
                 break s;
@@ -183,22 +252,21 @@ impl System for Echt {
             }
             std::thread::sleep(Duration::from_millis(10));
         };
-        let mut stdout = String::new();
-        kind.stdout
-            .take()?
-            .take(1 << 20)
-            .read_to_string(&mut stdout)
-            .ok()?;
-        let mut stderr = String::new();
-        kind.stderr
-            .take()?
-            .take(1 << 16)
-            .read_to_string(&mut stderr)
-            .ok()?;
+        // A process the program left behind may still hold a pipe: the readers get the rest of the limit, no more.
+        let rest = |rx: &mpsc::Receiver<Gesammelt>| {
+            rx.recv_timeout(frist.checked_sub(start.elapsed())?)
+                .ok()
+                .flatten()
+                .and_then(text)
+        };
+        let (stdout, stdout_gekuerzt) = rest(&aus)?;
+        let (stderr, stderr_gekuerzt) = rest(&fehler)?;
         Some(Ausgabe {
             rc: status.code(),
             stdout,
             stderr,
+            stdout_gekuerzt,
+            stderr_gekuerzt,
         })
     }
 }
@@ -514,7 +582,8 @@ impl Umgebung<'_> {
             lauf.as_str(),
         ];
         match self.system.befehl("journalctl", &args, FRIST) {
-            Some(a) if a.rc == Some(0) => halter_kette_aus(&a.stdout),
+            // A journal cut at the limit may have lost the decisive line: that is not checkable, never a quiet `ok`.
+            Some(a) if a.rc == Some(0) && !a.stdout_gekuerzt => halter_kette_aus(&a.stdout),
             _ => "nicht_pruefbar",
         }
     }

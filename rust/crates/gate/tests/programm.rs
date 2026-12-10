@@ -4,11 +4,29 @@
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_wb-gate");
 const WB: &str = r#"{"fassung":1,"harness":"pi","werkzeug":"read","eingabe":{},"cwd":"/p"}"#;
+
+/// Held while a test of this file starts a child, and in a run without a reader until its read end of stdout is closed.
+/// The tests run in threads of one process, and a child started by another test may hold a copy of that read end: on macOS
+/// the standard library creates a pipe first and sets close-on-exec on it only afterwards, so a child started in between
+/// keeps the descriptor for its whole run; on Linux the copy lives from the fork until the exec of the other child. While
+/// a copy lives, the program writes its refusal without EPIPE and ends with rc 0 instead of rc 2 ([`stdout_ohne_leser`]).
+static START: Mutex<()> = Mutex::new(());
+
+/// Starts `befehl` under [`START`]; with `ohne_leser` the read end of its stdout is closed before the lock is free again.
+fn starte(befehl: &mut Command, ohne_leser: bool) -> Child {
+    let _start = START.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kind = befehl.spawn().expect("program starts");
+    if ohne_leser {
+        drop(kind.stdout.take());
+    }
+    kind
+}
 
 /// Runs `einmal` and repeats it once when the run wrote `gate.frist` to stderr and took at least the limit of the program
 /// ([`gate::programm::FRIST`], 2000 ms from its start): on a loaded machine the process may need longer than the limit
@@ -34,13 +52,14 @@ fn lauf(args: &[&str], stdin: &[u8]) -> (Option<i32>, String, String) {
 }
 
 fn lauf_einmal(args: &[&str], stdin: &[u8]) -> (Option<i32>, String, String) {
-    let mut kind = Command::new(BIN)
-        .args(args)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("program starts");
+    let mut kind = starte(
+        Command::new(BIN)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+        false,
+    );
     let mut ein = kind.stdin.take().expect("stdin");
     let _ = ein.write_all(stdin);
     drop(ein);
@@ -167,13 +186,14 @@ fn nach_und_start_mit_offenem_stdin() {
 /// One run of `art` with stdin held open: exit code, bytes on stdout and stderr, and the time until its end.
 fn offen_einmal(art: &str) -> ((Option<i32>, usize, usize), Duration) {
     let start = Instant::now();
-    let mut kind = Command::new(BIN)
-        .args(["pruefe", "--format", "copilot", "--ereignis", art])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("program starts");
+    let mut kind = starte(
+        Command::new(BIN)
+            .args(["pruefe", "--format", "copilot", "--ereignis", art])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+        false,
+    );
     let mut ein = kind.stdin.take().expect("stdin");
     ein.write_all(b"{\"cwd\":").expect("write");
     while kind.try_wait().expect("wait").is_none() && start.elapsed() < Duration::from_secs(10) {
@@ -230,15 +250,12 @@ fn lauf_ohne_stdout_einmal(
     ohne_leser: bool,
     stdin: &str,
 ) -> (Option<i32>, String) {
-    let mut kind = c
-        .stdin(Stdio::piped())
-        .stdout(stdout)
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("program starts");
-    if ohne_leser {
-        drop(kind.stdout.take());
-    }
+    let mut kind = starte(
+        c.stdin(Stdio::piped())
+            .stdout(stdout)
+            .stderr(Stdio::piped()),
+        ohne_leser,
+    );
     let mut ein = kind.stdin.take().expect("stdin");
     let _ = ein.write_all(stdin.as_bytes());
     drop(ein);

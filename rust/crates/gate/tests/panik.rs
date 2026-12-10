@@ -5,7 +5,13 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+/// Held while a test of this file starts a child, and in a run without a reader until its read end of stdout is closed. A
+/// child started by another test in between may hold a copy of that read end (on macOS for its whole run, on Linux until
+/// its exec), and then the answer meets a reader after all. The same lock as in `programm.rs`.
+static START: Mutex<()> = Mutex::new(());
 
 const COPILOT: &str = r#"{"sessionId":"s-1","timestamp":1795179600000,"cwd":"/p","toolName":"view","toolArgs":{"path":"/p/a"}}"#;
 const WB: &str = r#"{"fassung":1,"harness":"pi","werkzeug":"read","eingabe":{},"cwd":"/p"}"#;
@@ -56,10 +62,14 @@ fn lauf_mit(
     stdin: Option<&str>,
     ohne_leser: bool,
 ) -> (Option<i32>, String, String) {
-    let mut kind = c.spawn().expect("program starts");
-    if ohne_leser {
-        drop(kind.stdout.take());
-    }
+    let mut kind = {
+        let _start = START.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut kind = c.spawn().expect("program starts");
+        if ohne_leser {
+            drop(kind.stdout.take());
+        }
+        kind
+    };
     let mut ein = kind.stdin.take().expect("stdin");
     if let Some(text) = stdin {
         let _ = ein.write_all(text.as_bytes());
