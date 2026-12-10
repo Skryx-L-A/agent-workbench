@@ -1080,6 +1080,21 @@ fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::
             ziel: k.heim.join(harness::PI_MCP_ZIEL),
         });
     }
+    // the file with a fixed content of pi (`auth.json`): empty and read-only like the rest, so no key of the agent runs as
+    // a command
+    if harness_name == einschluss::HARNESS_PI {
+        let ziel = einschluss::PI_SCHLUESSEL_ZIEL;
+        let name = Path::new(ziel)
+            .file_name()
+            .ok_or(Fehler::Intern)?
+            .to_owned();
+        let quelle = konfig_ordner.join(name);
+        dateien::datei_neu(&quelle, b"{}\n").map_err(intern)?;
+        dateien_liste.push(einschluss::Datei {
+            quelle,
+            ziel: k.heim.join(ziel),
+        });
+    }
     Ok(dateien_liste)
 }
 

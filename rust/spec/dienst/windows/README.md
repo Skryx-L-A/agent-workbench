@@ -1,6 +1,6 @@
 # Prüfmittel des Vertrags `dienst` unter Windows (Abschnitt 21d)
 
-Stand 30.11.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `dienst` aus dem Repo wiederholbar. Er ergänzt
+Stand 09.12.2026. Dieser Ordner macht den Windows-Lauf der Außenfälle von `dienst` aus dem Repo wiederholbar. Er ergänzt
 Abschnitt 21 des Vertrags (`rust/spec/VERTRAEGE.md`), vor allem Punkt 13 (Prüfmittel) und den Nachtrag 21d (Systeme der Fälle).
 
 Die Quellen bleiben unverändert: der Prüfclient, der Läufer, der Decoder und die Einstellungen unter
@@ -13,12 +13,13 @@ Kopien eines Vertragspakets und teils gehasht. Die Windows-Kopien entstehen beim
 |---|---|
 | `paket.py` | Paketbauer. `python3 -I -B paket.py <ziel>` legt das Paket an; `--pruefe` wendet alle Ersetzungen nur im Speicher an und prüft die Liste |
 | `winpaket.py` | gemeinsamer Teil der Paketbauer von `dienst` und `bruecke`: Ersetzungen mit fester Trefferzahl, Windows-Kopie des Läufers |
-| `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes`, Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei, der lokale Weg über die Named Pipe, `lauf.stelle` in der Windows-Form |
+| `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes` (`connect`, `bind`), Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei, das eigene Konto aus dem Token, der lokale Weg über die Named Pipe, `lauf.stelle` in der Windows-Form |
 | `nicht_anwendbar.json` | neun Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026, zwei DI1a (Eigner der Startdatei, Nachtrag 30.11.2026 Punkt 6) |
 | `lauf.ps1` | Aufruf des Läufers unter Windows (PowerShell) |
 | `selbsttest.py` | Selbsttest der beiden Windows-Läufer ohne Windows, mit Gegenproben |
 | `pfadform.py` | Arbeitsordner in Windows-Form für die Kopien der Fälle und Erwartungen (Abschnitt 21 Punkt 18); auch für `bruecke` |
 | `selbsttest_pfadform.py` | Selbsttest von `pfadform.py` ohne Windows, mit Gegenproben |
+| `werform.py` | die Antwort `wer` der Betrachter in Windows-Form für die Kopien der Erwartungen (`uid: null`, `sid: "@sid"`) |
 
 ## Ablauf
 
@@ -31,6 +32,9 @@ Kopien eines Vertragspakets und teils gehasht. Die Windows-Kopien entstehen beim
 3. `powershell -File <ziel>\lauf.ps1 -Bin <wb-dienst.exe> -Python <python.exe> -Aus <ordner>`. Optional `-Nur <präfixe>`
    oder Fallnamen am Ende. Mit `-Aus` legt der Läufer die Ausgabe jedes Falls in `<ordner>` ab, die Namen der roten Fälle in
    `<ordner>-rot.txt` und die der nicht anwendbaren in `<ordner>-na.txt`.
+   Den Wegwerf-Ordner (`-Tmp`, Vorgabe `C:\t`) versieht der Läufer mit einer geschützten Liste: Administratoren, SYSTEM und
+   das eigene Konto mit vollem Zugriff, nichts geerbt. Sonst erbt er vom Laufwerk für Authenticated Users das Recht zu ändern,
+   und die Prüfung der Startdatei (DI1a) stuft den Elternordner als unsicher ein. Scheitert `icacls`, endet der Läufer mit 2.
 
 Das Paket enthält:
 
@@ -38,7 +42,7 @@ Das Paket enthält:
 |---|---|
 | `pruefclient_win.py` | `tests/werkzeug/pruefclient.py` mit den Ersetzungen aus `paket.py` |
 | `test_aussen_win.py` | `tests/werkzeug/test_aussen.py` mit den Ersetzungen aus `winpaket.laeufer_windows` |
-| `aussentests/faelle/`, `aussentests/erwartet/` | `tests/faelle/` und `tests/erwartet/`, jeder Arbeitsordner in Windows-Form (`pfadform.py`); jede andere Datei Byte für Byte |
+| `aussentests/faelle/`, `aussentests/erwartet/` | `tests/faelle/` und `tests/erwartet/`, jeder Arbeitsordner in Windows-Form (`pfadform.py`), jeder Block `wer` in Windows-Form (`werform.py`); jede andere Datei Byte für Byte |
 | `referenz/`, `einstellungen/` | Byte für Byte aus `tests/werkzeug/` |
 | `win_anpassung.py`, `nicht_anwendbar.json`, `lauf.ps1` | aus diesem Ordner |
 
@@ -61,8 +65,22 @@ Die Punkte stehen in Abschnitt 21 Punkt 13 und in Abschnitt 21b. Dazu kommen sei
   `@protokoll` ist der Ordner von `lauf.protokoll` (Vertrag `dienst`, DI-P3 Punkt 1). Der Prüfclient legt ihn mit `chmod` 0700 an; unter Windows ist das
   eine geschützte Zugriffsliste ohne Vererbung von oben mit genau zwei Einträgen, der Person und `SYSTEM`, beide voll (`win_anpassung.chmod`).
   Der Ort im Paket steht im Paketvertrag, Abschnitt „Protokoll des Kern-Dienstes unter Windows“. alt: „Die Platzhalter `@bestand`, `@gespraeche` und `@firmenvorgabe` bekommen Pfade in der Form der Startdatei.“
-- DI-L11: Das eigene Konto ist `DOMAIN\name` aus der Umgebung, das System `windows`. Windows hat keine uid. Ein Fall, der den
-  Platzhalter `@uid` erwartet, bleibt darum unter Windows rot; das ist ein Befund, keine Ausnahme der Liste.
+- DI-L11: Das eigene Konto kommt aus dem eigenen Token (`win_anpassung.eigenes_konto`: `OpenProcessToken`, `GetTokenInformation` mit
+  `TokenUser`, `ConvertSidToStringSidW`, `LookupAccountSidW`), so wie der Dienst es bildet (`konto_name` in `rust/crates/dienst/src/sys/windows.rs`):
+  Name `DOMAIN\name` und SID im Text `S-1-5-…`. Die Umgebung (`USERDOMAIN`, `USERNAME`) gilt nicht: In einer ssh-Sitzung ist `USERDOMAIN` der Name
+  `WORKGROUP`, der Dienst nennt den Rechner. Das System ist `windows`. Windows hat keine uid: Der Dienst meldet `uid: null` und `sid: <SID>`.
+  Die Kopien der Erwartungen sagen darum in jedem Block `wer` (13 Blöcke in 5 Erwartungen) `uid: null` und `sid: "@sid"` statt `uid: "@uid"` und
+  `sid: null` (`werform.py`). Der Prüfclient setzt `@sid` nur, wenn die SID der Antwort gleich der SID des eigenen Tokens ist
+  (`win_anpassung.wer_ersetzen`), ebenso `@konto` und `@system`; eine uid bekommt nie einen Platzhalter. Die Prüfung bleibt so streng wie unter Unix:
+  `uid` muss `null` sein, `sid` muss die eigene sein. Eine fremde SID oder eine uid macht den Fall rot.
+  alt: „Das eigene Konto ist `DOMAIN\name` aus der Umgebung, das System `windows`. Windows hat keine uid. Ein Fall, der den Platzhalter `@uid`
+  erwartet, bleibt darum unter Windows rot; das ist ein Befund, keine Ausnahme der Liste.“ (die Umgebung gab in der ssh-Sitzung der VM
+  `WORKGROUP\messung` statt `the maintainers-WIN11\messung`; Lauf 09.12.2026)
+- `UnixSocket.bind` (`win_anpassung.py`): `ws2_32.bind` mit `SOCKADDR_UN` wie `connect`, Fehler über `_fehler` (die Adresse belegt ist
+  `OSError` mit Code 10048). Die Fälle `di12_laufzeit_socketordner_verwaist` und `di12_nummer_laufzeit_belegt` binden und schließen
+  einen Socket in einem Ordner vor dem Start; die Datei bleibt, niemand hört zu.
+- `win_anpassung.chmod`: Scheitert `icacls`, trägt die Meldung den Exitcode, `stdout` und `stderr` (der Grund steht auf `stderr`, auf `stdout`
+  nur die Zahl der Dateien). `chmod` bleibt fail closed; es gibt keine Wiederholung und keine Ausnahme.
 - DI-L5: Der Bestand nennt Pfade in der Form der Startdatei; sein Modus ist der der Zugriffsliste.
 - DI-L3: Den Modus von `lauf.gespraeche`, den der Fall gesetzt hat, nimmt der Schritt `GespraechAnlegen` aus dem Fall, weil
   `st_mode` unter Windows keinen Unix-Modus trägt.
@@ -120,6 +138,12 @@ nennen `pröjekt` und bleiben so. (2) Die Windows-Regel des Vertrags `windows-ei
 `bruecke`, lädt sie als Modul und ersetzt den Start des Prüfclients durch eine Attrappe. Ein Satz aus drei Fällen
 (grün, rot, nicht anwendbar) prüft die Zusammenfassung, den Exitcode, die Dateien der roten und der nicht anwendbaren Fälle
 und dass der Fall der Liste nie startet. Eine Liste mit unbekanntem Namen muss Exit 2 geben.
+
+Dazu prüft er, jeweils auf einer Attrappe für `ctypes.WinDLL`, die mit echtem Speicher arbeitet, mit Gegenproben (jeder Mutant muss eine Prüfung
+rot machen): `UnixSocket.bind` (Adresse, Aufruf, Fehlerabbildung, zu langer Pfad), das Konto aus dem Token (Name mit Domäne, SID, Klasse
+`TokenUser`, Token geschlossen, SID-Text freigegeben, Fehler jedes Aufrufs, Umgebung ohne Wirkung), `wer_ersetzen` und die Abbildung der
+Erwartungen in `werform.py` (13 Blöcke in 5 Erwartungen, jede unbekannte Form ist `Passt`, die Dateien im Repo bleiben unverändert). Zuerst die
+Gegenproben der Läufer:
 
 Gegenproben: fünf Mutanten des Läufertextes, je für `dienst` und `bruecke`. Jeder muss mindestens eine Prüfung rot machen.
 

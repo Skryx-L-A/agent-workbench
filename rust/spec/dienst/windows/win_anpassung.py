@@ -2,13 +2,16 @@
 Copied into the package by `paket.py`; it runs only under Windows. Standard library only.
 
 - `UnixSocket`: an AF_UNIX stream over ctypes (CPython under Windows has no `socket.AF_UNIX`, measured 25.11.2026 with CPython 3.15),
-  with the methods the check client needs; `fileno()` is the SOCKET that `select` takes under Windows.
+  with the methods the check client needs (`connect`, `bind` for the entries of the folders before the start); `fileno()` is the SOCKET that `select` takes under Windows.
 - `chmod`: the mode becomes an access list: 0700/0600 (owner only) = a protected list for the own user only (folders also SYSTEM),
   any other mode = the same list plus `Users:(RX)` (open to others).
 - `modus`: reads the list back and names the Unix mode it matches ("0700", "0600" or "offen").
 - `lebt`: whether a process still runs (`OpenProcess` and `GetExitCodeProcess`); `os.kill(pid, 0)` ends the process under Windows.
 - `netz_sockets`: the TCP and UDP endpoints of a process from `netstat -ano` (netstat does not show AF_UNIX).
 - `unix_pfad`: `C:\\a\\b` -> `/a/b` (the start file wants paths with `/` at the start; Windows reads them on the drive of the working folder).
+- `eigenes_konto`, `eigenes_wer`, `wer_ersetzen`: the own account from the own token (`OpenProcessToken`, `GetTokenInformation(TokenUser)`,
+  `ConvertSidToStringSidW`, `LookupAccountSidW`), formed as the service forms it (`DOMAIN\\name` and the SID text); the placeholders `@sid`,
+  `@konto` and `@system` of the answer `wer` (contract `dienst`, DI-L11 point 4). `uid` is never a placeholder: Windows has none.
 - `lokal_verbinden`, `lokal_belegen`, `lokal_freigeben`, `lokal_entfernt`: the local way (DI-L11) is the named pipe `\\\\.\\pipe\\<kanal>` under
   Windows, not the socket `<ordner>/<kanal>.sock`. `lokal_verbinden` opens the pipe and returns the near end of a loopback socket pair
   whose far end a thread joins to the pipe (`pumpe`), so the check client reads, writes and selects as on a socket.
@@ -34,6 +37,7 @@ INVALID = SOCKET(-1).value
 ws.WSASocketW.restype = SOCKET
 ws.WSASocketW.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
 ws.connect.argtypes = [SOCKET, ctypes.c_void_p, ctypes.c_int]
+ws.bind.argtypes = [SOCKET, ctypes.c_void_p, ctypes.c_int]
 ws.closesocket.argtypes = [SOCKET]
 ws.send.argtypes = [SOCKET, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
 ws.recv.argtypes = [SOCKET, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
@@ -60,6 +64,8 @@ def _fehler(code=None):
         return ConnectionRefusedError(code, "WSAECONNREFUSED")
     if code in (2, 3, 10049, 10022):
         return FileNotFoundError(code, "AF_UNIX path")
+    if code == 10048:
+        return OSError(code, "WSAEADDRINUSE")
     if code in (10054, 10053):
         return ConnectionResetError(code, "WSAECONNRESET")
     if code == 10013:
@@ -103,14 +109,26 @@ class UnixSocket:
         if an:
             self._frist_setzen(None)
 
-    def connect(self, pfad):
+    @staticmethod
+    def _adresse(pfad):
         a = SOCKADDR_UN()
         a.sun_family = AF_UNIX
         b = pfad.encode("utf-8")
         if len(b) >= 108:
             raise OSError(22, "AF_UNIX path too long")
         a.sun_path = b
+        return a
+
+    def connect(self, pfad):
+        a = self._adresse(pfad)
         if ws.connect(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:
+            raise _fehler()
+
+    def bind(self, pfad):
+        """Binds the socket to the entry `pfad` (the file stays after `close`, as under Unix; the check client binds and closes to leave
+        a socket that nobody listens on)."""
+        a = self._adresse(pfad)
+        if ws.bind(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:
             raise _fehler()
 
     def recv(self, n):
@@ -198,7 +216,8 @@ def chmod(pfad, modus):
         rechte += ["*S-1-5-32-545:%s(RX)" % vererbung]
     r = _icacls(pfad, "/inheritance:r", *rechte)
     if r.returncode != 0:
-        raise OSError("icacls %s: %s" % (pfad, r.stdout.strip()))
+        # icacls names the reason on stderr and only the count on stdout: the message holds the exit code and both streams
+        raise OSError("icacls %s: Exitcode %d, stdout %r, stderr %r" % (pfad, r.returncode, r.stdout.strip(), r.stderr.strip()))
     # ein erhoehtes Konto legt Ordner mit dem Besitzer Administrators an; der Dienst verlangt den eigenen Nutzer
     _icacls(pfad, "/setowner", NUTZER)
     # alte, nicht mehr gewaehrte Eintraege (Users, Administrators) entfernen
@@ -275,6 +294,76 @@ def besitz_alles(pfad):
     if not ctypes.windll.shell32.IsUserAnAdmin():
         return
     _icacls(pfad, "/setowner", NUTZER, "/T", "/L", "/C", "/Q")
+
+
+# ---------- the own account from the own token (DI-L11 point 4): the service reports `wer` from the token of its peer
+adv = ctypes.WinDLL("advapi32", use_last_error=True)
+TOKEN_QUERY = 0x0008
+TOKEN_USER = 1
+KONTO_LAENGE = 512
+adv.OpenProcessToken.argtypes = [ctypes.c_void_p, wt.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+adv.GetTokenInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, wt.DWORD, ctypes.POINTER(wt.DWORD)]
+adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+adv.LookupAccountSidW.argtypes = [wt.LPCWSTR, ctypes.c_void_p, wt.LPWSTR, ctypes.POINTER(wt.DWORD), wt.LPWSTR, ctypes.POINTER(wt.DWORD),
+                                  ctypes.POINTER(ctypes.c_int)]
+k32.GetCurrentProcess.restype = ctypes.c_void_p
+k32.LocalFree.argtypes = [ctypes.c_void_p]
+
+_KONTO = None
+
+
+def eigenes_konto():
+    """(name, sid) of the own token, formed as the service forms them (`konto_name` in `rust/crates/dienst/src/sys/windows.rs`): the SID in
+    the text form `S-1-5-...` and the name `DOMAIN\\name` from `LookupAccountSidW` (`name` alone when the domain is empty). The environment
+    (`USERDOMAIN`, `USERNAME`) is no source: in an ssh session `USERDOMAIN` is `WORKGROUP`, the service names the computer. Fails with
+    `OSError` (the check client ends with exit 3), never with a guess. Read once."""
+    global _KONTO
+    if _KONTO is not None:
+        return _KONTO
+    token = ctypes.c_void_p(0)
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), TOKEN_QUERY, ctypes.byref(token)):
+        raise OSError(ctypes.get_last_error(), "OpenProcessToken")
+    try:
+        # TOKEN_USER is a pointer to the SID, the attributes and the SID itself, together at most 16 + 68 bytes
+        puffer = ctypes.create_string_buffer(1024)
+        laenge = wt.DWORD(0)
+        if not adv.GetTokenInformation(token, TOKEN_USER, puffer, len(puffer), ctypes.byref(laenge)):
+            raise OSError(ctypes.get_last_error(), "GetTokenInformation(TokenUser)")
+    finally:
+        k32.CloseHandle(token)
+    sid = ctypes.c_void_p.from_buffer(puffer).value
+    if not sid:
+        raise OSError(0, "TokenUser without a SID")
+    text = ctypes.c_void_p(0)
+    if not adv.ConvertSidToStringSidW(sid, ctypes.byref(text)) or not text.value:
+        raise OSError(ctypes.get_last_error(), "ConvertSidToStringSidW")
+    try:
+        sid_text = ctypes.wstring_at(text.value)
+    finally:
+        k32.LocalFree(text.value)
+    name, domaene = ctypes.create_unicode_buffer(KONTO_LAENGE), ctypes.create_unicode_buffer(KONTO_LAENGE)
+    n_laenge, d_laenge, art = wt.DWORD(KONTO_LAENGE), wt.DWORD(KONTO_LAENGE), ctypes.c_int(0)
+    if not adv.LookupAccountSidW(None, sid, name, ctypes.byref(n_laenge), domaene, ctypes.byref(d_laenge), ctypes.byref(art)):
+        raise OSError(ctypes.get_last_error(), "LookupAccountSidW")
+    if not name.value:
+        raise OSError(0, "LookupAccountSidW: no name")
+    _KONTO = ((domaene.value + "\\" + name.value) if domaene.value else name.value, sid_text)
+    return _KONTO
+
+
+def eigenes_wer():
+    """What the check client compares with the answer `wer` of the service: `sid`, `name` and `system` of the own token. No `uid`: Windows has
+    none, the service reports `uid: null` and the expectation of the Windows copy says `null` too (`werform.py`)."""
+    name, sid = eigenes_konto()
+    return {"sid": sid, "name": name, "system": "windows"}
+
+
+def wer_ersetzen(w, eigen):
+    """The answer `wer` of a viewer in the form of the expectations: a value equal to the own one becomes its placeholder (`@sid`, `@konto`,
+    `@system`), any other value stays and so makes the case red. `uid` has no placeholder: it must be `null` as the service reports."""
+    for k, platz in (("sid", "@sid"), ("name", "@konto"), ("system", "@system")):
+        if k in eigen and w.get(k) == eigen[k]:
+            w[k] = platz
 
 
 # ---------- the local way: the named pipe `\\.\pipe\<kanal>` (DI-L11)

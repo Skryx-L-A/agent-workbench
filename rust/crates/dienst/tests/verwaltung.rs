@@ -354,6 +354,40 @@ fn worker_ohne_modell() {
     assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
 }
 
+/// DI12 points 13 and 15 with `lauf.nummer_max` (test mode): an identifier whose entry under `lauf.sitzungen` exists is skipped, the
+/// identifiers go up to `nummer_max` itself, and the start after the last one is refused with `nummern_erschoepft`; no child starts.
+#[test]
+fn kennungen_bis_nummer_max_einschliesslich() {
+    let w = Wegwerf::neu("nummermax");
+    let sitzungen = w.0.join("sitzungen");
+    std::fs::create_dir_all(sitzungen.join("s-2")).expect("entry s-2");
+    let mut wache = KindWaechter::neu();
+    let mut p = Prozess::starten(
+        &w,
+        &lauf_start(
+            &w,
+            &json!({"nummer_max": 3, "sitzungen": sitzungen.to_string_lossy()}),
+        ),
+    );
+    let mut v = Probe::neu(&w.socket(), false);
+    let start =
+        || json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": gut("/tmp")});
+    let s1 = starten(&w, &mut wache, &mut v, &start());
+    let s3 = starten(&w, &mut wache, &mut v, &start());
+    assert_eq!((s1.as_str(), s3.as_str()), ("s-1", "s-3"), "s-2 is taken");
+    let vorher = kinder(&w);
+    assert_eq!(
+        grund(&mut v, &start()).as_deref(),
+        Some("nummern_erschoepft")
+    );
+    assert_eq!(kinder(&w), vorher, "no child");
+    for s in [&s1, &s3] {
+        ende(&w, &mut v, s, 0);
+    }
+    p.signal("TERM");
+    assert_eq!(p.warte_ende(Duration::from_secs(15)), Some(0));
+}
+
 /// DI-L3 point 1 and DI-L5 points 1 and 2: the new fields of the list, `Umbenennen` with its checks, and `abgestuerzt` by the kind of
 /// the end.
 #[test]

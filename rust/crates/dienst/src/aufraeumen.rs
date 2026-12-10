@@ -339,31 +339,103 @@ mod tests {
         .expect("child starts")
     }
 
-    /// A child of the carrier becomes the leader of its session a moment after the start; the test waits for it (under Linux).
+    /// `true` once the process `pid` leads its own session and its own group (under Linux), looked at every 5 ms; `false` when
+    /// `frist` passes first. The rest of the deadline decides, not a comparison of two instants (no border of `<` and `<=`).
     #[cfg(target_os = "linux")]
-    fn sitzungsleiter_warten(kind: &Kind) {
-        let pid = kind.pid().expect("pid");
-        let bis = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < bis {
+    fn leitet_binnen(pid: u32, frist: Duration) -> bool {
+        let bis = Instant::now() + frist;
+        loop {
             if prozess_stand(pid)
                 .is_some_and(|s| s.sitzung == u64::from(pid) && s.gruppe == u64::from(pid))
             {
-                return;
+                return true;
+            }
+            if bis.saturating_duration_since(Instant::now()).is_zero() {
+                return false;
             }
             std::thread::sleep(Duration::from_millis(5));
         }
-        panic!("the child did not become a session leader");
     }
 
+    /// A child of the carrier becomes the leader of its session a moment after the start; the test waits for it (under Linux) and
+    /// gets its pid.
+    #[cfg(target_os = "linux")]
+    fn sitzungsleiter(kind: &Kind) -> u32 {
+        let pid = kind.pid().expect("pid");
+        assert!(
+            leitet_binnen(pid, Duration::from_secs(5)),
+            "the child did not become a session leader"
+        );
+        pid
+    }
+
+    /// `true` once the child has ended, `false` when `frist` passes first; the rest of the deadline decides, as in [`leitet_binnen`].
     fn ende_in(kind: &mut Kind, frist: Duration) -> bool {
         let bis = Instant::now() + frist;
-        while Instant::now() < bis {
+        while !bis.saturating_duration_since(Instant::now()).is_zero() {
             let _ = kind.lies(Duration::from_millis(20));
             if kind.ist_zu_ende() {
                 return true;
             }
         }
         kind.ist_zu_ende()
+    }
+
+    /// The waits of the tests hold their deadline themselves: a living child is not at its end, and that answer comes only after the
+    /// whole deadline; an ended child is seen within it.
+    #[test]
+    fn ende_in_wartet_die_ganze_frist_und_sieht_das_ende() {
+        let mut kind = schlaf();
+        let vorher = Instant::now();
+        assert!(
+            !ende_in(&mut kind, Duration::from_millis(200)),
+            "the child lives"
+        );
+        let dauer = vorher.elapsed();
+        assert!(
+            dauer >= Duration::from_millis(200),
+            "the whole deadline: {dauer:?}"
+        );
+        kind.beenden().expect("SIGHUP");
+        assert!(
+            ende_in(&mut kind, Duration::from_secs(3)),
+            "the end is seen"
+        );
+    }
+
+    /// `leitet_binnen` holds its deadline and asks for both: the own session and the own group. A process with its own group but in
+    /// the session of this test is no leader, the child of the carrier is one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn leitet_binnen_will_sitzung_und_gruppe_und_haelt_die_frist() {
+        use std::os::unix::process::CommandExt;
+        let mut gruppe = std::process::Command::new("/bin/sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .expect("sleep");
+        let gp = gruppe.id();
+        let stand = prozess_stand(gp).expect("stat");
+        assert_eq!(stand.gruppe, u64::from(gp), "own group");
+        assert_ne!(stand.sitzung, u64::from(gp), "the session of the test");
+        let vorher = Instant::now();
+        let leitet = leitet_binnen(gp, Duration::from_millis(200));
+        let dauer = vorher.elapsed();
+        let _ = gruppe.kill();
+        let _ = gruppe.wait();
+        assert!(!leitet, "own group, foreign session: no leader");
+        assert!(
+            dauer >= Duration::from_millis(200),
+            "the whole deadline: {dauer:?}"
+        );
+        let mut kind = schlaf();
+        let pid = kind.pid().expect("pid");
+        assert!(
+            leitet_binnen(pid, Duration::from_secs(5)),
+            "the child of the carrier leads"
+        );
+        assert_eq!(sitzungsleiter(&kind), pid);
+        kind.beenden().expect("SIGHUP");
     }
 
     #[test]
@@ -558,10 +630,8 @@ mod tests {
         std::thread::sleep(Duration::from_millis(60));
         let mut helfer = schlaf();
         let mut aelter = schlaf();
-        sitzungsleiter_warten(&helfer);
-        sitzungsleiter_warten(&aelter);
-        let hp = helfer.pid().expect("pid");
-        let ap = aelter.pid().expect("pid");
+        let hp = sitzungsleiter(&helfer);
+        let ap = sitzungsleiter(&aelter);
         // 1. a helper that started after the child leads its session: it gets SIGTERM
         let s1 = o.join("s-1");
         std::fs::create_dir(&s1).expect("dir");
@@ -759,8 +829,7 @@ mod tests {
     fn helfer_im_takt_des_kindes_mit_groesserer_pid_bekommt_das_signal() {
         let o = wegwerf("gleichertakt");
         let mut helfer = schlaf();
-        sitzungsleiter_warten(&helfer);
-        let hp = helfer.pid().expect("pid");
+        let hp = sitzungsleiter(&helfer);
         let start = startzeit(hp).expect("start");
         // 1. the child has the same start tick and a smaller pid: the helper is later, SIGTERM
         let s1 = o.join("s-1");
@@ -775,8 +844,7 @@ mod tests {
         assert!(!s1.exists());
         // 2. a second helper of the same tick, but a smaller pid than the child: no signal
         let mut zweiter = schlaf();
-        sitzungsleiter_warten(&zweiter);
-        let zp = zweiter.pid().expect("pid");
+        let zp = sitzungsleiter(&zweiter);
         let s2 = o.join("s-2");
         std::fs::create_dir(&s2).expect("dir");
         std::fs::write(s2.join("suche.pid"), format!("{zp}\n")).expect("write");
@@ -816,16 +884,11 @@ mod tests {
             PidfdFlags::empty(),
         )
         .expect("pidfd");
-        let bis = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < bis {
-            if prozess_stand(pid)
-                .is_some_and(|s| s.sitzung == u64::from(pid) && s.gruppe == u64::from(pid))
-            {
-                return (pid, fd);
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        panic!("the foreign process did not become a session leader");
+        assert!(
+            leitet_binnen(pid, Duration::from_secs(5)),
+            "the foreign process did not become a session leader"
+        );
+        (pid, fd)
     }
 
     /// `true` once the process of the pidfd has ended (a pidfd is readable then).
@@ -852,8 +915,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(60));
         // 1. the helper writes its pid file and ends
         let helfer = schlaf();
-        sitzungsleiter_warten(&helfer);
-        let hp = helfer.pid().expect("pid");
+        let hp = sitzungsleiter(&helfer);
         let s = o.join("s-1");
         std::fs::create_dir(&s).expect("dir");
         std::fs::write(s.join("suche.pid"), format!("{hp}\n")).expect("write");
@@ -892,8 +954,7 @@ mod tests {
         let kind = KindZeit::von(Some(std::process::id()));
         std::thread::sleep(Duration::from_millis(60));
         let mut anderes = schlaf();
-        sitzungsleiter_warten(&anderes);
-        let ap = anderes.pid().expect("pid");
+        let ap = sitzungsleiter(&anderes);
         let s = o.join("s-1");
         std::fs::create_dir(&s).expect("dir");
         std::fs::write(s.join("modellweg.pid"), format!("{ap}\n")).expect("write");

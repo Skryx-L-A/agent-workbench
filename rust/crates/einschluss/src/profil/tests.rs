@@ -1152,6 +1152,55 @@ fn pi_binds_its_provider_file_and_its_mcp_file_read_only() {
     );
 }
 
+/// The file of keys of pi is a fixed place: read-only over the writable state folder, never writable, once only, and no
+/// other harness may use it.
+#[test]
+fn pi_binds_its_file_of_keys_read_only() {
+    let schluessel = crate::beschreibung::PI_SCHLUESSEL_ZIEL;
+    assert_eq!(schluessel, ".pi/agent/auth.json");
+    assert!(DATEI_ZIELE.contains(&(HARNESS_PI, schluessel)));
+    let mut b = pi_muster();
+    b.dateien.push(crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/auth.json"),
+        ziel: gast_pfad(&b.heim, schluessel),
+    });
+    let a = bauen(&b).expect("builds").argumente();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let zustand = folge(&a, &format!("--bind /var/tmp/z/s-1 {heim}/.pi")).expect("state");
+    let datei = folge(
+        &a,
+        &format!("--ro-bind /var/tmp/d/s-1/auth.json {heim}/.pi/agent/auth.json"),
+    )
+    .expect("keys");
+    assert!(
+        zustand < datei,
+        "the keys must cover the writable state folder"
+    );
+    assert!(
+        folge(
+            &a,
+            &format!("--bind /var/tmp/d/s-1/auth.json {heim}/.pi/agent/auth.json")
+        )
+        .is_none(),
+        "the keys never writable"
+    );
+    let mut zweimal = b.clone();
+    zweimal.dateien[0].ziel = gast_pfad(&zweimal.heim, schluessel);
+    assert_eq!(
+        bauen(&zweimal).expect_err("the same place twice"),
+        Fehler::BeschreibungUngueltig("dateien.ziel twice")
+    );
+    let mut copilot = cloud_muster(Verteilung::Ubuntu);
+    copilot.dateien = vec![crate::Datei {
+        quelle: PathBuf::from("/var/tmp/d/s-1/auth.json"),
+        ziel: gast_pfad(&copilot.heim, schluessel),
+    }];
+    assert_eq!(
+        bauen(&copilot).expect_err("not a place of copilot"),
+        Fehler::BeschreibungUngueltig("dateien.ziel (not a fixed place of the harness)")
+    );
+}
+
 #[test]
 fn a_configuration_file_at_another_place_or_twice_is_refused() {
     let ziel = Fehler::BeschreibungUngueltig("dateien.ziel (not a fixed place of the harness)");
@@ -1161,7 +1210,7 @@ fn a_configuration_file_at_another_place_or_twice_is_refused() {
         bauen(&b).expect_err("must be refused")
     };
     assert_eq!(
-        mit(|b| b.dateien[0].ziel = gast_pfad(&b.heim, ".pi/agent/auth.json")),
+        mit(|b| b.dateien[0].ziel = gast_pfad(&b.heim, ".pi/agent/keybindings.json")),
         ziel
     );
     assert_eq!(

@@ -66,6 +66,10 @@ const TAKT_STAU: Duration = Duration::from_millis(1);
 const STARTWAHL_TAKT: Duration = Duration::from_secs(2);
 /// How many times per turn the output of a child is taken.
 const KIND_LESEN_MAX: usize = 256;
+/// How many calls of `accept` one turn makes at most (connections and interrupted calls alike). What is left waits for the next
+/// turn, whose wait sees the listener readable again, so no connection is lost; a call that always comes back interrupted never
+/// holds the loop in one turn.
+pub(crate) const ANNAHMEN_JE_RUNDE: usize = 64;
 /// The key of the wake socket in the set of sockets the loop waits for. The key of a viewer is its number (counting from 1); the
 /// two keys here are no number of a viewer, so a wait that names one of them finds no viewer and the loop goes on.
 const SCHLUESSEL_WECK: u64 = 0;
@@ -1269,7 +1273,7 @@ impl Dienst {
     // ---------------------------------------------------------------------------------------------- viewers (DI4)
 
     fn annehmen(&mut self) {
-        loop {
+        for _ in 0..ANNAHMEN_JE_RUNDE {
             let Some(hoerer) = &self.hoerer else {
                 return;
             };
@@ -3235,5 +3239,171 @@ mod tests {
         assert_eq!(ganz(Some(&json!(5.5))), None);
         assert_eq!(ganz(Some(&json!("5"))), None);
         assert_eq!(ganz(None), None);
+    }
+
+    /// The start file of a service of the tests below, without a first session: `lauf` with a child program that no test starts and
+    /// the keys of `zusatz` (called with the folder), in a new throw-away folder below the real path of `/tmp` (mode 0700, with the
+    /// socket folder `o`). The caller removes the folder.
+    fn probestart(name: &str, zusatz: impl FnOnce(&Path) -> Value) -> (Startdatei, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let ordner = std::fs::canonicalize("/tmp")
+            .expect("/tmp")
+            .join(format!("du-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ordner);
+        let o = ordner.join("o");
+        for pfad in [&ordner, &o] {
+            std::fs::create_dir(pfad).expect("folder");
+            std::fs::set_permissions(pfad, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        }
+        let mut lauf = json!({"programm": "/bin/echo", "env": {"PATH": "/usr/bin:/bin"}, "groesse": [40, 10],
+                              "einstellungen": ordner.join("einst.json").to_string_lossy()});
+        if let (Some(l), Value::Object(z)) = (lauf.as_object_mut(), zusatz(&ordner)) {
+            l.extend(z);
+        }
+        let start = json!({
+            "socket": {"ordner": o.to_string_lossy()},
+            "betrachter": {"person": "anna", "raum": "raum-nord", "ansicht": "fenster"},
+            "deflate": false,
+            "pruefmodus": true,
+            "anfang": {"personen": {"anna": {"art": "mensch", "rolle": "nutzer"}}, "sitzungen": []},
+            "lauf": lauf,
+        });
+        (
+            crate::startdatei::pruefen(&start).expect("start file"),
+            ordner,
+        )
+    }
+
+    /// `Anhalter::runden` counts the turns of the loop: none before the first, then one per turn.
+    #[test]
+    fn der_anhalter_zaehlt_die_runden() {
+        let (cfg, ordner) = probestart("runden", |_| json!({}));
+        let mut d = Dienst::neu_mit(cfg, &Optionen::default()).expect("service");
+        let anhalter = d.anhalter();
+        assert_eq!(anhalter.runden(), 0, "no turn yet");
+        let mut puffer = vec![0_u8; LESE_GROESSE];
+        for _ in 0..3 {
+            d.runde(&mut puffer);
+        }
+        assert_eq!(anhalter.runden(), 3, "three turns");
+        anhalter.anhalten();
+        assert_eq!(d.schleife(), 0);
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// DI12 point 14: the service reads the marker file of `lauf.marker_datei` at its start. A file with the mode 0644 instead of
+    /// 0600 is exit code 2 with its fixed reason; a valid file gives its markers; without the key there are none.
+    #[test]
+    fn die_markerdatei_wird_beim_start_gelesen() {
+        use std::os::unix::fs::PermissionsExt;
+        let mit = |modus: u32| {
+            move |ordner: &Path| {
+                let datei = ordner.join("marker.json");
+                std::fs::write(&datei, r#"{"liste": ["MP-2C5"]}"#).expect("marker file");
+                std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(modus))
+                    .expect("mode");
+                json!({"marker_datei": datei.to_string_lossy(), "marker_ordner": "/var/lib/probelauf/mp-2c5"})
+            }
+        };
+        let (cfg, ordner) = probestart("marker-offen", mit(0o644));
+        let fehler = marker_lesen(&cfg).expect_err("a marker file with the mode 0644");
+        let _ = std::fs::remove_dir_all(&ordner);
+        assert_eq!(
+            (fehler.code, fehler.text.as_str()),
+            (2, "lauf.marker_datei ungueltig: datei_modus")
+        );
+        let (cfg, ordner) = probestart("marker-gut", mit(0o600));
+        let gelesen = marker_lesen(&cfg);
+        let _ = std::fs::remove_dir_all(&ordner);
+        assert!(
+            matches!(gelesen, Ok(Some(_))),
+            "the markers of a valid file: {gelesen:?}"
+        );
+        let (cfg, ordner) = probestart("marker-ohne", |_| json!({}));
+        let gelesen = marker_lesen(&cfg);
+        let _ = std::fs::remove_dir_all(&ordner);
+        assert!(matches!(gelesen, Ok(None)), "no key: {gelesen:?}");
+    }
+
+    /// P26: a session marked `entfernt` leaves the list only when no step waits in `arbeit`, because the waiting steps name the
+    /// sessions by their index; while one waits, the session stays and stays marked. Steps after `flush_alle` (the choice of the
+    /// start, the deadlines) can send a message and so leave a report in `arbeit` at the end of a turn.
+    #[test]
+    fn entfernte_gehen_erst_ohne_wartenden_schritt() {
+        let (cfg, ordner) = probestart("entfernt", |_| json!({}));
+        let mut d = Dienst::neu_mit(cfg, &Optionen::default()).expect("service");
+        let kern =
+            zustandskern::Sitzungskern::neu(&json!({"personen": {"anna": {}}, "sitzungen": []}))
+                .expect("core");
+        let mut s = Sitzung::raum(kern);
+        s.sid = Some("s-1".to_owned());
+        d.sitzungen.push(s);
+        let da = |d: &Dienst| d.finde("s-1").is_some();
+        d.entfernt.insert("s-1".to_owned());
+        d.arbeit.push_back((json!({}), None, 0));
+        d.entfernte_wegnehmen();
+        assert!(da(&d), "a step waits: the session stays");
+        assert!(d.entfernt.contains("s-1"), "and stays marked");
+        d.arbeit.clear();
+        d.entfernte_wegnehmen();
+        assert!(!da(&d), "no step waits: the session goes");
+        assert!(d.entfernt.is_empty());
+        let anhalter = d.anhalter();
+        anhalter.anhalten();
+        assert_eq!(d.schleife(), 0);
+        let _ = std::fs::remove_dir_all(&ordner);
+    }
+
+    /// Nachtrag "Modellwahl beim Start", point 2: a worker whose deadline for the answer has come loses the open answer (its
+    /// orchestrator gets `abgelehnt start_frist`) and is ended as `Beenden` does it (SIGHUP, then SIGKILL); a worker whose deadline
+    /// has not come keeps both.
+    #[test]
+    fn die_startfrist_beendet_den_worker_ohne_antwort() {
+        let (cfg, ordner) = probestart("startfrist", |_| json!({}));
+        let mut d = Dienst::neu_mit(cfg, &Optionen::default()).expect("service");
+        let sitzung = |sid: &str, bis: Instant| {
+            let kern = zustandskern::Sitzungskern::neu(
+                &json!({"personen": {"anna": {}}, "sitzungen": []}),
+            )
+            .expect("core");
+            let kind = traeger::Kind::starten(traeger::Start {
+                argv: vec!["/bin/sleep".to_owned(), "30".to_owned()],
+                env: Vec::new(),
+                cwd: PathBuf::from("/"),
+                spalten: 20,
+                zeilen: 5,
+                ruecklauf: 10,
+            })
+            .expect("child starts");
+            let mut s = Sitzung::neu(sid.to_owned(), kern, kind);
+            s.antwort_an = Some(("s-9".to_owned(), bis));
+            s
+        };
+        d.sitzungen.push(sitzung("s-1", Instant::now()));
+        d.sitzungen
+            .push(sitzung("s-2", Instant::now() + Duration::from_secs(600)));
+        d.startfristen_pruefen();
+        let faellig = d.sitzungen.iter().find(|s| s.sid.as_deref() == Some("s-1"));
+        let offen = d.sitzungen.iter().find(|s| s.sid.as_deref() == Some("s-2"));
+        let (Some(faellig), Some(offen)) = (faellig, offen) else {
+            panic!("both sessions");
+        };
+        let stand = |s: &Sitzung| {
+            (
+                s.antwort_an.is_some(),
+                s.angaben.beendet_von_uns,
+                s.kill_ab.is_some(),
+            )
+        };
+        assert_eq!(
+            stand(faellig),
+            (false, true, true),
+            "due: answered and ended"
+        );
+        assert_eq!(stand(offen), (true, false, false), "not due: untouched");
+        let anhalter = d.anhalter();
+        anhalter.anhalten();
+        assert_eq!(d.schleife(), 0);
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 }

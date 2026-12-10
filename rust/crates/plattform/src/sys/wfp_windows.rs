@@ -19,7 +19,9 @@ use std::ffi::c_void;
 
 use winsys::Sid;
 
-use crate::wfp::{self, Aktion, Engine, Familie, Filter, Gefunden, Kennung, Lebensdauer, Wert};
+use crate::wfp::{
+    self, Aktion, Eigen, Engine, Familie, Filter, Gefunden, Kennung, Lebensdauer, Wert,
+};
 
 type Handle = *mut c_void;
 
@@ -348,6 +350,32 @@ impl SidPuffer {
         let mut bytes = [0_u8; SID_PUFFER];
         bytes.get_mut(..roh.len())?.copy_from_slice(roh);
         Some(Self { bytes })
+    }
+}
+
+/// The own security descriptor of one object ([`wfp::beschreibung`]), in a buffer of eight-byte alignment: the offsets and
+/// the access masks of a `SECURITY_DESCRIPTOR_RELATIVE` are `DWORD`s, and the bytes of a `Vec<u8>` have no such alignment.
+#[repr(C, align(8))]
+struct SdPuffer {
+    bytes: [u8; wfp::BESCHREIBUNG_HOECHSTENS],
+}
+
+impl SdPuffer {
+    /// The descriptor of `art` for the SID of the platform service; [`KEIN_CODE`] when it cannot be built or does not fit
+    /// (fail closed: the object is then not laid, and never with the default descriptor).
+    fn neu(art: Eigen) -> Result<Self, u32> {
+        let roh = wfp::beschreibung(art, &wfp::dienst_sid()).ok_or(KEIN_CODE)?;
+        let mut bytes = [0_u8; wfp::BESCHREIBUNG_HOECHSTENS];
+        bytes
+            .get_mut(..roh.len())
+            .ok_or(KEIN_CODE)?
+            .copy_from_slice(&roh);
+        Ok(Self { bytes })
+    }
+
+    /// The address the engine takes as `PSECURITY_DESCRIPTOR`.
+    fn zeiger(&self) -> *const c_void {
+        (&raw const self.bytes).cast()
     }
 }
 
@@ -733,9 +761,12 @@ impl Engine for Filterengine {
             daten: Blob::leer(),
             dienstname: std::ptr::null(),
         };
-        // SAFETY: `provider`, `name` and `beschreibung` live until the end of this function; the call reads them only while
-        // it runs and keeps a copy of its own. No security descriptor (null): the object gets the default one.
-        null_ist_gut(unsafe { FwpmProviderAdd0(self.griff, &raw const provider, std::ptr::null()) })
+        // the own descriptor, not the default one (null): with the default one the service could neither read the provider
+        // nor name it from its sublayer (W16 run 5, `0x5`).
+        let sd = SdPuffer::neu(Eigen::Provider)?;
+        // SAFETY: `provider`, `name`, `beschreibung` and `sd` live until the end of this function; the call reads them only
+        // while it runs and keeps a copy of its own. `sd` holds one self-relative descriptor of `wfp::beschreibung`.
+        null_ist_gut(unsafe { FwpmProviderAdd0(self.griff, &raw const provider, sd.zeiger()) })
     }
 
     fn sublayer_anlegen(&mut self) -> Result<(), u32> {
@@ -752,9 +783,11 @@ impl Engine for Filterengine {
             daten: Blob::leer(),
             gewicht: wfp::SUBLAYER_GEWICHT,
         };
-        // SAFETY: `sublayer`, `name` and `beschreibung` live until the end of this function, and `PROVIDER` is a `static` of
-        // this module; the call reads them only while it runs.
-        null_ist_gut(unsafe { FwpmSubLayerAdd0(self.griff, &raw const sublayer, std::ptr::null()) })
+        let sd = SdPuffer::neu(Eigen::Sublayer)?;
+        // SAFETY: `sublayer`, `name`, `beschreibung` and `sd` live until the end of this function, and `PROVIDER` is a
+        // `static` of this module; the call reads them only while it runs. `sd` holds one self-relative descriptor of
+        // `wfp::beschreibung`.
+        null_ist_gut(unsafe { FwpmSubLayerAdd0(self.griff, &raw const sublayer, sd.zeiger()) })
     }
 
     fn filter_anlegen(&mut self, filter: &Filter, schluessel: Kennung) -> Result<(), u32> {
@@ -762,6 +795,7 @@ impl Engine for Filterengine {
         let beschreibung = breit(wfp::BESCHREIBUNG);
         let gewicht = filter.gewicht;
         let provider = guid(filter.provider);
+        let sd = SdPuffer::neu(Eigen::des_filters(filter))?;
         // first the memory of every value, then the conditions that point into it: the vector is not changed afterwards, so
         // no pointer of a condition moves.
         let mut platz = Vec::with_capacity(filter.bedingungen.len());
@@ -812,13 +846,13 @@ impl Engine for Filterengine {
             gewicht_wirksam: Wert0::leer(),
         };
         // SAFETY: `roh` and everything it points at — `name`, `beschreibung`, `gewicht`, `bedingungen` and the values in
-        // `platz` — live until the end of this function, and the call reads them only while it runs; `provider` is such a
-        // local too. No security descriptor and no identifier out (null).
+        // `platz` — live until the end of this function, and the call reads them only while it runs; `provider` and `sd` are
+        // such locals too. `sd` holds one self-relative descriptor of `wfp::beschreibung`. No identifier out (null).
         let rc = unsafe {
             FwpmFilterAdd0(
                 self.griff,
                 &raw const roh,
-                std::ptr::null(),
+                sd.zeiger(),
                 std::ptr::null_mut(),
             )
         };

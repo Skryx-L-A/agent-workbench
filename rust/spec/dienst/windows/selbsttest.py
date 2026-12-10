@@ -15,6 +15,13 @@ way and the check that the pipe is gone run on in-memory ends, and the Windows c
 
 `lauf.stelle` under Windows: the SID of a virtual service account is checked against two known answers of `peerkanal::Sid::dienst`, the Unix
 form of the key becomes the Windows form, every other form stays.
+
+`UnixSocket.bind`: the address and the error of `ws2_32.bind` as for `connect`, on the same stand-in for `ctypes.WinDLL`.
+
+The own account: `eigenes_konto` runs against a stand-in of the token calls (`OpenProcessToken`, `GetTokenInformation`, `ConvertSidToStringSidW`,
+`LookupAccountSidW`) that works on real memory: name `DOMAIN\\name` and SID as the service forms them, the environment (`USERDOMAIN`) is no
+source, the handle is closed and the SID text freed. `wer_ersetzen` and the mapping of the expectations (`werform.py`): `sid` becomes `@sid`
+only when it is the own one, `uid` must stay `null`, an unknown form of the placeholder is `Passt`.
 """
 from __future__ import annotations
 
@@ -305,6 +312,353 @@ def stelle_pruefen(text: str) -> list[str]:
     return rot
 
 
+# ---------- `UnixSocket.bind`
+BIND_MUTANTEN = [
+    ("bind ruft connect", "if ws.bind(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:", "if ws.connect(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:"),
+    ("bind prueft den Rueckgabewert nicht", "if ws.bind(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:", "ws.bind(self.s, ctypes.byref(a), ctypes.sizeof(a))\n        if False:"),
+    ("die Familie fehlt", "a.sun_family = AF_UNIX", "a.sun_family = 0"),
+    ("ein zu langer Pfad wird gebunden", "if len(b) >= 108:", "if False:"),
+    ("bind ohne argtypes", "ws.bind.argtypes = [SOCKET, ctypes.c_void_p, ctypes.c_int]\n", ""),
+    ("Adresse belegt ist ein anderer Fehler", "    if code == 10048:\n", "    if False:\n"),
+    ("der Pfad ist nicht UTF-8", 'b = pfad.encode("utf-8")', 'b = pfad.encode("utf-16-le")'),
+]
+
+
+def ohne_fehlercode(f):
+    """`ctypes.get_last_error` exists only under Windows; the stand-in answers 0 unless a check sets another code."""
+    def umhuellt(*a, **k):
+        with mock.patch("ctypes.get_last_error", create=True, return_value=0):
+            return f(*a, **k)
+    umhuellt.__name__, umhuellt.__doc__ = f.__name__, f.__doc__
+    return umhuellt
+
+
+@ohne_fehlercode
+def bind_pruefen(text: str) -> list[str]:
+    """The checks of `UnixSocket.bind` on the text of `win_anpassung.py`; returns the failed checks (empty: green)."""
+    rot = []
+    w, kern = win_anpassung_laden(text)
+    kern.WSASocketW.return_value = 5
+    pfad = "C:\\t\\b0\\dl-x\\di-y\\ziellisten\\e\\a.sock"
+    kern.bind.return_value = 0
+    sk = w.UnixSocket()
+    sk.bind(pfad)
+    if kern.bind.call_count != 1 or kern.connect.call_count:
+        rot.append("bind: %d Aufrufe von bind, %d von connect" % (kern.bind.call_count, kern.connect.call_count))
+    else:
+        h, adresse, groesse = kern.bind.call_args[0]
+        a = adresse._obj
+        if h != 5 or a.sun_family != 1 or a.sun_path != pfad.encode("utf-8") or groesse != w.ctypes.sizeof(w.SOCKADDR_UN):
+            rot.append("bind: Socket %r, Familie %r, Pfad %r, Groesse %r" % (h, a.sun_family, a.sun_path, groesse))
+    if kern.bind.argtypes != [w.SOCKET, w.ctypes.c_void_p, w.ctypes.c_int]:
+        rot.append("bind: argtypes %r" % (kern.bind.argtypes,))
+    # an error of bind is raised, with the mapping of `_fehler`
+    kern.bind.return_value = -1
+    for code, art, name in ((10048, OSError, "WSAEADDRINUSE"), (10013, PermissionError, "WSAEACCES"), (10049, FileNotFoundError, "AF_UNIX path")):
+        with mock.patch("ctypes.get_last_error", create=True, return_value=code):
+            try:
+                w.UnixSocket().bind(pfad)
+                rot.append("bind: der Fehler %d wird nicht ausgeloest" % code)
+            except OSError as e:
+                if type(e) is not art or e.args[0] != code or e.args[1] != name:
+                    rot.append("bind: Fehler %d ist %r statt %s(%r)" % (code, e, art.__name__, name))
+    # a path that does not fit `sun_path` never reaches the call
+    kern.bind.reset_mock()
+    kern.bind.return_value = 0
+    try:
+        w.UnixSocket().bind("C:\\" + "x" * 110)
+        rot.append("bind: ein zu langer Pfad wird nicht abgelehnt")
+    except OSError as e:
+        if e.args[0] != 22 or kern.bind.call_count:
+            rot.append("bind: zu langer Pfad: %r, %d Aufrufe" % (e, kern.bind.call_count))
+    # `connect` stays as it was: the same address, the call `connect`
+    kern.connect.return_value = 0
+    w.UnixSocket().connect(pfad)
+    if kern.connect.call_count != 1 or kern.connect.call_args[0][1]._obj.sun_path != pfad.encode("utf-8"):
+        rot.append("connect: Adresse oder Aufruf haben sich geaendert")
+    return rot
+
+
+# ---------- the own account from the own token, `wer_ersetzen`, and the mapping of the expectations (`werform.py`)
+KONTO_MUTANTEN = [
+    ("TokenUser ist eine andere Klasse", "TOKEN_USER = 1\n", "TOKEN_USER = 2\n"),
+    ("das Token wird ohne Leserecht geoeffnet", "TOKEN_QUERY = 0x0008\n", "TOKEN_QUERY = 0\n"),
+    ("das Konto hat keine Domaene", '(domaene.value + "\\\\" + name.value) if domaene.value else name.value', "name.value"),
+    ("Name vor Domaene", '(domaene.value + "\\\\" + name.value) if domaene.value else name.value', '(name.value + "\\\\" + domaene.value) if domaene.value else name.value'),
+    ("ohne Domaene bleibt der Strich", '(domaene.value + "\\\\" + name.value) if domaene.value else name.value', 'domaene.value + "\\\\" + name.value'),
+    ("das Konto kommt aus der Umgebung", '_KONTO = ((domaene.value + "\\\\" + name.value) if domaene.value else name.value, sid_text)',
+     '_KONTO = (os.environ.get("USERDOMAIN", "") + "\\\\" + os.environ.get("USERNAME", ""), sid_text)'),
+    ("die SID-Zeichenkette wird nicht freigegeben", "        k32.LocalFree(text.value)\n", "        pass\n"),
+    ("das Token wird nicht geschlossen", "        k32.CloseHandle(token)\n", "        pass\n"),
+    ("die SID liegt an einer anderen Stelle", "ctypes.c_void_p.from_buffer(puffer).value", "ctypes.c_void_p.from_buffer(puffer, 8).value"),
+    ("ein Fehler von OpenProcessToken gilt nicht", "    if not adv.OpenProcessToken(", "    if False and not adv.OpenProcessToken("),
+    ("das System ist ein anderes", '"system": "windows"}', '"system": "linux"}'),
+    ("eigenes_wer nennt eine uid", '{"sid": sid, "name": name, "system": "windows"}', '{"uid": 0, "sid": sid, "name": name, "system": "windows"}'),
+    ("die SID ist nie ein Platzhalter", '("sid", "@sid"), ', ""),
+    ("jede SID wird ein Platzhalter", 'if k in eigen and w.get(k) == eigen[k]:', "if k in eigen:"),
+]
+
+WERFORM = HIER / "werform.py"
+WERFORM_MUTANTEN = [
+    ("die uid bleibt der Platzhalter", 'neu["uid"], neu["sid"] = None, SID', 'neu["uid"], neu["sid"] = UID, SID'),
+    ("die sid wird nicht gesetzt", 'neu["uid"], neu["sid"] = None, SID', 'neu["uid"], neu["sid"] = None, None'),
+    ("die uid wird eine Zahl", 'neu["uid"], neu["sid"] = None, SID', 'neu["uid"], neu["sid"] = 0, SID'),
+    ("keine Restsuche", "    if _rest(neu):", "    if False:"),
+    ("eine fremde Form gilt", "    if isinstance(w, dict) and (UID in w.values() or SID in w.values()):", "    if False:"),
+    ("eine sid ohne null wird auch abgebildet", ' and "sid" in w and w["sid"] is None', ""),
+    ("die Bloecke werden nicht gezaehlt", '        zaehler["bloecke"] += 1\n', ""),
+    ("wer ausserhalb von wer", 'k == "wer"', 'k == "wer_"'),
+]
+
+TOKEN_SID = [21, 1111, 2222, 3333, 1000]
+
+
+def _sid_binaer(teile) -> bytes:
+    """The SID `S-1-5-<teile>` in the binary form of Windows: revision, count, authority (6 bytes, big endian), sub authorities (little endian)."""
+    return bytes([1, len(teile), 0, 0, 0, 0, 0, 5]) + b"".join(int(t).to_bytes(4, "little") for t in teile)
+
+
+def _sid_text(adresse: int) -> str:
+    anzahl = w_bytes(adresse, 2)[1]
+    roh = w_bytes(adresse, 8 + 4 * anzahl)
+    return "S-1-%d-" % int.from_bytes(roh[2:8], "big") + "-".join(str(int.from_bytes(roh[8 + 4 * i:12 + 4 * i], "little")) for i in range(anzahl))
+
+
+def w_bytes(adresse: int, n: int) -> bytes:
+    import ctypes
+    return ctypes.string_at(adresse, n)
+
+
+def konto_aufbauen(kern, domaene: str = "the maintainers-WIN11", name: str = "messung", fehler: str = "", teile=None):
+    """Sets the calls of the token on `kern` as stand-ins that work on real memory: what the service of Windows hands back, in the same
+    forms (a pointer to the SID in front of the SID inside the buffer, a string made by the system that the caller frees). `fehler` names the
+    call that fails. Returns the book: opened and closed handles, freed strings, the info class and the access asked for."""
+    import ctypes
+    teile = TOKEN_SID if teile is None else teile
+    buch = {"offen": [], "zu": [], "frei": [], "klasse": None, "recht": None, "gehalten": [], "gesucht": None}
+    kern.GetCurrentProcess.return_value = 0xFFFFFFFFFFFFFFFF
+
+    def oeffnen(prozess, recht, ziel):
+        buch["recht"] = recht
+        if fehler == "OpenProcessToken":
+            return 0
+        ziel._obj.value = 4242
+        buch["offen"].append(4242)
+        return 1
+
+    def info(token, klasse, puffer, groesse, laenge):
+        buch["klasse"] = klasse
+        if fehler == "GetTokenInformation" or klasse != 1 or (fehler != "OpenProcessToken" and token.value != 4242):
+            return 0
+        sid = _sid_binaer(teile)
+        kopf = 2 * ctypes.sizeof(ctypes.c_void_p)
+        daten = ctypes.addressof(puffer) + kopf
+        ctypes.memmove(puffer, daten.to_bytes(ctypes.sizeof(ctypes.c_void_p), "little"), ctypes.sizeof(ctypes.c_void_p))
+        ctypes.memmove(daten, sid, len(sid))
+        laenge._obj.value = kopf + len(sid)
+        return 1
+
+    def umwandeln(sid, ziel):
+        if fehler == "ConvertSidToStringSidW":
+            return 0
+        text = ctypes.create_unicode_buffer(_sid_text(sid))
+        buch["gehalten"].append(text)
+        ziel._obj.value = ctypes.addressof(text)
+        return 1
+
+    def suchen(system, sid, name_puffer, name_laenge, dom_puffer, dom_laenge, art):
+        buch["gesucht"] = _sid_text(sid)
+        if fehler == "LookupAccountSidW" or system is not None:
+            return 0
+        name_puffer.value, dom_puffer.value = name, domaene
+        name_laenge._obj.value, dom_laenge._obj.value = len(name), len(domaene)
+        art._obj.value = 1
+        return 1
+
+    kern.OpenProcessToken.side_effect = oeffnen
+    kern.GetTokenInformation.side_effect = info
+    kern.ConvertSidToStringSidW.side_effect = umwandeln
+    kern.LookupAccountSidW.side_effect = suchen
+    kern.CloseHandle.side_effect = lambda h: buch["zu"].append(h.value if hasattr(h, "value") else h)
+    kern.LocalFree.side_effect = lambda a: buch["frei"].append(a)
+    return buch
+
+
+@ohne_fehlercode
+def konto_pruefen(text: str) -> list[str]:
+    """The checks of the own account on the text of `win_anpassung.py`; returns the failed checks (empty: green)."""
+    import ctypes
+    rot = []
+    # USERDOMAIN is WORKGROUP in an ssh session while the service names the computer: the environment is no source
+    with mock.patch.dict(os.environ, {"USERDOMAIN": "WORKGROUP", "USERNAME": "probe"}):
+        w, kern = win_anpassung_laden(text)
+        buch = konto_aufbauen(kern)
+        name, sid = w.eigenes_konto()
+        soll_sid = "S-1-5-21-1111-2222-3333-1000"
+        if (name, sid) != ("the maintainers-WIN11\\messung", soll_sid):
+            rot.append("eigenes_konto: %r statt %r" % ((name, sid), ("the maintainers-WIN11\\messung", soll_sid)))
+        if buch["klasse"] != 1 or buch["recht"] is None or not buch["recht"] & 0x0008:
+            rot.append("eigenes_konto: Klasse %r (TokenUser ist 1), Recht %r (TOKEN_QUERY ist 8)" % (buch["klasse"], buch["recht"]))
+        if buch["gesucht"] != soll_sid:
+            rot.append("eigenes_konto: LookupAccountSidW sucht %r statt der SID des Tokens" % (buch["gesucht"],))
+        if buch["zu"] != [4242]:
+            rot.append("eigenes_konto: das Token wird nicht genau einmal geschlossen: %r" % (buch["zu"],))
+        if len(buch["frei"]) != 1 or buch["frei"][0] != ctypes.addressof(buch["gehalten"][0]):
+            rot.append("eigenes_konto: die SID-Zeichenkette des Systems wird nicht genau einmal freigegeben: %r" % (buch["frei"],))
+        # read once
+        kern.OpenProcessToken.reset_mock()
+        if w.eigenes_konto() != (name, sid) or kern.OpenProcessToken.call_count:
+            rot.append("eigenes_konto: wird nicht nur einmal gelesen")
+        # eigenes_wer: sid, name and system; no uid
+        if w.eigenes_wer() != {"sid": soll_sid, "name": "the maintainers-WIN11\\messung", "system": "windows"}:
+            rot.append("eigenes_wer: %r" % (w.eigenes_wer(),))
+        # a name without a domain stays the name
+        w2, kern2 = win_anpassung_laden(text)
+        konto_aufbauen(kern2, domaene="", name="lokal")
+        if w2.eigenes_konto()[0] != "lokal":
+            rot.append("eigenes_konto: Konto ohne Domaene ist %r statt 'lokal'" % (w2.eigenes_konto()[0],))
+        # every failing call raises OSError, closes the handle and keeps nothing
+        for aus in ("OpenProcessToken", "GetTokenInformation", "ConvertSidToStringSidW", "LookupAccountSidW"):
+            w3, kern3 = win_anpassung_laden(text)
+            b3 = konto_aufbauen(kern3, fehler=aus)
+            with mock.patch("ctypes.get_last_error", create=True, return_value=1312):
+                try:
+                    w3.eigenes_konto()
+                    rot.append("eigenes_konto: der Fehler von %s bleibt unbemerkt" % aus)
+                except OSError as e:
+                    if aus != "ConvertSidToStringSidW" and aus != "LookupAccountSidW" and e.args[0] != 1312:
+                        rot.append("eigenes_konto: Fehler von %s: %r" % (aus, e))
+            if aus != "OpenProcessToken" and b3["zu"] != [4242]:
+                rot.append("eigenes_konto: nach dem Fehler von %s ist das Token nicht geschlossen: %r" % (aus, b3["zu"]))
+            if aus == "LookupAccountSidW" and len(b3["frei"]) != 1:
+                rot.append("eigenes_konto: nach dem Fehler von LookupAccountSidW ist die SID-Zeichenkette nicht freigegeben")
+            if w3._KONTO is not None:
+                rot.append("eigenes_konto: nach dem Fehler von %s steht ein Konto im Speicher" % aus)
+    # wer_ersetzen: the own values become placeholders, every other value and the uid stay
+    w, _ = win_anpassung_laden(text)
+    eigen = {"sid": "S-1-5-21-1-2-3-1000", "name": "the maintainers-WIN11\\messung", "system": "windows"}
+    gleich = {"uid": None, "sid": "S-1-5-21-1-2-3-1000", "name": "the maintainers-WIN11\\messung", "system": "windows"}
+    w.wer_ersetzen(gleich, eigen)
+    if gleich != {"uid": None, "sid": "@sid", "name": "@konto", "system": "@system"}:
+        rot.append("wer_ersetzen: eigene Werte: %r" % (gleich,))
+    fremd = {"uid": 0, "sid": "S-1-5-21-9-9-9-500", "name": "the maintainers-WIN11\\andere", "system": "linux"}
+    kopie = dict(fremd)
+    w.wer_ersetzen(fremd, eigen)
+    if fremd != kopie:
+        rot.append("wer_ersetzen: fremde Werte wurden veraendert: %r" % (fremd,))
+    mit_uid = {"uid": 1000, "sid": None, "name": "x", "system": "windows"}
+    w.wer_ersetzen(mit_uid, eigen)
+    if mit_uid["uid"] != 1000 or mit_uid["sid"] is not None or mit_uid["system"] != "@system":
+        rot.append("wer_ersetzen: uid und sid null: %r" % (mit_uid,))
+    return rot
+
+
+def werform_laden(text: str):
+    """`werform.py` from `text` as a module (it imports `pfadform` and `winpaket` from this folder)."""
+    with tempfile.TemporaryDirectory() as t:
+        datei = Path(t) / "werform_probe.py"
+        datei.write_text(text, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location("werform_probe_%d" % id(text), datei)
+        modul = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(modul)
+    return modul
+
+
+def werform_pruefen(text: str) -> list[str]:
+    """The checks of the mapping of `wer` on the text of `werform.py`; returns the failed checks (empty: green)."""
+    import collections
+    import copy
+    rot = []
+    m = werform_laden(text)
+    unix = {"name": "@konto", "sid": None, "system": "@system", "uid": "@uid"}
+    windows = {"name": "@konto", "sid": "@sid", "system": "@system", "uid": None}
+    erw = {"ausgabe": {"ergebnisse": [{"antwort": {"dienst": {"betrachter": {"b1": {"stumm": False, "wer": dict(unix)},
+                                                                                "b2": {"wer": dict(unix)}, "b3": {"stumm": True}}}}}]},
+           "liste": [{"wer": dict(unix)}], "fremd": {"wer": {"uid": 0, "sid": None}}}
+    zaehler = collections.Counter()
+    neu = m.erwartung_abbilden("probe", copy.deepcopy(erw), zaehler)
+    b = neu["ausgabe"]["ergebnisse"][0]["antwort"]["dienst"]["betrachter"]
+    if b["b1"]["wer"] != windows or b["b2"]["wer"] != windows or neu["liste"][0]["wer"] != windows:
+        rot.append("Abbildung: %r" % (b["b1"]["wer"],))
+    if b["b1"]["stumm"] is not False or b["b3"] != {"stumm": True} or neu["fremd"] != erw["fremd"]:
+        rot.append("Abbildung: ein anderer Teil der Erwartung hat sich geaendert")
+    if zaehler["bloecke"] != 3:
+        rot.append("Abbildung: %d Bloecke gezaehlt statt 3" % zaehler["bloecke"])
+    if json.dumps(erw, sort_keys=True).count("@uid") != 3 or "@uid" in json.dumps(neu):
+        rot.append("Abbildung: ein Platzhalter @uid bleibt oder die Eingabe wurde veraendert")
+    # unknown forms are Passt, never a silent leftover
+    for name, schlecht in (("uid-Platzhalter mit SID", {"wer": {"uid": "@uid", "sid": "S-1-5-21-1-2-3-1000"}}),
+                           ("uid-Platzhalter ohne sid", {"wer": {"uid": "@uid"}}),
+                           ("schon in Windows-Form", {"wer": dict(windows)}),
+                           ("@uid ausserhalb von wer", {"x": ["@uid"]}),
+                           ("@uid als wer", {"wer": "@uid"})):
+        try:
+            m.erwartung_abbilden("probe", copy.deepcopy(schlecht), collections.Counter())
+            rot.append("Abbildung: %s wird nicht abgelehnt" % name)
+        except winpaket.Passt:
+            pass
+    # the real set: five expectations, thirteen blocks, each in Windows form afterwards; the files in the repo stay as they are
+    basis = RUST / "crates" / "dienst" / "tests"
+    vorher = {p.name: p.read_bytes() for p in (basis / "erwartet").glob("*.json")}
+    z = m.satz_abbilden(basis, None)
+    if (z["erwartungen"], z["bloecke"]) != (5, 13):
+        rot.append("Satz: %d Erwartungen und %d Bloecke statt 5 und 13" % (z["erwartungen"], z["bloecke"]))
+    with tempfile.TemporaryDirectory() as t:
+        ziel = Path(t)
+        import shutil
+        shutil.copytree(basis / "erwartet", ziel / "erwartet")
+        m.satz_abbilden(basis, ziel)
+        alle = []
+
+        def sammeln(x):
+            if isinstance(x, dict):
+                for k, v in x.items():
+                    if k == "wer" and isinstance(v, dict):
+                        alle.append(v)
+                    sammeln(v)
+            elif isinstance(x, list):
+                for v in x:
+                    sammeln(v)
+        for e in sorted((ziel / "erwartet").glob("*.json")):
+            sammeln(json.loads(e.read_text(encoding="utf-8")))
+        if len(alle) != 13 or any(v.get("uid") is not None or v.get("sid") != "@sid" or set(v) != set(windows) for v in alle):
+            rot.append("Satz: %d Bloecke wer in der Kopie, nicht alle in Windows-Form" % len(alle))
+        # a second pass over the mapped copy is refused (the form is already Windows)
+        try:
+            m.satz_abbilden(basis, ziel)
+            rot.append("Satz: eine zweite Abbildung derselben Kopie wird nicht abgelehnt")
+        except winpaket.Passt:
+            pass
+    if vorher != {p.name: p.read_bytes() for p in (basis / "erwartet").glob("*.json")}:
+        rot.append("Satz: die Erwartungen im Repo haben sich geaendert")
+    return rot
+
+
+def wer_text_pruefen(text: str) -> list[str]:
+    """The Windows copy of the check client takes the account from the token and knows no `@uid`; returns the failed checks."""
+    rot = []
+    for aufruf in ("eigen = win.eigenes_wer()", "win.wer_ersetzen(w, eigen)"):
+        if text.count(aufruf) != 1:
+            rot.append("Windows-Kopie: %d mal %s statt 1" % (text.count(aufruf), aufruf))
+    for alt in ('"@uid"', 'os.environ.get("USERDOMAIN"', "import pwd", "eigen_uid"):
+        if alt in text:
+            rot.append("Windows-Kopie: %s steht noch im Pruefclient" % alt)
+    return rot
+
+
+def wer_text_gegenproben(text: str) -> list[str]:
+    """Each broken Windows copy must turn `wer_text_pruefen` red; returns the ones that stay green."""
+    ueberlebt = []
+    for name, a, b in (("die Schleife mit @uid", "win.wer_ersetzen(w, eigen)", 'for k, platz in (("uid", "@uid"), ("name", "@konto")):\n                            pass'),
+                       ("das Konto aus der Umgebung", "eigen = win.eigenes_wer()", 'eigen = {"name": os.environ.get("USERDOMAIN", "") + "\\\\" + os.environ["USERNAME"]}'),
+                       ("das Konto fehlt", "eigen = win.eigenes_wer()", "eigen = {}")):
+        if text.count(a) != 1:
+            ueberlebt.append("%s: Stelle %d mal statt 1" % (name, text.count(a)))
+        elif not wer_text_pruefen(text.replace(a, b)):
+            ueberlebt.append(name)
+    return ueberlebt
+
+
 def lokal_text_pruefen() -> list[str]:
     """The Windows copy of the check client holds the four calls of the local way, once each, and is valid Python."""
     import paket
@@ -325,6 +679,27 @@ def lokal_text_pruefen() -> list[str]:
     except SyntaxError as e:
         rot.append("Windows-Kopie ist kein gueltiges Python: %s" % e)
     return rot
+
+
+def mutanten(titel: str, quelle: str, liste, pruefen_fn) -> int:
+    """Runs each mutant (name, text, replacement) of `quelle` through `pruefen_fn`; prints one line each; returns the number of findings
+    (a text that does not occur exactly once, or a mutant that stays green)."""
+    fehler = 0
+    for name, a, b in liste:
+        if quelle.count(a) != 1:
+            print("%s, Mutant %r: Stelle %d mal statt 1" % (titel, name, quelle.count(a)))
+            fehler += 1
+            continue
+        try:
+            befund = pruefen_fn(quelle.replace(a, b))
+        except Exception as e:  # noqa: BLE001 - a mutant that breaks the stand-in is as caught as one that fails a check
+            befund = ["Ausnahme %s: %s" % (type(e).__name__, e)]
+        if befund:
+            print("%s, Mutant %r: rot (%s)" % (titel, name, befund[0]))
+        else:
+            print("%s, Mutant %r: UEBERLEBT" % (titel, name))
+            fehler += 1
+    return fehler
 
 
 def main() -> int:
@@ -374,6 +749,27 @@ def main() -> int:
         else:
             print("lauf.stelle, Mutant %r: UEBERLEBT" % name)
             fehler += 1
+    befund = bind_pruefen(quelle)
+    print("UnixSocket.bind: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("UnixSocket.bind", quelle, BIND_MUTANTEN, bind_pruefen)
+    befund = konto_pruefen(quelle)
+    print("Konto aus dem Token: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("Konto aus dem Token", quelle, KONTO_MUTANTEN, konto_pruefen)
+    wf = WERFORM.read_text(encoding="utf-8")
+    befund = werform_pruefen(wf)
+    print("Wer-Form der Erwartungen: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("Wer-Form", wf, WERFORM_MUTANTEN, werform_pruefen)
+    import paket
+    text = paket.pruefclient_windows((paket.WERKZEUG / "pruefclient.py").read_text(encoding="utf-8"))
+    befund = wer_text_pruefen(text)
+    print("wer im Pruefclient der Windows-Kopie: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    for name in wer_text_gegenproben(text):
+        print("wer im Pruefclient, Gegenprobe %r: UEBERLEBT" % name)
+        fehler += 1
     print("selbsttest: %s" % ("gruen" if not fehler else "%d Befunde" % fehler))
     return 1 if fehler else 0
 

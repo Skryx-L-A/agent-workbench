@@ -498,14 +498,28 @@ mod tests {
         assert!(laenge <= treffer_bytes("\u{1}", "\u{1}"), "{laenge}");
     }
 
+    /// [`auszug`] in a thread of its own with a deadline: a cut that never finds the end of a character fails the test instead of
+    /// holding it (the thread is left behind and ends with the test program).
+    fn auszug_binnen(zeile: &'static [u8], max: usize) -> String {
+        let (sender, empfang) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(auszug(zeile, max));
+        });
+        empfang
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the cut ends within 10 s")
+    }
+
     #[test]
     fn der_auszug_endet_an_einem_zeichen() {
-        assert_eq!(auszug(b"abc\r", 10), "abc");
-        assert_eq!(auszug(b"abc", 2), "ab");
-        assert_eq!(auszug(b"abc", 3), "abc");
-        assert_eq!(auszug("aä".as_bytes(), 2), "a");
-        assert_eq!(auszug("aä".as_bytes(), 3), "aä");
-        assert_eq!(auszug(b"a\xffb", 10), "a\u{fffd}b");
-        assert_eq!(auszug(b"", 10), "");
+        assert_eq!(auszug_binnen(b"abc\r", 10), "abc");
+        assert_eq!(auszug_binnen(b"abc", 2), "ab");
+        assert_eq!(auszug_binnen(b"abc", 3), "abc");
+        assert_eq!(auszug_binnen("aä".as_bytes(), 2), "a");
+        assert_eq!(auszug_binnen("aä".as_bytes(), 3), "aä");
+        // the cut goes back over all three following bytes of a character of four bytes
+        assert_eq!(auszug_binnen("a\u{10348}".as_bytes(), 4), "a");
+        assert_eq!(auszug_binnen(b"a\xffb", 10), "a\u{fffd}b");
+        assert_eq!(auszug_binnen(b"", 10), "");
     }
 }

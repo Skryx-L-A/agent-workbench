@@ -140,12 +140,8 @@ pub fn programm(args: &[OsString]) -> i32 {
         return code;
     }
     #[cfg(feature = "pruefbau")]
-    if args.first().is_some_and(|a| a == "--kind") {
-        let rest: Vec<String> = args[1..]
-            .iter()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        return kindprogramm::lauf(&rest) & 0xff;
+    if let Some(code) = kindprogramm::aufruf(args) {
+        return code;
     }
     let [datei] = args else {
         return melden(&StartFehler::neu(2, "Aufruf: wb-dienst <startdatei.json>"));

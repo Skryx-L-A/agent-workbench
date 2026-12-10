@@ -426,6 +426,16 @@ mod tests {
     use super::*;
     use start::Startform as _;
 
+    /// The working folder of the starts in these tests, by the path rule of the system that runs them (stage 11 of contract 1):
+    /// an absolute POSIX path, or a Windows path under Windows. `start_form` reads with that rule, so a fixed POSIX path would
+    /// break stage 11 under Windows (`start.ordner_ungueltig`) before the stage the test is about.
+    fn ordner() -> &'static str {
+        match start::Pfadform::dieses_system() {
+            start::Pfadform::Posix => "/tmp/p",
+            start::Pfadform::Windows => "C:\\p",
+        }
+    }
+
     fn a() -> Anforderung {
         Anforderung {
             rolle: "pruefer".to_owned(),
@@ -530,14 +540,14 @@ mod tests {
         };
         let orchestrator = |projekt: Option<Value>| {
             let mut o = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "lokal-beispiel", "kunde": null,
-                               "arbeitsordner": "/tmp/p", "effort": "high", "name": "Haupt"});
+                               "arbeitsordner": ordner(), "effort": "high", "name": "Haupt"});
             if let Some(p) = projekt {
                 o["projekt"] = p;
             }
             o
         };
         let ohne = json!({"fassung": 2, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-beispiel", "kunde": null,
-                          "arbeitsordner": "/tmp/p", "effort": "low", "name": null});
+                          "arbeitsordner": ordner(), "effort": "low", "name": null});
         let mut mit = ohne.clone();
         mit["projekt"] = json!("p-1");
         assert_eq!(
@@ -585,7 +595,7 @@ mod tests {
         };
         let orchestrator = |route: &str, kunde: Value| {
             json!({"fassung": 2, "harness": "claude", "modell": "m", "route": route, "kunde": kunde,
-                   "arbeitsordner": "/tmp/p", "effort": "high", "name": "Haupt"})
+                   "arbeitsordner": ordner(), "effort": "high", "name": "Haupt"})
         };
         assert_eq!(
             pruef(&orchestrator("cloud-beispiel", json!("k-beispiel"))),

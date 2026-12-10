@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 const BIN: &str = env!("CARGO_BIN_EXE_wb-dienst");
 
-/// Texts that stand only in the child programs (`src/kindprogramm.rs`) and the dispatch of `--kind` (`src/lib.rs`); none of them may
+/// Texts that stand only in the child programs and the dispatch of `--kind` (both `src/kindprogramm.rs`); none of them may
 /// stand in the delivered program. Short German words (`klammer`, `fuellen`) are left out: a package of the dependencies may hold them.
 const NAMEN: [&str; 5] = [
     "--kind",

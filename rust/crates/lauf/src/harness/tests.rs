@@ -186,7 +186,11 @@ fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
 fn the_places_match_the_fixed_places_of_the_enclosure() {
     for (h, ort) in einschluss::DATEI_ZIELE {
         let mcp_von_pi = h == "pi" && ort == PI_MCP_ZIEL;
-        assert!(mcp_von_pi || datei_ziel(h) == Some(ort), "{h} {ort}");
+        let schluessel_von_pi = h == "pi" && ort == einschluss::PI_SCHLUESSEL_ZIEL;
+        assert!(
+            mcp_von_pi || schluessel_von_pi || datei_ziel(h) == Some(ort),
+            "{h} {ort}"
+        );
     }
     let fest: Vec<_> = einschluss::DATEI_ZIELE.iter().map(|(_, o)| *o).collect();
     assert!(fest.contains(&PI_MCP_ZIEL));

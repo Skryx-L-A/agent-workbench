@@ -50,9 +50,9 @@ pub use beschreibung::{
     LOKAL_PORT, OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER,
     OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE,
     OPENCODE_SPERRE_INHALT, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD,
-    PAKET_GAST_CACHE, PAKET_MARKE, PAKET_PLATTFORMEN, PI_UMGEBUNG, Paket, System, Umgebung,
-    Verteilung, WEITER_PORT, WURZEL_HARNESS, Zustand, fassung_gut, gespraech_ort, opencode_ordner,
-    paket_pfade, paket_ziel,
+    PAKET_GAST_CACHE, PAKET_MARKE, PAKET_PLATTFORMEN, PI_SCHLUESSEL_ZIEL, PI_UMGEBUNG, Paket,
+    System, Umgebung, Verteilung, WEITER_PORT, WURZEL_HARNESS, Zustand, fassung_gut, gespraech_ort,
+    opencode_ordner, paket_pfade, paket_ziel,
 };
 pub use daten::DatenGelegt;
 pub use eingabe::{EINGABE_MAX, beschreibung_lesen, beschreibung_schreiben};

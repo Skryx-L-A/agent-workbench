@@ -834,7 +834,8 @@ fn g4_an_observer_in_the_user_namespace_finds_nothing_in_the_environment_of_the_
 
 /// The processes whose command line names `wurzel` (the folder of one test world), found by a full scan: the enclosure
 /// and its payload carry the paths of the world, also when their parent has gone and they hang below PID 1. Zombies are
-/// left out. Each is named by PID, command line and start time (field 22 of `/proc/<pid>/stat`).
+/// left out. Each is named by PID, command line and start time (field 22 of `/proc/<pid>/stat`). The path is matched as
+/// a path ([`nennt_wurzel`]), not as a piece of text.
 fn lebende_der_welt(wurzel: &std::path::Path) -> Vec<(i32, String, String)> {
     let Ok(liste) = std::fs::read_dir("/proc") else {
         return Vec::new();
@@ -859,12 +860,24 @@ fn lebende_der_welt(wurzel: &std::path::Path) -> Vec<(i32, String, String)> {
             continue;
         };
         let felder: Vec<&str> = rest.split_whitespace().collect();
-        if felder.first() == Some(&"Z") || !befehl.contains(&*wurzel.to_string_lossy()) {
+        if felder.first() == Some(&"Z") || !nennt_wurzel(&befehl, &wurzel.to_string_lossy()) {
             continue;
         }
         gefunden.push((pid, befehl, (*felder.get(19).unwrap_or(&"?")).to_owned()));
     }
     gefunden
+}
+
+/// Whether the command line `befehl` (arguments joined by spaces) names the folder `wurzel` or a path below it: the root
+/// is followed by `/`, a space or the end. A bare piece of text is not enough: the root `wbl-<pid>-1` is the beginning of
+/// the roots `wbl-<pid>-10` to `wbl-<pid>-19`, the worlds of other tests of this binary that run at the same time.
+fn nennt_wurzel(befehl: &str, wurzel: &str) -> bool {
+    befehl.match_indices(wurzel).any(|(i, w)| {
+        matches!(
+            befehl.get(i + w.len()..).and_then(|r| r.chars().next()),
+            None | Some('/' | ' ')
+        )
+    })
 }
 
 /// The hang guard of G1 while it waits for the start of a world. It is no measure: the claim of G1 begins when the
@@ -1127,6 +1140,61 @@ fn g1f_counter_probe_a_reused_namespace_number_is_not_the_world() {
     assert!(
         !gehoert,
         "a later user namespace counts as the world: first {alt:?}, second {neu:?}, noted {raeume:?}"
+    );
+}
+
+/// Counter-probe of the way by path of [`welt_prozesse`] ([`lebende_der_welt`]). The worlds of one test binary are
+/// numbered, and the root of world 1 is the beginning of the roots of worlds 10 to 19. G1d once counted the four
+/// processes of a running world 13 of another test as left over in its world 1. Three processes that only sleep: one whose
+/// program is named below the root of this world, one named as the root itself, and one named below the root with one more
+/// digit. The scan finds the first two and not the third. With a match on a piece of text the test is red.
+#[test]
+fn g1g_counter_probe_a_world_whose_name_begins_with_the_name_of_this_one_is_not_this_world() {
+    use std::os::unix::process::CommandExt;
+    let w = Welt::neu();
+    let wurzel = w.wurzel.to_string_lossy().into_owned();
+    let schlafen = |name: &str| {
+        let k = Command::new("sleep")
+            .arg0(name)
+            .arg("30")
+            .stdin(std::process::Stdio::null())
+            .spawn()
+            .expect("sleep runs");
+        let p = i32::try_from(k.id()).expect("pid");
+        // the PID shows the command line of the test until the exec
+        let ende = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !std::fs::read(format!("/proc/{p}/cmdline"))
+            .is_ok_and(|c| c.starts_with(name.as_bytes()))
+        {
+            assert!(
+                std::time::Instant::now() < ende,
+                "sleep {p} did not take the name {name}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        (k, p)
+    };
+    let mut prozesse = vec![
+        schlafen(&format!("{wurzel}/bin/werkbank-lauf")),
+        schlafen(&wurzel),
+        schlafen(&format!("{wurzel}3/bin/werkbank-lauf")),
+    ];
+    let gefunden: Vec<i32> = lebende_der_welt(&w.wurzel)
+        .iter()
+        .map(|(p, _, _)| *p)
+        .collect();
+    let pids: Vec<i32> = prozesse.iter().map(|(_, p)| *p).collect();
+    for (k, _) in &mut prozesse {
+        let _ = k.kill();
+        let _ = k.wait();
+    }
+    assert!(
+        gefunden.contains(&pids[0]) && gefunden.contains(&pids[1]),
+        "positive control: the scan misses a process of this world: {pids:?}, found {gefunden:?}"
+    );
+    assert!(
+        !gefunden.contains(&pids[2]),
+        "a process of the world {wurzel}3 counts as one of {wurzel}: found {gefunden:?}"
     );
 }
 
@@ -1425,7 +1493,10 @@ fn g1_frueh_runden(name: &str, runden: u32, bereich: std::ops::Range<u64>) {
             ordner_runden.push((runde, verzoegerung));
         }
         if !lebende.is_empty() {
-            eprintln!("round {runde}, delay {verzoegerung} us: left {lebende:?}");
+            eprintln!(
+                "round {runde}, delay {verzoegerung} us, world {}: left {lebende:?}",
+                w.wurzel.display()
+            );
             for (p, _, _) in &lebende {
                 eprintln!(
                     "round {runde}: threads of {p} at two seconds: {:?}; its namespaces {:?}, those of the world {raeume:?}",

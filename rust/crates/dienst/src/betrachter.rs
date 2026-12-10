@@ -628,10 +628,18 @@ pub(crate) mod tests {
         aus
     }
 
+    /// A socket as the loop holds it: non-blocking, so that a write that never takes a frame from the queue ends at a full socket
+    /// with a wrong queue instead of blocking the test.
+    fn paar_ohne_warten() -> (Betrachter, UnixStream) {
+        let (a, gegen) = UnixStream::pair().expect("pair");
+        a.set_nonblocking(true)
+            .expect("the loop makes the socket non-blocking");
+        (Betrachter::neu(1, a, false), gegen)
+    }
+
     #[test]
     fn schreibt_alles_was_der_socket_nimmt() {
-        let (a, mut gegen) = UnixStream::pair().expect("pair");
-        let mut b = Betrachter::neu(1, a, false);
+        let (mut b, mut gegen) = paar_ohne_warten();
         b.einreihen(vec![1, 2, 3]);
         b.einreihen(vec![4, 5]);
         assert!(b.schreiben());
@@ -643,8 +651,7 @@ pub(crate) mod tests {
 
     #[test]
     fn stumm_schreibt_nichts() {
-        let (a, mut gegen) = UnixStream::pair().expect("pair");
-        let mut b = Betrachter::neu(1, a, false);
+        let (mut b, mut gegen) = paar_ohne_warten();
         b.stumm = true;
         b.einreihen(vec![9; 7]);
         assert!(b.schreiben());

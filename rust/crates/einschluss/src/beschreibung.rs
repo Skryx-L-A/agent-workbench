@@ -109,6 +109,12 @@ pub const OPENCODE_SPERRE_INHALT: &str =
 /// profile (`--perms 0700 --dir`) in the run with the shell of the gate only (see [`OPENCODE_SPERRE`]).
 pub const OPENCODE_MODULE: &str = ".opencode-sitzung/config/opencode/node_modules";
 
+/// The file of keys of [`HARNESS_PI`] below the home. pi 1.6.1 and 1.7.0 read it at the start, before `models.json`, and
+/// run a key that begins with `!` as a command of the shell when they need the key (measured: the command ran with
+/// `--no-extensions`). "Lauf starten" writes it as `{}` outside, and the enclosure binds it read-only ([`DATEI_ZIELE`]);
+/// pi starts with it unchanged (measured).
+pub const PI_SCHLUESSEL_ZIEL: &str = ".pi/agent/auth.json";
+
 /// The place of the policy of the gate for [`HARNESS_COPILOT`] inside the enclosure. copilot loads a policy file only
 /// when it belongs to uid 0 inside and is writable for no one else (measured with 1.0.116); so the profile of copilot
 /// runs as uid 0 inside ([`WURZEL_HARNESS`]) and binds the file with mode 0644 from a descriptor.
@@ -156,10 +162,12 @@ pub fn opencode_ordner(heim: &Path, ordner: &str) -> PathBuf {
 /// (harness, place below the home). The agent cannot change its own provider and MCP configuration. No other place
 /// and no other harness is allowed. `pi` has two: its provider file and its MCP file with the search tool of the session;
 /// bound read-only, `pi mcp add` of the agent cannot change or replace the server (a mount point can be neither written
-/// nor removed nor renamed).
-pub const DATEI_ZIELE: [(&str, &str); 4] = [
+/// nor removed nor renamed). Its third is its file of keys ([`PI_SCHLUESSEL_ZIEL`]), so no key of the agent runs as a
+/// command at the next start.
+pub const DATEI_ZIELE: [(&str, &str); 5] = [
     ("pi", ".pi/agent/models.json"),
     ("pi", ".pi/agent/mcp.json"),
+    ("pi", PI_SCHLUESSEL_ZIEL),
     ("copilot", ".copilot/wb-mcp.json"),
     (
         "opencode",

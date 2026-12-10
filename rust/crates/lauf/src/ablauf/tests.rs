@@ -1188,7 +1188,16 @@ fn pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file() {
                 quelle: quelle.clone(),
                 ziel: o.0.join("heim/.pi/agent/mcp.json"),
             },
+            einschluss::Datei {
+                quelle: o.0.join("sitzungen/s-1/konfig/auth.json"),
+                ziel: o.0.join("heim/.pi/agent/auth.json"),
+            },
         ]
+    );
+    // its file of keys is empty, so it holds no key that runs as a command
+    assert_eq!(
+        std::fs::read_to_string(o.0.join("sitzungen/s-1/konfig/auth.json")).expect("file"),
+        "{}\n"
     );
     assert_eq!(
         std::fs::read_to_string(&quelle).expect("file"),
@@ -1527,7 +1536,8 @@ fn continuing_binds_only_the_conversation_and_never_the_settings_of_the_predeces
             .collect::<Vec<_>>(),
         [
             w.join("sitzungen/s-4/konfig/models.json"),
-            w.join("sitzungen/s-4/konfig/mcp.json")
+            w.join("sitzungen/s-4/konfig/mcp.json"),
+            w.join("sitzungen/s-4/konfig/auth.json")
         ]
     );
 }

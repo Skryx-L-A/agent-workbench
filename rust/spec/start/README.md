@@ -107,6 +107,13 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   `<heim>/.pi/agent/models.json` ein (`dateien` der Beschreibung). Als zweite Datei unter `<heim>` schreibt es die MCP-Datei nach
   `<sitzungen>/<sitzung>/konfig/mcp.json`, Modus 0600, die der Einschluss nur lesend als `<heim>/.pi/agent/mcp.json` einbindet
   (Abschnitt „Suchwerkzeug bei pi“). Sie ergänzt die Aufzählung des Heims oben, die für `pi` nur `.pi/agent/models.json` nennt.
+  Als dritte Datei unter `<heim>` schreibt es die Schlüsseldatei nach `<sitzungen>/<sitzung>/konfig/auth.json`, Modus 0600, mit
+  genau `{}` und LF; der Einschluss bindet sie nur lesend als `<heim>/.pi/agent/auth.json` ein (`einschluss::PI_SCHLUESSEL_ZIEL`).
+  Grund: In `<heim>/.pi/agent/auth.json` läuft ein Schlüssel, der mit `!` beginnt, als Befehl der Shell, sobald pi ihn braucht;
+  die Datei geht `models.json` vor. Gemessen mit 1.6.1 und 1.7.0 im Wegwerf-Heim, auch mit `--no-extensions`:
+  `"key":"!touch <marke>"` legt die Marke an. pi startet mit der leeren Datei (gemessen mit 1.6.1 und 1.7.0). Prüfung:
+  `pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file` (`crates/lauf/src/ablauf/tests.rs`),
+  `pi_binds_its_file_of_keys_read_only` (`crates/einschluss/src/profil/tests.rs`).
   Die Anbieter-Definition:
 
   ```json
@@ -2959,7 +2966,8 @@ hatte `pi` unter „Lauf starten“ bisher kein Suchwerkzeug. „Lauf starten“
 2. **MCP-Datei.** Vor dem exec schreibt „Lauf starten“ `<sitzungen>/<sitzung>/konfig/mcp.json`, Modus 0600, mit genau
    `{"mcpServers":{"such-mcp":{"command":<programme.such_mcp>,"args":[],"exposure":"direct"}}}` und LF. Der Einschluss bindet sie
    nur lesend als `<heim>/.pi/agent/mcp.json` ein, nach dem beschreibbaren Zustandsordner `<heim>/.pi`. `DATEI_ZIELE` im Crate
-   `einschluss` erlaubt für `pi` genau diese zwei Ziele: `.pi/agent/models.json` und `.pi/agent/mcp.json`.
+   `einschluss` erlaubt für `pi` genau diese zwei Ziele und die Schlüsseldatei: `.pi/agent/models.json`, `.pi/agent/mcp.json`
+   und `.pi/agent/auth.json` (Punkt **pi** oben; alt: „genau diese zwei Ziele“).
 3. **Name.** Das Modell sieht `mcp__such_mcp__brain_suche`. Ohne `"exposure":"direct"` bietet pi das Werkzeug dem Modell nicht an;
    es wäre nur über `codemode` erreichbar, das `--no-extensions` mit abschaltet (gemessen mit pi 1.7.0 und 1.8.0 am 08.12.2026).
 

@@ -270,9 +270,13 @@ impl Meldung {
     }
 
     /// Accepts what waits, without blocking: the first connection that passes the check is the one; the listener is closed then, so
-    /// no second connection comes in. Every other connection is closed at once, unread.
+    /// no second connection comes in. Every other connection is closed at once, unread. At most
+    /// [`ANNAHMEN_JE_RUNDE`](crate::dienst::ANNAHMEN_JE_RUNDE) calls of `accept` per turn, as for the viewers.
     fn annehmen(&mut self) {
-        while !self.verbunden {
+        for _ in 0..crate::dienst::ANNAHMEN_JE_RUNDE {
+            if self.verbunden {
+                return;
+            }
             let Some(hoerer) = &self.hoerer else {
                 return;
             };

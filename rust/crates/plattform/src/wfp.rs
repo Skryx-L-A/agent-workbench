@@ -163,6 +163,160 @@ pub const LOOPBACK_V6: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 /// The prefix of `::1/128`.
 pub const LOOPBACK_V6_PRAEFIX: u8 = 128;
 
+// ---- the security descriptor of every own object ----------------------------------------------------------------------------
+
+/// The name of the platform service; its SID (`NT SERVICE\wb-plattform`, [`dienst_sid`]) gets the rights on the own objects.
+pub const DIENST: &str = "wb-plattform";
+/// `FWPM_ACTRL_ADD_LINK`: an object may name this one (a sublayer its provider, a filter its provider and its sublayer).
+pub const RECHT_VERWEISEN: u32 = 0x0000_0002;
+/// `FWPM_ACTRL_READ`: the object can be read by its key and is listed by an enumeration.
+pub const RECHT_LESEN: u32 = 0x0000_0080;
+/// `DELETE`, the standard right: the object can be deleted.
+pub const RECHT_LOESCHEN: u32 = 0x0001_0000;
+/// `FWPM_GENERIC_ALL` (`STANDARD_RIGHTS_REQUIRED` and the eleven rights of the engine): the mask the administrators hold on
+/// the container of the providers, measured in W16 run 5 (`maske=0xf07ff`).
+pub const RECHT_ALLES: u32 = 0x000f_07ff;
+/// `SYSTEM`.
+pub const SID_SYSTEM: &str = "S-1-5-18";
+/// The administrators (`BUILTIN\Administrators`).
+pub const SID_ADMINISTRATOREN: &str = "S-1-5-32-544";
+
+/// The kinds of own object the service lays, each with its own security descriptor instead of the default one (project decision,
+/// 10.12.2026, way 1: W16 run 5 showed that a provider laid with the default descriptor gives the service no right
+/// on it, `FwpmProviderGetByKey0` answered `0x5` and the sublayer that names the provider failed with `0x5`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Eigen {
+    /// The own provider.
+    Provider,
+    /// The own sublayer.
+    Sublayer,
+    /// A lasting block (handle A).
+    Sperre,
+    /// A dynamic permission (handle B).
+    Erlaubnis,
+}
+
+impl Eigen {
+    /// The four kinds.
+    pub const ALLE: [Eigen; 4] = [
+        Eigen::Provider,
+        Eigen::Sublayer,
+        Eigen::Sperre,
+        Eigen::Erlaubnis,
+    ];
+
+    /// The kind of a filter: a block or a permission.
+    #[must_use]
+    pub const fn des_filters(filter: &Filter) -> Self {
+        match filter.aktion {
+            Aktion::Sperren => Eigen::Sperre,
+            Aktion::Erlauben => Eigen::Erlaubnis,
+        }
+    }
+
+    /// The rights of the platform service on the object, each named by the step that needs it, and nothing beyond:
+    /// - provider: read (`provider_da`, `FwpmProviderGetByKey0` at every `projekt_neu`), link (`sublayer_anlegen` and
+    ///   `filter_anlegen` name the provider). No delete: the provider stays at the last project, the installer takes it.
+    /// - sublayer: read (`sublayer_da`, `FwpmSubLayerGetByKey0`), link (`filter_anlegen` names the sublayer). No delete, as
+    ///   with the provider.
+    /// - block: read (`filter_im_sublayer` lists only the filters the caller may read; the read back of `sperre_anlegen`
+    ///   and `sperre_loeschen` counts the pair), delete (`sperre_loeschen`, `FwpmFilterDeleteByKey0`).
+    /// - permission: delete (`erlaubnis_loeschen`). No read: no step of the service counts a permission.
+    #[must_use]
+    pub const fn recht(self) -> u32 {
+        match self {
+            Eigen::Provider | Eigen::Sublayer => RECHT_LESEN | RECHT_VERWEISEN,
+            Eigen::Sperre => RECHT_LESEN | RECHT_LOESCHEN,
+            Eigen::Erlaubnis => RECHT_LOESCHEN,
+        }
+    }
+}
+
+/// The SID of the platform service, computed from its name (`winsys::dienst_sid`, the rule of `RtlCreateServiceSid`): the
+/// value W16 run 5 measured as the token of the service.
+#[must_use]
+pub fn dienst_sid() -> Sid {
+    winsys::dienst_sid(DIENST)
+}
+
+/// The three entries of the list of an own object, in their order: `SYSTEM` and the administrators with every right, as the
+/// administrators hold them on the container of the providers, and the platform service with [`Eigen::recht`]. Every entry
+/// allows, none is inherited and none is handed down; the list is protected ([`SD_STEUERUNG`]), so the engine adds nothing
+/// the container hands down. `None` when a fixed SID does not read (never with these texts; the caller then lays nothing,
+/// fail closed).
+#[must_use]
+pub fn eintraege(art: Eigen, dienst: &Sid) -> Option<[(Sid, u32); 3]> {
+    Some([
+        (Sid::aus_text(SID_SYSTEM).ok()?, RECHT_ALLES),
+        (Sid::aus_text(SID_ADMINISTRATOREN).ok()?, RECHT_ALLES),
+        (dienst.clone(), art.recht()),
+    ])
+}
+
+/// The descriptor in SDDL, only the list (no owner, no group: the engine sets the owner of the caller, as with the default
+/// one), protected: `D:P(A;;0xf07ff;;;SY)(A;;0xf07ff;;;BA)(A;;<recht>;;;<SID of the service>)`.
+#[must_use]
+pub fn sddl(art: Eigen, dienst: &Sid) -> Option<String> {
+    let mut aus = String::from("D:P");
+    for (sid, maske) in eintraege(art, dienst)? {
+        let text = sid.text();
+        let wer = match text.as_str() {
+            SID_SYSTEM => "SY",
+            SID_ADMINISTRATOREN => "BA",
+            andere => andere,
+        };
+        let _ = write!(aus, "(A;;{maske:#x};;;{wer})");
+    }
+    Some(aus)
+}
+
+/// `SE_DACL_PRESENT | SE_DACL_PROTECTED | SE_SELF_RELATIVE`. Protected (project decision, 10.12.2026): without it every own
+/// object took the nine entries the container hands down (W16 run 6), among them `DELETE` and `WRITE` for the network
+/// configuration operators, who are no administrators and could then delete the loopback block of a project.
+pub const SD_STEUERUNG: u16 = 0x9004;
+/// `SE_DACL_PROTECTED` of the control word.
+pub const SD_GESCHUETZT: u16 = 0x1000;
+/// The size of `SECURITY_DESCRIPTOR_RELATIVE`.
+const SD_KOPF: usize = 20;
+/// The size of the head of an `ACL`, and of an allowing `ACE` before its SID.
+const ACL_KOPF: usize = 8;
+/// `ACL_REVISION`.
+const ACL_REVISION: u8 = 2;
+/// The largest descriptor [`beschreibung`] builds: the head, the list and three entries, `SYSTEM` (12 bytes of SID), the
+/// administrators (16) and the service with the largest SID (68, 15 sub-authorities): 148 bytes.
+pub const BESCHREIBUNG_HOECHSTENS: usize = SD_KOPF + ACL_KOPF + 3 * ACL_KOPF + 12 + 16 + 68;
+
+/// The descriptor of [`sddl`] in its self-relative binary form, as `FwpmProviderAdd0`, `FwpmSubLayerAdd0` and
+/// `FwpmFilterAdd0` take it: `SECURITY_DESCRIPTOR_RELATIVE` (revision 1, control [`SD_STEUERUNG`], no
+/// owner, group or SACL, the list at offset 20), then the `ACL` (revision 2) with the three `ACCESS_ALLOWED_ACE` of
+/// [`eintraege`] without flags. `None` when [`eintraege`] gives none (fail closed).
+#[must_use]
+pub fn beschreibung(art: Eigen, dienst: &Sid) -> Option<Vec<u8>> {
+    let liste = eintraege(art, dienst)?;
+    let mut aces = Vec::with_capacity(BESCHREIBUNG_HOECHSTENS);
+    for (sid, maske) in &liste {
+        let roh = sid.bytes();
+        aces.push(0); // ACCESS_ALLOWED_ACE_TYPE
+        aces.push(0); // no flags: not inherited, not handed down
+        aces.extend_from_slice(&u16::try_from(ACL_KOPF + roh.len()).ok()?.to_le_bytes());
+        aces.extend_from_slice(&maske.to_le_bytes());
+        aces.extend_from_slice(roh);
+    }
+    let mut sd = Vec::with_capacity(BESCHREIBUNG_HOECHSTENS);
+    sd.push(1); // SECURITY_DESCRIPTOR_REVISION
+    sd.push(0);
+    sd.extend_from_slice(&SD_STEUERUNG.to_le_bytes());
+    sd.extend_from_slice(&[0; 12]); // no owner, no group, no SACL
+    sd.extend_from_slice(&u32::try_from(SD_KOPF).ok()?.to_le_bytes()); // the DACL
+    sd.push(ACL_REVISION);
+    sd.push(0);
+    sd.extend_from_slice(&u16::try_from(ACL_KOPF + aces.len()).ok()?.to_le_bytes());
+    sd.extend_from_slice(&u16::try_from(liste.len()).ok()?.to_le_bytes());
+    sd.extend_from_slice(&[0; 2]);
+    sd.extend_from_slice(&aces);
+    Some(sd)
+}
+
 /// The family of addresses of one filter; it names its layer.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Familie {
@@ -970,4 +1124,177 @@ pub fn erlaubnis_loeschen<E: Engine + ?Sized>(
         });
     }
     Ok(())
+}
+
+/// The cases of the own security descriptor (project decision, 10.12.2026, way 1). They run on every system; the bytes are
+/// compared with a form written by hand from `winnt.h`, not with the builder itself.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The SID of `NT SERVICE\wb-plattform` as W16 run 5 measured it in the token of the service (`token_user`).
+    const GEMESSEN: &str = "S-1-5-80-3008460381-3285883375-3225195253-229837603-2978416923";
+
+    /// The SID of the service in bytes, written out: revision 1, six sub-authorities, authority 5, then 80 and the five values,
+    /// each little endian.
+    const DIENST_BYTES: &str = "0106000000000005500000005d7651b3ef99dac3f5923cc0230bb30d1b0987b1";
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().fold(String::new(), |mut aus, b| {
+            let _ = write!(aus, "{b:02x}");
+            aus
+        })
+    }
+
+    /// The descriptor with the mask of the service as eight hex digits little endian, written out: the head (revision 1,
+    /// control `0x9004`, no owner, group or SACL, the DACL at 20), the ACL (revision 2, 92 bytes, three entries), `SYSTEM` and
+    /// the administrators with `0x000f07ff`, the service with its mask.
+    fn erwartet(maske_le: &str) -> String {
+        format!(
+            "0100049000000000000000000000000014000000\
+             02005c0003000000\
+             00001400ff070f00010100000000000512000000\
+             00001800ff070f0001020000000000052000000020020000\
+             00002800{maske_le}{DIENST_BYTES}"
+        )
+    }
+
+    #[test]
+    fn die_sid_des_dienstes_ist_die_gemessene() {
+        assert_eq!(dienst_sid().text(), GEMESSEN);
+        assert_eq!(hex(dienst_sid().bytes()), DIENST_BYTES);
+        assert_eq!(
+            winsys::PLATTFORM_KONTO.strip_prefix(r"NT SERVICE\"),
+            Some(DIENST)
+        );
+    }
+
+    #[test]
+    fn rechte_je_art() {
+        assert_eq!(RECHT_VERWEISEN, 0x2);
+        assert_eq!(RECHT_LESEN, 0x80);
+        assert_eq!(RECHT_LOESCHEN, 0x1_0000);
+        assert_eq!(RECHT_ALLES, 0xf_07ff);
+        let rechte: Vec<(Eigen, u32)> = Eigen::ALLE.iter().map(|a| (*a, a.recht())).collect();
+        assert_eq!(
+            rechte,
+            [
+                (Eigen::Provider, 0x82),
+                (Eigen::Sublayer, 0x82),
+                (Eigen::Sperre, 0x1_0080),
+                (Eigen::Erlaubnis, 0x1_0000),
+            ]
+        );
+        // the service never gets more than it names, and never what changes the list or the owner
+        for a in Eigen::ALLE {
+            assert_eq!(
+                a.recht() & !(RECHT_LESEN | RECHT_VERWEISEN | RECHT_LOESCHEN),
+                0
+            );
+        }
+    }
+
+    #[test]
+    fn die_art_eines_filters() {
+        let s = Sid::aus_text("S-1-15-2-1-2-3-4-5-6-7").expect("form");
+        for f in Familie::BEIDE {
+            assert_eq!(Eigen::des_filters(&sperre(&s, f)), Eigen::Sperre);
+            assert_eq!(
+                Eigen::des_filters(&erlaubnis(&s, f, 41001)),
+                Eigen::Erlaubnis
+            );
+        }
+    }
+
+    #[test]
+    fn sddl_je_art() {
+        let d = dienst_sid();
+        let rest = format!(";;;{GEMESSEN})");
+        assert_eq!(
+            sddl(Eigen::Provider, &d).expect("sddl"),
+            format!("D:P(A;;0xf07ff;;;SY)(A;;0xf07ff;;;BA)(A;;0x82{rest}")
+        );
+        assert_eq!(
+            sddl(Eigen::Sublayer, &d).expect("sddl"),
+            format!("D:P(A;;0xf07ff;;;SY)(A;;0xf07ff;;;BA)(A;;0x82{rest}")
+        );
+        assert_eq!(
+            sddl(Eigen::Sperre, &d).expect("sddl"),
+            format!("D:P(A;;0xf07ff;;;SY)(A;;0xf07ff;;;BA)(A;;0x10080{rest}")
+        );
+        assert_eq!(
+            sddl(Eigen::Erlaubnis, &d).expect("sddl"),
+            format!("D:P(A;;0xf07ff;;;SY)(A;;0xf07ff;;;BA)(A;;0x10000{rest}")
+        );
+    }
+
+    #[test]
+    fn beschreibung_byte_fuer_byte() {
+        let d = dienst_sid();
+        for (art, maske) in [
+            (Eigen::Provider, "82000000"),
+            (Eigen::Sublayer, "82000000"),
+            (Eigen::Sperre, "80000100"),
+            (Eigen::Erlaubnis, "00000100"),
+        ] {
+            let sd = beschreibung(art, &d).expect("descriptor");
+            assert_eq!(hex(&sd), erwartet(maske), "{art:?}");
+            assert_eq!(sd.len(), 112, "{art:?}");
+            assert!(sd.len() <= BESCHREIBUNG_HOECHSTENS);
+        }
+    }
+
+    /// Whether a descriptor of [`beschreibung`] is protected: `SE_DACL_PROTECTED` set in its control word.
+    fn geschuetzt(sd: &[u8]) -> bool {
+        u16::from_le_bytes([sd[2], sd[3]]) & 0x1000 != 0
+    }
+
+    /// The list is protected (`SE_DACL_PROTECTED` set, project decision of 10.12.2026), so no own object takes an entry of
+    /// its container; and no entry of it is inherited or handed down, so no other provider of any vendor gets anything from
+    /// this one (way 2 refused). The counter-check: the same bytes with the bit cleared count as unprotected.
+    #[test]
+    fn geschuetzt_und_ohne_vererbung() {
+        assert_eq!(SD_GESCHUETZT, 0x1000);
+        assert_eq!(SD_STEUERUNG, 0x8004 | SD_GESCHUETZT);
+        for art in Eigen::ALLE {
+            let sd = beschreibung(art, &dienst_sid()).expect("descriptor");
+            assert_eq!(u16::from_le_bytes([sd[2], sd[3]]), 0x9004, "{art:?}");
+            assert!(geschuetzt(&sd), "{art:?}");
+            let mut offen = sd.clone();
+            offen[3] &= !0x10;
+            assert_eq!(u16::from_le_bytes([offen[2], offen[3]]), 0x8004, "{art:?}");
+            assert!(!geschuetzt(&offen), "{art:?}");
+            assert!(
+                sddl(art, &dienst_sid()).expect("sddl").starts_with("D:P("),
+                "{art:?}"
+            );
+            let mut stelle = SD_KOPF + ACL_KOPF;
+            let mut anzahl = 0;
+            while stelle < sd.len() {
+                assert_eq!(sd[stelle], 0, "type at {stelle}");
+                assert_eq!(sd[stelle + 1], 0, "flags at {stelle}");
+                stelle += usize::from(u16::from_le_bytes([sd[stelle + 2], sd[stelle + 3]]));
+                anzahl += 1;
+            }
+            assert_eq!(stelle, sd.len());
+            assert_eq!(anzahl, 3);
+        }
+    }
+
+    /// The largest SID (15 sub-authorities) fills the buffer of `sys/wfp_windows.rs` exactly; a smaller bound would refuse it
+    /// (fail closed, but the service could not lay anything), a larger one is no bound.
+    #[test]
+    fn die_groesste_sid_passt() {
+        let gross = Sid::aus_text("S-1-5-80-1-2-3-4-5-6-7-8-9-10-11-12-13-14").expect("form");
+        assert_eq!(gross.bytes().len(), 68);
+        let sd = beschreibung(Eigen::Sperre, &gross).expect("descriptor");
+        // the bound is met exactly: the largest SID fills the buffer of `sys/wfp_windows.rs` (`SdPuffer`) to the last byte
+        assert_eq!(sd.len(), BESCHREIBUNG_HOECHSTENS);
+        assert_eq!(BESCHREIBUNG_HOECHSTENS, 148);
+        assert_eq!(sd.len(), SD_KOPF + ACL_KOPF + 20 + 24 + 76);
+        assert_eq!(
+            u16::from_le_bytes([sd[SD_KOPF + 2], sd[SD_KOPF + 3]]),
+            u16::try_from(sd.len() - SD_KOPF).expect("size")
+        );
+    }
 }

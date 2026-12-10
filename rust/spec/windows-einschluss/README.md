@@ -2735,6 +2735,14 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
    `FWPM_CONDITION_ALE_PACKAGE_ID`; eine Kennung merkt er sich nur für die Erlaubnisse eines lebenden Laufs. Ein Filter in
    diesem Sublayer, der nicht zu einem Projekt dieses Dienstes passt, ist fremd: Der Dienst ändert ihn nie und löscht ihn nie.
 
+   Jedes eigene Objekt entsteht mit einer eigenen Sicherheitsbeschreibung statt der Vorgabe (null), seit dem 10.12.2026 nach W16
+   Lauf 5, in dem der Dienst den mit null angelegten Provider mit `0x5` weder lesen noch vom Sublayer aus nennen durfte: eine
+   geschützte DACL (`D:P`, kein geerbter Eintrag des Containers, seit W16 Lauf 6; alt: „nicht geschützte DACL“) ohne Besitzer,
+   Gruppe und vererbbare Einträge mit `SYSTEM` und `BUILTIN\Administrators` je `0xf07ff` und der SID von `NT SERVICE\wb-plattform`
+   mit genau `0x82` (`FWPM_ACTRL_READ`, `FWPM_ACTRL_ADD_LINK`) am Provider und am Sublayer, `0x10080` (`FWPM_ACTRL_READ`,
+   `DELETE`) an einer Sperre und `0x10000` (`DELETE`) an einer Erlaubnis (`plattform::wfp::Eigen::recht`); lässt sich die
+   Beschreibung nicht bilden, legt der Dienst das Objekt nicht an (fail closed), auch nicht mit der Vorgabe.
+
 2. **Zwei Sitzungen der Engine.** Der Dienst hält zwei Griffe:
 
    - Griff A, ohne Flag, lokal mit Windows-Anmeldung: Provider, Sublayer und die dauerhaften Sperren; nur über ihn werden sie

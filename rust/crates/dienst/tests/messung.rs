@@ -268,6 +268,76 @@ fn abbruch_waehrend_der_messung() {
     ende(prozess, &w);
 }
 
+/// The same start identifier from a second client during the measurement, then the end of the first client: after the
+/// measurement the second client takes the start over and gets `Gestartet s-1` (Nachtrag 29.11.2026, `startkennung.rs`). Without
+/// the takeover the start ends with its first client, and the second waits in vain.
+#[test]
+fn die_kennung_uebernimmt_der_naechste_nach_der_messung() {
+    let w = Wegwerf::neu("mf-uebergabe");
+    let (port, empfang) = langsamer_server(VERZOEGERUNG);
+    let (prozess, mut a) = dienst(&w, port);
+    let mut b = Probe::neu(&w.socket(), false);
+    let _ = (a.zustand(), b.zustand());
+    let ereignis = starten_ereignis();
+    a.ereignis(&ereignis);
+    let _ = angenommen(&empfang);
+    b.ereignis(&ereignis);
+    // the repeat waits for the first start; it measures nothing of its own
+    assert!(
+        empfang.recv_timeout(Duration::from_millis(300)).is_err(),
+        "the repeat measured again"
+    );
+    let _ = b.zustand();
+    drop(a);
+    assert!(
+        b.warte(Duration::from_secs(10), |p| !gestartet(p).is_empty()),
+        "the second client did not take the start over"
+    );
+    assert_eq!(gestartet(&b), ["s-1"]);
+    assert!(warte_startdatei(&w, "s-1"));
+    ende(prozess, &w);
+}
+
+/// A start identifier starts once (Nachtrag 29.11.2026, `startkennung.rs`): a second client that sends the same identifier during
+/// the measurement waits for the first start and then gets the same `Gestartet s-1`; a third client that sends it after the answer
+/// gets that answer at once. Neither measures again, and no second session comes of it.
+#[test]
+fn die_wiederholung_bekommt_die_antwort_des_ersten_starts() {
+    let w = Wegwerf::neu("mf-wiederholung");
+    let (port, empfang) = langsamer_server(VERZOEGERUNG);
+    let (prozess, mut a) = dienst(&w, port);
+    let mut b = Probe::neu(&w.socket(), false);
+    let _ = (a.zustand(), b.zustand());
+    let ereignis = starten_ereignis();
+    a.ereignis(&ereignis);
+    let _ = angenommen(&empfang);
+    b.ereignis(&ereignis);
+    assert!(a.warte(Duration::from_secs(10), |p| !gestartet(p).is_empty()));
+    assert!(
+        b.warte(Duration::from_secs(10), |p| !gestartet(p).is_empty()),
+        "the client that waited got no answer"
+    );
+    assert_eq!(
+        (gestartet(&a), gestartet(&b)),
+        (vec!["s-1".to_owned()], vec!["s-1".to_owned()])
+    );
+    let mut c = Probe::neu(&w.socket(), false);
+    let _ = c.zustand();
+    c.ereignis(&ereignis);
+    assert!(
+        c.warte(Duration::from_secs(10), |p| !gestartet(p).is_empty()),
+        "the repeat after the answer got no answer"
+    );
+    assert_eq!(gestartet(&c), ["s-1"]);
+    assert!(
+        empfang.recv_timeout(Duration::from_millis(300)).is_err(),
+        "a repeat measured again"
+    );
+    assert_eq!(liste(&mut c), ["s-1"]);
+    assert!(warte_startdatei(&w, "s-1"));
+    ende(prozess, &w);
+}
+
 /// SIGTERM during the measurement: the service ends at once with 0 (under 1 s; the thread does not hold it, and the server answers
 /// only after 1.5 s), and the start leaves no folder and no start file.
 #[test]

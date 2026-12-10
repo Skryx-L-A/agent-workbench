@@ -141,6 +141,20 @@ const NAMEN: [&str; 17] = [
     "lauf",
 ];
 
+/// The branch `--kind` of the program (`programm` in `lib.rs`): `None` when the first argument is not `--kind`; otherwise the child
+/// program named by the arguments after it runs, and its exit code, cut to one byte, is the exit code of the program. The branch
+/// stands here, in the module of the test build alone, and not in `programm`.
+pub(crate) fn aufruf(args: &[std::ffi::OsString]) -> Option<i32> {
+    if args.first().is_none_or(|a| a != "--kind") {
+        return None;
+    }
+    let rest: Vec<String> = args[1..]
+        .iter()
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    Some(lauf(&rest) & 0xff)
+}
+
 /// Runs the child program `args[0]` with the arguments after it and returns its exit code. An unknown name ends with 64.
 #[must_use]
 pub fn lauf(args: &[String]) -> i32 {
