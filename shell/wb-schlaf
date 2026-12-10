@@ -273,6 +273,10 @@ KONTO_IM_BEFEHL = re.compile(r"(?<![A-Za-z0-9_])WB_CLAUDE_KONTO=(gross|klein|aut
 
 def konto_fehlt(pane, befehl, warum=""):
     """Grund, warum dieser Befehl den Pane ohne sein Konto starten wuerde -- oder ''."""
+    if opt(pane, "@wb_konto_fest") == "1":
+        # KONTO FEST (decision 2026-12-08, siehe wb-konto _konto_fest): der Pane startet ueber die Mac-Anmeldung;
+        # ein Weckbefehl ohne Konto ist hier richtig, wb-revive laesst @wb_konto dann unbeachtet.
+        return ""
     konto = opt(pane, "@wb_konto")
     if konto in ("gross", "klein"):
         m = KONTO_IM_BEFEHL.search(befehl)
@@ -586,6 +590,17 @@ def mit_konto(pane, befehl):
     rechnet wb-revive --trocken ihn mit der Kennung aus dem Befehl neu. Gelingt das nicht, gibt es keinen
     Weckbefehl (None): der Pane bleibt liegen, laut im Verlauf (task, 02.12.2026; bis dahin startete er
     "OHNE Konto")."""
+    # VORGEMERKTES KONTO (task, 08.12.2026): wb-konto vormerken wechselt einen schlafenden Pane nicht,
+    # sondern setzt @wb_konto auf das Zielkonto. Nennt der gespeicherte Befehl ein anderes festes Konto, gilt das des
+    # Panes; nur das Wort nach WB_CLAUDE_KONTO= wird ersetzt (jede Stelle, "auto" bleibt).
+    # Ein Pane mit @wb_konto_fest=1 (Mac-Anmeldung, Remote Control) bekommt nie ein Konto aus @wb_konto.
+    konto = "" if opt(pane, "@wb_konto_fest") == "1" else opt(pane, "@wb_konto")
+    if konto in ("gross", "klein"):
+        alt = sorted({m.group(1) for m in KONTO_IM_BEFEHL.finditer(befehl)} - {"auto", konto})
+        if alt:
+            befehl = KONTO_IM_BEFEHL.sub(lambda m: m.group(0) if m.group(1) == "auto" else "WB_CLAUDE_KONTO=" + konto,
+                                         befehl)
+            notiz("Weckbefehl %s: Konto %s statt %s (@wb_konto, vorgemerkter Wechsel)" % (pane, konto, "/".join(alt)))
     fehlt = konto_fehlt(pane, befehl)
     if not fehlt:
         return befehl

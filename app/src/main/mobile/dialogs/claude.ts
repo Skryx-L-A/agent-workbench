@@ -23,18 +23,29 @@ import type { MobileDialogSession } from './opencode';
  * 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 (each measured): a chat message sent while a question is open is taken as the answer
  * (free text, not option 1). The kern refuses `POST /sessions/:id/messages` while any Claude dialog
  * is open (kern.ts, `eingabeGesperrt`), so the phone route sends no such message.
- * Not offered although measurable: the free-text row "Type something.", "Chat about
+ * 2.1.339 (measured 08.12.2026) and 2.1.340 (measured 08.12.2026, the same form) draw AskUserQuestion in a new form: header "  Ask · <name>",
+ * rows indented by two more columns, free-text row "Type something else", no "Chat about this",
+ * footer "  ↑/↓ to navigate · Enter to select · Esc to cancel"; Bash and Edit permission footers read
+ * " Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel". In the versions of ASK_FORM_2_VERSIONS
+ * only that form is answered: the single question, the permission dialogs and (enabled the same day after the
+ * first release) the tab dialogs and the review page with the same keys. The tab dialogs and the review page
+ * mark the active tab only by reverse video (`ESC[1;7m <name> ESC[0m`), so their tab line is read from the
+ * ANSI capture (`tmux capture-pane -p -e`, main.ts `mobilPaneText`): exactly one reverse-video tab in exactly
+ * the measured escape sequences, or the dialog stays closed (MEASURED_TAB_FORMS_2). A plain capture never opens them.
+ * Not offered although measurable: the free-text row "Type something." ("Type something else"), "Chat about
  * this", multi-select, the middle permission option (it claims a persistent or
  * session-wide grant whose scope was not proven) and the auto-mode option (it changes
  * the permission mode of the whole session).
  */
 
-export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'] as const);
+export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337', '2.1.339', '2.1.340'] as const);
 type ClaudeMeasuredVersion = (typeof CLAUDE_MEASURED_VERSIONS)[number];
 const ACCEPTED_VERSION_STRINGS = new Map<string, ClaudeMeasuredVersion>(
   CLAUDE_MEASURED_VERSIONS.flatMap((version) => [[version, version], [`${version} (Claude Code)`, version]]),
 );
 const MAX_PANE_BYTES = 64 * 1024;
+// The capture carries ANSI (`capture-pane -p -e`) since 08.12.2026; MAX_PANE_BYTES applies to the text without it.
+const MAX_ANSI_PANE_BYTES = 512 * 1024;
 const MAX_WINDOW_LINES = 120;
 const MAX_DIALOG_TEXT = 3000;
 const MAX_LABEL = 400;
@@ -48,7 +59,10 @@ export interface ClaudePaneSnapshot {
   readonly version: string;
   /** tmux pane id of the orchestrator pane, e.g. `%12`. */
   readonly pane: string;
-  /** Fresh `tmux capture-pane -p` (or `-p -e`) of the visible pane; ANSI is stripped here. */
+  /**
+   * Fresh `tmux capture-pane -p -e` (or `-p`) of the visible pane; ANSI is stripped here. Only the tab line of the
+   * form in ASK_FORM_2_VERSIONS is read with its ANSI; a plain capture leaves those tab dialogs closed.
+   */
   readonly text: string;
 }
 
@@ -88,6 +102,10 @@ interface ParsedDialog {
   readonly reviewWithoutPrompt?: boolean;
   // Permission dialogs only: true when the footer ends with " · ctrl+x r to report unwanted prompt" (measured in 2.1.336 and 2.1.337).
   readonly permissionReportHint?: boolean;
+  // True for the question and permission form measured in 2.1.339 (ASK_FORM_2_VERSIONS).
+  readonly form2?: boolean;
+  // True when the footer names its keys in lower case (measured in 2.1.341, LOWER_KEYS_VERSIONS).
+  readonly lowerKeys?: boolean;
 }
 
 type Parsed =
@@ -147,6 +165,26 @@ const MEASURED_TAB_FORMS: Readonly<Record<string, readonly ClaudeMeasuredVersion
 
 export const CLAUDE_MEASURED_TAB_FORMS = MEASURED_TAB_FORMS;
 
+/**
+ * Tab forms of the question form in ASK_FORM_2_VERSIONS, measured with the `ask-multi-question-*` fixtures of
+ * 2.1.339 and 2.1.340 (08.12.2026) with the same keys as the old form. A separate table, so that a screen of one form never
+ * opens under a version of the other form.
+ */
+const MEASURED_TAB_FORMS_2: Readonly<Record<string, readonly ClaudeMeasuredVersion[]>> = Object.freeze({
+  'step:2x2': ['2.1.339', '2.1.340'],
+  'step:2x3': ['2.1.339', '2.1.340'],
+  'step:2x4': ['2.1.339', '2.1.340'],
+  'step:3x2': ['2.1.339', '2.1.340'],
+  'step:3x3': ['2.1.339', '2.1.340'],
+  'step:3x4': ['2.1.339', '2.1.340'],
+  'step:4x2': ['2.1.339', '2.1.340'],
+  'review:2': ['2.1.339', '2.1.340'],
+  'review:3': ['2.1.339', '2.1.340'],
+  'review:4': ['2.1.339', '2.1.340'],
+});
+
+export const CLAUDE_MEASURED_TAB_FORMS_2 = MEASURED_TAB_FORMS_2;
+
 // Versions whose review page has no "Ready to submit your answers?" line (measured 18.11.2026); every other version has it.
 const REVIEW_WITHOUT_PROMPT_VERSIONS: readonly string[] = ['2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337'];
 
@@ -172,7 +210,31 @@ const DASHED_RULE = /^╌{20,}$/;
 const ASK_FOOTER = /^Enter to select · (?:↑\/↓|Tab\/Arrow keys) to navigate · Esc to cancel$/;
 const PERMISSION_FOOTER = /^ Esc to cancel · Tab to amend(?: · ctrl\+x r to report unwanted prompt)?$/;
 // Versions whose permission footer carries the report hint (measured 03.12.2026, confirmed 04.12.2026 for 2.1.337); every other version prints the plain footer.
-const PERMISSION_REPORT_HINT_VERSIONS: readonly string[] = ['2.1.336', '2.1.337'];
+const PERMISSION_REPORT_HINT_VERSIONS: readonly string[] = ['2.1.336', '2.1.337', '2.1.339', '2.1.340'];
+// Versions that draw the question and permission form measured on 08.12.2026 (see the header comment). In these
+// versions only that form is answered; every other version only the old form. Tab dialogs and the review page of
+// the new form open only with the active tab read from the ANSI capture (parseAskTabs2).
+const ASK_FORM_2_VERSIONS: readonly string[] = ['2.1.339', '2.1.340'];
+const ASK_FOOTER_2 = /^ {2}↑\/↓ to navigate · Enter to select · Esc to cancel$/;
+const ASK_TAB_FOOTER_2 = /^ {2}↑\/↓ to navigate · ←\/→ to switch · Enter to select · Esc to cancel$/;
+// Measured tab line of the new form: "  " bold "Ask", then per tab one space and the cell " <name> " or
+// " <name> ✔ ", the last tab "Submit"; only the active cell is in reverse video. No other escape sequence.
+const TAB_LINE_2_START = '  \u001b[1mAsk\u001b[0m';
+const REVERSE_ON = '\u001b[1;7m';
+const SGR_RESET = '\u001b[0m';
+const TAB_LINE_2_PLAIN = /^ {2}Ask {2}\S/;
+const REVIEW_SUBMIT_2 = '  ❯ 1. Submit answers';
+const REVIEW_CANCEL_2 = '    2. Cancel';
+const PERMISSION_FOOTER_2 = /^ Tab to amend · ctrl\+x r to report unwanted prompt · Esc to cancel$/;
+// 2.1.341 (measured 10.12.2026) draws the form of ASK_FORM_2_VERSIONS with the key names of every footer in lower
+// case; nothing else in the dialogs changed. These versions answer only the lower-case footers, every other version
+// only the capitalised ones (tableFor).
+const LOWER_KEYS_VERSIONS: readonly string[] = ['2.1.341'];
+const ASK_FOOTER_2_LOWER = /^ {2}↑\/↓ to navigate · enter to select · esc to cancel$/;
+const ASK_TAB_FOOTER_2_LOWER = /^ {2}↑\/↓ to navigate · ←\/→ to switch · enter to select · esc to cancel$/;
+const PERMISSION_FOOTER_2_LOWER = /^ tab to amend · ctrl\+x r to report unwanted prompt · esc to cancel$/;
+const ASK_OPTION_2 = /^ {2}(❯ | {2})([1-9])\. (\S.*)$/;
+const ASK_HEADER_2 = /^ {2}Ask · (\S.*)$/;
 const ASK_OPTION = /^(❯ |  )([1-9])\. (\S.*)$/;
 const PERMISSION_OPTION = /^ (?:❯| ) ([1-9])\. (\S.*)$/;
 const TAB_BAR = /^←  (.+)  ✔ Submit  →$/;
@@ -187,6 +249,20 @@ function windowLines(text: string): string[] {
   const lines = text.replace(ANSI, '').replace(/\r/g, '').split('\n').map((line) => line.replace(/\s+$/, ''));
   while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
   return lines.slice(-MAX_WINDOW_LINES);
+}
+
+/**
+ * The same window as `windowLines`, line for line, with the ANSI sequences kept. Null when the lines do not
+ * align (an escape sequence spanning a line break); the tab dialogs of the new form then stay closed.
+ */
+function ansiWindowLines(text: string, plain: readonly string[]): string[] | null {
+  const strip = (line: string): string => line.replace(ANSI, '').replace(/\s+$/, '');
+  const raw = text.replace(/\r/g, '').split('\n');
+  let end = raw.length;
+  while (end > 0 && strip(raw[end - 1]) === '') end -= 1;
+  const window = raw.slice(0, end).slice(-MAX_WINDOW_LINES);
+  if (window.length !== plain.length || !window.every((line, index) => strip(line) === plain[index])) return null;
+  return window;
 }
 
 function withoutBlank(lines: readonly string[]): string[] {
@@ -311,6 +387,168 @@ function parseAskQuestion(lines: readonly string[], footerIndex: number): Parsed
   };
 }
 
+function askRow2(line: string): Row | null {
+  const match = ASK_OPTION_2.exec(line);
+  return match ? { number: Number(match[2]), label: match[3].trim(), cursor: match[1] === '❯ ' } : null;
+}
+
+/**
+ * Single question in the form measured in 2.1.339: rule, "  Ask · <name>", question indented by two,
+ * option rows indented by two ("  ❯ 1. A" / "    2. B") with descriptions below, the free-text row
+ * "Type something else" last, then the footer. No "Chat about this" and no second rule.
+ */
+/** Index of the nearest rule at most 60 lines above the footer, or -1. */
+function ruleAbove(lines: readonly string[], footerIndex: number): number {
+  for (let index = footerIndex - 1; index >= 0 && footerIndex - index <= 60; index -= 1) {
+    if (RULE.test(lines[index])) return index;
+  }
+  return -1;
+}
+
+interface AskBody2 {
+  readonly question: string;
+  readonly options: readonly ParsedOption[];
+  readonly cursor: number;
+}
+
+/**
+ * Question and options of the new form below its header or tab line: question indented by two, option rows
+ * indented by two ("  ❯ 1. A" / "    2. B") with descriptions below, the free-text row "Type something else" last.
+ */
+function askBody2(rest: readonly string[], heading: string): AskBody2 | Extract<Parsed, { state: 'unsupported' }> {
+  const firstRow = rest.findIndex((line) => ASK_OPTION_2.test(line));
+  if (firstRow < 1) return { state: 'unsupported', reason: 'no question text before the options' };
+  const questionLines = rest.slice(0, firstRow);
+  if (!questionLines.every((line) => /^ {2}\S/.test(line))) return { state: 'unsupported', reason: 'the question text is not in the measured layout' };
+  const question = questionLines.map((line) => line.trim()).join('\n');
+  const rows = optionGroups(rest.slice(firstRow), askRow2, /^ {5,}\S/);
+  if (!rows) return { state: 'unsupported', reason: 'the option rows are not in the measured layout' };
+  if (rows.groups.length < 3) return { state: 'unsupported', reason: 'fewer than two user options' };
+  const freeText = rows.groups[rows.groups.length - 1];
+  const userOptions = rows.groups.slice(0, -1);
+  if (freeText.label !== 'Type something else') return { state: 'unsupported', reason: 'the free-text row is not "Type something else"' };
+  if (userOptions.length > 4) return { state: 'unsupported', reason: 'more than four user options' };
+  if (userOptions.some((option) => MULTI_SELECT_LABEL.test(option.label))) return { state: 'unsupported', reason: 'multi-select dialogs are not measured for atomic input' };
+  if (rows.cursor !== 1) return { state: 'unsupported', reason: 'the cursor is not on the first option, which is the only measured start position' };
+  if (question.length === 0 || question.length > 1000 || userOptions.some((option) => option.label.length > MAX_LABEL)) return { state: 'unsupported', reason: 'question or option text is out of bounds' };
+  const optionTexts = userOptions.map((option) => `${option.number}. ${option.label}`);
+  if (tooLong(heading, question, ...optionTexts)) return { state: 'unsupported', reason: 'the dialog is larger than the display limit' };
+  return { question, options: userOptions.map((option) => ({ index: option.number, label: option.label })), cursor: rows.cursor };
+}
+
+/**
+ * Single question in the form measured in 2.1.339: rule, "  Ask · <name>", question indented by two,
+ * option rows indented by two ("  ❯ 1. A" / "    2. B") with descriptions below, the free-text row
+ * "Type something else" last, then the footer. No "Chat about this" and no second rule.
+ */
+function parseAskQuestion2(lines: readonly string[], footerIndex: number): Parsed {
+  const upperRule = ruleAbove(lines, footerIndex);
+  if (upperRule < 0) return unsupported('the top rule of the dialog was not found');
+  const region = withoutBlank(lines.slice(upperRule + 1, footerIndex));
+  if (region.length < 4) return unsupported('the dialog region is too short');
+  const header = ASK_HEADER_2.exec(region[0]);
+  if (!header) return unsupported('the header line is not a measured form');
+  const tabs = [`☐ ${header[1]}`];
+  const body = askBody2(region.slice(1), tabs.join(' '));
+  if ('state' in body) return body;
+  return {
+    state: 'dialog',
+    dialog: {
+      kind: 'ask_single',
+      tabs,
+      heading: tabs.join('  '),
+      text: body.question,
+      options: body.options,
+      selectedIndex: body.cursor,
+      form2: true,
+    },
+  };
+}
+
+/** The measured ANSI tab line of the new form with the cell at `active` in reverse video, trailing blanks removed. */
+function tabLine2(cells: readonly string[], active: number): string {
+  return `${TAB_LINE_2_START}${cells.map((cell, index) => (index === active ? ` ${REVERSE_ON} ${cell} ${SGR_RESET}` : `  ${cell} `)).join('')}`.replace(/\s+$/, '');
+}
+
+/**
+ * Tab dialog of the form measured in 2.1.339: rule, tab line "  Ask  Letter ✔   Color   Submit", then either
+ * the visible question (as in parseAskQuestion2) or, with "Submit" active, the review page ("  Letter:  A" per
+ * tab, "  ❯ 1. Submit answers", "    2. Cancel"), then the footer with "←/→ to switch". The plain text does not
+ * say which tab is active; only the reverse-video cell of the ANSI capture does. The tab line must equal the
+ * measured ANSI form with exactly one reverse-video cell; anything else (no ANSI, no or two reverse cells, other
+ * or cut escape sequences, a tab that is not in measured order) fails closed.
+ */
+function parseAskTabs2(lines: readonly string[], footerIndex: number, ansi: readonly string[] | null): Parsed {
+  const upperRule = ruleAbove(lines, footerIndex);
+  if (upperRule < 0) return unsupported('the top rule of the dialog was not found');
+  let barIndex = upperRule + 1;
+  while (barIndex < footerIndex && lines[barIndex] === '') barIndex += 1;
+  const bar = lines[barIndex] ?? '';
+  if (barIndex >= footerIndex || !TAB_LINE_2_PLAIN.test(bar)) return unsupported('the tab line is not a measured form');
+  const cells = bar.slice('  Ask'.length).trim().split(/ {2,}/);
+  if (`  Ask${cells.map((cell) => `  ${cell} `).join('')}`.replace(/\s+$/, '') !== bar) return unsupported('the tab line is not in the measured layout');
+  if (cells.length < 3 || cells[cells.length - 1] !== 'Submit') return unsupported('the tab line does not end with "Submit"');
+  const questionTabs = cells.slice(0, -1).map((cell) => {
+    const answered = / ✔$/.test(cell);
+    return { name: answered ? cell.slice(0, -2) : cell, answered };
+  });
+  if (questionTabs.some((tab) => tab.name.includes('✔') || tab.name === '')) return unsupported('a tab name is not in the measured layout');
+  if (!ansi) return unsupported('the active tab is marked only by reverse video and the capture carries no ANSI');
+  const rawBar = (ansi[barIndex] ?? '').replace(/\s+$/, '');
+  const active = cells.map((_, index) => index).filter((index) => tabLine2(cells, index) === rawBar);
+  if (active.length !== 1) return unsupported('the tab line does not mark exactly one active tab in the measured escape sequences');
+  const activeIndex = active[0];
+  const tabs = questionTabs.map((tab) => `${tab.answered ? '☒' : '☐'} ${tab.name}`);
+  const body = withoutBlank(lines.slice(barIndex + 1, footerIndex));
+
+  if (activeIndex === cells.length - 1) {
+    if (!questionTabs.every((tab) => tab.answered)) return unsupported('the review is not complete');
+    if (body.length !== questionTabs.length + 2 || body[body.length - 2] !== REVIEW_SUBMIT_2 || body[body.length - 1] !== REVIEW_CANCEL_2) {
+      return unsupported('the review rows are not in the measured layout');
+    }
+    const width = Math.max(...questionTabs.map((tab) => tab.name.length + 1)) + 2;
+    const items: string[] = [];
+    for (const [index, tab] of questionTabs.entries()) {
+      const prefix = `  ${tab.name}:`.padEnd(width + 2, ' ');
+      const line = body[index];
+      if (!line.startsWith(prefix) || !/^\S/.test(line.slice(prefix.length))) return unsupported('the review answers do not match the tabs');
+      items.push(`● ${tab.name} → ${line.slice(prefix.length)}`);
+    }
+    const text = ['Review your answers', ...items].join('\n');
+    if (tooLong(tabs.join(' '), text)) return unsupported('the review is larger than the display limit');
+    return {
+      state: 'dialog',
+      dialog: {
+        kind: 'ask_review',
+        tabs,
+        heading: tabs.join('  '),
+        text,
+        options: [{ index: 1, label: 'Submit answers' }, { index: 2, label: 'Cancel' }],
+        selectedIndex: 1,
+        form2: true,
+      },
+    };
+  }
+
+  // Measured steps: the tabs before the active one are answered, the active one and those after it are not.
+  if (!questionTabs.every((tab, index) => tab.answered === index < activeIndex)) return unsupported('the active tab is not the first unanswered one, which is the only measured order');
+  const heading = tabs.map((tab, index) => (index === activeIndex ? `[${tab}]` : tab)).join('  ');
+  const step = askBody2(body, heading);
+  if ('state' in step) return step;
+  return {
+    state: 'dialog',
+    dialog: {
+      kind: 'ask_step',
+      tabs,
+      heading,
+      text: step.question,
+      options: step.options,
+      selectedIndex: step.cursor,
+      form2: true,
+    },
+  };
+}
+
 function parseAskReview(lines: readonly string[]): Parsed {
   const region = withoutBlank(lines);
   const count = region.length;
@@ -352,7 +590,7 @@ function parseAskReview(lines: readonly string[]): Parsed {
   };
 }
 
-function parsePermission(lines: readonly string[], footerIndex: number, reportHint: boolean): Parsed {
+function parsePermission(lines: readonly string[], footerIndex: number, reportHint: boolean, form2 = false): Parsed {
   const above = lines.slice(0, footerIndex);
   const clean = withoutBlank(above);
   let questionIndex = -1;
@@ -399,13 +637,24 @@ function parsePermission(lines: readonly string[], footerIndex: number, reportHi
       options: rows.groups.map((option) => ({ index: option.number, label: option.label })),
       selectedIndex: rows.cursor,
       permissionReportHint: reportHint,
+      form2,
     },
   };
 }
 
+// Fail-closed footer words, matched in any letter case: 2.1.341 (measured 10.12.2026) writes the key names in
+// lower case ("enter to select · esc to cancel", "tab to amend · … · esc to cancel"). A dialog-looking footer in
+// any case keeps the pane closed; only the measured forms above open a dialog.
+const ANY_ESC_FOOTER = /(?:^| )esc to cancel(?: ·|$)/i;
+const ANY_ENTER_FOOTER = /^ ?enter to (?:select|confirm) ·/i;
+
+function withLowerKeys(parsed: Parsed): Parsed {
+  return parsed.state === 'dialog' ? { state: 'dialog', dialog: { ...parsed.dialog, lowerKeys: true } } : parsed;
+}
+
 function isFooterLine(line: string): boolean {
   return ASK_FOOTER.test(line) || PERMISSION_FOOTER.test(line) || /^(?:❯ |  )2\. Cancel$/.test(line)
-    || /(?:^| )Esc to cancel(?: ·|$)/.test(line) || /^ ?Enter to (?:select|confirm) ·/.test(line);
+    || ANY_ESC_FOOTER.test(line) || ANY_ENTER_FOOTER.test(line);
 }
 
 const FOOTER_SEARCH_LINES = 8;
@@ -424,7 +673,8 @@ function belowInputBox(lines: readonly string[]): readonly string[] | null {
 }
 
 export function parseClaudeDialog(text: string): Parsed {
-  if (text.length > MAX_PANE_BYTES) return unsupported('the pane capture is oversized');
+  if (text.length > MAX_ANSI_PANE_BYTES) return unsupported('the pane capture is oversized');
+  if (text.replace(ANSI, '').length > MAX_PANE_BYTES) return unsupported('the pane capture is oversized');
   const all = windowLines(text);
   if (all.length === 0) return { state: 'none' };
   // The fullscreen renderer (measured 2.1.296) can draw a rule and blank rows below the dialog
@@ -436,10 +686,16 @@ export function parseClaudeDialog(text: string): Parsed {
   const footerIndex = lines.length - 1;
 
   if (ASK_FOOTER.test(last)) return parseAskQuestion(lines, footerIndex);
+  if (ASK_FOOTER_2.test(last)) return parseAskQuestion2(lines, footerIndex);
+  if (ASK_TAB_FOOTER_2.test(last)) return parseAskTabs2(lines, footerIndex, text.includes('\u001b') ? ansiWindowLines(text, all) : null);
   if (PERMISSION_FOOTER.test(last)) return parsePermission(lines, footerIndex, last.includes('report unwanted prompt'));
+  if (PERMISSION_FOOTER_2.test(last)) return parsePermission(lines, footerIndex, true, true);
+  if (ASK_FOOTER_2_LOWER.test(last)) return withLowerKeys(parseAskQuestion2(lines, footerIndex));
+  if (ASK_TAB_FOOTER_2_LOWER.test(last)) return withLowerKeys(parseAskTabs2(lines, footerIndex, text.includes('\u001b') ? ansiWindowLines(text, all) : null));
+  if (PERMISSION_FOOTER_2_LOWER.test(last)) return withLowerKeys(parsePermission(lines, footerIndex, true, true));
   if (/^(?:❯ |  )2\. Cancel$/.test(last)) return parseAskReview(lines);
   // A dialog-looking bottom line in an unmeasured shape must not be mistaken for an idle pane.
-  if (/(?:^| )Esc to cancel(?: ·|$)/.test(last) || /^ ?Enter to (?:select|confirm) ·/.test(last)) {
+  if (ANY_ESC_FOOTER.test(last) || ANY_ENTER_FOOTER.test(last)) {
     return unsupported('an unmeasured Claude dialog footer is visible');
   }
   // Fail closed: a dialog footer above unknown bottom lines (rules, status lines) is still a dialog.
@@ -479,18 +735,23 @@ function optionIds(dialog: ParsedDialog): readonly { id: string; label: string; 
   }
 }
 
-function tabFormMeasured(form: string, version: ClaudeMeasuredVersion): boolean {
-  return (MEASURED_TAB_FORMS[form] ?? []).includes(version);
+function tabFormMeasured(table: Readonly<Record<string, readonly ClaudeMeasuredVersion[]>>, form: string, version: ClaudeMeasuredVersion): boolean {
+  return (table[form] ?? []).includes(version);
 }
 
 function tableFor(dialog: ParsedDialog, version: ClaudeMeasuredVersion): Readonly<Record<string, readonly ClaudeDialogKey[]>> | null {
+  // Each version answers only the form measured for it, and its tab forms only from the table of that form.
+  const form2Version = ASK_FORM_2_VERSIONS.includes(version);
+  if ((dialog.form2 === true) !== form2Version) return null;
+  if ((dialog.lowerKeys === true) !== LOWER_KEYS_VERSIONS.includes(version)) return null;
+  const tabForms = form2Version ? MEASURED_TAB_FORMS_2 : MEASURED_TAB_FORMS;
   if (dialog.kind === 'ask_single') return MEASURED_KEYS[`ask_single:${dialog.options.length}`] ?? null;
   if (dialog.kind === 'ask_step') {
-    return tabFormMeasured(`step:${dialog.tabs.length}x${dialog.options.length}`, version) ? MEASURED_KEYS[`ask_step:${dialog.options.length}`] ?? null : null;
+    return tabFormMeasured(tabForms, `step:${dialog.tabs.length}x${dialog.options.length}`, version) ? MEASURED_KEYS[`ask_step:${dialog.options.length}`] ?? null : null;
   }
   if (dialog.kind === 'ask_review') {
-    if ((dialog.reviewWithoutPrompt === true) !== REVIEW_WITHOUT_PROMPT_VERSIONS.includes(version)) return null;
-    return tabFormMeasured(`review:${dialog.tabs.length}`, version) ? MEASURED_KEYS['ask_review:2'] : null;
+    if (!form2Version && (dialog.reviewWithoutPrompt === true) !== REVIEW_WITHOUT_PROMPT_VERSIONS.includes(version)) return null;
+    return tabFormMeasured(tabForms, `review:${dialog.tabs.length}`, version) ? MEASURED_KEYS['ask_review:2'] : null;
   }
   if ((dialog.kind === 'permission_bash' || dialog.kind === 'permission_edit') && (dialog.permissionReportHint === true) !== PERMISSION_REPORT_HINT_VERSIONS.includes(version)) return null;
   return MEASURED_KEYS[`${dialog.kind}:${dialog.options.length}`] ?? null;

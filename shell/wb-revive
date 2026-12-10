@@ -1156,7 +1156,21 @@ fi
 # @wb_konto (gross|klein), nur fuer claude. Erschoepft gebucht: das Konto mit Luft aus `wb-konto wahl`, sonst laut.
 konto_quelle=""; konto_hinweis=""
 [[ -n "$konto" ]] && konto_quelle="Schalter"
-if [[ -z "$konto" && "${hid:-}" = claude ]]; then
+# KONTO FEST (decision 2026-12-08, siehe wb-konto _konto_fest): @wb_konto_fest=1 haelt den Pane auf der Mac-Anmeldung
+# (/login, Remote Control). Ohne --konto bleibt @wb_konto dann unbeachtet; --konto (wb-konto wechsel bei Limit)
+# schlaegt die Option weiter.
+konto_fest=""
+if [[ -z "$konto" && "${hid:-}" = claude && "$(tmux show -pqv -t "$pane" @wb_konto_fest 2>/dev/null || true)" = 1 ]]; then
+  konto_fest=1
+  if grep -Eq '(^|[^A-Za-z0-9_])WB_CLAUDE_KONTO=(gross|klein|auto)([^A-Za-z0-9_]|$)' <<<"$newcmd"; then
+    konto_hinweis="WARNUNG: @wb_konto_fest=1, aber die Startzeile nennt selbst WB_CLAUDE_KONTO=; sie startet auf diesem Konto, nicht ueber die Mac-Anmeldung"
+    echo "wb-revive: $pane: ${konto_hinweis}." >&2
+  else
+    konto_hinweis="Konto fest (@wb_konto_fest=1): Start ueber die Mac-Anmeldung, @wb_konto unbeachtet"
+  fi
+  resume_why="${resume_why}; ${konto_hinweis}"
+fi
+if [[ -z "$konto" && -z "$konto_fest" && "${hid:-}" = claude ]]; then
   pane_konto="$(tmux show -pqv -t "$pane" @wb_konto 2>/dev/null || true)"
   case "$pane_konto" in
     gross|klein)

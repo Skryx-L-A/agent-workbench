@@ -21,9 +21,16 @@
   wb-konto wechsel <%pane> [--tmux-socket-pfad P] [--trocken]
                                             Limitmeldung im Pane -> Konto buchen, Neustart derselben
                                             Unterhaltung auf dem anderen Konto (Kontextwache, Zug 2)
+  wb-konto vormerken <%pane> [--tmux-socket-pfad P] [--trocken]
+                                            SCHLAFENDER Pane mit einem Wechsel, der auf die Kompaktierung wartet:
+                                            kein Neustart, nichts getippt; @wb_konto des Panes wird das Zielkonto,
+                                            wb-schlaf weckt ihn spaeter damit (Kontextwache; Ausgabe
+                                            nichts|vorgemerkt TAB Text)
   wb-konto budget <%pane> [--tmux-socket-pfad P] [--trocken]
                                             Zugende ueber Tageslinie oder 5h-Grenze (frischer Messwert) ->
-                                            Neustart derselben Unterhaltung auf dem anderen Konto (Kontextwache)
+                                            Neustart derselben Unterhaltung auf dem anderen Konto (Kontextwache).
+                                            Pane-Option @wb_konto_fest=1: budget wechselt nie ("Konto fest");
+                                            wechsel bei Limit schon, laut, und entfernt die Option
   wb-konto fortsetzen [--trocken]           faellige Fortsetzungen nach dem Limit-Reset: genau EIN "weiter"
                                             ueber die Sitzungs-Inbox (Kontextwache, beim naechsten Poll)
   wb-konto planwechsel <konto> --zeit <ISO|epoch> [--plan <name>]
@@ -1201,6 +1208,14 @@ def _tmux(sock, *args):
     return r.stdout if r.returncode == 0 else None
 
 
+# KONTO FEST (decision 2026-12-08): der Nutzer setzte einen Orchestrator per /login auf ein Konto und schaltete Remote Control
+# mit /remote-control ein, also ohne --remote-control in der Startzeile. Der Schutz ueber die Startzeile griff deshalb
+# nicht, und `budget` haette die Sitzung auf ein Kontotoken umgezogen; das bricht Remote Control. Die Pane-Option
+# @wb_konto_fest=1 haelt das Konto: `budget` wechselt nie, `wechsel` bei einer echten Limitmeldung schon, aber laut.
+def _konto_fest(sock, pane):
+    return (_tmux(sock, "display", "-p", "-t", pane, "#{@wb_konto_fest}") or "").strip() == "1"
+
+
 def limit_im_bild(text):
     """Letzte Limitzeile am Zugende -> (zeile, art) oder (None, grund)."""
     zeilen = text.splitlines()
@@ -1742,9 +1757,13 @@ def befehl_wechsel(k, rest, t):
     ziel = andere[0] if andere else None
     halt = ziel_halt(k, ziel, sid, w["verlauf"], t) if ziel else "kein anderes Konto konfiguriert"
     bis_text = datetime.datetime.fromtimestamp(bis).strftime("%d.%m. %H:%M")
+    fest = _konto_fest(sock, pane)
+    fest_text = ("; ACHTUNG: Konto fest (@wb_konto_fest=1) -- der Wechsel auf ein Kontotoken bricht Claude Remote "
+                 "Control dieser Sitzung; @wb_konto_fest ist entfernt, der Pane gehoert jetzt zu %s" % ziel) if fest else ""
     if trocken:
-        return aus("halt" if halt else "gewechselt", "TROCKEN: %s erschoepft bis %s (%s); %s" % (
-            aktuell, bis_text, bis_quelle, ("Halt: " + halt) if halt else "Neustart auf %s mit --resume %s" % (ziel, sid)))
+        return aus("halt" if halt else "gewechselt", "TROCKEN: %s erschoepft bis %s (%s); %s%s" % (
+            aktuell, bis_text, bis_quelle, ("Halt: " + halt) if halt else "Neustart auf %s mit --resume %s" % (ziel, sid),
+            "" if halt else fest_text.replace("ist entfernt", "wuerde entfernt")))
     b = buchungen()
     b[aktuell] = {"erschoepft_bis": int(bis), "grund": "Limitmeldung in %s: %s" % (pane, zeile[:120]), "gebucht": int(t)}
     _json_schreiben(os.path.join(wbdir(), "konto-buchung.json"), b)
@@ -1783,9 +1802,13 @@ def befehl_wechsel(k, rest, t):
                 % (pane, aktuell, aktuell, bis_text, ziel, rc, meldung[-200:]))
         (leitung if merken("neustart gescheitert", text) else protokoll)("wb-konto: " + text)
         return aus("melden", text)
+    if fest:
+        # Nach dem Wechsel laeuft der Pane auf einem Kontotoken; die Mac-Anmeldung, fuer die die Option galt, ist weg.
+        # Bliebe sie, startete wb-revive den Pane spaeter ueber die (erschoepfte) Mac-Anmeldung.
+        _tmux(sock, "set", "-p", "-u", "-t", pane, "@wb_konto_fest")
     w["verlauf"].append({"t": int(t), "sitzung": sid, "pane": pane, "von": aktuell, "nach": ziel, "bis": int(bis),
-                         "grund": "limit",
-                         "rc_verloren": bool(re.search(r"(?<!\S)--remote-control(?!\S)", startzeile))})
+                         "grund": "limit", "konto_fest": fest,
+                         "rc_verloren": fest or bool(re.search(r"(?<!\S)--remote-control(?!\S)", startzeile))})
     w["verlauf"] = [v for v in w["verlauf"] if (epoch_aus(v.get("bis")) or 0) > t - 8 * 86400][-200:]
     merken("gewechselt")
     # KOMPAKTIEREN NACH DEM WECHSEL (task): auf dem erschoepften Konto scheitert /compact; ein grosser
@@ -1803,7 +1826,8 @@ def befehl_wechsel(k, rest, t):
             % (pane, aktuell, ziel, zeile[:100], aktuell, bis_text, sid, modell,
                "" if not weiter else "; 'weiter' NICHT zugestellt: " + weiter,
                "; Claude Remote Control ist AUS (Kontotoken), Fernsteuerung ueber die Werkbank-Handy-App"
-               if re.search(r"(?<!\S)--remote-control(?!\S)", startzeile) else ""))
+               if re.search(r"(?<!\S)--remote-control(?!\S)", startzeile) and not fest else ""))
+    text += fest_text
     if nachk is not None:
         text += ("; ERST KOMPAKTIEREN auf %s: Kontext %d Token >= %d, das 'weiter' folgt nach der bestaetigten "
                  "Kompaktierung (spaetestens nach %d min)" % (ziel, nachk, int(kwert(k, "budget_kompakt_ab_tokens")),
@@ -2050,6 +2074,49 @@ def hartes_ende(s):
     return ", ".join(teile)
 
 
+def befehl_vormerken(k, rest, t):
+    """wb-konto vormerken <pane> [--tmux-socket-pfad <pfad>] [--trocken]
+    EIN SCHLAFENDER PANE WIRD NICHT GEWECHSELT (task, 08.12.2026). Gemessen am 07.12.2026: budget
+    merkte fuer %260 um 06:25 "erst kompaktieren" vor; WO legte den Pane um 06:26:39 schlafen, und die Kette
+    Kompaktierung -> WEITERARBEITEN -> Wechsel weckte ihn zweimal (06:26:40, 06:28:46). der Nutzer will gestoppte
+    Sitzungen gestoppt sehen. Jetzt fragt die Wache an einem Schlaefer mit offener Vormerkung hier an: das Zielkonto
+    wird @wb_konto des Panes (wb-schlaf weckt mit dem Konto des Panes, Funktion mit_konto), die Vormerkung entfaellt,
+    nichts wird neu gestartet oder getippt. Eine Zeile: nichts|vorgemerkt TAB Text. Exit 0, ausser bei Bedienfehlern."""
+    pane, sock, trocken = _pane_argumente(rest, "vormerken")
+
+    def aus(art, text):
+        print("%s\t%s" % (art, text))
+        return 0
+    if _system() != "Darwin":
+        return aus("nichts", "kein Kontowechsel ausserhalb des Mac")
+    if not (_tmux(sock, "display", "-p", "-t", pane, "#{@wb_schlaeft}") or "").strip():
+        return aus("nichts", "Pane %s schlaeft nicht" % pane)
+    w = _wechsel_lesen()
+    vw = w.setdefault("vorwechsel", {})
+    eigene = sorted(((float((v or {}).get("t") or 0), sid, v) for sid, v in vw.items()
+                     if isinstance(v, dict) and v.get("pane") == pane), key=lambda x: x[0])
+    if not eigene:
+        return aus("nichts", "Pane %s schlaeft, keine Vormerkung eines Wechsels" % pane)
+    _, sid, v = eigene[-1]
+    nach = v.get("nach")
+    if nach not in k["konten"]:
+        return aus("nichts", "Vormerkung fuer %s nennt kein bekanntes Zielkonto (%s)" % (pane, _kurz(str(nach))))
+    text = ("Kontowechsel %s: %s -> %s fuer das naechste Wecken vorgemerkt (Unterhaltung %s); der Pane schlaeft, "
+            "nicht neu gestartet, nicht geweckt" % (pane, _kurz(str(v.get("von") or "?")), nach, sid))
+    if trocken:
+        return aus("vorgemerkt", "TROCKEN: " + text)
+    if _tmux(sock, "set", "-p", "-t", pane, "@wb_konto", nach) is None:
+        return aus("nichts", "@wb_konto an %s nicht setzbar (tmux)" % pane)
+    for s2, _v in [(s, x) for _, s, x in eigene]:
+        vw.pop(s2, None)
+    w["verlauf"].append({"t": int(t), "sitzung": sid, "pane": pane, "von": v.get("von"), "nach": nach, "bis": int(t),
+                         "grund": "budget", "vorgemerkt": True, "kontext": v.get("kontext")})
+    w["verlauf"] = [x for x in w["verlauf"] if (epoch_aus(x.get("bis")) or 0) > t - 8 * 86400][-200:]
+    _json_schreiben(_wechsel_pfad(), w)
+    protokoll("wb-konto: " + text)
+    return aus("vorgemerkt", text)
+
+
 def befehl_budget(k, rest, t):
     """wb-konto budget <pane> [--tmux-socket-pfad <pfad>] [--trocken]
     Eine Zeile auf stdout: nichts|halt|melden|gewechselt TAB Text. Exit 0, ausser bei Bedienfehlern."""
@@ -2060,6 +2127,9 @@ def befehl_budget(k, rest, t):
         return 0
     if _system() != "Darwin":
         return aus("nichts", "kein Kontowechsel ausserhalb des Mac")
+    if _konto_fest(sock, pane):
+        return aus("nichts", "Konto fest (@wb_konto_fest=1 auf %s): kein Budgetwechsel; nur eine echte Limitmeldung "
+                             "wechselt (wb-konto wechsel)" % pane)
     pid, startzeile = _pane_prozess(sock, pane)
     if pid is None:
         return aus("nichts", startzeile)
@@ -3159,6 +3229,9 @@ def main(argv):
 
     if befehl == "budget":
         return befehl_budget(k, rest, t)
+
+    if befehl == "vormerken":
+        return befehl_vormerken(k, rest, t)
 
     if befehl == "fortsetzen":
         return befehl_fortsetzen(k, rest, t)

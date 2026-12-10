@@ -140,7 +140,9 @@
         "msync-handoff",
         "msync-arrive",
         "nvidia-smi",
-        "wb-qwen4-server"
+        "wb-qwen4-server",
+        "hyprctl",
+        "grim"
       ]
     },
     "_comment_non_tool_identifiers": "Befund 2026-08-04: diese Backtick-Bezeichner sehen wie Werkzeugnamen aus, sind aber keine aufzurufenden Programme -- Tippfehler beim 'Reparieren' drohen (fast passiert). name wird lowercased mit dem Backtick-Inhalt verglichen, exakt wie known_non_commands oben; kind ist reine Dokumentation fuer den naechsten Leser.",
@@ -669,10 +671,12 @@
       "models[aider-ornith-35b].enabled",
       "models[anthropic-api-sonnet-5-5].enabled",
       "models[anthropic-api-haiku-5-5].enabled",
-      "models[anthropic-api-opus-5-5].enabled"
+      "models[anthropic-api-opus-5-5].enabled",
+      "models[qwen38-27b].enabled"
     ],
     "_comment_registry_ausnahmen_gruende": "Seit 18.10.2026: Jede Ausnahme braucht hier ihren Grund, Schluessel = derselbe Eintrag wie in registry_ausnahmen. wb-ausrollen zeigt sie dann als BEWUSST ABWEICHEND (kein Exit 1); eine Ausnahme ohne Grund zaehlt in wb-ausrollen weiter als registry-abweichung. Die drei ornith-Felder gelten fuer alle Maschinen, weil registry_ausnahmen keine Maschine kennt; auf dem Mac stimmen sie heute mit der Vorlage ueberein.",
     "registry_ausnahmen_gruende": {
+      "models[qwen38-27b].enabled": "Die Vorlage fuehrt qwen38-27b als benannten Rueckfall eingeschaltet (tests/test-qwen4-splash.sh, regeln/vergabe.md Rang 1 'Rueckfall qwen38'). Auf dem Mac ist es aus, disabledReason 'decision 2026-12-05: qwen4 ersetzt, Gewichte deinstalliert'; ohne Gewichte kann es dort nicht laufen. Eine Maschine mit den Gewichten bekommt es eingeschaltet (Entscheid des Orchestrators, 08.12.2026, Hygiene-Lauf).",
       "models[ornith-35b].enabled": "ornith:35b-256k wurde am 30.09.2026 nur auf dem Mac geloescht (Speicher), daher ist es in der Vorlage aus; auf peer liegt es weiter in Ollama (ollama list, 18.10.2026) und bleibt dort eingeschaltet. Lokale Eintraege gelten je Maschine (decision 2026-09-10, siehe wb-registry-sync).",
       "models[ornith-35b].goodFor": "ornith:35b-256k wurde am 30.09.2026 nur auf dem Mac geloescht (Speicher), daher ist es in der Vorlage aus; auf peer liegt es weiter in Ollama (ollama list, 18.10.2026) und bleibt dort eingeschaltet. Lokale Eintraege gelten je Maschine (decision 2026-09-10, siehe wb-registry-sync).",
       "models[aider-ornith-35b].enabled": "ornith:35b-256k wurde am 30.09.2026 nur auf dem Mac geloescht (Speicher), daher ist es in der Vorlage aus; auf peer liegt es weiter in Ollama (ollama list, 18.10.2026) und bleibt dort eingeschaltet. Lokale Eintraege gelten je Maschine (decision 2026-09-10, siehe wb-registry-sync).",
@@ -680,7 +684,7 @@
       "models[anthropic-api-haiku-5-5].enabled": "Die Vorlage fuehrt die drei Modelle des Anbieters anthropic-api ausgeschaltet; Ein Commit vom 11.11.2026 uebernahm sie so aus der damaligen lebenden Registry (nur Mac, aus bis zur Probe im echten Pane). Auf dem Mac sind sie heute an, weil seit dem 11.11.2026 das API-Guthaben dem Abo vorgezogen wird (regeln/vergabe.md Rang 3b). Eine neue Maschine bekommt sie nicht aus der Vorlage, sondern nur nach eigener Entscheidung; bewusste Abweichung, abgestimmt am 2026-11-21.",
       "models[anthropic-api-opus-5-5].enabled": "Die Vorlage fuehrt die drei Modelle des Anbieters anthropic-api ausgeschaltet; Ein Commit vom 11.11.2026 uebernahm sie so aus der damaligen lebenden Registry (nur Mac, aus bis zur Probe im echten Pane). Auf dem Mac sind sie heute an, weil seit dem 11.11.2026 das API-Guthaben dem Abo vorgezogen wird (regeln/vergabe.md Rang 3b). Eine neue Maschine bekommt sie nicht aus der Vorlage, sondern nur nach eigener Entscheidung; bewusste Abweichung, abgestimmt am 2026-11-21."
     },
-    "_comment_registry_ausnahmen": "Felder, die je Maschine verschieden sein DUERFEN -- bis 18.10.2026 leer (bei allen 16 Abweichungen vom 2026-08-20 war jede echte Drift); seit 18.10. drei ornith-Felder, seit 21.11. drei anthropic-api-Felder (enabled), Grund je in registry_ausnahmen_gruende. Drei Schreibweisen, von grob nach fein: 'contextPattern' (dieses Blatt ueberall), 'harnesses.contextPattern' (in dieser Liste), 'harnesses[claude].contextPattern' (nur in diesem Eintrag). Datenfeld statt Codewechsel: eine Ausnahme wird hier eingetragen, nicht in wb-consistency."
+    "_comment_registry_ausnahmen": "Felder, die je Maschine verschieden sein DUERFEN -- bis 18.10.2026 leer (bei allen 16 Abweichungen vom 2026-08-20 war jede echte Drift); seit 18.10. drei ornith-Felder, seit 21.11. drei anthropic-api-Felder (enabled), seit 08.12. qwen38-27b.enabled, Grund je in registry_ausnahmen_gruende. Drei Schreibweisen, von grob nach fein: 'contextPattern' (dieses Blatt ueberall), 'harnesses.contextPattern' (in dieser Liste), 'harnesses[claude].contextPattern' (nur in diesem Eintrag). Datenfeld statt Codewechsel: eine Ausnahme wird hier eingetragen, nicht in wb-consistency."
   },
   "check8_test_socket": {
     "test_globs": [

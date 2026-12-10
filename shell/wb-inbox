@@ -14,6 +14,10 @@ ohne ihn in ihren Pane zu tippen.
                                                              Wache-Regel, Exit 8 ohne nutzbaren Weg;
                                                              --nur-weckend: nur ueber einen Weg, der eine
                                                              untaetige Sitzung weckt
+  wb-inbox --nicht-wecken [-L <socket>] sende <pane-id> <datei>
+                                                             eine schlafende Sitzung (wb-schlaf) bleibt
+                                                             schlafen: nichts gesendet, Exit 9; sonst
+                                                             wie sende
   wb-inbox [-L <socket>] wache-notieren <pane-id> <guard-pid>
                                                              nur aus `context-guard --ensure` in der
                                                              Claude-Sitzung dieses Panes: notiert ihre
@@ -457,6 +461,14 @@ NUR_WECKEND = False
 # mit Hook, sonst Exit 8). Jede andere Sendung aus dem Guard (Netzwache) bleibt wie auf main:
 # ohne diese Option gilt auch mit context-guard als Ahnen nur der bisherige Weg.
 WACHE_MAHNUNG = False
+
+# `--nicht-wecken` (vor dem Unterbefehl, task, 08.12.2026): eine SCHLAFENDE Sitzung (wb-schlaf) bleibt
+# schlafen; nichts wird gesendet, Exit EXIT_SCHLAEFT. Fuer reine Informationen, die bis zum Aufwachen warten koennen:
+# wb-gruppe stellt so die Gruppenmeldungen von Systemabsendern zu und liefert sie nach, wenn der Pane wach ist.
+# Anlass (gemessen 07.12.2026, ~/.local/state/wb-schlaf/verlauf.log): eine Meldung der Wache an leitung weckte um
+# 06:21:39-06:21:48 alle fuenf gestoppten Orchestratoren. Eine direkte Zustellung ohne die Option weckt wie bisher.
+NICHT_WECKEN = False
+EXIT_SCHLAEFT = 9
 
 HIER = os.path.dirname(os.path.realpath(__file__))
 
@@ -2476,6 +2488,9 @@ def cmd_sende(pane, datei):
     # keinen Socket und keinen Registereintrag. schlaf_vorpruefung() prueft deshalb, was
     # ohne laufenden Harness feststeht; der Socket wird erst nach dem Wecken gesucht.
     if tmux_feld(pane, "#{@wb_schlaeft}").strip():
+        if NICHT_WECKEN:
+            fehler("%s schlaeft und bleibt schlafen: --nicht-wecken. Nichts gesendet, nicht geweckt." % pane)
+            return EXIT_SCHLAEFT
         rc_vor, grund_vor = schlaf_vorpruefung(pane, datei)
         if rc_vor:
             fehler("%s schlaeft und bleibt schlafen: %s Nichts gesendet, nicht geweckt." % (pane, grund_vor))
@@ -2650,10 +2665,12 @@ def sende_mit_vermerk(pane, datei):
 
 def main(argv):
     global TMUX_SOCKET, NUR_PID, ABSENDER
-    global TAFEL_HALTER, NUR_WECKEND, WACHE_MAHNUNG
-    while argv and argv[0] in ("--nur-weckend", "--wache-mahnung"):
+    global TAFEL_HALTER, NUR_WECKEND, WACHE_MAHNUNG, NICHT_WECKEN
+    while argv and argv[0] in ("--nur-weckend", "--wache-mahnung", "--nicht-wecken"):
         if argv[0] == "--nur-weckend":
             NUR_WECKEND = True
+        elif argv[0] == "--nicht-wecken":
+            NICHT_WECKEN = True
         else:
             WACHE_MAHNUNG = True
         argv = argv[1:]

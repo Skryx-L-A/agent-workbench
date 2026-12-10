@@ -2731,14 +2731,20 @@ schreib_abbruch() {   # <rc> <was> -> meldet einen Abbruch laut, gibt den rc zur
     local rc="$1"
     if (( rc == 124 || rc == 137 )); then
         echo "$(date +%H:%M) context-guard: '$2' hat nach ${PANE_WRITE_TIMEOUT}s nicht geantwortet und wurde abgebrochen -- nichts wurde zugestellt, die Schleife laeuft weiter." >&2
+    elif (( rc == 76 )); then
+        echo "$(date +%H:%M) context-guard: '$2': der Pane schlaeft (wb-schlaf) -- nichts getippt, nicht geweckt." >&2
     fi
     return "$rc"
 }
 
+# DIE WACHE WECKT BEIM TIPPEN NIE (task, 08.12.2026). wb-pane-write weckt einen schlafenden Pane vor
+# dem Schreiben; mit WB_PANE_WRITE_NICHT_WECKEN=1 bleibt er liegen (Exit 76). Gemessen am 07.12.2026: die Wache tippte
+# /compact (06:26:40) und WEITERARBEITEN (06:28:46) in den eben gelegten %260 und weckte ihn beide Male. /usr/bin/env
+# fuehrt wb-pane-write per exec im selben Prozess aus; die Ahnenreihe, an der wb-pane-write die Wache erkennt, bleibt.
 schreib_text() {   # <pane> <text> -> wortwoertlich tippen, ohne Enter
     local rc
     [ -x "$PANE_WRITE" ] || { echo "context-guard: $PANE_WRITE fehlt — es wird NICHTS in einen Pane getippt." >&2; return 1; }
-    printf '%s' "$2" | mit_frist "$PANE_WRITE_TIMEOUT" "$PANE_WRITE" tippen "$1"
+    printf '%s' "$2" | mit_frist "$PANE_WRITE_TIMEOUT" /usr/bin/env WB_PANE_WRITE_NICHT_WECKEN=1 "$PANE_WRITE" tippen "$1"
     rc=$?
     schreib_abbruch "$rc" "wb-pane-write tippen $1"
 }
@@ -2746,7 +2752,7 @@ schreib_text() {   # <pane> <text> -> wortwoertlich tippen, ohne Enter
 schreib_taste() {  # <pane> <tastenname>
     local rc
     [ -x "$PANE_WRITE" ] || return 1
-    mit_frist "$PANE_WRITE_TIMEOUT" "$PANE_WRITE" taste "$1" "$2"
+    mit_frist "$PANE_WRITE_TIMEOUT" /usr/bin/env WB_PANE_WRITE_NICHT_WECKEN=1 "$PANE_WRITE" taste "$1" "$2"
     rc=$?
     schreib_abbruch "$rc" "wb-pane-write taste $1 $2"
 }
@@ -3761,10 +3767,43 @@ konto_vorwechsel_starten() {   # <pane> <name> <text von wb-konto> [nach]
     log_orch_notify "KONTOWECHSEL (Budget) wartet auf Kompaktierung: $text"
     return 0
 }
+konto_schlaf_vormerken() {   # <pane> <name>: offene Vormerkung (Wechsel nach Kompaktierung) an einem Schlaefer
+    local pane="$1" name="$2" tool sock antwort art text
+    konto_vorwechsel_offen "${name:-$pane}" || return 0
+    grep -q ' nach$' "$(konto_vorwechsel_marke "${name:-$pane}")" 2>/dev/null && {
+        # Der Limitwechsel ist schon geschehen; es fehlt nur die Kompaktierung auf dem neuen Konto. Die faellt aus.
+        rm -f "$(konto_vorwechsel_marke "${name:-$pane}")" "$(konto_zustellung_marke "${name:-$pane}")"
+        [[ "$pane" == "$ORCH" ]] && rm -f "$(konto_anfrage_marke)"
+        echo "$(date +%H:%M) ${name:-$pane} ($pane): schlaeft -- Kompaktierung nach dem Kontowechsel entfaellt, nichts getippt, nicht geweckt."
+        return 0
+    }
+    tool="$(konto_werkzeug)"
+    [[ -n "$tool" ]] || return 0
+    sock="$(tmux display -p -t "$pane" '#{socket_path}' 2>/dev/null)"
+    antwort="$(mit_frist 120 "${KONTO_PY[@]}" "$tool" vormerken "$pane" ${sock:+--tmux-socket-pfad "$sock"} 2>/dev/null </dev/null | head -1)"
+    art="${antwort%%$'\t'*}"; text="${antwort#*$'\t'}"
+    case "$art" in
+        vorgemerkt|nichts)
+            # nichts: wb-konto fuehrt fuer diesen Pane keine Vormerkung (mehr); die Marke der Wache ist dann alt.
+            rm -f "$(konto_vorwechsel_marke "${name:-$pane}")" "$(konto_zustellung_marke "${name:-$pane}")"
+            [[ "$pane" == "$ORCH" ]] && rm -f "$(konto_anfrage_marke)"
+            echo "$(date +%H:%M) ${name:-$pane} ($pane) schlaeft -> wb-konto vormerken: $antwort"
+            [[ "$art" == vorgemerkt ]] && log_orch_notify "KONTOWECHSEL vorgemerkt (schlafender Pane): $text"
+            ;;
+    esac
+    return 0
+}
 check_konto_budget() {   # <pane> <name> -> ruft wb-konto budget hoechstens alle KONTO_BUDGET_TAKT s
     local pane="$1" name="$2" key marke jetzt alt cap tail hid tool sock antwort art text meldung fp
     (( KONTOWECHSEL_AN )) || return 0
     case "$pane" in %[0-9]*) ;; *) return 0 ;; esac
+    # EIN SCHLAFENDER PANE WIRD NICHT GEWECHSELT (task, 08.12.2026): wartet ein Kontowechsel auf die
+    # Kompaktierung und der Pane schlaeft inzwischen, merkt wb-konto das neue Konto fuer das naechste Wecken vor
+    # (@wb_konto; wb-schlaf weckt damit). Weder /compact noch WEITERARBEITEN wird getippt (schreib_text weckt nicht).
+    if [[ -n "$(tmux display -p -t "$pane" '#{@wb_schlaeft}' 2>/dev/null)" ]]; then
+        konto_schlaf_vormerken "$pane" "$name"
+        return 0
+    fi
     key="$(sanitize_name "${name:-$pane}")"; marke="$KONTO_DIR/$key.budget"
     konto_zustellung_nachholen "$pane" "$name"
     jetzt="$(date +%s)"; alt="$(cat "$marke" 2>/dev/null)"

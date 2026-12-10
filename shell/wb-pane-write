@@ -11,6 +11,8 @@
 #   [--trotz-dialog] vor `taste Escape|C-c`: ausdruecklicher Abbruch, auch in einen Dialog.
 #   tippen/einfuegen/taste tippen NICHTS in einen nicht freien Pane (Exit 75; Pane fehlt: 1);
 #   mobil-senden antwortet dann 77 {"ok":false,"code":"pane_busy"}.
+#   Mit WB_PANE_WRITE_NICHT_WECKEN=1 bleibt ein schlafender Pane (wb-schlaf) bei tippen/einfuegen/taste
+#   schlafen: nichts geschrieben, Exit 76. Ohne die Variable wird er wie bisher erst geweckt.
 #   wb-pane-write mobil-senden <%pane>        Signierter Umschlag auf stdin, Text einfuegen + Enter.
 #   wb-pane-write mobil-taste  <%pane>        Signierter Umschlag auf stdin, die bestaetigte Tastenfolge.
 #
@@ -1256,6 +1258,20 @@ if [ "$CMD" = beleg ]; then
 fi
 
 entscheiden || ablehnen "$CMD"
+
+# WB_PANE_WRITE_NICHT_WECKEN=1 (task, 08.12.2026): eine SCHLAFENDE Sitzung bleibt schlafen,
+# nichts wird geschrieben, Exit 76. Die Kontextwache setzt es fuer jeden ihrer Schreibvorgaenge. Gemessen am
+# 07.12.2026 (verlauf.log von wb-schlaf und Wachenprotokoll): die Wache tippte /compact (06:26:40) und danach
+# WEITERARBEITEN (06:28:46) in den eben gelegten Orchestrator %260, und dieses Werkzeug weckte ihn dafuer beide Male.
+# Auch eine Taste weckt den Warter von wb-schlaf; deshalb gilt die Sperre fuer tippen, einfuegen und taste.
+case "$CMD" in
+    tippen|einfuegen|taste)
+        if [ "${WB_PANE_WRITE_NICHT_WECKEN:-}" = 1 ] \
+           && [ -n "$(tm show-options -pqv -t "$PANE" @wb_schlaeft 2>/dev/null)" ]; then
+            echo "wb-pane-write: $PANE schlaeft und bleibt schlafen (WB_PANE_WRITE_NICHT_WECKEN=1); nichts geschrieben." >&2
+            exit 76
+        fi ;;
+esac
 
 # Eine SCHLAFENDE Sitzung (wb-schlaf, 25.09.2026) erst wecken, dann schreiben -- sonst
 # landet der Text im Warteschirm. Gilt fuer jeden Harness (pi-worker, wb-post, ...).

@@ -101,7 +101,9 @@ export default function (pi: ExtensionAPI) {
         if (!text.trim()) continue;
         const untaetig = ctx?.isIdle ? ctx.isIdle() : zustand === "idle";
         if (untaetig) pi.sendUserMessage(text);
-        else pi.sendUserMessage(text, { deliverAs: "followUp" });
+        // Eine Zeile "[SOFORT]" zieht die Nachricht vor: nach dem laufenden Werkzeugaufruf
+        // statt erst am Ende des Arbeitslaufs. Aendert nur den Zeitpunkt, keine Befugnis.
+        else pi.sendUserMessage(text, { deliverAs: /^\[SOFORT\]/m.test(text) ? "steer" : "followUp" });
       }
     } finally {
       laeuft = false;

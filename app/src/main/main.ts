@@ -9117,9 +9117,13 @@ const claudeMessstand = new ClaudeMessstand({
   protokoll: mobilProtokoll,
 });
 
-/** Eine frische Aufnahme des sichtbaren Panes; ANSI bleibt drin, der Adapter raeumt es weg. */
+/**
+ * Eine frische Aufnahme des sichtbaren Panes; ANSI bleibt drin (`-e`), der Adapter raeumt es weg. Nur die
+ * Reiterzeile der Frageform von Claude Code 2.1.339 liest er mit ANSI: den aktiven Reiter zeigt allein die
+ * Inversschrift (`ESC[1;7m`). Ohne `-e` bleiben diese Reiterfragen gesperrt (dialogs/claude.ts, parseAskTabs2).
+ */
 function mobilPaneText(pane: string): string {
-  const r = spawnSync('tmux', [...(config.tmuxSocket ? ['-L', config.tmuxSocket] : []), 'capture-pane', '-p', '-t', pane], {
+  const r = spawnSync('tmux', [...(config.tmuxSocket ? ['-L', config.tmuxSocket] : []), 'capture-pane', '-p', '-e', '-t', pane], {
     encoding: 'utf8', timeout: 2000, killSignal: 'SIGKILL', maxBuffer: 1024 * 1024,
   });
   return r.status === 0 ? String(r.stdout ?? '') : '';

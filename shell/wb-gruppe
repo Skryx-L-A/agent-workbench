@@ -1184,7 +1184,7 @@ def zustellen(gruppe, n):
         if pane in bereits:
             ausgang.append((name, "schon an %s zugestellt (anderes Mitglied im selben Pane)" % pane, True))
             continue
-        ok, was = inbox_senden(pane, zustelltext(gruppe["name"], n, grund))
+        ok, was = inbox_senden(pane, zustelltext(gruppe["name"], n, grund), nicht_wecken=weckt_nicht(n))
         if ok:
             bereits.add(pane)
         ausgang.append((name, was + ("" if not ok or "gereiht" in was else " (%s)" % grund), ok))
@@ -1379,7 +1379,8 @@ def nachliefern():
             liste = nachricht_nach_nr(name, zu_senden)
             if not liste:
                 continue
-            ok, was = inbox_senden(pane, nachliefertext(name, m, liste))
+            ok, was = inbox_senden(pane, nachliefertext(name, m, liste),
+                                   nicht_wecken=all(weckt_nicht(x) for x in liste))
             if ok:
                 for n in zu_senden:
                     bereits.setdefault(n, set()).add(pane)
@@ -1407,15 +1408,27 @@ def nachliefern():
     return meldungen
 
 
-def inbox_senden(pane, text):
-    """Einziger Zustellweg: ~/.local/bin/wb-inbox sende <pane> <datei>. (ok, Beschreibung)."""
+def weckt_nicht(n):
+    """True fuer eine reine Information eines Systemabsenders (Art meldung, Rolle system: wache, werkbank, wb-tafel).
+    Sie weckt keinen schlafenden Pane (wb-inbox --nicht-wecken); offen.json haelt sie, und die Nachlieferung bringt
+    sie, sobald der Pane wach ist (task, 08.12.2026). Anlass, gemessen 07.12.2026 in
+    ~/.local/state/wb-schlaf/verlauf.log: eine Meldung der Wache an leitung weckte 06:21:39-06:21:48 alle fuenf
+    gestoppten Orchestratoren, die Wechselmeldung 06:29:55 zwei davon erneut. der Nutzer will gestoppte Sitzungen
+    gestoppt sehen. Jede andere Nachricht (Frage, Antrag, Entscheidung, Meldung einer Sitzung) weckt wie bisher."""
+    return n.get("art") == "meldung" and n.get("absender_rolle") == "system"
+
+
+def inbox_senden(pane, text, nicht_wecken=False):
+    """Einziger Zustellweg: ~/.local/bin/wb-inbox sende <pane> <datei>. (ok, Beschreibung).
+    nicht_wecken: wb-inbox --nicht-wecken; ein schlafender Pane bleibt liegen (Exit 9: nicht zugestellt, bleibt offen)."""
     # wb-inbox aus der Heimat laut Benutzerdatenbank, nie aus $HOME (18.10.2026, HOME-Klasse).
     inbox = os.path.join(_mensch_heim() or "/nonexistent", ".local", "bin", "wb-inbox")
     fd, pfad = tempfile.mkstemp(prefix=".zustellung-", suffix=".txt", dir=zustand())
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as s:
             s.write(text)
-        befehl = [inbox] + (["-L", TMUX_SOCKET] if TMUX_SOCKET else []) + ["sende", pane, pfad]
+        befehl = ([inbox] + (["--nicht-wecken"] if nicht_wecken else []) + (["-L", TMUX_SOCKET] if TMUX_SOCKET else [])
+                  + ["sende", pane, pfad])
         umgebung = dict(os.environ)
         if TMUX_SOCKET:
             umgebung["WB_TMUX_SOCKET"] = TMUX_SOCKET
@@ -1437,6 +1450,8 @@ def inbox_senden(pane, text):
         return True, "gereiht an %s, Aufnahme an der Zuggrenze (wb-inbox Exit 6)" % pane
     if code == 4:
         return False, "zurueckgehalten (Pausenschalter von wb-inbox, Exit 4)"
+    if code == 9 and nicht_wecken:
+        return False, "%s schlaeft, nicht geweckt; Nachlieferung, wenn er wach ist (wb-inbox Exit 9)" % pane
     return False, "nicht zugestellt (wb-inbox Exit %d%s)" % (code, ": " + meldung[-1] if meldung else "")
 
 

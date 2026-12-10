@@ -815,16 +815,31 @@ def check3_dangling_refs(cfg, base):
         blocks = iter_bullet_blocks(lines)
         in_fence = False
         reported_on_line = set()
+        # Ein Code-Span, der am Zeilenende offen bleibt und in der naechsten Zeile schliesst (Markdown erlaubt das im
+        # Absatz). Ohne diesen Merker las die Pruefung den TEXT zwischen dem schliessenden und dem naechsten
+        # oeffnenden Backtick als Code: Befund 08.12.2026 in regeln/geheimnisse.md:51-52 ("`claude" / "setup-token`
+        # und ... `90-secrets/`") meldete "und" als VERWEIS-HINWEIS.
+        span_offen = False
         for lineno, line in enumerate(lines, start=1):
             if FENCE_RE.match(line):
                 in_fence = not in_fence
+                span_offen = False
                 continue
             if in_fence:
+                continue
+            if not line.strip():
+                span_offen = False
                 continue
             if re.match(r"^\s*\|", line):
                 # markdown table row -- data cells (preset ids), not prose
                 continue
-            for m in INLINE_CODE_RE.finditer(line):
+            start = 0
+            if span_offen:
+                start = line.find("`") + 1
+                if start == 0:
+                    continue          # die ganze Zeile liegt im offenen Span
+            span_offen = line[start:].count("`") % 2 == 1
+            for m in INLINE_CODE_RE.finditer(line, start):
                 span = m.group(1)
                 cmd = candidate_command(span)
                 if not cmd:
