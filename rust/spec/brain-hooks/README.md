@@ -65,7 +65,10 @@ Notiz sie wann gelesen hat. Das ist Personenbezug ohne Zweck im Pilot (A12).
 |---|---|---|---|
 | pi 1.7.0 | `before_agent_start` mit `messageType` `user`; Rückgabe einer Nachricht mit `customType` `wb-recall` und `display: false` | die Recall-Hülle `<lib>/brain/pi/wb-recall.js` (4.7) | gebaut; Messung im Einschluss in Abschnitt 8 |
 | opencode 1.19.5 | `chat.message` (Eingabe `sessionID`, Ausgabe `parts`) fragt, `experimental.chat.system.transform` (Eingabe `sessionID`, Ausgabe `system`) spielt den Kontext ein (M-B2, Abschnitt 8) | die Recall-Hülle `<lib>/brain/opencode/wb-recall.js` (4.7) | gebaut; Messung im Einschluss in Abschnitt 8 |
-| copilot | `userPromptSubmitted`; ob seine Ausgabe in den Kontext gelangt, ist nicht gemessen (M-B1) | copilot direkt über `exec` | keine Einrichtung, bis M-B1 grün ist; ein Format `copilot` folgt dann als Nachtrag |
+| copilot 1.0.116 | `userPromptSubmitted` (M-B1, Abschnitt 8): Nur das Feld `additionalContext` der obersten Ebene gelangt in den Kontext. copilot hängt den Text an die Nachricht der Rolle `user` an, eingefasst in `<system_reminder>`. Die Ausgabe nennt nie `modifiedPrompt`, weil dieses Feld den Prompt der Person ersetzt | copilot direkt über `exec` aus der Policy | keine Einrichtung, bis das Format `copilot` als Nachtrag steht und die Pflichten aus 4.5 (copilot) erfüllt |
+
+alt (Zeile copilot): „copilot: `userPromptSubmitted`; ob seine Ausgabe in den Kontext gelangt, ist nicht gemessen (M-B1); copilot
+direkt über `exec`; keine Einrichtung, bis M-B1 grün ist; ein Format `copilot` folgt dann als Nachtrag“.
 
 alt (Zeilen pi und opencode): „pi: `before_agent_start` (im alten Stack gemessen: Rückgabe einer Nachricht mit `display: false`); eine
 Hülle nach E2 des Gate (OPEN B-1); nach OPEN B-1“ und „opencode 1.19.5: Ereignis vor dem Modellaufruf in der Plugin-API v1; Name nicht
@@ -124,6 +127,12 @@ Die Form ist geschlossen. Jedes andere Feld macht die Eingabe ungültig, ausdrü
 - **Ein Recall blockiert den Harness nie.** Jeder Fehler endet ohne Kontext. Er sperrt keinen Prompt und keinen Werkzeugaufruf und
   erzeugt nie `block`, `deny` oder einen Wurf. Das ist die Gegenregel zum Gate. Darum laufen Gate und Recall in getrennten Handlern
   mit getrennter Fehlerbehandlung, in getrennten Dateien (4.7; alt: „(OPEN B-1)“).
+- **copilot (M-B1b, Abschnitt 8).** copilot behandelt `userPromptSubmitted` aus der Policy nicht durchgehend fail-open. Endet das
+  Programm mit rc 1 oder stürzt es ab, sperrt copilot den Prompt: Das Modell erhält keine Anfrage, und `copilot -p` endet mit rc 1.
+  rc 2, eine überschrittene Frist und ungültiges JSON lassen den Prompt weiterlaufen. Darum gilt für das Format `copilot`: Das
+  Programm endet in jedem Fall mit rc 0, auch bei einem Aufruffehler, und gibt dann nichts aus. Der Starter trägt den Recall in die
+  Policy nur ein, wenn das Programm der Installation vorliegt; ein fehlendes Programm sperrte jeden Prompt (wie `spawn … ENOENT` beim
+  Gate, Vertrag `gate`, Messung „Fehlendes Programm in `exec`“). Die Frist des Programms bleibt unter `timeoutSec` des Eintrags. alt: ohne diesen Punkt.
 
 ### 4.6 Datenklasse und Personenbezug (A12)
 
@@ -272,9 +281,26 @@ also noch nicht gelaufen (OPEN B-8, Empfänger Paket).
     `wb-recall: brain.huelle_frist` auf stderr; fehlt es, mit `wb-recall: brain.huelle_start`. In beiden Fällen läuft der
     Werkzeugaufruf weiter über die Hülle des Gate und wird erlaubt. Sperrt die Attrappe des Gate, bleibt der Aufruf trotz Kontext
     gesperrt. Kein Text des Prompts stand auf stderr.
+- **copilot 1.0.116, M-B1 und M-B1b (10.12.2026, Linux-Baurechner, bwrap-Nachbau des Profils ohne Netz, Profil mit uid 0; Policy nur
+  lesend an `/etc/github-copilot/policy.d/wb-gate.json`; ohne Konto über BYOK mit `COPILOT_OFFLINE=true` und Modell-Attrappe auf
+  127.0.0.1; Hook-Programm der Messung über `exec`; Aufruf `copilot -p`).** Die Attrappe hat jeden Anfragekörper vollständig
+  abgelegt.
+  - **M-B1, Feld:** Gibt der Hook `{"additionalContext":"<Text>"}` aus, steht der Text in der dritten Nachricht der Anfrage, Rolle
+    `user`, nach dem Prompt: `<Prompt>\n\n<system_reminder>\n<Text>\n</system_reminder>`. Die Nachricht der Rolle `system` enthält
+    ihn nicht. In der Sitzung steht er in `transformedContent` der Nachricht der Person. Reiner Text,
+    `hookSpecificOutput.additionalContext`, `systemMessage`, `context` und `message` kommen nicht an; das Log nennt dazu keinen Fehler.
+    `{"modifiedPrompt":"<Text>"}` ersetzt den Prompt vollständig; der ursprüngliche Prompt fehlt in der Anfrage. Leere Ausgabe lässt
+    den Prompt unverändert. Auf stdout von `copilot -p` erschien keine Ausgabe des Hooks.
+  - **M-B1b, Fehlerfälle:** rc 1 und ein Absturz (`kill -9` im Hook) sperren den Prompt. copilot meldet `Policy hook from "…" execution
+    failed (fail-closed)` und `Prompt blocked by hook: Policy hook failed`, `copilot -p` endet mit rc 1 und ` ! Policy hook failed`, und
+    das Modell erhält keine Anfrage. Bei rc 2 läuft der Prompt weiter, und `additionalContext` kommt an. Eine überschrittene Frist
+    (`timeoutSec` 3, Hook schläft 20 s) meldet `timed out; allowing processing to proceed`; der Prompt läuft ohne Kontext weiter.
+    Ungültiges JSON fällt still weg; der Prompt läuft ohne Kontext weiter.
 
-**Hergeleitet:** Schwelle und Marge gelten für das Einbettungsmodell des Produkts nur, wenn es dasselbe Modell ist. Ungeprüft ist, ob
-copilot die Ausgabe von `userPromptSubmitted` in den Kontext nimmt (M-B1). M-B2 ist gemessen (oben); alt: „Für opencode 1.19.5 ist
+**Hergeleitet:** Schwelle und Marge gelten für das Einbettungsmodell des Produkts nur, wenn es dasselbe Modell ist. M-B1 und M-B1b
+sind gemessen (oben); alt: „Ungeprüft ist, ob copilot die Ausgabe von `userPromptSubmitted` in den Kontext nimmt (M-B1).“ Ungeprüft
+sind für copilot ein Kontext über mehrere Anfragen derselben Sitzung, rc 3 bis 255, andere Signale und Hooks der Nutzerebene. M-B2 ist
+gemessen (oben); alt: „Für opencode 1.19.5 ist
 das Ereignis nicht gemessen (M-B2).“ Ungeprüft sind die Oberfläche von pi (TUI) mit der Nachricht `display: false` und der Zeile auf
 stderr sowie opencode mit fehlender Plugin-Datei. Alle Namen, Codes, Grenzen und Formate dieses Vertrags sind Festlegungen (V).
 
@@ -303,9 +329,12 @@ stderr sowie opencode mit fehlender Plugin-Datei. Alle Namen, Codes, Grenzen und
    fest. Ohne ihn bleibt der Recall leer.
 7. **B-7: Schalter nach dem Pilot.** Empfänger: Betreiber. Vorschlag: `optionen.brain_recall`, Bereich admin, Ebenen firma, gruppe
    und nutzer, Wahrheitswert, Vorgabe `false`, Richtung `aus_strenger`.
-8. **M-B1 und M-B2.** Empfänger: Messreihe des Gate. M-B1: Gelangt die Ausgabe von `userPromptSubmitted` bei copilot 1.0.116 in den
-   Kontext, und in welchem Feld? Messbar ohne Konto mit Modell-Attrappe wie bei M1. M-B2 ist gemessen (Abschnitt 8): `chat.message`
-   und `experimental.chat.system.transform`. alt: „M-B2: Welches Ereignis der Plugin-API v1 von opencode 1.19.5 fügt Kontext vor dem
+8. **M-B1 und M-B2.** Gemessen (Abschnitt 8). M-B1: Bei copilot 1.0.116 gelangt nur `additionalContext` der obersten Ebene in den
+   Kontext, als Anhang an die Nachricht der Rolle `user`; M-B1b: rc 1 und Absturz sperren den Prompt, rc 2, Frist und ungültiges JSON
+   nicht (Pflichten in 4.5). M-B2: `chat.message` und `experimental.chat.system.transform`. Offen bleibt nur das Format `copilot` als
+   Nachtrag (Empfänger Brain-Kern). alt: „Empfänger: Messreihe des Gate. M-B1: Gelangt die Ausgabe von `userPromptSubmitted` bei
+   copilot 1.0.116 in den Kontext, und in welchem Feld? Messbar ohne Konto mit Modell-Attrappe wie bei M1. M-B2 ist gemessen (Abschnitt
+   8): `chat.message` und `experimental.chat.system.transform`.“ Davor: „M-B2: Welches Ereignis der Plugin-API v1 von opencode 1.19.5 fügt Kontext vor dem
    Modellaufruf ein?“
 9. **B-8: R-13 unter Windows.** Empfänger: Paket. Der Läufer `such-mcp/tests/hook.rs` ist nur unter Unix gebaut, weil die Attrappe
    einen Unix-Socket öffnet. Unter Windows baut `such-mcp` mit `hook`, aber R-13 ist nicht gelaufen. Offen ist eine Attrappe für den

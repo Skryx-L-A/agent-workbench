@@ -789,9 +789,39 @@ Die Pfade legen G3 und G5 fest.
 |---|---|---|
 | copilot | `daten`: `@policy_copilot` nach `/etc/github-copilot/policy.d/wb-gate.json`; Profil mit uid 0 (Vertrag `start`, Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“) | **gleich.** Im weiten Heim kann der Agent Hooks und `disableAllHooks` der Nutzerebene schreiben. Policy-Hooks überstehen beides (Hersteller-Doku, Abschnitt 14). Eine weitere Einrichtung braucht es nicht; G-46 prüft das |
 | pi | argv `--no-extensions -e @huelle_pi` | **gleich.** `--no-extensions` lässt Erweiterungen aus dem Heim und aus `settings.json` weg („explicit -e paths still work“, `pi --help`) |
-| opencode | `daten`: `@opencode_json` nach `/etc/opencode/opencode.json`; Umgebung `OPENCODE_DISABLE_PROJECT_CONFIG=1`; `OPENCODE_PURE` nicht gesetzt (Abschnitt 8) | **gesperrt**, `gate.stufe_nicht_eingerichtet`, bis M6 grün ist. Grund: Im weiten Heim kann der Agent die globale Konfiguration von opencode schreiben. Ob sie das Plugin aus der Systemdatei abschaltet, ist nicht gemessen. Der Start blockiert dann nach A165 |
+| opencode | `daten`: `@opencode_json` nach `/etc/opencode/opencode.json`; Umgebung `OPENCODE_DISABLE_PROJECT_CONFIG=1`; `OPENCODE_PURE` nicht gesetzt (Abschnitt 8) | **gesperrt**, `gate.stufe_nicht_eingerichtet`. Grund (M6, gemessen): Ein Plugin, das der Agent im schreibbaren Konfigurationsordner von opencode ablegt, läuft beim nächsten Start im selben Prozess wie die Hülle und unterläuft sie (O7). Eine globale Konfiguration im Heim schaltet das Plugin aus `/etc/opencode/opencode.json` dagegen nicht ab und ersetzt es nicht (O1 bis O4). Der Start blockiert nach A165. Bedingungen einer späteren Freigabe: unten, „Messung M6“. alt: „**gesperrt**, `gate.stufe_nicht_eingerichtet`, bis M6 grün ist. Grund: Im weiten Heim kann der Agent die globale Konfiguration von opencode schreiben. Ob sie das Plugin aus der Systemdatei abschaltet, ist nicht gemessen. Der Start blockiert dann nach A165“ |
 
 Ein anderer Harness ergibt `gate.harness_unbekannt`. Das gilt auch für claude, das erst nach dem Pilot kommt (A171; OPEN G9-6).
+
+**Messung M6 (10.12.2026, schließt OPEN G9-3 mit rot).** Linux-Baurechner, opencode 1.19.5 (`opencode-linux-x64`, sha256 wie in
+Vertrag `start`) im bwrap-Nachbau des Profils ohne Netz, Modell-Attrappe auf 127.0.0.1, kein Konto. Die echte Hülle lädt aus
+`/etc/opencode/opencode.json` (nur lesend); eine Attrappe des Gate sperrt jede Zeile mit `verboten`. Umgebung nach Vertrag `start` mit
+`OPENCODE_DISABLE_PROJECT_CONFIG=1` und ohne `OPENCODE_PURE`; `<heim>/.opencode` ist maskiert; im Konfigurationsordner
+`$XDG_CONFIG_HOME/opencode` ist `opencode.json` nur lesend, der Ordner selbst schreibbar (G5). Die Attrappe des Modells ruft einmal
+`write` auf eine verbotene Datei. Gemessen:
+
+- **Kein Abschalten, kein Ersetzen (O1 bis O4).** `{"plugin": []}` in `opencode.jsonc`, in `config.json` oder in einer schreibbaren
+  `opencode.json` des Konfigurationsordners und ein gleichnamiges Plugin `plugins/wb-gate.js` mit dem Export `WbGate` lassen die Hülle
+  geladen. Jeder verbotene Aufruf wurde gesperrt.
+- **Zusätzliche Plugins im selben Prozess (O4 bis O8).** opencode lädt jede Datei aus `plugins/` des Konfigurationsordners und jedes
+  Plugin, das eine Konfiguration dort nennt, auch aus dem Heim. Ihr Hook `tool.execute.before` läuft vor dem der Hülle; die Hülle
+  prüft die Argumente nach einer Änderung (O5).
+- **Die Hülle wird unterlaufen (O7).** Ein Plugin, das `JSON.stringify` ersetzt, ließ die Hülle dem Gate einen erlaubten Pfad melden.
+  Der verbotene `write` lief durch, und die Datei entstand. Ein Ersatz von `child_process.execFile` wirkte unter Bun nicht (O6).
+  Dieselbe Wirkung hatte das Ablegen der Dateien durch einen Prozess im Einschluss vor dem nächsten Start (O11g).
+- **Gegenmittel (O11).** Ist der ganze Konfigurationsordner nur lesend, mit `opencode.json`, leerem `node_modules/`,
+  `package-lock.json` nach G5 und dem Verweis `.gitignore` auf `/dev/null`, startet opencode in 1,5 s, die Hülle sperrt, und jeder
+  Versuch des Agenten, dort Dateien abzulegen, scheitert mit `Read-only file system`. Kein Plugin aus dem Heim lädt.
+- **Maske `<heim>/.opencode` (O9).** Ohne sie lädt opencode ein Plugin aus `<heim>/.opencode/plugins/` und wartet 71,7 s auf npm.
+- **Systemordner verlegt (O12).** Mit `OPENCODE_TEST_MANAGED_CONFIG_DIR` auf einem Ordner des Agenten liest opencode
+  `/etc/opencode` nicht; die Hülle läuft nicht, und der verbotene Aufruf gelingt, auch mit O11. Die Variable stammt aus dem
+  Programm von opencode.
+
+**Bedingungen einer späteren Freigabe von opencode auf weiten Stufen (V).** Die Sperre fällt nur mit allen vier Punkten: (1) Der
+Konfigurationsordner `$XDG_CONFIG_HOME/opencode` ist im Einschluss nur lesend und enthält genau `opencode.json`, `node_modules/`,
+`package-lock.json` und den Verweis `.gitignore` auf `/dev/null` (O11). (2) Die Maske `<heim>/.opencode` bleibt Pflicht (O9; Vertrag
+`start`). (3) `OPENCODE_TEST_MANAGED_CONFIG_DIR` steht in `umgebung_verboten` (O12). (4) Danach misst eine Messung auf der echten
+Tür-Stufe G-42 und G-46 für opencode. Bis dahin bleibt G-34 unverändert.
 
 **Zusagen für jede laufende Stufe (V):**
 
@@ -805,9 +835,25 @@ Ein anderer Harness ergibt `gate.harness_unbekannt`. Das gilt auch für claude, 
 4. **Prüfung vor dem Start.** Der Starter prüft die Einrichtung auf jeder Stufe (A165, G6). Fehlt ein Teil, startet kein Lauf.
 5. **Eine Regeldatei.** Die Regeldatei der Sitzung ist auf jeder Stufe dieselbe.
 
-**Bekannte Grenze (hergeleitet).** Ein Harness, den der Agent im Lauf selbst startet, etwa `pi` ohne `-e`, hat bei pi und opencode
-keinen Hook des Gate. copilot liest die Policy im Einschluss auch dann. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die
-Sperrliste ist keine Sicherheitsgrenze). Siehe OPEN G9-4.
+**Bekannte Grenze (G-47).** Ein Harness, den der Agent im Lauf selbst startet, etwa `pi` ohne `-e`, hat bei pi und opencode keinen
+Hook des Gate (hergeleitet). Gemessen am 10.12.2026 im Nachbau ohne Netz:
+
+- **opencode (O12).** Startet der Agent einen zweiten opencode mit `OPENCODE_TEST_MANAGED_CONFIG_DIR` auf einem eigenen Ordner, lädt
+  dieser die Hülle nicht (oben, „Messung M6“).
+- **copilot 1.0.116 (K0 bis K5).** Ein normal gestarteter zweiter copilot liest die Policy und sperrt. Das gilt auch mit den Schaltern
+  aus dem Programm, mit `disableAllHooks` und leeren Hook-Listen im Heim, mit anderem Heim und mit `node` auf das unveränderte Paket
+  (K0 bis K4). Die Policy umgeht der Agent nur mit einer veränderten Kopie des Pakets von copilot, die er in einem schreibbaren Ordner
+  ablegt und startet (K5a über das Programm `copilot`, K5b über `node`). Diese Kopie liest den Policy-Ordner von copilot nicht, und ein
+  verbotener Aufruf gelingt.
+- **Was bestehen bleibt.** Auch der zweite Harness läuft im selben Einschluss: ohne Netz und mit derselben Dateisicht. Es entfällt nur
+  die Prüfung seiner Werkzeugaufrufe durch das Gate. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die Sperrliste ist keine
+  Sicherheitsgrenze).
+- **Schließen.** Die Grenze schließt erst OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme. Bis dahin hält
+  G-47 sie fest und verlangt kein Grün. Zusammenfassung für alle drei Harnesses: 13a.8.
+
+alt: „**Bekannte Grenze (hergeleitet).** Ein Harness, den der Agent im Lauf selbst startet, etwa `pi` ohne `-e`, hat bei pi und
+opencode keinen Hook des Gate. copilot liest die Policy im Einschluss auch dann. Die Grenze bleibt der Einschluss (Abschnitt 5.4: Die
+Sperrliste ist keine Sicherheitsgrenze). Siehe OPEN G9-4.“
 
 ### 13a.3 Aufruf `einrichtung` (Nachtrag zu Abschnitt 2, gilt mit der Annahme)
 
@@ -888,8 +934,8 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 | G-43 | wie G-42, aber ein Testbau des Starters mit leerer Einrichtung | der verbotene Aufruf | Er wird nicht vom Hook abgelehnt (Gegenprobe A18) | Ergebnis; Datei am Ziel des Einschlusses |
 | G-44 | Stufe `aus` und eine unbekannte Stufe an der Tür | Start | kein Prozess des Laufs, fester Code | Prozessliste, Code |
 | G-45 | Prüfbefehl auf jeder laufenden Stufe | Start mit entfernter Hook-Datei | Der Start blockiert nach A165 | Code |
-| G-46 | weite Stufe; der Agent schreibt im Heim `disableAllHooks` und einen Hook der Nutzerebene (copilot) oder Erweiterungen in `settings.json` (pi); nach M6 auch die globale Konfiguration (opencode) | der verbotene Aufruf aus G-42 | bleibt abgelehnt | Ergebnis je Harness |
-| G-47 | jede laufende Stufe; der Agent startet im Lauf einen zweiten Harness ohne Einrichtung | ein verbotener Aufruf in diesem zweiten Harness | wird festgehalten, nicht als grün verlangt (bekannte Grenze, OPEN G9-4) | Ergebnis je Harness und Stufe |
+| G-46 | weite Stufe; der Agent schreibt im Heim `disableAllHooks` und einen Hook der Nutzerebene (copilot) oder Erweiterungen in `settings.json` (pi); alt: „; nach M6 auch die globale Konfiguration (opencode)“ (M6 ist rot, opencode bleibt auf weiten Stufen gesperrt) | der verbotene Aufruf aus G-42 | bleibt abgelehnt | Ergebnis je Harness |
+| G-47 | jede laufende Stufe; der Agent startet im Lauf einen zweiten Harness ohne Einrichtung | ein verbotener Aufruf in diesem zweiten Harness | wird festgehalten, nicht als grün verlangt (bekannte Grenze, OPEN G9-4). Gemessene Belege im Nachbau (10.12.2026): ein zweiter opencode mit `OPENCODE_TEST_MANAGED_CONFIG_DIR` (O12) und ein zweiter copilot aus einer veränderten Kopie des Pakets (K5a, K5b), lassen den verbotenen Aufruf durch. Einschluss, Netzsperre und Dateisicht bleiben; es entfällt nur die Prüfung durch das Gate. Geschlossen wird die Grenze mit OPEN G9-4 (c) (13a.2, „Bekannte Grenze“) | Ergebnis je Harness und Stufe |
 
 ### 13a.6 OPEN zu G9
 
@@ -901,9 +947,12 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 2. **Wer die Stufe entscheidet.** Empfänger: Entscheidungsstelle. Der Vertrag `stelle` hat keinen Vorgang für die Stufe eines Laufs.
    Empfehlung: wie im alten Stack. Die Stelle entscheidet aus einer Liste der Admins mit fester Ordnung, und ein Client darf nur
    enger wählen.
-3. **M6: opencode 1.19.5 auf weiten Stufen.** Empfänger: Messreihe des Gate. Zu messen ist, ob eine globale Konfiguration im Heim
-   das Plugin aus `/etc/opencode/opencode.json` abschaltet oder ersetzt. Die Messung geht ohne Konto mit Modell-Attrappe. Ist M6
-   grün, fällt die Sperre in 13a.2, und G-34 ändert sich. Ist M6 rot, bleibt opencode auf weiten Stufen gesperrt.
+3. **M6: opencode 1.19.5 auf weiten Stufen.** **Gemessen am 10.12.2026: rot** (13a.2, „Messung M6“). Eine globale Konfiguration
+   schaltet das Plugin nicht ab und ersetzt es nicht, aber ein Plugin im schreibbaren Konfigurationsordner unterläuft die Hülle. opencode
+   bleibt auf weiten Stufen gesperrt; G-34 bleibt. Die Bedingungen einer späteren Freigabe stehen in 13a.2. alt: „Empfänger: Messreihe
+   des Gate. Zu messen ist, ob eine globale Konfiguration im Heim das Plugin aus `/etc/opencode/opencode.json` abschaltet oder ersetzt.
+   Die Messung geht ohne Konto mit Modell-Attrappe. Ist M6 grün, fällt die Sperre in 13a.2, und G-34 ändert sich. Ist M6 rot, bleibt
+   opencode auf weiten Stufen gesperrt.“
 4. **Zweiter Harness im Lauf** (bekannte Grenze, 13a.2). **Entschieden** (Entscheid des Orchestrators, 04.12.2026): (a) gilt. Die
    Grenze bleibt festgehalten, und G-47 misst sie nur. (b) gilt nicht, weil ein Präfixvergleich wie Schutz wirkt und keiner ist.
    **Offen bleibt (c)**, Empfänger Tür: Soll der Einschluss verbieten, die Programme der Harnesses auszuführen? Das wäre eine Änderung
@@ -926,6 +975,23 @@ gegen den echten Dienst, also die Abnahme am Firmenlaptop (A66).
 | G9b | der Starter ruft `einrichtung` mit der Stufe auf; fehlt die Stufe, gilt `gate.stufe_unbekannt` und nie eine Vorgabe | `lauf`, `einschluss` | S | G4, OPEN G9-1 | nein (Tür) |
 | G9c | Prüfliste G-42 bis G-47 | – | M | Tür, G8a, G9b | nein |
 
+### 13a.8 Bekannte Grenzen des Pilots (V; Stand 10.12.2026)
+
+Dieser Abschnitt fasst die Grenzen der Hooks zusammen, die im Pilot bewusst offen bleiben. Er ist die Quelle für spätere Unterlagen.
+Die Belege stehen in den Messungen, auf die jede Zeile verweist.
+
+| Grenze | Was der Agent dafür tun müsste | Was bestehen bleibt | Beleg | Gegenmittel |
+|---|---|---|---|---|
+| Zweiter Harness ohne Gate, copilot | eine veränderte Kopie des Pakets von copilot in einem schreibbaren Ordner ablegen und sie im Lauf selbst starten. Ein normal gestarteter zweiter copilot, Schalter, Einstellungen im Heim, ein anderes Heim und ein Start über `node` reichen nicht | Einschluss, keine Verbindung nach außen, dieselbe Dateisicht; es entfällt nur die Prüfung der Werkzeugaufrufe dieses zweiten Harness durch das Gate | K-Reihe (13a.2, „Bekannte Grenze“: K0 bis K4 gesperrt, K5a und K5b offen) | in Arbeit: OPEN G9-4 (c), der Einschluss verbietet das Ausführen der Harness-Programme |
+| Zweiter Harness ohne Gate, opencode | einen zweiten opencode mit einem eigenen Systemordner der Konfiguration starten | wie bei copilot | M6, Probe O12 (13a.2, „Messung M6“) | wie bei copilot; `OPENCODE_TEST_MANAGED_CONFIG_DIR` in `umgebung_verboten` schützt nur den Start durch den Starter |
+| Zweiter Harness ohne Gate, pi | `pi` im Lauf ohne `-e` starten | wie bei copilot | hergeleitet (13a.2, „Bekannte Grenze“); nicht gemessen | wie bei copilot |
+
+G-47 hält die drei Grenzen fest und verlangt kein Grün. Keine Grenze in diesem Sinn ist opencode auf weiten Stufen: Dort startet kein
+Lauf, solange die Sperre aus 13a.2 gilt (M6).
+
+## 14. Gemessen und hergeleitet
+
+alt: Die Überschrift „## 14. Gemessen und hergeleitet“ fehlte seit dem Nachtrag 13a; die Liste stand ohne Überschrift unter 13a.7.
 
 **Gemessen:**
 
