@@ -1,6 +1,7 @@
 //! The rollout `werkbank-ausrollen` (section 7.4): steps A1 to A12 as a state machine against the trait [`Plattform`],
 //! and the way back (section 7.5). It trusts the anchor service only through its signature and checks everything it
-//! can check itself. Fail closed: every break ends the run with one code and changes nothing.
+//! can check itself. Fail closed: every break ends the run with one code and changes nothing, except that the id of the
+//! slip is used once the installer has started (step A10), also when the run ends red.
 
 use std::ffi::OsString;
 
@@ -29,7 +30,7 @@ pub struct ScheinDatei {
     pub verweis: bool,
     /// The size in bytes.
     pub groesse: u64,
-    /// The content (at most `SCHEIN_GRENZE + 1` bytes).
+    /// The content (at most `SCHEIN_GRENZE + 1` bytes; step A3 checks the length of what was read).
     pub bytes: Vec<u8>,
 }
 
@@ -91,7 +92,8 @@ pub struct Ergebnis {
     pub schritt: Schritt,
     /// The lines for the chain of the rollout (from A3 on; A1 and A2 only go to the system log).
     pub zeilen: Vec<Zeile>,
-    /// The state after the run. It differs from the state before only after A12.
+    /// The state after the run. It differs from the state before after A12, and in the used ids once A10 started the
+    /// installer.
     pub zustand: Ausroller,
 }
 
@@ -105,6 +107,8 @@ struct Daten {
     ab_ms: u64,
     bis_ms: u64,
     bauschein: Value,
+    /// `zurueck` only: the running version the way back starts from (section 7.5).
+    von_paket_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -135,16 +139,24 @@ const SCHEIN_FELDER: [&str; 10] = [
     "bauschein",
 ];
 
+/// The one more field of a slip of the way back (section 7.3).
+const VON: &str = "von_paket_sha256";
+
 fn schein_form(d: &Map<String, Value>) -> Option<Daten> {
-    if d.len() != SCHEIN_FELDER.len() || !SCHEIN_FELDER.iter().all(|f| d.contains_key(*f)) {
-        return None;
-    }
     let s = |f: &str| d.get(f).and_then(Value::as_str);
     let n = |f: &str| d.get(f).and_then(Value::as_u64);
     let aktion = match s("aktion")? {
         "ausrollen" => Aktion::Ausrollen,
         "zurueck" => Aktion::Zurueck,
         _ => return None,
+    };
+    let mehr = usize::from(aktion == Aktion::Zurueck);
+    if d.len() != SCHEIN_FELDER.len() + mehr || !SCHEIN_FELDER.iter().all(|f| d.contains_key(*f)) {
+        return None;
+    }
+    let von_paket_sha256 = match aktion {
+        Aktion::Ausrollen => None,
+        Aktion::Zurueck => Some(s(VON).filter(|v| ist_hex64(v))?.to_owned()),
     };
     if s("art")? != "ausrollschein" || n("fassung")? != 1 || !ist_hex64(s("paket_sha256")?) {
         return None;
@@ -157,6 +169,7 @@ fn schein_form(d: &Map<String, Value>) -> Option<Daten> {
         ab_ms: n("ab_ms")?,
         bis_ms: n("bis_ms")?,
         bauschein: d.get("bauschein")?.clone(),
+        von_paket_sha256,
     })
 }
 
@@ -168,6 +181,8 @@ struct Lauf<'p> {
     stamm: Option<Stamm>,
     bytes: Vec<u8>,
     daten: Option<Daten>,
+    /// A10 started the installer: the id of the slip is used whatever follows.
+    installiert: bool,
 }
 
 impl Lauf<'_> {
@@ -207,7 +222,9 @@ impl Lauf<'_> {
             }
             Schritt::A3 => {
                 let datei = self.p.schein_oeffnen().ok_or(Code::ScheinForm)?;
-                if datei.verweis || !datei.regulaer || datei.groesse > SCHEIN_GRENZE {
+                let gelesen = u64::try_from(datei.bytes.len()).unwrap_or(u64::MAX);
+                let zu_gross = datei.groesse > SCHEIN_GRENZE || gelesen > SCHEIN_GRENZE;
+                if datei.verweis || !datei.regulaer || zu_gross {
                     return Err(Code::ScheinForm);
                 }
                 if datei.besitzer != self.stamm()?.anker_konto {
@@ -284,6 +301,12 @@ impl Lauf<'_> {
                         if vor.is_none_or(|v| v.paket_sha256 != d.paket_sha256) {
                             return Err(Code::Rueckweg);
                         }
+                        // the slip starts from the running version it names, else it is stale
+                        if d.von_paket_sha256.as_deref()
+                            != Some(self.z.laufend.paket_sha256.as_str())
+                        {
+                            return Err(Code::Rueckweg);
+                        }
                     }
                 }
                 Ok(Schritt::A9)
@@ -296,6 +319,7 @@ impl Lauf<'_> {
             }
             Schritt::A10 => {
                 let a = self.installer(&self.daten()?.paket_sha256)?;
+                self.installiert = true;
                 if self.p.starte(&a) != 0 {
                     return Err(Code::Installation);
                 }
@@ -309,9 +333,12 @@ impl Lauf<'_> {
                     umgebung: orte::umgebung(s),
                 };
                 if self.p.starte(&a) != 0 {
-                    // the running version again; the state stays as it was
+                    // the running version again; the state stays as it was. If that fails as well, the system holds a
+                    // version that failed its check: exit 70 (section 7.4).
                     let alt = self.installer(&self.z.laufend.paket_sha256)?;
-                    self.p.starte(&alt);
+                    if self.p.starte(&alt) != 0 {
+                        return Err(Code::Intern);
+                    }
                     return Err(Code::Nachpruefung);
                 }
                 Ok(Schritt::A12)
@@ -354,6 +381,7 @@ pub fn ausrollen(
         stamm: None,
         bytes: Vec::new(),
         daten: None,
+        installiert: false,
     };
     let mut s = Schritt::A1;
     while s != Schritt::Fertig {
@@ -369,12 +397,18 @@ pub fn ausrollen(
                         vorgang: "ausrollen".to_owned(),
                     });
                 }
+                let mut nachher = zustand.clone();
+                if lauf.installiert
+                    && let Some(d) = lauf.daten.as_ref()
+                {
+                    nachher.verbraucht.push(d.kennung.clone());
+                }
                 return Ergebnis {
                     exit: code.programm_exit(),
                     code: Some(code),
                     schritt: s,
                     zeilen,
-                    zustand: zustand.clone(),
+                    zustand: nachher,
                 };
             }
         }

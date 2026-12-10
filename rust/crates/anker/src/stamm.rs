@@ -3,6 +3,10 @@
 //! Form of the keys (proposal for OPEN 12 of the contract): `schluessel.bau` and `schluessel.anker` map a key id (`kid`)
 //! to the Ed25519 public key, Base64 with padding (32 bytes). `geraete` maps a device id to
 //! `{"person": "ps_<32 hex>", "schluessel": <Ed25519 public key, Base64>}`.
+//!
+//! Beyond the form: no key id and no device id is empty, one public key stands in one place only (one role, one id),
+//! `orchestrator_arten` is part of `freigabe_arten`, every number is at most 2^53 - 1, and `rp_id` and `origin` (the
+//! `WebAuthn` binding of the devices, section 5.3) are not empty.
 
 use std::collections::BTreeMap;
 
@@ -11,7 +15,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 
 use crate::codes::Code;
-use crate::json::{ist_hex, ist_hex64, lies_streng};
+use crate::json::{ist_hex, ist_hex64, lies_streng, zahlen_sicher};
 use crate::orte::{self, System};
 use crate::rechte::{Konten, KontoArt, Rechte, root_eigen};
 
@@ -47,6 +51,8 @@ pub struct Stamm {
     pub gesperrt: Vec<String>,
     pub wartefrist_ms: u64,
     pub schein_frist_ms: u64,
+    pub rp_id: String,
+    pub origin: String,
 }
 
 #[derive(Deserialize)]
@@ -65,6 +71,8 @@ struct Roh {
     gesperrt: Vec<String>,
     wartefrist_ms: u64,
     schein_frist_ms: u64,
+    rp_id: String,
+    origin: String,
 }
 
 #[derive(Deserialize)]
@@ -89,8 +97,19 @@ pub fn schluessel_32(text: &str) -> Option<[u8; 32]> {
 
 fn schluesselliste(roh: BTreeMap<String, String>) -> Option<BTreeMap<String, [u8; 32]>> {
     roh.into_iter()
-        .map(|(kid, s)| Some((kid, schluessel_32(&s)?)))
+        .map(|(kid, s)| {
+            if kid.is_empty() {
+                return None;
+            }
+            Some((kid, schluessel_32(&s)?))
+        })
         .collect()
+}
+
+/// True if no public key appears twice among the build keys, the anchor keys and the devices.
+fn schluessel_einmalig<'a>(alle: impl Iterator<Item = &'a [u8; 32]>) -> bool {
+    let mut gesehen = std::collections::BTreeSet::new();
+    alle.into_iter().all(|k| gesehen.insert(*k))
 }
 
 fn pseudonym_ok(text: &str) -> bool {
@@ -110,8 +129,19 @@ fn pruefe(bytes: &[u8], konten: &dyn Konten) -> Option<Stamm> {
     if bytes.len() > GRENZE {
         return None;
     }
-    let roh: Roh = serde_json::from_value(lies_streng(bytes)?).ok()?;
-    if roh.fassung != 1 {
+    let wert = lies_streng(bytes)?;
+    if !zahlen_sicher(&wert) {
+        return None;
+    }
+    let roh: Roh = serde_json::from_value(wert).ok()?;
+    if roh.fassung != 1 || roh.rp_id.is_empty() || roh.origin.is_empty() {
+        return None;
+    }
+    if !roh
+        .orchestrator_arten
+        .iter()
+        .all(|a| roh.freigabe_arten.contains(a))
+    {
         return None;
     }
     let plattform = System::aus_text(&roh.plattform)?;
@@ -125,7 +155,7 @@ fn pruefe(bytes: &[u8], konten: &dyn Konten) -> Option<Stamm> {
     }
     let mut geraete = BTreeMap::new();
     for (id, g) in roh.geraete {
-        if !pseudonym_ok(&g.person) {
+        if id.is_empty() || !pseudonym_ok(&g.person) {
             return None;
         }
         let schluessel = schluessel_32(&g.schluessel)?;
@@ -137,6 +167,15 @@ fn pruefe(bytes: &[u8], konten: &dyn Konten) -> Option<Stamm> {
             },
         );
     }
+    let schluessel_bau = schluesselliste(roh.schluessel.bau)?;
+    let schluessel_anker = schluesselliste(roh.schluessel.anker)?;
+    let alle = schluessel_bau
+        .values()
+        .chain(schluessel_anker.values())
+        .chain(geraete.values().map(|g: &Geraet| &g.schluessel));
+    if !schluessel_einmalig(alle) {
+        return None;
+    }
     Some(Stamm {
         plattform,
         hauptzweig: roh.hauptzweig,
@@ -145,12 +184,14 @@ fn pruefe(bytes: &[u8], konten: &dyn Konten) -> Option<Stamm> {
         orchestrator_bestaetigt: roh.orchestrator_bestaetigt,
         orchestrator_arten: roh.orchestrator_arten,
         freigabe_arten: roh.freigabe_arten,
-        schluessel_bau: schluesselliste(roh.schluessel.bau)?,
-        schluessel_anker: schluesselliste(roh.schluessel.anker)?,
+        schluessel_bau,
+        schluessel_anker,
         geraete,
         gesperrt: roh.gesperrt,
         wartefrist_ms: roh.wartefrist_ms,
         schein_frist_ms: roh.schein_frist_ms,
+        rp_id: roh.rp_id,
+        origin: roh.origin,
     })
 }
 
@@ -198,15 +239,18 @@ mod tests {
     }
 
     const NULL32: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    const EINS32: &str = "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    const ZWEI32: &str = "AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     fn gut() -> Value {
         json!({
             "fassung": 1, "plattform": "linux", "hauptzweig": "main", "anker_konto": "anker",
             "orchestrator_konto": "orchestrator", "orchestrator_bestaetigt": true,
             "orchestrator_arten": ["a"], "freigabe_arten": ["a", "b"],
-            "schluessel": {"bau": {"bau-1": NULL32}, "anker": {"anker-1": NULL32}},
-            "geraete": {"g-1": {"person": format!("ps_{}", "0".repeat(32)), "schluessel": NULL32}},
-            "gesperrt": ["0".repeat(64)], "wartefrist_ms": 0, "schein_frist_ms": 900_000
+            "schluessel": {"bau": {"bau-1": NULL32}, "anker": {"anker-1": EINS32}},
+            "geraete": {"g-1": {"person": format!("ps_{}", "0".repeat(32)), "schluessel": ZWEI32}},
+            "gesperrt": ["0".repeat(64)], "wartefrist_ms": 0, "schein_frist_ms": 900_000,
+            "rp_id": "werkbank.localhost", "origin": "https://werkbank.localhost"
         })
     }
 
@@ -219,7 +263,10 @@ mod tests {
     #[test]
     fn a_good_root_file_is_read() {
         let s = lies(&serde_json::to_vec(&gut()).expect("json"), &K).expect("valid");
-        assert_eq!(s.geraete["g-1"].schluessel, [0; 32]);
+        assert_eq!(s.schluessel_bau["bau-1"], [0; 32]);
+        assert_eq!(s.geraete["g-1"].schluessel[0], 2);
+        assert_eq!(s.rp_id, "werkbank.localhost");
+        assert_eq!(s.origin, "https://werkbank.localhost");
         assert_eq!(s.schein_frist_ms, 900_000);
         assert_eq!(s.gesperrt.len(), 1);
     }
@@ -245,8 +292,51 @@ mod tests {
             mit("schluessel", json!({"bau": {"b": "AA=="}, "anker": {}})),
             mit("schluessel", json!({"bau": {}, "anker": {"a": "AA=="}})),
             mit("extra", json!(1)),
+            mit("rp_id", json!("")),
+            mit("origin", json!("")),
+            mit("wartefrist_ms", json!(9_007_199_254_740_992_u64)),
+            mit("schein_frist_ms", json!(u64::MAX)),
+            mit("fassung", json!(9_007_199_254_740_993_u64)),
+            mit("orchestrator_arten", json!(["a", "c"])),
+            // one public key in two roles, under two ids, or as a device
+            mit(
+                "schluessel",
+                json!({"bau": {"bau-1": NULL32}, "anker": {"anker-1": NULL32}}),
+            ),
+            mit(
+                "schluessel",
+                json!({"bau": {"bau-1": NULL32, "bau-2": NULL32}, "anker": {"anker-1": EINS32}}),
+            ),
+            mit(
+                "schluessel",
+                json!({"bau": {"bau-1": ZWEI32}, "anker": {"anker-1": EINS32}}),
+            ),
+            // empty ids
+            mit(
+                "schluessel",
+                json!({"bau": {"": NULL32}, "anker": {"anker-1": EINS32}}),
+            ),
+            mit(
+                "schluessel",
+                json!({"bau": {"bau-1": NULL32}, "anker": {"": EINS32}}),
+            ),
+            mit(
+                "geraete",
+                json!({"": {"person": format!("ps_{}", "0".repeat(32)), "schluessel": ZWEI32}}),
+            ),
             br#"{"fassung":1,"fassung":1}"#.to_vec(),
         ];
+        let mut ohne = gut();
+        ohne.as_object_mut().expect("object").remove("rp_id");
+        let mut ohne_origin = gut();
+        ohne_origin
+            .as_object_mut()
+            .expect("object")
+            .remove("origin");
+        let schlecht = schlecht.into_iter().chain([
+            serde_json::to_vec(&ohne).expect("json"),
+            serde_json::to_vec(&ohne_origin).expect("json"),
+        ]);
         for b in schlecht {
             assert_eq!(
                 lies(&b, &K),

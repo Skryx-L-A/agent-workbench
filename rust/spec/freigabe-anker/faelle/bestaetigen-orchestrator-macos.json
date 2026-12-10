@@ -35,7 +35,9 @@
    },
    "gesperrt": [],
    "wartefrist_ms": 0,
-   "schein_frist_ms": 900000
+   "schein_frist_ms": 900000,
+   "rp_id": "werkbank.localhost",
+   "origin": "https://werkbank.localhost"
   },
   "rechte": {
    "stamm": {
@@ -55,7 +57,89 @@
      "anker"
     ],
     "verweis": false,
-    "vorfahren": "ok"
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "schluessel.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     }
+    ]
+   },
+   "zustand": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "dienst.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     },
+     {
+      "name": "pakete",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0700",
+      "ordner": true
+     }
+    ]
+   },
+   "kette": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker",
+     "alle"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0755",
+    "dateien": [
+     {
+      "name": "anker.jsonl",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker",
+       "alle"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0644"
+     }
+    ]
    }
   },
   "zustand": {
@@ -140,22 +224,26 @@
    "scheine": [],
    "abbrueche": [],
    "nonce_zaehler": 0,
+   "bestaetigt_teile": null,
    "offene_nonces": [
     {
      "nonce": "0123456789abcdef0123456789abcdef",
      "art": "kern.bestaetigen",
      "bezug": "d59a33fa13deaa48b62a8d77f89e06848afdf141382bf7d5407c398c638e050f",
+     "konto": "person",
      "ausgestellt_ms": 1799999995000
     },
     {
      "nonce": "00000000000000000000000000000a2b",
      "art": "kern.zurueck",
      "bezug": "7150cef762a71aef40526466bb70a6402a581d8c6602791760ca8ff11df9e53e",
+     "konto": "person",
      "ausgestellt_ms": 1799999995000
     },
     {
      "nonce": "00000000000000000000000000000e3c",
      "art": "freigabe.erteilen",
+     "konto": "person",
      "bezug": "0da26b0a8c072df16e6202b9de9eeab91121c370a011e34bb9f446ec3caf5df2",
      "ausgestellt_ms": 1799999995000
     }

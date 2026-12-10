@@ -1,0 +1,16 @@
+{
+ "exit": 70,
+ "code": "anker.intern",
+ "aufrufe": [
+  "/usr/bin/dpkg",
+  "/usr/bin/werkbank-pruefen",
+  "/usr/bin/dpkg"
+ ],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.intern"
+ ],
+ "laufend": 41,
+ "vorgaenger": 40,
+ "hoechste_fassung": 41
+}

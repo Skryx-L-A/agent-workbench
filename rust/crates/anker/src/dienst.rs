@@ -8,8 +8,9 @@
 use serde_json::{Map, Value, json};
 
 use crate::codes::Code;
-use crate::json::{ist_hex, ist_hex64, kanon, lies_streng, sha_wert};
-use crate::nachweis::{self, Geraetepruefung};
+use crate::json::{GROESSTE_ZAHL, ist_hex, ist_hex64, kanon, lies_streng, sha_wert};
+use crate::mengen::Mengenbegrenzung;
+use crate::nachweis::{self, Geraetepruefung, MAX_ALTER_MS};
 use crate::signatur::{Signierer, Verifizierer, signiert, unterschreiben};
 use crate::stamm::Stamm;
 use crate::zeilen::{Handelnd, Stelle, Zeile};
@@ -17,6 +18,11 @@ use crate::zustand::{Dienst, Freigabe, OffeneNonce, Schein};
 
 /// The longest line in bytes (section 8.1).
 pub const ZEILE_GRENZE: usize = 65_536;
+/// The most open challenges of one account at any time (section 8.3, `nachweis.anfordern`: "höchstens 16 offene
+/// Herausforderungen je Konto"). A challenge is open until it is answered or older than [`MAX_ALTER_MS`].
+pub const MAX_OFFENE_NONCES: usize = 16;
+/// The longest name of a package in the inbox (section 8.3, `paket`).
+pub const PAKET_NAME_GRENZE: usize = 128;
 /// The four operations with a proof (section 5.3).
 pub const NACHWEIS_ARTEN: [&str; 4] = [
     "kern.bestaetigen",
@@ -77,6 +83,7 @@ pub struct Lauf<'u, 'a> {
     u: &'u mut Umgebung<'a>,
     z: &'u mut Dienst,
     orchestrator: bool,
+    konto: String,
     zeilen: Vec<Zeile>,
     schein: Option<Value>,
 }
@@ -200,12 +207,15 @@ pub fn bearbeite_mit(
     };
     let mut lauf = Lauf {
         orchestrator: false,
+        konto: String::new(),
         u,
         z,
         zeilen: Vec::new(),
         schein: None,
     };
-    match stufen(&mut lauf, v, peer, &e) {
+    let ausgang = stufen(&mut lauf, v, peer, &e);
+    aufraeumen(lauf.z, lauf.u.jetzt_ms);
+    match ausgang {
         Ok(antwort) => Ergebnis {
             antwort,
             zeilen: lauf.zeilen,
@@ -227,6 +237,18 @@ pub fn bearbeite_mit(
             }
         }
     }
+}
+
+/// Before the state is written: drops challenges older than [`MAX_ALTER_MS`], approvals and slips at or after their
+/// `bis_ms`, and aborts of slips no longer kept (section 8.4). A challenge exactly [`MAX_ALTER_MS`] old stays.
+pub fn aufraeumen(z: &mut Dienst, jetzt_ms: u64) {
+    z.offene_nonces
+        .retain(|o| jetzt_ms.saturating_sub(o.ausgestellt_ms) <= MAX_ALTER_MS);
+    z.freigaben.retain(|f| jetzt_ms < f.bis_ms);
+    z.scheine.retain(|s| jetzt_ms < s.bis_ms);
+    let scheine = &z.scheine;
+    z.abbrueche
+        .retain(|a| scheine.iter().any(|s| s.kennung == *a));
 }
 
 /// Stages 1 and 2: the line as an object in canonical form.
@@ -256,6 +278,7 @@ fn stufen(
         return Err(Code::Peer);
     }
     lauf.orchestrator = konto == lauf.u.stamm.orchestrator_konto;
+    konto.clone_into(&mut lauf.konto);
     if !form_geschlossen(v, e) || !(v.form)(e) {
         return Err(Code::EingabeUngueltig);
     }
@@ -291,7 +314,17 @@ fn form_anfordern(e: &Map<String, Value>) -> bool {
 }
 
 fn form_bestaetigen(e: &Map<String, Value>) -> bool {
-    text(e, "paket").is_some() && text(e, "begruendung").is_some()
+    text(e, "paket").is_some_and(paket_name_ok) && text(e, "begruendung").is_some()
+}
+
+/// A name in the inbox (section 8.3): `^[A-Za-z0-9._-]{1,128}$`, never `.` or `..`. No path reaches the platform.
+#[must_use]
+pub fn paket_name_ok(name: &str) -> bool {
+    let zeichen = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-');
+    (1..=PAKET_NAME_GRENZE).contains(&name.len())
+        && name.bytes().all(zeichen)
+        && name != "."
+        && name != ".."
 }
 
 fn form_zurueck(e: &Map<String, Value>) -> bool {
@@ -354,6 +387,9 @@ impl Lauf<'_, '_> {
     }
 
     /// Issues a signed rollout slip (section 7.3) and writes `kern.bestaetigt`.
+    ///
+    /// A slip of the way back also binds the running version it starts from (`von_paket_sha256`, section 7.5). A slip
+    /// sets `bestaetigt_teile`; a slip of the way back only with a human proof.
     fn schein_ausstellen(
         &mut self,
         aktion: &str,
@@ -363,6 +399,7 @@ impl Lauf<'_, '_> {
         begruendung: &str,
     ) -> Result<Value, Code> {
         let stamm = self.u.stamm;
+        let setzt_teile = wer.0 == Handelnd::Mensch;
         self.z.schein_zaehler += 1;
         let kennung = format!("as-{}-{}", self.u.laden_ms, self.z.schein_zaehler);
         let ab = self.u.jetzt_ms.saturating_add(stamm.wartefrist_ms);
@@ -381,7 +418,17 @@ impl Lauf<'_, '_> {
         ] {
             daten.insert(k.to_owned(), w);
         }
+        if aktion == "zurueck" {
+            daten.insert(
+                "von_paket_sha256".to_owned(),
+                json!(self.z.laufend.paket_sha256),
+            );
+        }
         self.schein = Some(unterschreiben(daten, self.u.signierer).ok_or(Code::Intern)?);
+        // a way back sets the confirmed parts only with a human proof (section 8.3, `kern.zurueck`)
+        if aktion != "zurueck" || setzt_teile {
+            self.z.bestaetigt_teile = Some(b.anker_teile_sha256.clone());
+        }
         self.z.scheine.push(Schein {
             kennung: kennung.clone(),
             aktion: aktion.to_owned(),
@@ -445,7 +492,7 @@ pub fn bauschein_form(b: &Value) -> Option<Bauschein> {
     let kern_fassung = d
         .get("kern_fassung")
         .and_then(Value::as_u64)
-        .filter(|f| *f >= 1)?;
+        .filter(|f| (1..=GROESSTE_ZAHL).contains(f))?;
     let paket_sha256 = s("paket_sha256").filter(|p| ist_hex64(p))?;
     let anker_teile_sha256 = s("anker_teile_sha256").filter(|p| ist_hex64(p))?;
     if s("art").as_deref() != Some("bauschein") || !fassung_ok || s("kid").is_none() {
@@ -477,13 +524,30 @@ fn anfordern(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, C
     let (Some(art), Some(bezug)) = (art, bezug) else {
         return Err(Code::EingabeUngueltig);
     };
+    let jetzt = lauf.u.jetzt_ms;
+    // at most MAX_OFFENE_NONCES open challenges per account within MAX_ALTER_MS (exactly MAX_ALTER_MS old still counts)
+    let mut grenze = Mengenbegrenzung::neu(MAX_OFFENE_NONCES, MAX_ALTER_MS.saturating_add(1));
+    let mut zeiten: Vec<u64> = lauf
+        .z
+        .offene_nonces
+        .iter()
+        .filter(|o| o.konto == lauf.konto)
+        .map(|o| o.ausgestellt_ms.min(jetzt))
+        .collect();
+    zeiten.sort_unstable();
+    for t in zeiten {
+        grenze.zulassen(&lauf.konto, t);
+    }
+    if !grenze.zulassen(&lauf.konto, jetzt) {
+        return Err(Code::ZuViele);
+    }
     lauf.z.nonce_zaehler += 1;
     let nonce = lauf.u.eingang.nonce(lauf.z.nonce_zaehler);
-    let jetzt = lauf.u.jetzt_ms;
     lauf.z.offene_nonces.push(OffeneNonce {
         nonce: nonce.clone(),
         art: art.to_owned(),
         bezug: bezug.to_owned(),
+        konto: lauf.konto.clone(),
         ausgestellt_ms: jetzt,
     });
     Ok(json!({"ok": true, "ergebnis": "herausforderung", "nonce": nonce, "ausgestellt_ms": jetzt}))
@@ -530,8 +594,12 @@ fn bestaetigen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value,
     if b.kern_fassung <= lauf.z.hoechste_fassung {
         return Err(Code::Rueckschritt);
     }
-    // 16. the anchor parts change only with a human (M2, decision E3)
-    if wer.0 == Handelnd::Orchestrator && b.anker_teile_sha256 != lauf.z.laufend.anker_teile_sha256
+    // 16. the anchor parts change only with a human (M2, decision E3): the orchestrator alone needs the parts of the
+    //     running version and of the version the service confirmed last
+    let teile = &b.anker_teile_sha256;
+    let wie_bestaetigt = lauf.z.bestaetigt_teile.as_ref().is_none_or(|t| t == teile);
+    if wer.0 == Handelnd::Orchestrator
+        && (*teile != lauf.z.laufend.anker_teile_sha256 || !wie_bestaetigt)
     {
         return Err(Code::MenschNoetig);
     }
@@ -555,8 +623,29 @@ fn zurueck(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, Cod
         .clone()
         .filter(|v| v.paket_sha256 == ziel)
         .ok_or(Code::Rueckweg)?;
+    // at most one open slip of the way back per target
+    let jetzt = lauf.u.jetzt_ms;
+    let z = &*lauf.z;
+    let offen = z.scheine.iter().any(|s| {
+        s.aktion == "zurueck"
+            && s.paket_sha256 == ziel
+            && jetzt < s.bis_ms
+            && !z.abbrueche.contains(&s.kennung)
+    });
+    if offen {
+        return Err(Code::Rueckweg);
+    }
     if stamm.gesperrt.iter().any(|g| g == ziel) {
         return Err(Code::Gesperrt);
+    }
+    // the way back changes the anchor parts only with a human (M2): the orchestrator alone needs the parts of the
+    // running version and of the version the service confirmed last, as in step 16
+    let teile = &vor.anker_teile_sha256;
+    let wie_bestaetigt = lauf.z.bestaetigt_teile.as_ref().is_none_or(|t| t == teile);
+    if wer.0 == Handelnd::Orchestrator
+        && (*teile != lauf.z.laufend.anker_teile_sha256 || !wie_bestaetigt)
+    {
+        return Err(Code::MenschNoetig);
     }
     let b = bauschein_form(&vor.bauschein).ok_or(Code::Intern)?;
     lauf.schein_ausstellen("zurueck", &vor.bauschein, &b, wer, begruendung)

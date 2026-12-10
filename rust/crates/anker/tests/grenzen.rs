@@ -436,7 +436,8 @@ fn webauthn_assertion_form() {
     let h = herausforderung("kern.zurueck", "b", "0123456789abcdef0123456789abcdef")
         .expect("challenge");
     let sym = json!({"klasse": "geraet", "geraet": "g-1", "von": "g-1", "up": true, "uv": false,
-                     "zaehler": 0x0102_0304, "herausforderung_sha256": h});
+                     "zaehler": 0x0102_0304, "herausforderung_sha256": h,
+                     "rp_id": "werkbank.localhost", "origin": "https://werkbank.localhost"});
     let echt = echt_nachweis(&sym);
     let pruefe = |n: &Value| WebAuthnEd25519.pruefe("g-1", &g, n.as_object().expect("obj"));
     let b = pruefe(&echt).expect("valid");
@@ -474,13 +475,42 @@ fn webauthn_assertion_form() {
     assert!(
         pruefe(&signiert_mit(
             vec![5; 37],
-            json!({"type": "webauthn.get", "challenge": c})
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.get", "challenge": c})
         ))
         .is_some()
     );
     assert!(
         pruefe(&signiert_mit(
             vec![5; 36],
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.get", "challenge": c})
+        ))
+        .is_none()
+    );
+    assert!(
+        pruefe(&signiert_mit(
+            vec![5; 37],
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.create", "challenge": c})
+        ))
+        .is_none()
+    );
+    assert!(
+        pruefe(&signiert_mit(
+            vec![5; 37],
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.get", "challenge": "AAAA"})
+        ))
+        .is_none()
+    );
+    assert!(
+        pruefe(&signiert_mit(
+            vec![5; 37],
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.get"})
+        ))
+        .is_none()
+    );
+    // clientDataJSON without an origin, or with a crossOrigin that is not a boolean
+    assert!(
+        pruefe(&signiert_mit(
+            vec![5; 37],
             json!({"type": "webauthn.get", "challenge": c})
         ))
         .is_none()
@@ -488,18 +518,10 @@ fn webauthn_assertion_form() {
     assert!(
         pruefe(&signiert_mit(
             vec![5; 37],
-            json!({"type": "webauthn.create", "challenge": c})
+            json!({"origin": "https://werkbank.localhost", "type": "webauthn.get", "challenge": c, "crossOrigin": "nein"})
         ))
         .is_none()
     );
-    assert!(
-        pruefe(&signiert_mit(
-            vec![5; 37],
-            json!({"type": "webauthn.get", "challenge": "AAAA"})
-        ))
-        .is_none()
-    );
-    assert!(pruefe(&signiert_mit(vec![5; 37], json!({"type": "webauthn.get"}))).is_none());
 }
 
 fn ausroller_lauf(f: &Value) -> (ausroller::Ergebnis, Attrappe) {
@@ -662,6 +684,12 @@ impl start::Plattform for NurStamm {
     fn endpunkt_anlegen(&mut self) -> bool {
         true
     }
+    fn modus(&self, pfad: &str) -> Option<u32> {
+        start::Plattform::modus(&self.0, pfad)
+    }
+    fn eintraege(&self, ordner: &str) -> Option<Vec<start::Eintrag>> {
+        start::Plattform::eintraege(&self.0, ordner)
+    }
 }
 
 #[test]
@@ -699,6 +727,12 @@ fn start_and_root_file_without_measurement() {
         fn endpunkt_anlegen(&mut self) -> bool {
             true
         }
+        fn modus(&self, pfad: &str) -> Option<u32> {
+            start::Plattform::modus(&self.0, pfad)
+        }
+        fn eintraege(&self, ordner: &str) -> Option<Vec<start::Eintrag>> {
+            start::Plattform::eintraege(&self.0, ordner)
+        }
     }
     let f = fall("start-bereit");
     assert_eq!(
@@ -714,6 +748,60 @@ fn start_and_root_file_without_measurement() {
         Some(Code::SchluesselRechte)
     );
     assert!(start::start(&mut Attrappe::neu(&f), &[]).is_ok());
+}
+
+#[test]
+fn chain_modes_and_entries_below_a_store() {
+    let f = fall("start-bereit");
+    let mit = |pfad: &[&str], wert: Value| {
+        let mut g = f.clone();
+        let mut ziel = &mut g["lage"]["rechte"];
+        for teil in pfad {
+            ziel = match teil.parse::<usize>() {
+                Ok(i) => &mut ziel[i],
+                Err(_) => &mut ziel[*teil],
+            };
+        }
+        *ziel = wert;
+        start::start(&mut Attrappe::neu(&g), &[]).err()
+    };
+    // the chain: folders 0700 or 0755, files 0600 or 0644, nothing else
+    for (modus, code) in [
+        ("0700", None),
+        ("0755", None),
+        ("0750", Some(Code::AblageRechte)),
+        ("0777", Some(Code::AblageRechte)),
+    ] {
+        assert_eq!(mit(&["kette", "modus"], json!(modus)), code, "{modus}");
+    }
+    for (modus, code) in [
+        ("0600", None),
+        ("0644", None),
+        ("0640", Some(Code::AblageRechte)),
+        ("0666", Some(Code::AblageRechte)),
+    ] {
+        assert_eq!(
+            mit(&["kette", "dateien", "0", "modus"], json!(modus)),
+            code,
+            "{modus}"
+        );
+    }
+    // the ancestors of an entry are the store, checked before: an entry is judged by its own rights
+    assert_eq!(
+        mit(&["kette", "dateien", "0", "vorfahren"], json!("schreibbar")),
+        None
+    );
+    assert_eq!(
+        mit(
+            &["zustand", "dateien", "0", "vorfahren"],
+            json!("schreibbar")
+        ),
+        None
+    );
+    assert_eq!(
+        mit(&["zustand", "vorfahren"], json!("schreibbar")),
+        Some(Code::AblageRechte)
+    );
 }
 
 #[test]
@@ -811,6 +899,8 @@ fn check_command_call() {
         hook_eintrag: gemeinsam::rechte(&e["hook_eintrag"]),
         harness_programm: gemeinsam::rechte(&e["harness_programm"]),
         hook_befehl: "/usr/lib/werkbank/werkbank-gate".into(),
+        system: anker::orte::System::Linux,
+        installationsordner: String::new(),
     };
     for a in [
         vec![],

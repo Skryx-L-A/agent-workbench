@@ -1,5 +1,5 @@
 //! The cases of the setup on every system: the call, the codes, SDDL, the entries of the filter engine, and both modes over a
-//! stand-in of the system that keeps folders, files, services and the five objects of the filter engine in memory.
+//! stand-in of the system that keeps folders, files, services and the six objects of the filter engine in memory.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -892,17 +892,55 @@ fn eintrag_der_filter_engine() {
 }
 
 #[test]
-fn masken_der_fuenf_objekte() {
+fn masken_der_sechs_objekte() {
     let m: Vec<(&str, u32)> = Objekt::ALLE.iter().map(|o| (o.wort(), o.maske())).collect();
     assert_eq!(
         m,
         [
             ("engine", 0xC),
+            ("providers", 0x21),
             ("sublayers", 0x21),
             ("filters", 0x21),
             ("connect_v4", 0x2),
             ("connect_v6", 0x2)
         ]
+    );
+}
+
+/// The container of the providers gets the entry `0x21` of the platform service with the setup and loses it with the removal; a
+/// list of it that cannot be read stops both (W16 run 3: without the entry `projekt_neu` failed in step `provider` with `0x5`).
+#[test]
+fn der_behaelter_der_provider_bekommt_den_eintrag_und_verliert_ihn() {
+    let mut a = Attrappe::neu();
+    assert_eq!(
+        eintrag_genau(&a.filter["providers"], PLATTFORM, 0x21),
+        Some(false)
+    );
+    assert_eq!(ausfuehren(&mut a, ERST), Ende::ok());
+    assert_eq!(
+        eintrag_genau(&a.filter["providers"], PLATTFORM, 0x21),
+        Some(true)
+    );
+    assert_eq!(
+        a.filter["providers"],
+        eintrag_setzen(FILTER_ROH, PLATTFORM, 0x21).expect("form")
+    );
+    for modus in [ENTFERNEN, ALLES] {
+        let mut b = Attrappe::eingerichtet();
+        assert_eq!(ausfuehren(&mut b, modus), Ende::ok(), "{modus:?}");
+        assert_eq!(b.filter["providers"], FILTER_ROH, "{modus:?}");
+    }
+    let mut a = Attrappe::neu();
+    a.filter.insert("providers", "D:(A;;".to_owned());
+    assert_eq!(
+        ausfuehren(&mut a, ERST),
+        Ende::mit(70, "filter_providers_form", 0)
+    );
+    let mut a = Attrappe::eingerichtet();
+    a.filter.insert("providers", "D:(A;;".to_owned());
+    assert_eq!(
+        ausfuehren(&mut a, ENTFERNEN),
+        Ende::mit(74, "filter_providers_austragen_form", 0)
     );
 }
 
@@ -1125,6 +1163,7 @@ fn erst_legt_alles_an() {
             "rahmen wb-stelle".to_owned(),
             "rahmen wb-modellweg".to_owned(),
             "filter engine".to_owned(),
+            "filter providers".to_owned(),
             "filter sublayers".to_owned(),
             "filter filters".to_owned(),
             "filter connect_v4".to_owned(),
@@ -3317,8 +3356,9 @@ fn filterschritte(a: &Attrappe) -> Vec<&str> {
         .collect()
 }
 
-const FUENF: [&str; 5] = [
+const SECHS: [&str; 6] = [
     "filter engine",
+    "filter providers",
     "filter sublayers",
     "filter filters",
     "filter connect_v4",
@@ -3383,8 +3423,8 @@ fn entfernen_nimmt_die_eintraege_der_filter_engine() {
             assert_eq!(a.filter[o.wort()], FILTER_ROH, "{modus:?} {}", o.wort());
         }
         // the entries go first, before any folder
-        assert_eq!(&a.protokoll[..5], FUENF, "{modus:?}");
-        assert_eq!(filterschritte(&a), FUENF, "{modus:?}");
+        assert_eq!(&a.protokoll[..6], SECHS, "{modus:?}");
+        assert_eq!(filterschritte(&a), SECHS, "{modus:?}");
         // a second run finds no entry and writes nothing to the engine
         a.protokoll.clear();
         assert_eq!(ausfuehren(&mut a, modus), Ende::ok(), "{modus:?}");
@@ -3555,7 +3595,7 @@ fn fehler_der_filter_engine_ist_74_und_die_ordner_gehen() {
         ausfuehren(&mut a, ENTFERNEN),
         Ende::mit(74, "filter_engine_austragen_form", 0)
     );
-    assert_eq!(filterschritte(&a), FUENF[1..]);
+    assert_eq!(filterschritte(&a), SECHS[1..]);
     assert!(
         Objekt::ALLE[1..]
             .iter()
@@ -3568,7 +3608,7 @@ fn fehler_der_filter_engine_ist_74_und_die_ordner_gehen() {
         ausfuehren(&mut a, ENTFERNEN),
         Ende::mit(74, "filter_engine_austragen_zurueck", 0)
     );
-    assert_eq!(filterschritte(&a), FUENF);
+    assert_eq!(filterschritte(&a), SECHS);
     // line and event of the run: 274 with the Win32 code and the mode
     let ende = Ende::mit(74, "filter_engine_austragen", fwp);
     assert_eq!(
@@ -3594,7 +3634,7 @@ fn ein_fehler_der_ordner_geht_dem_der_filter_engine_vor() {
         Ende::mit(71, "admin_entfernen", 0)
     );
     // the entries were tried before the folders
-    assert_eq!(filterschritte(&a), FUENF);
+    assert_eq!(filterschritte(&a), SECHS);
     // a folder that ends the run does not keep the entries
     let mut a = Attrappe::eingerichtet();
     a.umgelenkt.push(Teil::Ebene.pfad(&pd()));

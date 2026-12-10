@@ -18,7 +18,7 @@ use anker::pruefbefehl::{self, Einrichtung};
 use anker::rechte::{Konten, KontoArt, Rechte};
 use anker::signatur::{Ed25519, Ed25519Signierer, Signierer, Verifizierer};
 use anker::stamm::{self, Ablage, Geraet};
-use anker::start;
+use anker::start::{self, Eintrag};
 use anker::zustand::{Ausroller, Dienst};
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -99,6 +99,10 @@ pub fn schluessel(name: &str) -> Ed25519Signierer {
     for (s, b) in seed.iter_mut().zip(name.bytes()) {
         *s = b;
     }
+    // An empty name (for an empty kid) would give the all-zero seed, which the library refuses.
+    if name.is_empty() {
+        seed[31] = 1;
+    }
     Ed25519Signierer::aus_seed(name, seed)
 }
 
@@ -128,6 +132,12 @@ impl Geraetepruefung for Symbolisch {
             up: n.get("up").and_then(Value::as_bool).unwrap_or(false),
             uv: n.get("uv").and_then(Value::as_bool).unwrap_or(false),
             zaehler: n.get("zaehler")?.as_u64()?,
+            rp_id_sha256: formate::kette::sha256_hex(n.get("rp_id")?.as_str()?.as_bytes()),
+            origin: n.get("origin")?.as_str()?.to_owned(),
+            cross_origin: n
+                .get("cross_origin")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         })
     }
 }
@@ -185,15 +195,18 @@ pub fn echt_signieren(obj: &Value) -> Value {
 pub fn echt_nachweis(n: &Value) -> Value {
     let flags = u8::from(n["up"] == json!(true)) | (u8::from(n["uv"] == json!(true)) << 2);
     let zaehler = n["zaehler"].as_u64().and_then(|z| u32::try_from(z).ok());
-    let mut ad = formate::kette::sha256_hex(b"werkbank-anker").into_bytes();
-    ad.truncate(32);
+    let rp_id = n["rp_id"].as_str().unwrap_or("");
+    let mut ad = aus_hex(&formate::kette::sha256_hex(rp_id.as_bytes())).expect("hex");
     ad.push(flags);
     ad.extend(zaehler.unwrap_or(0).to_be_bytes());
     let challenge = aus_hex(n["herausforderung_sha256"].as_str().unwrap_or("")).unwrap_or_default();
-    let cdj = serde_json::to_vec(&json!({
-        "type": "webauthn.get", "challenge": URL_SAFE_NO_PAD.encode(&challenge), "origin": "werkbank-anker"
-    }))
-    .expect("json");
+    let mut client = json!({
+        "type": "webauthn.get", "challenge": URL_SAFE_NO_PAD.encode(&challenge), "origin": n["origin"]
+    });
+    if let Some(c) = n.get("cross_origin") {
+        client["crossOrigin"] = c.clone();
+    }
+    let cdj = serde_json::to_vec(&client).expect("json");
     let mut nachricht = ad.clone();
     nachricht.extend(aus_hex(&formate::kette::sha256_hex(&cdj)).expect("hex"));
     if zaehler.is_none() {
@@ -288,6 +301,35 @@ impl Attrappe {
     }
 }
 
+impl Attrappe {
+    /// The stores of the service and the entries below them, by path: the rights of the model and whether it is a
+    /// folder. A store is `<ort>`; an entry is `<ort>/<name>`.
+    fn ablage_eintrag(&self, pfad: &str) -> Option<(&Value, bool)> {
+        let s = self.system;
+        for (ort, teil) in [
+            (orte::schluessel(s), "schluessel"),
+            (orte::zustand(s), "zustand"),
+            (orte::protokoll(s), "kette"),
+        ] {
+            let Some(v) = self.lage["rechte"].get(teil) else {
+                continue;
+            };
+            if pfad == ort {
+                return Some((v, true));
+            }
+            if let Some(name) = pfad.strip_prefix(ort).and_then(|r| r.strip_prefix('/')) {
+                let d = v
+                    .get("dateien")?
+                    .as_array()?
+                    .iter()
+                    .find(|d| d["name"].as_str() == Some(name))?;
+                return Some((d, d["ordner"].as_bool().unwrap_or(false)));
+            }
+        }
+        None
+    }
+}
+
 impl Konten for Attrappe {
     fn art(&self, name: &str) -> KontoArt {
         ModellKonten.art(name)
@@ -303,8 +345,8 @@ impl Ablage for Attrappe {
         if pfad == orte::stamm(self.system) {
             return Some(rechte(&self.lage["rechte"]["stamm"]));
         }
-        if pfad == orte::schluessel(self.system) {
-            return Some(rechte(&self.lage["rechte"]["schluessel"]));
+        if let Some((v, _)) = self.ablage_eintrag(pfad) {
+            return Some(rechte(v));
         }
         None
     }
@@ -341,6 +383,26 @@ impl start::Plattform for Attrappe {
             .get("endpunkt_belegt")
             .and_then(Value::as_bool)
             .unwrap_or(false)
+    }
+
+    fn modus(&self, pfad: &str) -> Option<u32> {
+        let (v, _) = self.ablage_eintrag(pfad)?;
+        u32::from_str_radix(v.get("modus")?.as_str()?, 8).ok()
+    }
+
+    fn eintraege(&self, ordner: &str) -> Option<Vec<Eintrag>> {
+        let (v, _) = self.ablage_eintrag(ordner)?;
+        let liste = v.get("dateien").and_then(Value::as_array);
+        Some(
+            liste
+                .into_iter()
+                .flatten()
+                .map(|d| Eintrag {
+                    pfad: format!("{ordner}/{}", text(&d["name"])),
+                    ordner: d["ordner"].as_bool().unwrap_or(false),
+                })
+                .collect(),
+        )
     }
 }
 
@@ -381,9 +443,16 @@ impl ausroller::Plattform for Attrappe {
     }
 
     fn starte(&mut self, a: &Aufruf) -> i32 {
+        let installer_vorher = self
+            .aufrufe
+            .iter()
+            .any(|x| x.programm == orte::installer(self.system));
         self.aufrufe.push(a.clone());
+        // the first installer call installs the new version; a second one installs the running version again (A11)
         let rc = if a.programm == orte::nachpruefung(self.system) {
             "nachpruefung_rc"
+        } else if installer_vorher {
+            "neuinstallation_rc"
         } else {
             "installer_rc"
         };
@@ -515,10 +584,17 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
                 assert_eq!(text(&grund), code.grund());
             }
             let zeilen: Vec<String> = erg.zeilen.iter().map(anker::zeilen::Zeile::kurz).collect();
-            (
-                json!({"antwort": antwort, "zeilen": zeilen}),
-                erg.ausrollschein,
-            )
+            let mut aus = json!({"antwort": antwort, "zeilen": zeilen});
+            // fields of the state after the operation that the case observes (section 11.1)
+            if let Some(felder) = fu["handlung"]["beobachte"].as_array() {
+                let nachher = serde_json::to_value(&z).expect("state");
+                let zustand: Map<String, Value> = felder
+                    .iter()
+                    .map(|f| (text(f).to_owned(), nachher[text(f)].clone()))
+                    .collect();
+                aus["zustand"] = Value::Object(zustand);
+            }
+            (aus, erg.ausrollschein)
         }
         "start" => {
             let a = args(fu["handlung"].get("argumente"));
@@ -564,6 +640,8 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
                 hook_eintrag: rechte(&e["hook_eintrag"]),
                 harness_programm: rechte(&e["harness_programm"]),
                 hook_befehl: e["hook_befehl"].as_str().unwrap_or("").to_owned(),
+                system: platt.system,
+                installationsordner: e["installationsordner"].as_str().unwrap_or("").to_owned(),
             };
             let erg = pruefbefehl::pruefen(&[OsString::from("pruefen")], &ein, &ModellKonten);
             let codes: Vec<&str> = erg.codes.iter().map(|c| c.text()).collect();

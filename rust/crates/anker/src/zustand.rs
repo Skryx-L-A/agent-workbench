@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 /// A core version as the service knows it: package, version, hash of the anchor parts, build slip.
@@ -30,6 +30,8 @@ pub struct OffeneNonce {
     pub art: String,
     /// The reference it was issued for.
     pub bezug: String,
+    /// The account of the peer it was issued to, as the platform measured it (limit per account).
+    pub konto: String,
     /// The time of issue.
     pub ausgestellt_ms: u64,
 }
@@ -95,6 +97,15 @@ pub struct Dienst {
     pub nonce_zaehler: u64,
     /// Challenges not yet answered.
     pub offene_nonces: Vec<OffeneNonce>,
+    /// `anker_teile_sha256` of the last slip the service issued; `null` before the first one, then the running version
+    /// counts. The field is required: a state without it is refused.
+    #[serde(deserialize_with = "pflicht")]
+    pub bestaetigt_teile: Option<String>,
+}
+
+/// A field that must be present and may be `null` (serde would read a missing `Option` as `None`).
+fn pflicht<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    Option::<String>::deserialize(d)
 }
 
 /// A version as the rollout keeps it.

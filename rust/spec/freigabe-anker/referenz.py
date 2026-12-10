@@ -11,6 +11,7 @@ mindestens ein genannter Fall dadurch ein anderes Ergebnis bekommt.
 import copy
 import hashlib
 import json
+import re
 
 MUTANT = None
 
@@ -44,14 +45,18 @@ BAUSCHEIN_FELDER = {"art", "fassung", "kid", "quelle", "zweig", "plattform", "ke
                     "anker_teile_sha256"}
 SCHEIN_FELDER = {"art", "fassung", "kid", "kennung", "aktion", "paket_sha256", "kern_fassung", "ab_ms", "bis_ms",
                  "bauschein"}
+VON = "von_paket_sha256"
 STAMM_FELDER = {"fassung", "plattform", "hauptzweig", "anker_konto", "orchestrator_konto", "orchestrator_bestaetigt",
                 "orchestrator_arten", "freigabe_arten", "schluessel", "geraete", "gesperrt", "wartefrist_ms",
-                "schein_frist_ms"}
+                "schein_frist_ms", "rp_id", "origin"}
 NACHWEIS_ARTEN = ("kern.bestaetigen", "kern.zurueck", "kern.abbrechen", "freigabe.erteilen")
 SICHTBAR_MS = 1000
 MAX_ALTER_MS = 60000
 ZEILE_GRENZE = 65536
 SCHEIN_GRENZE = 65536
+GROESSTE_ZAHL = 2 ** 53 - 1
+MAX_OFFENE_NONCES = 16
+PAKET_NAME = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 def kanon(wert):
@@ -103,10 +108,57 @@ def rechte_dienst_eigen(r, konto):
             and r.get("vorfahren", "ok") == "ok")
 
 
+def rechte_dienst_schreibt(r, konto):
+    """Regel der Kette (README 3.2): Besitzer das Dienstkonto, nur es schreibt, kein Verweis; lesen darf jeder."""
+    return (r.get("besitzer") == konto and all(k == konto for k in r.get("schreibbar", []))
+            and not r.get("verweis", False) and r.get("vorfahren", "ok") == "ok")
+
+
+MODI = {"dienst": ({"0700"}, {"0600"}), "kette": ({"0700", "0755"}, {"0600", "0644"})}
+
+
+def ablage_ok(r, konto, regel, plattform):
+    """Ein Ordner des Dienstes und alles darunter (README 3.2 und 8.2, Schritt 5). Unter Linux und macOS zählen die
+    Modi; unter Windows nur die gemessenen Konten. Die Vorfahren eines Eintrags sind der Ordner selbst."""
+    pruefe = rechte_dienst_eigen if regel == "dienst" else rechte_dienst_schreibt
+    ordner_modi, datei_modi = MODI[regel]
+    unix = plattform != "windows"
+    if not pruefe(r, konto) or (unix and r.get("modus") not in ordner_modi):
+        return False
+    for d in r.get("dateien", []):
+        if not pruefe(dict(d, vorfahren="ok"), konto):
+            return False
+        if unix and d.get("modus") not in (ordner_modi if d.get("ordner") else datei_modi):
+            return False
+    return True
+
+
+def zahl_sicher(wert):
+    if isinstance(wert, bool):
+        return True
+    if isinstance(wert, int):
+        return abs(wert) <= GROESSTE_ZAHL
+    if isinstance(wert, dict):
+        return all(zahl_sicher(v) for v in wert.values())
+    if isinstance(wert, list):
+        return all(zahl_sicher(v) for v in wert)
+    return True
+
+
 def stamm_gueltig(stamm):
-    if not isinstance(stamm, dict) or set(stamm) != STAMM_FELDER:
+    if not isinstance(stamm, dict) or set(stamm) != STAMM_FELDER or not zahl_sicher(stamm):
         return False
     if stamm["fassung"] != 1 or stamm["plattform"] not in INSTALLER:
+        return False
+    if not stamm["rp_id"] or not stamm["origin"]:
+        return False
+    if not set(stamm["orchestrator_arten"]) <= set(stamm["freigabe_arten"]):
+        return False
+    # symbolisch ist der Name der Schlüssel selbst: jeder Schlüssel an genau einer Stelle, keine leere Kennung
+    namen = list(stamm["schluessel"]["bau"]) + list(stamm["schluessel"]["anker"]) + list(stamm["geraete"])
+    if MUTANT != "M-A44" and len(namen) != len(set(namen)):
+        return False
+    if any(n == "" for n in namen):
         return False
     if stamm["anker_konto"] in ROOT_KONTEN + ("person",) or stamm["orchestrator_konto"] in ROOT_KONTEN + ("person",):
         return False
@@ -152,6 +204,10 @@ def pruefe_nachweis(lage, zustand, n, nonce, art, bezug):
         return n.get("person")
     g = stamm["geraete"].get(n.get("geraet"))
     if g is None or n.get("von") != n.get("geraet"):
+        raise Ablehnung("anker.nachweis_ungueltig")
+    gebunden = (n.get("rp_id") == stamm["rp_id"] and n.get("origin") == stamm["origin"]
+                and n.get("cross_origin", False) is False)
+    if not gebunden and MUTANT != "M-A45":
         raise Ablehnung("anker.nachweis_ungueltig")
     if n.get("herausforderung_sha256") != sha({"art": art, "bezug": bezug, "nonce": nonce}):
         raise Ablehnung("anker.nachweis_ungueltig")
@@ -215,6 +271,9 @@ def form_ok(op, e):
             return False
     if op == "kern.zurueck" and not ist_hex64(e["ziel_paket_sha256"]):
         return False
+    if op == "kern.bestaetigen" and MUTANT != "M-A42":
+        if not isinstance(e["paket"], str) or not PAKET_NAME.match(e["paket"]) or e["paket"] in (".", ".."):
+            return False
     if op in ("kern.bestaetigen", "kern.zurueck") and not isinstance(e["begruendung"], str):
         return False
     return True
@@ -266,12 +325,25 @@ def dienst(lage, handlung):
         # Stufe 5: geschlossene Form
         if not form_ok(op, e):
             raise Ablehnung("anker.eingabe_ungueltig")
+        lage = dict(lage, peer_konto=peer.get("konto"))
         antwort = VORGAENGE[op](lage, zustand, rolle, e, zeilen)
     except Ablehnung as a:
+        if op is not None:
+            aufraeumen(zustand, lage["jetzt_ms"])
         if op is not None and op.startswith("kern.") and op != "kern.stand":
             zeilen.append(zeile_kern("kern.abgelehnt", code=a.code, stelle="dienst", vorgang=op))
         return {"antwort": {"ok": False, "code": a.code}, "zeilen": zeilen, "zustand": zustand}
+    aufraeumen(zustand, lage["jetzt_ms"])
     return {"antwort": antwort, "zeilen": zeilen, "zustand": zustand}
+
+
+def aufraeumen(zustand, jetzt):
+    """Vor dem Schreiben des Zustands (README 8.4): abgelaufene Herausforderungen, Freigaben, Scheine und Abbrüche."""
+    zustand["offene_nonces"] = [o for o in zustand["offene_nonces"] if jetzt - o["ausgestellt_ms"] <= MAX_ALTER_MS]
+    zustand["freigaben"] = [f for f in zustand["freigaben"] if jetzt < f["bis_ms"]]
+    zustand["scheine"] = [s for s in zustand["scheine"] if jetzt < s["bis_ms"]]
+    kennungen = {s["kennung"] for s in zustand["scheine"]}
+    zustand["abbrueche"] = [a for a in zustand["abbrueche"] if a in kennungen]
 
 
 def paket_lesen(lage, pfad):
@@ -289,10 +361,15 @@ def vorgang_stand(lage, zustand, rolle, e, zeilen):
 def vorgang_anfordern(lage, zustand, rolle, e, zeilen):
     if e["art"] not in NACHWEIS_ARTEN or not isinstance(e["bezug"], str) or not 1 <= len(e["bezug"]) <= 128:
         raise Ablehnung("anker.eingabe_ungueltig")
+    jetzt = lage["jetzt_ms"]
+    konto = lage["peer_konto"]
+    offen = [o for o in zustand["offene_nonces"] if o["konto"] == konto and jetzt - o["ausgestellt_ms"] <= MAX_ALTER_MS]
+    if len(offen) >= MAX_OFFENE_NONCES and MUTANT != "M-A43":
+        raise Ablehnung("anker.zu_viele")
     zustand["nonce_zaehler"] += 1
     nonce = "%032x" % zustand["nonce_zaehler"]
-    zustand["offene_nonces"].append({"nonce": nonce, "art": e["art"], "bezug": e["bezug"],
-                                     "ausgestellt_ms": lage["jetzt_ms"]})
+    zustand["offene_nonces"].append({"nonce": nonce, "art": e["art"], "bezug": e["bezug"], "konto": konto,
+                                     "ausgestellt_ms": jetzt})
     return {"ok": True, "ergebnis": "herausforderung", "nonce": nonce, "ausgestellt_ms": lage["jetzt_ms"]}
 
 
@@ -324,8 +401,10 @@ def vorgang_bestaetigen(lage, zustand, rolle, e, zeilen):
             raise Ablehnung("anker.rueckschritt")
     elif d["kern_fassung"] <= hoechste:
         raise Ablehnung("anker.rueckschritt")
-    if (wer == "orchestrator" and d["anker_teile_sha256"] != zustand["laufend"]["anker_teile_sha256"]
-            and MUTANT != "M-A16"):
+    bestaetigt = zustand["bestaetigt_teile"]
+    wie_bestaetigt = bestaetigt is None or bestaetigt == d["anker_teile_sha256"] or MUTANT == "M-A37"
+    if (wer == "orchestrator" and (d["anker_teile_sha256"] != zustand["laufend"]["anker_teile_sha256"]
+                                   or not wie_bestaetigt) and MUTANT != "M-A16"):
         raise Ablehnung("anker.mensch_noetig")
     return schein_ausstellen(lage, zustand, zeilen, "ausrollen", b, wer, person, e["begruendung"])
 
@@ -337,6 +416,9 @@ def schein_ausstellen(lage, zustand, zeilen, aktion, bauschein, wer, person, beg
     kennung = "as-%d-%d" % (lage["laden_ms"], zustand["schein_zaehler"])
     d = bauschein["daten"]
     ab = jetzt + stamm["wartefrist_ms"]
+    # README 8.3 (kern.zurueck): ein Rückweg setzt die bestätigten Teile nur mit Menschen-Nachweis
+    if aktion != "zurueck" or wer == "mensch" or MUTANT == "M-A48":
+        zustand["bestaetigt_teile"] = d["anker_teile_sha256"]
     zustand["scheine"].append({"kennung": kennung, "aktion": aktion, "paket_sha256": d["paket_sha256"],
                                "kern_fassung": d["kern_fassung"], "ab_ms": ab, "bis_ms": ab + stamm["schein_frist_ms"]})
     zeilen.append(zeile_kern("kern.bestaetigt", aktion=aktion, begruendung_sha256=sha(begruendung), handelnd=wer,
@@ -363,8 +445,20 @@ def vorgang_zurueck(lage, zustand, rolle, e, zeilen):
     treffer = [k for k in kandidaten if k["paket_sha256"] == ziel]
     if not treffer:
         raise Ablehnung("anker.rueckweg")
+    jetzt = lage["jetzt_ms"]
+    offen = [s for s in zustand["scheine"] if s["aktion"] == "zurueck" and s["paket_sha256"] == ziel
+             and jetzt < s["bis_ms"] and s["kennung"] not in zustand["abbrueche"]]
+    if offen and MUTANT != "M-A39":
+        raise Ablehnung("anker.rueckweg")
     if ziel in stamm["gesperrt"] and MUTANT != "M-A29":
         raise Ablehnung("anker.gesperrt")
+    if (wer == "orchestrator" and treffer[0]["anker_teile_sha256"] != zustand["laufend"]["anker_teile_sha256"]
+            and MUTANT != "M-A38"):
+        raise Ablehnung("anker.mensch_noetig")
+    bestaetigt = zustand["bestaetigt_teile"]
+    if (wer == "orchestrator" and bestaetigt is not None and bestaetigt != treffer[0]["anker_teile_sha256"]
+            and MUTANT != "M-A47"):
+        raise Ablehnung("anker.mensch_noetig")
     return schein_ausstellen(lage, zustand, zeilen, "zurueck", treffer[0]["bauschein"], wer, person, e["begruendung"])
 
 
@@ -434,8 +528,12 @@ def start(lage, handlung):
             raise Ablehnung("anker.stamm_ungueltig", 78)
         if handlung.get("konto") != stamm["anker_konto"]:
             raise Ablehnung("anker.konto", 78)
-        if not rechte_dienst_eigen(lage["rechte"]["schluessel"], stamm["anker_konto"]):
+        konto, pl = stamm["anker_konto"], stamm["plattform"]
+        if not ablage_ok(lage["rechte"]["schluessel"], konto, "dienst", pl):
             raise Ablehnung("anker.schluessel_rechte", 78)
+        if MUTANT != "M-A46" and not (ablage_ok(lage["rechte"]["zustand"], konto, "dienst", pl)
+                                      and ablage_ok(lage["rechte"]["kette"], konto, "kette", pl)):
+            raise Ablehnung("anker.ablage_rechte", 78)
         if handlung.get("endpunkt_belegt", False):
             raise Ablehnung("anker.endpunkt_belegt", 74)
     except Ablehnung as a:
@@ -486,7 +584,8 @@ def ausroller(lage, handlung):
         if not signatur_gilt(s, stamm["schluessel"]["anker"]):
             raise Ablehnung("anker.signatur", 1)
         d = s["daten"]
-        if set(d) != SCHEIN_FELDER or d["art"] != "ausrollschein" or d["aktion"] not in ("ausrollen", "zurueck"):
+        felder = SCHEIN_FELDER | ({VON} if d.get("aktion") == "zurueck" else set())
+        if set(d) != felder or d["art"] != "ausrollschein" or d["aktion"] not in ("ausrollen", "zurueck"):
             raise Ablehnung("anker.schein_form", 1)
         jetzt = lage["jetzt_ms"]
         if d["kennung"] in z["verbraucht"]:
@@ -523,10 +622,14 @@ def ausroller(lage, handlung):
                 ok = True
             if not ok:
                 raise Ablehnung("anker.rueckweg", 1)
+            if d[VON] != z["laufend"]["paket_sha256"] and MUTANT != "M-A40":
+                raise Ablehnung("anker.rueckweg", 1)
         if d["paket_sha256"] in stamm["gesperrt"] and MUTANT != "M-A29":
             raise Ablehnung("anker.gesperrt", 1)
         plattform = stamm["plattform"]
         aufrufe.append(installer_aufruf(lage, plattform, d["paket_sha256"]))
+        # ab hier ist die Kennung verbraucht, auch bei rotem Ausgang (README 7.4, A10)
+        z["verbraucht"].append(d["kennung"])
         if lage.get("installer_rc", 0) != 0:
             raise Ablehnung("anker.installation", 70)
         aufrufe.append({"programm": NACHPRUEFUNG[plattform], "paket_sha256": d["paket_sha256"],
@@ -538,6 +641,8 @@ def ausroller(lage, handlung):
                 z["laufend"] = neu
             else:
                 aufrufe.append(installer_aufruf(lage, plattform, alt["paket_sha256"]))
+                if lage.get("neuinstallation_rc", 0) != 0 and MUTANT != "M-A41":
+                    raise Ablehnung("anker.intern", 70)
             raise Ablehnung("anker.nachpruefung", 1)
         if d["aktion"] == "ausrollen":
             z["vorgaenger"] = alt
@@ -545,7 +650,6 @@ def ausroller(lage, handlung):
         else:
             z["vorgaenger"] = alt if MUTANT == "M-A21" else None
         z["laufend"] = neu
-        z["verbraucht"].append(d["kennung"])
         zeilen.append(zeile_kern("kern.ausgerollt", aktion=d["aktion"], alt_paket_sha256=alt["paket_sha256"],
                                  kennung=d["kennung"], kern_fassung=d["kern_fassung"],
                                  paket_sha256=d["paket_sha256"]))
@@ -574,6 +678,69 @@ def client(lage, handlung):
     return {"exit": 1, "code": antwort["code"]}
 
 
+STARTER = ("env", "sh", "bash", "zsh", "dash", "busybox", "perl", "cmd", "powershell", "pwsh")
+ARG_UNIX = re.compile(r"^[A-Za-z0-9._+=,:@/-]+$")
+ARG_WIN = re.compile(r"^[A-Za-z0-9._+=,:@/\\-]+$")
+TEIL_WIN = re.compile(r"^[A-Za-z0-9._()+, -]+$")
+
+
+def ist_starter(name):
+    n = name.lower()
+    n = n[:-4] if n.endswith(".exe") else n
+    return n.startswith("python") or n in STARTER
+
+
+def befehl_absolut(plattform, befehl):
+    """README 9.4: Programm mit festem absolutem Pfad je System, kein Starter, Argumente ohne Erweiterung."""
+    if befehl.endswith(" ") or "  " in befehl:
+        return False
+    if plattform == "windows":
+        if befehl.startswith('"'):
+            programm, _, rest = befehl[1:].partition('"')
+            if not _ or (rest and not rest.startswith(" ")):
+                return False
+        else:
+            programm, _, rest = befehl.partition(" ")
+        if len(programm) < 4 or not programm[0].isascii() or not programm[0].isalpha() or programm[1:3] != ":\\":
+            return False
+        teile = programm[3:].split("\\")
+        if any(t == "" or t.startswith(" ") or t.endswith((".", " ")) or not TEIL_WIN.match(t) for t in teile):
+            return False
+        if len(teile[-1]) <= 4 or not teile[-1].lower().endswith(".exe"):
+            return False
+        muster = ARG_WIN
+    else:
+        programm, _, rest = befehl.partition(" ")
+        if not programm.startswith("/"):
+            return False
+        teile = programm[1:].split("/")
+        if any(t in ("", ".", "..") for t in teile) or not ARG_UNIX.match(programm):
+            return False
+        muster = ARG_UNIX
+    if ist_starter(teile[-1]):
+        return False
+    return all(muster.match(a) for a in rest.split(" ") if a)
+
+
+KERNORDNER = {"linux": "/usr/lib/werkbank/", "macos": "/Library/Werkbank/bin/"}
+
+
+def befehl_gebunden(plattform, installationsordner, befehl):
+    """README 9.4: absolut und das Programm liegt unter dem Kernordner des Systems (Erlaubnisliste)."""
+    if befehl.startswith('"') and plattform == "windows":
+        programm = befehl[1:].partition('"')[0]
+    else:
+        programm = befehl.partition(" ")[0]
+    if plattform == "windows":
+        o = installationsordner
+        if (len(o) <= 3 or not o.endswith("\\") or not befehl_absolut("windows", '"' + o + 'x.exe"')
+                or programm[:len(o)].lower() != o.lower()):
+            return False
+    elif not programm.startswith(KERNORDNER[plattform]):
+        return False
+    return befehl_absolut(plattform, befehl)
+
+
 def pruefbefehl(lage, handlung):
     """README 9.4: `werkbank-anker pruefen`."""
     codes = set()
@@ -582,8 +749,10 @@ def pruefbefehl(lage, handlung):
         if not rechte_root_eigen(e[teil]):
             codes.add("anker.hook_ungebunden")
     befehl = e.get("hook_befehl", "")
-    absolut = befehl.startswith("/") or befehl[1:3] == ":\\" or befehl.startswith("%")
-    if not absolut and MUTANT != "M-A32":
+    if not befehl_absolut(lage["stamm"]["plattform"], befehl) and MUTANT != "M-A32":
+        codes.add("anker.hook_ungebunden")
+    if (not befehl_gebunden(lage["stamm"]["plattform"], e.get("installationsordner", ""), befehl)
+            and MUTANT not in ("M-A32", "M-A49")):
         codes.add("anker.hook_ungebunden")
     if not rechte_root_eigen(e["harness_programm"]):
         codes.add("anker.harness_ungebunden")
@@ -610,7 +779,11 @@ def kurz(fall, erg):
     """Die Form von `erwartet/<name>.json` (README 11.1)."""
     p = fall["programm"]
     if p == "dienst":
-        return {"antwort": erg["antwort"], "zeilen": zeilen_kurz(erg["zeilen"])}
+        d = {"antwort": erg["antwort"], "zeilen": zeilen_kurz(erg["zeilen"])}
+        beobachte = fall["handlung"].get("beobachte", [])
+        if beobachte:
+            d["zustand"] = {k: erg["zustand"][k] for k in beobachte}
+        return d
     if p == "ausroller":
         z = erg["zustand"]
         plattform = fall["lage"]["stamm"]["plattform"]

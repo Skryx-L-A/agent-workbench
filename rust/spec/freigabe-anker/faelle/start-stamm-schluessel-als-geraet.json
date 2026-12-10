@@ -1,0 +1,383 @@
+{
+ "beschreibung": "Ankerstamm ungültig: der Bau-Schlüssel ist auch als Gerät eingetragen",
+ "programm": "start",
+ "plattform": "linux",
+ "gebaut": false,
+ "lage": {
+  "jetzt_ms": 1800000000000,
+  "laden_ms": 1799999000000,
+  "stamm": {
+   "fassung": 1,
+   "plattform": "linux",
+   "hauptzweig": "main",
+   "anker_konto": "anker",
+   "orchestrator_konto": "orchestrator",
+   "orchestrator_bestaetigt": true,
+   "orchestrator_arten": [
+    "werkzeug.befehl"
+   ],
+   "freigabe_arten": [
+    "werkzeug.befehl",
+    "export.kunde"
+   ],
+   "schluessel": {
+    "bau": [
+     "bau-1"
+    ],
+    "anker": [
+     "anker-1"
+    ]
+   },
+   "geraete": {
+    "bau-1": {
+     "person": "ps_000000000000000000000000000000a1"
+    }
+   },
+   "gesperrt": [],
+   "wartefrist_ms": 0,
+   "schein_frist_ms": 900000,
+   "rp_id": "werkbank.localhost",
+   "origin": "https://werkbank.localhost"
+  },
+  "rechte": {
+   "stamm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "schluessel": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "schluessel.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     }
+    ]
+   },
+   "zustand": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "dienst.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     },
+     {
+      "name": "pakete",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0700",
+      "ordner": true
+     }
+    ]
+   },
+   "kette": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker",
+     "alle"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0755",
+    "dateien": [
+     {
+      "name": "anker.jsonl",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker",
+       "alle"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0644"
+     }
+    ]
+   }
+  },
+  "zustand": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "9d07d7cb739be69ebc0120cf5939d3d8192a63789d9fd832f4b7c871c1dd402c",
+    "kern_fassung": 41,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "linux",
+      "kern_fassung": 41,
+      "paket_sha256": "9d07d7cb739be69ebc0120cf5939d3d8192a63789d9fd832f4b7c871c1dd402c",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "1cfd4a4fbec28c10a862ca02625f063b89a0c55560485f346f56e6800f70dc50"
+     }
+    }
+   },
+   "vorgaenger": {
+    "paket_sha256": "72e2907504f223190e74221d67e9a6c751f048091d4ce3c87856aa81b8a9ec90",
+    "kern_fassung": 40,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "linux",
+      "kern_fassung": 40,
+      "paket_sha256": "72e2907504f223190e74221d67e9a6c751f048091d4ce3c87856aa81b8a9ec90",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "401b6098e43652103d0ee0023b16b50074f1fabe7084269eb55705572ddfa769"
+     }
+    }
+   },
+   "archiv": [
+    {
+     "paket_sha256": "b3ec6294b801d050324d5bbcc27391c388c75f3b8cff1b49726543d6b3d05880",
+     "kern_fassung": 39,
+     "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "linux",
+       "kern_fassung": 39,
+       "paket_sha256": "b3ec6294b801d050324d5bbcc27391c388c75f3b8cff1b49726543d6b3d05880",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "25ef9267be95b23e7391e524869b972c955615662acadaad8fc50845850d6e12"
+      }
+     }
+    }
+   ],
+   "nonces": [],
+   "geraete_zaehler": {
+    "g-1": 7
+   },
+   "freigaben": [],
+   "schein_zaehler": 0,
+   "scheine": [],
+   "abbrueche": [],
+   "nonce_zaehler": 0,
+   "bestaetigt_teile": null,
+   "offene_nonces": [
+    {
+     "nonce": "0123456789abcdef0123456789abcdef",
+     "art": "kern.bestaetigen",
+     "bezug": "d2779fe216a143b9033c91da2c14d37542f26c0c14b28ae8db80c84bbe6660b7",
+     "konto": "person",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000a2b",
+     "art": "kern.zurueck",
+     "bezug": "72e2907504f223190e74221d67e9a6c751f048091d4ce3c87856aa81b8a9ec90",
+     "konto": "person",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000e3c",
+     "art": "freigabe.erteilen",
+     "konto": "person",
+     "bezug": "0da26b0a8c072df16e6202b9de9eeab91121c370a011e34bb9f446ec3caf5df2",
+     "ausgestellt_ms": 1799999995000
+    }
+   ]
+  },
+  "zustand_ausroller": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "9d07d7cb739be69ebc0120cf5939d3d8192a63789d9fd832f4b7c871c1dd402c",
+    "kern_fassung": 41
+   },
+   "vorgaenger": {
+    "paket_sha256": "72e2907504f223190e74221d67e9a6c751f048091d4ce3c87856aa81b8a9ec90",
+    "kern_fassung": 40
+   },
+   "archiv": [
+    {
+     "paket_sha256": "b3ec6294b801d050324d5bbcc27391c388c75f3b8cff1b49726543d6b3d05880",
+     "kern_fassung": 39
+    }
+   ],
+   "verbraucht": []
+  },
+  "pakete": {
+   "kern-42": {
+    "inhalt": "kern 42 linux",
+    "regulaer": true,
+    "verweis": false
+   }
+  },
+  "schein": {
+   "rechte": {
+    "besitzer": "anker",
+    "regulaer": true,
+    "verweis": false
+   },
+   "groesse": 1400,
+   "inhalt": {
+    "daten": {
+     "art": "ausrollschein",
+     "fassung": 1,
+     "kid": "anker-1",
+     "kennung": "as-1799999000000-1",
+     "aktion": "ausrollen",
+     "paket_sha256": "d2779fe216a143b9033c91da2c14d37542f26c0c14b28ae8db80c84bbe6660b7",
+     "kern_fassung": 42,
+     "ab_ms": 1800000000000,
+     "bis_ms": 1800000900000,
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "linux",
+       "kern_fassung": 42,
+       "paket_sha256": "d2779fe216a143b9033c91da2c14d37542f26c0c14b28ae8db80c84bbe6660b7",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "7b91b51ba09d9a0a501843f31849c60c75ce6bc755cd1d7091ffef48495d79a1"
+      }
+     }
+    },
+    "signatur": {
+     "kid": "anker-1",
+     "von": "anker-1",
+     "ueber": "6506a22ea3886a1f3df66739de45bf31cf92a35c9757caf5a2ac512b52920a86"
+    }
+   }
+  },
+  "paketkopie": {
+   "inhalt": "kern 42 linux"
+  },
+  "abbrueche": [],
+  "installer_rc": 0,
+  "nachpruefung_rc": 0,
+  "heim": {},
+  "person": {
+   "pfad": [
+    "/usr/bin",
+    "/bin"
+   ],
+   "programme": {},
+   "konfig": {}
+  },
+  "ausloeser_umgebung": {},
+  "endpunkt": {
+   "erreichbar": true,
+   "server_konto": "anker"
+  },
+  "einrichtung": {
+   "hook_programm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "regeldatei": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_eintrag": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "harness_programm": {
+    "besitzer": "system",
+    "schreibbar": [
+     "system"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_befehl": "/usr/lib/werkbank/werkbank-gate"
+  }
+ },
+ "handlung": {
+  "konto": "anker",
+  "argumente": [],
+  "kernabbild_ok": true,
+  "endpunkt_belegt": false
+ }
+}

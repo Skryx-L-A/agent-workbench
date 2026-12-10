@@ -6,6 +6,10 @@
 //! (`WebAuthn`). `clientDataJSON` has `type` `webauthn.get` and `challenge` = Base64url without padding of the 32 bytes of
 //! the challenge (sha256 over RFC 8785 of `{"art", "bezug", "nonce"}`). UP is bit 0 and UV is bit 2 of the flags
 //! (byte 32 of `authenticatorData`), the counter is bytes 33 to 36, big endian.
+//!
+//! The binding to the anchor (`WebAuthn` Level 2, section 7.2): bytes 0 to 31 of `authenticatorData` (rpIdHash) are the
+//! sha256 of `rp_id` of the root file, `origin` in `clientDataJSON` is `origin` of the root file, and `crossOrigin` is
+//! missing or false. A counter of 0 never counts (step 5), also for devices that never count (contract, OPEN).
 
 use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
@@ -33,6 +37,12 @@ pub struct Behauptung {
     pub uv: bool,
     /// The signature counter of the device.
     pub zaehler: u64,
+    /// The rpIdHash the device signed, 64 lower hex.
+    pub rp_id_sha256: String,
+    /// `origin` of `clientDataJSON`.
+    pub origin: String,
+    /// `crossOrigin` of `clientDataJSON` (missing is false).
+    pub cross_origin: bool,
 }
 
 /// Checks the signature of a device. [`WebAuthnEd25519`] is the real check; the case runner has a symbolic one.
@@ -104,12 +114,20 @@ impl Geraetepruefung for WebAuthnEd25519 {
         if challenge.len() != 32 {
             return None;
         }
+        let origin = c.get("origin")?.as_str()?.to_owned();
+        let cross_origin = match c.get("crossOrigin") {
+            None => false,
+            Some(v) => v.as_bool()?,
+        };
         let flags = kopf[32];
         Some(Behauptung {
             herausforderung_sha256: hex(&challenge),
             up: flags & 0x01 != 0,
             uv: flags & 0x04 != 0,
             zaehler: u64::from(u32::from_be_bytes([kopf[33], kopf[34], kopf[35], kopf[36]])),
+            rp_id_sha256: hex(&kopf[..32]),
+            origin,
+            cross_origin,
         })
     }
 }
@@ -147,6 +165,11 @@ pub fn pruefe(
         .ok_or(Code::NachweisUngueltig)?;
     let geraet = stamm.geraete.get(id).ok_or(Code::NachweisUngueltig)?;
     let b = gp.pruefe(id, geraet, n).ok_or(Code::NachweisUngueltig)?;
+    //    and bound to the anchor: rpIdHash, origin, no cross origin
+    let rp_ok = b.rp_id_sha256 == formate::kette::sha256_hex(stamm.rp_id.as_bytes());
+    if !rp_ok || b.origin != stamm.origin || b.cross_origin {
+        return Err(Code::NachweisUngueltig);
+    }
     // 3. the challenge is exactly the one of this operation, reference and nonce
     if Some(b.herausforderung_sha256) != herausforderung(art, bezug, nonce) {
         return Err(Code::NachweisUngueltig);

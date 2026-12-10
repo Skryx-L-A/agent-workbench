@@ -241,7 +241,10 @@
    "id": "M-A32",
    "aenderung": "Hook-Befehl ohne Pfad angenommen",
    "faengt": [
-    "pruefbefehl-hook-ohne-pfad"
+    "pruefbefehl-hook-ohne-pfad",
+    "pruefbefehl-hook-env",
+    "pruefbefehl-hook-laufwerk-unix",
+    "pruefbefehl-hook-variable-windows"
    ]
   },
   {
@@ -271,6 +274,105 @@
    "aenderung": "Rückweg prüft den Nachweis mit eigener, schwächerer Regel",
    "faengt": [
     "zurueck-nachweis-klick"
+   ]
+  },
+  {
+   "id": "M-A37",
+   "aenderung": "Schritt 16 vergleicht nur mit dem laufenden, nicht mit dem zuletzt bestätigten Stand",
+   "faengt": [
+    "bestaetigen-ankerteile-zurueckgesetzt"
+   ]
+  },
+  {
+   "id": "M-A38",
+   "aenderung": "Rückweg ohne Vergleich der Ankerteile",
+   "faengt": [
+    "zurueck-ankerteile-anders"
+   ]
+  },
+  {
+   "id": "M-A39",
+   "aenderung": "beliebig viele offene Rückweg-Scheine je Ziel",
+   "faengt": [
+    "zurueck-zweiter-schein"
+   ]
+  },
+  {
+   "id": "M-A40",
+   "aenderung": "Ausroller prüft den Ausgangsstand des Rückwegs nicht",
+   "faengt": [
+    "ausroller-zurueck-ausgang-alt"
+   ]
+  },
+  {
+   "id": "M-A41",
+   "aenderung": "Ergebnis der Neuinstallation in A11 verworfen",
+   "faengt": [
+    "ausroller-neuinstallation-scheitert"
+   ]
+  },
+  {
+   "id": "M-A42",
+   "aenderung": "Name des Pakets ungeprüft an den Eingang",
+   "faengt": [
+    "bestaetigen-paket-pfad",
+    "bestaetigen-paket-punkte",
+    "bestaetigen-paket-absolut"
+   ]
+  },
+  {
+   "id": "M-A43",
+   "aenderung": "keine Höchstzahl offener Herausforderungen",
+   "faengt": [
+    "anfordern-zu-viele"
+   ]
+  },
+  {
+   "id": "M-A44",
+   "aenderung": "Ankerstamm nimmt einen Schlüssel in zwei Rollen an",
+   "faengt": [
+    "start-stamm-schluessel-zwei-rollen",
+    "start-stamm-schluessel-als-geraet"
+   ]
+  },
+  {
+   "id": "M-A45",
+   "aenderung": "WebAuthn ohne Bindung an rpId und origin",
+   "faengt": [
+    "bestaetigen-nachweis-andere-gegenstelle",
+    "bestaetigen-nachweis-anderer-ursprung"
+   ]
+  },
+  {
+   "id": "M-A46",
+   "aenderung": "Zustand und Kette beim Start nicht geprüft",
+   "faengt": [
+    "start-zustand-lesbar",
+    "start-kette-schreibbar"
+   ]
+  },
+  {
+   "id": "M-A47",
+   "aenderung": "Rückweg des Orchestrators ohne Vergleich mit den zuletzt bestätigten Teilen",
+   "faengt": [
+    "zurueck-bestaetigt-anders"
+   ]
+  },
+  {
+   "id": "M-A48",
+   "aenderung": "Rückweg des Orchestrators setzt die bestätigten Teile",
+   "faengt": [
+    "zurueck-ohne-bestaetigt"
+   ]
+  },
+  {
+   "id": "M-A49",
+   "aenderung": "Hook-Programm außerhalb des Kernordners angenommen",
+   "faengt": [
+    "pruefbefehl-hook-nohup",
+    "pruefbefehl-hook-ausserhalb-kernordner",
+    "pruefbefehl-hook-wscript",
+    "pruefbefehl-installationsordner-anders"
    ]
   }
  ]

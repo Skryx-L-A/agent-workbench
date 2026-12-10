@@ -20,6 +20,7 @@ pub enum Code {
     NachweisVerbraucht,
     NachweisZuSchnell,
     NachweisAbgelaufen,
+    ZuViele,
     MenschNoetig,
     BauscheinForm,
     Signatur,
@@ -41,6 +42,7 @@ pub enum Code {
     StammUngueltig,
     Konto,
     SchluesselRechte,
+    AblageRechte,
     EndpunktBelegt,
     ScheinForm,
     Besitzer,
@@ -57,7 +59,7 @@ pub enum Code {
 }
 
 /// Every code, in the order of the table of section 10, `Intern` last.
-pub const ALLE: [Code; 47] = [
+pub const ALLE: [Code; 49] = [
     Code::ZuGross,
     Code::NichtKanonisch,
     Code::OpUnbekannt,
@@ -71,6 +73,7 @@ pub const ALLE: [Code; 47] = [
     Code::NachweisVerbraucht,
     Code::NachweisZuSchnell,
     Code::NachweisAbgelaufen,
+    Code::ZuViele,
     Code::MenschNoetig,
     Code::BauscheinForm,
     Code::Signatur,
@@ -92,6 +95,7 @@ pub const ALLE: [Code; 47] = [
     Code::StammUngueltig,
     Code::Konto,
     Code::SchluesselRechte,
+    Code::AblageRechte,
     Code::EndpunktBelegt,
     Code::ScheinForm,
     Code::Besitzer,
@@ -125,6 +129,7 @@ impl Code {
             Code::NachweisVerbraucht => "anker.nachweis_verbraucht",
             Code::NachweisZuSchnell => "anker.nachweis_zu_schnell",
             Code::NachweisAbgelaufen => "anker.nachweis_abgelaufen",
+            Code::ZuViele => "anker.zu_viele",
             Code::MenschNoetig => "anker.mensch_noetig",
             Code::BauscheinForm => "anker.bauschein_form",
             Code::Signatur => "anker.signatur",
@@ -146,6 +151,7 @@ impl Code {
             Code::StammUngueltig => "anker.stamm_ungueltig",
             Code::Konto => "anker.konto",
             Code::SchluesselRechte => "anker.schluessel_rechte",
+            Code::AblageRechte => "anker.ablage_rechte",
             Code::EndpunktBelegt => "anker.endpunkt_belegt",
             Code::ScheinForm => "anker.schein_form",
             Code::Besitzer => "anker.besitzer",
@@ -185,6 +191,7 @@ impl Code {
             Code::NachweisVerbraucht => "Nachweis schon verbraucht",
             Code::NachweisZuSchnell => "Nachweis vor der Mindestzeit",
             Code::NachweisAbgelaufen => "Herausforderung abgelaufen",
+            Code::ZuViele => "zu viele offene Herausforderungen",
             Code::MenschNoetig => "Mensch noetig",
             Code::BauscheinForm => "Bauschein ungueltig",
             Code::Signatur => "Signatur ungueltig",
@@ -206,6 +213,7 @@ impl Code {
             Code::StammUngueltig => "Ankerstamm ungueltig",
             Code::Konto => "falsches Konto",
             Code::SchluesselRechte => "Schluesselablage hat falsche Rechte",
+            Code::AblageRechte => "Zustand oder Kette hat falsche Rechte",
             Code::EndpunktBelegt => "Endpunkt schon belegt",
             Code::ScheinForm => "Schein ungueltig",
             Code::Besitzer => "Schein hat fremden Besitzer",
@@ -247,9 +255,11 @@ impl Code {
             Code::Installation | Code::Intern => Some(70),
             Code::EndpunktBelegt => Some(74),
             Code::Wartet => Some(75),
-            Code::StammRechte | Code::StammUngueltig | Code::Konto | Code::SchluesselRechte => {
-                Some(78)
-            }
+            Code::StammRechte
+            | Code::StammUngueltig
+            | Code::Konto
+            | Code::SchluesselRechte
+            | Code::AblageRechte => Some(78),
             _ => None,
         }
     }

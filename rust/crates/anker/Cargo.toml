@@ -18,9 +18,11 @@ path = "src/lib.rs"
 # base64 0.22: keys and signatures are Base64 with padding (contract, section 7.2), the WebAuthn challenge is Base64url;
 #   already in the lock, MIT OR Apache-2.0.
 # ed25519-compact 2 without default features: Ed25519 (RFC 8032) for the build slip, the rollout slip and the EdDSA
-#   assertion of a device. MIT, pure Rust, no dependency at all with default features off (no new crate besides itself),
-#   strict verification (rejects non-canonical S and small-order points). ed25519-dalek is more widely used but is
-#   BSD-3-Clause (outside the licence list) and brings about ten further crates.
+#   assertion of a device. MIT, pure Rust, no dependency at all with default features off (no new crate besides itself).
+#   Its check refuses a non-canonical S (S >= L), non-canonical points and a key or R of small order, and then accepts
+#   if [s]B - [h]A - R has small order: the cofactored equation, not the cofactorless one of RFC 8032, section 5.1.7.
+#   No signature serves as an id in the anchor, so that difference has no effect here. ed25519-dalek is more widely used
+#   but is BSD-3-Clause (outside the licence list) and brings about ten further crates.
 [dependencies]
 formate = { path = "../formate" }
 serde_json = { version = "1", features = ["float_roundtrip"] }

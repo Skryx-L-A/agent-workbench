@@ -55,6 +55,37 @@ pub fn schluessel(s: System) -> &'static str {
     }
 }
 
+/// The state of the anchor service (rule R-DIENST): the file `dienst.json` and the copies of the packages in `pakete/`.
+#[must_use]
+pub fn zustand(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-anker/zustand",
+        System::Windows => "%ProgramData%\\agent-workbench\\anker\\zustand",
+        System::Macos => "/Library/Werkbank/anker-zustand/zustand",
+    }
+}
+
+/// The chain of the anchor service (source `anker`), readable for every account.
+#[must_use]
+pub fn protokoll(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-anker/protokoll",
+        System::Windows => "%ProgramData%\\agent-workbench\\anker\\protokoll",
+        System::Macos => "/Library/Werkbank/anker-zustand/protokoll",
+    }
+}
+
+/// The core folder of the system (section 9.4): the program of a hook lies below it. Under Windows the platform puts
+/// the folder of the MSI in place of `<Installationsordner>`.
+#[must_use]
+pub fn kernordner(s: System) -> &'static str {
+    match s {
+        System::Linux => "/usr/lib/werkbank/",
+        System::Windows => "<Installationsordner>\\",
+        System::Macos => "/Library/Werkbank/bin/",
+    }
+}
+
 /// The installer of the system, with its fixed absolute path (section 4, point 1). Under Windows the platform puts the
 /// value of `SystemRoot` from the registry in place of `%SystemRoot%`, never one from the environment.
 #[must_use]
@@ -116,7 +147,8 @@ pub fn installer_argumente(s: System, kopie: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        System, Wert, installer, installer_argumente, nachpruefung, schluessel, stamm, umgebung,
+        System, Wert, installer, installer_argumente, kernordner, nachpruefung, protokoll,
+        schluessel, stamm, umgebung, zustand,
     };
 
     #[test]
@@ -139,6 +171,32 @@ mod tests {
         assert_eq!(
             schluessel(System::Windows),
             "%ProgramData%\\agent-workbench\\anker\\geheim"
+        );
+        // the core folder of the hook, as section 9.4 of the contract names it
+        assert_eq!(kernordner(System::Linux), "/usr/lib/werkbank/");
+        assert_eq!(kernordner(System::Macos), "/Library/Werkbank/bin/");
+        assert_eq!(kernordner(System::Windows), "<Installationsordner>\\");
+        // state and chain, as section 3.2 of the contract names them
+        assert_eq!(zustand(System::Linux), "/var/lib/werkbank-anker/zustand");
+        assert_eq!(
+            zustand(System::Macos),
+            "/Library/Werkbank/anker-zustand/zustand"
+        );
+        assert_eq!(
+            zustand(System::Windows),
+            "%ProgramData%\\agent-workbench\\anker\\zustand"
+        );
+        assert_eq!(
+            protokoll(System::Linux),
+            "/var/lib/werkbank-anker/protokoll"
+        );
+        assert_eq!(
+            protokoll(System::Macos),
+            "/Library/Werkbank/anker-zustand/protokoll"
+        );
+        assert_eq!(
+            protokoll(System::Windows),
+            "%ProgramData%\\agent-workbench\\anker\\protokoll"
         );
         assert_eq!(
             umgebung(System::Windows),

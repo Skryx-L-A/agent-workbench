@@ -21,6 +21,25 @@ pub fn kanon(wert: &Value) -> Option<String> {
     formate::kette::kanonisch(wert).ok()
 }
 
+/// The largest integer in a signed field and in the root file: 2^53 - 1. RFC 8785 writes every number as a double; above
+/// this two integers share one form and so one signature (contract, section 7.2).
+pub const GROESSTE_ZAHL: u64 = (1 << 53) - 1;
+
+/// True if every integer in `wert`, on any level, lies within plus or minus [`GROESSTE_ZAHL`].
+#[must_use]
+pub fn zahlen_sicher(wert: &Value) -> bool {
+    match wert {
+        Value::Number(n) => match (n.as_u64(), n.as_i64()) {
+            (Some(u), _) => u <= GROESSTE_ZAHL,
+            (None, Some(i)) => i.unsigned_abs() <= GROESSTE_ZAHL,
+            (None, None) => true,
+        },
+        Value::Array(a) => a.iter().all(zahlen_sicher),
+        Value::Object(o) => o.values().all(zahlen_sicher),
+        Value::Null | Value::Bool(_) | Value::String(_) => true,
+    }
+}
+
 /// sha256 (lower hex) over RFC 8785 of `wert`; `None` if `wert` has no canonical form.
 #[must_use]
 pub fn sha_wert(wert: &Value) -> Option<String> {
@@ -110,7 +129,9 @@ impl<'de> Visitor<'de> for Streng {
 
 #[cfg(test)]
 mod tests {
-    use super::{Streng, ist_hex, ist_hex64, kanon, lies_streng, sha_wert};
+    use super::{
+        GROESSTE_ZAHL, Streng, ist_hex, ist_hex64, kanon, lies_streng, sha_wert, zahlen_sicher,
+    };
     use serde::de::DeserializeSeed;
     use serde::de::value::{BytesDeserializer, Error};
     use serde_json::json;
@@ -162,6 +183,18 @@ mod tests {
             sha_wert(&json!({})).as_deref(),
             Some("44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a")
         );
+    }
+
+    #[test]
+    fn safe_numbers_end_at_2_to_the_53_minus_1() {
+        assert_eq!(GROESSTE_ZAHL, 9_007_199_254_740_991);
+        assert!(zahlen_sicher(
+            &json!({"a": [GROESSTE_ZAHL, -9_007_199_254_740_991_i64, 1.5, "x", null, true]})
+        ));
+        assert!(!zahlen_sicher(&json!(GROESSTE_ZAHL + 1)));
+        assert!(!zahlen_sicher(&json!(-9_007_199_254_740_992_i64)));
+        assert!(!zahlen_sicher(&json!({"a": {"b": [u64::MAX]}})));
+        assert!(zahlen_sicher(&json!(-9_007_199_254_740_991_i64)));
     }
 
     #[test]

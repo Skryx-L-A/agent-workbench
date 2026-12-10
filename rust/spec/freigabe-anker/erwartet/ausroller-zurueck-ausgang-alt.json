@@ -1,0 +1,12 @@
+{
+ "exit": 1,
+ "code": "anker.rueckweg",
+ "aufrufe": [],
+ "umgebung_fest": true,
+ "zeilen": [
+  "kern.abgelehnt:anker.rueckweg"
+ ],
+ "laufend": 43,
+ "vorgaenger": 40,
+ "hoechste_fassung": 43
+}

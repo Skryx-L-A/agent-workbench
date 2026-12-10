@@ -3,7 +3,7 @@
 //!
 //! The MSI runs the program as `SYSTEM` (custom action, deferred, without impersonation). This module holds the pure part: the
 //! call ([`aufruf`]), the exit codes, the access lists of the level `%ProgramData%\agent-workbench` and its folders, the first
-//! `halter.json`, the values of the service frame to read back, the five entries of the filter engine, and the course of both
+//! `halter.json`, the values of the service frame to read back, the six entries of the filter engine, and the course of both
 //! modes over a system part ([`System`]). The system part under Windows stands in `src/sys/einrichten_windows.rs`; a test
 //! gives a stand-in. Every step is fail closed: the first deviation ends the run with its code, nothing is repaired silently.
 //! The one exception (decision of the orchestrator, 05.12.2026): without `--erst` a missing folder of [`Teil::NACHHOLEN`] is made
@@ -33,7 +33,7 @@ pub const SYSTEMAUFRUF: u8 = 70;
 pub const ORT: u8 = 71;
 /// The level or one of its folders exists already under `--erst` (`EX_CANTCREAT`).
 pub const BESTEHT: u8 = 73;
-/// `--entfernen` could not take the own objects of the filter engine: the five entries of the platform service, or the own
+/// `--entfernen` could not take the own objects of the filter engine: the six entries of the platform service, or the own
 /// provider, sublayer and the filters of the own sublayer (Schritt N1; contract windows-einschluss, Nachtrag "Netzgrenze je
 /// AppContainer-SID", point 7). A call of the engine failed, its list could not be read, an entry is still there when read
 /// back, or a filter of the own sublayer stays (a foreign one bars the sublayer, which then bars the provider, since the
@@ -86,7 +86,7 @@ pub const HALTER_KONTO: &str = r"NT SERVICE\wb-halter";
 /// The account of the service part of the model route; its SID reads `halter\` and `halter.json` (contract modellweg, section
 /// 17a.10, point 3, step 2: the same check as at the holder, with both as readers).
 pub const MODELLWEG_KONTO: &str = r"NT SERVICE\wb-modellweg";
-/// The account of the platform service; its SID gets the five entries of the filter engine.
+/// The account of the platform service; its SID gets the six entries of the filter engine.
 pub const PLATTFORM_KONTO: &str = winsys::PLATTFORM_KONTO;
 /// The name of the level below `%ProgramData%`.
 pub const EBENE: &str = "agent-workbench";
@@ -837,11 +837,15 @@ pub enum Geprueft<B> {
 
 // ---- the system part ------------------------------------------------------------------------------------------------------
 
-/// The five objects of the filter engine that get an entry for the platform service (requirement A122).
+/// The six objects of the filter engine that get an entry for the platform service (requirement A122; the container of the
+/// providers since W16, 09.12.2026, alt: five objects without it).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Objekt {
     /// The engine itself, `0xC`.
     Engine,
+    /// The container of the providers, `0x21`: `projekt_neu` reads and adds the own provider (W16 run 3: without the entry
+    /// `FwpmProviderGetByKey0` or `FwpmProviderAdd0` gave `0x5`).
+    Provider,
     /// The container of the sublayers, `0x21`.
     Unterschichten,
     /// The container of the filters, `0x21`.
@@ -853,9 +857,10 @@ pub enum Objekt {
 }
 
 impl Objekt {
-    /// The five objects in their order.
-    pub const ALLE: [Objekt; 5] = [
+    /// The six objects in their order.
+    pub const ALLE: [Objekt; 6] = [
         Objekt::Engine,
+        Objekt::Provider,
         Objekt::Unterschichten,
         Objekt::Filter,
         Objekt::VerbindenV4,
@@ -867,7 +872,7 @@ impl Objekt {
     pub fn maske(self) -> u32 {
         match self {
             Objekt::Engine => 0xC,
-            Objekt::Unterschichten | Objekt::Filter => 0x21,
+            Objekt::Provider | Objekt::Unterschichten | Objekt::Filter => 0x21,
             Objekt::VerbindenV4 | Objekt::VerbindenV6 => 0x2,
         }
     }
@@ -877,6 +882,7 @@ impl Objekt {
     pub fn wort(self) -> &'static str {
         match self {
             Objekt::Engine => "engine",
+            Objekt::Provider => "providers",
             Objekt::Unterschichten => "sublayers",
             Objekt::Filter => "filters",
             Objekt::VerbindenV4 => "connect_v4",
@@ -1137,7 +1143,7 @@ pub trait System {
 /// behind every error (an entry of that name made meanwhile is checked as an existing folder); `halter.json` made when it is
 /// missing and checked (an existing one stays as it is); without `--erst` `halter\` and `halter.json` of exactly the former list
 /// raised to the new one, each on its own ([`Leserteil`]), named by the end 0 with the step
-/// `leser_angehoben` and the bits of the raised places; the frame of each service set and read back (70); the five entries of
+/// `leser_angehoben` and the bits of the raised places; the frame of each service set and read back (70); the six entries of
 /// the filter engine set where they are not exact, and read back (70); the entries of the capability of the enclosure on the
 /// folder of the profiles and the root of its drive set where they are missing, and read back
 /// ([`System::einschluss_eintraege`]); without `--erst` at last the mark removed (71 when it is not own or not empty), and the
@@ -1152,7 +1158,7 @@ pub trait System {
 /// `halter.json` of the own list with any content and the three folders of [`HALTER_DATEN`] with everything in them; at the end
 /// a level that still stands is 71 `ebene_bleibt`. Before a folder of the data of the holder goes (rollback and `--alles`), the
 /// event [`LOESCHEN_ID`] names the number of its entries. `--entfernen`, `--alles` and a rollback under the own mark first
-/// take the entries of the platform service from the five objects of the filter engine, and the own provider, sublayer and
+/// take the entries of the platform service from the six objects of the filter engine, and the own provider, sublayer and
 /// every filter of the own sublayer (Schritt N1), in that order filter then sublayer then provider; an error of either is 74
 /// ([`FILTER`]) after the folders, and an error of the folders takes precedence. A missing sublayer or provider is success,
 /// also on a repeated run; a filter that stays (a foreign one in the own sublayer) keeps the sublayer and the provider
@@ -1554,7 +1560,7 @@ pub const OHNE_DIENST: &str = "filter_ohne_dienst";
 /// code 0 of [`OHNE_DIENST`].
 type Hinweis = Option<Ende>;
 
-/// Takes the entries of the platform service from the five objects of the filter engine (contract windows-einschluss, point 9):
+/// Takes the entries of the platform service from the six objects of the filter engine (contract windows-einschluss, point 9):
 /// each object independent of the others, its first error named ([`FILTER`]). Without the account of the platform service the
 /// entries cannot be named, and they stay: a missing service ([`DIENST_FEHLT`]) gives the hint [`OHNE_DIENST`], every other
 /// error of the query is [`FILTER`] in the step `filter_konto` with its Win32 code (alt: both stayed silent with 0).
@@ -1636,7 +1642,7 @@ fn wfp_austragen(sys: &mut impl System) -> Result<(), Ende> {
 }
 
 /// Combines the end of [`filter_austragen`] (or of the same step under [`zurueckrollen`]) with the end of [`wfp_austragen`]:
-/// an error of the five entries takes precedence (it may carry [`OHNE_DIENST`] as a success with a number); only when they
+/// an error of the six entries takes precedence (it may carry [`OHNE_DIENST`] as a success with a number); only when they
 /// went without error does an error of the own provider, sublayer or filters surface.
 fn filter_und_wfp(filter: Result<Hinweis, Ende>, wfp: Result<(), Ende>) -> Result<Hinweis, Ende> {
     match filter {

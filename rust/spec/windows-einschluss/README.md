@@ -72,7 +72,7 @@ anfordern.
 |---|---|---|
 | Job-Handle | nur der Plattformdienst (`KILL_ON_JOB_CLOSE`, ohne `BREAKAWAY_OK`) | Starter, Agent, Modellweg |
 | Recht auf den Agentenprozess | Dienst: nur `0x101` (`PROCESS_SET_QUOTA`, `PROCESS_TERMINATE`) auf den angehaltenen Agenten. alt; es gilt `0x1101` und ein Eintrag `TOKEN_QUERY` auf dem Token (Nachtrag 30.11.2026 „Rechte, Prüfung von `lauf_start`“) | Dienst: nichts auf den Starter |
-| Filter-Engine | Dienst über fünf nicht vererbbare ACEs des Installers: Engine `0xC`, `sublayers` und `filters` je `0x21`, `ALE_AUTH_CONNECT_V4/V6` je `0x2` | Agent: nicht öffnen; Person: nichts lesen, löschen, ergänzen |
+| Filter-Engine | Dienst über sechs nicht vererbbare ACEs des Installers: Engine `0xC`, `providers`, `sublayers` und `filters` je `0x21`, `ALE_AUTH_CONNECT_V4/V6` je `0x2` (Container der Provider seit W16 Lauf 3, 09.12.2026; alt: fünf ACEs ohne `providers`) | Agent: nicht öffnen; Person: nichts lesen, löschen, ergänzen |
 | Loopback-Ausnahme | nur der Admin-Helfer | Dienstkonto, Starter, Agent, Person |
 | Freigaben, AppContainer-Profil | der Starter als Person und Besitzer; die Einträge der Capability auf `C:\` und `C:\Users` der Installer (Nachtrag 30.11.2026 „Vorprobe V1“, Punkt 2) | Dienst, Agent |
 | Schein | Starter erzeugt ihn, Modellweg kennt ihn, Agent hat ihn in seiner Umgebung | nie in einer Datei |
@@ -2330,7 +2330,7 @@ startet das Programm ohne Argumente`.
    9. Für die vier Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`, `wb-stelle`, `wb-modellweg`) die Rahmenwerte
       nach Punkt 6, gesetzt und zurückgelesen. alt: „Für die drei Dienste von `einrichten::DIENSTE` (`wb-plattform`, `wb-halter`,
       `wb-stelle`) die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“ alt: „Für `wb-plattform` und `wb-halter` die Rahmenwerte nach Punkt 6, gesetzt und zurückgelesen.“
-   10. Die fünf Einträge der Filter-Engine nach Punkt 7.
+   10. Die sechs Einträge der Filter-Engine nach Punkt 7 (alt: „Die fünf Einträge“).
    11. Nur ohne `--erst`: die eigene, leere Marke `erst-offen` entfernen (Punkt 9); eine fremde, nicht leere oder umgelenkte Marke ist
        71 mit dem Schritt `marke` (Paket-Vertrag, Teil B4).
 4. **Ebene und Ordner.** `--erst` legt `%ProgramData%\agent-workbench`, dann `lauf\`, `protokoll\`, `halter\` und `admin\` mit `CreateDirectoryW`
@@ -2382,12 +2382,17 @@ startet das Programm ohne Argumente`.
    Rechte (`QueryServiceConfig2W` mit `SERVICE_CONFIG_REQUIRED_PRIVILEGES_INFO`: genau die zwei, in beliebiger Reihenfolge) […]
    Damit setzt der Installer die Werte, die Punkt 7 des Nachtrags „Dienstrahmen“ verlangt.“
 7. **Filter-Engine** (Tabelle „Bausteine und Rechte“, A122). Für die SID von `NT SERVICE\wb-plattform` je ein erlaubender Eintrag
-   ohne Flags: Engine `0xC`, Container der Sublayer `0x21`, Container der Filter `0x21`, Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4`
-   und `_V6` je `0x2` (`FwpmEngineOpen0` mit `RPC_C_AUTHN_WINNT`; `Fwpm*GetSecurityInfo*0` und `Fwpm*SetSecurityInfo*0`, nur die
+   ohne Flags: Engine `0xC`, Container der Provider `0x21`, Container der Sublayer `0x21`, Container der Filter `0x21`, Schichten
+   `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6` je `0x2` (`FwpmEngineOpen0` mit `RPC_C_AUTHN_WINNT`; `Fwpm*GetSecurityInfo*0` und `Fwpm*SetSecurityInfo*0`, nur die
    DACL). Ist der Eintrag schon genau so da (genau ein nicht geerbter Eintrag dieser SID), schreibt der Lauf nichts. Sonst fallen alle
    nicht geerbten Einträge dieser SID weg, der neue steht hinter dem letzten nicht geerbten und vor den geerbten; alle anderen Einträge
    bleiben, wie sie stehen. Danach liest der Lauf zurück; fehlt der genaue Eintrag, ist das 70. Die Form folgt der Probe des Entwurfs
-   der Windows-Plattform (Frage 10a), die dieselben fünf Einträge so setzte.
+   der Windows-Plattform (Frage 10a), die dieselben fünf Einträge so setzte. Den Container der Provider (`FwpmProvider*SecurityInfoByKey0`
+   mit leerem Schlüssel) nennt Punkt 7 seit dem 09.12.2026: In W16 Lauf 3 scheiterte `projekt_neu` ohne diesen Eintrag zweimal
+   mit `quelle=engine schritt=provider code=0x00000005`. Die Maske `0x21` folgt dem Container der Sublayer, bis die Messung in der
+   VM die nötigen Rechte für `FwpmProviderAdd0` und das Lesen des eigenen Providers nennt. `--entfernen` nimmt den Eintrag wie die
+   anderen fünf (Punkt 9). alt: „Engine `0xC`, Container der Sublayer `0x21`, Container der Filter `0x21`, Schichten
+   `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6` je `0x2`“.
 8. **Zeile und Ereignis.** Bei einem Code außer 0 steht eine Zeile ohne Pfad und ohne SID auf stderr, etwa
    `wb-plattform --einrichten --erst: 73 plattform.einrichten_ebene_anlegen (Fehler 183)`. Jeder Lauf schreibt ein Ereignis der
    Quelle `wb-plattform` ins Protokoll Application: Kennung 200 plus Exitcode (200, 201, 205, 264, 269, 270, 271, 273, 274, 277, 278; alt: ohne 274),
@@ -2506,9 +2511,9 @@ startet das Programm ohne Argumente`.
 
    **Die Einträge der Filter-Engine beim Entfernen** (Entscheid des Orchestrators, 03.12.2026: „Filter-Engine-Eintraege: beim
    Entfernen in BEIDEN Wegen (/x und PURGE=1) die eigenen Eintraege entfernen; das ist Systemkonfiguration, keine Nutzerdaten.“).
-   - **Was eigen ist.** Der Installer schreibt in die Filter-Engine nur die fünf Einträge aus Punkt 7: je einen erlaubenden,
-     nicht geerbten Eintrag (ACE) für die SID von `NT SERVICE\wb-plattform` in der DACL der Engine, der Container der Sublayer und
-     der Filter und der Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6`. Eigen ist jeder nicht geerbte Eintrag dieser SID, jeder
+   - **Was eigen ist.** Der Installer schreibt in die Filter-Engine nur die sechs Einträge aus Punkt 7: je einen erlaubenden,
+     nicht geerbten Eintrag (ACE) für die SID von `NT SERVICE\wb-plattform` in der DACL der Engine, der Container der Provider, der
+     Sublayer und der Filter und der Schichten `FWPM_LAYER_ALE_AUTH_CONNECT_V4` und `_V6`. Eigen ist jeder nicht geerbte Eintrag dieser SID, jeder
      Art, Maske und Flags; die SID kommt aus `winsys::konto_sid` und ist für dieses Dienstkonto fest. Einen eigenen Provider,
      Sublayer und Filter legt der Dienst seit dem Nachtrag „Netzgrenze je AppContainer-SID (Schritt N1)“ an: Provider
      `wb-plattform` (`e3b7e26e-8845-4759-b12e-37818fcb6220`), Sublayer `wb-plattform-einschluss` (`bcfd7911-9d24-48a5-b60b-dbd6d098ef71`)
@@ -2804,7 +2809,7 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
    gleichzeitig Projekte halten, und ein Dienst, der den Sublayer löscht, während eine andere Person ein Projekt hat, nähme ihr
    die Sperre.
 
-7. **Rückbau (`wb-plattform --entfernen`).** Der Lauf nimmt zusätzlich zu den fünf Einträgen der Filter-Engine (Nachtrag
+7. **Rückbau (`wb-plattform --entfernen`).** Der Lauf nimmt zusätzlich zu den sechs Einträgen (alt: fünf) der Filter-Engine (Nachtrag
    „Einrichtung durch den Installer“, Punkt 7 und Punkt 9) in dieser Reihenfolge: jeden Filter des eigenen Sublayers, dann den
    Sublayer, dann den Provider. `--entfernen` und `--entfernen --alles` nehmen sie immer, `--entfernen --rollback` nur mit der
    eigenen Marke. `--einrichten` nimmt nichts. Nach jedem Schritt liest der Lauf zurück; bleibt ein eigenes Objekt stehen, endet

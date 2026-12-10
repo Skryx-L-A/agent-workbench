@@ -8,7 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 use ed25519_compact::{KeyPair, PublicKey, Seed, Signature};
 use serde_json::{Map, Value};
 
-use crate::json::kanon;
+use crate::json::{kanon, zahlen_sicher};
 
 /// Checks one signature. [`Ed25519`] is the real check; the case runner has a symbolic one (contract, section 11.2).
 pub trait Verifizierer {
@@ -54,12 +54,16 @@ pub fn daten_von(obj: &Value) -> Option<&Map<String, Value>> {
     o.get("daten")?.as_object()
 }
 
-/// True if `obj` is signed by the key named in `daten.kid`, and that key is in `liste`.
+/// True if `obj` is signed by the key named in `daten.kid`, and that key is in `liste`. Data with an integer beyond
+/// 2^53 - 1 is never signed (two such numbers share one canonical form).
 #[must_use]
 pub fn signiert(obj: &Value, liste: &BTreeMap<String, [u8; 32]>, v: &dyn Verifizierer) -> bool {
     let (Some(daten), Some(signatur)) = (daten_von(obj), obj.get("signatur")) else {
         return false;
     };
+    if !daten.values().all(zahlen_sicher) {
+        return false;
+    }
     let Some(kid) = daten.get("kid").and_then(Value::as_str) else {
         return false;
     };
@@ -113,11 +117,15 @@ impl Signierer for Ed25519Signierer {
     }
 }
 
-/// `daten` with `kid` set to the key of `s`, signed: the whole document.
+/// `daten` with `kid` set to the key of `s`, signed: the whole document. `None` for data with an integer beyond
+/// 2^53 - 1.
 #[must_use]
 pub fn unterschreiben(mut daten: Map<String, Value>, s: &dyn Signierer) -> Option<Value> {
     daten.insert("kid".into(), Value::String(s.kid().to_owned()));
     let d = Value::Object(daten);
+    if !zahlen_sicher(&d) {
+        return None;
+    }
     let sig = s.signiere(kanon(&d)?.as_bytes());
     let mut obj = Map::new();
     obj.insert("daten".into(), d);
@@ -210,5 +218,26 @@ mod tests {
         assert!(daten_von(&extra).is_none());
         assert!(daten_von(&json!({"daten": {}, "x": 1})).is_none());
         assert!(daten_von(&json!({"daten": 1, "signatur": 1})).is_none());
+    }
+
+    /// Two integers above 2^53 - 1 share one canonical form: such data is neither signed nor accepted.
+    #[test]
+    fn unsafe_numbers_are_never_signed() {
+        let s = Ed25519Signierer::aus_seed("anker-1", [1; 32]);
+        let liste = BTreeMap::from([("anker-1".to_owned(), s.oeffentlich())]);
+        let mut d = Map::new();
+        d.insert("kern_fassung".into(), json!(9_007_199_254_740_991_u64));
+        let gut = unterschreiben(d.clone(), &s).expect("signed");
+        assert!(signiert(&gut, &liste, &Ed25519));
+        d.insert("kern_fassung".into(), json!(9_007_199_254_740_992_u64));
+        assert_eq!(unterschreiben(d.clone(), &s), None);
+        // signed by hand over the canonical bytes: the check refuses it all the same
+        d.insert("kid".into(), json!("anker-1"));
+        let bytes = crate::json::kanon(&json!(d)).expect("canonical");
+        let roh = json!({"daten": d, "signatur": s.signiere(bytes.as_bytes())});
+        assert!(!signiert(&roh, &liste, &Ed25519));
+        let mut tief = Map::new();
+        tief.insert("bauschein".into(), json!({"daten": {"ab_ms": u64::MAX}}));
+        assert_eq!(unterschreiben(tief, &s), None);
     }
 }

@@ -119,7 +119,8 @@ def main():
     tabelle = codes_aus_readme(readme)
     for c in sorted(tabelle - benutzt):
         fehler.append("Code %s aus Abschnitt 10 kommt in keinem Fall vor" % c)
-    for c in sorted(benutzt - tabelle):
+    # anker.intern hat keine Zeile der Tabelle (Abschnitt 10, Satz davor), darf aber in einer Erwartung stehen
+    for c in sorted(benutzt - tabelle - {"anker.intern"}):
         fehler.append("Code %s steht nicht in Abschnitt 10" % c)
     katalog = lesen(HIER / "mutanten.json")
     gefangen = 0

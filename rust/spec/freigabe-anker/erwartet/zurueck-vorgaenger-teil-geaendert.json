@@ -1,0 +1,12 @@
+{
+ "antwort": {
+  "ok": false,
+  "code": "anker.mensch_noetig"
+ },
+ "zeilen": [
+  "kern.abgelehnt:anker.mensch_noetig"
+ ],
+ "zustand": {
+  "bestaetigt_teile": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+ }
+}

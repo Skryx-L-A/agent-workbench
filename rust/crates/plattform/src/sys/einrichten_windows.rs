@@ -171,6 +171,25 @@ unsafe extern "system" {
         dacl: *const c_void,
         sacl: *const c_void,
     ) -> u32;
+    fn FwpmProviderGetSecurityInfoByKey0(
+        engine: Handle,
+        schluessel: *const Guid,
+        teile: u32,
+        besitzer: *mut *mut c_void,
+        gruppe: *mut *mut c_void,
+        dacl: *mut *mut c_void,
+        sacl: *mut *mut c_void,
+        sd: *mut *mut c_void,
+    ) -> u32;
+    fn FwpmProviderSetSecurityInfoByKey0(
+        engine: Handle,
+        schluessel: *const Guid,
+        teile: u32,
+        besitzer: *const c_void,
+        gruppe: *const c_void,
+        dacl: *const c_void,
+        sacl: *const c_void,
+    ) -> u32;
     fn FwpmSubLayerGetSecurityInfoByKey0(
         engine: Handle,
         schluessel: *const Guid,
@@ -1323,6 +1342,16 @@ impl System for WinEinrichtung {
                 Objekt::Engine => {
                     FwpmEngineGetSecurityInfo0(e, DACL, o, g, &raw mut dacl, s, &raw mut sd)
                 }
+                Objekt::Provider => FwpmProviderGetSecurityInfoByKey0(
+                    e,
+                    std::ptr::null(),
+                    DACL,
+                    o,
+                    g,
+                    &raw mut dacl,
+                    s,
+                    &raw mut sd,
+                ),
                 Objekt::Unterschichten => FwpmSubLayerGetSecurityInfoByKey0(
                     e,
                     std::ptr::null(),
@@ -1401,6 +1430,9 @@ impl System for WinEinrichtung {
         let rc = unsafe {
             match objekt {
                 Objekt::Engine => FwpmEngineSetSecurityInfo0(e, DACL, o, g, liste, s),
+                Objekt::Provider => {
+                    FwpmProviderSetSecurityInfoByKey0(e, std::ptr::null(), DACL, o, g, liste, s)
+                }
                 Objekt::Unterschichten => {
                     FwpmSubLayerSetSecurityInfoByKey0(e, std::ptr::null(), DACL, o, g, liste, s)
                 }

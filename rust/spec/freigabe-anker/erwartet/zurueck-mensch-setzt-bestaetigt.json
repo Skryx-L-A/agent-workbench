@@ -1,0 +1,15 @@
+{
+ "antwort": {
+  "ok": true,
+  "ergebnis": "bestaetigt",
+  "kennung": "as-1799999000000-1",
+  "ab_ms": 1800000000000,
+  "bis_ms": 1800000900000
+ },
+ "zeilen": [
+  "kern.bestaetigt"
+ ],
+ "zustand": {
+  "bestaetigt_teile": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+ }
+}

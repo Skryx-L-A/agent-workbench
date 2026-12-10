@@ -1,0 +1,384 @@
+{
+ "beschreibung": "Hook-Eintrag nennt den Befehl über wscript mit einem Skript",
+ "programm": "pruefbefehl",
+ "plattform": "windows",
+ "gebaut": false,
+ "lage": {
+  "jetzt_ms": 1800000000000,
+  "laden_ms": 1799999000000,
+  "stamm": {
+   "fassung": 1,
+   "plattform": "windows",
+   "hauptzweig": "main",
+   "anker_konto": "anker",
+   "orchestrator_konto": "orchestrator",
+   "orchestrator_bestaetigt": true,
+   "orchestrator_arten": [
+    "werkzeug.befehl"
+   ],
+   "freigabe_arten": [
+    "werkzeug.befehl",
+    "export.kunde"
+   ],
+   "schluessel": {
+    "bau": [
+     "bau-1"
+    ],
+    "anker": [
+     "anker-1"
+    ]
+   },
+   "geraete": {
+    "g-1": {
+     "person": "ps_000000000000000000000000000000a1"
+    }
+   },
+   "gesperrt": [],
+   "wartefrist_ms": 0,
+   "schein_frist_ms": 900000,
+   "rp_id": "werkbank.localhost",
+   "origin": "https://werkbank.localhost"
+  },
+  "rechte": {
+   "stamm": {
+    "besitzer": "admin",
+    "schreibbar": [
+     "system",
+     "admin"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "schluessel": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "schluessel.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     }
+    ]
+   },
+   "zustand": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0700",
+    "dateien": [
+     {
+      "name": "dienst.json",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0600"
+     },
+     {
+      "name": "pakete",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0700",
+      "ordner": true
+     }
+    ]
+   },
+   "kette": {
+    "besitzer": "anker",
+    "lesbar": [
+     "anker",
+     "alle"
+    ],
+    "schreibbar": [
+     "anker"
+    ],
+    "verweis": false,
+    "vorfahren": "ok",
+    "modus": "0755",
+    "dateien": [
+     {
+      "name": "anker.jsonl",
+      "besitzer": "anker",
+      "lesbar": [
+       "anker",
+       "alle"
+      ],
+      "schreibbar": [
+       "anker"
+      ],
+      "verweis": false,
+      "modus": "0644"
+     }
+    ]
+   }
+  },
+  "zustand": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "96b31f79052e8e71740d3bb3f38601ef7b857e60fd6caa34ae4da931d213aa43",
+    "kern_fassung": 41,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "windows",
+      "kern_fassung": 41,
+      "paket_sha256": "96b31f79052e8e71740d3bb3f38601ef7b857e60fd6caa34ae4da931d213aa43",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "ae08e1cb8c497e219ed0e1f43d87bb7dc377538b5a9fc95586848e8e948978d5"
+     }
+    }
+   },
+   "vorgaenger": {
+    "paket_sha256": "85802a2c6ba2da121e5dd8a9079d78cc3302c56c9e3edefbacccb2c0c7f8031d",
+    "kern_fassung": 40,
+    "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+    "bauschein": {
+     "daten": {
+      "art": "bauschein",
+      "fassung": 1,
+      "kid": "bau-1",
+      "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+      "zweig": "main",
+      "plattform": "windows",
+      "kern_fassung": 40,
+      "paket_sha256": "85802a2c6ba2da121e5dd8a9079d78cc3302c56c9e3edefbacccb2c0c7f8031d",
+      "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+     },
+     "signatur": {
+      "kid": "bau-1",
+      "von": "bau-1",
+      "ueber": "ac2c29340dd9f49e3ca61087d851875165ecb4a791de0641a8baa973e881f720"
+     }
+    }
+   },
+   "archiv": [
+    {
+     "paket_sha256": "d3ead41cfb4eb0bb1fe8e41b70b4a044104d8a88c27e8a88fa5391d949df64e4",
+     "kern_fassung": 39,
+     "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520",
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "windows",
+       "kern_fassung": 39,
+       "paket_sha256": "d3ead41cfb4eb0bb1fe8e41b70b4a044104d8a88c27e8a88fa5391d949df64e4",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "40f28ce5748c2512cdd86d26bf6920910918a3e52320eec75c3c9e9ffb2ec946"
+      }
+     }
+    }
+   ],
+   "nonces": [],
+   "geraete_zaehler": {
+    "g-1": 7
+   },
+   "freigaben": [],
+   "schein_zaehler": 0,
+   "scheine": [],
+   "abbrueche": [],
+   "nonce_zaehler": 0,
+   "bestaetigt_teile": null,
+   "offene_nonces": [
+    {
+     "nonce": "0123456789abcdef0123456789abcdef",
+     "art": "kern.bestaetigen",
+     "bezug": "b1133779e69a4be356a71ba07dce778ce14a0985fde9321bb989b64213561dd7",
+     "konto": "person",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000a2b",
+     "art": "kern.zurueck",
+     "bezug": "85802a2c6ba2da121e5dd8a9079d78cc3302c56c9e3edefbacccb2c0c7f8031d",
+     "konto": "person",
+     "ausgestellt_ms": 1799999995000
+    },
+    {
+     "nonce": "00000000000000000000000000000e3c",
+     "art": "freigabe.erteilen",
+     "konto": "person",
+     "bezug": "0da26b0a8c072df16e6202b9de9eeab91121c370a011e34bb9f446ec3caf5df2",
+     "ausgestellt_ms": 1799999995000
+    }
+   ]
+  },
+  "zustand_ausroller": {
+   "hoechste_fassung": 41,
+   "laufend": {
+    "paket_sha256": "96b31f79052e8e71740d3bb3f38601ef7b857e60fd6caa34ae4da931d213aa43",
+    "kern_fassung": 41
+   },
+   "vorgaenger": {
+    "paket_sha256": "85802a2c6ba2da121e5dd8a9079d78cc3302c56c9e3edefbacccb2c0c7f8031d",
+    "kern_fassung": 40
+   },
+   "archiv": [
+    {
+     "paket_sha256": "d3ead41cfb4eb0bb1fe8e41b70b4a044104d8a88c27e8a88fa5391d949df64e4",
+     "kern_fassung": 39
+    }
+   ],
+   "verbraucht": []
+  },
+  "pakete": {
+   "kern-42": {
+    "inhalt": "kern 42 windows",
+    "regulaer": true,
+    "verweis": false
+   }
+  },
+  "schein": {
+   "rechte": {
+    "besitzer": "anker",
+    "regulaer": true,
+    "verweis": false
+   },
+   "groesse": 1400,
+   "inhalt": {
+    "daten": {
+     "art": "ausrollschein",
+     "fassung": 1,
+     "kid": "anker-1",
+     "kennung": "as-1799999000000-1",
+     "aktion": "ausrollen",
+     "paket_sha256": "b1133779e69a4be356a71ba07dce778ce14a0985fde9321bb989b64213561dd7",
+     "kern_fassung": 42,
+     "ab_ms": 1800000000000,
+     "bis_ms": 1800000900000,
+     "bauschein": {
+      "daten": {
+       "art": "bauschein",
+       "fassung": 1,
+       "kid": "bau-1",
+       "quelle": "12563345c1b77295454eb52fdd89282c215cf4fc",
+       "zweig": "main",
+       "plattform": "windows",
+       "kern_fassung": 42,
+       "paket_sha256": "b1133779e69a4be356a71ba07dce778ce14a0985fde9321bb989b64213561dd7",
+       "anker_teile_sha256": "da69ca9ef0fa6bb0fe560f7b12c99b6675a2e4deb269f79153ce43434abea520"
+      },
+      "signatur": {
+       "kid": "bau-1",
+       "von": "bau-1",
+       "ueber": "195a086e2c06271d22754f62c24be78b255ae28617482f87e9ba84aefb411f93"
+      }
+     }
+    },
+    "signatur": {
+     "kid": "anker-1",
+     "von": "anker-1",
+     "ueber": "3dccedd901d439145d70a4a28376288fd429b1e26cbbff6d0bf9e81136339440"
+    }
+   }
+  },
+  "paketkopie": {
+   "inhalt": "kern 42 windows"
+  },
+  "abbrueche": [],
+  "installer_rc": 0,
+  "nachpruefung_rc": 0,
+  "heim": {},
+  "person": {
+   "pfad": [
+    "/usr/bin",
+    "/bin"
+   ],
+   "programme": {},
+   "konfig": {}
+  },
+  "ausloeser_umgebung": {},
+  "endpunkt": {
+   "erreichbar": true,
+   "server_konto": "anker"
+  },
+  "einrichtung": {
+   "hook_programm": {
+    "besitzer": "admin",
+    "schreibbar": [
+     "system",
+     "admin"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "regeldatei": {
+    "besitzer": "admin",
+    "schreibbar": [
+     "system",
+     "admin"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_eintrag": {
+    "besitzer": "admin",
+    "schreibbar": [
+     "system",
+     "admin"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "harness_programm": {
+    "besitzer": "admin",
+    "schreibbar": [
+     "system",
+     "admin"
+    ],
+    "verweis": false,
+    "vorfahren": "ok"
+   },
+   "hook_befehl": "C:\\Windows\\System32\\wscript.exe C:\\Users\\p\\x.js",
+   "installationsordner": "C:\\Programme\\agent-workbench\\"
+  }
+ },
+ "handlung": {}
+}

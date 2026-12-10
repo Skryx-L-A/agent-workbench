@@ -51,9 +51,16 @@ pub fn dienst_eigen(r: &Rechte, konto: &str) -> bool {
         && r.vorfahren_ok
 }
 
+/// The rule of the chain of the service (section 3.2): owner the service account, only it writes, no link, ancestors after
+/// R-ROOT; any account may read.
+#[must_use]
+pub fn dienst_schreibt(r: &Rechte, konto: &str) -> bool {
+    r.besitzer == konto && r.schreibbar.iter().all(|k| k == konto) && !r.verweis && r.vorfahren_ok
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Konten, KontoArt, Rechte, dienst_eigen, root_eigen};
+    use super::{Konten, KontoArt, Rechte, dienst_eigen, dienst_schreibt, root_eigen};
 
     struct K;
     impl Konten for K {
@@ -117,6 +124,33 @@ mod tests {
             "anker"
         ));
         assert!(!dienst_eigen(
+            &Rechte {
+                vorfahren_ok: false,
+                ..r("anker", &[], &[])
+            },
+            "anker"
+        ));
+    }
+
+    #[test]
+    fn chain_rule() {
+        assert!(dienst_schreibt(
+            &r("anker", &["anker"], &["anker", "alle"]),
+            "anker"
+        ));
+        assert!(!dienst_schreibt(&r("root", &["anker"], &[]), "anker"));
+        assert!(!dienst_schreibt(
+            &r("anker", &["anker", "person"], &[]),
+            "anker"
+        ));
+        assert!(!dienst_schreibt(
+            &Rechte {
+                verweis: true,
+                ..r("anker", &[], &[])
+            },
+            "anker"
+        ));
+        assert!(!dienst_schreibt(
             &Rechte {
                 vorfahren_ok: false,
                 ..r("anker", &[], &[])

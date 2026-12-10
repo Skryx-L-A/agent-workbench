@@ -17,6 +17,8 @@ JETZT = 1800000000000
 LADEN = 1799999000000
 FRIST = 900000
 PS = "ps_000000000000000000000000000000a1"
+RP_ID = "werkbank.localhost"
+ORIGIN = "https://werkbank.localhost"
 
 
 def kanon(wert):
@@ -54,11 +56,14 @@ def bauschein(fassung, plattform="linux", zweig="main", kid="bau-1", von=None, t
 
 
 def ausrollschein(fassung, aktion="ausrollen", kennung=None, ab=JETZT, bis=JETZT + FRIST, plattform="linux", kid="anker-1",
-                  von=None, bau=None):
+                  von=None, bau=None, ausgang=None):
     bau = bau or bauschein(fassung, plattform)
     daten = {"art": "ausrollschein", "fassung": 1, "kid": kid, "kennung": kennung or "as-%d-1" % LADEN,
              "aktion": aktion, "paket_sha256": bau["daten"]["paket_sha256"], "kern_fassung": fassung,
              "ab_ms": ab, "bis_ms": bis, "bauschein": bau}
+    if aktion == "zurueck":
+        # der Rückweg bindet den laufenden Stand beim Ausstellen (README 7.3)
+        daten["von_paket_sha256"] = ausgang or sha(inhalt(41, plattform))
     return signiert(daten, kid, von)
 
 
@@ -81,6 +86,17 @@ ROOT_RECHTE_WIN = {"besitzer": "admin", "schreibbar": ["system", "admin"], "verw
 EINGANG = "kern-42"
 
 
+def dienst_datei(name):
+    return {"name": name, "besitzer": "anker", "lesbar": ["anker"], "schreibbar": ["anker"], "verweis": False,
+            "modus": "0600"}
+
+
+def dienst_ablage(datei):
+    """Ein Ordner des Dienstes nach R-DIENST (README 3.2): Ordner 0700, Dateien 0600."""
+    return {"besitzer": "anker", "lesbar": ["anker"], "schreibbar": ["anker"], "verweis": False, "vorfahren": "ok",
+            "modus": "0700", "dateien": [dienst_datei(datei)]}
+
+
 def basis(plattform="linux"):
     root = ROOT_RECHTE_WIN if plattform == "windows" else ROOT_RECHTE
     return {
@@ -91,23 +107,28 @@ def basis(plattform="linux"):
             "orchestrator_konto": "orchestrator", "orchestrator_bestaetigt": True,
             "orchestrator_arten": ["werkzeug.befehl"], "freigabe_arten": ["werkzeug.befehl", "export.kunde"],
             "schluessel": {"bau": ["bau-1"], "anker": ["anker-1"]}, "geraete": {"g-1": {"person": PS}},
-            "gesperrt": [], "wartefrist_ms": 0, "schein_frist_ms": FRIST,
+            "gesperrt": [], "wartefrist_ms": 0, "schein_frist_ms": FRIST, "rp_id": RP_ID, "origin": ORIGIN,
         },
         "rechte": {
             "stamm": dict(root),
-            "schluessel": {"besitzer": "anker", "lesbar": ["anker"], "schreibbar": ["anker"], "verweis": False,
-                           "vorfahren": "ok"},
+            "schluessel": dienst_ablage("schluessel.json"),
+            "zustand": dict(dienst_ablage("dienst.json"),
+                            dateien=[dienst_datei("dienst.json"), dict(dienst_datei("pakete"), ordner=True,
+                                                                       modus="0700")]),
+            "kette": {"besitzer": "anker", "lesbar": ["anker", "alle"], "schreibbar": ["anker"], "verweis": False,
+                      "vorfahren": "ok", "modus": "0755",
+                      "dateien": [dict(dienst_datei("anker.jsonl"), lesbar=["anker", "alle"], modus="0644")]},
         },
         "zustand": {
             "hoechste_fassung": 41, "laufend": stand(41, plattform), "vorgaenger": stand(40, plattform),
             "archiv": [stand(39, plattform)], "nonces": [], "geraete_zaehler": {"g-1": 7}, "freigaben": [],
-            "schein_zaehler": 0, "scheine": [], "abbrueche": [], "nonce_zaehler": 0,
+            "schein_zaehler": 0, "scheine": [], "abbrueche": [], "nonce_zaehler": 0, "bestaetigt_teile": None,
             "offene_nonces": [
-                {"nonce": NONCE, "art": "kern.bestaetigen", "bezug": sha(inhalt(42, plattform)),
+                {"nonce": NONCE, "art": "kern.bestaetigen", "bezug": sha(inhalt(42, plattform)), "konto": "person",
                  "ausgestellt_ms": JETZT - 5000},
-                {"nonce": NONCE_Z, "art": "kern.zurueck", "bezug": sha(inhalt(40, plattform)),
+                {"nonce": NONCE_Z, "art": "kern.zurueck", "bezug": sha(inhalt(40, plattform)), "konto": "person",
                  "ausgestellt_ms": JETZT - 5000},
-                {"nonce": NONCE_E, "art": "freigabe.erteilen",
+                {"nonce": NONCE_E, "art": "freigabe.erteilen", "konto": "person",
                  "bezug": sha({"art": "export.kunde", "digest": DIGEST}), "ausgestellt_ms": JETZT - 5000},
             ],
         },
@@ -130,7 +151,8 @@ def basis(plattform="linux"):
             "hook_programm": dict(root), "regeldatei": dict(root), "hook_eintrag": dict(root),
             "harness_programm": dict(root),
             "hook_befehl": {"linux": "/usr/lib/werkbank/werkbank-gate", "macos": "/Library/Werkbank/bin/wb-gate",
-                            "windows": "%ProgramFiles%\\agent-workbench\\bin\\wb-gate.exe"}[plattform],
+                            "windows": "C:\\Programme\\agent-workbench\\bin\\wb-gate.exe"}[plattform],
+            **({"installationsordner": "C:\\Programme\\agent-workbench\\"} if plattform == "windows" else {}),
         },
     }
 
@@ -154,9 +176,13 @@ def fall(name, beschreibung, programm, lage, handlung, erwartet, plattform=None,
     ERWARTET[name] = erwartet
 
 
-def nachweis(art, bezug, nonce=NONCE, geraet="g-1", zaehler=8, up=True, uv=True, klasse="geraet", von=None):
-    return {"klasse": klasse, "geraet": geraet, "von": von or geraet, "up": up, "uv": uv, "zaehler": zaehler,
-            "herausforderung_sha256": sha({"art": art, "bezug": bezug, "nonce": nonce})}
+def nachweis(art, bezug, nonce=NONCE, geraet="g-1", zaehler=8, up=True, uv=True, klasse="geraet", von=None,
+             rp_id=RP_ID, origin=ORIGIN, cross_origin=None):
+    n = {"klasse": klasse, "geraet": geraet, "von": von or geraet, "up": up, "uv": uv, "zaehler": zaehler,
+         "herausforderung_sha256": sha({"art": art, "bezug": bezug, "nonce": nonce}), "rp_id": rp_id, "origin": origin}
+    if cross_origin is not None:
+        n["cross_origin"] = cross_origin
+    return n
 
 
 def bestaetigen(**mehr):
@@ -273,7 +299,7 @@ fall("bestaetigen-nachweis-fremdes-geraet", "Gerät nicht im Ankerstamm eingetra
 
 def nonce_lage(alter=5000, bezug=None, art="kern.bestaetigen"):
     lage = basis()
-    lage["zustand"]["offene_nonces"][0] = {"nonce": NONCE, "art": art, "bezug": bezug or P42,
+    lage["zustand"]["offene_nonces"][0] = {"nonce": NONCE, "art": art, "bezug": bezug or P42, "konto": "person",
                                            "ausgestellt_ms": JETZT - alter}
     return lage
 
@@ -449,8 +475,8 @@ lage["rechte"]["stamm"]["vorfahren"] = "schreibbar"
 fall("start-stamm-vorfahr-schreibbar", "ein Vorfahr des Ankerstamms ist für die Person schreibbar", "start", lage,
      dict(START), {"exit": 78, "code": "anker.stamm_rechte"})
 lage = basis()
-lage["rechte"]["schluessel"] = {"besitzer": "person", "lesbar": ["person"], "schreibbar": ["person"], "verweis": False,
-                                "vorfahren": "ok"}
+lage["rechte"]["schluessel"] = dict(dienst_ablage("schluessel.json"), besitzer="person", lesbar=["person"],
+                                    schreibbar=["person"])
 fall("start-schluessel-person", "Freigabeschlüssel gehört dem Agentenbenutzer", "start", lage, dict(START),
      {"exit": 78, "code": "anker.schluessel_rechte"}, pflicht=["N2", "BESITZER"])
 lage = basis()
@@ -548,7 +574,7 @@ fall("ausroller-zurueck-nicht-vorgaenger", "Rückweg auf einen älteren Stand", 
 lage = basis()
 lage["zustand_ausroller"]["laufend"] = stand_kurz(40)
 lage["zustand_ausroller"]["vorgaenger"] = None
-lage["schein"]["inhalt"] = ausrollschein(39, aktion="zurueck")
+lage["schein"]["inhalt"] = ausrollschein(39, aktion="zurueck", ausgang=sha(inhalt(40)))
 lage["paketkopie"]["inhalt"] = inhalt(39)
 fall("ausroller-zurueck-zweimal", "zweiter Rückweg nach einem Rückweg", "ausroller", lage, {"argumente": []},
      roll_nein("anker.rueckweg", laufend=40, vorgaenger=None), pflicht=["RUECKSCHRITT"])
@@ -655,6 +681,245 @@ lage["einrichtung"]["harness_programm"] = {"besitzer": "person", "schreibbar": [
 fall("pruefbefehl-harness-person", "Harness liegt im Heim und gehört der Person", "pruefbefehl", lage, {},
      {"exit": 1, "codes": ["anker.harness_ungebunden"]})
 
+# ------------------------------------------------------------------ Befunde des Sicherheitsreviews von Schnitt 1
+# Entscheid des Vertragsinhabers vom 08.12.2026 (README 6.3, 7.3 bis 7.5, 8.2, 8.3, 3.1).
+
+P43 = sha(inhalt(43))
+TEILE_ALT = TEILE_A
+lage = basis()
+lage["pakete"]["kern-43"] = {"inhalt": inhalt(43), "regulaer": True, "verweis": False}
+lage["zustand"]["hoechste_fassung"] = 42
+lage["zustand"]["bestaetigt_teile"] = TEILE_B
+fall("bestaetigen-ankerteile-zurueckgesetzt", "Ein Mensch bestätigte zuletzt neue Ankerteile; der laufende Stand trägt "
+     "noch die alten. Der Orchestrator allein bestätigt einen Stand mit den alten Teilen (Rücknahme ohne Menschen)",
+     "dienst", lage, {"peer": ORCH, "anfrage": bestaetigen(paket="kern-43", bauschein=bauschein(43, teile=TEILE_ALT))},
+     abgelehnt("anker.mensch_noetig"))
+lage = basis()
+lage["zustand"]["bestaetigt_teile"] = TEILE_A
+fall("bestaetigen-ankerteile-wie-bestaetigt", "Laufender und zuletzt bestätigter Stand haben dieselben Ankerteile: der "
+     "Orchestrator bestätigt allein", "dienst", lage, {"peer": ORCH, "anfrage": bestaetigen()}, ok_bestaetigt())
+lage = basis()
+lage["zustand"]["vorgaenger"] = stand(40, teile=TEILE_B)
+fall("zurueck-ankerteile-anders", "Vorgänger hat andere Ankerteile als der laufende Stand: Rückweg nur mit Menschen",
+     "dienst", lage, {"peer": ORCH, "anfrage": zurueck(P40)}, abgelehnt("anker.mensch_noetig"))
+lage = basis()
+lage["zustand"]["vorgaenger"] = stand(40, teile=TEILE_B)
+fall("zurueck-ankerteile-anders-mensch", "Vorgänger mit anderen Ankerteilen, Rückweg mit Geräte-Nachweis", "dienst", lage,
+     {"peer": PERSON, "anfrage": zurueck(P40, nachweis=nachweis("kern.zurueck", P40, nonce=NONCE_Z), nonce=NONCE_Z)},
+     ok_bestaetigt())
+lage = basis()
+lage["zustand"]["schein_zaehler"] = 1
+lage["zustand"]["scheine"] = [{"kennung": "as-%d-1" % LADEN, "aktion": "zurueck", "paket_sha256": P40, "kern_fassung": 40,
+                               "ab_ms": JETZT - 1000, "bis_ms": JETZT - 1000 + FRIST}]
+fall("zurueck-zweiter-schein", "Für dasselbe Ziel liegt schon ein offener Rückweg-Schein: kein zweiter", "dienst", lage,
+     {"peer": ORCH, "anfrage": zurueck(P40)}, abgelehnt("anker.rueckweg"))
+lage = basis()
+lage["zustand"]["schein_zaehler"] = 1
+lage["zustand"]["scheine"] = [{"kennung": "as-%d-1" % LADEN, "aktion": "zurueck", "paket_sha256": P40, "kern_fassung": 40,
+                               "ab_ms": JETZT - FRIST, "bis_ms": JETZT}]
+fall("zurueck-schein-abgelaufen", "Der frühere Rückweg-Schein ist abgelaufen: ein neuer gilt", "dienst", lage,
+     {"peer": ORCH, "anfrage": zurueck(P40)}, ok_bestaetigt(2))
+lage = basis()
+lage["zustand_ausroller"]["laufend"] = stand_kurz(43)
+lage["zustand_ausroller"]["vorgaenger"] = stand_kurz(40)
+lage["zustand_ausroller"]["hoechste_fassung"] = 43
+lage["schein"]["inhalt"] = ausrollschein(40, aktion="zurueck")
+lage["paketkopie"]["inhalt"] = inhalt(40)
+fall("ausroller-zurueck-ausgang-alt", "Rückweg-Schein, ausgestellt bei laufendem Stand 41; inzwischen läuft 43 mit "
+     "Vorgänger 40", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.rueckweg", laufend=43, vorgaenger=40, hoechste=43))
+lage = basis()
+lage["nachpruefung_rc"] = 1
+lage["neuinstallation_rc"] = 1
+fall("ausroller-neuinstallation-scheitert", "Nachprüfung rot, und die Neuinstallation des laufenden Stands scheitert "
+     "auch: Exit 70, Kennung verbraucht", "ausroller", lage, {"argumente": []},
+     roll_nein("anker.intern", exit_code=70,
+               aufrufe=["/usr/bin/dpkg", "/usr/bin/werkbank-pruefen", "/usr/bin/dpkg"]))
+for name, paket, text in (("bestaetigen-paket-pfad", "../geheim/anker.key", "Pfad aus dem Eingang hinaus"),
+                          ("bestaetigen-paket-punkte", "..", "Name .."),
+                          ("bestaetigen-paket-absolut", "/etc/shadow", "absoluter Pfad"),
+                          ("bestaetigen-paket-lang", "k" * 129, "Name mit 129 Zeichen")):
+    fall(name, "Paket im Eingang mit " + text + ", von der Person ohne Nachweis: abgelehnt vor jedem Zugriff auf "
+         "den Eingang", "dienst", basis(), {"peer": PERSON, "anfrage": bestaetigen(paket=paket)},
+         abgelehnt("anker.eingabe_ungueltig"))
+lage = basis()
+lage["pakete"]["k" * 128] = lage["pakete"][EINGANG]
+fall("bestaetigen-paket-name-128", "Paket mit Namen von genau 128 Zeichen", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen(paket="k" * 128)}, ok_bestaetigt())
+
+
+def stamm_lage(**aenderung):
+    lage = basis()
+    lage["stamm"].update(aenderung)
+    return lage
+
+
+for name, aenderung, text in (
+        ("start-stamm-schluessel-zwei-rollen", {"schluessel": {"bau": ["bau-1"], "anker": ["bau-1"]}},
+         "derselbe Schlüssel als Bau- und als Ankerschlüssel"),
+        ("start-stamm-schluessel-als-geraet", {"geraete": {"bau-1": {"person": PS}}},
+         "der Bau-Schlüssel ist auch als Gerät eingetragen"),
+        ("start-stamm-kid-leer", {"schluessel": {"bau": [""], "anker": ["anker-1"]}}, "leere Kennung eines Schlüssels"),
+        ("start-stamm-arten-ausserhalb", {"orchestrator_arten": ["werkzeug.befehl", "loeschen.alles"]},
+         "orchestrator_arten nennt eine Art außerhalb von freigabe_arten"),
+        ("start-stamm-zahl-zu-gross", {"wartefrist_ms": 2 ** 53}, "wartefrist_ms über 2^53 - 1"),
+        ("start-stamm-ohne-rp-id", {"rp_id": ""}, "rp_id leer")):
+    fall(name, "Ankerstamm ungültig: " + text, "start", stamm_lage(**aenderung), dict(START),
+         {"exit": 78, "code": "anker.stamm_ungueltig"})
+lage = basis()
+del lage["stamm"]["origin"]
+fall("start-stamm-ohne-origin", "Ankerstamm ohne origin (WebAuthn-Bindung der Geräte)", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.stamm_ungueltig"})
+lage = basis()
+lage["rechte"]["zustand"]["dateien"][0]["lesbar"] = ["anker", "person"]
+fall("start-zustand-lesbar", "Zustandsdatei des Dienstes für die Person lesbar", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.ablage_rechte"})
+lage = basis()
+lage["rechte"]["zustand"]["schreibbar"] = ["anker", "person"]
+fall("start-zustand-schreibbar", "Zustandsordner des Dienstes für die Person schreibbar", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.ablage_rechte"})
+lage = basis()
+lage["rechte"]["zustand"]["dateien"][0]["modus"] = "0640"
+fall("start-zustand-modus", "Zustandsdatei mit Modus 0640 statt 0600", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.ablage_rechte"})
+lage = basis()
+lage["rechte"]["kette"]["dateien"][0]["schreibbar"] = ["anker", "person"]
+fall("start-kette-schreibbar", "Kette des Dienstes für die Person schreibbar", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.ablage_rechte"})
+lage = basis()
+lage["rechte"]["schluessel"]["dateien"][0]["modus"] = "0644"
+fall("start-schluessel-datei-modus", "Schlüsseldatei mit Modus 0644", "start", lage, dict(START),
+     {"exit": 78, "code": "anker.schluessel_rechte"})
+lage = basis()
+for i in range(16):
+    lage["zustand"]["offene_nonces"].append({"nonce": "%032x" % (0xb00 + i), "art": "kern.zurueck", "bezug": "x" * 128,
+                                             "konto": "person", "ausgestellt_ms": JETZT - 60000 + i})
+fall("anfordern-zu-viele", "Die Person hat schon 16 offene Herausforderungen (die ältesten genau 60000 ms alt)",
+     "dienst", lage, {"peer": PERSON, "anfrage": {"op": "nachweis.anfordern", "art": "kern.zurueck", "bezug": "x"}},
+     frei("anker.zu_viele"))
+lage = basis()
+for i in range(16):
+    lage["zustand"]["offene_nonces"].append({"nonce": "%032x" % (0xb00 + i), "art": "kern.zurueck", "bezug": "x" * 128,
+                                             "konto": "person", "ausgestellt_ms": JETZT - 60001})
+fall("anfordern-abgelaufene-zaehlen-nicht", "16 Herausforderungen der Person sind älter als 60000 ms: sie zählen nicht",
+     "dienst", lage, {"peer": PERSON, "anfrage": {"op": "nachweis.anfordern", "art": "kern.zurueck", "bezug": "x"}},
+     {"antwort": {"ok": True, "ergebnis": "herausforderung", "nonce": "%032x" % 1, "ausgestellt_ms": JETZT},
+      "zeilen": []})
+lage = basis()
+for i in range(16):
+    lage["zustand"]["offene_nonces"].append({"nonce": "%032x" % (0xb00 + i), "art": "kern.zurueck", "bezug": "x" * 128,
+                                             "konto": "orchestrator", "ausgestellt_ms": JETZT - 100})
+fall("anfordern-anderes-konto", "16 offene Herausforderungen eines anderen Kontos begrenzen die Person nicht", "dienst",
+     lage, {"peer": PERSON, "anfrage": {"op": "nachweis.anfordern", "art": "kern.zurueck", "bezug": "x"}},
+     {"antwort": {"ok": True, "ergebnis": "herausforderung", "nonce": "%032x" % 1, "ausgestellt_ms": JETZT},
+      "zeilen": []})
+fall("bestaetigen-nachweis-andere-gegenstelle", "Assertion desselben Geräts für eine andere Gegenstelle (rpId)", "dienst",
+     basis(), {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42,
+                                                                        rp_id="evil.example"), nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-anderer-ursprung", "Assertion mit fremdem origin", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, origin="https://evil.example"),
+                                             nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+fall("bestaetigen-nachweis-cross-origin", "Assertion mit crossOrigin true", "dienst", basis(),
+     {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, cross_origin=True),
+                                             nonce=NONCE)},
+     abgelehnt("anker.nachweis_ungueltig"))
+
+for name, plattform, befehl, text in (
+        ("pruefbefehl-hook-env", "linux", "/usr/bin/env werkbank-gate", "über env, Suche über PATH"),
+        ("pruefbefehl-hook-shell", "linux", "/bin/sh -c werkbank-gate", "über eine Shell"),
+        ("pruefbefehl-hook-laufwerk-unix", "macos", "a:\\gate", "als Laufwerkspfad unter macOS (ein Name im PATH)"),
+        ("pruefbefehl-hook-variable-unix", "linux", "/usr/lib/werkbank/werkbank-gate $HOME/x",
+         "mit einer Umgebungsvariable im Argument"),
+        ("pruefbefehl-hook-variable-windows", "windows", "%ProgramFiles%\\agent-workbench\\bin\\wb-gate.exe",
+         "über eine Umgebungsvariable der Person"),
+        ("pruefbefehl-hook-cmd-windows", "windows", "C:\\Windows\\System32\\cmd.exe /c wb-gate",
+         "über cmd")):
+    lage = basis(plattform)
+    lage["einrichtung"]["hook_befehl"] = befehl
+    fall(name, "Hook-Eintrag nennt den Befehl " + text, "pruefbefehl", lage, {},
+         {"exit": 1, "codes": ["anker.hook_ungebunden"]})
+lage = basis("windows")
+lage["einrichtung"]["hook_befehl"] = "\"C:\\Program Files\\agent-workbench\\bin\\wb-gate.exe\" --vor pre"
+lage["einrichtung"]["installationsordner"] = "C:\\Program Files\\agent-workbench\\"
+fall("pruefbefehl-gebunden-windows-leerzeichen", "Windows: Programm mit Leerzeichen in Anführungszeichen, Argumente "
+     "ohne Erweiterung", "pruefbefehl", lage, {}, {"exit": 0, "codes": []})
+
+# ------------------------------------------------------------------ Befunde des zweiten Reviews
+# Entscheid des Vertragsinhabers vom 08.12.2026 (README 6.3 M2, 8.3 kern.zurueck, 9.4).
+
+
+def zurueck_fall(name, text, bestaetigt, vor_teile, peer, erwartet_antwort, nachher, **mehr):
+    lage = basis()
+    lage["zustand"]["vorgaenger"] = stand(40, teile=vor_teile)
+    lage["zustand"]["bestaetigt_teile"] = bestaetigt
+    e = dict(erwartet_antwort)
+    e["zustand"] = {"bestaetigt_teile": nachher}
+    fall(name, text, "dienst", lage, {"peer": peer, "anfrage": zurueck(P40, **mehr), "beobachte": ["bestaetigt_teile"]},
+         e)
+
+
+zurueck_fall("zurueck-bestaetigt-anders", "Ein Mensch bestätigte zuletzt neue Ankerteile; Vorgänger und laufender Stand "
+             "tragen noch die alten. Der Orchestrator allein nimmt den Rückweg auf die alten Teile (Umweg um Schritt 16)",
+             TEILE_B, TEILE_A, ORCH, abgelehnt("anker.mensch_noetig"), TEILE_B)
+zurueck_fall("zurueck-wie-bestaetigt", "Gegenprobe: Vorgänger, laufender und zuletzt bestätigter Stand haben dieselben "
+             "Teile; der Orchestrator geht allein zurück, die bestätigten Teile bleiben", TEILE_A, TEILE_A, ORCH,
+             ok_bestaetigt(), TEILE_A)
+zurueck_fall("zurueck-ohne-bestaetigt", "Noch keine Teile bestätigt: der Rückweg des Orchestrators setzt sie nicht",
+             None, TEILE_A, ORCH, ok_bestaetigt(), None)
+zurueck_fall("zurueck-vorgaenger-teil-geaendert", "Gegenprobe: ein Teil des Vorgängers ist geändert; kein Rückweg ohne "
+             "Menschen, auch wenn der laufende Stand bestätigt ist", TEILE_A, TEILE_B, ORCH,
+             abgelehnt("anker.mensch_noetig"), TEILE_A)
+zurueck_fall("zurueck-mensch-setzt-bestaetigt", "Ein Mensch nimmt den Rückweg auf die alten Teile; er setzt die "
+             "bestätigten Teile", TEILE_B, TEILE_A, PERSON, ok_bestaetigt(), TEILE_A,
+             nachweis=nachweis("kern.zurueck", P40, nonce=NONCE_Z), nonce=NONCE_Z)
+
+for name, plattform, befehl, text in (
+        ("pruefbefehl-hook-nohup", "linux", "/usr/bin/nohup werkbank-gate", "über nohup"),
+        ("pruefbefehl-hook-timeout", "linux", "/usr/bin/timeout 5 werkbank-gate", "über timeout"),
+        ("pruefbefehl-hook-xargs", "linux", "/usr/bin/xargs werkbank-gate", "über xargs"),
+        ("pruefbefehl-hook-nice", "linux", "/usr/bin/nice werkbank-gate", "über nice"),
+        ("pruefbefehl-hook-sudo", "linux", "/usr/bin/sudo werkbank-gate", "über sudo"),
+        ("pruefbefehl-hook-ksh", "linux", "/bin/ksh -c werkbank-gate", "über ksh"),
+        ("pruefbefehl-hook-tcsh", "linux", "/bin/tcsh -c werkbank-gate", "über tcsh"),
+        ("pruefbefehl-hook-ruby", "linux", "/usr/bin/ruby /tmp/x.rb", "über ruby mit einem Skript"),
+        ("pruefbefehl-hook-node", "linux", "/usr/bin/node /tmp/x.js", "über node mit einem Skript"),
+        ("pruefbefehl-hook-osascript", "macos", "/usr/bin/osascript /tmp/x", "über osascript mit einem Skript"),
+        ("pruefbefehl-hook-ausserhalb-kernordner", "linux", "/usr/local/bin/werkbank-gate",
+         "außerhalb des Kernordners"),
+        ("pruefbefehl-hook-macos-linux-ordner", "macos", "/usr/lib/werkbank/werkbank-gate",
+         "im Kernordner eines anderen Systems"),
+        ("pruefbefehl-hook-wscript", "windows", "C:\\Windows\\System32\\wscript.exe C:\\Users\\p\\x.js",
+         "über wscript mit einem Skript"),
+        ("pruefbefehl-hook-cscript", "windows", "C:\\Windows\\System32\\cscript.exe C:\\x.vbs", "über cscript"),
+        ("pruefbefehl-hook-mshta", "windows", "C:\\Windows\\System32\\mshta.exe x", "über mshta"),
+        ("pruefbefehl-hook-wsl", "windows", "C:\\Windows\\System32\\wsl.exe werkbank-gate", "über wsl"),
+        ("pruefbefehl-hook-rundll32", "windows", "C:\\Windows\\System32\\rundll32.exe x,y", "über rundll32"),
+        ("pruefbefehl-hook-starter-im-ordner", "windows",
+         "C:\\Programme\\agent-workbench\\bin\\cmd.exe /c wb-gate", "über ein cmd im Installationsordner"),
+        ("pruefbefehl-hook-teil-punkt", "windows", "C:\\Programme\\agent-workbench\\bin.\\wb-gate.exe",
+         "mit einem Teil, der auf einen Punkt endet"),
+        ("pruefbefehl-hook-teil-punkte", "windows", "C:\\Programme\\agent-workbench\\...\\wb-gate.exe",
+         "mit einem Teil aus drei Punkten"),
+        ("pruefbefehl-hook-teil-punkte-leer", "windows",
+         "\"C:\\Programme\\agent-workbench\\.. \\wb-gate.exe\"", "mit einem Teil aus zwei Punkten und Leerzeichen"),
+        ("pruefbefehl-hook-teil-leer-ende", "windows", "\"C:\\Programme\\agent-workbench\\bin \\wb-gate.exe\"",
+         "mit einem Teil, der auf ein Leerzeichen endet")):
+    lage = basis(plattform)
+    lage["einrichtung"]["hook_befehl"] = befehl
+    fall(name, "Hook-Eintrag nennt den Befehl " + text, "pruefbefehl", lage, {},
+         {"exit": 1, "codes": ["anker.hook_ungebunden"]})
+for name, ordner, text in (
+        ("pruefbefehl-installationsordner-fehlt", "", "ohne gemessenen Installationsordner"),
+        ("pruefbefehl-installationsordner-laufwerk", "C:\\", "mit dem ganzen Laufwerk als Installationsordner"),
+        ("pruefbefehl-installationsordner-anders", "C:\\Programme\\anderes\\",
+         "mit einem anderen Installationsordner")):
+    lage = basis("windows")
+    lage["einrichtung"]["installationsordner"] = ordner
+    fall(name, "Windows: der Hook-Befehl liegt nicht unter dem Installationsordner (" + text + ")", "pruefbefehl", lage,
+         {}, {"exit": 1, "codes": ["anker.hook_ungebunden"]})
+
 # ------------------------------------------------------------------ Außentests
 
 
@@ -750,12 +1015,34 @@ MUTANTEN = [
     ("M-A29", "Liste gesperrt nicht beachtet", ["bestaetigen-gesperrt", "zurueck-gesperrt", "ausroller-gesperrt"]),
     ("M-A30", "rote Nachprüfung ohne Rückweg", ["ausroller-nachpruefung-rot"]),
     ("M-A31", "Werkzeugpfad aus Konfiguration der Person oder Umgebung", ["ausroller-konfig-umlenkung"]),
-    ("M-A32", "Hook-Befehl ohne Pfad angenommen", ["pruefbefehl-hook-ohne-pfad"]),
+    ("M-A32", "Hook-Befehl ohne Pfad angenommen", ["pruefbefehl-hook-ohne-pfad", "pruefbefehl-hook-env",
+                                                    "pruefbefehl-hook-laufwerk-unix",
+                                                    "pruefbefehl-hook-variable-windows"]),
     ("M-A33", "Höchstalter der Herausforderung nicht geprüft", ["bestaetigen-nachweis-abgelaufen"]),
     ("M-A34", "Herausforderung nicht an Vorgang und Bezug gebunden", ["bestaetigen-nachweis-falsches-ziel",
                                                                       "bestaetigen-nachweis-andere-art"]),
     ("M-A35", "Mindest-Sichtbarkeit nicht geprüft", ["bestaetigen-nachweis-zu-schnell"]),
     ("M-A36", "Rückweg prüft den Nachweis mit eigener, schwächerer Regel", ["zurueck-nachweis-klick"]),
+    ("M-A37", "Schritt 16 vergleicht nur mit dem laufenden, nicht mit dem zuletzt bestätigten Stand",
+     ["bestaetigen-ankerteile-zurueckgesetzt"]),
+    ("M-A38", "Rückweg ohne Vergleich der Ankerteile", ["zurueck-ankerteile-anders"]),
+    ("M-A39", "beliebig viele offene Rückweg-Scheine je Ziel", ["zurueck-zweiter-schein"]),
+    ("M-A40", "Ausroller prüft den Ausgangsstand des Rückwegs nicht", ["ausroller-zurueck-ausgang-alt"]),
+    ("M-A41", "Ergebnis der Neuinstallation in A11 verworfen", ["ausroller-neuinstallation-scheitert"]),
+    ("M-A42", "Name des Pakets ungeprüft an den Eingang", ["bestaetigen-paket-pfad", "bestaetigen-paket-punkte",
+                                                          "bestaetigen-paket-absolut"]),
+    ("M-A43", "keine Höchstzahl offener Herausforderungen", ["anfordern-zu-viele"]),
+    ("M-A44", "Ankerstamm nimmt einen Schlüssel in zwei Rollen an", ["start-stamm-schluessel-zwei-rollen",
+                                                                    "start-stamm-schluessel-als-geraet"]),
+    ("M-A45", "WebAuthn ohne Bindung an rpId und origin", ["bestaetigen-nachweis-andere-gegenstelle",
+                                                          "bestaetigen-nachweis-anderer-ursprung"]),
+    ("M-A46", "Zustand und Kette beim Start nicht geprüft", ["start-zustand-lesbar", "start-kette-schreibbar"]),
+    ("M-A47", "Rückweg des Orchestrators ohne Vergleich mit den zuletzt bestätigten Teilen", ["zurueck-bestaetigt-anders"]),
+    ("M-A48", "Rückweg des Orchestrators setzt die bestätigten Teile", ["zurueck-ohne-bestaetigt"]),
+    ("M-A49", "Hook-Programm außerhalb des Kernordners angenommen", ["pruefbefehl-hook-nohup",
+                                                                     "pruefbefehl-hook-ausserhalb-kernordner",
+                                                                     "pruefbefehl-hook-wscript",
+                                                                     "pruefbefehl-installationsordner-anders"]),
 ]
 
 
