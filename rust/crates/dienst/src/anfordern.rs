@@ -115,14 +115,24 @@ fn route_und_kunde(start: &Value) -> Option<(String, Option<String>)> {
     Some((route, kunde))
 }
 
-/// The start structure of the worker (stage 2, point 2): `route`, `kunde` and `arbeitsordner` of the orchestrator, `harness`,
-/// `modell` and `effort` of the line, fassung 2 without a name. Nothing else of the orchestrator goes over.
+/// The start structure of the worker (stage 2, point 2): `route`, `kunde`, `arbeitsordner` and `projekt` of the orchestrator,
+/// `harness`, `modell` and `effort` of the line, fassung 2 without a name. Nothing else of the orchestrator goes over. The worker
+/// inherits the project of the orchestrator (decision of the orchestrator, 09.12.2026, addendum A85); an orchestrator without a
+/// project (`projekt` missing or `null`) gives a worker without the key, as before. A `projekt` of another type, which the check
+/// of the orchestrator's start never lets through, gives no start (fail closed).
 pub(crate) fn worker_start(orchestrator: &Value, fuer: &Fuer, a: &Anforderung) -> Option<Value> {
     let ordner = orchestrator.get("arbeitsordner")?.as_str()?;
-    Some(
-        json!({"fassung": 2, "harness": a.harness, "modell": a.modell, "route": fuer.route, "kunde": fuer.kunde,
-                "arbeitsordner": ordner, "effort": a.effort, "name": null}),
-    )
+    let projekt = match orchestrator.get("projekt") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(p)) => Some(p.clone()),
+        Some(_) => return None,
+    };
+    let mut start = json!({"fassung": 2, "harness": a.harness, "modell": a.modell, "route": fuer.route, "kunde": fuer.kunde,
+                           "arbeitsordner": ordner, "effort": a.effort, "name": null});
+    if let Some(p) = projekt {
+        start["projekt"] = Value::String(p);
+    }
+    Some(start)
 }
 
 impl Dienst {
@@ -414,6 +424,7 @@ impl Dienst {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use start::Startform as _;
 
     fn a() -> Anforderung {
         Anforderung {
@@ -477,7 +488,7 @@ mod tests {
     }
 
     #[test]
-    fn der_worker_erbt_nur_route_kunde_und_ordner() {
+    fn der_worker_ohne_projekt_erbt_route_kunde_und_ordner() {
         let orchestrator = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel",
                                   "arbeitsordner": "/tmp/p", "effort": "high", "name": "Haupt"});
         let (route, kunde) = route_und_kunde(&orchestrator).expect("route");
@@ -505,6 +516,51 @@ mod tests {
             assert_eq!(route_und_kunde(&falsch), None, "{falsch}");
         }
         assert_eq!(worker_start(&json!({"route": "r"}), &fuer, &a()), None);
+    }
+
+    /// The worker inherits the project of its orchestrator (decision of the orchestrator, 09.12.2026); without one it gets no key,
+    /// as before. The inherited project passes the check of `Starten` and stands in the start of the worker.
+    #[test]
+    fn der_worker_erbt_das_projekt_des_orchestrators() {
+        let fuer = Fuer {
+            sitzung: "s-1".to_owned(),
+            laufend: 0,
+            route: "lokal-beispiel".to_owned(),
+            kunde: None,
+        };
+        let orchestrator = |projekt: Option<Value>| {
+            let mut o = json!({"fassung": 2, "harness": "claude", "modell": "m", "route": "lokal-beispiel", "kunde": null,
+                               "arbeitsordner": "/tmp/p", "effort": "high", "name": "Haupt"});
+            if let Some(p) = projekt {
+                o["projekt"] = p;
+            }
+            o
+        };
+        let ohne = json!({"fassung": 2, "harness": "pi", "modell": "qwen3:8b", "route": "lokal-beispiel", "kunde": null,
+                          "arbeitsordner": "/tmp/p", "effort": "low", "name": null});
+        let mut mit = ohne.clone();
+        mit["projekt"] = json!("p-1");
+        assert_eq!(
+            worker_start(&orchestrator(Some(json!("p-1"))), &fuer, &a()),
+            Some(mit.clone())
+        );
+        for o in [orchestrator(None), orchestrator(Some(Value::Null))] {
+            let start = worker_start(&o, &fuer, &a()).expect("start");
+            assert_eq!(start, ohne, "{o}");
+            assert_eq!(
+                crate::starten::start_form(&start).expect("valid").projekt(),
+                None
+            );
+        }
+        for falsch in [json!(1), json!(true), json!(["p-1"]), json!({"p": 1})] {
+            assert_eq!(
+                worker_start(&orchestrator(Some(falsch.clone())), &fuer, &a()),
+                None,
+                "{falsch}"
+            );
+        }
+        let anfrage = crate::starten::start_form(&mit).expect("valid");
+        assert_eq!(anfrage.projekt(), Some("p-1"));
     }
 
     /// The worker inherits the customer of its orchestrator and goes through stage 16a of contract 1 like any start: on a

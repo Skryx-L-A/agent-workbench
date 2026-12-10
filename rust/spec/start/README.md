@@ -312,7 +312,8 @@ Fehlt das Feld, gilt `null`: Die Sitzung hat kein Projekt.
   Bytes wie vor dem Nachtrag.
 - **Wer setzt es.** Die Seite oder der Dienst aus der Wahl des Menschen beim Start, wie `route` und `kunde`. Der Agent setzt es
   nie; die Startdatei liegt außerhalb des Einschlusses (Abschnitt „Die Route ist für den Agenten nicht änderbar“). Die Startwahl
-  des Dienstes bleibt unverändert.
+  des Dienstes bleibt unverändert. Einen angeforderten Worker setzt der Dienst auf das Projekt der anfordernden Sitzung, ohne
+  Projekt dort auf keins (Entscheid des Orchestrators, 09.12.2026; Abschnitt „Worker anfordern“).
 - **Kein lesbarer Name (A12, A104).** In der Startdatei steht nie ein lesbarer Projektname, nur eine Kennung, die Vertrag 2
   vergibt (etwa `p-` und eine Nummer). Ein Projektname kann Namen von Kunden oder Personen tragen, und die Kette des Modellwegs
   ist nicht löschbar. Die Form allein verhindert nur Freitext; die Vergabe der Kennung sichert Vertrag 2 (Vertrag 8, OPEN 71).
@@ -1709,6 +1710,11 @@ ist dann noch beim Programm, und die Zeile erreicht den Dienst.
   schließt deren Verbindung; eine Antwort anderer Form oder ohne offene Anforderung verwirft er. Wächst eine Zeile des Dienstes über
   128 Byte, endet er.
 - **Keine eigene Regel.** Ob ein Worker einen Worker anfordern darf, entscheidet die Stelle. `lauf` prüft nur Länge und Grammatik.
+- **Kein Projekt in der Zeile** (Entscheid des Orchestrators, 09.12.2026). Die Zeile von Punkt 2 bleibt bei fünf Wörtern. Das Projekt
+  des Workers übernimmt der Dienst aus der Start-Struktur der anfordernden Sitzung (Vertrag `dienst`, Nachtrag „Worker-Start durch
+  den Orchestrator (Stufe 2)“, Punkt 2); ohne Projekt dort startet der Worker ohne Projekt. Eine Zeile mit einem sechsten Feld
+  verwirft der Halteprozess wie jede andere Form. Fall: `a_request_is_exactly_one_line_of_five_words` mit
+  `anfordern worker pi qwen3:8b medium p-7`.
 
 **Werkzeug des Agenten.** Im Einschluss steht der Socket am festen Gastpfad `/run/brain/anfordern.sock`, nur lesend gebunden wie die
 anderen Wege nach draußen (`rust/crates/einschluss`, Feld `anfordern_socket` der Beschreibung, nur mit `--meldung`). Der Agent

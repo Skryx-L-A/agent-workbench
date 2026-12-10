@@ -486,6 +486,39 @@ fn anforderung_frei_startet_den_worker_und_der_lauf_bekommt_frei_mit_der_sitzung
     ende(prozess, &weg);
 }
 
+/// The worker inherits the project of its orchestrator (decision of the orchestrator, 09.12.2026, addendum A85): its start file
+/// carries the same `projekt`. The way without a project is the case above, whose worker start file has no key `projekt`.
+#[test]
+fn der_worker_erbt_das_projekt_des_orchestrators() {
+    let weg = Wegwerf::neu("anf-projekt");
+    let (prozess, mut p, stelle) = dienst(&weg, true);
+    let stelle = stelle.expect("stand-in");
+    spielen(
+        &weg,
+        "s-1",
+        "anfordern",
+        &[(b"anfordern pruefer claude m low\n", 1)],
+    );
+    let mut o = orchestrator("cloud-beispiel", &json!(null));
+    o["projekt"] = json!("p-1");
+    assert_eq!(starten(&mut p, &o, &json!({})).expect("s-1"), "s-1");
+    assert_eq!(warte_datei(&weg, "antworten-s-1"), b"frei s-2\n");
+    let start1: Value =
+        serde_json::from_slice(&warte_datei(&weg, "start-s-1.json")).expect("start file");
+    assert_eq!(start1["projekt"], json!("p-1"));
+    let start2: Value =
+        serde_json::from_slice(&warte_datei(&weg, "start-s-2.json")).expect("start file");
+    assert_eq!(
+        start2,
+        json!({"fassung": 2, "sitzung": "s-2", "harness": "claude", "modell": "m", "route": "cloud-beispiel",
+               "kunde": null, "projekt": "p-1", "arbeitsordner": "/tmp", "effort": "low", "name": null,
+               "fortsetzung_von": null})
+    );
+    assert!(stelle.starten_fuer("s-2").is_some());
+    std::fs::write(weg.0.join("weiter-s-1"), "").expect("weiter");
+    ende(prozess, &weg);
+}
+
 /// Every refusal of the authority goes to the run as `abgelehnt <code>`, and nothing starts. A refusal of `sitzung.starten` of the
 /// worker removes its folder; the identifier stays taken. A model of another route ends with the check of `Starten`.
 #[test]

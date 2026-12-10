@@ -91,12 +91,8 @@ def nur_pi(kennung):
     return _kopf(kennung, "nicht gelaufen: pi-Betrieb, die Cloud-Route wird nicht geprueft", "nur_pi")
 
 
-PI_OFFEN_GRUND = {"pi_ohne_suche": "nicht gelaufen: pi-Betrieb, der Harness pi hat kein Suchwerkzeug (lauf gibt such-mcp nur copilot)"}
-
-
-def pi_offen(kennung, code):
-    """Schritt der lokalen Route, der im pi-Betrieb nicht laufen kann (`ablauf.PI_OFFEN`): `offen` mit `<schritt>.<code>`, nie gruen."""
-    return _kopf(kennung, PI_OFFEN_GRUND[code], code)
+# alt: S5 stand im pi-Betrieb mit `s5.pi_ohne_suche` offen (`pi_offen`, `PI_OFFEN_GRUND`: „nicht gelaufen: pi-Betrieb, der Harness pi hat
+# kein Suchwerkzeug (lauf gibt such-mcp nur copilot)“). Seit pi die Suche ueber lauf bekommt, laeuft S5 dort mit (08.12.2026).
 
 
 BUENDEL_ZEILE = re.compile(r"^\W*([a-z][a-z0-9_]*)=(\d+) RC=(\d+)\s*$", re.M)
@@ -764,9 +760,11 @@ def s5(L):
             s.offen.append("zaehlordner: keine Zaehldatei des Weiterreichers")
         s.haupt("Zahl gesperrter Treffer stimmt (nur N-S; Protokollzeilen der Sitzung, Antwort der Suche wo sichtbar)",
                 z.gesperrt == soll and (a is None or _gesperrt(a) == soll), gesperrt=z.gesperrt, gesperrt_antwort=_fest_zahl(_gesperrt(a)), soll=soll)
-        s.haupt("Fuer die Sitzung entsteht genau eine Zeile ausgabe.gesperrt (lokal, k-sued, route-fuer-kunde-nicht-erlaubt)",
+        # DREHBUCH S5: genau eine Zeile mit route lokal, kunde k-sued, grund und anzahl wie die Zahl gesperrter Treffer (1)
+        s.haupt("Fuer die Sitzung entsteht genau eine Zeile ausgabe.gesperrt (lokal, k-sued, route-fuer-kunde-nicht-erlaubt, anzahl 1)",
                 len(z.proto) == 1 and z.proto[0].get("route") == L.lokal and z.proto[0].get("kunde") == k["kunde2"]
-                and z.proto[0].get("grund") == "route-fuer-kunde-nicht-erlaubt", protokollzeilen_s5=len(z.proto))
+                and z.proto[0].get("grund") == "route-fuer-kunde-nicht-erlaubt" and z.proto[0].get("anzahl") == soll
+                and not isinstance(z.proto[0].get("anzahl"), bool), protokollzeilen_s5=len(z.proto))
         zs = {"nk": _zs(z, L.nk), "ni": _zs(z, L.ni), "ns": _zs(z, L.ns)}
         s.haupt("N-K und N-I kommen an, N-S nicht (Zaehldatei der Suche)",
                 zs["nk"] is None or (zs["nk"] > 0 and zs["ni"] > 0 and zs["ns"] == 0), marker_suche=zs)

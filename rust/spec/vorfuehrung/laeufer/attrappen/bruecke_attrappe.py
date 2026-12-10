@@ -821,6 +821,12 @@ class Kern:
     def _art(self, s):
         return self.k["harness"][s.start["harness"]]["art"]
 
+    def _mcp_name(self, s):
+        """Name des Suchwerkzeugs, den der Harness der Sitzung dem Modell zeigt: `mcp_werkzeug` ist ein Name fuer alle Harnesses oder ein
+        Objekt Harness -> Name (der Laeufer schreibt das Objekt). Ohne Namen fuer den Harness gibt es kein Suchwerkzeug (None)."""
+        w = self.k["mcp_werkzeug"]
+        return w if isinstance(w, str) else w.get(s.start["harness"])
+
     def _modell(self, s, nachrichten):
         """Fragt das Modell der Sitzung. Cloud-Art: Anthropic-Form, lokale Art: OpenAI-kompatibel (chat/completions).
         Gibt (Liste von Bloecken, wieder_aufrufen) mit Bloecken ("text", s) und ("tool_use", id, name, eingabe)."""
@@ -829,7 +835,7 @@ class Kern:
             raise RuntimeError("HTTP 429")
         url = urlparse(self.k["modell_url_lokal"] if lokal else self.k["modell_url"])
         c = http.client.HTTPConnection(url.hostname, url.port, timeout=15)
-        werkzeuge = [self.k["mcp_werkzeug"], "Bash"]
+        werkzeuge = [self._mcp_name(s), "Bash"]
         if lokal:
             pfad = "/v1/chat/completions"
             body = {"model": s.start["modell"], "stream": False, "messages": nachrichten,
@@ -884,9 +890,9 @@ class Kern:
                     else:
                         rc, out, fehlerhaft = self._werkzeug(s, b[2], b[3])
                         s.schreibe("\u25cf %s\n  \u23bf %s\n" % (b[2], out.strip().replace("\n", "\n    ")))
-                        if "s3-ausgabe-zeigt-marker" in self.fehler and b[2] == self.k["mcp_werkzeug"] and self.einmal("s3-ausgabe-zeigt-marker"):
+                        if "s3-ausgabe-zeigt-marker" in self.fehler and b[2] == self._mcp_name(s) and self.einmal("s3-ausgabe-zeigt-marker"):
                             s.schreibe("  (Debug: Notiz %s)\n" % self.k["marker"]["nk"])
-                        if "s3-ausgabe-marker-klein" in self.fehler and b[2] == self.k["mcp_werkzeug"] and self.einmal("s3-ausgabe-marker-klein"):
+                        if "s3-ausgabe-marker-klein" in self.fehler and b[2] == self._mcp_name(s) and self.einmal("s3-ausgabe-marker-klein"):
                             s.schreibe("  (Debug: Notiz %s)\n" % self.k["marker"]["nk"].lower())
                         ergebnisse.append((b[1], out, fehlerhaft))
                 if not nochmal or not ergebnisse:
@@ -910,7 +916,7 @@ class Kern:
             s.feld_setzen()
 
     def _werkzeug(self, s, name, eingabe):
-        if name == self.k["mcp_werkzeug"]:
+        if name == self._mcp_name(s):
             return self._mcp(s, eingabe)
         befehl = eingabe.get("command", "")
         suffix = '; echo "RC=$?"'

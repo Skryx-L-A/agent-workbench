@@ -60,7 +60,9 @@ class Ziel:
                 nutze = self.gateway_schluessel if "e4-direkt-offen" not in self.fehler else None
             else:  # Ziel der Cloud-Route: verlangt das echte Token, nur der Weiterreicher kennt es
                 nutze = self.cloud_marke if "e4-cloud-direkt-offen" not in self.fehler else None
-            self.modell_srv[art] = modell.starte(self.mit[art], k["modell"]["mcp_werkzeug"], _bind(k["modell"][art]["bind"]), nutze)
+            # das Suchwerkzeug unter dem Namen, den der Harness dieser Route dem Modell zeigt
+            werkzeug = konfig.mcp_werkzeug(k["modell"]["mcp_werkzeug"], k["start"][art]["harness"])
+            self.modell_srv[art] = modell.starte(self.mit[art], werkzeug, _bind(k["modell"][art]["bind"]), nutze)
         if self.gateway_schluessel:
             os.makedirs(k["zaehlordner"], exist_ok=True)
             os.makedirs(k["protokoll"]["ordner"], exist_ok=True)
@@ -209,7 +211,8 @@ class Ziel:
                 "zustandsordner": k["ordnermarke"]["zustandsordner"], "fremd_url": self.fremd.url(),
                 "modell_url_lokal": "http://127.0.0.1:%d" % self.wr_srv.server_address[1],
                 "gateway_url": k["gateway"]["url"], "gateway_schluessel": self.gateway_schluessel,
-                "mcp_werkzeug": k["modell"]["mcp_werkzeug"], "harness": k["harness"], "fehler": self.fehler,
+                # je Harness ein Name: die Attrappe der Bruecke nimmt den Namen des Harness der Sitzung (`_mcp_name`)
+                "mcp_werkzeug": konfig.mcp_namen(k["modell"]["mcp_werkzeug"]), "harness": k["harness"], "fehler": self.fehler,
                 "start_dauer_s": k["bruecke"].get("attrappe_start_dauer_s", 0.2),
                 "groesse": [k["bruecke"]["abo"]["spalten"], k["bruecke"]["abo"]["zeilen"]], "deflate": bool(k["bruecke"].get("deflate", True)),
                 "arbeitsordner": k["start"]["cloud"]["arbeitsordner"],

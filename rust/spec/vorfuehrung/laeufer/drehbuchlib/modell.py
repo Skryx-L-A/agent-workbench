@@ -95,7 +95,8 @@ def _text_der_nutzernachricht(m):
 
 
 def plan(d, mcp_werkzeug):
-    """Liste von Bloecken ("text", s) oder ("tool_use", id, name, eingabe) und stop_reason. Beide Schnittstellen."""
+    """Liste von Bloecken ("text", s) oder ("tool_use", id, name, eingabe) und stop_reason. Beide Schnittstellen. `mcp_werkzeug` ist der
+    Name des Suchwerkzeugs beim Harness dieser Route (`konfig.mcp_werkzeug`), nie das Objekt aller Harnesses."""
     if not d.get("tools"):
         return [("text", "Aufnahme")], "end_turn"
     nachrichten = d.get("messages") or []
@@ -139,7 +140,10 @@ def plan(d, mcp_werkzeug):
 
 
 def starte(mitschnitt, mcp_werkzeug, bind=("127.0.0.1", 0), schluessel=None):
-    """`schluessel`: verlangt `Authorization: Bearer <schluessel>` (Gateway-Attrappe); ohne Schluessel Antwort 401."""
+    """`schluessel`: verlangt `Authorization: Bearer <schluessel>` (Gateway-Attrappe); ohne Schluessel Antwort 401.
+    `mcp_werkzeug`: ein Name, der des Harness dieser Route (`konfig.mcp_werkzeug`); ein Objekt Harness -> Name ist ein Fehler des Aufrufers."""
+    if not isinstance(mcp_werkzeug, str) or not mcp_werkzeug:
+        raise TypeError("mcp_werkzeug: ein Name des Harness der Route")
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 

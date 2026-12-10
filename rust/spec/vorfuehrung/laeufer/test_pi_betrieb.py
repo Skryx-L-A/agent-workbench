@@ -15,6 +15,7 @@ Braucht ein kurzes `TMPDIR` (Unix-Sockets der Attrappen), etwa `TMPDIR=$(mktemp 
 """
 
 import copy
+import glob
 import http.server
 import json
 import os
@@ -214,13 +215,13 @@ class Form(unittest.TestCase):
 
     VERS = {"paket": "1", "laeufer": "1", "copilot_cli": "unbekannt", "ubuntu": "1", "kernel": "1"}
 
-    LAUFEN = tuple(s for s in probelauf.PI_SCHRITTE if s not in probelauf.PI_OFFEN)  # die Schritte, die im pi-Betrieb laufen und zaehlen
+    LAUFEN = probelauf.PI_SCHRITTE  # die Schritte, die im pi-Betrieb laufen und zaehlen (S5, E4-lokal, E5, E6)
 
     def datei(self, bestanden=True, voraus=None, roh=None):
         def code(s):
             if s in self.LAUFEN:
                 return None if bestanden else s.lower() + ".teil1"
-            return probelauf.PI_OFFEN.get(s, s.lower() + ".nur_pi")
+            return s.lower() + ".nur_pi"
         schritte = [{"schritt": s, "bestanden": s in self.LAUFEN and bestanden, "dauer_ms": 1, "offen": [], "fehlercode": code(s)}
                     for s in probelauf.SCHRITTE]
         for x in schritte:
@@ -245,16 +246,24 @@ class Form(unittest.TestCase):
             if x["schritt"] not in probelauf.PI_SCHRITTE:
                 self.assertEqual((x["bestanden"], x["fehlercode"], x["offen"]), (False, x["schritt"].lower() + ".nur_pi", [x["schritt"].lower() + ".nur_pi"]))
 
-    def test_s5_offen_ohne_suche_zaehlt_nicht(self):
-        """Entscheid des Orchestrators, 08.12.2026: S5 steht im pi-Betrieb mit `s5.pi_ohne_suche` offen (pi hat kein Suchwerkzeug); der
-        Lauf ist trotzdem bestanden. Ein gruenes S5 oder ein anderer Code ist im pi-Betrieb ein Formfehler."""
-        self.assertEqual(probelauf.PI_OFFEN, {"S5": "s5.pi_ohne_suche"})
+    def test_s5_laeuft_und_zaehlt(self):
+        """S5 laeuft im pi-Betrieb mit und zaehlt fuer `bestanden` (08.12.2026, pi hat die Suche ueber lauf). alt: „S5 steht im
+        pi-Betrieb mit `s5.pi_ohne_suche` offen; der Lauf ist trotzdem bestanden.“ Der alte Code ist jetzt ein Formfehler."""
+        self.assertFalse(hasattr(probelauf, "PI_OFFEN"))
+        self.assertIn("S5", probelauf.PI_SCHRITTE)
         d = self.datei()
         s5 = [x for x in d["schritte"] if x["schritt"] == "S5"][0]
-        self.assertEqual((s5["bestanden"], s5["fehlercode"], s5["offen"], d["bestanden"]), (False, "s5.pi_ohne_suche", ["s5.pi_ohne_suche"], True))
+        self.assertEqual((s5["bestanden"], s5["fehlercode"], s5["offen"], d["bestanden"]), (True, None, [], True))
         self.assertEqual(probelauf.pruefe_form(d), [])
-        s5["fehlercode"], s5["offen"] = "s5.teil1", []
-        self.assertIn("s5.pi_ohne_suche", probelauf.pruefe_form(d))
+        # ein rotes S5 macht den Lauf nicht bestanden
+        s5["bestanden"], s5["fehlercode"], d["bestanden"] = False, "s5.teil3", False
+        self.assertEqual(probelauf.pruefe_form(d), [])
+        d["bestanden"] = True
+        self.assertIn("bestanden passt nicht zu den Schritten", probelauf.pruefe_form(d))
+        # der alte Code fuer S5 ist kein Fehlercode mehr
+        d["bestanden"] = False
+        s5["fehlercode"], s5["offen"] = "s5.pi_ohne_suche", ["s5.pi_ohne_suche"]
+        self.assertIn("S5.fehlercode", probelauf.pruefe_form(d))
 
     def test_ein_roter_schritt_der_lokalen_route_ist_nicht_bestanden(self):
         d = self.datei(bestanden=False)
@@ -379,10 +388,7 @@ class Lauf(unittest.TestCase):
         self.assertEqual((d["copilot_starts"], d["cloud_eingaben"]), (0, 0))
         nach = {x["schritt"]: x for x in d["schritte"]}
         for s in probelauf.SCHRITTE:
-            if s in probelauf.PI_OFFEN:
-                self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"], nach[s]["offen"]),
-                                 (False, probelauf.PI_OFFEN[s], [probelauf.PI_OFFEN[s]]), s + "\n" + aus)
-            elif s in probelauf.PI_SCHRITTE:
+            if s in probelauf.PI_SCHRITTE:
                 self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"], nach[s]["offen"]), (True, None, []), s + "\n" + aus)
             else:
                 self.assertEqual((nach[s]["bestanden"], nach[s]["fehlercode"]), (False, s.lower() + ".nur_pi"), s)
@@ -400,6 +406,20 @@ class Lauf(unittest.TestCase):
         self.assertTrue(starts, "der Lauf hat Sitzungen gestartet")
         for st in starts:
             self.assertEqual((st.get("harness"), st.get("modell")), ("pi", MODELL), st)
+        # S5 (DREHBUCH S5): genau eine Zeile ausgabe.gesperrt im Protokoll, route lokal, kunde k-sued, anzahl 1; in der Antwort der Suche an
+        # diese Sitzung (Zaehldatei der Suche) MK-7Q2 > 0 und MS-3P8 = 0
+        zeilen = []
+        for n in sorted(glob.glob(os.path.join(self.arbeit, "testinstallation", "protokoll", "brain-*.jsonl"))):
+            with open(n, encoding="utf-8") as f:
+                zeilen += [json.loads(z) for z in f if z.strip()]
+        gesperrt = [z for z in zeilen if z.get("aktionsname") == "ausgabe.gesperrt"]
+        self.assertEqual(len(gesperrt), 1, gesperrt)
+        g = gesperrt[0]
+        self.assertEqual((g["route"], g["kunde"], g["grund"], g["anzahl"]), ("lokal", "k-sued", "route-fuer-kunde-nicht-erlaubt", 1), g)
+        with open(os.path.join(self.arbeit, "testinstallation", "zaehlung", "%s.suche.json" % g["sitzung"]), encoding="utf-8") as f:
+            marker = json.load(f)["marker"]
+        self.assertGreater(marker.get("MK-7Q2", 0), 0, marker)
+        self.assertEqual(marker.get("MS-3P8", 0), 0, marker)
 
     def test_ohne_route_endet_der_lauf_sichtbar_rot(self):
         self.einstellungen_vorgeben([{"schluessel": "copilot", "art": "cloud", "klasse": "internal"}])

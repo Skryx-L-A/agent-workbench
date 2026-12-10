@@ -21,7 +21,11 @@
   "deflate": true
  },
  "modell": {
-  "mcp_werkzeug": "mcp__brain__brain_suche",
+  "mcp_werkzeug": {
+   "copilot": "such-mcp-brain_suche",
+   "pi": "mcp__such_mcp__brain_suche",
+   "opencode": "such-mcp_brain_suche"
+  },
   "cloud": {
    "bind": "127.0.0.1:0",
    "zaehlen": true

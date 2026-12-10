@@ -67,9 +67,60 @@ def lade(pfad, hier, arbeit, nutzer=None):
     pl = k.get("copilot", {}).get("platzhalter")
     if isinstance(pl, dict):  # der Platzhalter steht nicht als Text in der Datei: Vorsatz, Unterstrich und n Nullen
         k["copilot"]["platzhalter"] = pl["vorsatz"] + "_" + "0" * int(pl["nullen"])
+    routen_harnesse = [r.get("harness") for r in k["start"].values() if isinstance(r, dict)]
+    mcp_werkzeug_pruefen(k["modell"].get("mcp_werkzeug") if isinstance(k["modell"], dict) else None, routen_harnesse)
     k["vault"] = os.path.realpath(k["vault"])
     k["nutzer"] = nutzer
     return k
+
+
+MCP_ALT = "alt:"  # Vorsatz eines Textes in `modell.mcp_werkzeug`: der alte Name fuer alle Harnesses, nur noch geduldet
+MCP_EIGENER_NAME = ("pi", "opencode")  # Harnesses, deren Name nie der von copilot ist; fuer sie gilt kein Text
+
+
+def _mcp_alt_name(wert):
+    """Der Name in einem Text `alt: <name>`, sonst None."""
+    if isinstance(wert, str) and wert.startswith(MCP_ALT) and wert[len(MCP_ALT):].strip():
+        return wert[len(MCP_ALT):].strip()
+    return None
+
+
+def mcp_werkzeug_pruefen(wert, routen_harnesse=()):
+    """`modell.mcp_werkzeug`: ein Objekt Harness -> Name mit genau `HARNESSE` als Schluesseln.
+    Jeder Harness zeigt dem Modell das Suchwerkzeug unter eigenem Namen (copilot `such-mcp-brain_suche`, pi `mcp__such_mcp__brain_suche`,
+    opencode `such-mcp_brain_suche`); die Modell-Attrappe einer Route ruft den Namen des Harness dieser Route.
+    Ein Text ist nur noch geduldet, wenn er mit `alt:` vermerkt ist (`alt: <name>`), und nur, solange keine Route in `routen_harnesse`
+    pi oder opencode nennt: Ein Text gaebe dort den Namen von copilot weiter, und S5 fiele ohne klaren Hinweis.
+    alt: Ein Text ohne Vermerk galt als ein Name fuer alle Harnesses."""
+    if isinstance(wert, dict) and sorted(wert) == sorted(HARNESSE) and all(isinstance(v, str) and v for v in wert.values()):
+        return
+    if isinstance(wert, str):
+        if _mcp_alt_name(wert) is None:
+            raise KonfigFehler("modell.mcp_werkzeug: ein Text ist nur als 'alt: <name>' geduldet; sonst ein Objekt mit je einem Namen fuer %s"
+                               % ", ".join(HARNESSE))
+        eigen = sorted(set(routen_harnesse) & set(MCP_EIGENER_NAME))
+        if eigen:
+            raise KonfigFehler("modell.mcp_werkzeug: ein Text gilt nicht fuer %s; dort braucht es ein Objekt mit je einem Namen fuer %s"
+                               % (", ".join(eigen), ", ".join(HARNESSE)))
+        return
+    raise KonfigFehler("modell.mcp_werkzeug muss ein Objekt mit je einem Namen fuer %s sein" % ", ".join(HARNESSE))
+
+
+def mcp_werkzeug(wert, harness):
+    """Name des Suchwerkzeugs, den das Modell bei `harness` sieht (`wert` wie `modell.mcp_werkzeug`, siehe `mcp_werkzeug_pruefen`).
+    Ein Text `alt: <name>` gibt keinen Namen fuer pi und opencode."""
+    mcp_werkzeug_pruefen(wert, (harness,))
+    if isinstance(wert, str):
+        return _mcp_alt_name(wert)
+    if harness not in wert:
+        raise KonfigFehler("modell.mcp_werkzeug nennt keinen Namen fuer den Harness der Route")
+    return wert[harness]
+
+
+def mcp_namen(wert):
+    """Harness -> Name fuer jeden Harness, der einen Namen hat (fuer die Attrappe der Bruecke); ein Text `alt: <name>` nennt nur copilot."""
+    mcp_werkzeug_pruefen(wert)
+    return {h: mcp_werkzeug(wert, h) for h in HARNESSE if not (isinstance(wert, str) and h in MCP_EIGENER_NAME)}
 
 
 def unter(wurzel, pfad):

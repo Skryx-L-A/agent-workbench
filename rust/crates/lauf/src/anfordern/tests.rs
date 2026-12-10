@@ -57,6 +57,8 @@ fn a_request_is_exactly_one_line_of_five_words() {
         b" anfordern worker pi qwen3:8b medium\n",
         b"anfordern worker pi qwen3:8b\n",
         b"anfordern worker pi qwen3:8b medium extra\n",
+        // the line names no project (decision of the orchestrator, 09.12.2026): the service takes it from the requesting session
+        b"anfordern worker pi qwen3:8b medium p-7\n",
         b"Anfordern worker pi qwen3:8b medium\n",
         b"starten worker pi qwen3:8b medium\n",
         b"anfordern Worker pi qwen3:8b medium\n",
