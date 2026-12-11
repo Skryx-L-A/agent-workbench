@@ -10,7 +10,9 @@
 # capacity. The actual judgment call is the orchestrator's (see role) — run-on is
 # only the safe execution primitive; --force overrides after that decision is made.
 #
-# Exit codes: 2 usage, 3 PROTECTED conflict, 4 insufficient resources / no data.
+# Exit codes: 2 usage, 3 PROTECTED conflict, 4 insufficient resources / no data,
+#   6 wb-ssh-ehrlich is missing, or (terminal session only) the ssh target does not pass exit codes through,
+#   255 ssh failed or the end line of `wb-ssh-ehrlich lauf` was missing, malformed or foreign.
 set -euo pipefail
 
 usage(){ echo "usage: run-on <mac|peer> [--force] <command...>" >&2; exit 2; }
@@ -31,6 +33,36 @@ MIN_RAM_MIB=2048    # any target: below this free RAM, a heavy launch is refused
 HEAVY_RE='(^|[[:space:]/])(ollama[[:space:]]+(run|serve|pull)|llama-server|llama-cli|llama-bench|bild|video|tts|stt|comfy|torchrun|mlx_|mflux|python[0-9.]*[[:space:]].*(train|torch|cuda|mlx|diffus))'
 is_heavy=0
 grep -Eq "$HEAVY_RE" <<<"$CMD" && is_heavy=1
+
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh von peer zum Mac landet bei Tailscale SSH, und der
+# Server meldet fuer jeden Befehl Exit 0. `exec ssh -t` unten reichte diese 0 als Erfolg weiter.
+# Ohne Terminal (Agenten, Skripte: dort entscheidet der Exit-Code) laeuft der Befehl ueber
+# `wb-ssh-ehrlich lauf`: die Endzeile mit Zufallsmarke traegt den echten Exit-Code, fehlt sie, gilt der
+# Aufruf als gescheitert (255). Mit Terminal (stdin und stdout) bleibt es `ssh -t` fuer eine echte
+# Terminalsitzung; dort fragt vorher die Probe (Urteil hoechstens 10 min gespeichert), und ein Ziel, das
+# Exit-Codes verschluckt, lehnt run-on mit Exit 6 ab. Nicht erreichbar: weiter, ssh scheitert mit 255.
+INTERAKTIV=0
+[ -t 0 ] && [ -t 1 ] && INTERAKTIV=1
+# Testnaht (nur mit WB_TESTUMGEBUNG=1): den Terminalzweig ohne Terminal pruefen.
+[ "${WB_TESTUMGEBUNG:-}" = 1 ] && [ "${WB_RUN_ON_INTERAKTIV:-}" = 1 ] && INTERAKTIV=1
+if [ "$TARGET" != "$SELF" ]; then
+  EHRLICH="$(dirname "$0")/wb-ssh-ehrlich"
+  [ -x "$EHRLICH" ] || EHRLICH="$HOME/.local/bin/wb-ssh-ehrlich"
+  if [ ! -x "$EHRLICH" ]; then
+    echo "run-on: REFUSED — wb-ssh-ehrlich fehlt; ob ssh $TARGET Exit-Codes weitergibt, ist ungeprueft." >&2
+    exit 6
+  fi
+fi
+if [ "$TARGET" != "$SELF" ] && [ "$INTERAKTIV" = 1 ]; then
+  erc=0; "$EHRLICH" "$TARGET" || erc=$?
+  case "$erc" in
+    0|5) ;;
+    6) echo "run-on: REFUSED — ssh $TARGET gibt Exit-Codes nicht weiter; ein Erfolg dort waere nicht belegt." >&2
+       exit 6 ;;
+    *) echo "run-on: REFUSED — wb-ssh-ehrlich $TARGET endete mit Exit $erc; ob ssh Exit-Codes weitergibt, ist ungeprueft." >&2
+       exit 6 ;;
+  esac
+fi
 
 # --- read the target's guard snapshot ---
 # FRIST (2026-08-20, same error class as the app-quit hang the same day):
@@ -84,6 +116,8 @@ fi
 # --- passed the gate → execute ---
 if [ "$TARGET" = "$SELF" ]; then
   exec bash -lc "$CMD"
-else
+elif [ "$INTERAKTIV" = 1 ]; then
   exec ssh -t "$TARGET" "$CMD"
+else
+  exec "$EHRLICH" lauf "$TARGET" "$CMD"
 fi

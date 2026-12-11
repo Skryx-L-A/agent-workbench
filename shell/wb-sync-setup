@@ -126,6 +126,13 @@ FILES=(
   # Live-Datei ~/.claude/workbench/tafel-plaetze.json gibt); die Live-Datei selbst steht
   # absichtlich NICHT hier -- sie ist je Maschine einstellbar.
   ".local/bin/wb-tafel" ".local/bin/tafel-plaetze.default.json"
+  # 2026-12-10 (task): wb-tafel --maschine, run-on und wb-hygiene fragen vor einem Fernaufruf
+  # wb-ssh-ehrlich, ob das ssh-Ziel Exit-Codes weitergibt; ohne den Waechter lehnen sie ab.
+  ".local/bin/wb-ssh-ehrlich"
+  # 2026-12-10 (task): run-on lief auf peer nur aus einer Handkopie (stand bis hier in
+  # sync-liste-bekannte-luecken.txt). Seit task fuehrt es Fernbefehle ueber wb-ssh-ehrlich lauf aus; beide
+  # muessen gemeinsam auf der anderen Maschine ankommen, sonst lehnt run-on dort ab (fail closed).
+  ".local/bin/run-on"
   # 2026-10-09: Gruppenkanal, Sitzungs-Inbox, Menschen-Nachweis und GPU-Slot. Alle vier
   # standen auf peer nur, weil sie von Hand nachgezogen wurden (am 09.10. hashgleich zum
   # Mac geprueft); ohne Listeneintrag driften sie beim naechsten Ausrollen auseinander.
@@ -313,7 +320,18 @@ fi
 # vorgesehen) doch nach einem Passwort fragt, unbegrenzt an stdin. Dieselben
 # zwei Optionen wie in context-guard/wb-result/wb-ssh-worker, hier einmal
 # gebuendelt statt an sieben Aufrufstellen einzeln vergessen zu koennen.
-ssh_other() { ssh -o ConnectTimeout=8 -o BatchMode=yes "$OTHER" "$@"; }
+#
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Die Aufrufstellen mit `&&`/`if` (Link setzen, chmod nach scp) glaubten dann einen Erfolg. `wb-ssh-ehrlich lauf`
+# liest den echten Exit-Code aus einer Endzeile mit Zufallsmarke; fehlt sie oder ist sie fremd, kommt 255.
+# `--ssh ssh` nimmt ssh aus dem PATH, so greift der ssh-Schirm der Suiten weiter. Fehlt der Helfer, scheitert
+# jeder Aufruf (fail closed).
+EHRLICH="$(dirname "$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")")/wb-ssh-ehrlich"
+[ -x "$EHRLICH" ] || EHRLICH="$HOME/.local/bin/wb-ssh-ehrlich"
+ssh_other() {
+  [ -x "$EHRLICH" ] || { echo "wb-sync-setup: wb-ssh-ehrlich fehlt -- ssh nach $OTHER nicht belegbar" >&2; return 255; }
+  "$EHRLICH" lauf --ssh ssh -o ConnectTimeout=8 -o BatchMode=yes "$OTHER" "$*"
+}
 
 # QUELLSCHUTZ (27.10.2026, task). Anlass: ein Diagnoseskript eines Workers fuhr `--apply` aus einem
 # Worktree ohne ssh-Schirm gegen das echte peer und legte dort Dateien an. Ein Verbot im Auftrag haelt nicht,
@@ -384,9 +402,14 @@ echo "Abgleich $SELF -> $OTHER"
 echo
 
 diffs=(); missing=()
+# Erst die lokale Seite: was es hier nicht gibt, wird nicht verteilt, und braucht keinen ssh-Aufruf. Seit jeder
+# ssh-Aufruf ueber wb-ssh-ehrlich laeuft (ein python3-Start, gemessen 90 ms statt 5 ms je Aufruf am Mac,
+# 11.12.2026), kostete die Abfrage aller FILES-Eintraege je Lauf Sekunden; test-sync-setup.sh lief in GL90-1
+# deshalb in den 300-s-Deckel (task).
 for f in "${FILES[@]}"; do
-  l=$(hash_local "$f"); r=$(hash_remote "$f")
+  l=$(hash_local "$f")
   [ "$l" = MISSING ] && continue          # was es hier nicht gibt, wird nicht verteilt
+  r=$(hash_remote "$f")
   if [ "$r" = MISSING ]; then
     echo "  FEHLT dort   $f"; missing+=("$f")
   elif [ "$l" != "$r" ]; then
@@ -501,8 +524,9 @@ done
 echo
 echo "Nur gemeldet, nie kopiert (maschinenabhaengig):"
 for f in "${REPORT_ONLY[@]}"; do
-  l=$(hash_local "$f"); r=$(hash_remote "$f")
+  l=$(hash_local "$f")
   [ "$l" = MISSING ] && continue
+  r=$(hash_remote "$f")
   if [ "$r" = MISSING ]; then echo "  FEHLT dort   $f"
   elif [ "$l" != "$r" ]; then echo "  ABWEICHEND   $f  — von Hand angleichen"
   fi

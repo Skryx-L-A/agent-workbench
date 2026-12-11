@@ -7,7 +7,7 @@ eine ruhige Maschine fuer Zeitmessungen, der Gesamtlauf, die GPU, Speicher, aber
 Anspruch wie ein Pfad, der Hauptbaum, ein Push-Fenster oder das Fragerecht an den Menschen.
 
   wb-tafel [--json]                               Ueberblick: Plaetze, Halter, Restfrist, Schlangen
-  wb-tafel frei <platz> [--menge n] [--json]      Exit 0 = frei jetzt, 1 = belegt (mit Halter)
+  wb-tafel frei <platz> [--menge n] [--json]      Exit 0 = frei jetzt, 1 = belegt; nennt immer Belegung und Halter
   wb-tafel nimm <platz> --frist <dauer>|vorschlag --zweck "<satz>" [--art <schluessel>]
                 [--menge n] [--verweis <pfad>] [--anstellen] [--warte <dauer>] [--pid <n>] [--json]
                 [--alter-stand "<Grund>"] [--zugehoerig <muster> …] [-- <befehl …>]
@@ -26,7 +26,8 @@ Anspruch wie ein Pfad, der Hauptbaum, ein Push-Fenster oder das Fragerecht an de
   wb-tafel selbsttest-anmelden [--frist s]        Aufrufer+Elternprozess als Selbsttest anmelden
   wb-tafel pruefe-commit <repo-pfad>              Commit-Hook: 0 frei, 1 abbrechen, 6 nur warnen
   wb-tafel trotzdem hauptbaum:<repo> --grund "<satz>"  Einmal-Erlaubnis (Orchestrator, Mensch)
-  wb-tafel --maschine peer <befehl …>             dieselbe Frage an die Tafel der anderen Maschine (ssh)
+  wb-tafel --maschine peer <befehl …>             dieselbe Frage an die Tafel der anderen Maschine (ssh); mit
+                                                  nachgewiesenem Pane gelten dort die Rechte von hier (FERNROLLE)
 
 ALTER STAND (28.10.2026, task): `nimm … -- <lauf>` startet nichts (Exit 7, eine Zeile mit Baum,
 HEAD und Alter), wenn das Arbeitsverzeichnis in einem git-Baum dieses Repos liegt (er enthaelt shell/wb-tafel und
@@ -301,6 +302,13 @@ nur der Halter, ein Orchestrator-Pane (@wb_role=orchestrator) derselben Sitzungs
 demselben tmux-Server, bei gebundener PID jeder Pane, dessen Pane-Prozess Vorfahr dieser PID
 ist (er hat den Lauf gestartet; gilt als dessen Orchestrator), oder der Mensch (`wb-mensch pruefen` mit sauberer Umgebung; geerbte
 Variablen verwirft wb-mensch selbst). `vorrang` duerfen nur Orchestratoren und der Mensch.
+UEBER `--maschine` (FERNROLLE, 10.12.2026, Ablauf und GRENZE im Abschnitt FERNROLLE bei fernaufruf()): die ferne
+Tafel laesst Pane und Rolle des Aufrufers auf seiner Maschine bezeugen. Bezeugt, gilt dort dessen Rolle (vorrang),
+und an Eintraegen mit bezeugter Herkunft (halter.fern) der Halter-Pane und der Orchestrator derselben Sitzungsgruppe
+(gib, verlaengern). Nie der Mensch; `trotzdem` gibt es fern nicht; Eintraege ohne halter.fern geben nichts her.
+BEKANNTE LUECKE (bewusst offen, Entscheidungen 09.10. und 10.12.2026, Abschnitt FERNROLLE): direkt per
+`ssh -tt <maschine> wb-tafel …` ohne Verweis entscheidet dort wb-mensch, und das zaehlt ein SSH-Terminal als Mensch.
+Agenten benutzen diesen Weg nie; die Tafel hindert sie nicht daran.
 ZUSTELLUNG: an den Pane des Halters; hat ein an eine PID gebundener Eintrag keinen Pane, an den
 Pane des naechsten Vorfahren mit Pane (und die Orchestratoren von dessen Sitzungsgruppe).
 ABSCHALTER (decision 2026-10-11.):
@@ -337,18 +345,22 @@ EXIT-CODES: 0 = frei / erledigt, 1 = belegt bzw. nichts gefunden bzw. Wartezeit 
             (melde-start: unangemeldet erfasst; pruefe-commit: abbrechen),
             2 = Aufruf- oder Definitionsfehler, 3 = Tafel gesperrt (Sperrfrist um),
             4 = nicht berechtigt / Absender nicht nachweisbar, 5 = Hilfsdienst gescheitert
-            (wb-belegung, ssh), 6 = pruefe-commit: nur warnen, Commit darf, 7 = alter Stand.
+            (wb-belegung, ssh), 6 = pruefe-commit: nur warnen, Commit darf, 7 = alter Stand,
+            8 = --maschine: wb-ssh-ehrlich fehlt, nichts geschickt; 255 = --maschine: ssh gescheitert oder
+            die Endzeile von wb-ssh-ehrlich fehlte, war falsch geformt oder fremd (Ausgang unbekannt).
             Einen Exit 20 gibt es weder hier noch in wb-belegung (gemessen 18.11.2026: kein Pfad liefert
             ihn); sieht ihn ein Aufrufer bei `nimm <platz> --menge n -- <befehl>`, ist es der Exit des
             umgebenden Befehls. Bei `nimm -- <befehl>` ist der Exit der des Befehls.
 """
 import argparse
+import base64
 import importlib.util
 import json
 import math
 import os
 import platform
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -486,9 +498,19 @@ BELEGUNG_ARTEN = ("modell", "ram")   # Buchungsarten von wb-belegung (--art), Pl
 
 EXIT_OK, EXIT_BELEGT, EXIT_AUFRUF, EXIT_SPERRE, EXIT_RECHT, EXIT_DIENST = 0, 1, 2, 3, 4, 5
 EXIT_ALTER_STAND = 7         # nimm -- <lauf>: Baum dieses Repos mit altem Stand (alter_stand_pruefen)
+EXIT_SSH_UNEHRLICH = 8       # --maschine: wb-ssh-ehrlich fehlt, der Exit-Code waere nicht belegt (ssh_ehrlich)
 ALTER_STAND_S = 72 * 3600    # so alt darf der neuere Merge-Base zu main/development sein, bevor nichts mehr startet
 
+# Fernrolle (task, decision 2026-12-10): `--maschine` schickt bei diesen Befehlen einen
+# Herkunftsverweis mit, die ferne Tafel laesst ihn auf der Herkunftsmaschine bezeugen (Abschnitt FERNROLLE).
+FERN_BEFEHLE = ("nimm", "anstellen", "gib", "verlaengern", "vorrang", "trotzdem")
+HERKUNFT_VAR = "WB_TAFEL_HERKUNFT"
+FERN_FRIST_S = 20            # Rueckfrage `ssh <herkunft> wb-tafel bezeugen`
+FERN_KENNUNG_S = 3600        # so lange merkt sich die ferne Tafel eine verbrauchte Kennung
+FERN_STDIN_S = 5             # so lange wartet die ferne Tafel auf die Kennung (erste Zeile auf stdin)
+
 WBB = None          # die Bausteine aus wb-belegung, siehe bausteine()
+FERN = None         # bezeugte Identitaet eines Aufrufers von einer anderen Maschine, sonst None
 _MENSCH = None
 _AHNEN = None
 _MELDE = {}
@@ -1408,6 +1430,10 @@ def ich(pid_bindung=0):
         if ls:
             kette.append([q, ls])
     h["nimm_kette"] = kette
+    if FERN:
+        # Nur Herkunft (FERNROLLE): bezeugt von der Herkunftsmaschine. Lebendigkeit, Frist und Zustellung
+        # haengen weiter allein an dem, was diese Maschine misst.
+        h["fern"] = dict(FERN)
     return h
 
 
@@ -1445,6 +1471,13 @@ def schluessel(h):
         return "pane:%s@%s" % (h["pane"], h.get("socket", ""))
     if h.get("pid"):
         return "pid:%s:%s" % (h["pid"], h.get("lstart", ""))
+    f = h.get("fern") or {}
+    if f.get("pane") and f.get("maschine"):
+        # FERNROLLE: ein Aufruf von einer anderen Maschine traegt hier weder Pane noch PID. Ohne dieses Feld fielen zwei
+        # ferne Panes auf "ohne:<host>" und waeren ein Halter (dieselbe Wartenummer). "fern" steht nur nach der
+        # Bezeugung im Halter (ich(): aus FERN, das allein herkunft_pruefen nach "bezeugt" setzt); ein unbezeugter
+        # Aufruf hat kein "fern" und bleibt "ohne:<host>".
+        return "fern:%s@%s@%s:%s" % (f["pane"], f.get("socket", ""), f["maschine"], f.get("pane_lstart", ""))
     if h.get("halter_art") == "unit":
         return "unit:%s:%s" % (h.get("unit", ""), h.get("unit_mainpid", ""))
     return "ohne:%s" % h.get("host", "")
@@ -1464,6 +1497,10 @@ def halter_text(h):
         teile.append("PID %s" % h["pid"])
     if h.get("halter_art") == "unit":
         teile.append("Unit %s" % h.get("unit", "?"))
+    f = h.get("fern") or {}
+    if f.get("pane"):
+        teile.append("%s %s %s (fern)" % (f.get("maschine", "?"), f["pane"],
+                                         ("Worker '%s'" % f["worker"]) if f.get("worker") else f.get("rolle", "")))
     if not teile:
         teile.append("ohne Pane, Host %s" % h.get("host", "?"))
     return " ".join(teile)
@@ -1636,12 +1673,32 @@ def recht_auf(me, h):
         return "halter"
     if ist_orchestrator_von(me, h) or ist_vorfahr_pane_von(me, h):
         return "orchestrator"
+    r = fern_recht(me, h)
+    if r:
+        return r
     if not me.get("pane"):
         art, _pp = ahne_pane(h)     # Aufruf ohne Umgebung (env -i), aber Kind des Halter-Panes
         if art:
             return "halter" if art == "halter" else "orchestrator"
     if ist_mensch():
         return "mensch"
+    return ""
+
+
+def fern_recht(me, h):
+    """'' | 'halter' | 'orchestrator' fuer einen Aufrufer mit bezeugter Fernidentitaet (FERNROLLE) gegenueber
+    einem Halter, dessen Eintrag mit bezeugter Herkunft angelegt wurde. Dieselben Regeln wie an der eigenen Tafel:
+    derselbe Pane (samt Startzeit) ist der Halter; ein Orchestrator-Pane derselben Sitzungsgruppe auf demselben
+    tmux-Server derselben Maschine ist sein Orchestrator. Ein Eintrag ohne bezeugte Herkunft gibt nichts her."""
+    f, g = me.get("fern") or {}, h.get("fern") or {}
+    if not f.get("pane") or not g.get("pane"):
+        return ""
+    if f.get("maschine") != g.get("maschine") or f.get("socket") != g.get("socket"):
+        return ""
+    if f["pane"] == g["pane"] and f.get("pane_lstart") and f.get("pane_lstart") == g.get("pane_lstart"):
+        return "halter"
+    if f.get("rolle") == "orchestrator" and f.get("sitzung") and f.get("sitzung") == g.get("sitzung"):
+        return "orchestrator"
     return ""
 
 
@@ -2975,8 +3032,9 @@ def wartend_json(q, t, pos):
     return d
 
 
-def eintrag_zeile(e, t):
-    menge = "" if e.get("menge", 1) == 1 else " x%s" % menge_text(e["menge"])
+def eintrag_zeile(e, t, mit_menge=False):
+    """<mit_menge>: die Menge auch bei 1 nennen (Textform von `frei`, damit ein Leser jede Zeile zaehlen kann)."""
+    menge = "" if e.get("menge", 1) == 1 and not mit_menge else " x%s" % menge_text(e.get("menge", 1))
     zeilen = ["    %s%s  %s  -- %s" % (e["id"], menge, halter_text(e.get("halter") or {}), e.get("zweck", ""))]
     if e.get("vorgemerkt"):         # ein dran-Wartender als Halter (vormerkungen): kein 'bis', aber eine Annahmefrist
         annahme = (", Annahme bis %s" % uhrzeit(float(e["dran_bis"]))) if e.get("dran_bis") else ""
@@ -3245,13 +3303,14 @@ def tmux_server_liste():
     return liste
 
 
-def starter_von(pid, kette):
+def starter_von(pid, kette, server=None):
     """(halter, agent_rolle): der Pane, unter dem der Prozess laeuft, gemessen ueber die
-    Elternkette gegen pane_pid. agent_rolle: ein Pane mit @wb_role worker/orchestrator."""
+    Elternkette gegen pane_pid. agent_rolle: ein Pane mit @wb_role worker/orchestrator.
+    SERVER: nur auf diesen tmux-Servern suchen (Vorgabe tmux_server_liste())."""
     w = bausteine()
     linie = [pid] + kette
     fmt = "#{pane_pid}\t#{pane_id}\t#{session_group}\t#{session_name}\t#{@wb_role}\t#{@wb_worker}\t#{socket_path}"
-    for sock in tmux_server_liste():
+    for sock in (tmux_server_liste() if server is None else server):
         # `-u`, Grund wie in orchestratoren_von(): Sitzungs-, Worker- und Socketnamen sind freier Text. Ohne UTF-8 wurde
         # das Tab zu '_', die erste Spalte war nie eine Zahl, und kein Prozess fand seinen Pane.
         rc, aus = w.tmux_ruf(["-u", "list-panes", "-a", "-F", fmt], sock)
@@ -3799,6 +3858,44 @@ def belegt_zeigen(p, grund, halter, vor_mir, t):
                                                q.get("zweck", "")))
 
 
+def belegung_text(p, eigene, z):
+    """`<belegt>/<kapazitaet>` des Platzes mit der Zahl der Halter (Textform von `frei`)."""
+    belegt = sum(float(e.get("menge", 1)) for e in eigene)
+    if p["art"] == "menge":
+        stand = "%s %s gebucht ueber die Tafel (Kapazitaet: wb-belegung)" % (menge_text(belegt), p.get("einheit", ""))
+    else:
+        stand = "%s/%s" % (menge_text(belegt), p["kapazitaet"])
+    stand += ", %d Halter" % len(eigene) if eigene else ", kein Halter"
+    reserv = sum(float(q.get("menge", 1)) for q in reserviert(p, z))
+    if reserv:
+        stand += ", dazu %s fuer Wartende, die dran sind" % menge_text(reserv)
+    return stand
+
+
+def frei_zeigen(p, ja, grund, halter, vor_mir, z, t):
+    """Textform von `frei` (task, 10.12.2026): Die erste Zeile bleibt `FREI: <platz>` bzw.
+    `BELEGT: <platz> -- <grund>`. Danach stehen IMMER die Belegung `<belegt>/<kapazitaet>` und jeder Halter des
+    Platzes mit Kennung, Menge, Pane oder Name und Frist. Befund 10.12.2026: Die alte Form nannte Halter nur bei
+    vollem Platz; ein Gatter zaehlte daraus 0 schwere Laeufe, auf peer liefen vier statt hoechstens zwei.
+    Halter anderer Plaetze, die diesen sperren, folgen unter `gesperrt durch`. Die JSON-Form bleibt unveraendert."""
+    gib_aus(("FREI: %s" % p["name"]) if ja else ("BELEGT: %s -- %s" % (p["name"], grund)))
+    eigene = relevante(p, z)
+    gib_aus("    Belegung: %s" % belegung_text(p, eigene, z))
+    for e in eigene:
+        for zeile in eintrag_zeile(e, t, mit_menge=True):
+            gib_aus(zeile)
+    ids = {e.get("id") for e in eigene}
+    andere = [e for e in halter if e.get("id") not in ids]
+    if andere:
+        gib_aus("    gesperrt durch:")
+        for e in andere:
+            for zeile in eintrag_zeile(e, t, mit_menge=True):
+                gib_aus(zeile)
+    for i, q in enumerate(vor_mir):
+        gib_aus("    wartet %d. %s  %s -- %s" % (i + 1, q.get("id"), halter_text(q.get("halter") or {}),
+                                               q.get("zweck", "")))
+
+
 def cmd_frei(a, cfg, maschine):
     p = platz(cfg, a.platz, maschine)
     menge = menge_pruefen(p, a.menge)
@@ -3818,10 +3915,8 @@ def cmd_frei(a, cfg, maschine):
         print(json.dumps({"platz": p["name"], "frei": bool(ja), "grund": grund,
                           "halter": [eintrag_json(e, t) for e in halter],
                           "wartende_vor_dir": len(vor_mir)}, indent=2, ensure_ascii=False))
-    elif ja:
-        gib_aus("FREI: %s" % p["name"])
     else:
-        belegt_zeigen(p, grund, halter, vor_mir, t)
+        frei_zeigen(p, ja, grund, halter, vor_mir, z, t)
     if ja is None:
         return EXIT_DIENST
     return EXIT_OK if ja else EXIT_BELEGT
@@ -6207,24 +6302,33 @@ def rolle_von(me):
     global _ROLLE
     if _ROLLE is not None:
         return _ROLLE
-    if ist_mensch():
+    f = me.get("fern") or {}
+    if f.get("pane"):
+        # Bezeugte Fernidentitaet (FERNROLLE): die Rolle hat die Herkunftsmaschine an ihrem Pane gemessen.
+        # Nie 'mensch': der Menschen-Nachweis geht nicht ueber ssh.
+        _ROLLE = f.get("rolle") if f.get("rolle") in ("orchestrator", "worker") else "agent"
+    elif ist_mensch():
         _ROLLE = "mensch"
     elif not me.get("pane"):
         _ROLLE = "agent"
     else:
-        r = rollen_modul()
-        if r is None:
-            _ROLLE = "orchestrator" if me.get("rolle") == "orchestrator" else "agent"
-        else:
-            r.tmux_server_waehlen(["-S", me.get("socket", "")] if me.get("socket") else [])
-            worker, _g = r.selbst_ist_worker(me["pane"])
-            if worker:
-                _ROLLE = "worker"
-            elif r.rolle_effektiv(me["pane"]) == "orchestrator":
-                _ROLLE = "orchestrator"
-            else:
-                _ROLLE = "agent"
+        _ROLLE = rolle_des_panes(me["pane"], me.get("socket", ""), me.get("rolle", ""))
     return _ROLLE
+
+
+def rolle_des_panes(pane, socket, option):
+    """'orchestrator' | 'worker' | 'agent' eines nachgewiesenen Panes: hooks/lib/rollen.py (Option UND Register,
+    die strengste Lesart); ohne rollen.py allein die Pane-Option. Nie 'mensch'."""
+    r = rollen_modul()
+    if r is None:
+        return "orchestrator" if option == "orchestrator" else "agent"
+    r.tmux_server_waehlen(["-S", socket] if socket else [])
+    worker, _g = r.selbst_ist_worker(pane)
+    if worker:
+        return "worker"
+    if r.rolle_effektiv(pane) == "orchestrator":
+        return "orchestrator"
+    return "agent"
 
 
 def repo_wurzel(pfad):
@@ -6324,6 +6428,11 @@ def cmd_trotzdem(a, cfg, maschine):
         fehler("--grund fehlt.")
     me = ich(0)
     rolle = rolle_von(me)
+    if me.get("fern"):
+        # decision 2026-12-10: kein Inhaberzeichen fuer Commits ohne belegten Bedarf; die Erlaubnis haengt am Pane,
+        # der committet, und den gibt es auf dieser Maschine nicht.
+        fehler("trotzdem gibt es nicht ueber --maschine: die Erlaubnis gilt fuer einen Pane dieser Maschine "
+               "(Aufrufer: %s)." % halter_text(me), EXIT_RECHT)
     if rolle not in ("orchestrator", "mensch"):
         fehler("trotzdem duerfen nur Orchestratoren und der Mensch (gemessene Rolle: %s)." % rolle, EXIT_RECHT)
     if not me.get("pane") and rolle != "mensch":
@@ -6347,7 +6456,280 @@ def cmd_trotzdem(a, cfg, maschine):
 
 # ------------------------------------------------------------ andere Maschine
 
-def fernaufruf(cfg, maschine, argv, lauf=None):
+# FERNROLLE (task, Entwurf freigegeben von decision 2026-12-10).
+# Ein Orchestrator soll ueber `--maschine` die Rechte haben, die er an der eigenen Tafel hat (vorrang, gib und
+# verlaengern fuer Eintraege seiner Worker). Ablauf:
+#   1  Die lokale Tafel misst ihren Aufrufer (ich()). Nur mit nachgewiesenem Pane schickt sie bei FERN_BEFEHLE einen
+#      VERWEIS mit: Maschine, eigene PID samt Startzeit, Pane, tmux-Server und die ZUSAGE sha256(kennung) einer
+#      Zufallskennung. Keine Rolle, keine Sitzungsgruppe. Er geht als Umgebungsvariable WB_TAFEL_HERKUNFT im
+#      ssh-Befehl mit; eine aeltere ferne Tafel ignoriert ihn. Die Kennung selbst geht als erste Zeile ueber stdin
+#      des ssh, danach EOF (vorher stdin /dev/null). Die Befehlszeile steht fuer jeden Prozess desselben Nutzers in
+#      ps; die Pipe liest nur ssh (Fassung 2, 10.12.2026: in Fassung 1 stand die Kennung in der Befehlszeile, und
+#      wer sie aus ps las und zuerst ankam, wurde als dieser Aufrufer bezeugt).
+#   2  Die ferne Tafel nimmt die Variable sofort aus ihrer Umgebung (ein Lauf hinter `nimm --` erbt sie nicht) und
+#      liest die Kennung aus stdin (eine Zeile, binnen FERN_STDIN_S; der Lauf sieht danach EOF). Passt sha256 der
+#      Kennung zur Zusage, verbraucht sie die Zusage (einmal je FERN_KENNUNG_S; eine falsche Kennung verbraucht
+#      nichts) und fragt zurueck: `ssh <ssh_ziel[maschine]> ~/.local/bin/wb-tafel bezeugen <verweis> --fuer <ich>`.
+#      Nur Maschinen aus ssh_ziel werden gefragt.
+#   3  `bezeugen` misst auf der Herkunftsmaschine selbst: die PID lebt mit dieser Startzeit, ist eine wb-tafel mit
+#      `--maschine <fuer>` und hat ein Kind ssh, dessen Befehlszeile genau diesen Verweis traegt; der Pane steht in
+#      ihrer Elternkette (nur auf dem genannten tmux-Server gesucht) und ist der genannte; die Rolle misst
+#      hooks/lib/rollen.py. Die Antwort ist nie 'mensch'.
+#   4  Bezeugt: der Aufrufer traegt halter.fern (Maschine, Pane, Server, Sitzungsgruppe, Worker, Rolle). rolle_von
+#      liefert deren Rolle, recht_auf vergleicht sie mit halter.fern des Eintrags (fern_recht). Sonst gilt der Aufruf
+#      wie bisher als agent ohne Pane, und die Meldung nennt den Grund.
+#   5  Ein Aufruf mit Verweis gilt nie als Mensch, auch wenn wb-mensch ja sagt. `trotzdem` gibt es fern nicht.
+#   6  Verlauf: die ferne Tafel schreibt 'fern-rolle', die Herkunftsmaschine 'bezeugt', je mit Ergebnis und Grund.
+# GRENZE: eine Leitplanke, keine Sicherheitsgrenze. Alle Agenten laufen unter demselben Unix-Nutzer; wer ssh auf die
+# andere Maschine hat, kann dort die Tafel-Datei direkt schreiben. Die Werkzeugwege (Umgebung, Argumente, ein
+# eigener ssh-Aufruf, der Verweis aus ps) geben dagegen keine fremde Rolle her. Auf einer Linux-Gegenseite kann ein
+# Prozess desselben Nutzers /proc/<pid>/fd/0 der fernen Tafel oeffnen und die Kennung im Wettlauf mitlesen; das
+# braucht einen eigenen Prozess auf jener Maschine, und der echte Aufruf scheitert dann sichtbar im Verlauf.
+# BEKANNTE LUECKE, bewusst offen (Entscheidung des Betreibers 09.10.2026: ein SSH-Pseudoterminal gilt in wb-mensch
+# vorerst als Mensch; bestaetigt 10.12.2026: "erstmal fuer uns so lassen", im Firmenprodukt nicht): ein Aufruf
+# OHNE Verweis direkt ueber `ssh -tt <maschine> ~/.local/bin/wb-tafel vorrang|gib|verlaengern|trotzdem …` hat dort
+# ein steuerndes Terminal von einer anderen Maschine, und wb-mensch sagt "mensch" (M1, gemessen 10.12.2026 aus einer
+# Agenten-Shell). Damit hat er die Rechte des Menschen, auch fuer einen Agenten. Ohne `-tt` sagt wb-mensch "agent"
+# (A4b). Diesen Weg schuetzt allein die Regel, dass Agenten ihn nie benutzen; die Tafel prueft ihn nicht.
+_VERWEIS_ZEICHEN = re.compile(r"^[A-Za-z0-9_-]{16,2048}$")
+_MASCHINEN_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+
+
+def zusage_von(kennung):
+    import hashlib
+    return hashlib.sha256(kennung.encode("ascii")).hexdigest()
+
+
+def herkunft_verweis(cfg, befehl):
+    """(verweis, kennung) fuer einen Fernaufruf; ('', '') ohne nachgewiesenen Pane oder bei einem Befehl ohne
+    Rechtefrage. Der Verweis traegt nur die Zusage; die Kennung geht ueber stdin (FERNROLLE, Schritt 1)."""
+    if befehl not in FERN_BEFEHLE:
+        return "", ""
+    try:
+        me = ich(0)
+    except SystemExit:
+        print("wb-tafel: ohne nachgewiesenen Pane geht kein Herkunftsverweis mit; die andere Tafel sieht einen "
+              "Aufruf ohne Pane.", file=sys.stderr)
+        return "", ""
+    if not me.get("pane"):
+        return "", ""
+    lstart = bausteine().prozess_lstart(os.getpid())
+    if not lstart:
+        return "", ""
+    kennung = secrets.token_hex(16)
+    v = {"v": 2, "maschine": lokale_maschine(cfg), "pid": os.getpid(), "lstart": lstart,
+         "pane": me["pane"], "socket": me.get("socket", ""), "zusage": zusage_von(kennung)}
+    roh = base64.urlsafe_b64encode(json.dumps(v, sort_keys=True).encode("utf-8")).decode("ascii").rstrip("=")
+    return roh, kennung
+
+
+def kennung_von_stdin():
+    """Die Kennung zum Verweis (FERNROLLE, Schritt 2): die erste Zeile auf stdin, hoechstens 64 Zeichen, binnen
+    FERN_STDIN_S. Liest Byte fuer Byte, damit nichts hinter der Zeile verloren geht. '' ohne Zeile."""
+    import select
+    roh = b""
+    ende = time.monotonic() + FERN_STDIN_S
+    try:
+        while len(roh) <= 64 and not roh.endswith(b"\n"):
+            rest = ende - time.monotonic()
+            if rest <= 0 or not select.select([0], [], [], rest)[0]:
+                break
+            b = os.read(0, 1)
+            if not b:
+                break
+            roh += b
+    except (OSError, ValueError):
+        return ""
+    return roh.decode("ascii", "replace").strip()
+
+
+def verweis_lesen(roh):
+    """(verweis, '') oder (None, grund). Prueft nur die Form; was er behauptet, misst erst bezeugen."""
+    if not _VERWEIS_ZEICHEN.match(roh or ""):
+        return None, "Verweis hat keine gueltige Form"
+    try:
+        v = json.loads(base64.urlsafe_b64decode(roh + "=" * (-len(roh) % 4)).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None, "Verweis nicht lesbar"
+    if not isinstance(v, dict) or v.get("v") != 2:
+        # Fassung 1 trug die Kennung in der Befehlszeile (lesbar in ps) und wird nicht mehr angenommen.
+        return None, "Verweis hat keine bekannte Fassung"
+    if not (isinstance(v.get("maschine"), str) and _MASCHINEN_NAME.match(v["maschine"])
+            and isinstance(v.get("pid"), int) and v["pid"] > 1
+            and isinstance(v.get("lstart"), str) and v["lstart"].strip()
+            and isinstance(v.get("pane"), str) and re.match(r"^%[0-9]+$", v["pane"])
+            and isinstance(v.get("socket"), str) and not re.search(r"[\x00-\x1f]", v["socket"])
+            and isinstance(v.get("zusage"), str) and re.match(r"^[0-9a-f]{64}$", v["zusage"])):
+        return None, "Verweis unvollstaendig"
+    return v, ""
+
+
+def kennung_verbrauchen(kennung):
+    """True beim ersten Mal; False, wenn diese Kennung in den letzten FERN_KENNUNG_S schon kam."""
+    import fcntl
+    os.makedirs(STATE_DIR, exist_ok=True)
+    pfad = os.path.join(STATE_DIR, "fern-kennungen.json")
+    with open(pfad + ".lock", "a") as sp:
+        fcntl.flock(sp, fcntl.LOCK_EX)
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                d = json.load(f)
+            if not isinstance(d, dict):
+                d = {}
+        except (OSError, ValueError):
+            d = {}
+        t = jetzt()
+        d = {k: x for k, x in d.items() if isinstance(x, (int, float)) and t - x < FERN_KENNUNG_S}
+        neu = kennung not in d
+        d[kennung] = t
+        tmp = pfad + ".tmp%d" % os.getpid()
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f)
+        os.replace(tmp, pfad)
+    return neu
+
+
+def herkunft_pruefen(cfg, maschine, roh, befehl, kennung=""):
+    """Setzt FERN auf die bezeugte Identitaet oder laesst es leer (dann: agent ohne Pane, mit Grund auf stderr).
+    KENNUNG kam ueber stdin (kennung_von_stdin); sie muss zur Zusage im Verweis passen."""
+    import hmac
+    global FERN
+    v, grund = verweis_lesen(roh)
+    ident = None
+    ziel = ""
+    if v:
+        ziel = (cfg.get("ssh_ziel") or {}).get(v["maschine"], "")
+        if v["maschine"] == maschine:
+            grund = "der Verweis nennt diese Maschine selbst"
+        elif not ziel:
+            grund = "keine Maschine %s in ssh_ziel" % v["maschine"]
+        elif not re.match(r"^[0-9a-f]{32}$", kennung or ""):
+            grund = "keine Kennung auf stdin"
+        elif not hmac.compare_digest(zusage_von(kennung), v["zusage"]):
+            grund = "Kennung passt nicht zur Zusage"
+        elif not kennung_verbrauchen(v["zusage"]):
+            grund = "Kennung schon verbraucht"
+    if v and not grund:
+        befehl_ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", ziel,
+                      "~/.local/bin/wb-tafel bezeugen %s --fuer %s" % (roh, shlex.quote(maschine))]
+        try:
+            p = subprocess.run(befehl_ssh, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               timeout=FERN_FRIST_S)
+            try:
+                antwort = json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {}
+            except ValueError:
+                antwort = {}
+            if not isinstance(antwort, dict):
+                antwort = {}
+            if p.returncode == 0 and antwort.get("ergebnis") == "bezeugt":
+                ident = {k: antwort.get(k, "") for k in ("pane", "socket", "sitzung", "worker", "rolle",
+                                                          "pane_pid", "pane_lstart")}
+                ident["maschine"] = v["maschine"]
+                if ident["pane"] != v["pane"] or ident["socket"] != v["socket"] \
+                        or ident["rolle"] not in ("orchestrator", "worker", "agent"):
+                    ident, grund = None, "Antwort von %s passt nicht zum Verweis" % v["maschine"]
+            else:
+                grund = antwort.get("grund") or ("ssh %s endete mit Exit %d: %s" % (
+                    ziel, p.returncode, (p.stderr.strip().splitlines() or [""])[-1][:200]))
+        except subprocess.TimeoutExpired:
+            grund = "ssh %s antwortet nicht binnen %d s" % (ziel, FERN_FRIST_S)
+        except OSError as e:
+            grund = "ssh %s: %s" % (ziel, e)
+    verlauf_schreiben("fern-rolle", von="%s %s" % ((v or {}).get("maschine", "?"), (v or {}).get("pane", "?")),
+                      befehl=befehl, ergebnis="bezeugt" if ident else "abgelehnt", grund=grund,
+                      rolle=(ident or {}).get("rolle"), sitzung=(ident or {}).get("sitzung"),
+                      worker=(ident or {}).get("worker"), aufruf_pid=(v or {}).get("pid"))
+    if ident:
+        FERN = ident
+    else:
+        print("wb-tafel: Herkunft nicht bezeugt (%s). Der Aufruf gilt hier als agent ohne Pane." % grund,
+              file=sys.stderr)
+
+
+def prozesstabelle_breit():
+    """Wie prozesstabelle(), mit -ww: die Befehlszeile wird nie gekuerzt (Verweis im ssh-Kind)."""
+    env = dict(os.environ)
+    env["LC_ALL"] = "C"
+    try:
+        p = subprocess.run([PS_BIN, "-axww", "-o", "pid=,ppid=,command="], capture_output=True, text=True,
+                           timeout=10, env=env)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    tab = {}
+    for zeile in p.stdout.splitlines():
+        t = zeile.split(None, 2)
+        if len(t) >= 2 and t[0].isdigit() and t[1].isdigit():
+            tab[int(t[0])] = (int(t[1]), t[2] if len(t) > 2 else "")
+    return tab
+
+
+def cmd_bezeugen(a, cfg, maschine):
+    """Rueckfrage einer anderen Tafel (FERNROLLE): misst den Aufrufer hinter einem Verweis. Exit 0 bezeugt, 4 nicht.
+    Fragt nie wb-mensch und gibt nie 'mensch' aus."""
+    v, grund = verweis_lesen(a.verweis)
+    ident = {}
+    fuer = a.fuer if _MASCHINEN_NAME.match(a.fuer or "") else ""
+    if v and not fuer:
+        grund = "--fuer ist kein Maschinenname"
+    if v and not grund and v["maschine"] != maschine:
+        grund = "der Verweis nennt %s, hier ist %s" % (v["maschine"], maschine)
+    if v and not grund and bausteine().prozess_lebt(v["pid"], v["lstart"]) is not True:
+        grund = "der Aufruf PID %d mit dieser Startzeit lebt nicht" % v["pid"]
+    tab = prozesstabelle_breit() if v and not grund else {}
+    if v and not grund:
+        teile = (tab.get(v["pid"], (0, ""))[1]).split()
+        ist_tafel = any(os.path.basename(x) == "wb-tafel" for x in teile[:6])   # Interpreter -E -s -S Skript
+        fern_ziel = any((x == "--maschine" and i + 1 < len(teile) and teile[i + 1] == fuer)
+                        or x == "--maschine=" + fuer for i, x in enumerate(teile))
+        if not ist_tafel or not fern_ziel:
+            grund = "PID %d ist keine wb-tafel mit --maschine %s" % (v["pid"], fuer)
+    if v and not grund:
+        kind = [q for q, (pp, bf) in tab.items() if pp == v["pid"] and a.verweis in bf
+                and any(os.path.basename(x) == "ssh" for x in bf.split()[:2])]
+        if not kind:
+            grund = "PID %d hat kein ssh mit diesem Verweis" % v["pid"]
+    if v and not grund:
+        h, _agent = starter_von(v["pid"], ahnenkette(tab, v["pid"]), server=[v["socket"]])
+        if h.get("pane") != v["pane"]:
+            grund = "der Pane %s steht nicht in der Elternkette von PID %d" % (v["pane"], v["pid"])
+        else:
+            ident = {"ergebnis": "bezeugt", "maschine": maschine, "pane": v["pane"], "socket": v["socket"],
+                     "sitzung": h.get("sitzung", ""), "worker": h.get("worker", ""), "pane_pid": h.get("pane_pid"),
+                     "pane_lstart": h.get("pane_lstart", ""),
+                     "rolle": rolle_des_panes(v["pane"], v["socket"], h.get("rolle", ""))}
+    verlauf_schreiben("bezeugt", fuer=fuer or a.fuer[:64], aufruf_pid=(v or {}).get("pid"),
+                      pane=(v or {}).get("pane"), rolle=ident.get("rolle"),
+                      ergebnis="bezeugt" if ident else "abgelehnt", grund=grund)
+    if ident:
+        print(json.dumps(ident, ensure_ascii=False))
+        return EXIT_OK
+    print(json.dumps({"ergebnis": "abgelehnt", "grund": grund}, ensure_ascii=False))
+    return EXIT_RECHT
+
+
+def ssh_ehrlich():
+    """EHRLICHKEIT (task, 10.12.2026, gemessen): ssh von peer zum Mac landet bei Tailscale SSH, und der Server
+    meldet fuer jeden Befehl Exit 0. fernaufruf() reichte diese 0 durch: `nimm` hiess "genommen", auch wenn die ferne
+    Tafel belegt (1) oder gesperrt (3) meldete. wb-ssh-ehrlich als Modul: lauf() haengt an den fernen Befehl eine
+    Endzeile mit Zufallsmarke und liest den echten Exit-Code daraus; fehlt sie, ist sie falsch geformt oder fremd,
+    gilt der Aufruf als gescheitert (255). Als Modul, nicht als Programm: ssh bleibt direktes Kind dieser Tafel, wie es
+    die Rueckfrage `bezeugen` (FERNROLLE) verlangt. Fehlt wb-ssh-ehrlich: Exit 8, nichts geht hinaus."""
+    for pfad in (os.path.join(HIER, "wb-ssh-ehrlich"), os.path.expanduser("~/.local/bin/wb-ssh-ehrlich")):
+        if os.path.isfile(pfad):
+            sys.dont_write_bytecode = True
+            loader = SourceFileLoader("wb_ssh_ehrlich_baustein", pfad)
+            spec = importlib.util.spec_from_loader(loader.name, loader)
+            mod = importlib.util.module_from_spec(spec)
+            try:
+                loader.exec_module(mod)
+            except Exception as e:  # noqa: BLE001 - jeder Ladefehler heisst: ungeprueft, nichts schicken
+                fehler("wb-ssh-ehrlich nicht ladbar (%s); nichts geschickt." % e, EXIT_SSH_UNEHRLICH)
+            return mod
+    fehler("wb-ssh-ehrlich fehlt (neben wb-tafel oder in ~/.local/bin); ohne Endzeile waere der Exit-Code der fernen "
+           "Tafel nicht belegt. Nichts geschickt.", EXIT_SSH_UNEHRLICH)
+
+
+def fernaufruf(cfg, maschine, argv, lauf=None, befehl=""):
     """`--maschine <name>` fuer eine andere Maschine: derselbe Aufruf ueber ssh an deren Tafel.
     Ein maschinenuebergreifender Platz entsteht nie. Dort gibt es keinen Pane dieses Aufrufers:
     ein so angelegter Eintrag haengt allein an seiner Frist.
@@ -6377,10 +6759,18 @@ def fernaufruf(cfg, maschine, argv, lauf=None):
         except (IndexError, ValueError, SystemExit):
             frist = None
         rest = rest + ["--"] + list(lauf)
-    befehl = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", ziel,
-              "~/.local/bin/wb-tafel " + " ".join(shlex.quote(x) for x in rest)]
+    # Erst den Helfer laden, dann der Verweis: bei Exit 8 entsteht keine Kennung, und nichts geht hinaus.
+    ehrlich = ssh_ehrlich()
+    verweis, kennung = herkunft_verweis(cfg, befehl)
+    fernbefehl = (("%s=%s " % (HERKUNFT_VAR, verweis) if verweis else "")
+                  + "~/.local/bin/wb-tafel " + " ".join(shlex.quote(x) for x in rest))
+    ssh_argv = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8"]
     try:
-        return subprocess.run(befehl, timeout=frist, stdin=subprocess.DEVNULL).returncode
+        sys.stdout.flush()
+        if verweis:
+            # Die Kennung nur ueber die Pipe, nie in der Befehlszeile (FERNROLLE, Schritt 1); danach EOF wie bisher.
+            return ehrlich.lauf(ssh_argv, ziel, fernbefehl, eingabe=(kennung + "\n").encode("ascii"), frist=frist)
+        return ehrlich.lauf(ssh_argv, ziel, fernbefehl, stdin=subprocess.DEVNULL, frist=frist)
     except subprocess.TimeoutExpired:
         fehler("ssh %s antwortet nicht binnen %d s." % (ziel, int(frist or 0)), EXIT_DIENST)
     except OSError as e:
@@ -6393,7 +6783,8 @@ def main(argv):
     p = argparse.ArgumentParser(
         prog="wb-tafel", description="Belegungstafel: Plaetze nehmen, warten, austragen.",
         epilog="Exit: 0 frei/erledigt, 1 belegt/nichts gefunden, 2 Aufruf, 3 gesperrt, "
-               "4 nicht berechtigt, 5 Hilfsdienst gescheitert, 7 Baum dieses Repos zu alt (nimm -- <lauf>).")
+               "4 nicht berechtigt, 5 Hilfsdienst gescheitert, 7 Baum dieses Repos zu alt (nimm -- <lauf>), "
+               "8 --maschine: wb-ssh-ehrlich fehlt, 255 --maschine: ssh gescheitert oder Endzeile fehlt.")
     # Eigenes Ziel: Der --json eines Unterbefehls (Vorgabe False) ueberschrieb sonst den globalen, und
     # `wb-tafel --json frei <platz>` gab still Text aus (gemessen 07.11.2026). Nach parse_args gilt: einer genuegt.
     p.add_argument("--json", dest="json_global", action="store_true",
@@ -6490,9 +6881,21 @@ def main(argv):
                                                     "fuer --frist Sekunden als Selbsttest anmelden")
     s.add_argument("--frist", type=float, default=120.0)
 
+    s = sub.add_parser("bezeugen", help=argparse.SUPPRESS)     # Rueckfrage einer anderen Tafel (FERNROLLE)
+    s.add_argument("verweis")
+    s.add_argument("--fuer", required=True)
+
     # argparse's REMAINDER positional would consume valid nimm options such as
     # --frist. Split only at the explicit separator, then parse the options
     # normally and attach the remaining argv to the nimm namespace.
+    # FERNROLLE: der Herkunftsverweis gilt nur fuer diesen Aufruf. Sofort aus der Umgebung, damit kein Kind
+    # (Lauf hinter `nimm --`, Waechter, Rueckfrage) ihn erbt; mit Verweis gilt der Aufruf nie als Mensch.
+    global _MENSCH
+    herkunft_roh = os.environ.pop(HERKUNFT_VAR, "")
+    herkunft_kennung = ""
+    if herkunft_roh:
+        _MENSCH = False
+        herkunft_kennung = kennung_von_stdin()   # vor allem anderen: kein Kind sieht die Zeile
     lauf = []
     trenner = None
     if argv is None:
@@ -6522,9 +6925,11 @@ def main(argv):
     if a.maschine and a.maschine != maschine:
         # Den Lauf hinter `--` mitgeben (07.11.2026, gemessen: `--maschine peer nimm … -- <lauf>` trug ein und liess
         # den Lauf still fallen; der Eintrag hielt peer-suite bis zum Fristende, ohne dass etwas lief).
-        return fernaufruf(cfg, a.maschine, argv, lauf if trenner is not None else None)
+        return fernaufruf(cfg, a.maschine, argv, lauf if trenner is not None else None, befehl=a.befehl or "")
     bausteine()
     befehl = a.befehl or "ueberblick"
+    if herkunft_roh and befehl in FERN_BEFEHLE:
+        herkunft_pruefen(cfg, maschine, herkunft_roh, befehl, herkunft_kennung)
     if befehl == "nimm":
         alter_stand_pruefen(a)
     rc = {"ueberblick": cmd_ueberblick, "frei": cmd_frei, "nimm": cmd_nimm, "anstellen": cmd_anstellen,
@@ -6532,7 +6937,7 @@ def main(argv):
           "plaetze": cmd_plaetze, "verlauf": cmd_verlauf, "aufraeumen": cmd_aufraeumen,
           "melde-start": cmd_melde_start, "selbsttest-anmelden": cmd_selbsttest_anmelden,
           "waechter": cmd_waechter, "pruefe-commit": cmd_pruefe_commit,
-          "trotzdem": cmd_trotzdem}[befehl](a, cfg, maschine)
+          "trotzdem": cmd_trotzdem, "bezeugen": cmd_bezeugen}[befehl](a, cfg, maschine)
     # Was ein Befehl ohne eigenes zustellen() gesammelt hat. Bei fehler() (sys.exit) wird
     # nichts gesendet: der Zustand dieses Aufrufs wurde dann auch nicht geschrieben.
     gruppe_senden()

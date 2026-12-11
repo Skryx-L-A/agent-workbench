@@ -371,8 +371,14 @@ def main(argv: Optional[list[str]] = None) -> int:
         remote = ["%s/wb-welt" % shell_dir.rstrip("/"), "worktree-aufraeumen", fern.group("pfad")] + (
             [args.agent] if args.agent else []) + (["--json"] if args.json else [])
         ssh = os.environ.get("WB_FERN_SSH") or "ssh"
-        return subprocess.run([ssh, "-oBatchMode=yes", "-oConnectTimeout=8", fern.group("host"),
-                               shlex.join(remote)]).returncode
+        # Ueber wb-ssh-ehrlich lauf (task, siehe agents_fernweg.ehrlich_argv): der echte Exit-Code von dort.
+        try:
+            befehl = af.ehrlich_argv(ssh, ["-oBatchMode=yes", "-oConnectTimeout=8"], fern.group("host"),
+                                     shlex.join(remote))
+        except af.FernwegFehler as exc:
+            print("wb-welt: FEHLER - %s" % exc, file=sys.stderr)
+            return 2
+        return subprocess.run(befehl).returncode
     try:
         data = aufraeumen(Path(args.welt), args.agent)
     except (ad.AgentsError, OSError) as exc:

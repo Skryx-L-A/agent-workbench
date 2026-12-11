@@ -1359,6 +1359,10 @@ def frei_messen(abtastungen, abstand, beruhigen, art="modell"):
         wartezeit = min(float(beruhigen), 300.0)
         verfahren.append("Beruhigungsfrist %s s" % zahl(wartezeit))
         time.sleep(wartezeit)
+    # Die Prozesstabelle fuer die RSS-Anrechnung VOR der ersten Abtastung (siehe ANRECHNUNG DES RSS): ein
+    # frueherer RSS ist hoechstens kleiner, die Anrechnung also hoechstens zu vorsichtig.
+    prozesstabelle_lesen()
+    RSS_ANRECHNUNG.clear()
     werte, gesamtwerte, ollama_werte, knappe, getrennte = [], [], [], [], []
     n = max(1, int(abtastungen))
     for i in range(n):
@@ -1977,6 +1981,117 @@ def prozess_tot(eintrag):
     return prozess_lebt(pid, eintrag.get("prozess_lstart") or "") is False
 
 
+# ANRECHNUNG DES RSS (task, Befund decision 2026-12-10 am KA-Lauf auf peer): Grenze A zog eine
+# laufende, nicht als geladen gemeldete Buchung voll ab, obwohl der laufende Prozess den gemessenen freien
+# Speicher schon um seinen RSS senkte. Sein belegter Teil zaehlte doppelt. Seitdem ist die offene Menge einer
+# nicht realisierten Buchung die Buchung minus dem RSS ihres Prozessbaums, mindestens 0. Das gilt nur mit
+# eingetragener prozess_pid, deren Prozess nach prozess_lebt() mit derselben Startzeit lebt. Ohne PID, ohne
+# lebenden Prozess oder ohne Messung gilt die volle Buchung (fail closed). Grenze B bleibt beim Buch.
+# Die Prozesstabelle wird VOR der ersten Abtastung von frei_messen() gelesen: ein ladender Prozess waechst,
+# ein spaeter gemessener RSS waere groesser als der Teil, den die Messung schon sah (die unsichere Richtung).
+PROZESSTABELLE = None       # {pid: (ppid, rss_kib)} oder {} (nicht messbar); None = noch nicht gelesen
+RSS_ANRECHNUNG = {}         # (id, pid, lstart) -> rss_gib oder None, je Aufruf einmal entschieden
+
+
+def prozesstabelle_linux(proc="/proc"):
+    """{pid: (ppid, rss_kib)} aus <proc>/<pid>/stat, oder {} wenn nichts lesbar ist."""
+    seite_kib = os.sysconf("SC_PAGE_SIZE") / 1024.0
+    tabelle = {}
+    for name in os.listdir(proc):
+        if not name.isdigit():
+            continue
+        try:
+            with open(os.path.join(proc, name, "stat")) as f:
+                roh = f.read()
+            # Feld 2 (comm) steht in Klammern und darf Leerzeichen und Klammern enthalten: hinter der letzten ')'
+            # stehen state (3), ppid (4) ... rss (24, in Seiten).
+            felder = roh[roh.rindex(")") + 2:].split()
+            tabelle[int(name)] = (int(felder[1]), int(felder[21]) * seite_kib)
+        except (OSError, ValueError, IndexError):
+            continue
+    return tabelle
+
+
+def prozesstabelle_ps():
+    """{pid: (ppid, rss_kib)} aus `ps -A -o pid=,ppid=,rss=` (macOS: rss in KiB), oder {}."""
+    try:
+        p = subprocess.run([ps_pfad(), "-A", "-o", "pid=,ppid=,rss="], capture_output=True, text=True,
+                           timeout=5, env=dict(os.environ, LC_ALL="C"))
+    except (subprocess.TimeoutExpired, OSError):
+        return {}
+    if p.returncode != 0:
+        return {}
+    tabelle = {}
+    for zeile in p.stdout.splitlines():
+        teile = zeile.split()
+        if len(teile) != 3:
+            continue
+        try:
+            tabelle[int(teile[0])] = (int(teile[1]), float(teile[2]))
+        except ValueError:
+            continue
+    return tabelle
+
+
+def prozesstabelle_lesen():
+    global PROZESSTABELLE
+    try:
+        if sys.platform.startswith("linux") and os.path.isdir("/proc/self"):
+            PROZESSTABELLE = prozesstabelle_linux()
+        else:
+            PROZESSTABELLE = prozesstabelle_ps()
+    except Exception:
+        PROZESSTABELLE = {}
+    return PROZESSTABELLE
+
+
+def prozessbaum_rss_gib(pid, tabelle):
+    """RSS des Prozesses <pid> und aller Nachfahren in GiB, oder None, wenn <pid> nicht in der Tabelle steht."""
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return None
+    if not tabelle or pid not in tabelle:
+        return None
+    kinder = {}
+    for p, (pp, _rss) in tabelle.items():
+        kinder.setdefault(pp, []).append(p)
+    summe, offen, gesehen = 0.0, [pid], set()
+    while offen:
+        p = offen.pop()
+        if p in gesehen:
+            continue
+        gesehen.add(p)
+        summe += tabelle[p][1]
+        offen.extend(k for k in kinder.get(p, []) if k != p)
+    return summe / (1024.0 * 1024.0)
+
+
+def rss_angerechnet(e):
+    """Der RSS-Anteil (GiB), den die Messung von einer NICHT realisierten Buchung schon sieht, oder None, wenn
+    nichts angerechnet wird (keine PID, Prozess nicht nachweislich derselbe, RSS nicht messbar)."""
+    if e.get("realisiert") or not e.get("prozess_pid") or not e.get("prozess_lstart"):
+        return None
+    schluessel = (e.get("id"), e.get("prozess_pid"), e.get("prozess_lstart"))
+    if schluessel not in RSS_ANRECHNUNG:
+        rss = None
+        if prozess_lebt(e["prozess_pid"], e["prozess_lstart"]) is True:
+            tabelle = PROZESSTABELLE if PROZESSTABELLE is not None else prozesstabelle_lesen()
+            rss = prozessbaum_rss_gib(e["prozess_pid"], tabelle)
+        RSS_ANRECHNUNG[schluessel] = rss
+    return RSS_ANRECHNUNG[schluessel]
+
+
+def offen_nicht_geladen(e):
+    """Was von einer Buchung noch nicht im gemessenen Speicher steht (GiB): 0 fuer realisierte, sonst die Buchung
+    minus dem angerechneten RSS ihres Prozessbaums, mindestens 0."""
+    if e.get("realisiert"):
+        return 0.0
+    gb = float(e.get("gb", 0.0))
+    rss = rss_angerechnet(e)
+    return gb if rss is None else max(0.0, gb - rss)
+
+
 def zustand_bestimmen(eintrag, panes_je_socket):
     """'offen' | 'ueberfaellig' | 'tot' | 'verfallen', plus ein Satz zur Begruendung.
 
@@ -2141,6 +2256,14 @@ def belegungen_zeigen(gueltige):
                 % (e.get("id", "?"), zahl(e.get("gb", 0.0)), status, halter_text(e),
                    "  [ram]" if e.get("art") == "ram" else ""))
         gib_aus("           Zweck: %s" % (e.get("zweck") or "(nicht genannt)"))
+        if not e.get("realisiert") and e.get("prozess_pid") and e.get("_zustand") != "tot":
+            rss = rss_angerechnet(e)
+            if rss is None:
+                gib_aus("           RSS von PID %s nicht angerechnet (Prozess nicht bestaetigt oder nicht messbar): "
+                        "offen %s GiB fuer Grenze A" % (e.get("prozess_pid"), zahl(offen_nicht_geladen(e))))
+            else:
+                gib_aus("           RSS des Prozessbaums PID %s: %s GiB angerechnet, offen %s GiB fuer Grenze A"
+                        % (e.get("prozess_pid"), zahl(rss, 2), zahl(offen_nicht_geladen(e), 2)))
         # Nachtrag 2026-08-21, zweiter Pruefpass: kv_ersatzwert stand bisher NUR in
         # 'rechnung' (JSON) -- der eigene Kommentar bei cmd_nimm behauptete, das mache
         # es "sichtbar auch im Buch", aber diese Funktion, die das Buch im Klartext
@@ -2393,8 +2516,11 @@ def nicht_geladen(gueltige):
     Wer nach dem Laden `wb-belegung geladen <kennung>` meldet, gibt den Betrag aus
     dieser Summe frei — der Speicher steht dann ja in der Messung. Wer es VERGISST,
     rechnet doppelt und bekommt zu frueh ein Nein: die harmlose Richtung, und sie
-    faellt auf, weil `wer` jede Belegung als „laedt noch" ausweist."""
-    return sum(float(e.get("gb", 0.0)) for e in gueltige if not e.get("realisiert"))
+    faellt auf, weil `wer` jede Belegung als „laedt noch" ausweist.
+
+    Seit 10.12.2026 (task) zaehlt je Buchung nur offen_nicht_geladen(): der RSS eines nachweislich
+    lebenden, eingetragenen Prozessbaums steht schon in der Messung und wird nicht zweimal abgezogen."""
+    return sum(offen_nicht_geladen(e) for e in gueltige if not e.get("realisiert"))
 
 
 def entscheiden(spitze_gb, gueltige, messung, reserve_gib, ohne_messung=False):

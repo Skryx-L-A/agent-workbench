@@ -69,8 +69,37 @@ def main(argv):
         befehl = argv[:2] + [' '.join(argv[2:])]
     fern = shlex.join(befehl)
     if argv[0] == 'anhaengen':
+        # Interaktiv: ein Mensch haengt sich an, der Exit-Code ist keine Entscheidungsgrundlage (task).
         os.execvp('ssh', ['ssh', '-t', quelle['ssh'], fern])
+    grund = unehrlich(quelle['ssh'])
+    if grund:
+        print(f'wb-gast: abgelehnt -- {grund}', file=sys.stderr)
+        return EXIT_UNEHRLICH
     return subprocess.run(['ssh', quelle['ssh'], fern], stdin=subprocess.DEVNULL).returncode
+
+
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Das Tor drueben ist ein erzwungener Befehl (command= in authorized_keys) und nimmt nur seine eigenen Befehle an;
+# die Umhuellung von `wb-ssh-ehrlich lauf` wuerde es ablehnen. Deshalb fragt wb-gast vor jedem nicht interaktiven
+# Aufruf die Probe `wb-ssh-ehrlich <ziel>` (Urteil hoechstens 10 min gespeichert). Unehrlich oder ohne Helfer: Exit 6,
+# nichts geht an das Tor. Nicht erreichbar (5): weiter, ssh scheitert dann selbst mit 255. Die Probe `false` steht im
+# Log des Tors als abgelehnter unbekannter Befehl, hoechstens einmal je 10 min und Quelle.
+EXIT_UNEHRLICH = 6
+
+
+def unehrlich(ziel):
+    """Leer, wenn ssh <ziel> Exit-Codes weitergibt (oder nicht erreichbar ist); sonst der Grund."""
+    hier = os.path.dirname(os.path.realpath(__file__))
+    pfad = next((p for p in (os.path.join(hier, 'wb-ssh-ehrlich'), os.path.expanduser('~/.local/bin/wb-ssh-ehrlich'))
+                 if os.access(p, os.X_OK)), None)
+    if pfad is None:
+        return 'wb-ssh-ehrlich fehlt; ob ssh ' + ziel + ' Exit-Codes weitergibt, ist ungeprueft.'
+    rc = subprocess.run([pfad, ziel], stdin=subprocess.DEVNULL).returncode
+    if rc in (0, 5):
+        return ''
+    if rc == 6:
+        return f'ssh {ziel} gibt Exit-Codes nicht weiter; ein Erfolg dort waere nicht belegt.'
+    return f'wb-ssh-ehrlich {ziel} endete mit Exit {rc}; ob ssh Exit-Codes weitergibt, ist ungeprueft.'
 
 
 if __name__ == '__main__':

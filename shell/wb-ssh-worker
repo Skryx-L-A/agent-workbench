@@ -308,8 +308,15 @@ case "$rc" in ''|*[!0-9]*) rc=1 ;; esac
 exit "$rc"
 REMOTE
 
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Spawn und Zustellpruefung entscheiden am Exit-Code; `wb-ssh-ehrlich lauf` liest ihn aus einer Endzeile mit
+# Zufallsmarke (fehlt sie oder ist sie fremd: 255, also gescheitert). PANE_ALT unten wertet nur die Ausgabe aus.
+EHRLICH="$(dirname "$0")/wb-ssh-ehrlich"
+[ -x "$EHRLICH" ] || EHRLICH="$HOME/.local/bin/wb-ssh-ehrlich"
+[ -x "$EHRLICH" ] || { echo "wb-ssh-worker: wb-ssh-ehrlich fehlt — ohne Endzeile waere der Spawn auf '$MACHINE' nicht belegt." >&2; exit 1; }
+
 remote_spawn() {
-  printf '%s\n' "$REMOTE_SCRIPT" | ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" \
+  printf '%s\n' "$REMOTE_SCRIPT" | "$EHRLICH" lauf --ssh ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" \
     "bash -s -- $(q "$RSESS") $(q "$WIN") $(q "$SSHNAME") $(q "$MODEL") $(q "$WORKDIR") $(q "$KIND") $(q "$TASK_B64") $(q "$OWNER") $(q "$STARTER_KEY") $(q "$STARTER_FRIST")"
 }
 
@@ -365,7 +372,7 @@ except Exception: sys.exit(1)'; then
        fi ;;
   esac
 
-  delivered() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" \
+  delivered() { "$EHRLICH" lauf --ssh ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" \
       "tmux capture-pane -p -S -2000 -t $(q "$RPANE") | grep -qF $(q "$PROBE")" 2>/dev/null; }
   if ! delivered; then
     sleep 4

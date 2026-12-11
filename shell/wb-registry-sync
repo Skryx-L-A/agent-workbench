@@ -135,10 +135,22 @@ def load_cfg(path, label):
     return raw
 
 
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Ein abgebrochener Abruf lieferte dann eine leere oder halbe Registry, ein gescheitertes Schreiben galt als
+# geschrieben. `wb-ssh-ehrlich lauf` liest den echten Exit-Code aus einer Endzeile mit Zufallsmarke; fehlt sie
+# oder ist sie fremd, kommt 255. Ohne den Helfer bricht der Lauf ab (fail closed).
+def ehrlich_pfad():
+    for p in (os.path.join(os.path.dirname(os.path.realpath(__file__)), "wb-ssh-ehrlich"),
+              os.path.expanduser("~/.local/bin/wb-ssh-ehrlich")):
+        if os.access(p, os.X_OK):
+            return p
+    die("wb-ssh-ehrlich fehlt -- ohne Endzeile ist der Exit-Code ueber ssh nicht belegt.")
+
+
 def fetch_remote_ssh(host):
     try:
         p = subprocess.run(
-            ["ssh", host, "cat ~/.claude/workbench/models.json 2>/dev/null || true"],
+            [ehrlich_pfad(), "lauf", host, "cat ~/.claude/workbench/models.json 2>/dev/null || true"],
             capture_output=True, text=True, timeout=30)
     except Exception as e:
         die("ssh %s nicht erreichbar (%s)." % (host, e))
@@ -163,7 +175,7 @@ def push_remote_ssh(host, cfg):
     remote_cmd = ("umask 077 && mkdir -p ~/.claude/workbench && cat > %s && "
                   "mv %s ~/.claude/workbench/models.json") % (tmp_name, tmp_name)
     try:
-        p = subprocess.run(["ssh", host, remote_cmd], input=text,
+        p = subprocess.run([ehrlich_pfad(), "lauf", host, remote_cmd], input=text,
                             capture_output=True, text=True, timeout=30)
     except Exception as e:
         die("Schreiben auf %s fehlgeschlagen (%s)." % (host, e))

@@ -42,6 +42,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import agents_data as ad  # noqa: E402
+import agents_fernweg as af  # noqa: E402
 import agents_weltauftrag as wa  # noqa: E402
 import atomar_schreiben  # noqa: E402
 
@@ -97,8 +98,14 @@ class Fern:
 
     def __call__(self, job: dict[str, Any], frist_s: float = 60.0) -> dict[str, Any]:
         befehl = "%s %s/agents_weltauftrag.py json" % (self.python, self.laufzeit)
+        # Ueber wb-ssh-ehrlich lauf (task, siehe agents_fernweg.ehrlich_argv): der Exit-Code kommt aus der
+        # Endzeile, nicht von ssh. Fehlt sie oder ist sie fremd, ist er 255 und gilt unten als nicht erreichbar.
         try:
-            done = subprocess.run([self.ssh, *self.optionen(), self.host, befehl], input=json.dumps(job), text=True,
+            argv = af.ehrlich_argv(self.ssh, self.optionen(), self.host, befehl)
+        except af.FernwegFehler as exc:
+            raise UmzugFehler(str(exc)) from exc
+        try:
+            done = subprocess.run(argv, input=json.dumps(job), text=True,
                                   capture_output=True, timeout=frist_s)
         except subprocess.TimeoutExpired as exc:
             raise UmzugFehler("%s antwortete nicht in %d s (%s)" % (self.host, frist_s, job.get("befehl"))) from exc

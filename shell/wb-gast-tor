@@ -287,9 +287,13 @@ class Tor:
         grund = r.stdout.decode(errors='replace').strip() or f'Pruefung rc {r.returncode}'
         return False, f'Pane {pane_id} ist nicht frei ({grund}) -- nichts geschrieben.'
 
-    def roh_schreiben(self, pane_id, daten):
+    def roh_schreiben(self, pane_id, daten, tasten=False):
+        # Neuere tmux (hier 3.7c) setzen beim paste-buffer Steuerzeichen mit vis(3) in sichtbaren Text um:
+        # Backspace (0x7f) kam als "^?" an, Pfeil hoch als "^[[A" (gemeldet 09.12.2026).
+        # Fuer Tasten aus dem Anhaengen darum -S (roh); Text aus `schreiben` bleibt bereinigt.
         puffer = f'wb-gast-{os.getpid()}'
-        self.tmux('load-buffer', '-b', puffer, '-', ';', 'paste-buffer', '-d', '-r', '-b', puffer,
+        roh = ['-S'] if tasten else []
+        self.tmux('load-buffer', '-b', puffer, '-', ';', 'paste-buffer', '-d', '-r', *roh, '-b', puffer,
                   '-t', pane_id, eingabe=daten)
 
     # ---------------------------------------------------------------- Befehle
@@ -776,7 +780,7 @@ class Relay:
             ok, grund = self.eingabe_pruefen()
             if not ok:
                 raise Abgelehnt(grund)
-        self.tor.roh_schreiben(self.pane, tasten)
+        self.tor.roh_schreiben(self.pane, tasten, tasten=True)
 
 
 def antwort_folge(d, i):

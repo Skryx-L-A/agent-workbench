@@ -263,6 +263,24 @@ def laufe(befehl, frist_s=60, env=None):
         return 127, "", str(e)
 
 
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Lebenszeichen und Uebergabe entscheiden am Exit-Code; sie rufen ssh deshalb ueber `wb-ssh-ehrlich lauf`, das den
+# echten Exit-Code aus einer Endzeile mit Zufallsmarke liest (fehlt sie oder ist sie fremd: 255). Fehlt der Helfer,
+# endet der Aufruf in laufe() mit 127 (fail closed). WB_TRAEGER_SSH ist der Testhaken fuer das ssh-Programm.
+def ehrlich_pfad():
+    for kandidat in (os.path.join(os.path.dirname(os.path.realpath(SKRIPT)), "wb-ssh-ehrlich"),
+                     os.path.expanduser("~/.local/bin/wb-ssh-ehrlich")):
+        if os.access(kandidat, os.X_OK):
+            return kandidat
+    return os.path.expanduser("~/.local/bin/wb-ssh-ehrlich")
+
+
+def ssh_fern(m):
+    """argv-Anfang fuer einen Fernbefehl auf Maschine m; der Befehl folgt als ein Element."""
+    return [ehrlich_pfad(), "lauf", "--ssh", os.environ.get("WB_TRAEGER_SSH") or "ssh",
+            "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", "--", m["ssh"]]
+
+
 def tmux(*argumente):
     sock = os.environ.get("WB_TMUX_SOCKET")
     return ["tmux"] + (["-L", sock] if sock else []) + list(argumente)
@@ -866,7 +884,7 @@ def proben(ctx, kategorien):
         kat = "maschine:%s" % m["name"]
         if kat not in kategorien:
             continue
-        ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", m["ssh"]]
+        ssh = ssh_fern(m)
         rc, _, _ = laufe(ssh + ["true"], 20)
         if rc != 0:
             fehl[kat] = "ssh %s nicht erreichbar (rc=%s)" % (m["name"], rc)
@@ -1685,7 +1703,7 @@ def aufnahme_eine(ctx, a, zustand, ziele):
         protokoll(ctx, "Aufgabe %s: Maschine %s steht nicht in agents.maschinen" % (a["id"], a["maschine"]))
         return
     ordner = os.path.dirname(a["eintrag"]["auftrag"])
-    ssh = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", m["ssh"]]
+    ssh = ssh_fern(m)
     scp = os.environ.get("WB_TRAEGER_SCP") or "scp"
     schritte = [
         ssh + ["mkdir -p %s" % shlex.quote(ordner)],
@@ -1864,7 +1882,7 @@ def cmd_status(args):
             if m["name"] == ctx["eigene"]:
                 continue
             fern = "PATH=$HOME/.local/bin:$PATH %s status --json" % (m["traegerPfad"] or "wb-traeger")
-            rc, aus, fehl = laufe(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", m["ssh"], fern], 30)
+            rc, aus, fehl = laufe(ssh_fern(m) + [fern], 30)
             try:
                 daten["maschinen_status"][m["name"]] = json.loads(aus) if rc == 0 else \
                     {"fehler": (fehl.strip() or "nicht erreichbar (rc=%s)" % rc)[:200]}

@@ -519,7 +519,18 @@ done
 REMOTE
 
 q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
-RAW=$("$SSHBIN" "${SSHOPT[@]}" "$MACHINE" "bash -s -- $(q "$RSESS_IN") $(q "$SELF")" < "$PREP_FILE" 2>&1) || {
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Brach das Fernskript ab, galt die halbe Ausgabe als vollstaendig, und der Abbau unten entfernte lokale Spiegel
+# von Sessions, die drueben weiterlaufen. `wb-ssh-ehrlich lauf` liest den echten Exit-Code aus einer Endzeile mit
+# Zufallsmarke; fehlt sie oder ist sie fremd, kommt 255, und hier wird nichts abgebaut. --ssh behaelt die Testnaht
+# WB_SSH. Fehlt der Helfer, bricht der Lauf vor dem Abbau ab (fail closed).
+EHRLICH="$(dirname "$0")/wb-ssh-ehrlich"
+[ -x "$EHRLICH" ] || EHRLICH="$HOME/.local/bin/wb-ssh-ehrlich"
+if [ ! -x "$EHRLICH" ]; then
+  warn "wb-remote-view: wb-ssh-ehrlich fehlt -- ohne Endzeile ist die Vorbereitung auf $MACHINE nicht belegt, nichts geaendert."
+  exit 1
+fi
+RAW=$("$EHRLICH" lauf --ssh "$SSHBIN" "${SSHOPT[@]}" "$MACHINE" "bash -s -- $(q "$RSESS_IN") $(q "$SELF")" < "$PREP_FILE" 2>&1) || {
   warn "wb-remote-view: $MACHINE nicht erreichbar oder Vorbereitung fehlgeschlagen:"
   printf '%s\n' "$RAW" >&2
   exit 1

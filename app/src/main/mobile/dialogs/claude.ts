@@ -23,7 +23,7 @@ import type { MobileDialogSession } from './opencode';
  * 2.1.314, 2.1.316, 2.1.317, 2.1.318, 2.1.319, 2.1.321, 2.1.322, 2.1.323, 2.1.325, 2.1.326, 2.1.327, 2.1.328, 2.1.329, 2.1.332, 2.1.333, 2.1.334, 2.1.335, 2.1.336 and 2.1.337 (each measured): a chat message sent while a question is open is taken as the answer
  * (free text, not option 1). The kern refuses `POST /sessions/:id/messages` while any Claude dialog
  * is open (kern.ts, `eingabeGesperrt`), so the phone route sends no such message.
- * 2.1.339 (measured 08.12.2026) and 2.1.340 (measured 08.12.2026, the same form) draw AskUserQuestion in a new form: header "  Ask · <name>",
+ * 2.1.339 (measured 08.12.2026), 2.1.340 (measured 08.12.2026, the same form), 2.1.341 (measured 10.12.2026, the same form with lower-case key names in every footer, LOWER_KEYS_VERSIONS) and 2.1.345 (measured 11.12.2026, the form of 2.1.341) draw AskUserQuestion in a new form: header "  Ask · <name>",
  * rows indented by two more columns, free-text row "Type something else", no "Chat about this",
  * footer "  ↑/↓ to navigate · Enter to select · Esc to cancel"; Bash and Edit permission footers read
  * " Tab to amend · ctrl+x r to report unwanted prompt · Esc to cancel". In the versions of ASK_FORM_2_VERSIONS
@@ -38,7 +38,7 @@ import type { MobileDialogSession } from './opencode';
  * the permission mode of the whole session).
  */
 
-export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337', '2.1.339', '2.1.340'] as const);
+export const CLAUDE_MEASURED_VERSIONS = Object.freeze(['2.1.277', '2.1.278', '2.1.296', '2.1.299', '2.1.300', '2.1.302', '2.1.303', '2.1.306', '2.1.307', '2.1.308', '2.1.309', '2.1.310', '2.1.311', '2.1.312', '2.1.314', '2.1.316', '2.1.317', '2.1.318', '2.1.319', '2.1.321', '2.1.322', '2.1.323', '2.1.325', '2.1.326', '2.1.327', '2.1.328', '2.1.329', '2.1.332', '2.1.333', '2.1.334', '2.1.335', '2.1.336', '2.1.337', '2.1.339', '2.1.340', '2.1.341', '2.1.345'] as const);
 type ClaudeMeasuredVersion = (typeof CLAUDE_MEASURED_VERSIONS)[number];
 const ACCEPTED_VERSION_STRINGS = new Map<string, ClaudeMeasuredVersion>(
   CLAUDE_MEASURED_VERSIONS.flatMap((version) => [[version, version], [`${version} (Claude Code)`, version]]),
@@ -167,20 +167,20 @@ export const CLAUDE_MEASURED_TAB_FORMS = MEASURED_TAB_FORMS;
 
 /**
  * Tab forms of the question form in ASK_FORM_2_VERSIONS, measured with the `ask-multi-question-*` fixtures of
- * 2.1.339 and 2.1.340 (08.12.2026) with the same keys as the old form. A separate table, so that a screen of one form never
+ * 2.1.339, 2.1.340 (08.12.2026), 2.1.341 (10.12.2026) and 2.1.345 (11.12.2026) with the same keys as the old form. A separate table, so that a screen of one form never
  * opens under a version of the other form.
  */
 const MEASURED_TAB_FORMS_2: Readonly<Record<string, readonly ClaudeMeasuredVersion[]>> = Object.freeze({
-  'step:2x2': ['2.1.339', '2.1.340'],
-  'step:2x3': ['2.1.339', '2.1.340'],
-  'step:2x4': ['2.1.339', '2.1.340'],
-  'step:3x2': ['2.1.339', '2.1.340'],
-  'step:3x3': ['2.1.339', '2.1.340'],
-  'step:3x4': ['2.1.339', '2.1.340'],
-  'step:4x2': ['2.1.339', '2.1.340'],
-  'review:2': ['2.1.339', '2.1.340'],
-  'review:3': ['2.1.339', '2.1.340'],
-  'review:4': ['2.1.339', '2.1.340'],
+  'step:2x2': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:2x3': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:2x4': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:3x2': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:3x3': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:3x4': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'step:4x2': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'review:2': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'review:3': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
+  'review:4': ['2.1.339', '2.1.340', '2.1.341', '2.1.345'],
 });
 
 export const CLAUDE_MEASURED_TAB_FORMS_2 = MEASURED_TAB_FORMS_2;
@@ -210,11 +210,11 @@ const DASHED_RULE = /^╌{20,}$/;
 const ASK_FOOTER = /^Enter to select · (?:↑\/↓|Tab\/Arrow keys) to navigate · Esc to cancel$/;
 const PERMISSION_FOOTER = /^ Esc to cancel · Tab to amend(?: · ctrl\+x r to report unwanted prompt)?$/;
 // Versions whose permission footer carries the report hint (measured 03.12.2026, confirmed 04.12.2026 for 2.1.337); every other version prints the plain footer.
-const PERMISSION_REPORT_HINT_VERSIONS: readonly string[] = ['2.1.336', '2.1.337', '2.1.339', '2.1.340'];
-// Versions that draw the question and permission form measured on 08.12.2026 (see the header comment). In these
+const PERMISSION_REPORT_HINT_VERSIONS: readonly string[] = ['2.1.336', '2.1.337', '2.1.339', '2.1.340', '2.1.341', '2.1.345'];
+// Versions that draw the question and permission form measured on 08.12.2026 (see the header comment; 2.1.341 and 2.1.345 with lower-case keys). In these
 // versions only that form is answered; every other version only the old form. Tab dialogs and the review page of
 // the new form open only with the active tab read from the ANSI capture (parseAskTabs2).
-const ASK_FORM_2_VERSIONS: readonly string[] = ['2.1.339', '2.1.340'];
+const ASK_FORM_2_VERSIONS: readonly string[] = ['2.1.339', '2.1.340', '2.1.341', '2.1.345'];
 const ASK_FOOTER_2 = /^ {2}↑\/↓ to navigate · Enter to select · Esc to cancel$/;
 const ASK_TAB_FOOTER_2 = /^ {2}↑\/↓ to navigate · ←\/→ to switch · Enter to select · Esc to cancel$/;
 // Measured tab line of the new form: "  " bold "Ask", then per tab one space and the cell " <name> " or
@@ -226,10 +226,10 @@ const TAB_LINE_2_PLAIN = /^ {2}Ask {2}\S/;
 const REVIEW_SUBMIT_2 = '  ❯ 1. Submit answers';
 const REVIEW_CANCEL_2 = '    2. Cancel';
 const PERMISSION_FOOTER_2 = /^ Tab to amend · ctrl\+x r to report unwanted prompt · Esc to cancel$/;
-// 2.1.341 (measured 10.12.2026) draws the form of ASK_FORM_2_VERSIONS with the key names of every footer in lower
+// 2.1.341 (measured 10.12.2026) and 2.1.345 (measured 11.12.2026) draw the form of ASK_FORM_2_VERSIONS with the key names of every footer in lower
 // case; nothing else in the dialogs changed. These versions answer only the lower-case footers, every other version
 // only the capitalised ones (tableFor).
-const LOWER_KEYS_VERSIONS: readonly string[] = ['2.1.341'];
+const LOWER_KEYS_VERSIONS: readonly string[] = ['2.1.341', '2.1.345'];
 const ASK_FOOTER_2_LOWER = /^ {2}↑\/↓ to navigate · enter to select · esc to cancel$/;
 const ASK_TAB_FOOTER_2_LOWER = /^ {2}↑\/↓ to navigate · ←\/→ to switch · enter to select · esc to cancel$/;
 const PERMISSION_FOOTER_2_LOWER = /^ tab to amend · ctrl\+x r to report unwanted prompt · esc to cancel$/;

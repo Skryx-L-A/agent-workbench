@@ -70,11 +70,20 @@ RFILE="\"\$HOME/.pi-workers/results/$NAME/latest.md\""
 # wird auch dort GEZEIGT und zaehlt trotzdem nicht als fertig -- der Text geht
 # nach stderr, damit stdout dem echten Ergebnis vorbehalten bleibt.
 RCMD="t=\$(readlink $RFILE 2>/dev/null); case \"\$t\" in *.laufend.md) exit 1 ;; *.zustellung-fehlgeschlagen.md) cat $RFILE >&2; exit 1 ;; esac; test -s $RFILE && cat $RFILE"
-out=$(ssh -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" "$RCMD" 2>/dev/null)
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0;
+# ein laufender oder gescheiterter Worker hiess dann "fertig" mit leerem Ergebnis. `wb-ssh-ehrlich lauf` liest den
+# echten Exit-Code aus einer Endzeile mit Zufallsmarke; fehlt sie oder ist sie fremd, kommt 255 (Status unbekannt).
+EHRLICH="$(dirname "$0")/wb-ssh-ehrlich"
+[ -x "$EHRLICH" ] || EHRLICH="$HOME/.local/bin/wb-ssh-ehrlich"
+if [ ! -x "$EHRLICH" ]; then
+  echo "wb-result: wb-ssh-ehrlich fehlt — ohne Endzeile waere der Status von '$NAME' auf $MACHINE nicht belegt." >&2
+  exit 2
+fi
+out=$("$EHRLICH" lauf -o BatchMode=yes -o ConnectTimeout=10 "$MACHINE" "$RCMD" 2>/dev/null)
 rc=$?
 if [ "$rc" = 0 ]; then printf '%s\n' "$out"; exit 0; fi
 if [ "$rc" = 255 ]; then
-  echo "wb-result: $MACHINE nicht erreichbar (ssh Exit 255) — Status von '$NAME' unbekannt." >&2
+  echo "wb-result: $MACHINE nicht erreichbar oder Ausgang unbekannt (Exit 255, ssh oder Endzeile) — Status von '$NAME' unbekannt." >&2
   exit 2
 fi
 echo "wb-result: '$NAME' ist auf $MACHINE noch nicht fertig ($SHOWPATH fehlt oder ist leer)." >&2

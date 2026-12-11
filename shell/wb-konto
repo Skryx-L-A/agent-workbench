@@ -320,6 +320,10 @@ def obergrenzen(k, name):
 # Hoechstwert wie bisher. Fehlt eine Zeile nach dem Wechsel, ist der Stand "unbekannt", nie 0. Eine Zeile ohne lesbare Zeit
 # zaehlt nicht. Das Ereignis steht in konto-planwechsel.json (schlaegt die Vorgabe "planwechsel" der Konfiguration, wie
 # konto-obergrenze.json die Obergrenze); `wb-konto planwechsel` schreibt es. Ein unlesbares Ereignis laesst NICHTS zaehlen.
+# Eine Statuszeile (konto_quelle "statuszeile") nach dem Wechsel zaehlt nur, wenn die Sitzung nach dem Wechsel eine
+# API-Antwort hatte: die Schreibzeit ihres Transkripts (transkript_mtime) liegt am oder nach dem Wechsel. Fehlt das
+# Transkript, zaehlt die Zeile nicht. Je Sitzung zaehlt nur ihre juengste Statuszeile nach dem Wechsel. Messungen von
+# wb-konto zaehlen nach dem Wechsel immer (nach_wechsel_gueltig).
 def planwechsel_datei():
     return os.path.join(wbdir(), "konto-planwechsel.json")
 
@@ -357,6 +361,59 @@ def zeile_nach_planwechsel(pw, d):
         return True
     ts = epoch_aus(d.get("ts"))
     return pw["zeit"] is not None and ts is not None and ts >= pw["zeit"]
+
+
+def statuszeile(d):
+    """Eine Zeile der Statuszeile einer Sitzung (konto_quelle "statuszeile"). Messungen von wb-konto und Zeilen ohne
+    Quelle gehoeren nicht dazu."""
+    return d.get("konto_quelle") == "statuszeile"
+
+
+def transkript_mtime(sid):
+    """Schreibzeit (epoch) des Gespraechsprotokolls der Sitzung, None wenn es fehlt oder nicht lesbar ist.
+    Gesucht wird wie bei den Transkript-Helfern: CLAUDE_CONFIG_DIR oder ~/.claude, projects/*/<sid>.jsonl. Beide Konten
+    teilen dieses Verzeichnis (`wb-konto start` setzt nur den Token), darum braucht es keine Konto-Zuordnung."""
+    import glob
+    if not isinstance(sid, str) or not SITZUNG_RE.match(sid):
+        return None
+    wurzel = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"),
+                          "projects")
+    pfade = [p for p in glob.glob(os.path.join(wurzel, "*", sid + ".jsonl")) if os.access(p, os.R_OK)]
+    if not pfade:
+        return None
+    return max(os.path.getmtime(p) for p in pfade)
+
+
+def nach_wechsel_gueltig(pw, zeilen_fenster):
+    """Die _nr der Zeilen aus zeilen_fenster, die nach dem Planwechsel pw zaehlen (None = kein Ereignis, alles zaehlt).
+    Eine Statuszeile nach dem Wechsel zaehlt nur, wenn die Sitzung nach dem Wechsel eine API-Antwort hatte. Das Merkmal ist
+    die Schreibzeit ihres Transkripts: sie muss am oder nach dem Wechsel liegen. Fehlt das Transkript oder ist es nicht
+    lesbar, zaehlt die Zeile nicht. Eine Statuszeile mit altem Wert einer ruhenden Sitzung ist damit ausgeschlossen, auch
+    ohne Vorwert vor dem Wechsel. Je Sitzung zaehlt nur ihre juengste Statuszeile nach dem Wechsel. Messungen von wb-konto
+    (und Zeilen ohne Quelle) zaehlen immer; ihren Zeitpunkt prueft zeile_nach_planwechsel."""
+    if pw is None:
+        return None
+    # Nur Statuszeilen werden eingeschraenkt; alle anderen Zeilen bleiben. Zeit und Ereignis prueft zeile_nach_planwechsel.
+    gueltig = {d["_nr"] for d in zeilen_fenster if not statuszeile(d)}
+    if pw["zeit"] is None:
+        return gueltig
+    # Je Sitzung zaehlt nur die JUENGSTE Statuszeile nach dem Wechsel: die Schreibzeit des Transkripts gilt fuer die Sitzung,
+    # nicht fuer eine einzelne Zeile. Eine aeltere Zeile mit altem Wert (99 %) bliebe sonst neben einer neuen Antwort (5 %)
+    # stehen, und der Hoechstwert waere falsch (Vorfall 10.12., 1f166961: 99 % um 20:30:17Z, Antwort 5 % um 20:34Z).
+    neueste = {}   # Sitzung -> (Schluessel, Zeile) der juengsten Statuszeile nach dem Wechsel
+    for d in zeilen_fenster:
+        ts = epoch_aus(d.get("ts"))
+        if not statuszeile(d) or ts is None or ts < pw["zeit"]:
+            continue
+        sitzung = d.get("session")
+        schluessel = (ts, d["_nr"])
+        if sitzung not in neueste or schluessel > neueste[sitzung][0]:
+            neueste[sitzung] = (schluessel, d)
+    for sitzung, (_schluessel, d) in neueste.items():
+        mt = transkript_mtime(sitzung)
+        if mt is not None and mt >= pw["zeit"]:
+            gueltig.add(d["_nr"])
+    return gueltig
 
 
 def planwechsel_text(pw):
@@ -493,6 +550,21 @@ def linie_aus_bis(k, name):
     return zeit_endlich(((k.get("konten") or {}).get(name) or {}).get("linie_aus_bis"))
 
 
+def _fenster_zeilen(k, name, reset):
+    """Zeilen des Kontos im Wochenfenster mit dem Reset reset, mit einem Wochenwert (in Dateireihenfolge)."""
+    out = []
+    for d in zeilen():
+        if zeile_konto(k, d) != name:
+            continue
+        r = epoch_aus(d.get("seven_day_resets_at"))
+        if r is None or abs(r - reset) > float(k.get("familien_toleranz_s", 300)):
+            continue
+        if not isinstance(d.get("seven_day_pct"), (int, float)):
+            continue
+        out.append(d)
+    return out
+
+
 def stand(k, name, t):
     """Bewertung eines Kontos: dict mit status frei|knapp|erschoepft|unbekannt. "linie" ist die Tageslinie des
     Wochenfensters, "linie_wirksam" die, gegen die bewertet wird (gleich, ausser die Linie ist ausgesetzt)."""
@@ -520,16 +592,15 @@ def stand(k, name, t):
         erg["planwechsel"] = None if pw["zeit"] is None else int(pw["zeit"])
     im_fenster = []
     vor_wechsel = 0
-    for d in zeilen():
-        if zeile_konto(k, d) != name:
-            continue
-        r = epoch_aus(d.get("seven_day_resets_at"))
-        if r is None or abs(r - reset) > float(k.get("familien_toleranz_s", 300)):
-            continue
-        if not isinstance(d.get("seven_day_pct"), (int, float)):
-            continue
+    alt_nach_wechsel = 0
+    fenster = _fenster_zeilen(k, name, reset)
+    gueltig = nach_wechsel_gueltig(pw, fenster)
+    for d in fenster:
         if not zeile_nach_planwechsel(pw, d):
             vor_wechsel += 1   # Zaehler des alten Plans: gilt nicht mehr (Woche und 5h)
+            continue
+        if gueltig is not None and d["_nr"] not in gueltig:
+            alt_nach_wechsel += 1   # Statuszeile ohne Antwort nach dem Wechsel: alter Wert einer ruhenden Sitzung
             continue
         im_fenster.append(d)
     if not im_fenster:
@@ -538,6 +609,8 @@ def stand(k, name, t):
         if pw is not None:
             erg["grund"] += ", keiner nach dem Planwechsel (%s; %d Zeile(n) des alten Plans zaehlen nicht)" % (
                 planwechsel_text(pw), vor_wechsel)
+            if alt_nach_wechsel:
+                erg["grund"] += ", %d Statuszeile(n) ohne Antwort nach dem Wechsel zaehlen nicht" % alt_nach_wechsel
         return erg
     seven = max(float(d["seven_day_pct"]) for d in im_fenster)
     juengste = max(im_fenster, key=lambda d: (epoch_aus(d.get("ts")) or float("-inf"), d["_nr"]))
@@ -1326,10 +1399,15 @@ def _fuenf_frisch(k, konto, t):
         return None, None
     max_alter = float(k.get("max_alter_min", 120)) * 60
     pw = planwechsel(k, konto)
+    # Eine Statuszeile im Wochenfenster ohne Antwort nach dem Planwechsel zaehlt auch fuer 5h nicht (wie in stand()).
+    fenster = _fenster_zeilen(k, konto, linie(k["konten"][konto], t)[2])
+    gueltig = nach_wechsel_gueltig(pw, fenster)
+    alt = set() if gueltig is None else {d["_nr"] for d in fenster} - gueltig
     frisch = [d for d in zeilen() if zeile_konto(k, d) == konto and isinstance(d.get("five_hour_pct"), (int, float))
               and (epoch_aus(d.get("five_hour_resets_at")) or 0) > t
               and t - (epoch_aus(d.get("ts")) or float("-inf")) <= max_alter
               and zeile_nach_planwechsel(pw, d)]
+    frisch = [d for d in frisch if d["_nr"] not in alt]
     if not frisch:
         return None, None
     juengste = max(frisch, key=lambda d: (epoch_aus(d.get("ts")) or 0, d["_nr"]))

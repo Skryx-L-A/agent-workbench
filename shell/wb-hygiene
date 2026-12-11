@@ -129,6 +129,19 @@ if [ -x "$BIN/wb-speicher" ]; then
   SPEICHER_OUT="$("$BIN/wb-speicher" 2>&1)"
 fi
 
+# Anlass (task, 10.12.2026, gemessen): ssh von peer zum Mac landet bei Tailscale SSH, und der Server
+# meldet fuer jeden Befehl Exit 0. run-on und wb-tafel --maschine lehnen ein solches Ziel ab; dieser
+# Abschnitt macht den Zustand auch dann sichtbar, wenn gerade niemand hinueber ruft. Geprueft wird die
+# andere Maschine (mac auf Linux, peer auf dem Mac), immer frisch. Unehrlich ist ein hartes Kriterium,
+# nicht erreichbar nur ein Hinweis. WB_HYGIENE_SSH_ZIEL setzt ein anderes Ziel (Tests).
+EHRLICH_DA=0; EHRLICH_OUT=""; EHRLICH_RC=0
+case "$(uname -s)" in Darwin) EHRLICH_ZIEL=peer ;; *) EHRLICH_ZIEL=mac ;; esac
+EHRLICH_ZIEL="${WB_HYGIENE_SSH_ZIEL:-$EHRLICH_ZIEL}"
+if [ -x "$BIN/wb-ssh-ehrlich" ]; then
+  EHRLICH_DA=1
+  EHRLICH_OUT="$("$BIN/wb-ssh-ehrlich" "$EHRLICH_ZIEL" --frisch 2>&1)"; EHRLICH_RC=$?
+fi
+
 out=$(
   echo "# Hygiene-Bericht — $(date '+%Y-%m-%d %H:%M')"
   echo
@@ -241,6 +254,21 @@ out=$(
   else
     echo "  wb-speicher nicht gefunden"
   fi
+  echo
+
+  echo "## ssh gibt Exit-Codes weiter (wb-ssh-ehrlich)"
+  if [ "$EHRLICH_DA" != 1 ]; then
+    echo "  wb-ssh-ehrlich nicht gefunden"
+  else
+    # Muster mit oeffnender Klammer: bash 3.2 (macOS) liest ein `0)` in $( … ) als Ende der Ersetzung.
+    case "$EHRLICH_RC" in
+      (0) echo "  ok            ssh $EHRLICH_ZIEL gibt Exit-Codes weiter" ;;
+      (6) echo "  UNEHRLICH     ssh $EHRLICH_ZIEL meldet fuer 'false' Exit 0 — run-on und wb-tafel --maschine lehnen ab"
+          printf '%s\n' "$EHRLICH_OUT" | sed 's/^/                /' ;;
+      (5) echo "  Hinweis       ssh $EHRLICH_ZIEL nicht erreichbar — Ehrlichkeit ungeprueft" ;;
+      (*) echo "  Hinweis       wb-ssh-ehrlich $EHRLICH_ZIEL endete mit Exit $EHRLICH_RC — Ehrlichkeit ungeprueft" ;;
+    esac
+  fi
 )
 
 echo "$out"
@@ -272,6 +300,11 @@ fi
 if printf '%s\n' "$SPEICHER_OUT" | grep -q 'Ampel: ROT'; then
   findings=1
   rot_gruende="${rot_gruende:+$rot_gruende,}speicher"
+fi
+# Unehrliches ssh (task, 10.12.2026): jeder Fernaufruf mit Exit-Pruefung waere fail open.
+if [ "$EHRLICH_DA" = 1 ] && [ "$EHRLICH_RC" = 6 ]; then
+  findings=1
+  rot_gruende="${rot_gruende:+$rot_gruende,}ssh-exit"
 fi
 
 # Statusdatei fuer den SessionStart-Hook (2026-08-04, selber Anlass wie oben):

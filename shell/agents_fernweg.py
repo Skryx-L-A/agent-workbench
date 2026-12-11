@@ -54,14 +54,29 @@ def fernziel(kind: str, argv: list[str]) -> Optional[tuple[str, str, int]]:
     return match.group("host"), match.group("pfad"), index
 
 
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Fernaufrufe laufen deshalb ueber `wb-ssh-ehrlich lauf`: der echte Exit-Code kommt aus einer Endzeile mit
+# Zufallsmarke, fehlt sie oder ist sie fremd, ist der Exit 255. Fehlt der Helfer, scheitert der Aufruf (fail closed).
+def ehrlich_pfad() -> str:
+    for kandidat in (Path(__file__).resolve().parent / "wb-ssh-ehrlich", Path.home() / ".local/bin/wb-ssh-ehrlich"):
+        if os.access(kandidat, os.X_OK):
+            return str(kandidat)
+    raise FernwegFehler("wb-ssh-ehrlich fehlt; ohne Endzeile ist der Exit-Code ueber ssh nicht belegt")
+
+
+def ehrlich_argv(ssh: str, optionen: list[str], host: str, befehl: str) -> list[str]:
+    """argv fuer `ssh <optionen> <host> <befehl>` ueber wb-ssh-ehrlich lauf (ssh bleibt waehlbar, Testhaken)."""
+    return [ehrlich_pfad(), "lauf", "--ssh", ssh, *optionen, "--", host, befehl]
+
+
 def fernbefehl(kind: str, argv: list[str], ziel: tuple[str, str, int]) -> list[str]:
     host, pfad, index = ziel
     remote = list(argv)
     remote[index] = pfad
     shell_dir = os.environ.get("WB_AGENTS_FERN_SHELL") or LAUFZEIT
     ssh = os.environ.get("WB_FERN_SSH") or "ssh"  # Testhaken; im Betrieb nie gesetzt
-    return [ssh, "-oBatchMode=yes", "-oConnectTimeout=8", host,
-            shlex.join(["%s/wb-%s" % (shell_dir.rstrip("/"), kind), *remote])]
+    return ehrlich_argv(ssh, ["-oBatchMode=yes", "-oConnectTimeout=8"], host,
+                        shlex.join(["%s/wb-%s" % (shell_dir.rstrip("/"), kind), *remote]))
 
 
 def main(argv: list[str]) -> int:
@@ -79,7 +94,12 @@ def main(argv: list[str]) -> int:
     if ziel is None:
         print("wb-%s: FEHLER - keine Weltangabe der Form <host>:/pfad" % kind, file=sys.stderr)
         return 2
-    return subprocess.run(fernbefehl(kind, rest, ziel), stdin=sys.stdin).returncode
+    try:
+        befehl = fernbefehl(kind, rest, ziel)
+    except FernwegFehler as exc:
+        print("wb-%s: FEHLER - %s" % (kind, exc), file=sys.stderr)
+        return 2
+    return subprocess.run(befehl, stdin=sys.stdin).returncode
 
 
 if __name__ == "__main__":

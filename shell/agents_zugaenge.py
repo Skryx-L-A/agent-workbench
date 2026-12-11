@@ -56,6 +56,14 @@ KNOWN_HOSTS_GRENZE = 1024 * 1024
 MUSTER_GRENZE = 16
 # Die Werkzeuge liegen innerhalb der Sandbox nur unter /usr.
 WERKZEUGE = {name: "/usr/bin/" + name for name in PROGRAMME}
+# EHRLICHKEIT (task, 10.12.2026, gemessen): ssh peer -> Mac (Tailscale SSH) meldet fuer jeden Befehl Exit 0.
+# Die ssh-Huelle ruft deshalb `wb-ssh-ehrlich lauf`: der Exit-Code kommt aus einer Endzeile mit Zufallsmarke, fehlt
+# sie oder ist sie fremd, ist er 255. Die Sandbox zeigt die Laufzeit nicht; eine Kopie des Helfers liegt darum im
+# Zugordner neben den Huellen. Der Name beginnt mit `_`, kein Zugangsname (NAME_RE) kann ihn treffen. scp und rsync
+# erkennen Fehler ueber ihr eigenes Protokoll und bleiben ohne Helfer.
+EHRLICH_QUELLE = Path(__file__).resolve().parent / "wb-ssh-ehrlich"
+EHRLICH_NAME = "_wb-ssh-ehrlich"
+PYTHON = "/usr/bin/python3"
 
 
 class ZugangFehler(ad.AgentsError):
@@ -334,7 +342,8 @@ def _huelle(programm: str, ordner: Path, namen: tuple[str, ...]) -> str:
             "esac",
             'name=$1; shift',
             '[ "$#" -gt 0 ] || { echo "ssh: Zugang braucht einen Befehl" >&2; exit 2; }',
-            "exec %s -F '%s' -- \"$name\" \"$@\"" % (WERKZEUGE["ssh"], config), ""])
+            "exec %s -I -B '%s' lauf --ssh %s -F '%s' -- \"$name\" \"$@\"" % (
+                PYTHON, ordner / EHRLICH_NAME, WERKZEUGE["ssh"], config), ""])
     if programm == "scp":
         return "\n".join(head + ["exec %s -F '%s' \"$@\"" % (WERKZEUGE["scp"], config), ""])
     return "\n".join(head + ["exec %s -e '%s -F %s' \"$@\"" % (WERKZEUGE["rsync"], WERKZEUGE["ssh"], config), ""])
@@ -364,6 +373,9 @@ def bereitstellen(root: Path, zugordner: Path, *, eintraege: Optional[list[dict[
             raise ZugangFehler("Zugordner-Pfad eignet sich nicht fuer ssh_config und Huellen")
         if ssh_entries and not Path(WERKZEUGE["ssh"]).is_file():
             raise ZugangFehler("ssh fehlt auf dem Traegerhost (%s)" % WERKZEUGE["ssh"])
+        if ssh_entries and not (EHRLICH_QUELLE.is_file() and Path(PYTHON).is_file()):
+            raise ZugangFehler("wb-ssh-ehrlich (%s) oder %s fehlt; ohne Endzeile waere der Exit-Code ueber ssh "
+                               "nicht belegt" % (EHRLICH_QUELLE, PYTHON))
         for entry in entries:
             if entry["art"] == "web":
                 # Nur Netz: der leere Ordner belegt, dass der Zugang in diesem Zug bereitstand.
@@ -400,6 +412,7 @@ def bereitstellen(root: Path, zugordner: Path, *, eintraege: Optional[list[dict[
         namen = tuple(entry["name"] for entry in entries)
         if ssh_entries:
             atomar_schreiben.schreiben(ordner / "ssh_config", "\n".join(config), modus=0o600)
+            atomar_schreiben.schreiben(ordner / EHRLICH_NAME, EHRLICH_QUELLE.read_bytes(), modus=0o500)
             ssh_namen = tuple(entry["name"] for entry in ssh_entries)
             for programm in PROGRAMME:
                 if Path(WERKZEUGE[programm]).is_file():
