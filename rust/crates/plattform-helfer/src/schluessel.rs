@@ -94,12 +94,24 @@ pub const ALE_PACKAGE_ID: Guid = Guid {
     d4: [0xa6, 0x02, 0x6a, 0xbb, 0x26, 0x1f, 0x35, 0x1c],
 };
 
+/// `FWPM_CONDITION_FLAGS`, the condition on the flags of a connection. The lasting block of a project carries it with
+/// `FWP_MATCH_FLAGS_ALL_SET` on `FWP_CONDITION_FLAG_IS_LOOPBACK` (contract `windows-einschluss`, addendum N1, point 3, since
+/// 10.12.2026), and stage 6 of the helper counts only a block that does.
+///
+/// Taken from the SDK (`windows-sys` 0.61.2, `FWPM_CONDITION_FLAGS`), not measured. A wrong value counts no block at all, so
+/// `SETZE` answers `ohne_sperre` (fail closed) and the VM block sees it.
+pub const FLAGS: Guid = Guid {
+    d1: 0x632c_e23b,
+    d2: 0x5167,
+    d3: 0x435c,
+    d4: [0x86, 0xd7, 0xe9, 0x03, 0x68, 0x4a, 0xa8, 0x0c],
+};
+
 /// `FWPM_CONDITION_IP_REMOTE_ADDRESS`, the condition that names the remote address of a filter. The lasting block of a
-/// project carries it with the loopback range of its layer (`127.0.0.0/8` at V4, `::1/128` at V6; contract
-/// `windows-einschluss`, addendum N1, point 3), and stage 6 of the helper counts only a block that does.
+/// project carried it up to 10.12.2026 with the loopback range of its layer (`127.0.0.0/8` at V4, `::1/128` at V6); stage 6
+/// counts that form no more ([`FLAGS`]). Only the cases name it, as the counter-check of the old form.
 ///
 /// Taken from the SDK (`fwpmu.h`), not measured; like [`ALE_PACKAGE_ID`] no page of the documentation writes this key out.
-/// A wrong value counts no block at all, so `SETZE` answers `ohne_sperre` (fail closed) and the VM block sees it.
 pub const IP_REMOTE_ADDRESS: Guid = Guid {
     d1: 0xb235_ae9a,
     d2: 0x1d64,
@@ -122,6 +134,7 @@ mod tests {
             (SCHICHT_V6, "4a72393b-319f-44bc-84c3-ba54dcb3b6b4"),
             (ALE_PACKAGE_ID, "71bc78fa-f17c-4997-a602-6abb261f351c"),
             (IP_REMOTE_ADDRESS, "b235ae9a-1d64-49b8-a44c-5ff3d9095045"),
+            (FLAGS, "632ce23b-5167-435c-86d7-e903684aa80c"),
         ];
         for (g, text) in alle {
             assert_eq!(g.text(), text);

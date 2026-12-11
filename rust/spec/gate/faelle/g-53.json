@@ -1,0 +1,142 @@
+{
+  "fall": "G-53",
+  "titel": "Meldekanal: sessionStart meldet gesehen",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "start",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.start\",\"ergebnis\":\"gesehen\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "start-ungueltig",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "kein json"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.start\",\"ergebnis\":\"gesehen\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "start-gross",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "vorne": "",
+        "fuell": "a",
+        "hinten": "",
+        "laenge": 8388609
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.start\",\"ergebnis\":\"gesehen\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "start-stdin-offen",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "art": "offen",
+        "vorne": "{\"cwd\":"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": []
+      },
+      "kanal": "liest",
+      "hoechstens_ms": 2500
+    },
+    {
+      "name": "start-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "start",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "kanal": "fehlt",
+      "mehr_als_ohne_hoechstens_ms": 300
+    }
+  ]
+}

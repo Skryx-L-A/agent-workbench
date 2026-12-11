@@ -1073,3 +1073,52 @@ fn vm_auflage_1_the_held_state_folder_cannot_be_renamed_or_deleted() {
     std::fs::remove_dir(&anders).expect("delete after letting go");
     assert!(std::fs::symlink_metadata(&anders).is_err());
 }
+
+// ---- Step 8: the program of the search tool and the home of opencode ---------------------------------------------------------
+
+/// Step 8, `programm_da`: a regular file is there; a missing path, a folder and a junction are not. Counter probe in the same
+/// folder: the file itself. A symbolic link to the file counts as missing too, when the account may make one; else the test
+/// says `NICHT GEMESSEN` for that part.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_such_mcp_a_regular_file_is_the_program_and_nothing_else() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let w = Wegwerf::neu("such");
+    let datei = w.pfad().join("such-mcp.exe");
+    std::fs::write(&datei, b"MZ").expect("file of the test");
+    assert!(Echt.programm_da(&datei));
+    assert!(!Echt.programm_da(&w.pfad().join("fehlt.exe")));
+    let ordner = w.ordner("ordner.exe");
+    assert!(!Echt.programm_da(&ordner));
+    let j = w.pfad().join("verbindung.exe");
+    junction(&j, &ordner);
+    assert!(!Echt.programm_da(&j));
+    let s = w.pfad().join("verweis.exe");
+    match std::os::windows::fs::symlink_file(&datei, &s) {
+        Ok(()) => {
+            eprintln!("GEMESSEN: symbolic link to the file");
+            assert!(!Echt.programm_da(&s));
+        }
+        Err(e) => eprintln!("NICHT GEMESSEN: symbolic link ({e})"),
+    }
+}
+
+/// Step 8, `eintrag_da`: only a missing path is free; a folder, a file and a junction, also one to a missing target, are
+/// entries.
+#[test]
+fn vm_such_mcp_only_a_missing_dot_opencode_is_free() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let w = Wegwerf::neu("heim");
+    let heim = w.pfad().join(".opencode");
+    assert!(!Echt.eintrag_da(&heim));
+    std::fs::create_dir(&heim).expect("folder of the test");
+    assert!(Echt.eintrag_da(&heim));
+    std::fs::remove_dir(&heim).expect("remove the folder");
+    std::fs::write(&heim, b"").expect("file of the test");
+    assert!(Echt.eintrag_da(&heim));
+    std::fs::remove_file(&heim).expect("remove the file");
+    let ziel = w.ordner("ziel");
+    junction(&heim, &ziel);
+    std::fs::remove_dir(&ziel).expect("remove the target");
+    assert!(Echt.eintrag_da(&heim));
+}

@@ -21,6 +21,7 @@ pub mod hook;
 mod identitaet;
 mod json;
 pub mod kennzeichnung;
+mod mensch;
 pub mod optionen;
 pub mod pflichten;
 pub mod programm;

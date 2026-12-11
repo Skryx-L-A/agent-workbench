@@ -39,6 +39,7 @@ mod einstellen;
 mod fehler;
 mod firmenvorgabe;
 mod fristen;
+mod gatekanal;
 mod gespraeche;
 #[cfg(unix)]
 mod huelle;

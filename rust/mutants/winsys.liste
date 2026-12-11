@@ -11,17 +11,25 @@
 #     (src/leser.rs).
 #   - `src/verwaltet.rs`, the constant `DATEIEN_NUR_VERERBEN`: test `verwaltet::tests::dateien_nur_vererben_ohne_gemeinsames_bit`
 #     (src/verwaltet.rs).
-# The three entries for functions are anchored by the function and match no line, so they also leave out a `|` added there
-# later: a new `|` in `geschuetzte_beschreibung`, `verboten_fuer_leser` or `listen_beschreibung` extends the test of its group
-# for flags without a common bit in the same commit. A constant has no function name in the name
-# of the mutant, so the entries for `LESER_VERBOTEN`, `ELTERN_VERBOTEN` and `DATEIEN_NUR_VERERBEN` keep their lines; a line
-# that moves leaves its mutant in the run, which then reports it as missed (the run fails closed). Measured with
-# `cargo mutants --list -p winsys`: the three entries together leave out 33 mutants and no other. alt: five entries of
-# `eigene_beschreibung` (line 303) and `listen_beschreibung` (line 324) that named lines which no longer held these mutants.
-gleichwertig re ^crates/winsys/src/liste.rs:[0-9]+:[0-9]+: replace \| with \^ in (geschuetzte_beschreibung|verboten_fuer_leser|listen_beschreibung)$
+# A new `|` in `geschuetzte_beschreibung`, `verboten_fuer_leser` or `listen_beschreibung` extends the test of its group for flags
+# without a common bit in the same commit. The entry for these three functions is anchored by line and column (16 mutants), as
+# are the entries for `LESER_VERBOTEN`, `ELTERN_VERBOTEN` and `DATEIEN_NUR_VERERBEN` (a constant has no function name in the name
+# of the mutant). This anchor and the count of the gate are the safeguard: a line that moves changes the count, and the gate is
+# red before any run (mutants/README.md); a new `|` within the lines of an entry can keep the count, and then its mutant stays
+# in the run, which reports it as missed (the run fails closed). Measured with `cargo mutants --list -p winsys` (10.12.2026): the four entries together leave
+# out 33 mutants and no other (990 mutants, 957 without them). alt: the entry of `DATEIEN_NUR_VERERBEN` stood at line 18
+# (`verwaltet.rs:18:39`); the line moved by three, word for word the same, and the entry matched none. alt: the entry for the
+# three functions was anchored by the function (`[0-9]+:[0-9]+`) and also left out a `|` added there later, without a word; the
+# gate requires a pattern by function to match exactly one mutant (decision of the orchestrator, 10.12.2026); the anchor by
+# line leaves out the same 16 mutants. Older: five entries of `eigene_beschreibung`
+# (line 303) and `listen_beschreibung` (line 324) that named lines which no longer held these mutants.
+# treffer: 16 the flag words of the three functions, one mutant per `|`, each anchored by line and column
+gleichwertig re ^crates/winsys/src/liste.rs:(310:(38|56)|35[3-9]:9|36[0-2]:9|364:33|486:(26|44|72)): replace \| with \^ in (geschuetzte_beschreibung|verboten_fuer_leser|listen_beschreibung)$
+# treffer: 5 the five `|` of the constant `ELTERN_VERBOTEN` in one line
 gleichwertig re ^crates/winsys/src/liste.rs:372:(14|30|48|69|87): replace \| with \^$
+# treffer: 11 the eleven `|` of the constant `LESER_VERBOTEN` (twelve flags), one per line
 gleichwertig re ^crates/winsys/src/leser.rs:(2[6-9]|3[0-6]):5: replace \| with \^$
-gleichwertig re ^crates/winsys/src/verwaltet.rs:18:39: replace \| with \^$
+gleichwertig re ^crates/winsys/src/verwaltet.rs:21:39: replace \| with \^$
 
 # winsys, four public functions whose answer outside Windows is the fixed answer of `src/sys/ohne.rs`: `wer_ausschliessen` and
 # `pfad_gleich_ordinal` answer `false` there, `prozess_lebt` and `konsolenereignis` answer `None`. The mutant with the same

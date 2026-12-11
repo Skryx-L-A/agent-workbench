@@ -14,6 +14,134 @@ fn orte(programmordner: &[String]) -> Orte<'_> {
     }
 }
 
+const SUCH_MCP: &str = r"C:\Program Files\Werkbank\bin\such-mcp.exe";
+const PIPE: &str = r"\\.\pipe\wb-such-0123456789abcdef0123456789abcdef";
+
+/// The command of the search tool of the tests.
+fn such() -> Vec<String> {
+    such_befehl(Path::new(SUCH_MCP), PIPE).expect("value of the test")
+}
+
+#[test]
+fn the_search_tool_is_the_program_with_the_pipe_of_the_session() {
+    assert_eq!(such(), [SUCH_MCP, "--socket", PIPE]);
+    for pipe in [
+        "",
+        r"\\.\pipe\wb-such-",
+        r"\\.\pipe\wb-such-0123456789abcdef0123456789abcde",
+        r"\\.\pipe\wb-such-0123456789abcdef0123456789abcdef0",
+        r"\\.\pipe\wb-such-0123456789ABCDEF0123456789abcdef",
+        r"\\.\pipe\fremd-0123456789abcdef0123456789abcdef",
+        "/run/brain/such.sock",
+    ] {
+        assert_eq!(such_befehl(Path::new(SUCH_MCP), pipe), None, "{pipe}");
+    }
+}
+
+#[test]
+fn opencode_names_the_search_tool_with_its_pipe_as_its_only_mcp_server() {
+    let t = opencode_konfig("qwen3:8b", Some("low"), 40001, SCHEIN, &such())
+        .expect("value of the test");
+    let wert: serde_json::Value = serde_json::from_str(&t).expect("JSON");
+    assert_eq!(
+        wert["mcp"],
+        serde_json::json!({"such-mcp": {"type": "local", "command": [SUCH_MCP, "--socket", PIPE], "enabled": true}})
+    );
+    assert_eq!(
+        wert["provider"]["wb-lokal"]["options"]["baseURL"].as_str(),
+        Some("http://127.0.0.1:40001/v1")
+    );
+    assert_eq!(t.matches("\"baseURL\"").count(), 1, "{t}");
+}
+
+#[test]
+fn without_the_pipe_opencode_has_no_configuration_and_no_environment() {
+    assert_eq!(opencode_konfig("m", None, 40001, SCHEIN, &[]), None);
+    let ordner = [];
+    assert_eq!(
+        umgebung(
+            "opencode",
+            &orte(&ordner),
+            40001,
+            "m",
+            None,
+            None,
+            None,
+            SCHEIN
+        ),
+        None
+    );
+    assert_eq!(
+        umgebung(
+            "opencode",
+            &orte(&ordner),
+            40001,
+            "m",
+            None,
+            None,
+            Some(&[]),
+            SCHEIN
+        ),
+        None
+    );
+    // pi does not take the search tool from here: the same call without it changes nothing for pi
+    assert_eq!(
+        umgebung(
+            "pi",
+            &orte(&ordner),
+            40001,
+            "m",
+            None,
+            Some(r"C:\pi"),
+            None,
+            SCHEIN
+        ),
+        umgebung(
+            "pi",
+            &orte(&ordner),
+            40001,
+            "m",
+            None,
+            Some(r"C:\pi"),
+            Some(&such()),
+            SCHEIN
+        ),
+    );
+}
+
+#[test]
+fn opencode_reads_no_configuration_of_the_working_folder() {
+    let ordner = [];
+    let v = umgebung(
+        "opencode",
+        &orte(&ordner),
+        40001,
+        "m",
+        None,
+        None,
+        Some(&such()),
+        SCHEIN,
+    )
+    .expect("value of the test");
+    assert_eq!(wert(&v, "OPENCODE_DISABLE_PROJECT_CONFIG"), Some("1"));
+    assert!(
+        einschluss::OPENCODE_UMGEBUNG.contains(&("OPENCODE_DISABLE_PROJECT_CONFIG", "1")),
+        "the same switch as under Unix"
+    );
+    let pi = umgebung(
+        "pi",
+        &orte(&ordner),
+        40001,
+        "m",
+        None,
+        Some(r"C:\pi"),
+        None,
+        SCHEIN,
+    )
+    .expect("value of the test");
+    assert_eq!(wert(&pi, "OPENCODE_DISABLE_PROJECT_CONFIG"), None);
+}
+
 fn wert<'a>(v: &'a [(String, String)], name: &str) -> Option<&'a str> {
     let mut treffer = v.iter().filter(|(n, _)| n == name).map(|(_, w)| w.as_str());
     let w = treffer.next();
@@ -174,7 +302,8 @@ fn the_provider_file_of_pi_names_the_session_port_and_not_the_unix_port() {
 
 #[test]
 fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
-    let t = opencode_konfig("qwen3:8b", Some("low"), 40001, SCHEIN).expect("value of the test");
+    let t = opencode_konfig("qwen3:8b", Some("low"), 40001, SCHEIN, &such())
+        .expect("value of the test");
     assert!(
         t.contains("\"baseURL\":\"http://127.0.0.1:40001/v1\""),
         "{t}"
@@ -183,7 +312,7 @@ fn the_configuration_of_opencode_names_the_session_port_without_a_final_lf() {
     assert!(!t.contains("11434") && !t.ends_with('\n'), "{t}");
     assert_eq!(
         t,
-        crate::harness::opencode_konfig("qwen3:8b", Some("low"), None)
+        crate::harness::opencode_konfig_befehl("qwen3:8b", Some("low"), Some(&such()))
             .trim_end()
             .replace("11434", "40001")
             .replace(
@@ -233,10 +362,19 @@ fn the_entry_of_the_search_keeps_the_base_address_and_its_entry_exactly_once() {
 fn a_model_that_names_the_base_itself_has_no_configuration() {
     let m = crate::harness::LOKAL_BASIS;
     assert_eq!(pi_anbieter(m, false, 40001), None);
-    assert_eq!(opencode_konfig(m, None, 40001, SCHEIN), None);
+    assert_eq!(opencode_konfig(m, None, 40001, SCHEIN, &such()), None);
     let ordner = [];
     assert_eq!(
-        umgebung("opencode", &orte(&ordner), 40001, m, None, None, SCHEIN),
+        umgebung(
+            "opencode",
+            &orte(&ordner),
+            40001,
+            m,
+            None,
+            None,
+            Some(&such()),
+            SCHEIN
+        ),
         None
     );
 }
@@ -254,6 +392,7 @@ fn the_environment_of_pi_is_exactly_the_list() {
         "m",
         None,
         Some(r"C:\pi"),
+        Some(&such()),
         SCHEIN,
     )
     .expect("value of the test");
@@ -307,12 +446,13 @@ fn the_environment_of_opencode_carries_its_configuration_and_no_update() {
         "m",
         Some("low"),
         Some(r"C:\pi"),
+        Some(&such()),
         SCHEIN,
     )
     .expect("value of the test");
     assert_eq!(
         wert(&v, "OPENCODE_CONFIG_CONTENT"),
-        opencode_konfig("m", Some("low"), 40001, SCHEIN).as_deref()
+        opencode_konfig("m", Some("low"), 40001, SCHEIN, &such()).as_deref()
     );
     assert_eq!(wert(&v, "OPENCODE_DISABLE_AUTOUPDATE"), Some("1"));
     assert_eq!(wert(&v, "OPENCODE_DISABLE_MODELS_FETCH"), Some("1"));
@@ -322,16 +462,28 @@ fn the_environment_of_opencode_carries_its_configuration_and_no_update() {
         wert(&v, "PATH"),
         Some(r"C:\Windows\System32;C:\Windows\System32\WindowsPowerShell\v1.0")
     );
-    assert_eq!(v.len(), 15);
+    assert_eq!(v.len(), 16);
 }
 
 #[test]
 fn no_environment_without_a_form() {
     let ordner = [];
     let o = orte(&ordner);
-    assert_eq!(umgebung("pi", &o, 1, "m", None, None, SCHEIN), None);
     assert_eq!(
-        umgebung("copilot", &o, 1, "m", None, Some("x"), SCHEIN),
+        umgebung("pi", &o, 1, "m", None, None, Some(&such()), SCHEIN),
+        None
+    );
+    assert_eq!(
+        umgebung(
+            "copilot",
+            &o,
+            1,
+            "m",
+            None,
+            Some("x"),
+            Some(&such()),
+            SCHEIN
+        ),
         None
     );
     for c in [r"\\server\ac", r"C:", r"CC\x", r"C:x\y", "", "C"] {
@@ -340,7 +492,7 @@ fn no_environment_without_a_form() {
             ..orte(&ordner)
         };
         assert_eq!(
-            umgebung("pi", &o, 1, "m", None, Some("x"), SCHEIN),
+            umgebung("pi", &o, 1, "m", None, Some("x"), Some(&such()), SCHEIN),
             None,
             "{c}"
         );
@@ -352,8 +504,17 @@ fn no_variable_names_access_data_or_the_agent_socket_but_the_ticket() {
     // contract windows-einschluss, "Umgebung des Agenten": every variable with access data is missing but the ticket
     let ordner = [];
     for h in ["pi", "opencode"] {
-        let v = umgebung(h, &orte(&ordner), 1, "m", None, Some("x"), SCHEIN)
-            .expect("value of the test");
+        let v = umgebung(
+            h,
+            &orte(&ordner),
+            1,
+            "m",
+            None,
+            Some("x"),
+            Some(&such()),
+            SCHEIN,
+        )
+        .expect("value of the test");
         let mut schein = Vec::new();
         for (n, w) in &v {
             let gross = n.to_ascii_uppercase();
@@ -378,8 +539,17 @@ fn no_variable_names_access_data_or_the_agent_socket_but_the_ticket() {
 #[test]
 fn each_harness_gets_the_ticket_of_the_run_and_no_other_value_carries_it() {
     let ordner = [];
-    let pi =
-        umgebung("pi", &orte(&ordner), 1, "m", None, Some("x"), SCHEIN).expect("value of the test");
+    let pi = umgebung(
+        "pi",
+        &orte(&ordner),
+        1,
+        "m",
+        None,
+        Some("x"),
+        Some(&such()),
+        SCHEIN,
+    )
+    .expect("value of the test");
     for (n, w) in &pi {
         let ist_schein = [
             "ANTHROPIC_AUTH_TOKEN",
@@ -389,8 +559,17 @@ fn each_harness_gets_the_ticket_of_the_run_and_no_other_value_carries_it() {
         .contains(&n.as_str());
         assert_eq!(w.contains("wbs_"), ist_schein, "{n}");
     }
-    let oc = umgebung("opencode", &orte(&ordner), 1, "m", None, None, SCHEIN)
-        .expect("value of the test");
+    let oc = umgebung(
+        "opencode",
+        &orte(&ordner),
+        1,
+        "m",
+        None,
+        None,
+        Some(&such()),
+        SCHEIN,
+    )
+    .expect("value of the test");
     for (n, w) in &oc {
         let ist_schein = [
             "ANTHROPIC_AUTH_TOKEN",
@@ -425,12 +604,25 @@ fn a_ticket_out_of_form_gives_no_environment_and_no_configuration() {
     ] {
         for h in ["pi", "opencode"] {
             assert_eq!(
-                umgebung(h, &orte(&ordner), 1, "m", None, Some("x"), schein),
+                umgebung(
+                    h,
+                    &orte(&ordner),
+                    1,
+                    "m",
+                    None,
+                    Some("x"),
+                    Some(&such()),
+                    schein
+                ),
                 None,
                 "{h} {schein}"
             );
         }
-        assert_eq!(opencode_konfig("m", None, 1, schein), None, "{schein}");
+        assert_eq!(
+            opencode_konfig("m", None, 1, schein, &such()),
+            None,
+            "{schein}"
+        );
     }
 }
 

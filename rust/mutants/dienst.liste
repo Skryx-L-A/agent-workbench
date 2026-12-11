@@ -31,12 +31,12 @@ gleichwertig re crates/dienst/src/rechte.rs:220:24: replace [|] with [|^] in soc
 # meldung, `gegenseite_gut`: the peer check of macOS is not compiled under Linux. Caught on the Mac.
 gleichwertig re crates/dienst/src/meldung.rs:[0-9]+:[0-9]+: replace != with == in Meldung::gegenseite_gut$
 
-gleichwertig re crates/dienst/src/meldung.rs:259:63: replace == with != in Meldung::gegenseite_gut
+gleichwertig re crates/dienst/src/meldung.rs:272:63: replace == with != in Meldung::gegenseite_gut
 
 # dienst, `starten_ab_rueckfall`: the first `rahmen_waehlen(n, ...)` is only checked for `None`, which does not depend on `n`
 # (`starten::rahmennummer` falls back to every number never handed out, then to the free ones). Line and column: the
 # function has a second `+` -> `*` (the identifier loop), which tests catch.
-gleichwertig re crates/dienst/src/dienst.rs:2295:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
+gleichwertig re crates/dienst/src/dienst.rs:2332:43: replace [+] with [*] in Dienst::starten_ab_rueckfall
 
 # dienst, `sys/macos.rs` (local way, DI-L11 point 5): `sandkasten` and the hook `einschluss` of macOS are compiled only under macOS, so no
 # test under Linux can fail for their mutants. Caught on the Mac by hand mutants on 27.11.2026, 9 of 9 (the three returns of

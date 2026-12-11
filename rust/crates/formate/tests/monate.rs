@@ -526,10 +526,10 @@ fn check_cases_of_the_person_lines() {
 fn check_cases_of_the_four_line_kinds_of_the_point() {
     let datei = fall_datei("stellezeilen.json");
     let faelle = liste(&datei, "pruefe");
-    assert_eq!(faelle.len(), 54);
+    assert_eq!(faelle.len(), 68);
     pruefe_zeilenfaelle(faelle, "stelle-pruefe");
     let schreiben = liste(&datei, "anhaengen");
-    assert_eq!(schreiben.len(), 2);
+    assert_eq!(schreiben.len(), 3);
     spiele(schreiben, "stelle-anhaengen");
 }
 
@@ -688,4 +688,55 @@ fn the_folder_mark_writer_writes_the_line_the_builder_builds() {
     let ergebnis = pruefe_quelle(ordner.ordner(), "ordnermarke", NULL_HASH, None).expect("source");
     assert!(ergebnis.ok());
     assert_eq!(ergebnis.zeilen, 1);
+}
+
+/// The three lines of the approval anchor (section 6.11, `faelle/ankerzeilen.json`): one line appended into an empty
+/// folder of its source, either written as the builder wrote it or refused.
+#[test]
+fn closed_line_cases_of_the_anchor() {
+    let datei = fall_datei("ankerzeilen.json");
+    let zeilen = liste(&datei, "zeile");
+    assert_eq!(zeilen.len(), 67);
+    for (nummer, fall) in zeilen.iter().enumerate() {
+        let name = text(fall, "fall");
+        let quelle = text(fall, "quelle");
+        let ordner = Wegwerf::neu(&format!("anker-zeile-{nummer}"));
+        let zeit_ms = fall["zeit_ms"].as_i64().expect("zeit_ms");
+        let ist = anhaengen_zeile(ordner.ordner(), quelle, zeit_ms, &fall["objekt"]);
+        let erwartet = &fall["erwartet"];
+        let monat = ordner.pfad(&format!("{quelle}-2026-11.jsonl"));
+        match (ist, erwartet["fehler"].as_str()) {
+            (Err(fehler), Some(code)) => {
+                assert_eq!(fehler.code(), code, "{name}");
+                assert!(!monat.exists(), "{name}: nothing written");
+            }
+            (Ok(hash), None) => {
+                let zeile = text(erwartet, "zeile");
+                assert_eq!(
+                    fs::read_to_string(&monat).expect("month file"),
+                    format!("{zeile}\n"),
+                    "{name}"
+                );
+                assert_eq!(hash, text(erwartet, "sha256"), "{name}");
+                assert_eq!(hash, sha256_hex(zeile.as_bytes()), "{name}");
+            }
+            (ist, soll) => panic!("{name}: got {ist:?}, wanted error {soll:?}"),
+        }
+    }
+}
+
+#[test]
+fn check_cases_of_the_anchor() {
+    let datei = fall_datei("ankerzeilen.json");
+    let faelle = liste(&datei, "pruefe");
+    assert_eq!(faelle.len(), 71);
+    pruefe_zeilenfaelle(faelle, "anker-pruefe");
+}
+
+#[test]
+fn write_cases_of_the_anchor() {
+    let datei = fall_datei("ankerzeilen.json");
+    let faelle = liste(&datei, "anhaengen");
+    assert_eq!(faelle.len(), 3);
+    spiele(faelle, "anker-anhaengen");
 }

@@ -528,7 +528,7 @@ fn ausroller_lauf(f: &Value) -> (ausroller::Ergebnis, Attrappe) {
     let mut p = Attrappe::neu(f);
     let z: Ausroller =
         serde_json::from_value(f["lage"]["zustand_ausroller"].clone()).expect("state");
-    let e = ausroller::ausrollen(&mut p, Krypto::Symbolisch.signaturen(), &[], &z);
+    let e = ausroller::ausrollen(&mut p, Krypto::Symbolisch.signaturen(), &[], Some(&z));
     (e, p)
 }
 
@@ -557,15 +557,20 @@ fn rollout_limits_and_state() {
     assert_eq!(e.exit, 0);
     assert_eq!(
         e.zustand
+            .as_ref()
+            .expect("state")
             .archiv
             .iter()
             .map(|a| a.kern_fassung)
             .collect::<Vec<_>>(),
         [39, 40]
     );
-    assert_eq!(e.zustand.verbraucht, ["as-1799999000000-1"]);
     assert_eq!(
-        e.zustand.laufend.paket_sha256,
+        e.zustand.as_ref().expect("state").verbraucht,
+        ["as-1799999000000-1"]
+    );
+    assert_eq!(
+        e.zustand.as_ref().expect("state").laufend.paket_sha256,
         basis["lage"]["schein"]["inhalt"]["daten"]["paket_sha256"]
             .as_str()
             .expect("sha")
@@ -595,7 +600,10 @@ fn rollout_limits_and_state() {
     assert_eq!(e.zeilen[0].felder()["kennung"], "as-1799999000000-1");
     assert_eq!(
         e.zustand,
-        serde_json::from_value::<Ausroller>(f["lage"]["zustand_ausroller"].clone()).expect("state")
+        Some(
+            serde_json::from_value::<Ausroller>(f["lage"]["zustand_ausroller"].clone())
+                .expect("state")
+        )
     );
 }
 

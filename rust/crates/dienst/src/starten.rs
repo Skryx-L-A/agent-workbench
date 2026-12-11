@@ -1280,6 +1280,7 @@ mod tests {
             firmendatei: None,
             start_frist_ms: None,
             modellwahl_heim: None,
+            pflichten: None,
             start_kennungen_max: crate::startkennung::MAX,
             start_kennungen_frist_ms: 300_000,
         }

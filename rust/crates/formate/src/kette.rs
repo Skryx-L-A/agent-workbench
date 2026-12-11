@@ -6,6 +6,8 @@
 //! Every error is a value with a fixed code ([`Fehler::code`]); the cases check the code, never a sentence.
 //! Nothing here reads the clock: the caller gives the time in milliseconds since 1970.
 
+// The lines of the approval anchor (section 6.11), in a module of their own.
+mod ankerzeilen;
 mod befehl;
 mod datum;
 mod hash;
@@ -517,6 +519,8 @@ fn quelle_ok(quelle: &str) -> bool {
     matches!(
         quelle,
         "gateway" | "stelle" | "brain" | "halter" | "ordnermarke" | "vorgabe"
+            // the approval anchor: its service and its rollout (section 6.11)
+            | "anker" | "ausrollen"
     )
 }
 

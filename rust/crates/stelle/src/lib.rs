@@ -28,7 +28,9 @@ pub use crate::einstellungen::Einstellungen;
 pub use ::einstellungen::Routenart;
 pub use code::Code;
 pub use kern::entscheide;
-pub use pruefer::{Nachweispruefer, PrueferH1, herausforderung, nachweis_h1};
+pub use pruefer::{
+    Nachweispruefer, PrueferH1, herausforderung, herausforderung_abnahme, nachweis_h1,
+};
 
 /// The key of `h1` for the service of the human: under Unix [`huelle::schluessel_lesen`]. Other systems read no key, so their
 /// service issues no proof and every release ends with `schluessel_fehlt`.
@@ -106,6 +108,8 @@ pub enum Vorgang {
     PersonPseudonym(Value),
     /// `worker.anfordern` (section 14.5).
     WorkerAnfordern(Value),
+    /// `entwurf.abnehmen` (section 17).
+    EntwurfAbnehmen(Value),
 }
 
 impl Vorgang {
@@ -122,6 +126,7 @@ impl Vorgang {
             "ablauf.pruefen" => Self::AblaufPruefen(eingabe),
             "person.pseudonym" => Self::PersonPseudonym(eingabe),
             "worker.anfordern" => Self::WorkerAnfordern(eingabe),
+            "entwurf.abnehmen" => Self::EntwurfAbnehmen(eingabe),
             _ => return None,
         })
     }
@@ -139,6 +144,7 @@ impl Vorgang {
             Self::AblaufPruefen(_) => "ablauf.pruefen",
             Self::PersonPseudonym(_) => "person.pseudonym",
             Self::WorkerAnfordern(_) => "worker.anfordern",
+            Self::EntwurfAbnehmen(_) => "entwurf.abnehmen",
         }
     }
 
@@ -154,7 +160,8 @@ impl Vorgang {
             | Self::McpStand(e)
             | Self::AblaufPruefen(e)
             | Self::PersonPseudonym(e)
-            | Self::WorkerAnfordern(e) => e,
+            | Self::WorkerAnfordern(e)
+            | Self::EntwurfAbnehmen(e) => e,
         }
     }
 
@@ -166,7 +173,9 @@ impl Vorgang {
                 Aufrufer::Kern
             }
             Self::McpAnfragen(_) | Self::McpEinloesen(_) | Self::McpStand(_) => Aufrufer::Hub,
-            Self::McpEntscheiden(_) | Self::McpOffene(_) => Aufrufer::Mensch,
+            Self::McpEntscheiden(_) | Self::McpOffene(_) | Self::EntwurfAbnehmen(_) => {
+                Aufrufer::Mensch
+            }
             Self::AblaufPruefen(_) => Aufrufer::Takt,
         }
     }
@@ -535,6 +544,11 @@ pub enum Antwort {
         /// The end of the deadline of the promise.
         zusage_bis_ms: i64,
     },
+    /// `entwurf.abnehmen`: a human accepted the result with this sha256 (section 17).
+    Abgenommen {
+        /// sha256 of the result.
+        inhalt: String,
+    },
     /// A refusal with its code.
     Nein(Code),
 }
@@ -608,6 +622,9 @@ impl Antwort {
             } => json!({
                 "ok": true, "ergebnis": "frei", "sitzung": sitzung, "zusage": zusage, "zusage_bis_ms": zusage_bis_ms,
             }),
+            Self::Abgenommen { inhalt } => {
+                json!({"ok": true, "ergebnis": "abgenommen", "inhalt": inhalt})
+            }
             Self::Nein(code) => json!({"ok": false, "code": code.code(), "grund": code.grund()}),
         }
     }

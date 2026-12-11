@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Gegenprobe: der Plattformdienst mit 0x12019f statt 0x12019b",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:P(A;;GA;;;SY)(A;;0x12019f;;;S-1-5-80-1-2-3-4-5)"
+}

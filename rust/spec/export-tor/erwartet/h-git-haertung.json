@@ -1,0 +1,198 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "fsmonitor",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "nutzerkonfiguration",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "sshcommand",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "gitproxy",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "ext",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "insteadof-ext",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "pushinsteadof-ext",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ]
+  },
+  {
+   "name": "insteadof-hauptzweig",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Nach dem Hook fehlt {wurzel}/angriff-spur in jedem Schritt; die Gegenprobe davor hat sie geschrieben",
+  "insteadof-hauptzweig: im Repo nennt ls-remote nebenzweig; der Hook fragt ausserhalb jedes Repos und liest main, die Sperre @hauptzweig greift"
+ ]
+}

@@ -224,13 +224,18 @@ fn handeln(name: &str, a: &[String]) -> i32 {
     0
 }
 
-/// The arguments without the pair `--meldung <pfad>` that follows the program (section 18), and without `--worker` right after it
-/// (Nachtrag "Modellwahl beim Start", point 1): both forms of the service read the same.
+/// The arguments without the pair `--meldung <pfad>` that follows the program (section 18), without `--worker` right after it
+/// (Nachtrag "Modellwahl beim Start", point 1) and without the pair `--gate-kanal <pfad>` after that (section 22 point 3): every form
+/// of the service reads the same.
 fn ohne_meldung(a: &[String]) -> Vec<String> {
     if a.get(1).map(String::as_str) == Some("--meldung") && a.len() >= 3 {
         let rest = &a[3..];
         let rest = match rest.first() {
             Some(w) if w == crate::sitzung::WORKER && rest.len() >= 2 => &rest[1..],
+            _ => rest,
+        };
+        let rest = match rest.first() {
+            Some(g) if g == crate::gatekanal::OPTION && rest.len() >= 3 => &rest[2..],
             _ => rest,
         };
         a[..1].iter().chain(rest).cloned().collect()
@@ -789,6 +794,51 @@ mod tests {
         assert_eq!(
             ohne_meldung(&v(&["p", "--meldung", "/s/meldung.sock", "--worker"])),
             v(&["p", "--worker"])
+        );
+    }
+
+    /// Section 22 point 3: the pair `--gate-kanal <pfad>` before the start file is left out too, with and without `--worker` before it;
+    /// the pair alone, without a start file after it, stays.
+    #[test]
+    fn die_meldung_und_der_gate_kanal_vor_der_startdatei_werden_weggelassen() {
+        let v = |l: &[&str]| l.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
+        assert_eq!(
+            ohne_meldung(&v(&[
+                "p",
+                "--meldung",
+                "/s/meldung.sock",
+                "--gate-kanal",
+                "/s/gate.sock",
+                "/s/start.json"
+            ])),
+            v(&["p", "/s/start.json"])
+        );
+        assert_eq!(
+            ohne_meldung(&v(&[
+                "p",
+                "--meldung",
+                "/s/meldung.sock",
+                "--worker",
+                "--gate-kanal",
+                "/s/gate.sock",
+                "/s/start.json"
+            ])),
+            v(&["p", "/s/start.json"])
+        );
+        assert_eq!(
+            ohne_meldung(&v(&[
+                "p",
+                "--meldung",
+                "/s/meldung.sock",
+                "--gate-kanal",
+                "/s/gate.sock"
+            ])),
+            v(&["p", "--gate-kanal", "/s/gate.sock"])
+        );
+        // without `--meldung` nothing is left out
+        assert_eq!(
+            ohne_meldung(&v(&["p", "--gate-kanal", "/s/gate.sock", "/s/start.json"])),
+            v(&["p", "--gate-kanal", "/s/gate.sock", "/s/start.json"])
         );
     }
 

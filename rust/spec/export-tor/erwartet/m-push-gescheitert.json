@@ -1,0 +1,33 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "ziel-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.push_gescheitert",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.push_gescheitert\"}\n"
+  },
+  {
+   "name": "kein-vorspulen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.push_gescheitert",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.push_gescheitert\"}\n",
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\nwb-export-tor: et.push_gescheitert\n"
+  },
+  {
+   "name": "gelingt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  }
+ ],
+ "gemessen": [
+  "kein-vorspulen: feature/x am Remote bleibt der fremde Commit"
+ ]
+}

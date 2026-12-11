@@ -1,0 +1,118 @@
+{
+ "beschreibung": "Scheitert die Abfrage des Hauptzweigs (privater Remote ohne Zugang), gilt der gepushte Zweig als Hauptzweig",
+ "anforderungen": [
+  "A160",
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.zweig_gesperrt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.zweig_gesperrt"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin"
+ ],
+ "schritte": [
+  {
+   "name": "abfrage-scheitert",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "abfrage_scheitert": true,
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "Nach dem Aufbau endet der https-Ersatz mit 128: der Remote antwortet dem Hook nicht"
+   ]
+  },
+  {
+   "name": "abfrage-gelingt",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  }
+ ]
+}

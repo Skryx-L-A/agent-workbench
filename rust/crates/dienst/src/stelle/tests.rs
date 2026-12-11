@@ -5,20 +5,79 @@
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use peerkanal::Annahme;
 
 use super::standort::{Ordner, fremd, ich, ort, server_anlegen};
 use super::*;
 
+/// The bound of the wait for the end of the stand-in after the last client call. Each call has ended by then, so the stand-in
+/// has nothing left to wait for; a stand-in that still waits makes the test fail instead of hanging.
+const ATTRAPPE_FRIST: Duration = Duration::from_secs(20);
+/// The bound of the wait for the end of the stand-in after it was woken ([`Attrappe::wecken`]).
+const WECK_FRIST: Duration = Duration::from_secs(5);
+
+/// The thread of the stand-in. It ends only through [`Attrappe::beenden`] or [`Attrappe::abbrechen`], both within a bound.
+struct Attrappe {
+    faden: std::thread::JoinHandle<()>,
+    /// Disconnected when the thread has ended: its sender goes with it, also on a panic.
+    fertig: mpsc::Receiver<()>,
+    halt: Arc<AtomicBool>,
+    kanal: String,
+}
+
+impl Attrappe {
+    /// The stand-in served all its answers: waits for its end within [`ATTRAPPE_FRIST`]. A stand-in that still waits for a
+    /// connection is woken and the test fails.
+    fn beenden(self, o: &Ordner) {
+        if !self.zu_ende(ATTRAPPE_FRIST) {
+            self.wecken(o);
+            let geweckt = self.zu_ende(WECK_FRIST);
+            panic!(
+                "the stand-in still waited for a connection after {ATTRAPPE_FRIST:?} (ended when woken: {geweckt})"
+            );
+        }
+        self.faden.join().expect("stand-in");
+    }
+
+    /// Ends the stand-in whether a connection reached it or not: for a client that may never reach it. Under Windows a client
+    /// that checks the owner of the pipe and leaves before `ConnectNamedPipe` returned never reaches the stand-in; under Unix
+    /// the stand-in takes the connection and turns it away.
+    fn abbrechen(self, o: &Ordner) {
+        self.wecken(o);
+        assert!(
+            self.zu_ende(WECK_FRIST),
+            "the stand-in did not end within {WECK_FRIST:?} after it was woken"
+        );
+        self.faden.join().expect("stand-in");
+    }
+
+    fn zu_ende(&self, frist: Duration) -> bool {
+        matches!(
+            self.fertig.recv_timeout(frist),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        )
+    }
+
+    /// A connection of the own account that releases a stand-in waiting in `annehmen`; the stand-in ends on it and reads no
+    /// byte of it. A stand-in that has already ended has taken its server along, so the connection fails then.
+    fn wecken(&self, o: &Ordner) {
+        self.halt.store(true, Ordering::SeqCst);
+        let selbst = ort(o, ich());
+        let v = ClientVorgabe {
+            name: Kennung::neu(&self.kanal).expect("name"),
+            erwartet: selbst.erwartet,
+            frist: Duration::from_secs(2),
+            unix_ordner: selbst.ordner,
+        };
+        drop(peerkanal::verbinden(&v));
+    }
+}
+
 /// The stand-in of the point: one channel, answers each connection with the next line of `antworten` (an empty line closes
 /// without an answer) and records every frame it got.
-fn attrappe(
-    o: &Ordner,
-    kanal: &str,
-    antworten: Vec<String>,
-) -> (Arc<Mutex<Vec<Value>>>, std::thread::JoinHandle<()>) {
+fn attrappe(o: &Ordner, kanal: &str, antworten: Vec<String>) -> (Arc<Mutex<Vec<Value>>>, Attrappe) {
     let roh = antworten
         .into_iter()
         .map(|a| {
@@ -38,13 +97,21 @@ fn attrappe_roh(
     o: &Ordner,
     kanal: &str,
     antworten: Vec<Vec<u8>>,
-) -> (Arc<Mutex<Vec<Value>>>, std::thread::JoinHandle<()>) {
+) -> (Arc<Mutex<Vec<Value>>>, Attrappe) {
     let server = server_anlegen(o, kanal);
     let gesehen = Arc::new(Mutex::new(Vec::new()));
     let g = Arc::clone(&gesehen);
+    let halt = Arc::new(AtomicBool::new(false));
+    let h = Arc::clone(&halt);
+    let (melder, fertig) = mpsc::channel::<()>();
     let faden = std::thread::spawn(move || {
+        let _melder = melder;
         for antwort in antworten {
-            let Ok(Annahme::Vorlaeufig(vl)) = server.annehmen() else {
+            let angenommen = server.annehmen();
+            if h.load(Ordering::SeqCst) {
+                return;
+            }
+            let Ok(Annahme::Vorlaeufig(vl)) = angenommen else {
                 continue;
             };
             let Ok(v) = vl.bestaetigen() else { continue };
@@ -60,7 +127,13 @@ fn attrappe_roh(
             }
         }
     });
-    (gesehen, faden)
+    let a = Attrappe {
+        faden,
+        fertig,
+        halt,
+        kanal: kanal.to_owned(),
+    };
+    (gesehen, a)
 }
 
 const MF: &str = "mf-1795179540000-1";
@@ -85,7 +158,7 @@ fn die_freigabe_geht_mit_genau_drei_werten_und_die_antwort_ist_fest() {
         entscheiden(&ort, MF, "ablehnen", "h1:y"),
         Ok(Entschieden::Abgelehnt)
     );
-    f.join().expect("stand-in");
+    f.beenden(&o);
     let g = gesehen.lock().expect("lock");
     assert_eq!(
         g[0],
@@ -131,7 +204,7 @@ fn jeder_ausfall_ist_keine_freigabe() {
     for (n, e) in erwartet.into_iter().enumerate() {
         assert_eq!(entscheiden(&ort_, MF, "erteilen", "h1:x"), e, "answer {n}");
     }
-    f.join().expect("stand-in");
+    f.beenden(&o);
 }
 
 #[test]
@@ -142,7 +215,8 @@ fn ein_server_mit_fremder_kennung_bekommt_kein_byte() {
         entscheiden(&ort(&o, fremd()), MF, "erteilen", "h1:x"),
         Err(Fehlschlag::Dienst(NICHT_ERREICHBAR))
     );
-    f.join().expect("stand-in");
+    // the client may leave before the stand-in takes the connection (Windows), so the stand-in is ended, not waited for
+    f.abbrechen(&o);
     assert!(gesehen.lock().expect("lock").is_empty());
 }
 
@@ -173,7 +247,7 @@ fn offene_pseudonym_und_worker_folgen_ihrer_form() {
         ("s-1", 9, None)
     );
     assert_eq!(offene(&ort_), Err(Fehlschlag::Dienst(ANTWORT_UNGUELTIG)));
-    f.join().expect("stand-in");
+    f.beenden(&o);
     let ps = "ps_0123456789abcdef0123456789abcdef";
     let antworten = vec![
         json!({"ok": true, "ergebnis": "pseudonym", "pseudonym": ps}).to_string(),
@@ -213,7 +287,7 @@ fn offene_pseudonym_und_worker_folgen_ihrer_form() {
         meldeantwort(&Err(Fehlschlag::Dienst(NICHT_ERREICHBAR)), "s-1"),
         b"abgelehnt stelle_nicht_erreichbar\n"
     );
-    f.join().expect("stand-in");
+    f.beenden(&o);
     let g = gesehen.lock().expect("lock");
     assert_eq!(g[0]["eingabe"], json!({"kennung": "uid-501"}));
     assert_eq!(
@@ -353,7 +427,7 @@ fn der_faden_weckt_die_schleife_und_blockiert_sie_nie() {
     }
     assert_eq!(da, vec![Rueckmeldung::Offene(Ok(Vec::new()))]);
     assert_eq!(geweckt.load(Ordering::SeqCst), 1);
-    f.join().expect("stand-in");
+    f.beenden(&o);
     // a release while the point is gone: an answer comes, and it is no release
     assert!(faden.auftrag(Auftrag::Entscheiden {
         nr: 3,
@@ -500,7 +574,7 @@ fn rahmen_und_antwort_haben_mit_lf_hoechstens_die_grenze() {
         Err(NICHT_ERREICHBAR),
         "a frame above the bound"
     );
-    f.join().expect("stand-in");
+    f.beenden(&o);
     let g = gesehen.lock().expect("lock");
     assert_eq!(g.len(), 2, "the frame above the bound sends no byte");
     assert_eq!(g[1], json!({"vorgang": "v", "eingabe": {}}));
@@ -514,7 +588,7 @@ fn eine_antwort_ohne_lf_ist_keine_antwort() {
         fragen(&ort(&o, ich()), KANAL_MENSCH, "v", &json!({})),
         Err(NICHT_ERREICHBAR)
     );
-    f.join().expect("stand-in");
+    f.beenden(&o);
 }
 
 fn objekt(x: &Value) -> Map<String, Value> {

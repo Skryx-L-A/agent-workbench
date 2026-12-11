@@ -226,6 +226,7 @@ impl Profil {
         for socket in std::iter::once(&b.such_socket)
             .chain(b.modell_socket.iter())
             .chain(b.anfordern_socket.iter())
+            .chain(b.gate_socket.iter())
             .chain(relay)
         {
             if !quelle_pruefen(socket)?.file_type().is_socket() {

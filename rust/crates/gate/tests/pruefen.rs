@@ -1,5 +1,5 @@
 //! The check command beyond the cases of the contract: stand-ins of a hook program (shell scripts, Unix only) that end with
-//! another exit code, hang or answer with other lines, and the form of entries and files (section 7).
+//! another exit code, hang or answer with other lines, and the form of entries and files (section 7), also with `--melden`.
 #![cfg(unix)]
 
 use std::fs;
@@ -48,16 +48,27 @@ fn datei(vor: &str) -> String {
 
 /// Runs `pruefen` over `arbeit/ordner` with the files `dateien` and returns rc, stdout and the time.
 fn pruefen(arbeit: &Path, dateien: &[(&str, &str)]) -> (Option<i32>, String, Duration) {
+    pruefen_mit(arbeit, None, dateien)
+}
+
+/// [`pruefen`] with `--melden <ort>` when `melden` names a place.
+fn pruefen_mit(
+    arbeit: &Path,
+    melden: Option<&str>,
+    dateien: &[(&str, &str)],
+) -> (Option<i32>, String, Duration) {
     let ordner = arbeit.join("ordner");
     for (name, inhalt) in dateien {
         fs::write(ordner.join(name), inhalt).expect("file");
     }
     let start = Instant::now();
-    let a = Command::new(BIN)
-        .args(["pruefen", "--harness", "copilot", "--ordner"])
-        .arg(&ordner)
-        .output()
-        .expect("program starts");
+    let mut c = Command::new(BIN);
+    c.args(["pruefen", "--harness", "copilot", "--ordner"])
+        .arg(&ordner);
+    if let Some(ort) = melden {
+        c.args(["--melden", ort]);
+    }
+    let a = c.output().expect("program starts");
     assert_eq!(a.stderr, b"");
     (
         a.status.code(),
@@ -353,4 +364,86 @@ fn ein_relativer_ordner_wird_absolut() {
         (r.status.code(), r.stdout.as_slice()),
         (Some(0), VOLL.as_bytes())
     );
+}
+
+/// The hook file of the three events with `args` ending in `rest` (a JSON list tail such as `,"--melden","/a"`); `vor` runs
+/// `exec_vor`.
+fn datei_mit(exec_vor: &str, rest: &str) -> String {
+    let e = |exec: &str, art: &str| {
+        format!(
+            r#"{{"type":"command","exec":{exec:?},"args":["pruefe","--format","copilot","--ereignis","{art}"{rest}],"timeoutSec":30}}"#
+        )
+    };
+    format!(
+        r#"{{"version":1,"hooks":{{"sessionStart":[{}],"preToolUse":[{}],"postToolUse":[{}]}}}}"#,
+        e(BIN, "start"),
+        e(exec_vor, "vor"),
+        e(BIN, "nach")
+    )
+}
+
+/// With `--melden <ort>` the entries count that end with the pair of the same place, after an optional pair `--regeln`; the
+/// probes run without the pair, with `--regeln` kept (section 7, `--melden`).
+#[test]
+fn mit_melden_laufen_die_proben_ohne_das_paar() {
+    let ort = "/wb-gate-probe/gate.sock";
+    for (rest, soll) in [
+        (
+            format!(r#","--melden","{ort}""#),
+            "pruefe --format copilot --ereignis vor\n",
+        ),
+        (
+            format!(r#","--regeln","/wb-gate-probe/r.json","--melden","{ort}""#),
+            "pruefe --format copilot --ereignis vor --regeln /wb-gate-probe/r.json\n",
+        ),
+    ] {
+        let a = arbeitsordner();
+        let args = a.join("args.txt");
+        let exec = attrappe(
+            &a,
+            &format!(
+                r#"echo "$*" >> {:?}; {ANTWORT}; exit 0"#,
+                args.to_string_lossy()
+            ),
+        );
+        let r = pruefen_mit(&a, Some(ort), &[("wb-gate.json", &datei_mit(&exec, &rest))]);
+        assert_eq!((r.0, r.1.as_str()), (Some(0), VOLL), "{rest}");
+        assert_eq!(
+            fs::read_to_string(&args).expect("args of the probes"),
+            format!("{soll}{soll}"),
+            "{rest}"
+        );
+    }
+}
+
+#[test]
+fn eintraege_mit_melden_die_nicht_zaehlen() {
+    let ort = "/wb-gate-probe/gate.sock";
+    let alle_fehlen = "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n";
+    for (melden, rest) in [
+        (Some(ort), String::new()),
+        (None, format!(r#","--melden","{ort}""#)),
+        (
+            Some(ort),
+            r#","--melden","/wb-gate-probe/b.sock""#.to_owned(),
+        ),
+        (Some(ort), format!(r#","--melden","{ort}","--regeln","/r""#)),
+        (Some(ort), r#","--melden""#.to_owned()),
+        (Some(ort), r#","--melden",1"#.to_owned()),
+        (Some(ort), format!(",{ort:?}")),
+        (
+            Some(ort),
+            format!(r#","--melden","{ort}","--melden","{ort}""#),
+        ),
+        (Some(ort), format!(r#","--melden","{ort}x""#)),
+        (Some(ort), format!(r#","--x","{ort}""#)),
+    ] {
+        let a = arbeitsordner();
+        let r = pruefen_mit(&a, melden, &[("wb-gate.json", &datei_mit(BIN, &rest))]);
+        assert_eq!(
+            (r.0, r.1.as_str()),
+            (Some(1), alle_fehlen),
+            "{melden:?} {rest}"
+        );
+    }
 }

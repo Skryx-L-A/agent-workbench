@@ -1,0 +1,56 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "quelle-mit-doppelpunkt",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": ""
+  },
+  {
+   "name": "quelle-mit-minus",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": ""
+  },
+  {
+   "name": "ziel-ohne-refs",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": ""
+  },
+  {
+   "name": "url-datei",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": ""
+  },
+  {
+   "name": "url-ext",
+   "rc": 64,
+   "entscheidung": null,
+   "code": "et.aufruf",
+   "funde": [],
+   "stdout": ""
+  },
+  {
+   "name": "tag-ziel",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/tags/v1 https://git.example.invalid/team/produkt.git\nwb-export-tor: et.zweig_gesperrt\n"
+  }
+ ],
+ "gemessen": [
+  "Kein Schritt mit et.aufruf aendert z2"
+ ]
+}

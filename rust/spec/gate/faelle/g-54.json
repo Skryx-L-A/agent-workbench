@@ -1,0 +1,111 @@
+{
+  "fall": "G-54",
+  "titel": "Meldekanal: der Ort ist kein Socket",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "datei",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "ort_unberuehrt": true
+      },
+      "kanal": "datei",
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "ordner",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "ort_unberuehrt": true
+      },
+      "kanal": "ordner",
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "fifo",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "ort_unberuehrt": true
+      },
+      "kanal": "fifo",
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "verweis-tot",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "ort_unberuehrt": true
+      },
+      "kanal": "verweis_tot",
+      "mehr_als_ohne_hoechstens_ms": 300
+    }
+  ]
+}

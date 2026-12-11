@@ -9,7 +9,10 @@ Geprüft wird:
 - die Codes: jeder Code der Tabelle in Abschnitt 10 kommt in einer Erwartung vor, und jede Erwartung nennt nur Codes der Tabelle;
 - der Mutationskatalog (`mutanten.json`, Abschnitt 12): jede Kennung steht im README, jeder genannte Fall besteht, und jeder
   genannte Fall bekommt mit dem Mutanten im Referenzmodell ein anderes Ergebnis;
-- die Außentests: Ausgangslage, Handlung, Beleg und Erwartung sind da.
+- die Außentests: Ausgangslage, Handlung, Beleg und Erwartung sind da;
+- das Schema des Ankerstamms (`ankerstamm.schema.json`, OPEN 12): seine Felder sind die des Modells, und jedes Beispiel aus
+  `ankerstamm-beispiele.json` bekommt vom Schema das Urteil, das dort steht. Geprüft mit einem kleinen Prüfer für genau die
+  Schlüsselwörter, die das Schema benutzt; ein anderes Schlüsselwort ist ein Fehler.
 Erst mit dem Bau prüfbar: alles am echten Programm; jeder Fall trägt darum `gebaut: false`.
 Exit 0, wenn jeder Punkt stimmt, sonst 1.
 """
@@ -57,6 +60,88 @@ def codes_in(erw):
     out = {c} if c else set()
     out |= {z.split(":", 1)[1] for z in erw.get("zeilen", []) if ":" in z}
     return out
+
+
+SCHEMA_WOERTER = {"$schema", "$id", "$ref", "$defs", "title", "description", "type", "const", "enum", "required",
+                  "properties", "additionalProperties", "propertyNames", "items", "minLength", "pattern", "minimum",
+                  "maximum"}
+
+
+def schema_gilt(wert, schema, wurzel):
+    """True, wenn `wert` das Schema erfüllt (JSON Schema 2020-12, nur die Wörter aus SCHEMA_WOERTER)."""
+    unbekannt = set(schema) - SCHEMA_WOERTER
+    if unbekannt:
+        raise ValueError("Schlüsselwort nicht unterstützt: " + ", ".join(sorted(unbekannt)))
+    if "$ref" in schema:
+        ziel = wurzel
+        for teil in schema["$ref"].removeprefix("#/").split("/"):
+            ziel = ziel[teil]
+        if not schema_gilt(wert, ziel, wurzel):
+            return False
+    typen = {"object": dict, "array": list, "string": str, "boolean": bool}
+    t = schema.get("type")
+    if t == "integer":
+        if isinstance(wert, bool) or not isinstance(wert, int):
+            return False
+    elif t is not None and (not isinstance(wert, typen[t]) or (t != "boolean" and isinstance(wert, bool))):
+        return False
+    if "const" in schema and (wert != schema["const"] or type(wert) is not type(schema["const"])):
+        return False
+    if "enum" in schema and wert not in schema["enum"]:
+        return False
+    if isinstance(wert, str):
+        if len(wert) < schema.get("minLength", 0):
+            return False
+        if "pattern" in schema and not re.search(schema["pattern"], wert):
+            return False
+    if isinstance(wert, int) and not isinstance(wert, bool):
+        if wert < schema.get("minimum", wert) or wert > schema.get("maximum", wert):
+            return False
+    if isinstance(wert, list) and "items" in schema:
+        if not all(schema_gilt(v, schema["items"], wurzel) for v in wert):
+            return False
+    if isinstance(wert, dict):
+        if not set(schema.get("required", [])) <= set(wert):
+            return False
+        props = schema.get("properties", {})
+        for k, v in wert.items():
+            if "propertyNames" in schema and not schema_gilt(k, schema["propertyNames"], wurzel):
+                return False
+            if k in props:
+                if not schema_gilt(v, props[k], wurzel):
+                    return False
+                continue
+            zusatz = schema.get("additionalProperties", True)
+            if zusatz is False or (isinstance(zusatz, dict) and not schema_gilt(v, zusatz, wurzel)):
+                return False
+    return True
+
+
+def schema_pruefen(fehler):
+    """OPEN 12: das Schema gegen die Felder des Modells und gegen jedes Beispiel. Die Zahl der Beispiele."""
+    schema = lesen(HIER / "ankerstamm.schema.json")
+    if set(schema["properties"]) != referenz.STAMM_FELDER or set(schema["required"]) != referenz.STAMM_FELDER:
+        fehler.append("Schema: Felder weichen von den Feldern des Ankerstamms ab")
+    beispiele = lesen(HIER / "ankerstamm-beispiele.json")["beispiele"]
+    namen = [b["name"] for b in beispiele]
+    if len(namen) != len(set(namen)):
+        fehler.append("Schema: Name eines Beispiels doppelt")
+    for b in beispiele:
+        if b["gueltig"] and not b["schema"]:
+            fehler.append("Schema: Beispiel %s ist gültig, das Schema soll es aber ablehnen" % b["name"])
+        try:
+            urteil = schema_gilt(b["stamm"], schema, schema)
+        except (ValueError, KeyError) as x:
+            fehler.append("Schema: %s (%s)" % (b["name"], x))
+            continue
+        if urteil != b["schema"]:
+            fehler.append("Schema: Beispiel %s bekommt %s, erwartet %s" % (b["name"], urteil, b["schema"]))
+    for art in (True, False):
+        if not any(b["schema"] is art and b["gueltig"] is art for b in beispiele):
+            fehler.append("Schema: kein Beispiel, das Code und Schema gleich %s nennen" % art)
+    if not any(b["schema"] and not b["gueltig"] for b in beispiele):
+        fehler.append("Schema: kein Beispiel für eine Regel über die Form hinaus")
+    return len(beispiele)
 
 
 def main():
@@ -148,9 +233,10 @@ def main():
     ids = [m["id"] for m in katalog["mutanten"]]
     for mid in sorted(set(re.findall(r"^\| (M-A[0-9]+) \|", readme, flags=re.M)) - set(ids)):
         fehler.append(mid + ": steht im README, aber nicht in mutanten.json")
-    print("Fälle: %d (%s); Pflichtmarken: %d von %d; Codes: %d; Mutanten gefangen: %d von %d" % (
+    beispiele = schema_pruefen(fehler)
+    print("Fälle: %d (%s); Pflichtmarken: %d von %d; Codes: %d; Mutanten gefangen: %d von %d; Beispiele des Schemas: %d" % (
         sum(zahl.values()), ", ".join("%s %d" % (k, v) for k, v in sorted(zahl.items())), len(set(marken) & PFLICHT),
-        len(PFLICHT), len(tabelle), gefangen, len(ids)))
+        len(PFLICHT), len(tabelle), gefangen, len(ids), beispiele))
     for x in fehler:
         print("FEHLER", x)
     print("%d Fehler" % len(fehler))

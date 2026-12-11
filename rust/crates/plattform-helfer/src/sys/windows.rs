@@ -184,7 +184,9 @@ struct FwpWert {
     wert: u64,
 }
 
-/// `FWP_V4_ADDR_AND_MASK`: the address and the mask of a V4 range, both in host order.
+/// `FWP_V4_ADDR_AND_MASK`: the address and the mask of a V4 range, both in host order. Only the cases build it: the address
+/// form of a block up to 10.12.2026, which stage 6 no longer counts.
+#[cfg(test)]
 #[repr(C)]
 #[derive(Clone)]
 struct FwpV4AdrMaske {
@@ -192,7 +194,9 @@ struct FwpV4AdrMaske {
     maske: u32,
 }
 
-/// `FWP_V6_ADDR_AND_MASK`: the address of a V6 range and the length of its prefix.
+/// `FWP_V6_ADDR_AND_MASK`: the address of a V6 range and the length of its prefix. Only the cases build it, as
+/// [`FwpV4AdrMaske`].
+#[cfg(test)]
 #[repr(C)]
 #[derive(Clone)]
 struct FwpV6AdrMaske {
@@ -245,7 +249,9 @@ struct FwpmFilter {
 const _: () = assert!(size_of::<FwpmFilter>() == 200 && align_of::<FwpmFilter>() == 8);
 const _: () = assert!(size_of::<FwpmBedingung>() == 40 && size_of::<FwpWert>() == 16);
 // `FWP_V4_ADDR_AND_MASK` is two 32-bit numbers, `FWP_V6_ADDR_AND_MASK` sixteen bytes and one more.
+#[cfg(test)]
 const _: () = assert!(size_of::<FwpV4AdrMaske>() == 8 && align_of::<FwpV4AdrMaske>() == 4);
+#[cfg(test)]
 const _: () = assert!(size_of::<FwpV6AdrMaske>() == 17 && align_of::<FwpV6AdrMaske>() == 1);
 
 /// `TRUSTEE_W`.
@@ -324,21 +330,34 @@ const AKTION_BLOCK: u32 = 0x0000_1001;
 /// `FWP_SID` of `FWP_DATA_TYPE`: the type of the value of the condition `ALE_PACKAGE_ID`. Taken from the SDK, not measured;
 /// a wrong value would count no block at all, so `SETZE` would answer `ohne_sperre` (fail closed) and the VM block sees it.
 const FWP_SID: u32 = 13;
-/// `FWP_V4_ADDR_MASK` of `FWP_DATA_TYPE`: the type of the value of the condition `IP_REMOTE_ADDRESS` of the V4 block, a
-/// pointer to a [`FwpV4AdrMaske`]. Taken from the SDK, not measured; a wrong value counts no block (fail closed).
-const FWP_V4_ADDR_MASK: u32 = 0x0000_0100;
-/// `FWP_V6_ADDR_MASK` of `FWP_DATA_TYPE`: the same for the V6 block, a pointer to a [`FwpV6AdrMaske`].
-const FWP_V6_ADDR_MASK: u32 = 0x0000_0101;
-/// `FWP_MATCH_EQUAL` of `FWP_MATCH_TYPE`: the comparison of both conditions of a block.
+/// `FWP_UINT32` of `FWP_DATA_TYPE`: the type of the value of the condition `FLAGS`, a number in the union itself. Taken from
+/// the SDK (3 in `windows-sys` 0.61.2), not measured; a wrong value counts no block (fail closed).
+const FWP_UINT32: u32 = 3;
+/// `FWP_MATCH_EQUAL` of `FWP_MATCH_TYPE`: the comparison of the package condition of a block.
 const VERGLEICH_GLEICH: u32 = 0;
-/// The loopback range of the V4 block, `127.0.0.0/8` (contract `windows-einschluss`, addendum N1, point 3). The engine
-/// holds the address in host order.
+/// `FWP_MATCH_FLAGS_ALL_SET` of `FWP_MATCH_TYPE` (6 in `windows-sys` 0.61.2): the comparison of the flag condition of a block.
+const VERGLEICH_FLAGGEN_ALLE: u32 = 6;
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`: the value of the flag condition of a block (contract `windows-einschluss`, addendum N1,
+/// point 3, since 10.12.2026). It covers `127.0.0.0/8`, `::1` and every own address of the computer.
+const FLAG_IST_LOOPBACK: u32 = 0x0000_0001;
+/// `FWP_V4_ADDR_MASK` of `FWP_DATA_TYPE`: the type of the value of the address condition of the old V4 block, a pointer to a
+/// [`FwpV4AdrMaske`]. Only the cases of the old form use it.
+#[cfg(test)]
+const FWP_V4_ADDR_MASK: u32 = 0x0000_0100;
+/// `FWP_V6_ADDR_MASK` of `FWP_DATA_TYPE`: the same for the old V6 block, a pointer to a [`FwpV6AdrMaske`].
+#[cfg(test)]
+const FWP_V6_ADDR_MASK: u32 = 0x0000_0101;
+/// The loopback range of the old V4 block, `127.0.0.0/8`, in host order. Only the cases of the old form use it.
+#[cfg(test)]
 const LOOPBACK_V4: u32 = 0x7f00_0000;
 /// The mask of [`LOOPBACK_V4`], that is `/8`.
+#[cfg(test)]
 const MASKE_V4: u32 = 0xff00_0000;
-/// The loopback address of the V6 block, `::1` (contract, addendum N1, point 3).
+/// The loopback address of the old V6 block, `::1`.
+#[cfg(test)]
 const LOOPBACK_V6: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 /// The prefix length of [`LOOPBACK_V6`], that is `/128`.
+#[cfg(test)]
 const PRAEFIX_V6: u8 = 128;
 /// The filters one call of the enumeration takes at a time.
 const JE_RUNDE: u32 = 500;
@@ -652,9 +671,12 @@ enum Schicht {
 ///
 /// Six marks must hold, and every one of them is a mark the contract names (addendum N1, points 1 and 3): the sublayer of
 /// the platform service, one of the two connect layers, the provider of the platform service, the action block, the flag
-/// persistent, and both conditions — `ALE_PACKAGE_ID` on `sid` and `IP_REMOTE_ADDRESS` on the loopback range of the layer.
-/// A filter that misses one of them is no block of this product, so stage 6 does not count it (finding S-1 of the review of
-/// 04.12.2026).
+/// persistent, and both conditions — `ALE_PACKAGE_ID` on `sid` and `FLAGS` with `FWP_MATCH_FLAGS_ALL_SET` on
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`. A filter that misses one of them is no block of this product, so stage 6 does not count
+/// it (finding S-1 of the review of 04.12.2026). The address form up to 10.12.2026 (`IP_REMOTE_ADDRESS` on `127.0.0.0/8` or
+/// `::1/128`) counts no more: it let the agent reach a listener on an own address of the computer (W16 run 8), so a SID with
+/// only that form gets no exception (fail closed; project decision, 10.12.2026). The platform
+/// service replaces the old form before it sends `SETZE`.
 fn sperre_von(f: &FwpmFilter, sid: &Sid) -> Option<Schicht> {
     let schicht = if f.schicht == schluessel::SCHICHT_V4 {
         Schicht::V4
@@ -679,22 +701,23 @@ fn sperre_von(f: &FwpmFilter, sid: &Sid) -> Option<Schicht> {
     if unsafe { *f.provider } != schluessel::PROVIDER {
         return None;
     }
-    let (mut paket, mut adresse) = (false, false);
+    let (mut paket, mut flagge) = (false, false);
     for i in 0..usize::try_from(f.bedingungen).unwrap_or(0) {
         // SAFETY: `bedingungen` conditions lie at `bedingung` (the contract of `FWPM_FILTER0`), valid as long as `f` is.
         let b = unsafe { &*f.bedingung.add(i) };
-        if b.vergleich != VERGLEICH_GLEICH || b.wert.wert == 0 {
-            continue;
-        }
-        if b.feld == schluessel::ALE_PACKAGE_ID && b.wert.art == FWP_SID {
+        if b.feld == schluessel::ALE_PACKAGE_ID
+            && b.vergleich == VERGLEICH_GLEICH
+            && b.wert.art == FWP_SID
+            && b.wert.wert != 0
+        {
             // SAFETY: the value of the type `FWP_SID` is a pointer to a SID of the engine, valid as long as `f` is.
             let text = unsafe { sid_text(zeiger(b.wert.wert)) };
             paket |= text.is_ok_and(|t| t == sid.as_str());
-        } else if b.feld == schluessel::IP_REMOTE_ADDRESS {
-            adresse |= loopback_von(b, schicht);
+        } else if b.feld == schluessel::FLAGS {
+            flagge |= loopback_flagge(b);
         }
     }
-    (paket && adresse).then_some(schicht)
+    (paket && flagge).then_some(schicht)
 }
 
 /// The value of a condition as a pointer of this process.
@@ -702,28 +725,14 @@ fn zeiger<T>(wert: u64) -> *const T {
     std::ptr::with_exposed_provenance(usize::try_from(wert).unwrap_or(0))
 }
 
-/// Whether the condition `b` is the loopback range of `schicht`: `127.0.0.0/8` at V4, `::1/128` at V6.
-fn loopback_von(b: &FwpmBedingung, schicht: Schicht) -> bool {
-    match schicht {
-        Schicht::V4 => {
-            if b.wert.art != FWP_V4_ADDR_MASK {
-                return false;
-            }
-            // SAFETY: the value of the type `FWP_V4_ADDR_MASK` is a pointer to a `FWP_V4_ADDR_AND_MASK` of the engine,
-            // valid as long as the filter of `b` is.
-            let m = unsafe { &*zeiger::<FwpV4AdrMaske>(b.wert.wert) };
-            m.adresse == LOOPBACK_V4 && m.maske == MASKE_V4
-        }
-        Schicht::V6 => {
-            if b.wert.art != FWP_V6_ADDR_MASK {
-                return false;
-            }
-            // SAFETY: the value of the type `FWP_V6_ADDR_MASK` is a pointer to a `FWP_V6_ADDR_AND_MASK` of the engine,
-            // valid as long as the filter of `b` is.
-            let m = unsafe { &*zeiger::<FwpV6AdrMaske>(b.wert.wert) };
-            m.adresse == LOOPBACK_V6 && m.praefix == PRAEFIX_V6
-        }
-    }
+/// Whether the condition `b` is the loopback flag of a block: `FWP_MATCH_FLAGS_ALL_SET` on exactly
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`, of the type `FWP_UINT32`. The number lies in the low four bytes of the union (every
+/// Windows target of this workspace is little-endian); another flag beside it would narrow the block, so it counts not.
+fn loopback_flagge(b: &FwpmBedingung) -> bool {
+    let n = b.wert.wert.to_le_bytes();
+    b.vergleich == VERGLEICH_FLAGGEN_ALLE
+        && b.wert.art == FWP_UINT32
+        && u32::from_le_bytes([n[0], n[1], n[2], n[3]]) == FLAG_IST_LOOPBACK
 }
 
 /// The list of the loopback exceptions as it stands (`NetworkIsolationGetAppContainerConfig`), each entry with its SID as
@@ -1283,7 +1292,25 @@ mod tests {
         }
     }
 
-    /// The condition `IP_REMOTE_ADDRESS` on the V4 range `m`.
+    /// The condition `FLAGS` with the comparison `vergleich`, the type `art` and the number `wert`.
+    fn bedingung_flaggen(vergleich: u32, art: u32, wert: u64) -> FwpmBedingung {
+        FwpmBedingung {
+            feld: schluessel::FLAGS,
+            vergleich,
+            wert: FwpWert { art, wert },
+        }
+    }
+
+    /// The loopback flag of a block: `FLAGS`, all set, on `FWP_CONDITION_FLAG_IS_LOOPBACK`.
+    fn bedingung_flagge() -> FwpmBedingung {
+        bedingung_flaggen(
+            VERGLEICH_FLAGGEN_ALLE,
+            FWP_UINT32,
+            u64::from(FLAG_IST_LOOPBACK),
+        )
+    }
+
+    /// The condition `IP_REMOTE_ADDRESS` on the V4 range `m` (the old form).
     fn bedingung_v4(m: &FwpV4AdrMaske) -> FwpmBedingung {
         FwpmBedingung {
             feld: schluessel::IP_REMOTE_ADDRESS,
@@ -1295,7 +1322,7 @@ mod tests {
         }
     }
 
-    /// The condition `IP_REMOTE_ADDRESS` on the V6 range `m`.
+    /// The condition `IP_REMOTE_ADDRESS` on the V6 range `m` (the old form).
     fn bedingung_v6(m: &FwpV6AdrMaske) -> FwpmBedingung {
         FwpmBedingung {
             feld: schluessel::IP_REMOTE_ADDRESS,
@@ -1346,7 +1373,7 @@ mod tests {
         Sid::aus_text("S-1-15-2-1-2-3-4-5-6-7").expect("Form")
     }
 
-    /// The V4 and the V6 loopback range of the contract (addendum N1, point 3).
+    /// The V4 and the V6 loopback range of the old form (contract up to 10.12.2026).
     fn bereiche() -> (FwpV4AdrMaske, FwpV6AdrMaske) {
         (
             FwpV4AdrMaske {
@@ -1360,32 +1387,52 @@ mod tests {
         )
     }
 
-    /// A whole lasting block counts, for its own SID and for its own layer: V4 with `127.0.0.0/8`, V6 with `::1/128`.
-    /// Finding S-1 of the review of 04.12.2026.
+    /// A whole lasting block counts, for its own SID and for its own layer: the package condition and the loopback flag, at
+    /// V4 and at V6 alike. Finding S-1 of the review of 04.12.2026; the flag since 10.12.2026.
     #[test]
     fn die_merkmale_einer_sperre() {
         let sid = sperr_sid();
         let s = SidSpeicher::aus(sid.as_str()).expect("SID");
         let provider = schluessel::PROVIDER;
-        let (v4, v6) = bereiche();
-        let paare_v4 = [bedingung_paket(&s), bedingung_v4(&v4)];
-        let paare_v6 = [bedingung_paket(&s), bedingung_v6(&v6)];
-        let f4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare_v4);
-        let f6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &paare_v6);
+        let paare = [bedingung_paket(&s), bedingung_flagge()];
+        let f4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare);
+        let f6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &paare);
         assert_eq!(sperre_von(&f4, &sid), Some(Schicht::V4));
         assert_eq!(sperre_von(&f6, &sid), Some(Schicht::V6));
+        // the order of the two conditions does not matter
+        let umgekehrt = [bedingung_flagge(), bedingung_paket(&s)];
+        let f4u = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &umgekehrt);
+        assert_eq!(sperre_von(&f4u, &sid), Some(Schicht::V4));
         // another SID is not this block
         let fremde = Sid::aus_text("S-1-15-2-9-9-9-9-9-9-9").expect("Form");
         assert_eq!(sperre_von(&f4, &fremde), None);
         assert_eq!(sperre_von(&f6, &fremde), None);
-        // the range of the other layer is no block of this layer
-        let falsch4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare_v6);
-        let falsch6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &paare_v4);
-        assert_eq!(sperre_von(&falsch4, &sid), None);
-        assert_eq!(sperre_von(&falsch6, &sid), None);
         // a layer that is neither of the two is none either
-        let fremde_schicht = sperre_vorlage(schluessel::PROVIDER, &provider, &paare_v4);
+        let fremde_schicht = sperre_vorlage(schluessel::PROVIDER, &provider, &paare);
         assert_eq!(sperre_von(&fremde_schicht, &sid), None);
+    }
+
+    /// The address form up to 10.12.2026 counts no more, at V4 and at V6: with it the agent reached a listener on an own
+    /// address of the computer (W16 run 8), so a SID with only that form gets no exception. Counter-check: the same filter with
+    /// the loopback flag added counts.
+    #[test]
+    fn die_alte_adressform_zaehlt_nicht() {
+        let sid = sperr_sid();
+        let s = SidSpeicher::aus(sid.as_str()).expect("SID");
+        let provider = schluessel::PROVIDER;
+        let (v4, v6) = bereiche();
+        let alt_v4 = [bedingung_paket(&s), bedingung_v4(&v4)];
+        let alt_v6 = [bedingung_paket(&s), bedingung_v6(&v6)];
+        let f4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &alt_v4);
+        let f6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &alt_v6);
+        assert_eq!(sperre_von(&f4, &sid), None);
+        assert_eq!(sperre_von(&f6, &sid), None);
+        let mit_v4 = [bedingung_paket(&s), bedingung_v4(&v4), bedingung_flagge()];
+        let mit_v6 = [bedingung_paket(&s), bedingung_v6(&v6), bedingung_flagge()];
+        let g4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &mit_v4);
+        let g6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &mit_v6);
+        assert_eq!(sperre_von(&g4, &sid), Some(Schicht::V4));
+        assert_eq!(sperre_von(&g6, &sid), Some(Schicht::V6));
     }
 
     /// Every one of the six marks of a lasting block, taken away one at a time: what is left is no block.
@@ -1395,10 +1442,9 @@ mod tests {
         let s = SidSpeicher::aus(sid.as_str()).expect("SID");
         let provider = schluessel::PROVIDER;
         let fremder_provider = schluessel::SUBLAYER_HOERER;
-        let (v4, _) = bereiche();
-        let paare = [bedingung_paket(&s), bedingung_v4(&v4)];
+        let paare = [bedingung_paket(&s), bedingung_flagge()];
         let nur_paket = [bedingung_paket(&s)];
-        let nur_adresse = [bedingung_v4(&v4)];
+        let nur_flagge = [bedingung_flagge()];
         let ganz = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare);
         assert_eq!(sperre_von(&ganz, &sid), Some(Schicht::V4));
         let ohne_provider = {
@@ -1436,8 +1482,8 @@ mod tests {
                 sperre_vorlage(schluessel::SCHICHT_V4, &provider, &nur_paket),
             ),
             (
-                "nur_adresse",
-                sperre_vorlage(schluessel::SCHICHT_V4, &provider, &nur_adresse),
+                "nur_flagge",
+                sperre_vorlage(schluessel::SCHICHT_V4, &provider, &nur_flagge),
             ),
         ];
         for (name, kaputt) in &ohne {
@@ -1445,35 +1491,66 @@ mod tests {
         }
     }
 
-    /// The range of a lasting block: another network, another mask, another field, another type and another comparison are
-    /// no block of this product.
+    /// The flag of a lasting block: another flag, a further flag beside it, no flag, another comparison, another type and
+    /// another field are no block of this product; neither is a package condition of another field, type or comparison.
+    /// Counter-check: the flag with only the high four bytes of the union set still counts, as the number lies in the low
+    /// four.
     #[test]
-    fn der_bereich_einer_sperre() {
+    fn die_flagge_einer_sperre() {
         let sid = sperr_sid();
         let s = SidSpeicher::aus(sid.as_str()).expect("SID");
         let provider = schluessel::PROVIDER;
-        for (name, adresse, maske) in [
-            ("fremdes_netz", 0x0a00_0000, MASKE_V4),
-            ("ganzes_netz", LOOPBACK_V4, 0),
-            ("eine_adresse", LOOPBACK_V4, u32::MAX),
+        let eins = u64::from(FLAG_IST_LOOPBACK);
+        for (name, flagge) in [
+            (
+                "fremde_flagge",
+                bedingung_flaggen(VERGLEICH_FLAGGEN_ALLE, FWP_UINT32, 0x2),
+            ),
+            (
+                "weitere_flagge",
+                bedingung_flaggen(VERGLEICH_FLAGGEN_ALLE, FWP_UINT32, 0x3),
+            ),
+            (
+                "keine_flagge",
+                bedingung_flaggen(VERGLEICH_FLAGGEN_ALLE, FWP_UINT32, 0),
+            ),
+            (
+                "vergleich_gleich",
+                bedingung_flaggen(VERGLEICH_GLEICH, FWP_UINT32, eins),
+            ),
+            (
+                "vergleich_irgendeine",
+                bedingung_flaggen(7, FWP_UINT32, eins),
+            ),
+            (
+                "art_uint16",
+                bedingung_flaggen(VERGLEICH_FLAGGEN_ALLE, 2, eins),
+            ),
+            (
+                "art_uint64",
+                bedingung_flaggen(VERGLEICH_FLAGGEN_ALLE, 4, eins),
+            ),
+            ("feld", {
+                let mut b = bedingung_flagge();
+                b.feld = schluessel::IP_REMOTE_ADDRESS;
+                b
+            }),
         ] {
-            let m = FwpV4AdrMaske { adresse, maske };
-            let paare = [bedingung_paket(&s), bedingung_v4(&m)];
+            let paare = [bedingung_paket(&s), flagge];
             let f = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare);
             assert_eq!(sperre_von(&f, &sid), None, "{name}");
         }
-        // the prefix of the V6 range must be the whole address
-        let (v4, _) = bereiche();
-        for (name, praefix) in [("praefix_64", 64_u8), ("praefix_0", 0)] {
-            let m = FwpV6AdrMaske {
-                adresse: LOOPBACK_V6,
-                praefix,
-            };
-            let paare = [bedingung_paket(&s), bedingung_v6(&m)];
-            let f = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &paare);
-            assert_eq!(sperre_von(&f, &sid), None, "{name}");
-        }
-        // a condition of another field, another type or another comparison does not count
+        let hoch = [
+            bedingung_paket(&s),
+            bedingung_flaggen(
+                VERGLEICH_FLAGGEN_ALLE,
+                FWP_UINT32,
+                0xffff_ffff_0000_0000 | eins,
+            ),
+        ];
+        let f = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &hoch);
+        assert_eq!(sperre_von(&f, &sid), Some(Schicht::V6));
+        // a package condition of another field, another type or another comparison does not count
         for (name, feld, art, vergleich) in [
             ("feld", schluessel::SUBLAYER, FWP_SID, VERGLEICH_GLEICH),
             ("art", schluessel::ALE_PACKAGE_ID, 12, VERGLEICH_GLEICH),
@@ -1483,8 +1560,37 @@ mod tests {
             paket.feld = feld;
             paket.wert.art = art;
             paket.vergleich = vergleich;
-            let paare = [paket, bedingung_v4(&v4)];
+            let paare = [paket, bedingung_flagge()];
             let f = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare);
+            assert_eq!(sperre_von(&f, &sid), None, "{name}");
+        }
+    }
+
+    /// The old address range in its variants (another network, another mask, another prefix) counts not either, with or
+    /// without the loopback range.
+    #[test]
+    fn kein_adressbereich_zaehlt() {
+        let sid = sperr_sid();
+        let s = SidSpeicher::aus(sid.as_str()).expect("SID");
+        let provider = schluessel::PROVIDER;
+        for (name, adresse, maske) in [
+            ("loopback", LOOPBACK_V4, MASKE_V4),
+            ("fremdes_netz", 0x0a00_0000, MASKE_V4),
+            ("ganzes_netz", LOOPBACK_V4, 0),
+            ("eine_adresse", LOOPBACK_V4, u32::MAX),
+        ] {
+            let m = FwpV4AdrMaske { adresse, maske };
+            let paare = [bedingung_paket(&s), bedingung_v4(&m)];
+            let f = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &paare);
+            assert_eq!(sperre_von(&f, &sid), None, "{name}");
+        }
+        for (name, praefix) in [("praefix_128", PRAEFIX_V6), ("praefix_64", 64_u8)] {
+            let m = FwpV6AdrMaske {
+                adresse: LOOPBACK_V6,
+                praefix,
+            };
+            let paare = [bedingung_paket(&s), bedingung_v6(&m)];
+            let f = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &paare);
             assert_eq!(sperre_von(&f, &sid), None, "{name}");
         }
     }

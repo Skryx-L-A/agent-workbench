@@ -1,0 +1,5 @@
+{
+ "beschreibung": "wie die Liste des Helfers, SYSTEM als S-1-5-18 geschrieben",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:P(A;;GA;;;S-1-5-18)(A;;0x12019b;;;S-1-5-80-1-2-3-4-5)"
+}

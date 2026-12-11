@@ -1,10 +1,12 @@
-//! The call of the program (contract section 6.1): four forms. Every option at most once, each with exactly one value, in any
+//! The call of the program (contract section 6.1): five forms. Every option at most once, each with exactly one value, in any
 //! order. Anything else is `et.aufruf`; the program then reads neither stdin nor a file.
 
 use std::ffi::{OsStr, OsString};
 use std::path::PathBuf;
 
 use crate::eingabe::Seite;
+use crate::form::zweig_gueltig;
+use crate::zielrepo::ssh_teile;
 
 /// A valid call.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +31,8 @@ pub enum Aufruf {
         /// The URL of the remote.
         url: OsString,
     },
+    /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (contract 13.6).
+    Push(PushAufruf),
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
     EinrichtungPruefen {
         /// The hook folder.
@@ -38,6 +42,49 @@ pub enum Aufruf {
         /// The account of the agent.
         konto: OsString,
     },
+}
+
+/// The call of the command `push` of a human (contract 13.6), after the rules of its call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PushAufruf {
+    /// The hook folder, an absolute path.
+    pub hookordner: PathBuf,
+    /// The repository (work tree) of the agent, an absolute path.
+    pub repo: PathBuf,
+    /// The URL of the target: https or ssh.
+    pub url: String,
+    /// The name or hash to push: without `:`, not starting with `-`.
+    pub quelle: String,
+    /// The full name of the target ref: `refs/heads/<name>` or `refs/tags/<name>`.
+    pub ziel: String,
+}
+
+/// `--quelle`: 1 to 255 bytes, no `:` (a path in a tree or a search for git), no `-` at the start (an option), no control
+/// character and no blank.
+fn quelle_gueltig(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 255
+        && !s.starts_with('-')
+        && !s.bytes().any(|c| c <= b' ' || c == 0x7f || c == b':')
+}
+
+/// `--ziel`: `refs/heads/<name>` or `refs/tags/<name>` with a name in the form of a branch name (contract 6.2, Z3).
+fn ziel_gueltig(s: &str) -> bool {
+    s.strip_prefix("refs/heads/")
+        .or_else(|| s.strip_prefix("refs/tags/"))
+        .is_some_and(zweig_gueltig)
+}
+
+/// `--url`: https or ssh in the long or the short form (contract 7, point 1), without control character, blank, `::` or a `-`
+/// at the start.
+fn url_gueltig(s: &str) -> bool {
+    let https = s
+        .get(..8)
+        .is_some_and(|v| v.eq_ignore_ascii_case("https://"));
+    !s.starts_with('-')
+        && !s.contains("::")
+        && !s.bytes().any(|c| c <= b' ' || c == 0x7f)
+        && (https || ssh_teile(s).is_some())
 }
 
 /// The values of options in `args`, in the order of `namen`: each name exactly as written, at most once, one value each.
@@ -89,6 +136,30 @@ pub fn lesen(args: &[OsString]) -> Option<Aufruf> {
             }),
             _ => None,
         },
+        "push" => {
+            let mut w = optionen(
+                rest,
+                &["--hookordner", "--repo", "--url", "--quelle", "--ziel"],
+            )?
+            .into_iter();
+            let hookordner = PathBuf::from(w.next()??);
+            let repo = PathBuf::from(w.next()??);
+            let url = w.next()??.into_string().ok()?;
+            let quelle = w.next()??.into_string().ok()?;
+            let ziel = w.next()??.into_string().ok()?;
+            let gut = hookordner.is_absolute()
+                && repo.is_absolute()
+                && url_gueltig(&url)
+                && quelle_gueltig(&quelle)
+                && ziel_gueltig(&ziel);
+            gut.then_some(Aufruf::Push(PushAufruf {
+                hookordner,
+                repo,
+                url,
+                quelle,
+                ziel,
+            }))
+        }
         "einrichtung-pruefen" => {
             let mut w = optionen(rest, &["--hookordner", "--repo", "--konto"])?.into_iter();
             Some(Aufruf::EinrichtungPruefen {
@@ -327,6 +398,183 @@ mod tests {
             ],
         ] {
             assert_eq!(lesen(&a(&args)), None, "{args:?}");
+        }
+    }
+
+    fn push_args(url: &str, quelle: &str, ziel: &str) -> Vec<OsString> {
+        a(&[
+            "push",
+            "--hookordner",
+            "/h",
+            "--repo",
+            "/r",
+            "--url",
+            url,
+            "--quelle",
+            quelle,
+            "--ziel",
+            ziel,
+        ])
+    }
+
+    fn push_aufruf(url: &str, quelle: &str, ziel: &str) -> Aufruf {
+        Aufruf::Push(PushAufruf {
+            hookordner: PathBuf::from("/h"),
+            repo: PathBuf::from("/r"),
+            url: url.to_owned(),
+            quelle: quelle.to_owned(),
+            ziel: ziel.to_owned(),
+        })
+    }
+
+    #[test]
+    fn push_gueltig() {
+        let ssh = concat!("git", "@h.example:team/x.git");
+        for (url, quelle, ziel) in [
+            ("https://h.example/x.git", "HEAD", "refs/heads/main"),
+            ("HTTPS://h.example/x.git", "feature/x", "refs/tags/v1"),
+            ("ssh://h.example/x.git", "0123abc", "refs/heads/f\u{e4}hre"),
+            (ssh, "HEAD~2", "refs/heads/a/b"),
+            ("https://h.example/x.git", &"q".repeat(255), "refs/heads/x"),
+        ] {
+            assert_eq!(
+                lesen(&push_args(url, quelle, ziel)),
+                Some(push_aufruf(url, quelle, ziel)),
+                "{url} {quelle} {ziel}"
+            );
+        }
+        // Any order of the options.
+        let args = a(&[
+            "push",
+            "--ziel",
+            "refs/heads/x",
+            "--quelle",
+            "HEAD",
+            "--url",
+            "https://h.example/x",
+            "--repo",
+            "/r",
+            "--hookordner",
+            "/h",
+        ]);
+        assert_eq!(
+            lesen(&args),
+            Some(push_aufruf("https://h.example/x", "HEAD", "refs/heads/x"))
+        );
+    }
+
+    #[test]
+    fn push_ungueltig() {
+        let gut = ("https://h.example/x.git", "HEAD", "refs/heads/x");
+        for (url, quelle, ziel) in [
+            (gut.0, "HEAD:datei", gut.2),
+            (gut.0, ":/suche", gut.2),
+            (gut.0, "-x", gut.2),
+            (gut.0, "--all", gut.2),
+            (gut.0, "", gut.2),
+            (gut.0, "a b", gut.2),
+            (gut.0, "a\tb", gut.2),
+            (gut.0, "a\u{7f}", gut.2),
+            (gut.0, &"q".repeat(256), gut.2),
+            (gut.0, gut.1, "main"),
+            (gut.0, gut.1, "refs/heads/"),
+            (gut.0, gut.1, "refs/heads/a..b"),
+            (gut.0, gut.1, "refs/remotes/origin/x"),
+            (gut.0, gut.1, "refs/heads/refs/x"),
+            (gut.0, gut.1, "heads/x"),
+            ("file:///srv/x.git", gut.1, gut.2),
+            ("/srv/x.git", gut.1, gut.2),
+            ("git://h.example/x.git", gut.1, gut.2),
+            ("http://h.example/x.git", gut.1, gut.2),
+            ("ext::sh -c x", gut.1, gut.2),
+            ("ext::x", gut.1, gut.2),
+            ("-oProxyCommand=x:y", gut.1, gut.2),
+            ("https://h.example/x y", gut.1, gut.2),
+            ("https://h.example/x\n", gut.1, gut.2),
+            ("", gut.1, gut.2),
+        ] {
+            assert_eq!(
+                lesen(&push_args(url, quelle, ziel)),
+                None,
+                "{url} {quelle} {ziel}"
+            );
+        }
+    }
+
+    #[test]
+    fn push_unvollstaendig() {
+        let gut = ("https://h.example/x.git", "HEAD", "refs/heads/x");
+        for args in [
+            a(&[
+                "push",
+                "--hookordner",
+                "h",
+                "--repo",
+                "/r",
+                "--url",
+                gut.0,
+                "--quelle",
+                gut.1,
+                "--ziel",
+                gut.2,
+            ]),
+            a(&[
+                "push",
+                "--hookordner",
+                "/h",
+                "--repo",
+                "r",
+                "--url",
+                gut.0,
+                "--quelle",
+                gut.1,
+                "--ziel",
+                gut.2,
+            ]),
+            a(&[
+                "push",
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                "--url",
+                gut.0,
+                "--quelle",
+                gut.1,
+            ]),
+            a(&[
+                "push",
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                "--url",
+                gut.0,
+                "--quelle",
+                gut.1,
+                "--ziel",
+                gut.2,
+                "--ziel",
+                gut.2,
+            ]),
+            a(&[
+                "push",
+                "--hookordner",
+                "/h",
+                "--repo",
+                "/r",
+                "--url",
+                gut.0,
+                "--quelle",
+                gut.1,
+                "--ziel",
+                gut.2,
+                "--konto",
+                "1",
+            ]),
+            a(&["push"]),
+        ] {
+            assert_eq!(lesen(&args), None, "{args:?}");
         }
     }
 

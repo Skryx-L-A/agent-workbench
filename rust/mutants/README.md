@@ -27,6 +27,33 @@ One entry per line:
   `cargo mutants --list -p <crate>`, with and without the pattern as `--exclude-re`); otherwise the entry keeps its line
   and column, with the reason in its comment.
 
+## Exactly one mutant per pattern
+
+Every pattern of the kind `re`, anchored by line and column or by function, must match exactly one mutant of its crate
+(decision of the orchestrator, 10.12.2026). The gate counts it with cargo-mutants itself before any run: the mutants of
+`cargo mutants --list -p <crate>` without the exclusions of the lists, less those with the one pattern as
+`--exclude-re` (`./gates.sh mutants-muster` prints the count of every pattern of every list). A pattern that matches no
+mutant has gone stale and leaves out nothing; one that matches more leaves out a second mutant without a word. Entries
+of the kind `datei` are not counted.
+
+An exception names its number. A comment line directly above the entry, with nothing between them, says how many
+mutants the pattern matches and why:
+
+```
+# treffer: <n> <reason>
+<list> re <pattern>
+```
+
+`<n>` is a number from 2 to 999999 (at most six digits), `<reason>` is not empty. The gate then requires exactly `<n>`
+mutants, so the exception fails closed as well: a moved line or one more `|` in the lines of the pattern changes the
+count, and the gate is red before any run. Not always: when one more `|` moves the last one beyond a range of lines of
+the pattern (`(2[6-9]|3[0-6]):5`), the count can stay the same; the new mutant then stays in the run, which reports it as
+missed (fail closed, but in the run and not before it). Example
+(`winsys.liste`): `# treffer: 11 the eleven `|` of the constant `LESER_VERBOTEN` (twelve flags), one per line`.
+
+alt: Until 10.12.2026 only the patterns anchored by function were counted, and a pattern by line that no longer fitted
+left its mutant in the run without a word from the lists.
+
 ## The seam rule
 
 Since 29.11.2026 (decision of the orchestrator) the gate judges the first run of a crate with seams (`NAHT_CRATES` in
@@ -47,9 +74,23 @@ it.
 ## Rules
 
 - The gate is red, and names the file and the line, for a file whose name is no crate folder, an unknown list or kind,
-  an empty pattern, a pattern of another crate, or a carriage return.
-- A pattern with a line number that no longer fits leaves its mutant in the run. The run then reports it as missed and
-  fails closed, unless the seam rule counts it; the entry is then moved to the new line, or anchored by function.
+  an empty pattern, a pattern of another crate, a carriage return, or a line `# treffer:` that is not
+  `# treffer: <n> <reason>` with a number from 2 to 999999 and a reason, or that does not stand directly above an entry
+  of the kind `re`.
+- The gate is red, and names the file, the line, the pattern, the count and the mutants matched, for a pattern of the
+  kind `re` of a crate that runs that matches another number of mutants than one (or than the number of its line
+  `# treffer:`), and when that count cannot be made (fail closed). It is red before any run of cargo-mutants.
+- A pattern with a line number that no longer fits mostly matches no mutant, and the gate is red before the run of its
+  crate; the entry is then moved to the new line when that line stands word for word as before, or removed. The gate
+  counts; it does not check which mutants a pattern matches. A pattern that now matches exactly one other mutant (or as
+  many as its line treffer says) stays green: it leaves that mutant out of the run, and the mutant it was meant for
+  stays in the run, which reports it as missed unless the seam rule counts it. A pattern without a function name (the
+  `|` of a constant) is the likeliest case.
+  alt: until 10.12.2026 such a pattern left its mutant in the run, which reported it as missed unless the seam rule
+  counted it.
+- Each run of a crate gets the entries of the list of that crate only, never those of another list: the count sees
+  the mutants of its own crate only, and a pattern with `|` on its top level could else leave out the mutants of another
+  crate in its run without being counted.
 - A changed file in this folder selects the crate of its name for `WB_MUTANTS_BASIS`, in full.
 - The exclusions of `.cargo/mutants.toml` (code behind `cfg(windows)` and `rangkern serve`) stay there: cargo-mutants
   reads that file itself.

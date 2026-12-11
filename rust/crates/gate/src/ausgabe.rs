@@ -23,6 +23,7 @@ pub struct Ausgang {
 /// The log line of section 15.1: seven fields, keys sorted, no space, ASCII, `\n` at the end. Every value is a fixed text
 /// of this crate.
 fn zeile(
+    aktionsname: &str,
     ergebnis: &str,
     grund: Option<Code>,
     harness: Option<Harness>,
@@ -31,12 +32,29 @@ fn zeile(
 ) -> String {
     let wert = |t: Option<&str>| t.map_or_else(|| "null".to_owned(), |t| format!("\"{t}\""));
     format!(
-        "{{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"{ergebnis}\",\"fassung\":1,\"grund\":{},\"harness\":{},\
+        "{{\"aktionsname\":\"{aktionsname}\",\"ergebnis\":\"{ergebnis}\",\"fassung\":1,\"grund\":{},\"harness\":{},\
          \"werkzeug\":{},\"werkzeugklasse\":{}}}\n",
         wert(grund.map(Code::name)),
         wert(harness.map(Harness::name)),
         wert(werkzeug),
         wert(klasse)
+    )
+}
+
+/// The name of the line of `pruefe --ereignis vor`.
+const VOR: &str = "gate.vor";
+
+/// The line `gate.start` or `gate.nach` of the report channel (section 15.3, point 1): `ergebnis` `gesehen`, harness
+/// `copilot` (the only format of these events), no reason, no tool, no class. `aktionsname` is a fixed text of the caller.
+#[must_use]
+pub fn gesehen(aktionsname: &str) -> String {
+    zeile(
+        aktionsname,
+        "gesehen",
+        None,
+        Some(Harness::Copilot),
+        None,
+        None,
     )
 }
 
@@ -88,7 +106,7 @@ impl Ausgang {
                     Format::Copilot => String::new(),
                     Format::Wb => "{\"entscheidung\":\"erlaubt\"}\n".to_owned(),
                 },
-                stderr: zeile("erlaubt", None, Some(harness), werkzeug, klasse),
+                stderr: zeile(VOR, "erlaubt", None, Some(harness), werkzeug, klasse),
                 rc_verloren: 0,
             },
             Entscheidung::Abgelehnt(code) => {
@@ -96,7 +114,14 @@ impl Ausgang {
                 Ausgang {
                     rc,
                     stdout,
-                    stderr: zeile("abgelehnt", Some(code), Some(harness), werkzeug, klasse),
+                    stderr: zeile(
+                        VOR,
+                        "abgelehnt",
+                        Some(code),
+                        Some(harness),
+                        werkzeug,
+                        klasse,
+                    ),
                     rc_verloren,
                 }
             }
@@ -115,7 +140,7 @@ impl Ausgang {
         Ausgang {
             rc,
             stdout,
-            stderr: zeile("fehler", Some(code), harness, None, None),
+            stderr: zeile(VOR, "fehler", Some(code), harness, None, None),
             rc_verloren,
         }
     }

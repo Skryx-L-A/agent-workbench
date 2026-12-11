@@ -99,6 +99,30 @@ fn modus_setzen(pfad: &Path) -> Result<(), ()> {
     }
 }
 
+/// Binds the Unix stream socket `pfad`, sets its mode 0600 on the name before `listen` ([`modus_setzen`]), listens with the backlog
+/// `rueckstau` and makes the listener non-blocking: nobody can connect with another mode. Shared by `meldung.sock` (section 18) and
+/// `gate.sock` (section 22, `gatekanal.rs`).
+///
+/// # Errors
+/// The path is longer than [`SOCKET_PFAD_MAX`] bytes (too long for `sun_path`), or the socket cannot be made, bound, set or listened on.
+/// What may be left at the name is removed by the caller, through descriptors.
+#[cfg(unix)]
+pub(crate) fn socket_binden(pfad: &Path, rueckstau: i32) -> Result<UnixListener, ()> {
+    use rustix::net::{SocketAddrUnix, SocketType, bind, listen};
+    // the same limit as the socket of the service (the `sun_path` of the Mac): a path that fits under Linux only is refused too
+    if pfad.as_os_str().len() > SOCKET_PFAD_MAX {
+        return Err(());
+    }
+    let fd: OwnedFd = crate::rechte::unix_socket(SocketType::STREAM).map_err(|_| ())?;
+    let adresse = SocketAddrUnix::new(pfad).map_err(|_| ())?;
+    bind(&fd, &adresse).map_err(|_| ())?;
+    modus_setzen(pfad)?;
+    listen(&fd, rueckstau).map_err(|_| ())?;
+    let hoerer = UnixListener::from(fd);
+    hoerer.set_nonblocking(true).map_err(|_| ())?;
+    Ok(hoerer)
+}
+
 /// What the buffer says so far.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Zeile {
@@ -195,18 +219,7 @@ impl Meldung {
     /// the folder of the session, with the socket in it.
     #[cfg(unix)]
     pub(crate) fn binden(pfad: &Path) -> Result<Self, ()> {
-        use rustix::net::{SocketAddrUnix, SocketType, bind, listen};
-        // the same limit as the socket of the service (the `sun_path` of the Mac): a path that fits under Linux only is refused too
-        if pfad.as_os_str().len() > SOCKET_PFAD_MAX {
-            return Err(());
-        }
-        let fd: OwnedFd = crate::rechte::unix_socket(SocketType::STREAM).map_err(|_| ())?;
-        let adresse = SocketAddrUnix::new(pfad).map_err(|_| ())?;
-        bind(&fd, &adresse).map_err(|_| ())?;
-        modus_setzen(pfad)?;
-        listen(&fd, WARTESCHLANGE).map_err(|_| ())?;
-        let hoerer = UnixListener::from(fd);
-        hoerer.set_nonblocking(true).map_err(|_| ())?;
+        let hoerer = socket_binden(pfad, WARTESCHLANGE)?;
         Ok(Self {
             hoerer: Some(hoerer),
             strom: None,

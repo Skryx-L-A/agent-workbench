@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Gegenprobe: GENERIC_WRITE (auf einer Pipe mit 0x4) für Administratoren",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:P(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-80-1-2-3-4-5)(A;;GW;;;BA)"
+}

@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::codes::Code;
 use crate::json::{ist_hex, ist_hex64, lies_streng, zahlen_sicher};
 use crate::orte::{self, System};
-use crate::rechte::{Konten, KontoArt, Rechte, root_eigen};
+use crate::rechte::{Konten, Rechte, root_eigen};
 
 /// The largest root file in bytes.
 pub const GRENZE: usize = 1 << 20;
@@ -145,8 +145,8 @@ fn pruefe(bytes: &[u8], konten: &dyn Konten) -> Option<Stamm> {
         return None;
     }
     let plattform = System::aus_text(&roh.plattform)?;
-    let anker_frei = konten.art(&roh.anker_konto) == KontoArt::Andere;
-    let orchestrator_frei = konten.art(&roh.orchestrator_konto) == KontoArt::Andere;
+    let anker_frei = konten.frei(&roh.anker_konto);
+    let orchestrator_frei = konten.frei(&roh.orchestrator_konto);
     if !anker_frei || !orchestrator_frei || roh.anker_konto == roh.orchestrator_konto {
         return None;
     }

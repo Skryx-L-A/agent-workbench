@@ -544,6 +544,31 @@ impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
     fn plaetze(&self, sid: &str) -> Option<crate::ablauf_win::sitzung::Plaetze> {
         plaetze(sid)
     }
+
+    fn programm_da(&self, pfad: &Path) -> bool {
+        programm_da(pfad)
+    }
+
+    fn eintrag_da(&self, pfad: &Path) -> bool {
+        eintrag_da(pfad)
+    }
+}
+
+/// `FILE_ATTRIBUTE_REPARSE_POINT`: a link, a junction or any other reparse point.
+const REPARSE: u32 = 0x400;
+
+/// Whether `pfad` is a regular file and no reparse point, read without following one (`symlink_metadata`, std only).
+fn programm_da(pfad: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    std::fs::symlink_metadata(pfad).is_ok_and(|m| m.is_file() && m.file_attributes() & REPARSE == 0)
+}
+
+/// Whether anything stands at `pfad`, read without following a link; only `NotFound` counts as missing (fail closed).
+fn eintrag_da(pfad: &Path) -> bool {
+    match std::fs::symlink_metadata(pfad) {
+        Ok(_) => true,
+        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+    }
 }
 
 /// The places of the environment of the agent: the folder of Windows, the folder of the app container `sid` and

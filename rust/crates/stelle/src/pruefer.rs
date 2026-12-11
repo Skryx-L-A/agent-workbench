@@ -86,6 +86,14 @@ pub fn herausforderung(
     kanonisch(&wert).unwrap_or_default().into_bytes()
 }
 
+/// The challenge of the acceptance of a result (contract 6, section 17) as bytes: RFC 8785 of `{"art": "entwurf.abnahme",
+/// "inhalt"}`. It binds the proof to exactly this content; a proof of a release never holds for an acceptance.
+#[must_use]
+pub fn herausforderung_abnahme(inhalt: &str) -> Vec<u8> {
+    let wert = json!({"art": "entwurf.abnahme", "inhalt": inhalt});
+    kanonisch(&wert).unwrap_or_default().into_bytes()
+}
+
 /// The proof `h1:<pseudonym>:<64 hex>` for a challenge: HMAC-SHA256 with the key over the pseudonym, LF and the challenge. The
 /// service of the human issues it (addendum of contract `dienst`, channel to the point); [`PrueferH1`] checks it.
 #[must_use]

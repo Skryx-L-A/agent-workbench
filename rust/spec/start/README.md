@@ -114,6 +114,23 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   `"key":"!touch <marke>"` legt die Marke an. pi startet mit der leeren Datei (gemessen mit 1.6.1 und 1.7.0). Prüfung:
   `pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file` (`crates/lauf/src/ablauf/tests.rs`),
   `pi_binds_its_file_of_keys_read_only` (`crates/einschluss/src/profil/tests.rs`).
+  **Kette über den Dateien von pi (Entscheid des Orchestrators, 10.12.2026).** Eine nur lesende Einbindung unter einem schreibbaren
+  Ordner schützt nicht: Den Einhängepunkt selbst kann der Agent nicht umbenennen (`EBUSY`), den Ordner darüber schon. Er benennt
+  `.pi/agent` um und legt an derselben Stelle einen eigenen Ordner mit eigenem `auth.json` an. pi liest die Schlüsseldatei vor jeder
+  Anfrage an das Modell neu, sobald sich die Datei am Ort geändert hat (gelesen: `AuthStorage.readLatestData` vergleicht Gerät,
+  Inode, Größe und Zeiten; gemessen mit 1.6.1 und 1.7.0: Nach dem Umbenennen liefert dieselbe Instanz den neuen Schlüssel und führt
+  den Befehl aus, ohne Umbenennen nicht). Unter Linux führt pi den Befehl mit `/bin/sh -c` aus (`execSync`). Darum ist jeder Ordner
+  zwischen dem Heim und den Dateien ein Einhängepunkt (`einschluss::KETTEN`): `.pi` ist der Zustandsordner, `.pi/agent` ein eigener
+  tmpfs (Modus 0700, 64 MiB), direkt nach dem Zustandsordner und vor dem Gespräch und den Dateien darin. Ist der Zustandsordner
+  nicht `.pi`, wird auch `.pi` ein tmpfs. Die Prüfung des Textes weist ein Profil von pi ohne diese Einhängepunkte ab (Exit 5).
+  Über Läufe hinweg braucht pi dort nur `sessions/` (auch für `--resume` und `--continue`); das bleibt eine eigene Einbindung des
+  Gesprächs in den tmpfs. Was pi sonst dort schreibt, endet mit der Sitzung, wie vorher mit dem leeren Zustandsordner: `mcp.log` und
+  ab 5 MiB `mcp.log.1`, `crashes.json`, `models-store.json`, `mcp-auth.json`, Sperren und mit `/debug` `pi-debug.log` (gelesen in
+  1.7.0). Die Größe deckt die beiden Protokolle mit Rand. Gemessen mit bwrap 0.12.0: ohne die Kette gelingt `mv agent agent_alt`, und die eigene Datei steht am Ort; mit ihr endet
+  das Umbenennen mit `Device or resource busy`. Prüfung: `the_folders_above_the_files_of_pi_are_mount_points`,
+  `the_check_of_the_text_wants_each_folder_above_the_files_of_pi_as_a_mount_point`,
+  `renaming_the_folder_above_a_read_only_file_fails_only_with_the_chain` (`crates/einschluss/src/profil/tests.rs`),
+  `the_agent_cannot_rename_the_folders_above_the_files_of_pi` (`crates/einschluss/tests/starter_programm.rs`).
   Die Anbieter-Definition:
 
   ```json
@@ -157,7 +174,10 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   (`harness::opencode_konfig` und `datei_text` in `crates/lauf/src/harness.rs`). opencode nennt sein Werkzeug `such-mcp_brain_suche`
   und fragt vor einem Aufruf nicht zurück (gemessen mit 1.19.5). Fragte es doch, gilt fail closed: ohne Antwort kein Aufruf. Der Eintrag
   enthält weder den Gastpunkt `http://127.0.0.1:11434/v1` noch `baseURL`; die Form unter Windows findet beide darum weiter genau einmal.
-  Unter Windows trägt die Konfiguration den Eintrag noch nicht. Fälle: `opencode_gets_the_search_as_its_only_mcp_server`
+  Unter Windows trägt die Konfiguration in `OPENCODE_CONFIG_CONTENT` denselben Eintrag mit `command: [<such-mcp.exe>, "--socket",
+  <Pipe der Sitzung>]` (Absatz „Programm der Wissenssuche unter Windows“ bei Schritt 8; `harness::opencode_konfig_befehl`,
+  `ablauf_win::uebergabe::such_befehl` und `opencode_konfig`). alt: „Unter Windows trägt die Konfiguration den Eintrag noch
+  nicht.“ Fälle: `opencode_gets_the_search_as_its_only_mcp_server`
   (`crates/lauf/src/harness/tests.rs`, Datei byte-genau),
   `the_entry_of_the_search_keeps_the_base_address_and_its_entry_exactly_once` (`crates/lauf/src/ablauf_win/uebergabe/tests.rs`),
   `a_new_start_of_opencode_keeps_its_conversation_without_a_key_and_its_file_with_the_model` (`crates/lauf/src/ablauf/tests.rs`).
@@ -176,6 +196,57 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   und endet in einem leeren, nur lesenden Ordner mit `Unexpected error` (`FileSystem.writeFile`, gemessen). Kein anderes Wort des
   Profils nennt den Ordner oder einen Pfad darunter, sonst Exit 5. Die Messung steht im
   Abschnitt „opencode: Messung und Startform“, Absatz „Zweiter Server `such-mcp` (08.12.2026)“.
+
+  **Unter Windows (Entscheid des Orchestrators, 09.12.2026).** opencode läuft dort ohne Einhängepunkte im AppContainer. Sein Heim ist
+  `USERPROFILE`, der Ordner des Containers (`ablauf_win::uebergabe::umgebung`). Diesen Ordner kann die Sitzung beschreiben: Windows
+  gibt einem AppContainer volle Rechte auf seinen eigenen Ordner, und opencode schreibt dort `.local`, `.cache` und `.config`
+  (gemessen, Vertrag `windows-einschluss`, Nachtrag „Vorprobe V1“, Punkt 4). Der Ordner bleibt von Start zu Start desselben
+  Projekts bestehen, denn das Projekt behält seine SID (Vertrag `such-socket/windows`, Abschnitt 3). Je Ort gilt:
+
+  | Ort | Maßnahme unter Windows | Fall der Maßnahme | Gegenprobe |
+  |---|---|---|---|
+  | `opencode.json`, `opencode.jsonc` und `.opencode\opencode.json` im Arbeitsordner | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in der Umgebung des Agenten, derselbe Schalter wie unter Unix | `opencode_reads_no_configuration_of_the_working_folder` (`crates/lauf/src/ablauf_win/uebergabe/tests.rs`), `opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server` (`crates/lauf/src/ablauf_win/tests.rs`) | gemessen mit opencode 2.3.2, VM-Fall `win-arbeit-ohne-schalter`: Ohne Schalter lädt opencode die Projektdatei, ihr zweiter Server startet. Der Eintrag `such-mcp` kommt aber aus `OPENCODE_CONFIG_CONTENT`. Die Gegenprobe ist in dieser Fassung nicht rot (Absatz „Messung in der Windows-VM“). alt: „vorbereitet, nicht gemessen: VM-Fall `win-arbeit-ohne-schalter`“ |
+  | `<Ordner des Containers>\.opencode` | Prüfung vor dem Start in Schritt 8: Steht dort irgendein Eintrag oder lässt er sich nicht lesen, endet ein Start von `opencode` mit 69, `lauf.einschluss_fehlt`, nach den Orten und vor dem Starter; die Helfer enden (`ablauf_win::sitzung::opencode_heim_pruefen`, `SitzungSystem::eintrag_da` ohne Folgen eines Verweises; nur „fehlt“ gilt als frei) | `an_entry_at_dot_opencode_in_the_folder_of_the_container_ends_an_opencode_start` (`crates/lauf/src/ablauf_win/tests.rs`) | gemessen mit opencode 2.3.2: Im VM-Fall `win-heim-basis` lädt opencode `<Ordner des Containers>\.opencode\opencode.json` nicht, kein fremder Server startet; die Gegenprobe ist in dieser Fassung nicht rot. `win-heim-mass` ist auf der Ebene der Funktion gemessen (`vm_such_mcp_only_a_missing_dot_opencode_is_free` in `crates/lauf/src/sys/windows/tests_vm.rs` grün in der VM), ein ganzer Start mit 69 nicht. alt: „vorbereitet, nicht gemessen: VM-Fälle `win-heim-mass` (69) und `win-heim-basis` (ohne Prüfung gewinnt der fremde Server)“ |
+
+  **Messung in der Windows-VM (opencode 2.3.2, `@opencode/cli-windows-x64`).** Gemessen in einem Wegwerf-Klon der Windows-VM mit
+  einer Attrappe des Programms der Wissenssuche und einer Attrappe des Modells, `opencode run` mit der Konfiguration aus
+  `ablauf_win::uebergabe::opencode_konfig`:
+  - Für `such-mcp` startet in jeder Lage genau das Programm aus `OPENCODE_CONFIG_CONTENT`, mit `--socket \\.\pipe\wb-such-<32 Hex>`
+    am Ende. Das gilt mit und ohne `OPENCODE_DISABLE_PROJECT_CONFIG=1` und mit einer globalen Datei: Der Inhalt hat in dieser
+    Fassung Vorrang vor Projekt- und globaler Datei mit einem Server gleichen Namens. Ein Server anderen Namens aus diesen Dateien
+    startet zusätzlich, ohne Schalter aus der Projektdatei, immer aus der globalen Datei.
+  - `<Ordner des Containers>\.opencode\opencode.json` lädt diese Fassung nicht. Ein Lauf legt im Heim kein `.opencode` an.
+  - Code Mode: opencode 2.3.2 gibt dem Modell MCP-Werkzeuge nicht als eigene Werkzeuge. Das Modell erreicht sie nur über das
+    Werkzeug `execute` (Parameter `code`, JavaScript). Der Katalog steht in den Anweisungen an das Modell, für die Suche als
+    `tools["such-mcp"].brain_suche({ query: string, k?: number })`. Ein Ruf über `execute` kam als `tools/call` mit dem Namen
+    `brain_suche` beim Programm der Sitzung an. `opencode run` lief ohne Eingabe, schrieb keine Zeile zu Rechten und fragte nicht
+    zurück.
+  - Zu Grenze 3 unten (VM-Fall `win-ntfs-umbenennen`): Ein Prozess im AppContainer benannte `<Ordner des Containers>\.opencode`
+    mit `os.rename` um, obwohl die Zugriffsliste dem Container nur `(OI)(CI)(RX)` gab, der Person `(OI)(CI)(F)`, ohne Vererbung,
+    dazu das geerbte Low-Label. Die Kontrolle, ein ungeschützter Ordner auf demselben Weg, wurde ebenfalls umbenannt. Die
+    hergeleitete Grenze ist damit gemessen.
+  - Zu Grenze 4 unten (VM-Fall `win-global-fremd`): Die globale Datei wird geladen, ihr zweiter Server startet, der Eintrag
+    `such-mcp` bleibt der aus `OPENCODE_CONFIG_CONTENT`.
+  - Die Maßnahmen oben bleiben trotzdem Pflicht: Sie schützen auch Fassungen, die anders laden. Unter Unix gewann mit opencode
+    1.19.5 ohne Schalter der fremde Server (Abschnitt „opencode: Messung und Startform“). Unter Windows legt der Vertrag keine
+    Fassung von opencode fest.
+
+  Grenzen der Prüfung (hergeleitet, nicht gemessen):
+  1. **Zweites opencode des Agenten.** Mit seinem Werkzeug `shell` kann der Agent eine Datei unter `.opencode` anlegen und ein
+     zweites `opencode.exe` aus einem Programmordner im `PATH` starten (`crates/lauf/src/ablauf_win/uebergabe.rs`, `umgebung`,
+     `PATH`). Dieses liest die Datei. Es erbt die Umgebung des Agenten, und der Agent könnte dort `OPENCODE_CONFIG_CONTENT` ohnehin
+     selbst setzen. Das ist dieselbe Grenze wie unter Unix (Ergebnis der Spur zu `<heim>/.opencode`); ein umgelenkter Server
+     erreicht nur die Pipe seiner eigenen Sitzung (Vertrag 4, Vertrag `such-socket/windows`, Abschnitte 3 und 4).
+  2. **Zwei gleichzeitige Starts desselben Projekts.** Legt der Agent von Start A die Datei zwischen der Prüfung von Start B und dem
+     Lesen durch opencode in B an, wirkt sie in B. A hat dieselbe SID und denselben Ordner wie B, gewinnt also kein neues Recht, nur
+     ein kurzes Fenster (OPEN 48).
+  3. **Kein Ordner ohne Schreibrecht.** Ein vorab angelegtes `.opencode` mit geschützter Zugriffsliste hielte nicht: Mit vollen
+     Rechten auf seinen Ordner hat der Container auch `FILE_DELETE_CHILD` und könnte den Unterordner umbenennen oder löschen
+     (hergeleitet aus den Regeln von NTFS, nicht gemessen; Prüfpunkt der VM-Messung `win-ntfs-umbenennen`).
+  4. **Globale Einstellungen.** opencode liest auch `<Ordner des Containers>\.config\opencode\opencode.json`. Nach dem Ladeweg von
+     opencode 1.19.5 kommt diese Datei vor `OPENCODE_CONFIG_CONTENT`; der Eintrag `such-mcp` der Konfiguration überschreibt darum
+     `type` und `command` eines fremden Eintrags (hergeleitet, für die Fassung unter Windows nicht gemessen; VM-Fall
+     `win-global-fremd`). Plugins aus diesem Ordner sind nicht Gegenstand dieser Maßnahme.
 - **copilot** (Schlüsselweg Option (a), Projektentscheid, 20.11.2026; Messung zum Token der Copilot CLI mit 1.0.88, der
   dort eingesetzten Version). Der Starter setzt in der Umgebung des Harness (aus dem Feld `cloud` der Beschreibung, nur wenn es gesetzt ist;
   `einschluss/src/profil.rs:513-522`):
@@ -1210,8 +1281,9 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   `windows-einschluss` („Umgebung des Agenten“, „Vorprobe V1“ Punkt 4): `PATH` aus den Programmordnern, `System32` und
   PowerShell, `SystemRoot`, `TEMP` und `TMP` als `<AC-Ordner>\Temp`, `USERPROFILE` als AC-Ordner, `APPDATA` als
   `<AC-Ordner>\Roaming`, `LOCALAPPDATA` der Person, `HOMEDRIVE` und `HOMEPATH` aus dem AC-Ordner. Dazu kommen bei pi
-  `PI_CODING_AGENT_DIR` und `PI_OFFLINE=1`, bei opencode `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_AUTOUPDATE=1` und
-  `OPENCODE_DISABLE_MODELS_FETCH=1`. Die Anbieterdatei von pi und die Konfiguration von opencode sind die der Unix-Form mit
+  `PI_CODING_AGENT_DIR` und `PI_OFFLINE=1`, bei opencode `OPENCODE_CONFIG_CONTENT` (mit dem Such-Werkzeug der Sitzung als
+  einzigem MCP-Server), `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1` und `OPENCODE_DISABLE_PROJECT_CONFIG=1`.
+  alt: „bei opencode `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_AUTOUPDATE=1` und `OPENCODE_DISABLE_MODELS_FETCH=1`.“ Die Anbieterdatei von pi und die Konfiguration von opencode sind die der Unix-Form mit
   `http://127.0.0.1:<Sitzungsport>/v1` statt der Grundadresse; steht die Grundadresse nicht genau einmal im Text, gibt es keine
   Konfiguration (fail closed). Der Start des Starters (`ablauf_win::uebergabe::uebergeben`) gibt ihm den Arbeitsordner und
   diese Umgebung und sonst keine (Vertrag `dienst`, Abschnitt 21a Punkt 5); Standardeingabe, -ausgabe und -fehlerausgabe sind
@@ -1240,8 +1312,10 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   schreiben kann (fail closed); opencode trägt seine Konfiguration in der Umgebung und läuft. Jeder Fehler nach 7a beendet die
   schon gestarteten Helfer mit ihrem Job. Danach startet der Ablauf den Starter (`ablauf_win::uebergabe::uebergeben`) im
   Arbeitsordner. Modellweg und Such-Prozess, der Griff des Arbeitsordners und die offenen Ordner der Einschlussdatei bleiben
-  offen, bis der Starter endet; danach enden erst der Modellweg und dann der Such-Prozess. Der Name der Such-Pipe erreicht noch
-  keinen Harness. Der Schein des Laufs (Vertrag `modellweg`, 17a.3) wird zwischen 7a und 7b einmal gezogen
+  offen, bis der Starter endet; danach enden erst der Modellweg und dann der Such-Prozess. Der Name der Such-Pipe erreicht
+  `opencode` im Befehl seines Such-Werkzeugs (Absatz „Programm der Wissenssuche unter Windows“ bei Schritt 8); vor den Orten prüft
+  Schritt 8 `such-mcp.exe`, nach ihnen bei `opencode` den Ordner `.opencode` im Ordner des Containers (Abschnitt `opencode`,
+  „Unter Windows“). alt: „Der Name der Such-Pipe erreicht noch keinen Harness.“ Der Schein des Laufs (Vertrag `modellweg`, 17a.3) wird zwischen 7a und 7b einmal gezogen
   (`ablauf_win::modellweg::schein_ziehen`); derselbe Wert geht an den Modellweg (`WB_MODELLWEG_SCHEIN`) und in die Umgebung des
   Harness, nie in ein argv. Gibt das System keinen Zufall, endet der Start mit 69, `lauf.einschluss_fehlt`, und der Such-Prozess
   endet. alt: „Die Stelle des Scheins des Laufs (Vertrag `modellweg`, 17a.3) liegt zwischen 7a und 7b
@@ -1407,8 +1481,25 @@ Eigentümer root oder der eigene Nutzer, für Gruppe und andere nicht schreibbar
 auf ein gültiges Programm, gilt als fehlend. Sonst endet der Start mit 69, `lauf.harness_fehlt` (Quelle 1), für alle drei
 Harnesses gleich und vor der Übergabe: nach Such-Prozess, Modellweg und PID-Dateien, vor dem Sitzungsordner, dem Gespräch, den
 Dateien des Harness und dem Trampolin; die Kinder werden beendet. Hergeleitet: Ein Start ohne Suche wirkt gesund und gibt falsche
-Antworten. `claude` bekommt keinen Such-Server und ist ausgenommen. Unter Windows gilt die Prüfung noch nicht. Vertragsfälle:
+Antworten. `claude` bekommt keinen Such-Server und ist ausgenommen. Vertragsfälle:
 `aufruf-such-mcp-fehlt-<harness>`, `aufruf-such-mcp-nicht-ausfuehrbar-<harness>` und `aufruf-such-mcp-verweis-<harness>`.
+alt: „Unter Windows gilt die Prüfung noch nicht.“
+
+**Programm der Wissenssuche unter Windows (Entscheid des Orchestrators, 09.12.2026).** Dieselbe Pflicht gilt unter Windows für
+`pi`, `opencode` und `copilot` (`ablauf_win::sitzung::such_mcp_pruefen`, `MIT_SUCH_MCP`). Am Anfang von Schritt 8, nach 7a und 7b
+und vor den Orten, muss `programme.such_mcp` (`such-mcp.exe`) eine reguläre Datei sein, gelesen ohne Folgen eines Verweises, und
+kein Reparse-Punkt irgendeiner Art (`SitzungSystem::programm_da`, `crates/lauf/src/sys/windows.rs`, nur `std`). Eine Regel zu
+Eigentümer oder Ort hat der Windows-Start für seine anderen Programme nicht: Ein fehlender Helfer scheitert erst beim Start
+(Schritte 7a und 7b), ein fehlender Harness am Starter. Fehlt das Programm, endet der Start mit 69, `lauf.harness_fehlt`, vor der
+Übergabe; Such-Prozess und Modellweg enden mit ihrem Job. Danach bildet Schritt 8 den Befehl des Werkzeugs `[<such-mcp.exe>,
+"--socket", <Pipe aus 7a>]` (`ablauf_win::uebergabe::such_befehl`). Hat die Pipe nicht die Form `\\.\pipe\wb-such-` mit 32 kleinen
+Hex-Zeichen, gibt es keinen Befehl, `opencode` bekommt keine Konfiguration, und der Start endet mit 69, `lauf.harness_fehlt`
+(fail closed). `pi` endet unter Windows weiter in Schritt 8 (keine Anbieterdatei), `copilot` schon in 7b (keine Form). Fälle:
+`a_start_without_its_search_tool_ends_as_harness_missing_before_the_handover` (opencode und pi im Ablauf) und
+`each_harness_with_the_search_tool_needs_its_program` (alle vier Harnesses) in `crates/lauf/src/ablauf_win/tests.rs`;
+`the_search_tool_is_the_program_with_the_pipe_of_the_session`, `opencode_names_the_search_tool_with_its_pipe_as_its_only_mcp_server`
+und `without_the_pipe_opencode_has_no_configuration_and_no_environment` in `crates/lauf/src/ablauf_win/uebergabe/tests.rs`.
+Vertragsfälle in `faelle/` gibt es dafür nicht, denn der Fall-Läufer kennt nur die Unix-Form.
 
 Scheitert ein Schritt nach Schritt 7, beendet das Programm den Such-Prozess (und ab Schritt 7a den Modellweg; eine schon
 geschriebene Zielliste bleibt liegen) mit
@@ -1633,7 +1724,9 @@ Dienst beschreibt der Vertrag `dienst`, Abschnitt 18 „Meldung von lauf“.
 
 - **Aufruf.** `--meldung <pfad>` nennt einen Unix-Stream-Socket, den der Dienst in seinem Ordner der Sitzung anlegt
   (0600). Die Option steht vor der Startdatei, `<pfad>` ist absolut; jede andere Form (die Option nach der Startdatei,
-  ein relativer Pfad, die Option ohne Pfad, auch allein) ist 64 `lauf.aufruf`. Fehlt die Option, verhält sich das Programm wie ohne diesen Abschnitt. Schritt 0 und die Prüfung der Argumente
+  ein relativer Pfad, die Option ohne Pfad, auch allein) ist 64 `lauf.aufruf`. Direkt vor der Startdatei darf das Paar
+  `--gate-kanal <pfad>` stehen, nach `--meldung <pfad>` und einem `--worker` (Abschnitt „Meldekanal des Gate“, Nachtrag 10.12.2026;
+  alt: „Direkt nach dem Paar darf das Paar `--gate-kanal <pfad>` stehen“). Fehlt die Option, verhält sich das Programm wie ohne diesen Abschnitt. Schritt 0 und die Prüfung der Argumente
   (Schritt 1) kommen vor der Verbindung und melden nichts über sie.
 - **Verbinden.** Vor dem ersten anderen Schritt nach den Argumenten hält das Programm die Deskriptoren 3 und 4 frei
   (je `/dev/null` mit close-on-exec) und verbindet sich dann. Scheitert das `connect`, auch weil der Pfad für `sun_path`
@@ -2751,6 +2844,8 @@ Zustandsordners der Sitzung), `heim`, `such_socket`, `modell_socket` (Text oder 
 (`argv[0]` ist ein absoluter, normaler Pfad). Es gibt kein Feld `system`. Den Text erzeugt „Lauf starten“ mit der
 Funktion `beschreibung_schreiben` des Einschlusses; der Starter liest ihn nach denselben JSON-Regeln wie dieser Vertrag
 (doppelter Schlüssel, BOM und Rest nach dem Wert sind Exit 3). Das Feld `daten` gibt es seit 04.12.2026 (alt: ohne `daten`).
+Das Feld `gate_socket` gibt es seit 10.12.2026 und nur mit dem Meldekanal des Gate. Es ist das einzige Feld, das fehlen darf
+(Abschnitt „Meldekanal des Gate“). alt: „jedes Feld Pflicht“ ohne Ausnahme.
 
 Die neuen Felder dieser Fassung:
 
@@ -2937,6 +3032,8 @@ weiterlaufen. Deshalb belegt „Lauf starten“ vor jedem Start von `pi`, dass d
 5. **Die Zeile der Hülle.** Die Hülle schreibt beim Laden genau einmal `wb-gate: geladen` auf stderr, nur wenn `process.argv`
    `--list-models` enthält, im Teil nur für `pi`; der gemeinsame Kern mit der Hülle von opencode bleibt gleich (Vertrag `gate`,
    Abschnitt 9).
+6. **Kanal der Marke (Nachtrag, nicht gebaut).** Der Wert der Marke kommt künftig über einen eigenen Kanal statt aus der
+   Umgebung: [`marke-kanal.md`](marke-kanal.md). Bis zum Bau gilt Punkt 5.
 
 **Restrisiko.** Der Vorlauf belegt das Laden aus denselben Dateien, nicht, dass der echte Start sie lädt. Dazwischen ändert sich
 nichts: Der Programmordner ist nur lesend, und die sha256 der Hülle ist geprüft. Hergeleitet: Ein Fehler, der nur im
@@ -2954,6 +3051,51 @@ Vorlauf für andere Harnesses, ohne Zeile (wie bei fehlendem `jiti`), Zeile dopp
 Prüfbarkeit: Die Fälle `aufruf-starter-*` fixieren die Beschreibung, die „Lauf starten“ dem Starter gibt (Felder, `dateien`
 je Harness, `lokal_weiter` nur bei lokaler Route, Umgebung von `pi`). Das Verhalten des Starters selbst (Tabelle oben)
 prüfen die Programmtests des Crates `einschluss`. Auch die Fälle `aufruf-starter-*` führt der Läufer nicht aus (`AUSGELASSEN`): Sie sind nur in der Wegwerf-VM gemessen, im Prüfbau nicht.
+
+#### Meldekanal des Gate (Linux; Entscheid des Orchestrators, 10.12.2026; V, gebaut in Block C; alt: „nicht gebaut“)
+
+Grundlage: Vertrag `gate`, Abschnitte 8 und 15.3, und Vertrag `dienst`, Abschnitt 22. Der Kanal ist aus, bis der Schalter
+`lauf.gate_kanal` in der Startdatei des Dienstes ihn einschaltet. Ohne Schalter bekommt „Lauf starten“ die Option nicht. Dann bleibt
+alles in diesem Vertrag Byte für Byte wie ohne diesen Abschnitt: Aufruf, Beschreibung, Bindungen, `daten` und Fälle.
+
+1. **Aufruf.** `--gate-kanal <pfad>` steht nur nach dem Paar `--meldung <pfad>` und, wenn es da ist, nach `--worker`, direkt vor der
+   Startdatei. Ohne Worker: `[programm, --meldung, <m>, --gate-kanal, <g>, <start.json>]` (sechs Einträge); mit Worker:
+   `[programm, --meldung, <m>, --worker, --gate-kanal, <g>, <start.json>]` (sieben). Die Regel von `--worker` bleibt unberührt: Es
+   steht weiter direkt nach dem Pfad der Meldung (Schritt 1). `<pfad>` ist absolut, normal und höchstens 100 Byte lang. Jede andere
+   Form ist 64 `lauf.aufruf`: ohne `--meldung`, nach der Startdatei, vor `--meldung`, zwischen `--meldung <pfad>` und `--worker`, ein
+   relativer Pfad, ohne Wert, zweimal. alt (Entscheid des Orchestrators, 10.12.2026): „`--gate-kanal <pfad>` steht nur direkt nach dem
+   Paar `--meldung <pfad>` und vor der Startdatei. `<pfad>` ist absolut, normal und höchstens 100 Byte lang. Jede andere Form ist 64
+   `lauf.aufruf`: ohne `--meldung`, nach der Startdatei, vor `--meldung`, ein relativer Pfad, ohne Wert, zweimal.“ Das Programm verbindet sich nie selbst mit diesem Socket und liest und schreibt dort nichts.
+2. **Bindung im Einschluss.** Mit der Option trägt die Beschreibung das Feld `gate_socket` mit dem Pfad. Ohne die Option fehlt das Feld
+   ganz; `null` oder ein anderer Typ ist Exit 3 (`eingabe-ungueltig`). Der Starter prüft die Quelle nach denselben Regeln wie
+   `anfordern_socket` und bindet sie nur lesend an den festen Gastpfad **`/run/brain/gate.sock`**, wie `anfordern_socket` an
+   `/run/brain/anfordern.sock`. Den Ordner der Quelle bindet er nie, also auch nicht `meldung.sock`. Die Bindung steht vor dem nur
+   lesenden Ende (`--remount-ro /run`). Der Agent kann den Eintrag darum weder entfernen noch umbenennen noch ersetzen. Jedes Profil
+   bekommt die Bindung gleich, wenn das Feld steht; nur das Gate von copilot sendet heute dorthin (Vertrag `gate`, OPEN 14; alt: „OPEN 13“, die Nummer vergab development zuerst).
+3. **Policy von copilot mit Kanal.** Bei `copilot` schreibt „Lauf starten“ statt der Vorlage aus der Installation die Datei
+   `<sitzungen>/<sitzung>/konfig/gate-copilot.json`, Modus 0600, exklusiv angelegt. Sie ist die Quelle der `daten` mit dem Ziel
+   `/etc/github-copilot/policy.d/wb-gate.json`. Inhalt: der Text der Vorlage für Linux (Vertrag `gate`, Abschnitt 10) Byte für Byte,
+   nur mit `, "--melden", "/run/brain/gate.sock"` nach dem letzten Glied jedes `args`, also nach `"start"`, `"vor"` und `"nach"`. Der
+   Starter prüft die Datei wie jede Quelle der `daten` (Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“). Die
+   Prüfung vor dem Sitzungsordner (Abschnitt „Einrichtung des Gate“) gilt weiter für die Vorlage der Installation; ohne sie startet
+   auch mit Kanal kein Lauf.
+4. **pi, opencode und claude:** keine Änderung an argv, `daten` oder Hülle (Vertrag `gate`, OPEN 14; alt: „OPEN 13“).
+5. **Ohne Schalter nichts.** Ohne `--gate-kanal` gibt es kein Feld `gate_socket`, keine Bindung und keine erzeugte Policy; es gilt die
+   Vorlage der Installation wie im Abschnitt „Einrichtung des Gate“. Ein Aufruf ohne `--meldung` hat nie einen Kanal.
+6. **Fälle und Prüfung.**
+   - Crate `lauf`: Aufruf (`--gate-kanal` gültig nur nach `--meldung` und einem `--worker`, mit und ohne Worker, die sieben ungültigen Formen aus Punkt 1
+     mit 64; alt: „gültig nur nach `--meldung`, die sechs ungültigen Formen“); der Text der
+     erzeugten Policy gleich `rust/paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json` mit den drei Einfügungen; derselbe Text besteht
+     `wb-gate pruefen --harness copilot --ordner <ordner> --melden /run/brain/gate.sock` mit rc 0 und ohne `--melden` nicht; die
+     Beschreibung ohne die Option ist Byte für Byte die heutige.
+   - Crate `einschluss`: `src/eingabe/tests.rs` (Feld fehlt, Text; `null` und Zahl Exit 3), `src/profil/tests.rs` (die Bindung steht nur
+     mit dem Feld am Gastpfad und vor dem nur lesenden Ende), `tests/starter_programm.rs` (im Einschluss lassen sich
+     `/run/brain/gate.sock` weder entfernen noch umbenennen noch ersetzen).
+   - Kreuztest (Prüfbau, Linux, `bwrap`): Ein Stellvertreter des Dienstes hört an `gate.sock`; ein Programm im Einschluss ruft
+     `werkbank-gate pruefe --format copilot --ereignis start --melden /run/brain/gate.sock`, und der Stellvertreter erhält genau die
+     Zeile `gate.start`. Ohne die Option fehlt `/run/brain/gate.sock`; `meldung.sock` ist in beiden Fällen nicht sichtbar.
+   - `cargo mutants -p lauf --in-diff` und `cargo mutants -p einschluss --in-diff` im Einschluss, je 0 MISSED.
+   - Gegenprobe: Alle Fälle unter `rust/spec/start/faelle` bleiben unverändert und grün; `pruefen.py` dieses Vertrags ist grün.
 
 #### Suchwerkzeug bei pi (Linux; Entscheid des Orchestrators, 08.12.2026)
 
@@ -3040,6 +3182,12 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ```
 
 ## OPEN
+48. **opencode unter Windows: zwei gleichzeitige Starts desselben Projekts (09.12.2026; hergeleitet, nicht gemessen).** Die Prüfung
+    von `<Ordner des Containers>\.opencode` in Schritt 8 (Abschnitt `opencode`, „Unter Windows“) schließt den Weg von einem Start zum
+    nächsten. Laufen zwei Starts desselben Projekts zugleich, kann der Agent von Start A die Datei zwischen der Prüfung von Start B
+    und dem Lesen durch opencode in B anlegen; dann ersetzt sein Server `such-mcp` in B. A hat dieselbe SID und denselben Ordner wie
+    B (Vertrag `such-socket/windows`, Abschnitt 3, Punkt 1) und gewinnt so kein neues Recht, nur ein kurzes Fenster. Ein Ordner
+    ohne Schreibrecht hilft nicht (Grenze 3 dort). Entscheid des Orchestrators, 09.12.2026: so hinnehmen und hier führen.
 46. **Schritt 4b: offene Grenzen (28.11.2026).** (a) `reasoning` ohne `--worker`: Beim Start des Menschen misst „Lauf starten“ nichts,
     die Anbieter-Datei bleibt ohne `reasoning`, und ein `--thinking` über `off` bleibt dort ohne Wirkung (Vertrag `modellwahl`, Abschnitt
     8). Ob der Dienst dafür die Messung oder ein Merkmal mitgibt, entscheidet das Projekt nach dem Pilot; bis dahin bleibt es so

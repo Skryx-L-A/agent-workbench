@@ -139,6 +139,12 @@ struct Attrappe {
     starter: bool,
     /// Step 8: the exit code of the starter, `None`: it has none.
     code: Option<i32>,
+    /// Step 8: whether the program of the search tool is there.
+    such_mcp: bool,
+    /// Step 8: whether an entry stands at `.opencode` in the folder of the container.
+    heim_eintrag: bool,
+    /// Step 8: the checks of the program of the search tool and of the home, apart from [`Attrappe::sitzung`].
+    pruefungen: Spur,
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -198,6 +204,9 @@ impl Attrappe {
             plaetze: true,
             starter: true,
             code: Some(0),
+            such_mcp: true,
+            heim_eintrag: false,
+            pruefungen: Spur::default(),
         }
     }
 
@@ -2676,6 +2685,20 @@ impl super::sitzung::SitzungSystem for Attrappe {
             lokal: LOKAL.to_owned(),
         })
     }
+
+    fn programm_da(&self, pfad: &Path) -> bool {
+        self.pruefungen
+            .borrow_mut()
+            .push(format!("programm {}", pfad.display()));
+        self.such_mcp
+    }
+
+    fn eintrag_da(&self, pfad: &Path) -> bool {
+        self.pruefungen
+            .borrow_mut()
+            .push(format!("eintrag {}", pfad.display()));
+        self.heim_eintrag
+    }
 }
 
 impl super::uebergabe::StarterSystem for Attrappe {
@@ -2736,6 +2759,19 @@ fn starter_argv_soll() -> String {
     )
 }
 
+/// The program of the search tool of the configuration of the test ([`konfig_text`]).
+const SUCH_MCP: &str = r"C:\Programme\Werkbank\such-mcp.exe";
+
+/// The pipe of the search of a start of the test, from the randomness of the stand-in ([`such_ruf`]).
+fn pipe_soll() -> String {
+    format!(r"\\.\pipe\wb-such-{}", "a".repeat(32))
+}
+
+/// The command of the search tool of a start of the test: `such-mcp.exe --socket <pipe>`.
+fn such_soll() -> Vec<String> {
+    vec![SUCH_MCP.to_owned(), "--socket".to_owned(), pipe_soll()]
+}
+
 /// The environment of the starter of an `opencode` start of the test, sorted as the stand-in writes it.
 fn umgebung_soll(programme: &[String]) -> String {
     let mut v: Vec<String> = super::uebergabe::umgebung(
@@ -2750,6 +2786,7 @@ fn umgebung_soll(programme: &[String]) -> String {
         "qwen3:8b",
         None,
         None,
+        Some(&such_soll()),
         &schein(),
     )
     .expect("value of the test")
@@ -3012,5 +3049,166 @@ fn the_grants_name_the_sid_the_working_folder_and_every_program_folder() {
             r"PATH={ARBEIT_PROGRAMM};{zweiter};C:\Windows\System32;"
         )),
         "{sitzung:?}"
+    );
+}
+
+// ---- Step 8: the search tool of the session and the home of opencode ------------------------------------------------------------
+
+/// The configuration of `opencode` in the environment of the starter, read back as JSON.
+fn opencode_konfig_im_starter(s: &Attrappe) -> serde_json::Value {
+    let sitzung = s.sitzung();
+    let starter = sitzung
+        .iter()
+        .find(|z| z.starts_with("starter "))
+        .expect("a starter");
+    let konfig = starter
+        .split(";;")
+        .find_map(|v| v.split_once("OPENCODE_CONFIG_CONTENT=").map(|(_, w)| w))
+        .expect("the configuration");
+    serde_json::from_str(konfig).expect("JSON")
+}
+
+/// A valid `opencode` start checks the program of the search tool, then the home, and gives opencode the search tool of the
+/// session as its only MCP server: `such-mcp.exe --socket <pipe of step 7a>`, and `OPENCODE_DISABLE_PROJECT_CONFIG=1`.
+#[test]
+fn opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert_eq!(
+        s.pruefungen.borrow().clone(),
+        [
+            format!("programm {SUCH_MCP}"),
+            format!(r"eintrag {AC_ORDNER}\.opencode"),
+        ]
+    );
+    let wert = opencode_konfig_im_starter(&s);
+    assert_eq!(
+        wert["mcp"],
+        serde_json::json!({"such-mcp": {"type": "local", "command": such_soll(), "enabled": true}})
+    );
+    assert!(such_ruf().contains(&format!(" --socket {} ", pipe_soll())));
+    let sitzung = s.sitzung();
+    assert!(
+        sitzung
+            .iter()
+            .any(|z| z.starts_with("starter ")
+                && z.contains(";;OPENCODE_DISABLE_PROJECT_CONFIG=1;;")),
+        "{sitzung:?}"
+    );
+}
+
+/// B under Windows: without its search tool a start of `opencode` or `pi` ends in step 8 with 69 `lauf.harness_fehlt`
+/// before the places, the home and the starter; both helpers end. Counter probe: the same start with the program runs.
+#[test]
+fn a_start_without_its_search_tool_ends_as_harness_missing_before_the_handover() {
+    for (text, harness) in [(opencode(), "opencode"), (pi(), "pi")] {
+        let s = Attrappe {
+            such_mcp: false,
+            ..Attrappe::bis_zum_starter(&text)
+        };
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, Fehler::HarnessFehlt, "{harness}");
+        assert_eq!(
+            s.pruefungen.borrow().clone(),
+            [format!("programm {SUCH_MCP}")],
+            "{harness}"
+        );
+        assert_eq!(
+            s.sitzung(),
+            [
+                freigaben_ruf(ARBEIT_PROGRAMM),
+                format!("fenster {AC_SID}"),
+                such_ruf(),
+                modellweg_ruf(),
+                format!("{MODELLWEG} zu"),
+                format!("{RANGKERN} zu"),
+            ],
+            "{harness}"
+        );
+        assert_eq!(
+            s.spur().last().map(String::as_str),
+            Some("zeile 69 lauf.harness_fehlt\n")
+        );
+    }
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+}
+
+/// B for each harness: `pi`, `opencode` and `copilot` need the program of the search tool, every other harness does not
+/// (`claude` gets no search tool).
+#[test]
+fn each_harness_with_the_search_tool_needs_its_program() {
+    for (harness, noetig) in [
+        ("pi", true),
+        ("opencode", true),
+        ("copilot", true),
+        ("claude", false),
+    ] {
+        for da in [true, false] {
+            let s = Attrappe {
+                such_mcp: da,
+                ..Attrappe::bis_zum_starter(&opencode())
+            };
+            let soll = if noetig && !da {
+                Err(Fehler::HarnessFehlt)
+            } else {
+                Ok(())
+            };
+            assert_eq!(
+                super::sitzung::such_mcp_pruefen(&s, harness, Path::new(SUCH_MCP)),
+                soll,
+                "{harness} {da}"
+            );
+            let gerufen = s.pruefungen.borrow().len();
+            assert_eq!(gerufen, usize::from(noetig), "{harness}");
+        }
+    }
+}
+
+/// The home of opencode under Windows: an entry at `<folder of the container>\.opencode` ends a start of `opencode` with 69
+/// `lauf.einschluss_fehlt` after the places and before the starter; both helpers end. `pi` is not checked there.
+#[test]
+fn an_entry_at_dot_opencode_in_the_folder_of_the_container_ends_an_opencode_start() {
+    let s = Attrappe {
+        heim_eintrag: true,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(
+        s.sitzung(),
+        [
+            freigaben_ruf(ARBEIT_PROGRAMM),
+            format!("fenster {AC_SID}"),
+            such_ruf(),
+            modellweg_ruf(),
+            format!("plaetze {AC_SID}"),
+            format!("{MODELLWEG} zu"),
+            format!("{RANGKERN} zu"),
+        ]
+    );
+    assert_eq!(
+        s.spur().last().map(String::as_str),
+        Some("zeile 69 lauf.einschluss_fehlt\n")
+    );
+    for (harness, gerufen) in [("opencode", true), ("pi", false), ("copilot", false)] {
+        let s = Attrappe {
+            heim_eintrag: true,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(
+            super::sitzung::opencode_heim_pruefen(&s, harness, AC_ORDNER),
+            if gerufen {
+                Err(Fehler::EinschlussFehlt)
+            } else {
+                Ok(())
+            },
+            "{harness}"
+        );
+        assert_eq!(s.pruefungen.borrow().len(), usize::from(gerufen));
+    }
+    assert_eq!(
+        super::sitzung::opencode_heim(AC_ORDNER),
+        format!(r"{AC_ORDNER}\.opencode")
     );
 }

@@ -1,0 +1,221 @@
+{
+  "fall": "G-33",
+  "titel": "Meldekanal: die Attrappe erhaelt genau die Zeile",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "vor-abgelehnt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "kanal": [
+          "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "vor-erlaubt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"view\",\"toolArgs\":{\"path\":\"/home/beispiel/projekt/a.txt\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n",
+        "kanal": [
+          "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"view\",\"werkzeugklasse\":\"lesen\"}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "vor-wb-pi",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"write\",\"eingabe\":{\"path\":\"/etc/x\",\"content\":\"x\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.pfad_ausserhalb\",\"grund\":\"Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"pi\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n",
+        "kanal": [
+          "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"pi\",\"werkzeug\":\"write\",\"werkzeugklasse\":\"schreiben\"}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "vor-fehler",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"read\",\"eingabe\":{},\"cwd\":\"/home/beispiel/projekt\",\"mehr\":1}"
+      },
+      "erwartet": {
+        "rc": 65,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.eingabe\",\"grund\":\"Eingabe ungueltig\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n",
+        "kanal": [
+          "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.eingabe\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "vor-stderr-ohne-leser",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+        ]
+      },
+      "hoechstens_ms": 2500,
+      "stderr_ohne_leser": true,
+      "kanal": "liest"
+    },
+    {
+      "name": "vor-frist",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "art": "offen",
+        "vorne": "{\"cwd\":"
+      },
+      "erwartet": {
+        "rc": 2,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.frist: Frist ueberschritten\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.frist\",\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n",
+        "kanal": []
+      },
+      "hoechstens_ms": 2500,
+      "kanal": "liest"
+    },
+    {
+      "name": "nach",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "nach",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.nach\",\"ergebnis\":\"gesehen\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "nach-ungueltig",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "nach",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "kein json"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "",
+        "kanal": [
+          "{\"aktionsname\":\"gate.nach\",\"ergebnis\":\"gesehen\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":null,\"werkzeugklasse\":null}\n"
+        ]
+      },
+      "kanal": "liest"
+    }
+  ]
+}

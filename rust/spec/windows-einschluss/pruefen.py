@@ -3,7 +3,8 @@
 
 Aufruf: <python mit jsonschema> -I rust/spec/windows-einschluss/pruefen.py
 Geprüft wird: Paarung faelle/erwartet, Pflichtfelder je Form, Größe und JSON-Lesen, das Schema gegen die Fälle
-der Formen konfig und steuer, die Helferzeilen gegen eine Referenz der Stufen 2 bis 5 und je Eigenschaft W1 bis
+der Formen konfig und steuer, die Helferzeilen gegen eine Referenz der Stufen 2 bis 5, die Zugriffsliste der Pipe des
+Helfers (Form dacl: 0x4 nur bei SY, mindestens ein Fall und eine Gegenprobe) und je Eigenschaft W1 bis
 W17 ein Fall und eine Gegenprobe. Erst mit dem Bau prüfbar: Stufen, die Dateisystem, Person, Dienst oder Lage
 brauchen, sowie alle Fälle der Formen aufruf und vm. Ohne jsonschema endet es mit Exit 2 und einer Zeile auf stderr; mit --ohne-schema meldet es das Schema in der Ausgabe als nicht geprüft.
 Exit 0, wenn jeder prüfbare Punkt stimmt.
@@ -73,6 +74,50 @@ def helfer_referenz(roh):
                 return "ABGELEHNT sid_form"
             return None
     return "ABGELEHNT anfrage_unbekannt"
+
+
+# Form dacl (Punkt 19, Nachtrag 10.12.2026): Der Besitzer-Beweis trägt nur, solange FILE_CREATE_PIPE_INSTANCE (0x4)
+# allein bei SY liegt. Zwei Buchstaben je Recht nach der SDDL-Grammatik; die mit 0x4 auf einer Pipe stehen in MIT_0X4
+# (GA und GW über die generische Abbildung einer Datei: FILE_ALL_ACCESS und FILE_GENERIC_WRITE enthalten FILE_APPEND_DATA).
+RECHTE_OHNE_0X4 = {"GR", "GX", "FR", "FX", "CC", "DC", "SW", "RP", "WP", "DT", "LO", "CR", "SD", "RC", "WD", "WO",
+                   "KR", "KX"}
+MIT_0X4 = {"GA", "GW", "FA", "FW", "LC", "KA", "KW"}
+ERLAUBEN = {"A", "OA", "XA", "ZA"}
+VERWEHREN = {"D", "OD", "XD"}
+SYSTEM = {"SY", "S-1-5-18"}
+ACE_RE = re.compile(r"\(([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*);([^;()]*)\)")
+
+
+def dacl_fehler(sddl):
+    """Regel der Form dacl; leere Liste, wenn 0x4 nur bei SY liegt und die Liste geschützt ist, sonst die Gründe."""
+    teil = re.search(r"D:([A-Z]*)((?:\([^()]*\))*)", sddl)
+    if not teil:
+        return ["keine DACL"]
+    fehler = [] if "P" in teil.group(1) else ["nicht geschützt"]
+    roh = teil.group(2)
+    if ACE_RE.sub("", roh):
+        return fehler + ["Eintrag nicht lesbar"]
+    for art, _flags, rechte, _obj, _erbe, wer in ACE_RE.findall(roh):
+        if art in VERWEHREN:
+            continue
+        if art not in ERLAUBEN:
+            fehler.append(f"Eintragsart {art} unbekannt")
+            continue
+        if re.fullmatch(r"0[xX][0-9a-fA-F]+", rechte):
+            mit = int(rechte, 16) & 0x4 != 0
+        elif rechte and len(rechte) % 2 == 0:
+            teile = [rechte[i:i + 2] for i in range(0, len(rechte), 2)]
+            fremd = [t for t in teile if t not in MIT_0X4 | RECHTE_OHNE_0X4]
+            if fremd:
+                fehler.append(f"Recht {''.join(fremd)} unbekannt")
+                continue
+            mit = any(t in MIT_0X4 for t in teile)
+        else:
+            fehler.append(f"Rechte {rechte!r} nicht lesbar")
+            continue
+        if mit and wer not in SYSTEM:
+            fehler.append(f"0x4 bei {wer}")
+    return fehler
 
 
 FALLREGEL = "fallregel.txt"
@@ -231,6 +276,7 @@ def main():
             return 2
         pruefer = None
     fehler, nur_bau, zahl = [], [], 0
+    dacl_arten = {"fall": 0, "gegenprobe": 0}
     gesehen = {(w, art): [] for w in EIGENSCHAFTEN for art in ("fall", "gegenprobe")}
     faelle = {p.name for p in (HIER / "faelle").glob("*.json")}
     erwartet = {p.name for p in (HIER / "erwartet").glob("*.json")}
@@ -259,6 +305,20 @@ def main():
             else:
                 fehler.append(f"{name}: Eigenschaft oder Art unbekannt {key}")
             nur_bau.append(f"{name} (Außentest VM)")
+            continue
+        if form == "dacl":
+            if not isinstance(fall.get("sddl"), str) or not isinstance(erw.get("gueltig"), bool):
+                fehler.append(f"{name}: dacl ohne sddl oder gueltig")
+                continue
+            gruende = dacl_fehler(fall["sddl"])
+            if erw["gueltig"]:
+                dacl_arten["fall"] += 1
+                if gruende:
+                    fehler.append(f"{name}: gültig erwartet, Regel meldet {'; '.join(gruende)}")
+            else:
+                dacl_arten["gegenprobe"] += 1
+                if erw.get("grund") not in gruende:
+                    fehler.append(f"{name}: erwartet Grund {erw.get('grund')!r}, Regel meldet {gruende or 'nichts'}")
             continue
         if form == "aufruf":
             if "exit" not in erw and "agent" not in erw:
@@ -326,9 +386,12 @@ def main():
     for (w, art), namen in gesehen.items():
         if len(namen) != 1:
             fehler.append(f"{w}: {len(namen)} Fälle der Art {art}, erwartet genau 1")
+    if dacl_arten["fall"] < 1 or dacl_arten["gegenprobe"] < 1:
+        fehler.append(f"dacl: {dacl_arten['fall']} Fälle und {dacl_arten['gegenprobe']} Gegenproben, erwartet je mindestens 1")
     fall_zeilen, fall_proben = fallregel_pruefen(fehler)
     print(f"{zahl} Fälle, {len(fehler)} Fehler, Schema {'geprüft' if pruefer else 'NICHT geprüft (--ohne-schema, jsonschema fehlt)'}")
     print(f"  {FALLREGEL}: {fall_zeilen} Zeilen, Gegenprobe {fall_proben} von 3")
+    print(f"  dacl: {dacl_arten['fall']} Fälle, {dacl_arten['gegenprobe']} Gegenproben (0x4 nur bei SY)")
     for zeile in nur_bau:
         print(f"  erst mit dem Bau prüfbar: {zeile}")
     for zeile in fehler:

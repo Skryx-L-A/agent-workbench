@@ -59,7 +59,7 @@ fn ausrollen(f: &Value, schein: &Value, jetzt: u64, z: &Ausroller) -> ausroller:
     f["lage"]["schein"]["inhalt"].clone_from(schein);
     f["lage"]["jetzt_ms"] = json!(jetzt);
     let mut p = Attrappe::neu(&f);
-    ausroller::ausrollen(&mut p, &Ed25519, &[], z)
+    ausroller::ausrollen(&mut p, &Ed25519, &[], Some(z))
 }
 
 #[test]
@@ -74,13 +74,18 @@ fn confirmed_slip_rolls_out_once() {
         serde_json::from_value(f["lage"]["zustand_ausroller"].clone()).expect("state");
     let r = ausrollen(&f, &schein, jetzt, &za);
     assert_eq!((r.exit, r.code), (0, None));
-    assert_eq!(r.zustand.laufend.kern_fassung, 42);
+    assert_eq!(r.zustand.as_ref().expect("state").laufend.kern_fassung, 42);
     assert_eq!(
-        r.zustand.vorgaenger.as_ref().map(|v| v.kern_fassung),
+        r.zustand
+            .as_ref()
+            .expect("state")
+            .vorgaenger
+            .as_ref()
+            .map(|v| v.kern_fassung),
         Some(41)
     );
     // the same slip a second time is used
-    let r2 = ausrollen(&f, &schein, jetzt, &r.zustand);
+    let r2 = ausrollen(&f, &schein, jetzt, r.zustand.as_ref().expect("state"));
     assert_eq!(r2.code, Some(anker::codes::Code::ScheinVerbraucht));
     // a slip signed by another key of the same id does not count
     let mut fremd = schein.clone();
@@ -121,12 +126,12 @@ fn way_back_goes_to_the_predecessor_once() {
                 .expect("sha")
                 .to_owned(),
         );
-        ausroller::ausrollen(&mut k, &Ed25519, &[], &za)
+        ausroller::ausrollen(&mut k, &Ed25519, &[], Some(&za))
     };
     assert_eq!((r.exit, r.code), (0, None), "{:?}", r.zeilen);
-    assert_eq!(r.zustand.laufend.kern_fassung, 40);
-    assert_eq!(r.zustand.vorgaenger, None);
-    assert_eq!(r.zustand.hoechste_fassung, 41);
+    assert_eq!(r.zustand.as_ref().expect("state").laufend.kern_fassung, 40);
+    assert_eq!(r.zustand.as_ref().expect("state").vorgaenger, None);
+    assert_eq!(r.zustand.as_ref().expect("state").hoechste_fassung, 41);
 }
 
 /// The cases hold no content of the predecessor's package: this stand-in copies the package the slip names.

@@ -42,6 +42,7 @@ line `wb-dienst: ...` on stderr, nothing on stdout, and nothing stays behind (no
 | `src/starten.rs` | DI12 `Starten`: `start_form` and `start_pruefen` (the one place of the check of the start structure: the crate `start`), the settings file (the crate `einstellungen`) and `Startwahl`, folder and `start.json` (`start::schreiben`) |
 | `src/meldung.rs` | contract section 18: the socket `meldung.sock` of a session of `Starten`, the one connection of `lauf` (user and, under Linux and macOS, pid), the line `<code> <grund>` and its judgment at the end of the child |
 | `src/dienst.rs` | the loop, the steps of the core and their effects (DI4 to DI9, DI11) |
+| `src/dienst/entwurf.rs` | A78, the draft marking: the switch `lauf.pflichten`, the marking at the end of the child, `Abnahme` through the point (Nachtrag 08.12.2026) |
 | `src/huelle.rs` | the cover of the child: the environment is exactly `kind.env` |
 | `src/ruhe.rs` | E10 and E11 (contract, Nachtrag 08.12.2026, DI-R1 to DI-R8): `Pausieren`, `Abschalten`, `Wecken`, the waking as a continuation with a new identifier and the fold of the old session after the line `laeuft`, the inbox count and the test-mode frame `Eingang` (0x14) |
 | `src/kindprogramm.rs` | the fixed child programs of DI8 |

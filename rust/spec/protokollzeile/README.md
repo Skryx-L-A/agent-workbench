@@ -45,7 +45,7 @@ Eine Zeile steht je Antwort und je Gruppe aus Klasse, Kunde und Grund; `anzahl` 
 |---|---|---|
 | `kanonisch(&Value) -> Result<String>` | Bytes nach RFC 8785 (Schlüssel nach UTF-16-Codeeinheiten, Zahlen wie ECMAScript `Number.prototype.toString`) | `nicht_endlich` für eine Zahl, die kein endlicher Double ist |
 | `zeit_text(ms: i64) -> Result<String>` | `JJJJ-MM-TTThh:mm:ss.mmmZ` | `zeit_ungueltig` außerhalb von 1970-01-01 bis 9999-12-31 |
-| `abschnitt(quelle, ms) -> Result<String>` | `<quelle>-<JJJJ-MM>.jsonl` | `feld_ungueltig:quelle`, wenn `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke` oder `vorgabe` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; alt: ohne `vorgabe`) ist; `zeit_ungueltig` |
+| `abschnitt(quelle, ms) -> Result<String>` | `<quelle>-<JJJJ-MM>.jsonl` | `feld_ungueltig:quelle`, wenn `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe`, `anker` oder `ausrollen` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; `anker` und `ausrollen` seit 08.12.2026, Abschnitt 6.11; alt: ohne `anker` und `ausrollen`, davor ohne `vorgabe`) ist; `zeit_ungueltig` |
 | `zeile_gesperrt(&Gesperrt, vorher) -> Result<String>` | die Zeile ohne LF | `feld_ungueltig:<feld>` für den ersten falschen Wert in der Reihenfolge `route`, `klasse`, `kunde`, `sitzung`, `grund`, `anzahl`, `vorher`; danach `zeit_ungueltig` |
 | `anhaengen_gesperrt(datei, &Gesperrt) -> Result<String>` | hängt Zeile und LF an und gibt den sha256 der Zeile zurück | wie `zeile_gesperrt`; `letzte_zeile_unvollstaendig`; `ein_ausgabe` |
 
@@ -117,7 +117,7 @@ die hier fehlt, bekommt `form_falsch`.
 
 | Gruppe | Arten |
 |---|---|
-| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet), `regel.geaendert` und `regel.abgelehnt` (6.6, seit 03.12.2026; alt: angemeldet) |
+| geschlossene Form, hier geprüft | `ausgabe.gesperrt` (Abschnitt 1), `kanal.abgewiesen` (6.1), `probelauf.zaehlung` (6.2), `person.geloescht` und `person.auskunft` (6.3), `ordnermarke.geloest` und `ordnermarke.gesenkt` (6.4), `suche.rueckfall` (6.5), `modellweg.aufruf` (6.7), `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt` und `vorgang.abgelehnt` (6.8), `lauf.harness` (6.9, seit 03.12.2026; alt: angemeldet), `regel.geaendert` und `regel.abgelehnt` (6.6, seit 03.12.2026; alt: angemeldet), `kern.bestaetigt`, `kern.ausgerollt` und `kern.abgelehnt` (6.11, seit 08.12.2026; alt: nicht im Register), `entwurf.abgenommen` (6.12, seit 08.12.2026) |
 | angemeldet, Form noch nicht geprüft | `vorgabe.geladen` und `vorgabe.abgelehnt` (6.10, seit 04.12.2026); alt: „keine (seit 03.12.2026; alt: `regel.geaendert` und `regel.abgelehnt`)“ |
 | in anderen Verträgen festgelegt, Form hier nicht geprüft | `hersteller.zugang`, `hersteller.zugriff`, `pflicht.aenderung`, `protokoll.einsicht`, `vorgang.gedrosselt` (Vertrag 6 Fassung 2), `modell.aufruf` und `sitzung.abgemeldet` (Vertrag 7, Gateway), `fall.freitext` (Vertrag 9, Personenbezug), `mcp.schein_abgelehnt` und `halter.leck_gesperrt` (Vertrag Halter; `halter.leck_gesperrt` Nachtrag 25.11.2026, Treffer der Leck-Sperre; `halter.pfad_verboten` Nachtrag 25.11.2026, abgelehnter Pfad außerhalb der Regeln; `halter.anmeldung_uebergeben` Nachtrag 01.12.2026, Übergabe einer Anmeldung an den Halter unter Windows, Entscheid des Orchestrators), `wissen.geschrieben` und `wissen.schreiben.abgelehnt` (Vertrag Schreibtor), `klasse.erlaubt` und `lauf.melden` (Audit-Arten der Hülle im Übergang 1s nach 2, `the previous implementation`) |
 
@@ -144,6 +144,7 @@ Bei gleichem Stand ist die Ausgabe Byte für Byte gleich.
 | `faelle/zeile.json` | Felder, `vorher` und erwartete Zeile samt sha256, oder der erwartete Fehlercode; dazu `zeit_text` und `abschnitt` |
 | `faelle/anhaengen.json` | Folgen von Aufrufen von `anhaengen_gesperrt` auf einen Ordner mit Anfangsinhalt; erwartet je Aufruf Rückgabe oder Fehlercode und am Ende der Inhalt der Datei. Dazu der Fall `zwei_schreiber`: zwei Schreiber mit je eigenem Handle (zwei Prozesse oder zwei Threads mit eigenem `open`) hängen gleichzeitig je 50 Zeilen an; danach ist `kette pruefe` grün mit `zeilen` 100 |
 | `faelle/pruefe.json` | Dateien (Name und Inhalt als Text oder `inhalt_b64`; `fehlt` für eine fehlende Datei), der Aufruf und erwartet: Exit und stdout. Im Aufruf steht `@<name>` für den Pfad der Datei in einem eigenen Wegwerfordner |
+| `faelle/ankerzeilen.json` | Die drei Zeilen des Freigabe-Ankers (Abschnitt 6.11): `zeile` (Quelle, Felder und erwartete Zeile samt sha256 oder Fehlercode), `pruefe` (wie `pruefe.json`) und `anhaengen` (wie `monate.json`, Quellen `anker` und `ausrollen`) |
 
 Die Prüffälle decken ab: eine Kette aus drei gesperrt-Zeilen (grün); eine von Hand geänderte Klasse in Zeile 2 (rot in Zeile 3, `kette_gebrochen`); ein eingefügtes Leerzeichen
 (`nicht_kanonisch`); eine gelöschte Zeile; ein zusätzliches Feld `titel` (`form_falsch`); die geänderte letzte Zeile ohne und mit `--letzte`; die fehlende Zeilenende-Markierung;
@@ -227,7 +228,7 @@ kette pruefe-quelle [--vorher <64 hex>] [--letzte <64 hex>] <ordner> <quelle>
 
 Prüft die Monatsdateien der Quelle in aufsteigender Namensfolge als eine Kette und jeden geschlossenen Monat gegen seinen Anker. `--vorher` und `--letzte` bedeuten dasselbe wie bei `kette pruefe`.
 Ausgabe, Exit 0 und 1 und `zeilen` wie in Abschnitt 3 (`datei` ist nur ein Dateiname: der Name der Monatsdatei, der Ankerdatei oder, wenn der Ordner nicht lesbar ist, des Ordners).
-Exit 64 (stdout leer) bei: anderem Unterbefehl, unbekanntem Schalter, Schalter ohne Wert oder doppelt, Wert nicht 64 hex klein, nicht genau zwei Angaben ohne Schalter (Ordner und Quelle), `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke` oder `vorgabe` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; alt: ohne `vorgabe`). Der Befehl ändert nichts und liest keine Uhr.
+Exit 64 (stdout leer) bei: anderem Unterbefehl, unbekanntem Schalter, Schalter ohne Wert oder doppelt, Wert nicht 64 hex klein, nicht genau zwei Angaben ohne Schalter (Ordner und Quelle), `quelle` nicht `gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe`, `anker` oder `ausrollen` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; `anker` und `ausrollen` seit 08.12.2026, Abschnitt 6.11; alt: ohne `anker` und `ausrollen`, davor ohne `vorgabe`). Der Befehl ändert nichts und liest keine Uhr.
 Als Funktion: `pruefe_quelle(ordner, quelle, vorher, letzte) -> Result<Pruefung, Fehler>` (`feld_ungueltig:quelle`).
 
 **Ein Monat ist geschlossen**, wenn eine spätere Monatsdatei der Quelle besteht (gleich welcher Größe). Eine Monatsdatei ohne Zeile ist kein Glied der Kette und braucht keinen Anker; ein Anker für sie ist `anker_falsch`.
@@ -323,7 +324,7 @@ Anforderungen wie bei Abschnitt 1: A102 (Kette), A104 (kein Pfad, Titel oder Nam
 - **Geschlossene Form.** Genau diese neun Felder, kein weiteres. Keine SID, keine PID, kein Kontoname, kein Pfad (A12, A104): `grund` nennt nur die Art der Abweisung.
 - **Eigene Gründe der Kanäle.** Für `kanal` `such` gelten zusätzlich `such.dienst_stumm`, `such.lauf_unbekannt`, `such.sitzung_fremd`, `such.kennung_fremd` und `such.kennung_unmessbar`. Die beiden letzten gehören zur Peer-Prüfung des Such-Sockets unter macOS (Vertrag 4, Nachtrag 21.11.2026): `such.kennung_fremd`, wenn `getpeereid` für die Verbindung eine andere euid meldet als die des Such-Prozesses, `such.kennung_unmessbar`, wenn `getpeereid` scheitert. Die Form der Zeile bleibt gleich (keine uid in der Zeile). Die Vorsilbe muss das Feld `kanal` sein: `such.*` gilt nur bei `kanal` `such`. `stelle` und `weiterreicher` haben heute keine eigenen Gründe, nur die `pk.*`. Jeder andere Grund (unbekannt, falsche Vorsilbe, eine Zeichenfolge der früheren Liste `peer.*`) ist `form_falsch` im Prüfer und `feld_ungueltig:grund` beim Schreiben; die Prüfung des Grundes hängt vom Feld `kanal` ab, nicht umgekehrt.
 - **Eine Zeile je abgewiesene Verbindung.** Eine Begrenzung bei einer Flut gleichartiger Abweisungen legt dieser Vertrag nicht fest (Abschnitt 7).
-- **Quelle.** Die Zeile steht in der Kette der Quelle, die der Aufrufer nennt (`gateway`, `stelle`, `brain`, `halter`, `ordnermarke` oder `vorgabe` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; alt: ohne `vorgabe`)), über dasselbe Anhängen wie jede andere Zeilenart (Abschnitt 5.3).
+- **Quelle.** Die Zeile steht in der Kette der Quelle, die der Aufrufer nennt (`gateway`, `stelle`, `brain`, `halter`, `ordnermarke`, `vorgabe`, `anker` oder `ausrollen` (`vorgabe` seit 04.12.2026, Abschnitt 6.10; `anker` und `ausrollen` seit 08.12.2026, Abschnitt 6.11; alt: ohne `anker` und `ausrollen`, davor ohne `vorgabe`)), über dasselbe Anhängen wie jede andere Zeilenart (Abschnitt 5.3).
 
 **Bibliothek.** `Abgewiesen` hat die Felder `zeit_ms: i64`, `grund`, `kanal` (je `String`) und `route`, `sitzung` (je `Option<String>`).
 
@@ -598,7 +599,7 @@ Alle vier Arten schreibt die Stelle in die Kette der Quelle `stelle`; jede ist F
 | `aufrufer` | `kern`, `hub`, `mensch`, `agent`, `takt` oder `unbekannt` (Vertrag 6, Abschnitt 3) |
 | `ergebnis` | genau `abgelehnt` |
 | `grund` | Code der Ablehnung in Schlüsselform |
-| `vorgang` | `mcp.anfragen`, `mcp.entscheiden`, `mcp.einloesen`, `mcp.offene`, `mcp.stand`, `ablauf.pruefen`, `person.pseudonym` oder `worker.anfordern` (Vertrag 6, Abschnitte 4 und 14; die letzten zwei seit dem Nachtrag vom 27.11.2026). Der Name `sitzung.starten` steht hier nie: Eine abgelehnte Startanfrage heißt `sitzung.abgelehnt` |
+| `vorgang` | `mcp.anfragen`, `mcp.entscheiden`, `mcp.einloesen`, `mcp.offene`, `mcp.stand`, `ablauf.pruefen`, `person.pseudonym`, `worker.anfordern` oder `entwurf.abnehmen` (Vertrag 6, Abschnitte 4, 14 und 16; `person.pseudonym` und `worker.anfordern` seit dem Nachtrag vom 27.11.2026, `entwurf.abnehmen` seit dem 08.12.2026). Der Name `sitzung.starten` steht hier nie: Eine abgelehnte Startanfrage heißt `sitzung.abgelehnt` |
 
 - **Geschlossene Form.** Genau die genannten Felder je Art, kein weiteres. Ein Zusatzfeld lehnt der Prüfer ab, auch `vorschau`, `argumente`, ein Feld mit einem Personennamen und ein Feld mit einem Pfad (A12, A104). Ein fehlendes Feld lehnt er ebenso ab. Die Zeile nennt kein Argument, keine Vorschau, keinen Namen und keinen Pfad; die Person steht nur als Pseudonym, ein Argument nur als `digest` (Vertrag 6, Abschnitt 7).
 - **Kopplungen, die der Prüfer prüft.** `ergebnis` folgt aus `aktionsname` bei den drei Arten mit festem Ergebnis. Bei `mcp.schreibaufruf` sind `entscheidend` und `zeit_entscheidung` beide gesetzt oder beide `null`; `eingeloest` und `abgelehnt` tragen einen Entscheidenden, `ohne_freigabe` trägt keinen, und `abgelaufen` darf beides sein (Vertrag 6, Abschnitt 7.1). Bei den Sitzungszeilen ist `grund` genau dann `null`, wenn die Sitzung gestartet ist.
@@ -674,6 +675,66 @@ Anforderungen: A27 (alter und neuer Wert als Prüfsumme), A102 (Kette), A104 (ke
 - **Verhältnis zu 6.6.** `regel.geaendert` und `regel.abgelehnt` bleiben die Zeilen für Dateien, die über `setzen` geprüft werden. Die Firmenvorgabe ist keine solche Datei; sie bekommt darum eigene Aktionsnamen statt eines weiteren Werts von `ebene`. Ändert ein angemeldeter Admin eine Admin-Option im Admin-Bereich der Oberfläche (A195), gilt 6.6 mit `handelnd`, nicht dieser Abschnitt. `vorgabe.geladen` und `vorgabe.abgelehnt` gelten nur für das Laden der Datei, die die IT der Firma ablegt.
 
 **Bibliothek und Prüfen.** Noch nicht gebaut. Bis zum Bau des Schreibers stehen beide Arten im Register (Abschnitt 3) in der Gruppe „angemeldet, Form noch nicht geprüft“; `kette pruefe` prüft sie bis dahin nur als Kettenglieder der Fassung 2. Mit dem Bau kommen sie in die Gruppe „geschlossene Form, hier geprüft“, mit einer Formprüfung nach dem Muster von `regel_form` und mit Fällen in `faelle/pruefe.json`: beide Arten gültig; jedes fehlende Feld; ein zusätzliches Feld `handelnd` oder `schluessel`; `code` bei `vorgabe.geladen`; `neu` gleich `alt` bei `vorgabe.geladen`; `neu` `null` bei `vorgabe.geladen`; ein Code, der nicht die Schlüsselform hat.
+
+### 6.11 Die Zeilen des Freigabe-Ankers
+
+Stand 08.12.2026 (Bau des Freigabe-Ankers, Schnitt 2; Vorschlag in `rust/spec/freigabe-anker/README.md`, Abschnitt 13). Der Anker-Dienst und der Ausroller schreiben drei Arten in je eine eigene Kette. Der Vertrag des Ankers legt fest, wann eine Zeile entsteht; dieser Abschnitt legt fest, was der Prüfer der Kette von ihr verlangt.
+Anforderungen: A102 (Kette), A12 (Personen nur als Pseudonym), A104 (keine Begründung, kein Pfad, kein Name in der Zeile).
+
+```
+{"aktion":"ausrollen","aktionsname":"kern.bestaetigt","begruendung_sha256":"<64 hex>","ergebnis":"bestaetigt","fassung":2,"handelnd":"orchestrator","kennung":"as-1799999000000-1","kern_fassung":42,"paket_sha256":"<64 hex>","person":null,"quelle":"<40 hex>","vorher":"<64 hex>","zeit":"2026-12-08T10:00:00.000Z"}
+{"aktion":"zurueck","aktionsname":"kern.ausgerollt","alt_paket_sha256":"<64 hex>","ergebnis":"ausgerollt","fassung":2,"kennung":"as-1799999000000-2","kern_fassung":40,"paket_sha256":"<64 hex>","vorher":"<64 hex>","zeit":"2026-12-08T10:00:00.000Z"}
+{"aktionsname":"kern.abgelehnt","code":"anker.rueckschritt","ergebnis":"abgelehnt","fassung":2,"kennung":null,"stelle":"dienst","vorgang":"kern.bestaetigen","vorher":"<64 hex>","zeit":"2026-12-08T10:00:00.000Z"}
+```
+
+- **Geschlossene Form.** `kern.bestaetigt` hat genau 13 Felder, `kern.ausgerollt` genau 10, `kern.abgelehnt` genau 9, je wie im Beispiel. Alle sind Fassung 2 mit `vorher` und `zeit` wie in Abschnitt 1.
+- **Werte.** `aktion` ist `ausrollen` oder `zurueck`. `kern_fassung` ist eine ganze Zahl ab 1. `paket_sha256`, `alt_paket_sha256` und `begruendung_sha256` sind 64 hex klein. `quelle` ist ein Commit mit 40 oder 64 hex klein. `kennung` hat die Form `^as-[0-9]{1,20}-[0-9]{1,20}$`; bei `kern.abgelehnt` darf sie `null` sein. `code` hat die Form `^anker\.[a-z_]{1,40}$`. `stelle` ist `dienst` oder `ausroller`. `vorgang` ist `kern.bestaetigen`, `kern.zurueck`, `kern.abbrechen` oder `ausrollen`.
+- **Kopplungen.** `ergebnis` folgt aus `aktionsname`. Bei `kern.bestaetigt` ist `handelnd` `orchestrator` mit `person` `null`, oder `mensch` mit einem Pseudonym `^ps_[0-9a-f]{32}$` in `person`.
+- **Quellen.** Der Dienst schreibt in die Quelle `anker` (Ordner `protokoll` des Dienstes, Dateien 0644), der Ausroller in die Quelle `ausrollen` (eigener Ordner unter root). Beide Quellen enthalten nur diese drei Arten; der Prüfer koppelt die Art aber nicht an die Quelle. Monate und Anker nach Abschnitt 5 (`anker.anker.jsonl`, `ausrollen.anker.jsonl`).
+- **Nicht gebunden.** Der Prüfer vergleicht `kennung`, `paket_sha256` und `kern_fassung` nicht zwischen den beiden Ketten. Das Gegenlesen über beide Ketten gehört dem Anker.
+
+**Bibliothek und Prüfen.** Gebaut 08.12.2026 (`anker_form` in `rust/crates/formate/src/kette/ankerzeilen.rs`). `kette pruefe` und `kette pruefe-quelle` melden `form_falsch`, wenn `aktionsname` eine der drei Arten ist und die Zeile nicht Fassung 2 ist oder von der Form oben abweicht. `anhaengen_zeile` und `anhaengen_zeilen` lehnen eine solche Zeile ab (`feld_ungueltig:zeile`). Eine unbekannte Quelle bleibt `feld_ungueltig:quelle`, eine Art außerhalb des Registers bleibt `form_falsch`.
+
+**Fälle.** Die Unit-Tests in `ankerzeilen.rs`: jede Art gültig, jedes fehlende und ein zusätzliches Feld, jeder falsche Wert, beide Quellen über `anhaengen_zeile` und `pruefe_quelle`. **Sichtbare Fälle** in `faelle/ankerzeilen.json` (Erzeuger `bau-faelle.mjs`, Nachschnitt des Freigabe-Ankers, OPEN 19 dort geschlossen), Abschnitte `zeile`, `pruefe` und `anhaengen`. `zeile`: jede Art gültig, in beiden Quellen; je Art ein Zusatzfeld und jedes fehlende Feld; jeder falsche Wert (`ergebnis`, `aktion`, `kern_fassung` 0, negativ, als Text, gebrochen, Hashes in Großbuchstaben, zu kurz oder `null`, `quelle` mit 39, 50 oder großen Ziffern, `kennung` `null`, ohne Präfix oder mit 21 Ziffern); die Kopplung von `handelnd` und `person`; `code` einer anderen Stelle, groß, zu lang oder `null`; `stelle` und `vorgang` außerhalb der Liste; die Nachbarform `kern.bestaetigte`. Jeder Fall steht in `pruefe` noch einmal als Zeile am Schreiber vorbei: grün genau dann, wenn der Schreiber sie annimmt, sonst `form_falsch`. Dazu `pruefe`: ohne `fassung` (`fassung_fehlt`), Fassung 3 (`form_falsch`), eine Kette aus allen drei Arten (grün) und dieselbe Kette mit geändertem `paket_sha256` (`kette_gebrochen`). `anhaengen`: der Dienst über einen Monatswechsel mit `anker.anker.jsonl`, der Ausroller in `ausrollen`, eine unbekannte Quelle (`feld_ungueltig:quelle`). Der Prüfer im Skript rechnet jeden Fall nach; seine Mutanten K1 (Zusatzfeld), K2 (Kopplung `handelnd`/`person`) und K3 (`kennung` `null` bei `kern.bestaetigt`) fängt je ein Fall.
+
+### 6.12 Die Zeile „Entwurf abgenommen“
+
+Stand 08.12.2026 (Entscheid des Orchestrators zum Auftrag „Entwurfsmarkierung im Betrieb“; Vorschlag aus Vertrag `export-tor`,
+Abschnitt 11, Annahme P1). Anforderungen: A78 (die Abnahme eines Ergebnisses wird protokolliert), A102 (Kette), A12 und A104 (kein
+Name, kein Pfad, kein Inhalt). Die Zeile entsteht, wenn ein Mensch ein Ergebnis eines Agenten abnimmt. Die Stelle schreibt sie beim
+Vorgang `entwurf.abnehmen` (Vertrag 6, Abschnitt 17) in die Kette der Quelle `stelle`, vor ihrer Antwort.
+
+```
+{"aktionsname":"entwurf.abgenommen","ergebnis":"abgenommen","fassung":2,"handelnd":"ps_00000000000000000000000000000e01","inhalt":"<64 hex>","vorher":"<64 hex>","zeit":"2026-12-08T10:00:00.000Z"}
+```
+
+| Feld | Wert |
+|---|---|
+| `aktionsname` | genau `entwurf.abgenommen` |
+| `ergebnis` | genau `abgenommen` |
+| `fassung` | genau `2` |
+| `handelnd` | Pseudonym `^ps_[0-9a-f]{32}$` des Menschen aus dem Nachweis (Vertrag `personenbezug`), nie `null` |
+| `inhalt` | sha256 hex klein über die Bytes des Ergebnisses, 64 Zeichen |
+| `vorher`, `zeit` | wie in Abschnitt 1 |
+
+- **Geschlossene Form.** Genau diese sieben Felder. Die Zeile nennt keine Sitzung, keinen Pfad, keinen Dateinamen und keinen Text
+  des Ergebnisses; das Ergebnis steht nur als sha256 (A12, A104). Ein achtes Feld oder ein fehlendes Feld ist `form_falsch`.
+- **Schreiber.** `stelle::Protokollzeile::EntwurfAbgenommen` in `rust/crates/stelle/src/zeile.rs`, geschrieben von der Hülle der
+  Stelle mit `formate::kette::anhaengen_zeilen` (Vertrag 6, Abschnitt 13.1). Die Referenz `exporttor::kennzeichnung::abnehmen` baut
+  dieselben Felder ohne `vorher` und `zeit`; sie schreibt keine Zeile.
+
+**Prüfen.** Die Art steht im Register (Abschnitt 3) in der Gruppe „geschlossene Form, hier geprüft“. `kette pruefe` und
+`kette pruefe-quelle` prüfen sie nach dem Schritt „`aktionsname` ist `ausgabe.gesperrt`“ in dieser Form (`entwurf_form` in
+`rust/crates/formate/src/kette/pruefen.rs`). Weicht die Zeile ab oder ist sie nicht Fassung 2, gilt `form_falsch`;
+`anhaengen_zeile` und `anhaengen_zeilen` lehnen sie ab (`feld_ungueltig:zeile`). Eine Nachbarform außerhalb des Registers, etwa
+`entwurf.abgenommene`, bleibt `form_falsch`.
+
+**Sichtbare Fälle** in `faelle/stellezeilen.json` (Erzeuger `bau-faelle.mjs`): die gültige Zeile; ein achtes Feld `sitzung` und ein
+Zusatzfeld `pfad`; ohne `inhalt` und ohne `handelnd`; `handelnd` `null` und als Name; `inhalt` in Großbuchstaben und mit 63 Ziffern;
+`ergebnis` `abgelehnt` und als Zahl; die Nachbarform `entwurf.abgenommene`; `vorgang.abgelehnt` mit dem Vorgang `entwurf.abnehmen`
+(grün) und `entwurf.abnahme` (rot); dazu ein Fall des allgemeinen Anhängens. Dazu die Unit-Tests
+`die_zeile_der_abnahme_hat_genau_ihre_form` und `die_ablehnung_einer_abnahme_nennt_ihren_vorgang` in `pruefen.rs` und die Fälle
+`entwurf-abnahme-*` von Vertrag 6.
 
 ## 7. Nicht in diesem Vertrag (folgt nach der Vorführung)
 

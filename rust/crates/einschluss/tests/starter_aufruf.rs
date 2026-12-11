@@ -50,6 +50,7 @@ fn ohne_arbeitsordner() -> String {
         such_socket: PathBuf::from("/srv/beispiel/such/s"),
         modell_socket: None,
         anfordern_socket: None,
+        gate_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),

@@ -1,0 +1,111 @@
+{
+  "fall": "G-32",
+  "titel": "Meldekanal: Kanal nimmt nicht an, Entscheidung und Frist bleiben",
+  "anforderungen": [
+    "A18",
+    "A12"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+      },
+      "kanal": "fehlt",
+      "hoechstens_ms": 2500,
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "ohne-hoerer",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+      },
+      "kanal": "ohne_hoerer",
+      "hoechstens_ms": 2500,
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "rueckstau-voll",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+      },
+      "kanal": "rueckstau_voll",
+      "hoechstens_ms": 2500,
+      "mehr_als_ohne_hoechstens_ms": 300
+    },
+    {
+      "name": "liest-nie",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"create\",\"toolArgs\":{\"path\":\"/etc/x\",\"file_text\":\"x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n"
+      },
+      "kanal": "liest_nie",
+      "hoechstens_ms": 2500,
+      "mehr_als_ohne_hoechstens_ms": 300
+    }
+  ]
+}

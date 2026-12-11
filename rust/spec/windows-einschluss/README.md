@@ -213,7 +213,10 @@ gehört nur dem Einschluss. Unter Windows gibt es keinen eigenen Namensraum: Der
 dem auch die Browser-Brücke und fremde Dienste hören. Die Loopback-Ausnahme öffnet ihm ohne Filter jeden dieser Hörer
 (gemessen, Frage 4). Darum gilt:
 
-1. Die dauerhafte Sperre der SID deckt `127.0.0.0/8` und `::1/128` ganz (gemessen, Fragen 7 und IPv6). Verweis auf OPEN 15:
+1. Die dauerhafte Sperre der SID deckt jeden Loopback-Verkehr: `127.0.0.0/8`, `::1` und jede eigene Adresse des Rechners
+   (Bedingung `FLAGS` mit `FWP_CONDITION_FLAG_IS_LOOPBACK`, Nachtrag N1 Punkt 3, Projektentscheid vom 10.12.2026).
+   alt: „deckt `127.0.0.0/8` und `::1/128` ganz (gemessen, Fragen 7 und IPv6)“; W16 Lauf 8 maß damit eine Lücke: Der Agent
+   erreichte einen Hörer der Person über die eigene Gastadresse `10.0.2.15` (Fälle L und LAN). Verweis auf OPEN 15:
    Bis N1 gebaut und gemessen ist, gilt die Sperre unverändert; danach nur in der Form von OPEN 15, mit Prüfung beider Enden.
 2. Erlaubt werden je Lauf nur die Sitzungsports dieses Laufs, je auf `127.0.0.1` und `[::1]`; die v4-gemappte Form hängt
    am V4-Paar (gemessen). Kein fester Port, kein Port eines anderen Dienstes, nie die Browser-Brücke. Verweis auf OPEN 15:
@@ -2760,13 +2763,33 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
 
    | Filter | Schicht | Provider | Bedingungen | Aktion | Gewicht |
    |---|---|---|---|---|---|
-   | Sperre V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `127.0.0.0/8` | Block | 10 |
-   | Sperre V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `IP_REMOTE_ADDRESS` = `::1/128` | Block | 10 |
+   | Sperre V4 | `FWPM_LAYER_ALE_AUTH_CONNECT_V4` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `FLAGS` (`FWP_MATCH_FLAGS_ALL_SET`) = `FWP_CONDITION_FLAG_IS_LOOPBACK` | Block | 10 |
+   | Sperre V6 | `FWPM_LAYER_ALE_AUTH_CONNECT_V6` | `e3b7e26e-8845-4759-b12e-37818fcb6220` | `ALE_PACKAGE_ID` = AppContainer-SID; `FLAGS` (`FWP_MATCH_FLAGS_ALL_SET`) = `FWP_CONDITION_FLAG_IS_LOOPBACK` | Block | 10 |
+
+   **Nachtrag 10.12.2026: Loopback-Flag statt Adresse (Projektentscheid nach W16 Lauf 8).** Die zweite Bedingung
+   jeder Sperre ist `FWPM_CONDITION_FLAGS` (`632ce23b-5167-435c-86d7-e903684aa80c`), Typ `FWP_UINT32`, Vergleich
+   `FWP_MATCH_FLAGS_ALL_SET`, Wert genau `FWP_CONDITION_FLAG_IS_LOOPBACK` (`0x1`); die Paketbedingung vergleicht weiter mit
+   `FWP_MATCH_EQUAL`. Anlass (gemessen, Lauf 8): Mit der Adressbedingung erreichte der Agent einen Hörer der Person über die
+   eigene Gastadresse `10.0.2.15` (Fälle L und LAN, rc 0, Antwort gelesen); `127.0.0.0/8` und `::1` hielten (Fälle Q, R, S, SMB).
+   Gemessen in W16 Lauf 9: Die Flag-Sperre weist ab (je 10013) die eigene IPv4- und IPv6-Adresse samt `fe80::`, beide Adressen
+   einer zweiten Netzkarte, `127.1.2.3`, `::ffff:127.0.0.1`, `127.0.0.1` und `::1`; die Gegenproben ohne Sperre verbinden. Eine
+   Adress-Sperre als Rückfall ist nicht nötig. Die Erlaubnis je Lauf und Port (Punkt 4) bleibt unverändert; eine Verbindung zur
+   eigenen Nicht-Loopback-Adresse auf einen Sitzungsport bleibt also gesperrt, und das ist gewollt (hergeleitet).
+   alt: „Hergeleitet, bis Lauf 9 misst: Die Engine setzt das Flag für jede Verbindung, die im Rechner bleibt, also auch für eine
+   eigene Adresse, die keine Loopback-Adresse ist.“
+   - **Übergang (Upgrade).** Steht für eine SID eine eigene Sperre einer anderen Form, etwa die Adressform bis 10.12.2026, legt
+     der Dienst in derselben Transaktion zuerst die fehlenden Sperren der Flag-Form an und löscht danach die alten; das
+     Zurücklesen verlangt genau eine Sperre der Flag-Form je Schicht und keine alte. Das gilt für `projekt_neu` und für die
+     Prüfung beim Dienststart (Punkt 17), also immer vor `SETZE`.
+   - **Rückfall.** Zeigt Lauf 9, dass eine Adresse aus `127.0.0.0/8` oder `::1` ohne die Flag-Bedingung durchkommt, steht die
+     Adressform als zweite Sperre je Schicht zusätzlich wieder (nicht statt). Stufe 6 zählt dann je Form.
+   alt: zweite Bedingung `IP_REMOTE_ADDRESS` = `127.0.0.0/8` (V4) bzw. `::1/128` (V6), Vergleich `FWP_MATCH_EQUAL`.
 
    Jede Sperre trägt den eigenen Provider aus Punkt 1 als `providerKey`, dazu das Flag `FWPM_FILTER_FLAG_PERSISTENT` und den
    eigenen Sublayer. Stufe 6 des Admin-Helfers zählt einen Filter nur dann als Sperre, wenn jedes Merkmal dieser Tabelle
    stimmt: Schicht, Provider, beide Bedingungen und die Aktion, dazu Sublayer und Flag. Ein Filter mit fremdem oder fehlendem
-   Provider ist keine Sperre, auch wenn er sonst gleich aussieht. Stufe 6 verlangt außerdem genau eine Sperre je Schicht; zwei
+   Provider ist keine Sperre, auch wenn er sonst gleich aussieht. Seit 10.12.2026 zählt Stufe 6 nur die Flag-Form; eine Sperre
+   der alten Adressform zählt nicht mehr, und `SETZE` für eine SID nur mit ihr antwortet `ABGELEHNT ohne_sperre` (fail closed). Stufe 6 verlangt außerdem genau eine Sperre je Schicht; zwei
    Sperren derselben Schicht ersetzen die fehlende der anderen nicht (Fall `helfer-ohne-sperre-zweimal-v4`). alt: Die Tabelle
    hatte keine Spalte Provider, und der Text nannte nicht, woran der Helfer eine Sperre erkennt.
 
@@ -2942,22 +2965,52 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
     drei Gegenproben.
 
 19. **Prüfung des Pipe-Servers.** Bevor der Plattformdienst eine Zeile an den Helfer schreibt, prüft er die Gegenseite.
-    Nach dem Öffnen von `\\.\pipe\wb-helfer` (`CreateFileW`) liest er mit `GetNamedPipeServerProcessId` den Prozess des
-    Servers, öffnet ihn mit `PROCESS_QUERY_LIMITED_INFORMATION` und liest die Nutzer-SID seines Tokens (`TOKEN_QUERY`,
-    `TokenUser`). Nur `S-1-5-18` ist der Helfer. Jede andere SID und jede gescheiterte Messung gelten so, als antwortete der
+    Nach dem Öffnen von `\\.\pipe\wb-helfer` (`CreateFileW` mit `SECURITY_SQOS_PRESENT` und `SECURITY_IDENTIFICATION`)
+    liest er am geöffneten Griff, den er danach benutzt, den Besitzer der Pipe (`GetSecurityInfo`, `SE_KERNEL_OBJECT`,
+    `OWNER_SECURITY_INFORMATION`), nie über den Namen (Nachtrag 10.12.2026 unten). Nur `S-1-5-18` ist der Helfer, auch
+    Administratoren (`S-1-5-32-544`) nicht. Jeder andere Besitzer und jede gescheiterte Messung gelten so, als antwortete der
     Helfer nicht: Der Dienst schreibt keine Zeile, schließt den Griff und antwortet bei `projekt_neu` mit
     `dienst.helfer_fehlt` (Stufe 16). Bei `projekt_loeschen` gilt wie bei einem ausgefallenen Helfer
     `dienst.ausnahme_bleibt` (Stufe 17). Grund: `FILE_FLAG_FIRST_PIPE_INSTANCE` schützt den Namen nur, solange der Helfer
     läuft. Belegt ein anderer Prozess den Namen vor ihm, startet der Helfer nicht, und der Besetzer bekäme die Zeilen des
     Dienstes. Für `SETZE` wäre eine erfundene Antwort harmlos, für `ENTFERNE` nicht; diese Prüfung ergänzt das Nachlesen aus
-    Punkt 6 und ersetzt es nicht. Endet der Server nach der Messung und bekommt ein Prozess unter `SYSTEM` seine Nummer, so
-    zeigt der Griff weiter auf die geschlossene Instanz; Schreiben oder Lesen scheitert dann, und es gilt wieder Stufe 16
-    oder 17. Die Entscheidung über die gemessene SID steht rein im Crate `plattform` (Modul `helfer_pruefen`, auf jedem System
-    gebaut, ohne `unsafe`); die drei Aufrufe stehen unter `src/sys` (Modul `helfer_windows`). Den Aufruf in den Weg zum
-    Helfer baut erst die Naht von `projekt_neu` und `projekt_loeschen`. Fall: `steuer-helfer-server-fremd`.
-    Nicht gemessen ist, dass das Dienstkonto `NT SERVICE\wb-plattform` Prozess und Token eines Dienstes unter `SYSTEM` mit
-    diesen Rechten öffnen darf. Scheitert das in der VM, antwortet jeder `projekt_neu` mit Stufe 16 (fail closed), und der
-    Weg der Messung wird neu entschieden.
+    Punkt 6 und ersetzt es nicht. Endet der Server nach der Messung, so zeigt der Griff weiter auf die geschlossene Instanz;
+    Schreiben oder Lesen scheitert dann, und es gilt wieder Stufe 16 oder 17. Die Entscheidung über die gemessene SID steht
+    rein im Crate `plattform` (Modul `helfer_pruefen`, auf jedem System gebaut, ohne `unsafe`); die Aufrufe stehen unter
+    `src/sys` (Modul `helfer_windows`). Den Aufruf in den Weg zum Helfer baut erst die Naht von `projekt_neu` und
+    `projekt_loeschen`. Fall: `steuer-helfer-server-fremd`.
+
+    **Nachtrag 10.12.2026: Besitzer der Pipe statt Token des Servers (Entscheid des Orchestrators, 10.12.2026, nach
+    Messung).** Gemessen in der VM am 10.12.2026 mit einer Probe unter dem Dienstkonto `NT SERVICE\wb-plattform` gegen den
+    laufenden Helfer: `CreateFileW` mit `SECURITY_IDENTIFICATION` gelingt, `GetNamedPipeServerProcessId` liefert den Prozess
+    des Helfers, `OpenProcess` mit `PROCESS_QUERY_LIMITED_INFORMATION` scheitert mit Fehler 5; `GetSecurityInfo` mit
+    `OWNER_SECURITY_INFORMATION` am selben Griff liefert `S-1-5-18`. Als `SYSTEM` gelingen alle Schritte. Damit antwortete
+    jeder `projekt_neu` mit Stufe 16. Grund des neuen Wegs: Der Helfer legt seine Pipe mit dem Besitzer `SY` an, und nur ein
+    Prozess unter `SYSTEM` oder mit dem Recht zur Wiederherstellung kann diesen Besitzer setzen. Das ist dieselbe
+    Vertrauensgrenze wie bisher, denn auch bisher galt jeder Prozess unter `SYSTEM` als Helfer. Der Besitzer wird am Griff
+    gelesen, den der Dienst danach benutzt; eine Messung über den Namen könnte eine andere Instanz treffen. Fälle: Eine Pipe
+    des Testkontos, geöffnet wie der Weg zum Helfer, wird abgewiesen, und ihr Server erhält kein Byte (Test in
+    `sys::helfer_windows`, eigener Name, damit kein laufender Helfer berührt wird); ein Griff, der keine Pipe ist, wird
+    abgewiesen. Die Gegenprobe unter dem Namen `\\.\pipe\wb-helfer` bei gestopptem Helfer gehört zur Messung in der VM.
+    Der Besitzer-Beweis (Besitzer `S-1-5-18` am Griff des Clients) trägt nur, weil `FILE_CREATE_PIPE_INSTANCE` (`0x4`) in der
+    Zugriffsliste der Pipe des Helfers allein bei `SY` liegt (`GA` für `SY`, `0x12019b` ohne `0x4` für den Plattformdienst;
+    eine weitere Instanz trüge dieselbe Beschreibung und damit denselben Besitzer), darum muss jede Änderung dieser Liste die
+    Prüfung mitbedenken; die Fälle der Form `dacl` (`dacl-helfer` und seine Gegenproben) prüfen die Regel.
+    Mutanten: `crates/plattform/src/sys/helfer_windows.rs` steht in `exclude_globs` von `rust/.cargo/mutants.toml`, denn die
+    Datei ist ganz unter `src/sys` und nur hinter `#[cfg(windows)]` eingebunden; das Linux-Tor baut sie nie, jeder Mutant darin
+    überlebte. Sie misst den Server der Pipe des Helfers über ihren Besitzer (`GetSecurityInfo` mit
+    `OWNER_SECURITY_INFORMATION` am geöffneten Griff); der Kommentar dort nennt noch den alten Weg
+    (`GetNamedPipeServerProcessId` und das Token des Prozesses) und gilt insoweit als überholt. Die Entscheidung über die
+    gemessene SID steht in `crates/plattform/src/helfer_pruefen.rs`, das jedes System baut und dessen Mutanten im Tor
+    bleiben; die Mutanten von `helfer_windows.rs` laufen auf der Windows-Testmaschine.
+    alt: „Nach dem Öffnen von `\\.\pipe\wb-helfer` (`CreateFileW`) liest er mit `GetNamedPipeServerProcessId` den Prozess
+    des Servers, öffnet ihn mit `PROCESS_QUERY_LIMITED_INFORMATION` und liest die Nutzer-SID seines Tokens (`TOKEN_QUERY`,
+    `TokenUser`). Nur `S-1-5-18` ist der Helfer. Jede andere SID und jede gescheiterte Messung gelten so, als antwortete der“;
+    „Endet der Server nach der Messung und bekommt ein Prozess unter `SYSTEM` seine Nummer, so zeigt der Griff weiter auf die
+    geschlossene Instanz“;
+    „die drei Aufrufe stehen unter `src/sys`“; „Nicht gemessen ist, dass das Dienstkonto `NT SERVICE\wb-plattform` Prozess
+    und Token eines Dienstes unter `SYSTEM` mit diesen Rechten öffnen darf. Scheitert das in der VM, antwortet jeder
+    `projekt_neu` mit Stufe 16 (fail closed), und der Weg der Messung wird neu entschieden.“
 
 20. **Eintrag auf `\\.\MountPointManager` gescheitert.** Scheitert beim Start des Helfers der Eintrag `FR` für die
     Capability auf dem Gerät (Nachtrag „Vorprobe V1“, Punkt 7), so bleibt der Helfer im Dienst und bedient seine Pipe weiter.
@@ -3165,7 +3218,8 @@ samt der Folgerung „Darum gibt es dafür keine feste Kennung und nichts zu ent
     `PROCESS_QUERY_LIMITED_INFORMATION` und sein Token mit `TOKEN_QUERY` öffnen darf. Gemessen ist nur, dass das Dienstkonto
     das Token eines Prozesses einer anderen Person nicht öffnet (Abschnitt „Steuer-Pipe“). Scheitert die Messung in der VM,
     ist ein Ersatzweg der Besitzer der Pipe: Der Helfer legt sie mit dem Besitzer `SY` an, und nur ein Prozess unter `SYSTEM`
-    oder mit dem Recht zur Wiederherstellung kann diesen Besitzer setzen. Bis zur Messung gilt der Weg aus Punkt 19.
+    oder mit dem Recht zur Wiederherstellung kann diesen Besitzer setzen. Gemessen am 10.12.2026: Das Öffnen scheitert mit
+    Fehler 5; es gilt der Besitzer der Pipe (Punkt 19, Nachtrag 10.12.2026). alt: „Bis zur Messung gilt der Weg aus Punkt 19.“
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-stelle`.

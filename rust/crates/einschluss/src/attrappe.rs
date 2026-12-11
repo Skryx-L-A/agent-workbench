@@ -31,6 +31,7 @@ pub fn fehlername(e: &io::Error) -> String {
         Some(2) => "ENOENT".to_owned(),
         Some(3) => "ESRCH".to_owned(),
         Some(13) => "EACCES".to_owned(),
+        Some(16) => "EBUSY".to_owned(),
         Some(20) => "ENOTDIR".to_owned(),
         Some(30) => "EROFS".to_owned(),
         Some(97) => "EAFNOSUPPORT".to_owned(),
@@ -415,6 +416,7 @@ pub fn lauf(args: &[String], aus: &mut dyn Write) -> Result<(), String> {
                 .and_then(|mut f| f.write_all(b"x")),
             |()| String::new(),
         ),
+        "umbenennen" => ergebnis(fs::rename(a(1)?, a(2)?), |()| String::new()),
         "liste" => ergebnis(fs::read_dir(a(1)?), |d| {
             let mut namen: Vec<String> = d
                 .flatten()
@@ -991,6 +993,25 @@ mod pruefungen_unix {
         assert_eq!(e(97), "EAFNOSUPPORT");
         assert_eq!(e(110), "ETIMEDOUT");
         assert_eq!(e(113), "EHOSTUNREACH");
+        assert_eq!(e(16), "EBUSY");
+    }
+
+    #[test]
+    fn the_probe_umbenennen_renames_and_names_the_error() {
+        let ordner = std::env::temp_dir().join(format!("einschluss-umb-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&ordner);
+        fs::create_dir_all(ordner.join("a")).expect("folder");
+        let probe = |von: &str, nach: &str| {
+            let mut aus = Vec::new();
+            let p = |n: &str| ordner.join(n).to_string_lossy().into_owned();
+            lauf(&["umbenennen".to_owned(), p(von), p(nach)], &mut aus).expect("probe");
+            String::from_utf8_lossy(&aus).into_owned()
+        };
+        assert_eq!(probe("a", "b"), "umbenennen: OK \n");
+        assert!(ordner.join("b").is_dir() && !ordner.join("a").exists());
+        assert_eq!(probe("a", "c"), "umbenennen: ERR ENOENT\n");
+        assert!(lauf(&["umbenennen".to_owned(), "x".to_owned()], &mut Vec::new()).is_err());
+        let _ = fs::remove_dir_all(&ordner);
     }
 }
 

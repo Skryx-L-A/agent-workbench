@@ -182,9 +182,15 @@ def signatur_gilt(obj, kids):
     return kid_ok and von_ok and ueber_ok
 
 
+def nur_transport(b):
+    """Mutant M-A52 (README 7.8): ein Bauschein ohne Signatur gilt, wenn der Transport rc 0 meldet."""
+    return (MUTANT == "M-A52" and isinstance(b, dict) and set(b) == {"daten", "transport"}
+            and isinstance(b["transport"], dict) and b["transport"].get("rc") == 0)
+
+
 def bauschein_form(b):
     d = b.get("daten") if isinstance(b, dict) else None
-    if not isinstance(d, dict) or set(d) != BAUSCHEIN_FELDER or set(b) != {"daten", "signatur"}:
+    if not isinstance(d, dict) or set(d) != BAUSCHEIN_FELDER or (set(b) != {"daten", "signatur"} and not nur_transport(b)):
         return False
     return (d["art"] == "bauschein" and d["fassung"] == 1 and isinstance(d["kern_fassung"], int)
             and d["kern_fassung"] >= 1 and ist_hex64(d["paket_sha256"]) and ist_hex64(d["anker_teile_sha256"]))
@@ -198,9 +204,10 @@ def pruefe_nachweis(lage, zustand, n, nonce, art, bezug):
     stamm = stamm_von(lage)
     if not isinstance(n, dict):
         raise Ablehnung("anker.nachweis_ungueltig")
-    if n.get("klasse") != "geraet" and not (MUTANT == "M-A17" and n.get("klasse") == "klick"):
+    if n.get("klasse") != "geraet" and not (MUTANT == "M-A17" and n.get("klasse") == "klick") \
+            and not (MUTANT == "M-A51" and n.get("klasse") == "ssh"):
         raise Ablehnung("anker.nachweis_klasse")
-    if n.get("klasse") == "klick":
+    if n.get("klasse") in ("klick", "ssh"):
         return n.get("person")
     g = stamm["geraete"].get(n.get("geraet"))
     if g is None or n.get("von") != n.get("geraet"):
@@ -378,13 +385,19 @@ def vorgang_bestaetigen(lage, zustand, rolle, e, zeilen):
     # Stufe 6 bis 17 (README 8.3)
     if not begruendung_ok(e["begruendung"]):
         raise Ablehnung("anker.begruendung")
-    paket_sha = paket_lesen(lage, e["paket"])
     schalter = stamm["orchestrator_bestaetigt"] or MUTANT == "M-A15"
+    # Stufe 7: ohne Nachweis kommt nur der Orchestrator bis zur Kopie (Befund N1 des Plattform-Reviews)
+    if "nachweis" not in e and MUTANT != "M-A50":
+        if rolle != "orchestrator":
+            raise Ablehnung("anker.nachweis_fehlt")
+        if not schalter:
+            raise Ablehnung("anker.mensch_noetig")
+    paket_sha = paket_lesen(lage, e["paket"])
     wer, person = berechtigung(lage, zustand, rolle, e, "kern.bestaetigen", paket_sha, schalter)
     b = e["bauschein"]
     if not bauschein_form(b):
         raise Ablehnung("anker.bauschein_form")
-    if not signatur_gilt(b, stamm["schluessel"]["bau"]):
+    if not signatur_gilt(b, stamm["schluessel"]["bau"]) and not nur_transport(b):
         raise Ablehnung("anker.signatur")
     d = b["daten"]
     if d["paket_sha256"] != paket_sha and MUTANT != "M-A3":
@@ -405,7 +418,11 @@ def vorgang_bestaetigen(lage, zustand, rolle, e, zeilen):
     wie_bestaetigt = bestaetigt is None or bestaetigt == d["anker_teile_sha256"] or MUTANT == "M-A37"
     if (wer == "orchestrator" and (d["anker_teile_sha256"] != zustand["laufend"]["anker_teile_sha256"]
                                    or not wie_bestaetigt) and MUTANT != "M-A16"):
-        raise Ablehnung("anker.mensch_noetig")
+        # Stufe 16: abweichend vom laufenden Stand braucht es den Menschen; gleich dem laufenden, aber nicht dem zuletzt
+        # bestätigten Stand stehen bestätigte Teile aus (R1)
+        if d["anker_teile_sha256"] != zustand["laufend"]["anker_teile_sha256"] or MUTANT == "M-A56":
+            raise Ablehnung("anker.mensch_noetig")
+        raise Ablehnung("anker.teile_ausstehend")
     return schein_ausstellen(lage, zustand, zeilen, "ausrollen", b, wer, person, e["begruendung"])
 
 
@@ -417,10 +434,15 @@ def schein_ausstellen(lage, zustand, zeilen, aktion, bauschein, wer, person, beg
     d = bauschein["daten"]
     ab = jetzt + stamm["wartefrist_ms"]
     # README 8.3 (kern.zurueck): ein Rückweg setzt die bestätigten Teile nur mit Menschen-Nachweis
+    schein = {"kennung": kennung, "aktion": aktion, "paket_sha256": d["paket_sha256"],
+              "kern_fassung": d["kern_fassung"], "ab_ms": ab, "bis_ms": ab + stamm["schein_frist_ms"]}
     if aktion != "zurueck" or wer == "mensch" or MUTANT == "M-A48":
+        # der Schein merkt sich den Wert davor; ein Abbruch gibt ihn zurück (README 8.3, kern.abbrechen)
+        schein["setzt_teile"] = True
+        if zustand["bestaetigt_teile"] is not None:
+            schein["teile_vorher"] = zustand["bestaetigt_teile"]
         zustand["bestaetigt_teile"] = d["anker_teile_sha256"]
-    zustand["scheine"].append({"kennung": kennung, "aktion": aktion, "paket_sha256": d["paket_sha256"],
-                               "kern_fassung": d["kern_fassung"], "ab_ms": ab, "bis_ms": ab + stamm["schein_frist_ms"]})
+    zustand["scheine"].append(schein)
     zeilen.append(zeile_kern("kern.bestaetigt", aktion=aktion, begruendung_sha256=sha(begruendung), handelnd=wer,
                              kennung=kennung, kern_fassung=d["kern_fassung"], paket_sha256=d["paket_sha256"],
                              person=person, quelle=d["quelle"]))
@@ -458,7 +480,7 @@ def vorgang_zurueck(lage, zustand, rolle, e, zeilen):
     bestaetigt = zustand["bestaetigt_teile"]
     if (wer == "orchestrator" and bestaetigt is not None and bestaetigt != treffer[0]["anker_teile_sha256"]
             and MUTANT != "M-A47"):
-        raise Ablehnung("anker.mensch_noetig")
+        raise Ablehnung("anker.mensch_noetig" if MUTANT == "M-A56" else "anker.teile_ausstehend")
     return schein_ausstellen(lage, zustand, zeilen, "zurueck", treffer[0]["bauschein"], wer, person, e["begruendung"])
 
 
@@ -468,10 +490,28 @@ def vorgang_abbrechen(lage, zustand, rolle, e, zeilen):
     for s in zustand["scheine"]:
         if s["kennung"] == e["kennung"] and s["kennung"] not in zustand["abbrueche"] and jetzt < s["ab_ms"]:
             zustand["abbrueche"].append(s["kennung"])
+            teile_freigeben(zustand)
             zeilen.append(zeile_kern("kern.abgelehnt", code="anker.abgebrochen", stelle="dienst",
                                      vorgang="kern.abbrechen"))
             return {"ok": True, "ergebnis": "abgebrochen", "kennung": s["kennung"]}
     raise Ablehnung("anker.schein_unbekannt")
+
+
+def teile_freigeben(zustand):
+    """Nach einem Abbruch (README 8.3, R1): vom jüngsten Schein an gibt jeder abgebrochene Schein, der die Teile gesetzt hat,
+    seinen Wert davor zurück; der erste nicht abgebrochene, der sie gesetzt hat, beendet den Gang."""
+    if MUTANT == "M-A53":
+        return
+    for s in reversed(zustand["scheine"]):
+        if not s.get("setzt_teile") and MUTANT != "M-A55":
+            continue
+        if s["kennung"] not in zustand["abbrueche"] and MUTANT != "M-A54":
+            return
+        zustand["bestaetigt_teile"] = s.get("teile_vorher")
+        s.pop("setzt_teile", None)
+        s.pop("teile_vorher", None)
+        if MUTANT == "M-A54":
+            return
 
 
 def vorgang_erteilen(lage, zustand, rolle, e, zeilen):

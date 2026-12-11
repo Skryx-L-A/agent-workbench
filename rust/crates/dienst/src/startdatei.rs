@@ -112,6 +112,9 @@ pub struct Lauf {
     /// "Modellwahl beim Start", point 3). With it the service decides the fallback of a start by the human; without it every start
     /// goes as it came.
     pub modellwahl_heim: Option<String>,
+    /// The duty file of the gate (optional, absolute path, Nachtrag 08.12.2026 "Entwurfsmarkierung"): the service reads the switch
+    /// `entwurfsmarkierung` from it at the start of each session. Without it the marking is off (default of A78).
+    pub pflichten: Option<String>,
     /// The most start identifiers the service keeps at once (Nachtrag 29.11.2026, `startkennung.rs`); 256 unless the start file
     /// lowers it (test mode only, 1 to 256).
     pub start_kennungen_max: usize,
@@ -122,6 +125,10 @@ pub struct Lauf {
 
 /// What the start file says, checked.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "four independent switches of the start file (mit_kind, deflate, pruefmodus, lauf.gate_kanal), no states of one machine"
+)]
 pub struct Startdatei {
     /// The folder of the socket (absolute, not `/`).
     pub ordner: String,
@@ -160,6 +167,9 @@ pub struct Startdatei {
     pub mit_kind: bool,
     /// The key `lauf`: several sessions (DI12). `None`: the single mode.
     pub lauf: Option<Lauf>,
+    /// The switch `lauf.gate_kanal` (section 22 point 1): every session of `Starten` gets the report channel of the gate. `false` when
+    /// the key is missing and always without `lauf`.
+    pub gate_kanal: bool,
     /// The channel name of the key `lokal` (DI-L11 point 1): the local way for viewers without the bridge, the Unix socket
     /// `ordner/<kanal>.sock` (Windows: the named pipe `\\.\pipe\<kanal>`). `None`: no local way.
     pub lokal: Option<String>,
@@ -368,6 +378,7 @@ pub fn pruefen(o: &Value) -> Result<Startdatei, StartFehler> {
         None => None,
         Some(l) => Some(lauf_lesen(l, pruefmodus)?),
     };
+    let gate_kanal = gate_kanal_lesen(o.get("lauf").and_then(|l| l.get("gate_kanal")))?;
     let (ordner, name) = socket_lesen(&o["socket"])?;
     let pfad = format!("{}/{name}", ordner.trim_end_matches('/'));
     if pfad.len() > SOCKET_PFAD_MAX {
@@ -433,9 +444,20 @@ pub fn pruefen(o: &Value) -> Result<Startdatei, StartFehler> {
         sid,
         mit_kind,
         lauf,
+        gate_kanal,
         lokal,
         einschluss,
     })
+}
+
+/// `lauf.gate_kanal` (section 22 point 1): `true` or `false`, missing is `false`; every other value is exit code 2. Read from the start file
+/// only, never from a request, `lauf.json` or the settings file.
+fn gate_kanal_lesen(wert: Option<&Value>) -> Result<bool, StartFehler> {
+    match wert {
+        None => Ok(false),
+        Some(Value::Bool(b)) => Ok(*b),
+        Some(_) => ungueltig("lauf.gate_kanal muss true oder false sein"),
+    }
 }
 
 /// A path of the key `lauf`: text of 1 to 4096 bytes, no NUL, absolute.
@@ -522,9 +544,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "einschluss_probelauf",
                 "halter_eingerichtet",
                 "firmendatei",
+                "pflichten",
                 "modellwahl",
                 "start_kennungen_max",
                 "start_kennungen_frist_ms",
+                "gate_kanal",
             ]
             .contains(&k.as_str())
             // Nachtrag "Modellwahl beim Start", point 2: a shorter deadline in the test build only
@@ -550,6 +574,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let vorgabe_helfer = lauf_pfad_wahl(karte, "vorgabe_helfer")?;
     let protokoll = lauf_pfad_wahl(karte, "protokoll")?;
     let firmendatei = lauf_pfad_wahl(karte, "firmendatei")?;
+    let pflichten = lauf_pfad_wahl(karte, "pflichten")?;
     let einschluss_probelauf = datum_wahl(karte, "einschluss_probelauf")?;
     let halter_eingerichtet = datum_wahl(karte, "halter_eingerichtet")?;
     let Some(env) = env_ok(&karte["env"]) else {
@@ -631,6 +656,7 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         firmendatei,
         start_frist_ms,
         modellwahl_heim,
+        pflichten,
         start_kennungen_max,
         start_kennungen_frist_ms,
     })
@@ -1597,6 +1623,51 @@ mod tests {
         }));
     }
 
+    /// Section 22 point 1: `lauf.gate_kanal` is `true` or `false`, missing is `false`; every other value is exit code 2 with the line of
+    /// the contract. Without `lauf` there is no switch.
+    #[test]
+    fn lauf_gate_kanal_nur_wahrheitswert_und_fehlt_als_false() {
+        let mit_schalter = |wert: Option<Value>| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                if let Some(w) = wert {
+                    l["gate_kanal"] = w;
+                }
+                o.insert("lauf".into(), l);
+            })
+        };
+        assert!(!mit_schalter(None).expect("ok").gate_kanal);
+        assert!(!mit_schalter(Some(json!(false))).expect("ok").gate_kanal);
+        assert!(mit_schalter(Some(json!(true))).expect("ok").gate_kanal);
+        for schlecht in [
+            json!(1),
+            json!(0),
+            json!("true"),
+            json!(null),
+            json!([]),
+            json!({}),
+        ] {
+            match mit_schalter(Some(schlecht.clone())) {
+                Err(f) => {
+                    assert_eq!(f.code, 2, "{schlecht}");
+                    assert_eq!(
+                        f.text, "Startdatei ungueltig: lauf.gate_kanal muss true oder false sein",
+                        "{schlecht}"
+                    );
+                }
+                Ok(_) => panic!("accepted {schlecht}"),
+            }
+        }
+        let Ok(ohne_lauf) = mit(|_| {}) else {
+            panic!("valid");
+        };
+        assert!(!ohne_lauf.gate_kanal);
+        // the key belongs into `lauf`, not to the top level
+        rot(&ohne_kind(|o| {
+            o.insert("gate_kanal".into(), json!(true));
+        }));
+    }
+
     #[test]
     fn lauf_schluessel_und_werte() {
         let mit_lauf = |f: &dyn Fn(&mut Value)| {
@@ -1645,6 +1716,38 @@ mod tests {
         }
         assert!(mit_lauf(&|l| l["groesse"] = json!([2, 1])).is_ok());
         assert!(mit_lauf(&|l| l["groesse"] = json!([1000, 1000])).is_ok());
+    }
+
+    /// `lauf.pflichten` (Nachtrag 08.12.2026 "Entwurfsmarkierung"): optional, an absolute path, nothing else.
+    #[test]
+    fn lauf_pflichten_optional_und_absolut() {
+        let mit_lauf = |f: &dyn Fn(&mut Value)| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                f(&mut l);
+                o.insert("lauf".into(), l);
+            })
+        };
+        let l = mit_lauf(&|_| {}).expect("ok").lauf.expect("lauf");
+        assert_eq!(l.pflichten, None);
+        let l = mit_lauf(&|l| l["pflichten"] = json!("/etc/werkbank/pflichten.json"))
+            .expect("ok")
+            .lauf
+            .expect("lauf");
+        assert_eq!(l.pflichten.as_deref(), Some("/etc/werkbank/pflichten.json"));
+        for schlecht in [
+            json!("relativ"),
+            json!(""),
+            json!(1),
+            json!(null),
+            json!("/a\u{0}b"),
+        ] {
+            let e = mit_lauf(&|l| l["pflichten"] = schlecht.clone());
+            assert!(
+                format!("{e:?}").contains("lauf.pflichten muss ein absoluter Pfad sein"),
+                "{schlecht}: {e:?}"
+            );
+        }
     }
 
     #[test]

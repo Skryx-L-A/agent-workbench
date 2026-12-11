@@ -5,7 +5,10 @@ Aufruf: python3 -I rust/spec/freigabe-anker/bau-faelle.py
 Die Erwartungen stehen hier von Hand, je Fall aus dem Vertragstext. `pruefen.py` rechnet sie mit dem Referenzmodell
 (`referenz.py`) nach; dieser Erzeuger importiert das Modell nicht, damit beide unabhängig bleiben.
 Jeder Fall trägt `gebaut: false`: Es gibt noch keinen Bau. Formen und Felder: README, Abschnitt 11.
+Dazu `ankerstamm-beispiele.json` (OPEN 12): Ankerstämme in echter Form mit dem Urteil von Code (`gueltig`) und Schema
+(`schema`), von Hand gesetzt.
 """
+import base64
 import copy
 import hashlib
 import json
@@ -221,6 +224,10 @@ fall("bestaetigen-mensch-geraet", "Prozess der Person mit Geräte-Nachweis (Anwe
      ok_bestaetigt())
 fall("bestaetigen-worker", "Worker als Person ohne Nachweis: kein Orchestrator", "dienst", basis(),
      {"peer": PERSON, "anfrage": bestaetigen()}, abgelehnt("anker.nachweis_fehlt"))
+lage = basis()
+lage["pakete"][EINGANG]["verweis"] = True
+fall("bestaetigen-worker-vor-kopie", "Worker ohne Nachweis, Paketpfad ein Verweis: das Konto zählt vor der Kopie",
+     "dienst", lage, {"peer": PERSON, "anfrage": bestaetigen()}, abgelehnt("anker.nachweis_fehlt"))
 fall("bestaetigen-feld-aufrufer", "Worker nennt sich im Feld aufrufer Orchestrator; die Form ist geschlossen", "dienst",
      basis(), {"peer": PERSON, "anfrage": bestaetigen(aufrufer="orchestrator")}, abgelehnt("anker.eingabe_ungueltig"))
 fall("bestaetigen-orchestrator-eingeschlossen", "Prozess des Orchestrator-Kontos in einem Einschluss (Sandbox, "
@@ -273,6 +280,10 @@ fall("bestaetigen-ankerteile-mit-nachweis", "Teile des Ankers geändert, mit Ger
                                            nachweis=nachweis("kern.bestaetigen", P42), nonce=NONCE)}, ok_bestaetigt())
 fall("bestaetigen-nachweis-klick", "Nachweis der Klasse klick (Klick in der Ansicht) gilt am Anker nicht", "dienst",
      basis(), {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, klasse="klick"),
+                                                      nonce=NONCE)}, abgelehnt("anker.nachweis_klasse"))
+fall("bestaetigen-nachweis-ssh", "Nachweis der Klasse ssh (SSH-Sitzung mit Terminal, auch von einer Maschine des Betriebs) "
+     "gilt am Anker nicht (README 5.7)", "dienst",
+     basis(), {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, klasse="ssh"),
                                                       nonce=NONCE)}, abgelehnt("anker.nachweis_klasse"))
 fall("bestaetigen-nachweis-ohne-anwesenheit", "Gerät meldet keine Anwesenheit (UP fehlt)", "dienst", basis(),
      {"peer": PERSON, "anfrage": bestaetigen(nachweis=nachweis("kern.bestaetigen", P42, up=False), nonce=NONCE)},
@@ -338,6 +349,12 @@ fall("bestaetigen-paket-verweis", "Paketpfad ist ein Verweis", "dienst", lage, {
 b = bauschein(42)
 del b["daten"]["quelle"]
 fall("bestaetigen-bauschein-form", "Bauschein ohne Feld quelle", "dienst", basis(),
+     {"peer": ORCH, "anfrage": bestaetigen(bauschein=b)}, abgelehnt("anker.bauschein_form"))
+b = bauschein(42)
+del b["signatur"]
+b["transport"] = {"weg": "ssh", "rc": 0}
+fall("bestaetigen-fernbau-nur-rc", "Bau auf einer anderen Maschine: Bauschein ohne Signatur des Bau-Schlüssels, nur mit "
+     "rc 0 des Transports (README 7.8)", "dienst", basis(),
      {"peer": ORCH, "anfrage": bestaetigen(bauschein=b)}, abgelehnt("anker.bauschein_form"))
 lage = basis()
 lage["stamm"]["wartefrist_ms"] = 900000
@@ -693,7 +710,7 @@ lage["zustand"]["bestaetigt_teile"] = TEILE_B
 fall("bestaetigen-ankerteile-zurueckgesetzt", "Ein Mensch bestätigte zuletzt neue Ankerteile; der laufende Stand trägt "
      "noch die alten. Der Orchestrator allein bestätigt einen Stand mit den alten Teilen (Rücknahme ohne Menschen)",
      "dienst", lage, {"peer": ORCH, "anfrage": bestaetigen(paket="kern-43", bauschein=bauschein(43, teile=TEILE_ALT))},
-     abgelehnt("anker.mensch_noetig"))
+     abgelehnt("anker.teile_ausstehend"))
 lage = basis()
 lage["zustand"]["bestaetigt_teile"] = TEILE_A
 fall("bestaetigen-ankerteile-wie-bestaetigt", "Laufender und zuletzt bestätigter Stand haben dieselben Ankerteile: der "
@@ -862,7 +879,7 @@ def zurueck_fall(name, text, bestaetigt, vor_teile, peer, erwartet_antwort, nach
 
 zurueck_fall("zurueck-bestaetigt-anders", "Ein Mensch bestätigte zuletzt neue Ankerteile; Vorgänger und laufender Stand "
              "tragen noch die alten. Der Orchestrator allein nimmt den Rückweg auf die alten Teile (Umweg um Schritt 16)",
-             TEILE_B, TEILE_A, ORCH, abgelehnt("anker.mensch_noetig"), TEILE_B)
+             TEILE_B, TEILE_A, ORCH, abgelehnt("anker.teile_ausstehend"), TEILE_B)
 zurueck_fall("zurueck-wie-bestaetigt", "Gegenprobe: Vorgänger, laufender und zuletzt bestätigter Stand haben dieselben "
              "Teile; der Orchestrator geht allein zurück, die bestätigten Teile bleiben", TEILE_A, TEILE_A, ORCH,
              ok_bestaetigt(), TEILE_A)
@@ -874,6 +891,63 @@ zurueck_fall("zurueck-vorgaenger-teil-geaendert", "Gegenprobe: ein Teil des Vorg
 zurueck_fall("zurueck-mensch-setzt-bestaetigt", "Ein Mensch nimmt den Rückweg auf die alten Teile; er setzt die "
              "bestätigten Teile", TEILE_B, TEILE_A, PERSON, ok_bestaetigt(), TEILE_A,
              nachweis=nachweis("kern.zurueck", P40, nonce=NONCE_Z), nonce=NONCE_Z)
+
+# R1 (README 8.3, Entscheid des Vertragsinhabers vom 10.12.2026): ein Abbruch gibt die Teile frei, ein Ablauf nicht
+TEILE_C = sha("ankerteile c")
+
+
+def schein_eintrag(nr, ab, setzt=None, vorher=None, aktion="ausrollen"):
+    e = {"kennung": "as-%d-%d" % (LADEN, nr), "aktion": aktion, "paket_sha256": P42, "kern_fassung": 42, "ab_ms": ab,
+         "bis_ms": ab + FRIST}
+    if setzt:
+        e["setzt_teile"] = True
+        if vorher is not None:
+            e["teile_vorher"] = vorher
+    return e
+
+
+lage = basis()
+lage["pakete"]["kern-43"] = {"inhalt": inhalt(43), "regulaer": True, "verweis": False}
+lage["zustand"]["hoechste_fassung"] = 42
+lage["zustand"]["bestaetigt_teile"] = TEILE_B
+lage["zustand"]["schein_zaehler"] = 1
+lage["zustand"]["scheine"] = [schein_eintrag(1, JETZT - 2 * FRIST, setzt=True, vorher=TEILE_A)]
+fall("bestaetigen-schein-abgelaufen-teile", "Ein Mensch bestätigte neue Ankerteile; sein Schein lief ab, ohne dass er "
+     "ausgerollt wurde. Der Orchestrator allein bestätigt einen Stand mit den laufenden Teilen: der Ablauf gibt nichts frei, "
+     "der Grund sagt, dass ein Mensch bestätigen muss", "dienst", lage,
+     {"peer": ORCH, "anfrage": bestaetigen(paket="kern-43", bauschein=bauschein(43, teile=TEILE_A)),
+      "beobachte": ["bestaetigt_teile"]},
+     dict(abgelehnt("anker.teile_ausstehend"), zustand={"bestaetigt_teile": TEILE_B}))
+
+
+def abbruch_fall(name, text, scheine, abbrueche, kennung, vorher, nachher):
+    lage = basis()
+    lage["zustand"]["bestaetigt_teile"] = vorher
+    lage["zustand"]["schein_zaehler"] = len(scheine)
+    lage["zustand"]["scheine"] = scheine
+    lage["zustand"]["abbrueche"] = abbrueche
+    fall(name, text, "dienst", lage,
+         {"peer": ORCH, "anfrage": {"op": "kern.abbrechen", "kennung": kennung}, "beobachte": ["bestaetigt_teile"]},
+         {"antwort": {"ok": True, "ergebnis": "abgebrochen", "kennung": kennung},
+          "zeilen": ["kern.abgelehnt:anker.abgebrochen"], "zustand": {"bestaetigt_teile": nachher}})
+
+
+WARTET = JETZT + 60000
+abbruch_fall("abbrechen-teile-frei", "Der Orchestrator bricht den wartenden Schein eines Menschen mit neuen Ankerteilen ab: "
+             "die Teile davor gelten wieder", [schein_eintrag(1, WARTET, setzt=True, vorher=TEILE_A)], [],
+             "as-%d-1" % LADEN, TEILE_B, TEILE_A)
+abbruch_fall("abbrechen-frueher-schein", "Ein späterer, noch gültiger Schein setzte die Teile danach: der Abbruch des "
+             "früheren ändert sie nicht",
+             [schein_eintrag(1, WARTET, setzt=True, vorher=TEILE_A), schein_eintrag(2, WARTET, setzt=True, vorher=TEILE_B)],
+             [], "as-%d-1" % LADEN, TEILE_C, TEILE_C)
+abbruch_fall("abbrechen-beide-scheine", "Der frühere Schein ist schon abgebrochen; der Abbruch des späteren gibt die Teile "
+             "vor beiden frei",
+             [schein_eintrag(1, WARTET, setzt=True, vorher=TEILE_A), schein_eintrag(2, WARTET, setzt=True, vorher=TEILE_B)],
+             ["as-%d-1" % LADEN], "as-%d-2" % LADEN, TEILE_C, TEILE_A)
+abbruch_fall("abbrechen-ohne-teile", "Der abgebrochene Schein (Rückweg des Orchestrators) setzte keine Teile: sie bleiben",
+             [schein_eintrag(1, WARTET, aktion="zurueck")], [], "as-%d-1" % LADEN, TEILE_B, TEILE_B)
+abbruch_fall("abbrechen-teile-null", "Vor dem abgebrochenen Schein war nichts bestätigt: der Wert wird wieder null",
+             [schein_eintrag(1, WARTET, setzt=True)], [], "as-%d-1" % LADEN, TEILE_B, None)
 
 for name, plattform, befehl, text in (
         ("pruefbefehl-hook-nohup", "linux", "/usr/bin/nohup werkbank-gate", "über nohup"),
@@ -1043,7 +1117,99 @@ MUTANTEN = [
                                                                      "pruefbefehl-hook-ausserhalb-kernordner",
                                                                      "pruefbefehl-hook-wscript",
                                                                      "pruefbefehl-installationsordner-anders"]),
+    ("M-A50", "Konto ohne Nachweis erst nach der Kopie des Pakets geprüft", ["bestaetigen-worker-vor-kopie"]),
+    ("M-A51", "Eine SSH-Sitzung mit Terminal zählt als Mensch", ["bestaetigen-nachweis-ssh"]),
+    ("M-A52", "Ein Bauschein ohne Signatur gilt, wenn der Transport rc 0 meldet", ["bestaetigen-fernbau-nur-rc"]),
+    ("M-A53", "Abbruch gibt die gesetzten Teile nicht frei", ["abbrechen-teile-frei"]),
+    ("M-A54", "Abbruch gibt die Teile frei, auch wenn ein späterer, noch gültiger Schein sie gesetzt hat",
+     ["abbrechen-frueher-schein"]),
+    ("M-A55", "Abbruch eines Scheins, der nichts gesetzt hat, ändert die Teile", ["abbrechen-ohne-teile"]),
+    ("M-A56", "Abweichung von bestaetigt_teile meldet anker.mensch_noetig statt anker.teile_ausstehend",
+     ["bestaetigen-schein-abgelaufen-teile", "bestaetigen-ankerteile-zurueckgesetzt", "zurueck-bestaetigt-anders"]),
 ]
+
+
+# ------------------------------------------------------------------ Beispiele des Ankerstamms (OPEN 12)
+
+def b64(name, laenge=32):
+    roh = hashlib.sha256(("schluessel " + name).encode()).digest()
+    return base64.b64encode((roh * 2)[:laenge]).decode()
+
+
+def stamm_echt(plattform="linux"):
+    s = copy.deepcopy(basis(plattform)["stamm"])
+    s["schluessel"] = {rolle: {k: b64(k) for k in kids} for rolle, kids in s["schluessel"].items()}
+    s["geraete"] = {g: {"person": e["person"], "schluessel": b64(g)} for g, e in s["geraete"].items()}
+    return s
+
+
+BEISPIELE = []
+
+
+def beispiel(name, gueltig, schema, aendern=None, plattform="linux"):
+    st = stamm_echt(plattform)
+    if aendern:
+        aendern(st)
+    BEISPIELE.append({"name": name, "gueltig": gueltig, "schema": schema, "stamm": st})
+
+
+def setze(pfad, wert):
+    def f(st):
+        ziel = st
+        for t in pfad[:-1]:
+            ziel = ziel[t]
+        ziel[pfad[-1]] = wert
+    return f
+
+
+def ohne(feld):
+    return lambda st: st.pop(feld)
+
+
+# gültig: Code und Schema nehmen an
+beispiel("grund", True, True)
+beispiel("windows", True, True, plattform="windows")
+beispiel("macos", True, True, plattform="macos")
+beispiel("ohne-geraete", True, True, setze(["geraete"], {}))
+beispiel("schalter-aus", True, True, setze(["orchestrator_bestaetigt"], False))
+beispiel("gesperrt-hex", True, True, setze(["gesperrt"], [sha("altes paket")]))
+beispiel("zahl-grenze", True, True, setze(["wartefrist_ms"], 2 ** 53 - 1))
+# ungültig in der Form: Code und Schema lehnen ab
+beispiel("ohne-origin", False, False, ohne("origin"))
+beispiel("zusatzfeld", False, False, setze(["kommentar"], "x"))
+beispiel("fassung-2", False, False, setze(["fassung"], 2))
+beispiel("fassung-text", False, False, setze(["fassung"], "1"))
+beispiel("plattform-unbekannt", False, False, setze(["plattform"], "freebsd"))
+beispiel("schalter-text", False, False, setze(["orchestrator_bestaetigt"], "true"))
+beispiel("arten-zahl", False, False, setze(["freigabe_arten"], ["werkzeug.befehl", 7]))
+beispiel("schluessel-kurz", False, False, setze(["schluessel", "bau", "bau-1"], b64("bau-1", 31)))
+beispiel("schluessel-lang", False, False, setze(["schluessel", "bau", "bau-1"], b64("bau-1", 33)))
+beispiel("schluessel-ohne-auffuellung", False, False, setze(["schluessel", "bau", "bau-1"], b64("bau-1").rstrip("=")))
+beispiel("schluessel-restbits", False, False, setze(["schluessel", "anker", "anker-1"], b64("anker-1")[:42] + "B="))
+beispiel("schluessel-dritte-rolle", False, False, setze(["schluessel", "gate"], {}))
+beispiel("schluessel-ohne-anker", False, False, lambda st: st["schluessel"].pop("anker"))
+beispiel("kid-leer", False, False, setze(["schluessel", "bau"], {"": b64("bau-1")}))
+beispiel("geraet-id-leer", False, False, setze(["geraete"], {"": {"person": PS, "schluessel": b64("g-1")}}))
+beispiel("geraet-person-name", False, False, setze(["geraete", "g-1", "person"], "beispielname"))
+beispiel("geraet-person-gross", False, False, setze(["geraete", "g-1", "person"], PS.upper().replace("PS_", "ps_")))
+beispiel("geraet-zusatzfeld", False, False, setze(["geraete", "g-1", "name"], "Telefon"))
+beispiel("geraet-ohne-schluessel", False, False, lambda st: st["geraete"]["g-1"].pop("schluessel"))
+beispiel("gesperrt-gross", False, False, setze(["gesperrt"], [sha("altes paket").upper()]))
+beispiel("gesperrt-kurz", False, False, setze(["gesperrt"], [sha("altes paket")[:63]]))
+beispiel("frist-negativ", False, False, setze(["schein_frist_ms"], -1))
+beispiel("frist-bruch", False, False, setze(["schein_frist_ms"], 1.5))
+beispiel("zahl-zu-gross", False, False, setze(["wartefrist_ms"], 2 ** 53))
+beispiel("rp-id-leer", False, False, setze(["rp_id"], ""))
+beispiel("origin-zahl", False, False, setze(["origin"], 443))
+# ungültig über die Form hinaus (3.1): nur der Code lehnt ab, das Schema nimmt an
+beispiel("schluessel-zwei-rollen", False, True, setze(["schluessel", "anker"], {"anker-1": b64("bau-1")}))
+beispiel("schluessel-zwei-kennungen", False, True, setze(["schluessel", "bau"], {"bau-1": b64("bau-1"),
+                                                                                  "bau-2": b64("bau-1")}))
+beispiel("geraet-wie-bauschluessel", False, True, setze(["geraete", "g-1", "schluessel"], b64("bau-1")))
+beispiel("arten-ausserhalb", False, True, setze(["orchestrator_arten"], ["export.kunde", "kern.alles"]))
+beispiel("konten-gleich", False, True, setze(["orchestrator_konto"], "anker"))
+beispiel("anker-konto-person", False, True, setze(["anker_konto"], "person"))
+beispiel("orchestrator-konto-root", False, True, setze(["orchestrator_konto"], "system"))
 
 
 def schreiben(pfad, wert):
@@ -1061,7 +1227,9 @@ def main():
         schreiben(HIER / "erwartet" / (name + ".json"), ERWARTET[name])
     schreiben(HIER / "mutanten.json",
               {"fassung": 1, "mutanten": [{"id": m, "aenderung": t, "faengt": f} for m, t, f in MUTANTEN]})
-    print("%d Fälle, %d Mutanten geschrieben" % (len(FAELLE), len(MUTANTEN)))
+    schreiben(HIER / "ankerstamm-beispiele.json", {"fassung": 1, "beispiele": BEISPIELE})
+    print("%d Fälle, %d Mutanten, %d Beispiele des Ankerstamms geschrieben" % (len(FAELLE), len(MUTANTEN),
+                                                                               len(BEISPIELE)))
     return 0
 
 

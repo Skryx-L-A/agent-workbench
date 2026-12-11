@@ -7,6 +7,9 @@
 //!
 //! A panic is answered by a panic hook, not by `catch_unwind` (section 5.1): the hook runs before the stack unwinds and also
 //! before an abort, so the answer is the same with `panic = "unwind"` and with `panic = "abort"`.
+//!
+//! With `--melden <ort>` the program sends one line to the report channel after it wrote its answer (section 15.3,
+//! [`melden`]). The watch and the panic hook never send.
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
@@ -20,10 +23,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::aufruf::{self, Art, Aufruf};
-use crate::ausgabe::Ausgang;
+use crate::ausgabe::{self, Ausgang};
 use crate::code::Code;
 use crate::eingabe::{self, Format};
 use crate::kern;
+use crate::melden;
 use crate::pruefen;
 use crate::regeln::{self, Regeln};
 use crate::sys;
@@ -60,26 +64,38 @@ pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
             stderr: String::new(),
             rc_verloren: 0,
         }),
-        Aufruf::Pruefen { ordner } => schreiben(&pruefen::pruefen(Path::new(&ordner))),
+        Aufruf::Pruefen { ordner, melden } => {
+            schreiben(&pruefen::pruefen(Path::new(&ordner), melden.as_deref()))
+        }
         Aufruf::Pruefe {
             format,
             art,
             regeln,
+            melden,
         } => {
             let ende = start + FRIST;
-            if art == Art::Vor {
+            let (rc, zeile) = if art == Art::Vor {
                 let _ = PANIK_ANTWORT.set(Ausgang::fehler(format, Code::Intern));
                 waechter(ende, Ausgang::fehler(format, Code::Frist));
                 let ausgang = entscheiden(format, regeln.as_deref());
-                abschliessen(&ausgang)
+                (abschliessen(&ausgang), ausgang.stderr)
             } else {
                 // `nach` and `start`: read stdin up to the limit and the end in time, drop it, rc 0 without output; a
-                // panic too ends that way.
+                // panic too ends that way. The report line says only that the event was seen (section 15.3, point 1).
                 let _ = PANIK_ANTWORT.set(Ausgang::still());
                 waechter(ende, Ausgang::still());
                 let _ = begrenzt(io::stdin().lock(), eingabe::GRENZE);
-                abschliessen(&Ausgang::still())
+                let name = if art == Art::Start {
+                    "gate.start"
+                } else {
+                    "gate.nach"
+                };
+                (abschliessen(&Ausgang::still()), ausgabe::gesehen(name))
+            };
+            if let Some(ort) = melden {
+                melden::senden(&ort, zeile, ende);
             }
+            rc
         }
     }
 }
@@ -196,7 +212,7 @@ fn abschliessen(ausgang: &Ausgang) -> u8 {
 
 /// Test build only: the thread stops here for good when the environment names `stelle`, as a write that never returns.
 #[cfg(any(test, feature = "pruefbau"))]
-fn testhalt(stelle: &str) {
+pub(crate) fn testhalt(stelle: &str) {
     while std::env::var_os(stelle).is_some() {
         thread::park();
     }
@@ -244,22 +260,35 @@ mod tests {
     const WB_INTERN: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n";
 
     /// The child: runs `pruefe --format <f> --ereignis <e>` when `WB_GATE_TESTPANIK_KIND` is `<f>:<e>`; otherwise nothing.
+    /// `WB_GATE_TESTPANIK_MELDEN` adds `--melden` with its value.
     #[test]
     fn panik_kind() {
         let Some(kind) = std::env::var("WB_GATE_TESTPANIK_KIND").ok() else {
             return;
         };
         let (format, art) = kind.split_once(':').expect("format:ereignis");
-        let argumente: Vec<OsString> = ["pruefe", "--format", format, "--ereignis", art]
+        let mut argumente: Vec<OsString> = ["pruefe", "--format", format, "--ereignis", art]
             .into_iter()
             .map(OsString::from)
             .collect();
+        if let Some(ort) = std::env::var_os("WB_GATE_TESTPANIK_MELDEN") {
+            argumente.extend([OsString::from("--melden"), ort]);
+        }
         let rc = super::ausfuehren(&argumente, Instant::now());
         // Reached only without a panic: the parent sees this line and rc 0.
         let _ = std::io::stdout().write_all(format!("ohne panik: rc {rc}\n").as_bytes());
     }
 
     fn kind(art: &str, stellen: &[&str], stdin: &str) -> (Option<i32>, String, String) {
+        kind_mit(art, stellen, stdin, None)
+    }
+
+    fn kind_mit(
+        art: &str,
+        stellen: &[&str],
+        stdin: &str,
+        melden: Option<&str>,
+    ) -> (Option<i32>, String, String) {
         let mut c = Command::new(std::env::current_exe().expect("own test binary"));
         c.args([
             "--exact",
@@ -271,11 +300,16 @@ mod tests {
         .env_remove("WB_GATE_TESTPANIK_HAUPT")
         .env_remove("WB_GATE_TESTPANIK_WAECHTER")
         .env_remove("WB_GATE_TESTHALT_STDERR")
+        .env_remove("WB_GATE_TESTHALT_MELDEN")
+        .env_remove("WB_GATE_TESTPANIK_MELDEN")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
         for s in stellen {
             c.env(s, "1");
+        }
+        if let Some(ort) = melden {
+            c.env("WB_GATE_TESTPANIK_MELDEN", ort);
         }
         let mut k = c.spawn().expect("child starts");
         let mut ein = k.stdin.take().expect("stdin");
@@ -369,6 +403,38 @@ mod tests {
             "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n",
             "",
         );
+    }
+
+    /// The report thread hangs (section 15.3, point 5): the program waits for it at most 200 ms and then ends with the exit
+    /// code and the output of the decision, long before the watch at 2000 ms. For `vor` and for `start`.
+    #[test]
+    fn ein_haengender_kanal_haelt_hoechstens_200_ms() {
+        let copilot = r#"{"cwd":"/p","toolName":"create","toolArgs":{"path":"/etc/x"}}"#;
+        let deny = "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.pfad_ausserhalb: Pfad ausserhalb des Arbeitsordners\"}\n";
+        let zeile = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.pfad_ausserhalb\",\"harness\":\"copilot\",\"werkzeug\":\"create\",\"werkzeugklasse\":\"schreiben\"}\n";
+        for (art, zeile_aus, fehler) in [("copilot:vor", deny, zeile), ("copilot:start", "", "")] {
+            let start = Instant::now();
+            let r = kind_mit(
+                art,
+                &["WB_GATE_TESTHALT_MELDEN"],
+                copilot,
+                Some("/wb-gate-probe/gate.sock"),
+            );
+            let dauer = start.elapsed();
+            // The program returns normally: the answer, then the line of the child after `ausfuehren`.
+            assert_eq!(r.0, Some(0), "{r:?}");
+            assert!(
+                r.1.contains(&format!(
+                    "test programm::tests::panik_kind ... {zeile_aus}ohne panik: rc 0\n"
+                )),
+                "{r:?}"
+            );
+            assert_eq!(r.2, fehler, "{r:?}");
+            assert!(
+                dauer >= super::melden::WARTEN && dauer < Duration::from_millis(1500),
+                "{art}: {dauer:?}"
+            );
+        }
     }
 
     /// Without a panic the child ends normally, so the cases above see the hook and not the test runner.

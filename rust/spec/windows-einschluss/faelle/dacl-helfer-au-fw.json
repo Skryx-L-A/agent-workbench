@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Gegenprobe: FILE_GENERIC_WRITE (enthält 0x4) für angemeldete Benutzer",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:P(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-80-1-2-3-4-5)(A;;FW;;;AU)"
+}

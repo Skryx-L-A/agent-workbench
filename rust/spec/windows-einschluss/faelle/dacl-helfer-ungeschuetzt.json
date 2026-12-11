@@ -1,0 +1,5 @@
+{
+ "beschreibung": "Gegenprobe: die Liste ohne P (nicht geschützt), sie könnte Einträge erben",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-80-1-2-3-4-5)"
+}

@@ -1,0 +1,23 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "abfrage-scheitert",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.zweig_gesperrt",
+   "funde": []
+  },
+  {
+   "name": "abfrage-gelingt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "abfrage-scheitert: Kopf von z2 bleibt unveraendert",
+  "abfrage-gelingt: Kopf von z2 ist der neue Commit"
+ ]
+}

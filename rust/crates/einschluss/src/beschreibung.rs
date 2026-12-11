@@ -11,6 +11,10 @@ pub const GAST_SUCH_SOCKET: &str = "/run/brain/such.sock";
 /// anfordern"): the agent reaches the holding process of "Lauf starten" there, never the service.
 pub const GAST_ANFORDERN_SOCKET: &str = "/run/brain/anfordern.sock";
 
+/// Where the socket of the report channel of the gate stands inside the enclosure, when the session has one (contract
+/// 1, "Meldekanal des Gate"): the gate of `copilot` sends its lines there, to the service. Its folder is never mounted.
+pub const GAST_GATE_SOCKET: &str = "/run/brain/gate.sock";
+
 /// Where the socket of the model path stands inside the enclosure, when the session has one. The bridge that listens
 /// on it is not part of this crate (see [`crate::erweiterung`]).
 pub const GAST_MODELL_SOCKET: &str = "/run/brain/modell.sock";
@@ -156,6 +160,23 @@ pub struct Daten {
 #[must_use]
 pub fn opencode_ordner(heim: &Path, ordner: &str) -> PathBuf {
     crate::pfad::gast_pfad(&crate::pfad::gast_pfad(heim, OPENCODE_ZUSTAND), ordner)
+}
+
+/// The folders between the home and the protected places of a harness, as (harness, place below the home), each after
+/// its parent. A read-only mount below a writable folder is not safe: the agent cannot rename the mount point itself
+/// (`EBUSY`), but it can rename the folder above it and put a folder of its own with its own files at the same place
+/// (measured with bwrap 0.12.0). So each of these folders is a mount point: the state folder where it is one, otherwise
+/// a tmpfs of its own, writable, empty at the start, and neither renamable nor removable. For `pi` they are `.pi` and
+/// `.pi/agent`, above its files of [`DATEI_ZIELE`]; `pi` reads its file of keys again before each request to the model
+/// when the file at the place has changed (read and measured with pi 1.6.1 and 1.7.0).
+pub const KETTEN: [(&str, &str); 2] = [(HARNESS_PI, ".pi"), (HARNESS_PI, ".pi/agent")];
+
+/// The places of [`KETTEN`] of `harness`, relative to the home, each after its parent.
+pub fn ketten(harness: &str) -> impl Iterator<Item = &'static str> + '_ {
+    KETTEN
+        .iter()
+        .filter(move |(h, _)| *h == harness)
+        .map(|(_, ort)| *ort)
 }
 
 /// The configuration files of a harness that "Lauf starten" writes outside and that the enclosure binds read-only, as
@@ -524,6 +545,9 @@ pub struct Beschreibung {
     /// The socket of the worker request on the host, if the session has one (only with a report to the service). It
     /// stands at [`GAST_ANFORDERN_SOCKET`]; its folder is never mounted.
     pub anfordern_socket: Option<PathBuf>,
+    /// The socket of the report channel of the gate on the host, if the session has one (only with `--gate-kanal`). It
+    /// stands at [`GAST_GATE_SOCKET`]; its folder is never mounted. Without it the field is missing in the text form.
+    pub gate_socket: Option<PathBuf>,
     /// The program of the forwarder of the local route on the host (the binary `einschluss-weiter`), only together with
     /// `modell_socket`: bound read-only at [`GAST_WEITER`], it listens on `127.0.0.1:`[`LOKAL_PORT`] inside and passes
     /// the bytes to the model socket. Without it the model socket is bound, but nothing listens on the loopback.

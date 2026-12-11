@@ -1,0 +1,24 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "konto-des-agenten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.mensch_fehlt",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.mensch_fehlt\"}\n"
+  },
+  {
+   "name": "anderes-konto",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  }
+ ],
+ "gemessen": [
+  "konto-des-agenten: Kopf von z2 bleibt unveraendert"
+ ]
+}

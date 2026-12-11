@@ -151,11 +151,14 @@ impl KindStart {
     /// (the paths are absolute), the environment exactly `lauf.env`, the working directory `/`. A worker (`worker`: a start with
     /// `orchestrator`, DI-L1, also after a request on the report path) gets `--worker` right after the path of the report
     /// (Nachtrag "Modellwahl beim Start", point 1; contract 1, "Modell oder Effort beim Worker nicht waehlbar"); no other start does.
+    /// With the report channel of the gate (`gate`, section 22 point 3) the pair `--gate-kanal <gate.sock>` comes after that, right
+    /// before the start file: six entries, seven for a worker.
     pub(crate) fn von_lauf(
         start: &Startdatei,
         datei: &Path,
         meldung: &Path,
         worker: bool,
+        gate: Option<&Path>,
     ) -> Option<Self> {
         let l = start.lauf.as_ref()?;
         let mut argv = vec![
@@ -165,6 +168,10 @@ impl KindStart {
         ];
         if worker {
             argv.push(WORKER.to_owned());
+        }
+        if let Some(gate) = gate {
+            argv.push(crate::gatekanal::OPTION.to_owned());
+            argv.push(gate.to_string_lossy().into_owned());
         }
         argv.push(datei.to_string_lossy().into_owned());
         Some(Self {
@@ -268,6 +275,9 @@ pub(crate) struct Sitzung {
     pub(crate) arbeitsordner: Option<PathBuf>,
     /// The socket of the report of `lauf` (section 18); `None` for the session of `kind`, for the room core and after the end.
     pub(crate) meldung: Option<Meldeweg>,
+    /// The report channel of the gate (section 22), only with `lauf.gate_kanal` and a socket that could be made; after the end of the
+    /// session it holds the counters alone (point 10).
+    pub(crate) gate: Option<crate::gatekanal::Gatekanal>,
     /// The reason the report gave (or [`GRUND_UNGUELTIG`]), once the child has ended; the list shows it.
     pub(crate) grund: Option<String>,
     /// The open socket folder through which the folder above is removed (`loeschen.rs`).
@@ -368,6 +378,7 @@ impl Sitzung {
             ordner: None,
             arbeitsordner: None,
             meldung: None,
+            gate: None,
             grund: None,
             wurzel: None,
             kind_zeit: KindZeit::default(),
@@ -421,6 +432,19 @@ impl Sitzung {
             }
         };
         (code, laeuft)
+    }
+
+    /// The end of the session for the report channel of the gate (section 22 point 10): what waits is read once more, the socket and the
+    /// connections are closed, the counters stay, and exactly one line with the sums goes to stderr. Without a channel nothing; once only.
+    pub(crate) fn gate_ende(&mut self, jetzt: i64) {
+        let Some(gate) = self.gate.as_mut() else {
+            return;
+        };
+        if gate.schliessen(jetzt) {
+            use std::io::Write as _;
+            let zeile = gate.ende_zeile(self.sid.as_deref().unwrap_or("-"));
+            let _ = writeln!(std::io::stderr(), "{zeile}");
+        }
     }
 
     /// `true` once the end came with a valid line of `lauf` (section 18): `lauf` ended by itself with its own reason, before it ran the
@@ -720,7 +744,7 @@ mod tests {
         .expect("start file");
         let datei = Path::new("/tmp/x/s-1/start.json");
         let sock = Path::new("/tmp/x/s-1/meldung.sock");
-        let k = KindStart::von_lauf(&start, datei, sock, false).expect("lauf");
+        let k = KindStart::von_lauf(&start, datei, sock, false, None).expect("lauf");
         assert_eq!(
             k.argv,
             [
@@ -733,7 +757,7 @@ mod tests {
         assert_eq!(k.env, [("A".to_owned(), "1".to_owned())]);
         assert_eq!((k.cwd.as_str(), k.groesse), ("/", (30, 9)));
         // a worker: `--worker` right after the path of the report, before the start file; the rest is the same
-        let w = KindStart::von_lauf(&start, datei, sock, true).expect("lauf");
+        let w = KindStart::von_lauf(&start, datei, sock, true, None).expect("lauf");
         assert_eq!(
             w.argv,
             [
@@ -746,7 +770,51 @@ mod tests {
         );
         assert_eq!((w.env, w.cwd, w.groesse), (k.env, k.cwd, k.groesse));
         start.lauf = None;
-        assert!(KindStart::von_lauf(&start, Path::new("/x"), Path::new("/y"), false).is_none());
+        assert!(
+            KindStart::von_lauf(&start, Path::new("/x"), Path::new("/y"), false, None).is_none()
+        );
+    }
+
+    /// Section 22 point 3: with the report channel of the gate the pair `--gate-kanal <pfad>` stands right before the start file, after
+    /// `--worker`: six entries, seven for a worker.
+    #[test]
+    fn kind_von_lauf_mit_gate_kanal_hat_sechs_und_beim_worker_sieben_argumente() {
+        let start = crate::startdatei::pruefen(&json!({
+            "socket": {"ordner": "/tmp/x"},
+            "betrachter": {"person": "a", "raum": "r", "ansicht": "fenster"},
+            "lauf": {"programm": "/bin/echo", "env": {"A": "1"}, "groesse": [30, 9], "einstellungen": "/e.json"},
+            "anfang": {"personen": {"a": {}}}
+        }))
+        .expect("start file");
+        let datei = Path::new("/tmp/x/s-1/start.json");
+        let sock = Path::new("/tmp/x/s-1/meldung.sock");
+        let gate = Path::new("/tmp/x/s-1/gate.sock");
+        let k = KindStart::von_lauf(&start, datei, sock, false, Some(gate)).expect("lauf");
+        assert_eq!(
+            k.argv,
+            [
+                "/bin/echo",
+                "--meldung",
+                "/tmp/x/s-1/meldung.sock",
+                "--gate-kanal",
+                "/tmp/x/s-1/gate.sock",
+                "/tmp/x/s-1/start.json"
+            ]
+        );
+        let w = KindStart::von_lauf(&start, datei, sock, true, Some(gate)).expect("lauf");
+        assert_eq!(
+            w.argv,
+            [
+                "/bin/echo",
+                "--meldung",
+                "/tmp/x/s-1/meldung.sock",
+                "--worker",
+                "--gate-kanal",
+                "/tmp/x/s-1/gate.sock",
+                "/tmp/x/s-1/start.json"
+            ]
+        );
+        assert_eq!((w.env, w.cwd, w.groesse), (k.env, k.cwd, k.groesse));
     }
 
     #[test]

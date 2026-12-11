@@ -67,6 +67,10 @@ fn ist_entscheidung(v: &Value) -> bool {
     matches!(v.as_str(), Some("erteilen" | "ablehnen"))
 }
 
+fn ist_sha256(v: &Value) -> bool {
+    v.as_str().is_some_and(|t| form::hex(t, 64))
+}
+
 fn ist_nachweis(v: &Value) -> bool {
     v.as_str()
         .is_some_and(|t| (1..=NACHWEIS_MAX).contains(&t.chars().count()))
@@ -86,6 +90,7 @@ const ENTSCHEIDEN: [(&str, Pruefung); 3] = [
     ("entscheidung", ist_entscheidung),
     ("nachweis", ist_nachweis),
 ];
+const ABNEHMEN: [(&str, Pruefung); 2] = [("inhalt", ist_sha256), ("nachweis", ist_nachweis)];
 const EINLOESEN: [(&str, Pruefung); 4] = [
     ("anfrage", ist_anfrage),
     ("argumente", ist_argumente),
@@ -441,6 +446,27 @@ impl Lauf<'_> {
         })
     }
 
+    /// `entwurf.abnehmen`, stage 4 (section 17): the proof of the human for exactly this content, or
+    /// `stelle.nachweis_ungueltig`; then the line `entwurf.abgenommen` with the pseudonym from the proof.
+    fn abnehmen(mut self, eingabe: &Value) -> Ergebnis {
+        let inhalt = feld(eingabe, "inhalt").to_owned();
+        let bytes = crate::pruefer::herausforderung_abnahme(&inhalt);
+        let Some(handelnd) = self
+            .z
+            .pruefer
+            .pruefe(&bytes, feld(eingabe, "nachweis"))
+            .ok()
+            .filter(|p| form::pseudonym(p))
+        else {
+            return self.nein(Code::NachweisUngueltig, Sicht::default());
+        };
+        self.zeilen.push(Protokollzeile::EntwurfAbgenommen {
+            handelnd,
+            inhalt: inhalt.clone(),
+        });
+        self.fertig(Antwort::Abgenommen { inhalt })
+    }
+
     fn einloesen(mut self, eingabe: &Value, n: u64) -> Ergebnis {
         let kennung = self.z.kennung(n);
         let neu = digest(eingabe);
@@ -640,6 +666,7 @@ pub fn entscheide(zustand: &Zustand, ereignis: &Ereignis, jetzt_ms: i64) -> Erge
         Vorgang::McpStand(_) => felder(eingabe, &STAND),
         Vorgang::PersonPseudonym(_) => felder(eingabe, &PSEUDONYM),
         Vorgang::WorkerAnfordern(_) => felder(eingabe, &WORKER),
+        Vorgang::EntwurfAbnehmen(_) => felder(eingabe, &ABNEHMEN),
         Vorgang::McpOffene(_) | Vorgang::AblaufPruefen(_) => leer(eingabe),
     };
     if !form {
@@ -653,6 +680,7 @@ pub fn entscheide(zustand: &Zustand, ereignis: &Ereignis, jetzt_ms: i64) -> Erge
         (Vorgang::AblaufPruefen(_), _) => lauf.fertig(Antwort::Geprueft { abgelaufen }),
         (Vorgang::PersonPseudonym(_), _) => lauf.pseudonym(eingabe),
         (Vorgang::WorkerAnfordern(_), _) => lauf.worker(eingabe),
+        (Vorgang::EntwurfAbnehmen(_), _) => lauf.abnehmen(eingabe),
         (_, None) => lauf.nein(Code::AnfrageUnbekannt, Sicht::default()),
         (Vorgang::McpEntscheiden(_), Some(n)) => lauf.entscheiden(eingabe, n),
         (Vorgang::McpEinloesen(_), Some(n)) => lauf.einloesen(eingabe, n),

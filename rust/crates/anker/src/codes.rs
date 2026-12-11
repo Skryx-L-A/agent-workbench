@@ -22,6 +22,7 @@ pub enum Code {
     NachweisAbgelaufen,
     ZuViele,
     MenschNoetig,
+    TeileAusstehend,
     BauscheinForm,
     Signatur,
     PaketAbweichend,
@@ -59,7 +60,7 @@ pub enum Code {
 }
 
 /// Every code, in the order of the table of section 10, `Intern` last.
-pub const ALLE: [Code; 49] = [
+pub const ALLE: [Code; 50] = [
     Code::ZuGross,
     Code::NichtKanonisch,
     Code::OpUnbekannt,
@@ -75,6 +76,7 @@ pub const ALLE: [Code; 49] = [
     Code::NachweisAbgelaufen,
     Code::ZuViele,
     Code::MenschNoetig,
+    Code::TeileAusstehend,
     Code::BauscheinForm,
     Code::Signatur,
     Code::PaketAbweichend,
@@ -131,6 +133,7 @@ impl Code {
             Code::NachweisAbgelaufen => "anker.nachweis_abgelaufen",
             Code::ZuViele => "anker.zu_viele",
             Code::MenschNoetig => "anker.mensch_noetig",
+            Code::TeileAusstehend => "anker.teile_ausstehend",
             Code::BauscheinForm => "anker.bauschein_form",
             Code::Signatur => "anker.signatur",
             Code::PaketAbweichend => "anker.paket_abweichend",
@@ -193,6 +196,9 @@ impl Code {
             Code::NachweisAbgelaufen => "Herausforderung abgelaufen",
             Code::ZuViele => "zu viele offene Herausforderungen",
             Code::MenschNoetig => "Mensch noetig",
+            Code::TeileAusstehend => {
+                "bestaetigte Ankerteile nicht ausgerollt; Mensch bestaetigt mit Nachweis"
+            }
             Code::BauscheinForm => "Bauschein ungueltig",
             Code::Signatur => "Signatur ungueltig",
             Code::PaketAbweichend => "Paket weicht ab",

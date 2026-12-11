@@ -843,6 +843,36 @@ fn a_setting_left_by_the_predecessor_has_no_effect_when_the_session_continues() 
     );
 }
 
+/// The folders above the files of `pi` are mount points in the real enclosure: the agent can rename neither `.pi/agent`
+/// nor `.pi` nor the file of the installation (`EBUSY`), so no folder of its own takes their place.
+#[test]
+fn the_agent_cannot_rename_the_folders_above_the_files_of_pi() {
+    let welt = Welt::neu();
+    for (p, modus) in [
+        (welt.wurzel.join("gespraech"), 0o700),
+        (welt.wurzel.join("installation"), 0o700),
+    ] {
+        fs::create_dir_all(&p).expect("folder");
+        fs::set_permissions(&p, fs::Permissions::from_mode(modus)).expect("mode");
+    }
+    let models = welt.wurzel.join("installation/models.json");
+    fs::write(&models, "AUS-DER-INSTALLATION").expect("file");
+    fs::set_permissions(&models, fs::Permissions::from_mode(0o600)).expect("mode");
+    let heim = welt.heim_text();
+    for (n, von) in [(1, ".pi/agent"), (2, ".pi"), (3, ".pi/agent/models.json")] {
+        let von = format!("{heim}/{von}");
+        let nach = format!("{von}-alt");
+        let (status, aus, fehler) = starter(
+            &welt,
+            &START,
+            &Fd3::Text(&fortsetzen_text(&welt, n, &["umbenennen", &von, &nach])),
+            &[],
+        );
+        assert_eq!(status, Some(0), "stderr {fehler:?}");
+        assert_eq!(aus.trim(), "umbenennen: ERR EBUSY", "{von}");
+    }
+}
+
 // --- uid 0 for copilot, the data files and the read-only end (decision of the orchestrator, 04.12.2026) ---
 
 const POLICY: &str = "/etc/github-copilot/policy.d/wb-gate.json";
@@ -1100,4 +1130,58 @@ fn a_data_file_that_is_a_link_writable_for_others_or_missing_ends_the_start_with
             quelle.display()
         );
     }
+}
+
+/// Contract 1, "Meldekanal des Gate", point 2 and 6: with the field `gate_socket` the socket stands at
+/// `/run/brain/gate.sock` inside, and the agent can neither remove nor rename nor replace it; `meldung.sock` next to it on
+/// the host is never visible. Without the field there is no `/run/brain/gate.sock`.
+#[test]
+fn the_socket_of_the_gate_stands_fixed_at_its_guest_path_and_only_with_the_field() {
+    let welt = Welt::neu();
+    let dienst = welt.wurzel.join("dienst");
+    fs::create_dir_all(&dienst).expect("folder");
+    fs::set_permissions(&dienst, fs::Permissions::from_mode(0o700)).expect("mode");
+    let gate = dienst.join("gate.sock");
+    let meldung = dienst.join("meldung.sock");
+    let _gate_hoerer = std::os::unix::net::UnixListener::bind(&gate).expect("gate.sock");
+    let _meldung_hoerer = std::os::unix::net::UnixListener::bind(&meldung).expect("meldung.sock");
+    let g = einschluss::GAST_GATE_SOCKET;
+    let skript = format!(
+        "test -S {g} && echo 'da'; \
+         rm {g} 2>/dev/null && echo 'entfernt'; \
+         mv {g} /run/brain/anders.sock 2>/dev/null && echo 'umbenannt'; \
+         ln -sf /tmp/x {g} 2>/dev/null && echo 'ersetzt verweis'; \
+         (: > {g}) 2>/dev/null && echo 'ersetzt datei'; \
+         mv /tmp {g} 2>/dev/null && echo 'ersetzt ordner'; \
+         test -S {g} && echo 'noch da'; \
+         test -e /run/brain/anders.sock && echo 'anders da'; \
+         test -e /run/brain/meldung.sock && echo 'meldung gast'; \
+         test -e {m} && echo 'meldung host'; \
+         test -e {d} && echo 'ordner host'; \
+         ls -A /run/brain",
+        m = meldung.display(),
+        d = dienst.display(),
+    );
+    let lauf = |mit: bool| {
+        let mut b = welt.beschreibung();
+        b.zustand.name = ".zustand".to_owned();
+        b.gate_socket = mit.then(|| gate.clone());
+        b.argv = vec!["/usr/bin/sh".to_owned(), "-c".to_owned(), skript.clone()];
+        starter(&welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[])
+    };
+    let (status, aus, fehler) = lauf(true);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(aus, "da\nnoch da\ngate.sock\nsuch.sock\n");
+    let (status, aus, fehler) = lauf(false);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(aus, "such.sock\n");
+    // the source is checked like that of the worker request: a file that is no socket ends the start with 5
+    let keine = dienst.join("kein.sock");
+    fs::write(&keine, "").expect("file");
+    let mut b = welt.beschreibung();
+    b.gate_socket = Some(keine);
+    let (status, aus, fehler) =
+        starter(&welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[]);
+    assert_eq!((status, aus.as_str()), (Some(5), ""), "{fehler}");
+    assert_eq!(fehler, mit_teil(5, "quelle-unbrauchbar"));
 }

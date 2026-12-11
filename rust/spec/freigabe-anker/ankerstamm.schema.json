@@ -1,0 +1,145 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "werkbank:freigabe-anker/ankerstamm/1",
+ "title": "Ankerstamm, Fassung 1",
+ "description": "Form des Ankerstamms nach Abschnitt 3.1 des Vertrags Freigabe-Anker. Über diese Form hinaus gilt, was ein Schema nicht ausdrückt: strenges JSON (kein doppelter Schlüssel), höchstens 1 MiB, jede Zahl höchstens 2^53 - 1, derselbe öffentliche Schlüssel an höchstens einer Stelle (schluessel.bau, schluessel.anker, geraete, auch nicht unter zwei Kennungen), orchestrator_arten nur aus freigabe_arten, anker_konto und orchestrator_konto verschieden und je ein freies Konto (3.1). Ganze Zahlen stehen ohne Bruchteil.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "fassung",
+  "plattform",
+  "hauptzweig",
+  "anker_konto",
+  "orchestrator_konto",
+  "orchestrator_bestaetigt",
+  "orchestrator_arten",
+  "freigabe_arten",
+  "schluessel",
+  "geraete",
+  "gesperrt",
+  "wartefrist_ms",
+  "schein_frist_ms",
+  "rp_id",
+  "origin"
+ ],
+ "properties": {
+  "fassung": {
+   "type": "integer",
+   "const": 1
+  },
+  "plattform": {
+   "type": "string",
+   "enum": [
+    "linux",
+    "windows",
+    "macos"
+   ]
+  },
+  "hauptzweig": {
+   "type": "string"
+  },
+  "anker_konto": {
+   "type": "string"
+  },
+  "orchestrator_konto": {
+   "type": "string"
+  },
+  "orchestrator_bestaetigt": {
+   "type": "boolean"
+  },
+  "orchestrator_arten": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "freigabe_arten": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "schluessel": {
+   "type": "object",
+   "additionalProperties": false,
+   "required": [
+    "bau",
+    "anker"
+   ],
+   "properties": {
+    "bau": {
+     "$ref": "#/$defs/schluesselliste"
+    },
+    "anker": {
+     "$ref": "#/$defs/schluesselliste"
+    }
+   }
+  },
+  "geraete": {
+   "type": "object",
+   "propertyNames": {
+    "minLength": 1
+   },
+   "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "person",
+     "schluessel"
+    ],
+    "properties": {
+     "person": {
+      "type": "string",
+      "pattern": "^ps_[0-9a-f]{32}$"
+     },
+     "schluessel": {
+      "$ref": "#/$defs/ed25519"
+     }
+    }
+   }
+  },
+  "gesperrt": {
+   "type": "array",
+   "items": {
+    "type": "string",
+    "pattern": "^[0-9a-f]{64}$"
+   }
+  },
+  "wartefrist_ms": {
+   "$ref": "#/$defs/ms"
+  },
+  "schein_frist_ms": {
+   "$ref": "#/$defs/ms"
+  },
+  "rp_id": {
+   "type": "string",
+   "minLength": 1
+  },
+  "origin": {
+   "type": "string",
+   "minLength": 1
+  }
+ },
+ "$defs": {
+  "schluesselliste": {
+   "description": "Kennung (kid, nicht leer) auf den öffentlichen Schlüssel.",
+   "type": "object",
+   "propertyNames": {
+    "minLength": 1
+   },
+   "additionalProperties": {
+    "$ref": "#/$defs/ed25519"
+   }
+  },
+  "ed25519": {
+   "description": "Öffentlicher Ed25519-Schlüssel, 32 Byte, Base64 mit Auffüllung (RFC 4648, Abschnitt 4), ohne Bits nach dem letzten Byte.",
+   "type": "string",
+   "pattern": "^[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=$"
+  },
+  "ms": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 9007199254740991
+  }
+ }
+}

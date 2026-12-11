@@ -16,6 +16,13 @@ pub enum KontoArt {
 pub trait Konten {
     /// The kind of the account `name`.
     fn art(&self, name: &str) -> KontoArt;
+
+    /// The account `name` is free for a role of the root file (`anker_konto`, `orchestrator_konto`, section 3.1): it
+    /// exists and is another account. This question is not the one of the rights: there an unclear account counts as
+    /// another account (the stricter choice), here it is not free (fail closed).
+    fn frei(&self, name: &str) -> bool {
+        self.art(name) == KontoArt::Andere
+    }
 }
 
 /// The measured rights of one path. Accounts are named as the platform names them.

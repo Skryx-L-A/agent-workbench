@@ -1,6 +1,6 @@
 # Vertrag `dienst`
 
-Stand 19.11.2026 (Teil B); **Nachtrag 20.11.2026**; **Nachtrag 20.11.2026 (Durchstich)**: ein Dienst, mehrere Sitzungen, DI12 (alle Änderungen tragen „DI12“ oder „Nachtrag 20.11.2026“); **Nachtrag 20.11.2026**: Der Dienst prüft die Start-Struktur mit dem Crate `start` (Stufen 1 bis 17) und liest die Einstellungen mit dem Crate `einstellungen`; `Startwahl` trägt `modell` je Route und die Harness-Tabelle mit `copilot` (DI12 Punkte 3, 4 und 10). **Nachtrag 21.11.2026 (Zeitannahmen)**: Fälle und Kindprogramme ohne Zeitannahme (Abschnitt 15). **Nachtrag 21.11.2026**: Das Sitzungsende räumt auf (DI12 Punkt 12, Abschnitt „Projektentscheide zum Sitzungsende“); neuer Fall `di12_starten_groesste` („Weggefallene Prüfung“). **Nachtrag 22.11.2026**: Der Dienst ist unter Linux der Subreaper seiner Sitzungen und beendet die Waisen einer beendeten Sitzung (Abschnitt 17). **Nachtrag 22.11.2026**: `lauf` meldet seinen Code und Grund über den Socket `meldung.sock` an den Dienst, der Aufruf von `lauf` trägt `--meldung <pfad>` (Abschnitt 18; DI12 Punkte 3, 5 und 9). Jede Änderung des Nachtrags 20.11. trägt „Nachtrag 20.11.2026“ im Text und ihre Herkunft:
+Stand 19.11.2026 (Teil B); **Nachtrag 20.11.2026**; **Nachtrag 20.11.2026 (Durchstich)**: ein Dienst, mehrere Sitzungen, DI12 (alle Änderungen tragen „DI12“ oder „Nachtrag 20.11.2026“); **Nachtrag 20.11.2026**: Der Dienst prüft die Start-Struktur mit dem Crate `start` (Stufen 1 bis 17) und liest die Einstellungen mit dem Crate `einstellungen`; `Startwahl` trägt `modell` je Route und die Harness-Tabelle mit `copilot` (DI12 Punkte 3, 4 und 10). **Nachtrag 21.11.2026 (Zeitannahmen)**: Fälle und Kindprogramme ohne Zeitannahme (Abschnitt 15). **Nachtrag 21.11.2026**: Das Sitzungsende räumt auf (DI12 Punkt 12, Abschnitt „Projektentscheide zum Sitzungsende“); neuer Fall `di12_starten_groesste` („Weggefallene Prüfung“). **Nachtrag 22.11.2026**: Der Dienst ist unter Linux der Subreaper seiner Sitzungen und beendet die Waisen einer beendeten Sitzung (Abschnitt 17). **Nachtrag 22.11.2026**: `lauf` meldet seinen Code und Grund über den Socket `meldung.sock` an den Dienst, der Aufruf von `lauf` trägt `--meldung <pfad>` (Abschnitt 18; DI12 Punkte 3, 5 und 9). **Nachtrag 10.12.2026 (V; alt: „Entwurf zur Durchsicht“)**: Meldekanal des Gate, Socket `gate.sock` nur mit dem Schalter `lauf.gate_kanal` (Abschnitt 22; DI12 Punkte 1, 3 und 9). Jede Änderung des Nachtrags 20.11. trägt „Nachtrag 20.11.2026“ im Text und ihre Herkunft:
 „Projektentscheid, 19.11.2026 F2 bis F5“ (Entscheidungen nach dem Cursor-Nachtrag und zu Teil B, Entwurf Abschnitt 11), „Cursor-Nachtrag“ (Cursor in `Ausgabe`, Verträge `traeger` TR2/TR3 und `zustandskern` R15) und „Projektentscheid, 20.11.2026“ (kleinste Größe 2 Spalten). Ausführbarer Vertrag des neuen Crates `dienst` und des Programms `wb-dienst`
 (Teil des Plans zur Ansicht (außerhalb des Repos), Abschnitt 5). Grundlage sind die Projektentscheide (Entwurf
 Abschnitt 7 und 8), die Verträge `zustandskern` (`VT`), `rasterauszug` (`RA`) und `traeger` (`TR`) und die Schrittweise API des Kerns
@@ -288,7 +288,7 @@ Herkunft: „Projektentscheid, 20.11.2026 (a)“ (Pflicht), Nachträge 20.11.202
 **Alle Regeln DI1 bis DI11 gelten unverändert, wenn die Startdatei kein `lauf` hat (Einzelbetrieb): 97 sichtbare und 75 verdeckte alte Fälle bleiben Byte für Byte gleich und grün.**
 Die Brücke (`rust/spec/bruecke/`) ist der Gegenstand des Vertrags `bruecke`; sie nutzt `Starten`, `Gestartet`, `Ablehnung` und die Rahmen dieses Vertrags.
 
-1. **Startdatei.** Neuer optionaler Schlüssel `lauf`: `{"programm": "/abs/pfad", "env": {…}, "groesse": [spalten, zeilen], "einstellungen": "/abs/pfad"}`. Genau diese vier Schlüssel (dazu optional `sitzungen`, Punkt 13, `ziellisten` und `laufzeit`, Punkt 15, `marker_datei` und `marker_ordner`, Punkt 14, und `nummer_max`, nur mit `pruefmodus`, siehe unten);
+1. **Startdatei.** Neuer optionaler Schlüssel `lauf`: `{"programm": "/abs/pfad", "env": {…}, "groesse": [spalten, zeilen], "einstellungen": "/abs/pfad"}`. Genau diese vier Schlüssel (dazu optional `sitzungen`, Punkt 13, `ziellisten` und `laufzeit`, Punkt 15, `marker_datei` und `marker_ordner`, Punkt 14, und `nummer_max`, nur mit `pruefmodus`, siehe unten; Nachtrag 10.12.2026: `gate_kanal`, Abschnitt 22 Punkt 1);
    `programm` und `einstellungen` absolute Pfade ohne NUL (höchstens 4096 Byte), `env` wie `kind.env`, `groesse` wie `groesse` (Spalten 2 bis 1000, Zeilen 1 bis 1000).
    **`lauf.einstellungen`** (Nachtrag) ist der Pfad der Einstellungsdatei (Vertrag 2). Der Dienst liest ihn **nur aus der Startdatei**, nie aus der Anfrage der Ansicht, nie über `argv`.
    - Mit `lauf` sind `kind` und `groesse` **optional, aber nur zusammen**: beide oder keines (sonst Exitcode 2). Ohne beide startet der Dienst mit **null** Sitzungen; `anfang.sitzungen` fehlt dann oder ist leer (sonst Exitcode 2).
@@ -313,7 +313,7 @@ Die Brücke (`rust/spec/bruecke/`) ist der Gegenstand des Vertrags `bruecke`; si
    5. **Ordner und Datei:** im Ordner des Dienstes (`socket.ordner`, 0700) ein Unterordner **`<kennung>`** mit Modus **genau 0700** (der Dienst legt ihn an und räumt ihn auf; besteht der Name schon, ersetzt oder löscht der Dienst nichts: `Ablehnung start_ordner`),
       darin die Datei **`start.json`** mit Modus **genau 0600** (exklusiv angelegt). **Inhalt:** die Start-Struktur der Anfrage **mit eingesetztem `sitzung`** (= die Kennung), alle anderen Felder **unverändert**. Die Referenz schreibt die kanonische Form;
       der Bau schreibt, was `start::schreiben` ausgibt, das `lesen_datei` wieder annimmt; verglichen wird der **gelesene Inhalt** (das feste Kind gibt ihn kanonisch aus), nicht die Bytes.
-   6. **Kind:** in einer neuen PTY der Größe `lauf.groesse`, eigene Sitzung, die PTY als Steuerterminal, mit **`argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, <pfad der start.json>]`** (genau vier Einträge, beide Pfade absolut; Abschnitt 18; Nachtrag 22.11.2026, vorher `[lauf.programm, <pfad der start.json>]`, genau zwei Einträge), der Umgebung **genau `lauf.env`** (nichts sonst), dem Arbeitsverzeichnis **`/`**. Lässt es sich nicht starten
+   6. **Kind:** in einer neuen PTY der Größe `lauf.groesse`, eigene Sitzung, die PTY als Steuerterminal, mit **`argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, <pfad der start.json>]`** (genau vier Einträge, beide Pfade absolut; Abschnitt 18; mit `lauf.gate_kanal` `true` und angelegtem `gate.sock` sechs Einträge, beim Worker sieben, nach Abschnitt 22 Punkt 3, Nachtrag 10.12.2026, alt: „sechs Einträge nach Abschnitt 22 Punkt 3“; Nachtrag 22.11.2026, vorher `[lauf.programm, <pfad der start.json>]`, genau zwei Einträge), der Umgebung **genau `lauf.env`** (nichts sonst), dem Arbeitsverzeichnis **`/`**. Lässt es sich nicht starten
       (Programm fehlt, nicht ausführbar): `Ablehnung programm_nicht_startbar`, der Unterordner wird entfernt, keine Nummer verbraucht.
    7. **Antwort:** Alle Betrachter bekommen die neue `Sitzungsliste` (Punkt 5); **danach** bekommt nur der Absender die Nachricht `Gestartet {"sitzung": "<kennung>"}` (Rahmen Art 6). Für jeden schon verbundenen Betrachter hat der Dienst vorher `Verbinden` an den neuen Kern gegeben.
    Die Gründe sind **feste Wörter**: `start_pruefung` (Stufen 1 bis 17 der Prüfstelle `start`, Punkt 4), `start_form` (nur die Form des **Ereignisses** `Starten`: kein `start`, ein fremder Schlüssel, ohne `lauf`), `einst_unlesbar`, `zu_viele_sitzungen`, `nummern_erschoepft`, `start_ordner`, `programm_nicht_startbar`, `meldung_kanal` (nur der Bau, Abschnitt 18). `Ablehnung` ist der Rahmen 0x07, nur an den Sender (DI3). **Jede Ablehnung von `Starten` trägt (Nachtrag 20.11.2026) `grund`, `code` und `text`:**
@@ -340,7 +340,7 @@ Die Brücke (`rust/spec/bruecke/`) ist der Gegenstand des Vertrags `bruecke`; si
    neu: `dienst.nummern` (Kennung → Nummer), `dienst.gestartet` (Zahl der vergebenen Nummern); `dienst.kernbau` ist die Zahl aller Kerne (Raumkern und Sitzungen).
 8. **Dienstende** (DI2 Punkt 7): beendet **alle** Kinder (SIGHUP an alle, bis zu 1 s gemeinsam, dann SIGKILL, `waitpid`) und entfernt **alle Unterordner**, die der Dienst für `Starten` angelegt hat (mit `start.json`). Ein Ordner, der schon vor dem Start da war, bleibt.
 9. **Feste Kindprogramme für `lauf`** (Prüfmittel; Teil des Programms wie `--kind`): `wb-dienst --kind lauf <argv des Kindes …>`. Weil `lauf.programm` ein einzelner Pfad mit `argv = [programm, start.json]` ist, schreibt der Prüfclient für `@laufkind` einen kleinen
-   Wrapper (`#!/usr/bin/python3 -I`, führt `<DI_BIN> --kind lauf <seine argv>` aus; die Umgebung bleibt, wie der Dienst sie gab; Nachtrag 22.11.2026: Mit Abschnitt 18 steht vor der Startdatei das Paar `--meldung <pfad>`, das das feste Kindprogramm weglässt, bevor es die Startdatei liest und `ARGV=<Zahl>` zählt, so dass die Fälle unverändert bleiben). Das Kind tut nach `BEREIT` und dem Startbyte, was der Plan der **Umgebung** (`KIND_PLAN`, ein JSON-Objekt Kennung → Eintrag, `"*"` für alle) für die Kennung
+   Wrapper (`#!/usr/bin/python3 -I`, führt `<DI_BIN> --kind lauf <seine argv>` aus; die Umgebung bleibt, wie der Dienst sie gab; Nachtrag 22.11.2026: Mit Abschnitt 18 steht vor der Startdatei das Paar `--meldung <pfad>`, mit Abschnitt 22 dahinter, nach einem `--worker`, wahlweise das Paar `--gate-kanal <pfad>`; beide Paare und `--worker` lässt das feste Kindprogramm weg (alt: „mit Abschnitt 22 dahinter wahlweise das Paar `--gate-kanal <pfad>`; beide Paare lässt das feste Kindprogramm weg“), bevor es die Startdatei liest und `ARGV=<Zahl>` zählt, so dass die Fälle unverändert bleiben). Das Kind tut nach `BEREIT` und dem Startbyte, was der Plan der **Umgebung** (`KIND_PLAN`, ein JSON-Objekt Kennung → Eintrag, `"*"` für alle) für die Kennung
    sagt, die in der `start.json` steht: `bericht` (schreibt `START=<kanonischer Inhalt>`, `MODI=<Modus der Datei>/<Modus des Ordners>`, `NAME=<ordnername>/<dateiname>`, `ARGV=<Zahl>/<Name von argv[0]>`, `ENV=<kanonische Umgebung ohne die Variablen des Dienstes von DI8 und ohne KIND_PLAN>`, `CWD=<Pfad>`, `ENDE`),
    `marke` (`MARKE <text>`, wartet `sek`), `eingabe` (`MARKE <text>`, liest `n` Byte, schreibt `EINGABE <hex>`), `ende` (endet mit `code`), `warte` (ignoriert SIGHUP, schreibt `PID=<n>`, wartet `sek`), `groesse` (schreibt `GROESSE <zeilen> <spalten>`). Der Prüfclient meldet `abbilder`
    (je Sitzungsnummer), `{"liste": …}` und `{"text": …, "nr": n}` als Bedingungen für `Warte`, `ordner_pruefen` und `kinder_pruefen` am Ende (Unterordner weg, alle gemeldeten PIDs beendet) und ersetzt `@einstellungen` durch den Pfad der Kopie der Vorführdatei.
@@ -474,6 +474,7 @@ Der Plan lässt diese Fragen offen; der Vertrag entscheidet klein:
 20. (Nachtrag 23.11.2026, Projektentscheid, 23.11.2026) Gründe des Dienstes statt eines zu langen JSON-Rahmens hinaus (DI3, Grenze hinaus für alle JSON-Rahmen): `zustand_zu_gross` im `Hinweis` eines Rahmens `Zustand`, `ablehnung_zu_gross` als `grund` eines Rahmens `Ablehnung`, `fehler_zu_gross` als `fehler` eines Rahmens `Fehler`. Es sind feste Wörter. Nur `zustand_zu_gross` kann vorkommen; die anderen beiden schließen die Lücke der gemeinsamen Prüfung (hergeleitet: `Ablehnung` und `Fehler` erreichen die Grenze nie). Die Verbindung bleibt außer nach `Fehler`.
 21. (Nachtrag 26.11.2026, Ordner lesen und durchsuchen, L9) Gründe der Ablehnung von `OrdnerLesen` und `InhaltSuchen`: `form_ungueltig`, `sitzung_unbekannt`, `fremder_kundenraum`, `pfad_ungueltig`, `muster_ungueltig`, `grenze`, `klasse_gesperrt`, `pfad_ausserhalb`, `nicht_lesbar` und `plattform_gesperrt`. Es sind feste Wörter im Rahmen `Ablehnung`; sie nennen keinen Pfad, keinen Namen und kein Muster. Die Bedeutung und die Reihenfolge stehen im Abschnitt „Nachtrag 26.11.2026: Ordner lesen und durchsuchen (L9)“.
 22. (Nachtrag 27.11.2026, Kanal zur Stelle, L6, Nr. 98) Neue Gründe der Ablehnung: `stelle_antwort_ungueltig` (die Stelle antwortete, aber nicht in der festen Form), `lauf_stelle_ungueltig` (Startdatei, Exitcode 2), `anfordern_offen` (zweite Anforderung eines Laufs vor der Antwort), `freigabe_nur_lokal` (`Freigabe` über `dienst.sock`), `konto_ohne_person` (das gemessene Konto hat kein Pseudonym) und `schluessel_fehlt` (die Schlüsseldatei fehlt oder ist nicht 0600 mit 32 Byte). Die Bedeutung steht im Abschnitt „Nachtrag 27.11.2026: Kanal zur Stelle (L6, Nr. 98)“.
+23. (Nachtrag 10.12.2026, Entwurf) Der Meldekanal des Gate ist ein eigener Socket `gate.sock` je Sitzung, nur mit dem Schalter `lauf.gate_kanal`; jede Verbindung gilt als `agent`, der Dienst zählt nur Zeilen der Form von Vertrag `gate` 15.1 und schreibt nichts davon in die Kette (Abschnitt 22). Ein Scheitern beim Anlegen hält den Start nicht auf.
 
 ## 9. Gegenproben (Mutanten)
 
@@ -1006,7 +1007,7 @@ Stand: abgenommen 25.11.2026. Dieser Nachtrag ersetzt die Sätze zu `Beenden` un
 1. **`Beenden` (DI12 Punkt 6) unter Windows.** Der Dienst beendet das Kind sofort über den Träger (`Kind::beenden`, `TerminateProcess`; Nachtrag 25.11.2026 im Vertrag `traeger`). Die Frist von 1 s in der Schleife bleibt: Läuft das Kind danach noch, ruft der Dienst `Kind::beenden` noch einmal. Ein Kind kann das Ende unter Windows nicht abfangen oder ignorieren.
 2. **Code unter Windows.** Ein so beendetes Kind meldet `Kindende` mit dem Code **129**, wie ein Kind nach SIGHUP unter Unix (128 plus 1). Grund: Die Fälle `di12_beenden_ruhe`, `di12_sende_beenden`, `di12_nummern_erschoepft` und `di12_sitzungen_acht` erwarten nach `Beenden` 129; mit diesem Code gelten sie unter Windows unverändert, und ein Betrachter sieht auf jedem System denselben Code für ein verlangtes Ende. Der Code 137 (SIGKILL nach einem ignorierten SIGHUP) entsteht unter Windows nie.
 3. **Dienstende (Abschnitt 2, DI8).** Der Dienst beendet jedes laufende Kind über `Kind::beenden`, wartet wie unter Unix bis zu 1 s auf alle zusammen und sammelt sie dann ein.
-4. **Job-Objekt je Sitzung.** (Der Nachtrag 29.11.2026 unten teilt den Job für einen Lauf im Einschluss in zwei Jobs. Er gilt seit der bestandenen Vorprobe dort, 29.11.2026; alt: „Er gilt erst nach der Vorprobe dort; bis dahin gilt dieser Punkt unverändert.“) Jedes Kind (die Sitzung aus `kind` und jede Sitzung aus `Starten`) kommt direkt nach seinem Start in ein eigenes Job-Objekt mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; jeder Prozess, den das Kind danach startet, ist ebenfalls darin. Der Griff des Jobs ist nicht vererbbar. Der Dienst schließt ihn am Ende der Sitzung (Kindende) und am Dienstende; das System beendet dann jeden Prozess, der noch im Job ist. Endet der Dienst auf andere Weise (Absturz, `TerminateProcess`), schließt das System seine Griffe und beendet die Prozesse der Jobs ebenso. Lässt sich der Job nicht anlegen oder ein laufendes Kind nicht aufnehmen, lehnt der Dienst den Start ab (fail closed) und beendet das schon gestartete Kind: Die Sitzung aus `kind` ist ein Startfehler nach DI8 (Exitcode 4, eine Zeile auf stderr, kein Socket, kein Kind); eine Sitzung aus `Starten` wird mit `programm_nicht_startbar` abgelehnt, ihr Ordner `<kennung>` entfernt, Kennung und Rasternummer bleiben frei. Hat das Kind schon geendet, bevor es in den Job kam, läuft die Sitzung ohne Job weiter und meldet ihr Ende wie sonst; ein Prozess, den es vorher gestartet hat, fällt unter Punkt 5. Fälle des Baus (Windows, Prüfbau, `JOB_VERWEIGERN` in `src/sys/windows.rs` lässt das Anlegen des Jobs scheitern): `ohne_job_startet_der_dienst_nicht_und_das_kind_endet` und `ohne_job_lehnt_der_dienst_starten_ab_und_das_kind_endet` (`src/sys/windows.rs`, Modul `dienst_tests`); beide prüfen denselben Start auch ohne den Fehler.
+4. **Job-Objekt je Sitzung.** (Der Nachtrag 29.11.2026 unten teilt den Job für einen Lauf im Einschluss in zwei Jobs. Er gilt seit der bestandenen Vorprobe dort, 29.11.2026; alt: „Er gilt erst nach der Vorprobe dort; bis dahin gilt dieser Punkt unverändert.“) Jedes Kind (die Sitzung aus `kind` und jede Sitzung aus `Starten`) kommt direkt nach seinem Start in ein eigenes Job-Objekt mit `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`; jeder Prozess, den das Kind danach startet, ist ebenfalls darin. Der Griff des Jobs ist nicht vererbbar. Der Dienst schließt ihn am Ende der Sitzung (Kindende) und am Dienstende; das System beendet dann jeden Prozess, der noch im Job ist. Endet der Dienst auf andere Weise (Absturz, `TerminateProcess`), schließt das System seine Griffe und beendet die Prozesse der Jobs ebenso. Lässt sich der Job nicht anlegen oder ein laufendes Kind nicht aufnehmen, lehnt der Dienst den Start ab (fail closed) und beendet das schon gestartete Kind: Die Sitzung aus `kind` ist ein Startfehler nach DI8 (Exitcode 4, eine Zeile auf stderr, kein Socket, kein Kind); eine Sitzung aus `Starten` wird mit `programm_nicht_startbar` abgelehnt, ihr Ordner `<kennung>` entfernt, Kennung und Rasternummer bleiben frei. Die Start-Kennung des Ereignisses (Nachtrag „Die Start-Kennung ist Pflicht“) gilt danach als abgelehnt, nicht als offen: Eine Wiederholung bekommt dieselbe Ablehnung und startet nichts (Nachtrag 10.12.2026; alt: Die Ablehnung ging nur an den Betrachter, die Start-Kennung blieb offen, und eine Wiederholung bekam nie eine Antwort). Hat das Kind schon geendet, bevor es in den Job kam, läuft die Sitzung ohne Job weiter und meldet ihr Ende wie sonst; ein Prozess, den es vorher gestartet hat, fällt unter Punkt 5. Fälle des Baus (Windows, Prüfbau, `JOB_VERWEIGERN` in `src/sys/windows.rs` lässt das Anlegen des Jobs scheitern): `ohne_job_startet_der_dienst_nicht_und_das_kind_endet` und `ohne_job_lehnt_der_dienst_starten_ab_und_das_kind_endet` (`src/sys/windows.rs`, Modul `dienst_tests`; er verlangt für die Start-Kennung `Abgelehnt` mit `programm_nicht_startbar`, auch nach einer Wiederholung); beide prüfen denselben Start auch ohne den Fehler.
 5. **Wettlauf zwischen Start und Job (offen).** Zwischen dem Start des Kindes durch `portable-pty` und seiner Aufnahme in den Job läuft das Kind schon. Ein Prozess, den es in dieser Zeit startet, ist nicht im Job und kann den Dienst überleben. `portable-pty` 0.9.0 startet das Kind nicht angehalten und nimmt keine Job-Liste beim Start an; schließen ließe sich die Lücke nur mit einem eigenen Start des Kindes. **Projektentscheid, 25.11.2026:** Die Lücke wird vor jeder Auslieferung unter Windows geschlossen, über einen Starter. Der Starter ist `wb-dienst` selbst: Er wartet, bis `IsProcessInJob` ihn im Job der Sitzung zeigt, und startet erst dann das Programm. `Meldung` prüft dann, dass die Gegenseite im Job der Sitzung steht, und `Beenden` beendet den Job. Bis dahin bleibt der Punkt offen; es wird nichts gebaut. Welcher Job mit „Job der Sitzung“ gemeint ist, wenn es zwei gibt, legt der Nachtrag 29.11.2026 unten fest (Punkt 5 dort).
 6. **Abweichungen, die bleiben.** (a) `di12_beenden` erwartet für ein Kind, das SIGHUP ignoriert, den Code 137; unter Windows meldet es 129 (Punkt 2). (b) `di8_kindende_signal` erwartet 143 (SIGTERM); unter Windows gibt es kein Signal, das Kind endet mit einem Exitcode. Beide Fälle unter `erwartet/` bleiben unverändert; unter Windows sind sie nicht anwendbar.
 7. **Ergebnis unter Windows (gemessen am 25.11.2026, Windows 11 26H2 in einer VM, Prüfbau, drei Läufer gleichzeitig), vorher (development) und nachher.** Sichtbarer Satz: 261 und 265 von 275 grün; verdeckter Satz: 228 und 230 von 244; Brücke: 62 und 62 von 62. Nachher grün: `di12_beenden_ruhe`, `di12_sende_beenden`, `di12_nummern_erschoepft`, `di12_sitzungen_acht`. `di12_beenden` scheitert nur am Schritt, der 137 erwartet (Punkt 6 a). Nach der Runde mit development liefen in der VM fünf Zeugen `laufkind` weiter und nach der Brücke mit development ein weiteres `laufkind`; nach den Runden mit diesem Nachtrag keiner. Unter Last rot, allein wiederholt grün: `di12_sende_pid_form`, `di12_sende_links_im_ordner` (Exitcode des Dienstes `0xC0000142`), `di12_sitzungen_acht` und `di3_ablehnung_nur_sender` im verdeckten Satz (Titel des Vorspanns, Punkt 14), `di5_grenze_genau`. Allein wiederholt weiter rot wie vorher: `di5_stumm_nachholen`, `di5_stumm_ein_bild` (Punkt 12 b).
@@ -1167,6 +1168,10 @@ starten“ (Form `geerbt`)“ den Satz „Nur Vertrag, nicht gebaut. Bis zum Bau
 9. **Fälle.** `die_form_geerbt` (Einheitstest, Windows): die gültige Form, je ein Feld außerhalb seiner Form, `geerbt` ohne
    `--einschluss` → 64. Die Fälle aus Punkt 9 des Nachtrags „Form `geerbt`“ und die 14 Fälle aus Punkt 11 gegen den echten
    Plattformdienst laufen in der Windows-VM.
+10. **Kanal der Marke (Nachtrag zu Vertrag 1, nicht gebaut).** Trägt die Umgebung des Starters `WB_GATE_KANAL`, erbt der Agent
+    genau diesen Griff über `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`; sonst bleibt Punkt 3 des Nachtrags „Starter gebaut“ („ohne
+    vererbte Griffe“). Soll, Prüfung und Fälle: `rust/spec/start/marke-kanal.md`, Abschnitte 5 und 7. Bis zum Bau gilt der
+    heutige Text.
 
 ### 21b. Nachtrag 25.11.2026: Ordner ohne Rechte unter Windows (DI12 Punkte 13 und 15)
 
@@ -1193,6 +1198,7 @@ Stand: Zweig, nicht abgenommen. Gemessen am 25.11.2026 in derselben VM (Windows 
    **Nachtrag 02.12.2026:** Ursache gefunden, Vertrag `traeger` TR16 Punkt 3 (Nachtrag 02.12.2026): Der Träger schloss die Pseudokonsole, sobald `GetExitCodeProcess` einen Code gab, also auch während `ExitProcess`; das Schließereignis ersetzte den Code durch `0xC000013A`. Gegenprobe in der Windows-VM: 3 von 3 Kinder mit langsamem Ende so beendet. Der Träger schließt seither erst bei signalisiertem Prozessobjekt (mit Frist 1 s ab dem Code); in 440 Läufen 0 Mal `0xC000013A`. Die Frage „Prozessobjekt signalisiert“ beantwortet `winsys::prozess_signalisiert` (`WaitForSingleObject` auf dem Griff des Kindes), nicht ein eigener Aufruf des Trägers; `winsys::prozess_lebt` taugt dafür nicht, weil es `GetExitCodeProcess` fragt und schon während `ExitProcess` „beendet“ sagt.
    alt: „Welches Ereignis das Kind beendet, ist offen.“ (gilt für den Stand vor dem Nachtrag)
 5. **Neuzeichnen nach einer Größenänderung.** Nach jeder Größenänderung zeichnet ConPTY neu, auch wenn das Kind nichts schreibt: Der Träger meldet `Ausgabe` mit verborgenem Cursor, `GroessenFolge` und `Ausgabe` mit sichtbarem Cursor. Das kam 1,4 bis 3,2 ms nach der Größenänderung (9 von 9 Läufen von `di5_stumm_nachholen`, allein und neben drei Messströmen). In diesem Fall folgen der Größenänderung des Abos `Stumm` und die Eingabe `g` schneller. Das Neuzeichnen trifft darum den schon stummen Betrachter und steht in seinem Rückstand; der Vergleich meldet `rueckstand.s-alpha: zu viel`. Unter Linux zeichnet das Kind `bilder` nach einer Größenänderung nicht neu. Das ist eine Eigenheit von ConPTY; kein Codefix, die Fälle unter `erwartet/` bleiben unverändert. Hergeleitet: Ein Fall mit einer Größenänderung kurz vor `Stumm` bräuchte unter Windows ein Bereit-Signal nach dem Neuzeichnen.
+   **Nachtrag 10.12.2026:** Unter Windows steht nach der Größenänderung des Abos auch für einen nicht stummen Betrachter ein leerer Eintrag `rueckstand.<sitzung>: []` (gemessen am 09.12. und 10.12.2026, Fall `di5_stumm_nachholen`, Betrachter b1 und b2). Hergeleitet, nicht gemessen: Das Neuzeichnen von ConPTY wartet bei stehender Uhr hinter dem Mindestabstand bis zur nächsten Uhr (`zustandskern/src/kern.rs`, `rueckstand`). Der Fall bleibt unter Windows rot.
 6. **Mitschrift des Prüfbaus.** Für diese Messungen schreibt der Prüfbau unter Windows zwei Mitschriften, nur wenn neben der Programmdatei (Kind) oder im Arbeitsordner des Dienstes ein Ordner `mitschrift` besteht: das Kind seine Konsolenereignisse (`SIGINT`, `SIGBREAK` über die sichere API von `signal-hook`, danach Ende mit `0xC000013A` wie die Vorgabe), der Dienst je Sitzung Größenänderungen, Eingaben und Ereignisse des Trägers. Ohne den Ordner schreibt keiner etwas. Der ausgelieferte Bau enthält beides nicht.
 
 ### 21d. Nachtrag 29.11.2026: Systeme der Fälle
@@ -3058,8 +3064,357 @@ Klick nicht aufwacht.
   Punkt 1), und `formate` ist schon eine Abhängigkeit des Dienstes (DI-P3). Die Spur klärt, ob sie diesen Schlüssel statt eines neuen
   `lauf.kette` nimmt und in welche Quelle die Zeile kommt; die Quelle `vorgabe` trägt nur die zwei Arten von DI-P3 (DI-P3 Punkt 2).
 
+## Nachtrag 08.12.2026: Entwurfsmarkierung (A78)
+
+Grundlage: Anforderung A78 (Ergebnisse eines Agenten tragen „Entwurf, KI-unterstützt“, bis ein Mensch sie abnimmt; die Abnahme ist
+protokolliert; ein Agent kann nicht abnehmen; Vorgabe aus), Vertrag `export-tor` Abschnitt 10.3, Vertrag `stelle` Abschnitt 17
+(Vorgang `entwurf.abnehmen`) und Vertrag `protokollzeile` Abschnitt 6.12 (Zeile `entwurf.abgenommen`). Entscheide des Orchestrators
+vom 08.12.2026. Wo dieser Nachtrag nichts sagt, gelten DI1 bis DI12 und die Nachträge davor unverändert.
+
+1. **Schalter.** Die Startdatei kennt im Block `lauf` den optionalen Schlüssel `pflichten`: ein absoluter Pfad, sonst Exitcode 2 mit
+   `lauf.pflichten muss ein absoluter Pfad sein` (DI1). Der Dienst liest die Datei bei jedem Start einer Sitzung mit
+   `exporttor::pflichten::Pflichten::laden` (höchstens 1 048 576 Byte) und nimmt das Feld `entwurfsmarkierung`.
+   - Ohne den Schlüssel ist die Markierung aus (Vorgabe von A78).
+   - Nennt der Schlüssel eine Datei, die fehlt, zu groß oder ungültig ist, ist die Markierung an (fail closed). Auf stderr steht die
+     Zeile `wb-dienst: entwurf pflichten ungueltig`.
+2. **Ausgangsstand.** Vor dem Start des Kindes einer Sitzung mit Markierung bildet der Dienst den sha256 jeder Datei des
+   Arbeitsordners, die `exporttor::kennzeichnung::ort_von` doku oder quelltext nennt. Die Werte liegen nur im Speicher, nie in einer
+   Datei. Der Ordner `.git` wird nicht betreten; der Dienst ruft nie `git` auf, denn dessen Konfiguration gehört dem Agenten. Es gelten
+   die Grenzen des Wegs L9 (`arbeitsordner::GRENZEN`: Einträge, Tiefe, Dateien, Bytes je Datei und gesamt). Über einer Grenze hält der
+   Dienst keinen Stand: Am Ende gilt jede Datei als neu, und stderr trägt `wb-dienst: entwurf grenze`.
+3. **Markieren am Ende des Kindes.** Bei `Kindende`, vor dem Aufräumen der Sitzung, erhält jede neue oder seit dem Start geänderte
+   Datei der beiden Arten die Marke als erste Zeile (`exporttor::kennzeichnung::markiere`). Jedes Ende des Kindes führt dorthin: das
+   Ende von selbst, `Beenden` und jeder andere Zustand, der den Harness beendet.
+   - Lesen und Schreiben nur über Deskriptoren relativ zum zuvor geöffneten Ordner, ohne einem Verweis zu folgen. Eine Datei mit einem
+     zweiten harten Link wird nicht geschrieben.
+   - Ersetzen über eine exklusiv angelegte Seitendatei im selben Ordner mit den Rechten der Datei, `fsync` und `renameat`. Der sha256
+     wird vor dem Umbenennen gegen den gelesenen Stand und danach gegen den neuen Text geprüft.
+   - Jede Datei, die ohne Marke bleibt, ergibt eine Zeile `wb-dienst: entwurf nicht markiert <grund>`, nie mit Pfad oder Inhalt. Gründe:
+     `nicht_lesbar`, `kein_text` (nicht UTF-8), `nicht_schreibbar`, `inhalt_geaendert`, `grenze`, `ordner`, `plattform`.
+   - Der Dienst schreibt keine Zeile in die Kette (siehe OPEN).
+4. **Ereignis `Abnahme`.** `{"art": "Abnahme", "sitzung": <id>, "pfad": <Pfad unter dem Arbeitsordner>, "inhalt": <sha256>}`, genau
+   diese Felder. `inhalt` ist der sha256 der Datei, wie der Mensch sie gesehen hat, mit der Marke. Die Ansicht schickt nie einen
+   Nachweis; die Felder von DI-L6 Punkt 4, die benennen würden, wer entscheidet, bleiben `feld_verboten`.
+   - DI-E5 Punkt 4 erhält die Zeile `Abnahme` mit denselben Urteilen wie `Freigabe`:
+
+     | Art | ohne `lauf`, `dienst.sock` | ohne `lauf`, lokal | mit `lauf`, `dienst.sock` | mit `lauf`, lokal ohne `lauf.stelle` | mit `lauf`, lokal mit `lauf.stelle` |
+     |---|---|---|---|---|---|
+     | `Abnahme` | `freigabe_nur_lokal` | `stelle_nicht_erreichbar` | `freigabe_nur_lokal` | `stelle_nicht_erreichbar` | angenommen |
+
+   - Die Liste des lokalen Wegs mit `lauf.stelle` nennt damit `Abnahme` (Fall `die5_liste_lokal_stelle`, Erwartung mit dem Eintrag
+     `Abnahme`). alt: „`Freigabe` steht nur in der Liste des lokalen Wegs, und nur mit dem Kanal zur Stelle.“ Das gilt jetzt für
+     `Freigabe` und `Abnahme`.
+5. **Prüffolge der Abnahme**, jede Ablehnung nur an den Absender, in dieser Reihenfolge:
+   `ereignis_ungueltig` (Form), `pfad_ungueltig` (leer, mehr als 4096 Byte oder 64 Glieder, ein Glied leer, `.`, `..` oder `.git`,
+   keine Datei von doku oder quelltext), `sitzung_unbekannt`, `fremder_kundenraum`, `nicht_lesbar` (fehlt, Verweis, keine reguläre
+   Datei, zweiter Link), `inhalt_geaendert` (anderer sha256), `abnahme_offen` (dieselbe Datei mit demselben Inhalt wartet schon),
+   `stelle_nicht_erreichbar`, `konto_ohne_person`, `schluessel_fehlt`.
+   Danach fragt der Dienst auf `stelle-mensch` den Vorgang `entwurf.abnehmen` mit genau `inhalt` und `nachweis`. Der Nachweis ist
+   `h1` des gemessenen Kontos über die Herausforderung von Vertrag `stelle` Abschnitt 17.2, wie bei `mcp.entscheiden` (DI-L6).
+6. **Antwort.** Antwortet die Stelle `abgenommen` mit demselben `inhalt`, nimmt der Dienst die Marke aus der Datei, solange sie noch
+   diesen sha256 hat (Weg wie Punkt 3). Dann geht die Nachricht
+   `{"t": <ms>, "art": "Abgenommen", "sitzung": <id>, "pfad": <Pfad>, "inhalt": <sha256>}` an den Absender.
+   - Scheitert das Entfernen, ist die Abnahme trotzdem protokolliert. Der Absender erhält die Ablehnung
+     `{"grund": <grund>, "abgenommen": true}`.
+   - Eine Ablehnung der Stelle ist `stelle_abgelehnt` mit ihrem `code`, eine Antwort in anderer Form `stelle_antwort_ungueltig`.
+7. **Andere Systeme als Unix.** Es gibt noch keine Markierung. Am Ende steht `wb-dienst: entwurf nicht markiert plattform`, und eine
+   Abnahme endet mit dem Grund `plattform`. Kein stiller Erfolg.
+8. **Prüfmittel.** `rust/crates/dienst/tests/entwurf.rs` (an, aus, Abnahme mit Nachweis, Ablehnungen), die Unit-Tests in
+   `rust/crates/dienst/src/dienst/entwurf/tests.rs`, `weiche.rs` (`tabelle_von_di_e5`, `listen_der_faelle`) und `startdatei.rs`
+   (`lauf_pflichten_optional_und_absolut`).
+
+### OPEN des Nachtrags 08.12.2026
+
+1. Eine Kettenzeile des Dienstes für „markiert“ fehlt; heute steht nur die stderr-Zeile. Die Abnahme selbst schreibt die Stelle.
+2. Wer `lauf.pflichten` setzt, ist offen. Vorschlag: der Starter nach Vertrag `start` mit dem Pfad der Pflichtendatei des Tors.
+3. Unter Windows fehlt die Markierung (Deskriptorweg in `src/sys/windows.rs`: Öffnen relativ zu einem Ordnergriff ohne Verweise,
+   `FILE_FLAG_OPEN_REPARSE_POINT`, Umbenennen per Griff).
+4. Die nackte erste Zeile von `markiere` bricht den Bau einer Quelltextdatei. Vorschlag: das Kommentarzeichen je Endung davor;
+   `erste_zeile_ist_marke` erkennt diese Formen schon.
+5. Eine Lücke bleibt, wenn der Agent vor dem Ende seiner Sitzung pusht: Dann trägt der gepushte Stand keine Marke.
+6. Dateinamen, die nicht UTF-8 sind, werden übersprungen. Das Markieren läuft synchron in der Schleife, begrenzt durch die Grenzen.
+
+## Nachtrag 09.12.2026: Arbeitskopie unter Windows (Entscheide des Inhabers, 09.12.2026)
+
+Grundlage ist der Nachtrag 03.12.2026 „Arbeitskopie nach E4“. Dieser Nachtrag bildet seine Punkte 4 und 5 unter Windows ab. Die Codes,
+die Zustände, die Fehlerfolgen (Punkt 6) und die Fälle von Punkt 2 bis 3a bleiben gleich. Der Code steht in `src/sys/windows.rs`
+(Modul `arbeitskopie`); die Schritte sind in `src/arbeitskopie.rs` ein Kern über die Naht `Ablage` (`anwenden_kern`), den Unix und Windows
+teilen. Unter Windows lehnt der Dienst damit kein `Starten` mehr wegen der Arbeitskopie ab. alt: „Windows: `anwenden` gab immer
+`ebenen.datei_schreiben`.“
+
+1. **Pfad.** Der Pfad der Datei hat die Form `/…` (Abschnitt 21 Punkt 10) und enthält nie einen Doppelpunkt. Ein Pfad mit `:` ist
+   `ebenen.datei_unsicher`, damit kein Pfad einen Datenstrom öffnet. Ein Pfad, der mit `\` oder mit zwei Trennern (`//`, `/\`) beginnt,
+   ist ebenso `ebenen.datei_unsicher` (Nachtrag 10.12.2026): Windows liest ihn als Freigabe (UNC; das System sendete die Anmeldung des
+   Kontos an den Server) oder als Gerätepfad (`//?/GLOBALROOT/…`), nie als Pfad auf dem Laufwerk des Arbeitsordners.
+   Der Name der Datei muss ein einfaches Glied sein: kein `\`, kein `:`,
+   kein `.` oder Leerzeichen am Ende und kein Gerätename (`CON`, `NUL`, `COM1` bis `COM9` und die übrigen, auch mit Endung). Sonst
+   `ebenen.datei_unsicher`.
+2. **Ordner (Gegenstück zu Punkt 4, erster Strich).** Der Dienst öffnet den Ordner mit seinem Pfad, ohne einem Reparse-Punkt am letzten
+   Glied zu folgen, und prüft, dass er ein Ordner und kein Reparse-Punkt ist (Symlink, Junction und Einhängepunkt sind
+   `ebenen.datei_unsicher`). Er öffnet ihn danach noch einmal relativ zum ersten Griff, ohne Sicherungsabsicht
+   (`FILE_OPEN_FOR_BACKUP_INTENT`), und hält diesen Griff ohne `FILE_SHARE_DELETE`, bis die Arbeitskopie fertig ist: Niemand benennt,
+   verschiebt oder löscht den Ordner in dieser Zeit. Ohne Sicherungsabsicht entscheidet die Liste des Ordners, nie ein Sicherungsrecht
+   eines erhöhten Kontos. Zwischenglieder des Pfads folgen wie unter Unix (`O_NOFOLLOW` gilt dort nur dem letzten Glied; Entscheid E1).
+   - **Besitzer (Entscheid E2).** Der Besitzer des Ordners ist die eigene SID, `SYSTEM` (`S-1-5-18`) oder die Administratoren
+     (`S-1-5-32-544`). Unter Unix gibt es keine Prüfung des Besitzers, weil dort der Besitzer den Modus ändert und root alles darf; unter
+     Windows darf der Besitzer die Liste immer ändern.
+   - **Liste (Gegenstück von „für Gruppe und andere nicht beschreibbar“).** Die Liste ist vorhanden (eine fehlende Liste erlaubt jedem alles
+     und ist unsicher). Jeder Eintrag ohne `INHERIT_ONLY_ACE` ist entweder ein verweigernder Eintrag (er nimmt nur weg) oder ein
+     erlaubender Eintrag vom Typ 0. Ein erlaubender Eintrag mit einem Recht aus `FILE_ADD_FILE`, `FILE_ADD_SUBDIRECTORY`,
+     `FILE_DELETE_CHILD`, `DELETE`, `WRITE_DAC`, `WRITE_OWNER`, `GENERIC_ALL` oder `GENERIC_WRITE` nennt nur die eigene SID, `SYSTEM`
+     oder die Administratoren (die Gegenstücke von root). Ein Eintrag eines anderen Typs ist unsicher. Ein Eintrag, der nur für das gilt,
+     was unter dem Ordner entsteht, zählt nicht (Entscheid E7): Er gilt nicht für den Ordner, und die Nebendatei entsteht mit einer
+     eigenen geschützten Liste (Punkt 4), so dass kein vererbender Eintrag je für sie gilt. alt: „die Nebendatei bekommt eine eigene
+     geschützte Liste“; sie bekam die Liste erst nach dem Anlegen, und in der Lücke galten die vererbten Einträge (Gegenlese 10.12.2026).
+     Ein Ordner mit `Users (RX)` ist sicher; ein Ordner mit `Users (W)`, `Users (M)` oder `Everyone (F)` ist
+     `ebenen.datei_unsicher`.
+3. **Datei (Gegenstück zu Punkt 4, zweiter Strich).** Der Dienst öffnet die Datei mit `NtCreateFile` relativ zum gehaltenen Ordner
+   (`RootDirectory`), mit `FILE_OPEN` und `FILE_OPEN_REPARSE_POINT`, ohne einem Reparse-Punkt zu folgen, mit der Freigabe `READ`, `WRITE`
+   und `DELETE` (Entscheid E6; Parität: ein fremder Leser sperrt den Start nicht). Die Statuswerte `STATUS_OBJECT_NAME_NOT_FOUND` und
+   `STATUS_OBJECT_PATH_NOT_FOUND` sind „fehlt“ (Punkt 2c); jeder andere Fehlstatus ist `ebenen.datei_unsicher`, auch ein Ordner, ein
+   fehlendes Recht oder eine Freigabeverletzung. Was der Dienst liest, ist der geprüfte Griff:
+   - kein Reparse-Punkt (Symlink, Junction, Einhängepunkt, `AF_UNIX`-Eintrag), kein Ordner, kein Gerät;
+   - der letzte Name des normalisierten Namens des Griffs ist der gefragte Name, ohne Rücksicht auf Groß- und Kleinschreibung (Entscheid
+     E3). So ist ein Kurzname (8.3) `ebenen.datei_unsicher`: Ohne die Prüfung bekäme die neue Datei den Kurznamen als langen Namen;
+   - der Besitzer ist die eigene SID (auch die Administratoren als Besitzer sind `ebenen.datei_unsicher`), die Liste ist geschützt, jeder
+     erlaubende Eintrag nennt nur die eigene SID, und sie hat mindestens Lesen und Schreiben (die Regel, mit der die Markerdatei den Modus
+     0600 abbildet). Eine Liste mit `Users (R)`, eine nicht geschützte Liste und eine Liste mit nur Lesen für die eigene SID sind
+     `ebenen.datei_unsicher`;
+   - Der Dienst liest höchstens 65 537 Byte (die Grenze von DI12 Punkt 3 und ein Byte mehr); eine größere Datei lehnt der Lader ab (Punkt 2b).
+   Die Anzahl der Verknüpfungen prüft der Dienst nicht (Entscheid E4; Parität mit Unix): Geschrieben wird nie durch den Namen, sondern in
+   eine neue Datei; ein zweiter Name behält die alten Bytes.
+4. **Schreiben (Gegenstück zu Punkt 5).** Die Nebendatei heißt `.<Name der Datei>.neu.<pid>`. Der Dienst legt sie mit `FILE_CREATE` relativ
+   zum gehaltenen Ordner an, mit der Freigabe 0 und mit `DELETE`, `WRITE_DAC` und `WRITE_OWNER`. Beim Anlegen trägt `NtCreateFile` eine
+   Sicherheitsbeschreibung (`ObjectAttributes.SecurityDescriptor`): Besitzer die eigene SID, eine geschützte Liste mit genau einem
+   Eintrag, voller Zugriff für die eigene SID. Die Nebendatei hat diese Liste vom ersten Augenblick an, nie die vererbte Liste des
+   Ordners (das Gegenstück des Modus 0600 von `openat` mit `O_CREAT`). alt: „mit der Freigabe 0 (niemand öffnet sie, bis ihre Liste
+   gesetzt ist)“. Das galt nicht: Die Freigabe 0 sperrt nur Öffnungen mit Datenzugriff, nicht `READ_CONTROL`, `WRITE_DAC`, `WRITE_OWNER`
+   oder `FILE_WRITE_ATTRIBUTES`, und ein Griff aus der Lücke bliebe nach dem Setzen der Liste gültig (Gegenlese 10.12.2026, Befund 1).
+   Eine bestehende Nebendatei, auch ein toter Link, lässt das Anlegen scheitern (`ebenen.datei_schreiben`) und bleibt unberührt. Danach
+   setzt er Besitzer und Liste noch einmal gleich und liest beides zurück (das Gegenstück von `fchmod` mit Rücklesen).
+   Er schreibt die Bytes, sichert sie mit
+   `FlushFileBuffers` und ersetzt die Datei am Griff der Nebendatei mit `NtSetInformationFile` und `FileRenameInformationEx`
+   (`FILE_RENAME_REPLACE_IF_EXISTS` und `FILE_RENAME_POSIX_SEMANTICS`, `RootDirectory` der gehaltene Ordner, der neue Name nur der Name):
+   ein Schritt; ein Leser sieht die alte oder die neue Datei. `SetFileInformationByHandle` macht aus dem Namen vor dem Aufruf einen vollen
+   Pfad im aktuellen Ordner; mit `RootDirectory` scheitert das Umbenennen dort. Ein Reparse-Punkt unter dem Namen wird selbst ersetzt,
+   nie verfolgt. Danach sichert er den Griff der umbenannten Datei (Entscheid E5; `FlushFileBuffers` an einem Ordnergriff gibt es nicht).
+   - Scheitert ein Schritt vor dem Umbenennen, markiert der Dienst die Nebendatei an ihrem Griff zum Löschen (`FileDispositionInfo`); sie
+     geht, wenn der Griff schließt. Kein Name und kein Pfad entfernt sie. Die alte Datei bleibt unverändert, und im Ordner bleibt im
+     Regelfall keine Restdatei. Das Ergebnis ist `ebenen.datei_schreiben`. Scheitert auch der Löschvermerk selbst, bleibt die Nebendatei
+     im Ordner; ein späterer Lauf mit derselben pid scheitert dann beim Anlegen (`ebenen.datei_schreiben`, fail closed).
+   - Scheitert nur die Sicherung nach dem Umbenennen, ist das Ergebnis `ebenen.datei_schreiben` ohne Löschvermerk: Die Datei ist dann schon
+     die neue Datei.
+   - Ist die Zieldatei in einem anderen Prozess offen, ohne `FILE_SHARE_DELETE` freizugeben, oder trägt sie das Attribut „schreibgeschützt“,
+     scheitert das Umbenennen: `ebenen.datei_schreiben`, die alte Datei bleibt, die Nebendatei geht (fail closed). Unter Unix gelänge das
+     Umbenennen; das ist eine Abweichung. Auf einem Dateisystem ohne POSIX-Umbenennen (FAT, exFAT) scheitert der Aufruf ebenso. Ein
+     Name über 255 Zeichen mit dem Anhang der Nebendatei lässt das Anlegen scheitern: `ebenen.datei_schreiben`, wie `ENAMETOOLONG`.
+5. **Nichts auf stderr oder stdout.** Der Windows-Teil schreibt nichts dorthin (Prüfung der Quelle in `src/sys/windows.rs`, Fall W-T25).
+6. **`unsafe`.** Drei neue Blöcke im Produktcode von `src/sys/windows.rs`, jeder mit `// SAFETY:`: `NtSetInformationFile` zum
+   Umbenennen (in `nt_info_setzen`), `SetFileInformationByHandle` für den Löschvermerk und `GetFileInformationByHandleEx`
+   (`FileNormalizedNameInfo`) für den Namen; im Testcode ein weiterer (`GetShortPathNameW` in `kurzname`). Geändert, nicht neu: der Aufruf
+   von `NtCreateFile` (jetzt `nt_oeffnen` mit der Freigabe, der Anlage, der Sicherheitsbeschreibung beim Anlegen und dem Status als
+   Ergebnis), das Lesen der Einträge einer Liste (liest zusätzlich die Flags eines Eintrags) und der Bau der Liste der eigenen SID (aus
+   `liste_eigen_setzen` nach `liste_eigen_bauen` verschoben, damit das Anlegen dieselbe Liste nimmt).
+   Keine neue Abhängigkeit und keine neue
+   DLL (`ntdll` ist schon gebunden).
+7. **Fälle des Baus.** Linux (`src/arbeitskopie.rs`, unter jedem System übersetzt): die Kerntests `kern_missing_folder_writes_nothing`,
+   `kern_missing_file_writes_nothing`, `kern_same_bytes_call_no_replace`, `kern_version_1_and_invalid_file_call_no_replace`,
+   `kern_loader_error_passes_its_code`, `kern_new_bytes_go_with_the_side_name`, `kern_errors_of_the_seam_pass_unchanged`,
+   `kern_path_without_parent_or_name_is_unsafe` und `kern_person_reaches_the_loader`; die Unix-Tests bleiben unverändert. Windows
+   (`src/sys/windows.rs`, Modul `arbeitskopie`, Tests `w_t1` bis `w_t27` und `w_o1`): die Fälle von Punkt 1 bis 4, die Fälle von
+   `regelebenen` 15.14 über die Arbeitskopie und die Messung der Liste eines Ordners, den die Standardbibliothek anlegt. Nach der
+   Gegenlese (10.12.2026) dazu: `w_t10` mit dem Besitzer des Ordners (`Users` unsicher, Administratoren sicher), `w_t11` meldet
+   `W-T11|nicht_aussagekraeftig`, wenn schon das erste Öffnen des Ordners scheitert, `w_t21` mit Freigabe- und Gerätepfaden, `w_t26`
+   (die Nebendatei hat beim Anlegen nur die eigene Liste, auch unter einem vererbenden Eintrag `Users (OI)(CI)(IO)(M)`) und `w_t27` (die
+   Regeln der Ordnerliste ohne System: Besitzer, fehlende Liste, verweigernder Eintrag, anderer Typ, Schreibrechte für `SYSTEM` und die
+   Administratoren, Eintrag ohne SID, `INHERIT_ONLY_ACE` mit und ohne schreibendes Recht).
+8. **Weiter offen.** Fortsetzen und Wiederbeleben (`dienst.rs`), `Loeschen` mit Gespräch (`gespraeche.rs`) und die Startdatei mit DI1a unter
+   Windows sind nicht Teil dieses Nachtrags; ebenso `lauf.bestand`, der Helfer der Ebenen, die Firmenvorgabe und die Rückfallliste (Abschnitt 21,
+   Nachtrag-Punkte 4 und 6).
+
+## 22. Meldekanal des Gate (Nachtrag 10.12.2026; V, gebaut in Block C; alt: „Entwurf zur Durchsicht, nicht gebaut“)
+
+Anlass: Vertrag `gate`, Abschnitte 15.3 und 15.5 (G8b, G8c, G8d). Das Hook-Programm `wb-gate` läuft als Kind des Harness im Einschluss
+und meldet mit `--melden <ort>` je Aufruf eine Protokollzeile (Vertrag `gate`, Abschnitt 15.1). Der Dienst nimmt sie an, prüft ihre
+Form, zählt sie je Sitzung und vergisst sie. Das ist nur ein Hinweis: Jeder Prozess im Einschluss kann dieselben Zeilen schreiben
+(Entscheid E4 des Vertrags `gate`). Grundlage: Entscheid des Orchestrators, 10.12.2026: G8b und G8c jetzt statt nach dem Pilot; der
+Kanal ist aus, bis er eingeschaltet wird. Der Abschnitt folgt dem Muster von Abschnitt 18. Die Regeln stehen im Bau im neuen Modul
+`rust/crates/dienst/src/gatekanal.rs` und in dessen Anbindung (`sitzung.rs`, `dienst.rs`).
+
+1. **Schalter.** Neuer optionaler Schlüssel `lauf.gate_kanal` der Startdatei (DI12 Punkt 1), ein Wahrheitswert. Fehlt er, gilt `false`.
+   Jeder andere Wert ist Exitcode 2 mit der Zeile `lauf.gate_kanal muss true oder false sein`. Der Dienst liest den Schalter nur aus
+   seiner Startdatei, nie aus einer Anfrage der Ansicht, nie aus `lauf.json` und nie aus der Einstellungsdatei.
+   **Ist er `false` oder fehlt er, gilt dieser Abschnitt nicht:** kein Socket, keine Option für `lauf`, keine Zähler, kein Feld
+   `dienst.gate` in `Zustand`, keine Zeile auf stderr. Alles andere in diesem Vertrag bleibt dann Byte für Byte, wie es ohne diesen
+   Abschnitt ist. Grund für den Ort: Die Startdatei ist die Datei, mit der die Installation den Dienst einrichtet. Ein Hinweiskanal
+   braucht keine Ebene der Firmenvorgabe, und eine Option in `regelebenen` gäbe es nur auf Entscheid des Betreibers (Punkt 14 (c)).
+2. **Ort und Form unter Linux und macOS.** Bei `Starten` (DI12 Punkt 3.5), nach `meldung.sock` (Abschnitt 18 Punkt 1) und vor dem
+   Start des Kindes, legt der Dienst im Ordner der Sitzung (`<socket.ordner>/<kennung>`, Modus 0700) den Unix-Stream-Socket
+   **`gate.sock`** an. Der Name ist fest. Modus **genau 0600**, gesetzt wie bei `meldung.sock`: am Namen selbst, ohne einem Verweis zu
+   folgen, danach mit `lstat` geprüft (Abschnitt 18 Punkt 1, Befund N3). Der Socket ist nicht blockierend und hört mit einem Rückstau
+   von 16. Sein Pfad ist drei Byte kürzer als der von `meldung.sock` im selben Ordner; die Grenze von 100 Byte gilt gleich.
+   - **Ein Scheitern hält den Start nicht auf.** Lässt sich `gate.sock` nicht anlegen oder besteht er die Prüfung nicht, startet die
+     Sitzung ohne Kanal. Der Dienst entfernt, was er angelegt hat, nur über Deskriptoren wie in Abschnitt 18 Punkt 1, gibt `lauf` die
+     Option nicht und schreibt `wb-dienst: gate-kanal <kennung> nicht angelegt` auf stderr. Grund: Anders als die Meldung von `lauf`
+     trägt dieser Kanal nichts, wovon ein Ergebnis abhängt (E4). Ein Hinweis darf keinen Start verhindern.
+   - Der Socket verschwindet am Ende der Sitzung mit deren Ordner (DI12 Punkt 12) und beim Dienstende (DI12 Punkt 8), wie
+     `meldung.sock`.
+   - Die Sitzung aus `kind` hat keinen Kanal.
+3. **Aufruf von `lauf`.** Mit Kanal bekommt das Kind
+   `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, "--gate-kanal", <pfad von gate.sock>, <pfad der start.json>]`, genau
+   sechs Einträge, alle Pfade absolut. Ein Worker bekommt
+   `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, "--worker", "--gate-kanal", <pfad von gate.sock>, <pfad der start.json>]`,
+   genau sieben Einträge. Die Regel von `--worker` bleibt unberührt: Es steht weiter direkt nach dem Pfad der Meldung (Nachtrag
+   „Modellwahl“, Punkt 1); `--gate-kanal <pfad>` steht danach, direkt vor der Startdatei. Ohne Kanal bleibt es bei den vier Einträgen
+   aus Abschnitt 18 Punkt 2, beim Worker bei fünf. Das feste Kindprogramm lässt `--meldung <pfad>`, `--worker` und
+   `--gate-kanal <pfad>` weg. alt: „Mit Kanal bekommt das Kind `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>,
+   "--gate-kanal", <pfad von gate.sock>, <pfad der start.json>]`, genau sechs Einträge, alle Pfade absolut. Ohne Kanal bleibt es bei
+   den vier Einträgen aus Abschnitt 18 Punkt 2.“ (Entscheid des Orchestrators, 10.12.2026.) Was `lauf` damit tut,
+   steht im Vertrag `start`, Abschnitt „Meldekanal des Gate“: Es bindet den Socket im Einschluss nur an den festen Gastpfad
+   `/run/brain/gate.sock` und setzt `--melden /run/brain/gate.sock` in die Einrichtung des Gate. Im Einschluss ist `/run` nur lesend
+   (`--remount-ro /run`); der Agent kann den Socket dort weder ersetzen noch umbiegen.
+4. **Gegenseite.** Jede Verbindung an `gate.sock` gilt als `agent` (Vertrag `stelle`, Abschnitt 3). Sie kommt aus dem Einschluss dieser
+   Sitzung oder von einem Prozess derselben uid außerhalb jedes Einschlusses. Der Dienst misst die uid der Gegenseite nach `accept`
+   (Linux `SO_PEERCRED`, macOS `LOCAL_PEERCRED`, dieselben Wege wie in Abschnitt 18 Punkt 3). Ist sie nicht die effektive uid des
+   Dienstes oder scheitert die Messung, schließt er die Verbindung, ohne zu lesen, und zählt sie unter `verworfen.fremd`.
+   - **Die Zähler belegen nichts.** Jeder Prozess der Person, also jeder mit derselben uid, auch außerhalb jedes Einschlusses, kann die
+     Zähler jeder Sitzung füllen. Darum belegen die Zähler nichts, auch nicht zwischen Sitzungen (E4). (Durchsicht des Eigentümers,
+     10.12.2026; neuer Satz.)
+   - **Keine Prüfung der pid.** Grund: Das Gate ist kein Kind des Dienstes, sondern ein Nachfahre des Harness im pid-Namensraum des
+     Einschlusses, und es endet gleich nach dem Schreiben. Eine Prüfung über `/proc` fände den Prozess oft nicht mehr. Hergeleitet: Sie
+     brächte auch nichts, denn jeder Prozess im Einschluss kann dieselbe Zeile schreiben (E4).
+   - **Nie dem Starter gleichgestellt.** Der Kanal ist von `meldung.sock` getrennt, mit eigenem Hörer und eigenem Leser. Eine Zeile an
+     `gate.sock` ist nie eine Code-Zeile, nie `laeuft` und nie eine Anforderung (Abschnitt 18 und Nachtrag 28.11.2026). Sie ändert weder
+     `code` noch `grund` noch `zustand` der Sitzung, startet und beendet nichts und geht an keinen Kern, an keinen Betrachter und nicht
+     zur Stelle. Der Dienst schreibt nie etwas auf diesen Kanal.
+5. **Annahme vieler kurzer Verbindungen ohne zu blockieren.** In jeder Runde seiner Schleife nimmt der Dienst je Sitzung Verbindungen
+   an, bis `accept` `WouldBlock` meldet, höchstens 16. Je Sitzung sind höchstens 8 angenommene Verbindungen zugleich offen. Eine
+   Verbindung über diese Zahl schließt er gleich nach `accept`, ohne zu lesen (`verworfen.flut`). Er liest nie blockierend.
+6. **Lesegrenze.** Je Verbindung liest der Dienst höchstens 201 Byte: eine Zeile von höchstens 200 Byte und ihr `\n`. Die Zeile endet
+   mit dem ersten `\n`. Nach dem ersten `\n` zählt die Zeile: Der Dienst schließt die Verbindung und wertet den Rest nicht, auch keine
+   schon gelesenen Byte nach dem `\n`; diese Byte machen die Zeile nicht ungültig. Ungültig (`verworfen.form`) sind: 201 Byte ohne `\n`,
+   das Ende der Verbindung vor dem `\n` (auch ohne jedes Byte) und eine leere Zeile. alt (Durchsicht des Eigentümers, 10.12.2026):
+   „Dann schließt er die Verbindung und liest nichts weiter. Ungültig (`verworfen.form`) sind: weitere Byte nach dem `\n` in den schon
+   gelesenen Byte, 201 Byte ohne `\n`, das Ende der Verbindung vor dem `\n` (auch ohne jedes Byte) und eine leere Zeile.“ Kommt das `\n` nicht binnen 1000 ms nach `accept`, schließt er die Verbindung (`verworfen.frist`). Die Zeit ist die Uhr des
+   Dienstes (DI7); im Prüfmodus bewegt sie nur der Rahmen `Uhr`.
+7. **Prüfung der Form.** Gültig ist nur eine Zeile, die Vertrag `gate`, Abschnitt 15.1, genau einhält. Jede Verletzung zählt unter
+   `verworfen.form`, und sonst geschieht nichts.
+   - Nur ASCII; ein JSON-Objekt mit genau den sieben Schlüsseln `aktionsname`, `ergebnis`, `fassung`, `grund`, `harness`, `werkzeug`
+     und `werkzeugklasse`, keiner doppelt, gelesen streng wie die Startdatei.
+   - **Kanonisch:** Die Byte vor dem `\n` sind gleich der Ausgabe von `formate::kette::kanonisch` für denselben Wert (Schlüssel sortiert
+     wie RFC 8785, kein Leerraum). So gibt es für jeden Inhalt genau eine gültige Schreibung.
+   - `fassung` ist genau `1`. `aktionsname` ist `gate.vor`, `gate.start` oder `gate.nach`.
+   - Bei `gate.vor`: `ergebnis` `erlaubt` mit `grund` `null`; `abgelehnt` mit einem Code der Art „Ablehnung“ (`gate.werkzeug_unbekannt`,
+     `gate.argumente`, `gate.pfad_ausserhalb`, `gate.befehl_gesperrt`, `gate.push_git_config_env`, `gate.push_hookpfad`,
+     `gate.push_no_verify`, `gate.push_unklar`); `fehler` mit einem Code der Art „Fehler“ (`gate.frist`, `gate.eingabe`,
+     `gate.eingabe_gross`, `gate.regeln`, `gate.intern`). Die Listen sind die von Vertrag `gate`, Abschnitt 6.2.
+   - Bei `gate.start` und `gate.nach`: `ergebnis` `gesehen`, und `grund`, `werkzeug` und `werkzeugklasse` sind `null`.
+   - `harness` ist `copilot`, `pi` oder `opencode` und dann gleich dem `harness` der Sitzung aus der Start-Struktur (DI12 Punkt 5).
+     `null` ist nur bei `ergebnis` `fehler` gültig.
+   - `werkzeugklasse` ist `lesen`, `schreiben`, `shell`, `sonst`, `mcp` oder `null`; `null` genau bei `fehler`, bei
+     `gate.werkzeug_unbekannt` und bei `gesehen`.
+   - `werkzeug` ist `null` oder ein Text aus `[A-Za-z_]` mit 1 bis 32 Zeichen; `null` genau bei `fehler`, bei `gate.werkzeug_unbekannt`,
+     bei `werkzeugklasse` `mcp` und bei `gesehen`. Der Dienst kennt die Werkzeugtabellen des Gate nicht und prüft nur die Form. Grund für
+     die Großbuchstaben: Die Werkzeugtabelle des Gate (Vertrag `gate`, Abschnitt 4) hat Namen wie `Write`, `Bash` und `AskUserQuestion`,
+     und G-24 erwartet `"werkzeug":"Write"`. Der längste Name der Tabelle ist `str_replace_editor` mit 18 Zeichen. alt (Befund beim Bau,
+     10.12.2026): „ein Text aus `[a-z_]` mit 1 bis 32 Zeichen“.
+8. **Zuordnung, Zeit und Zähler je Sitzung.** Eine gültige Zeile gehört immer der Sitzung, deren `gate.sock` sie empfangen hat, nie
+   einer Sitzung aus einem Feld der Zeile. Der Dienst erhöht den Zähler des Schlüssels
+   `<aktionsname> <ergebnis> <grund> <werkzeugklasse>`, mit `-` für `null`, etwa
+   `gate.vor abgelehnt gate.pfad_ausserhalb schreiben` oder `gate.nach gesehen - -`. `werkzeug` und `harness` sind kein Teil des
+   Schlüssels. Er setzt `zuletzt` auf die Zeit des Empfangs nach seiner Uhr (DI7); die Zeile trägt keine Zeit. Dazu kommen die vier
+   Zähler `verworfen.flut`, `verworfen.form`, `verworfen.frist` und `verworfen.fremd`. Jeder Zähler ist eine ganze Zahl ab 0 und bleibt
+   bei 2^64 − 1 stehen. Die Zahl der Schlüssel ist durch die geschlossenen Mengen aus Punkt 7 begrenzt.
+9. **Begrenzung einer Flut.** Je Sitzung nimmt der Dienst in einem Fenster von 1000 ms seiner Uhr höchstens 100 Verbindungen zum Lesen
+   an. Das Fenster beginnt mit der ersten Verbindung nach dem Ende des vorigen. Jede weitere Verbindung im selben Fenster schließt er
+   gleich nach `accept`, ohne zu lesen, und zählt sie unter `verworfen.flut`. Mit den Punkten 5 und 6 ist die Arbeit je Sitzung
+   begrenzt: höchstens 8 offene Verbindungen mit je 201 Byte Puffer, höchstens 16 Annahmen je Runde, höchstens 100 gelesene Zeilen je
+   Sekunde. Grund: Ein Agent kann den Socket in einer Schleife ansprechen. Die anderen Sitzungen, die Betrachter und die Schleife des
+   Dienstes dürfen das nicht spüren.
+10. **Ort der Zähler** (Vertrag `gate`, OPEN 10 (d)). Nur im Speicher des Dienstes, je Sitzung, bis zum Dienstende; eine beendete Sitzung
+    behält ihre Zähler wie ihren Eintrag in der Liste. Keine Datei, keine Zeile in der Kette und keine Nachricht an die Betrachter.
+    Sichtbar sind sie an zwei Stellen:
+    - in `Zustand` (DI9): `dienst.gate.<kennung>` =
+      `{"zaehler": {<schlüssel>: <zahl>, …}, "verworfen": {"flut": n, "form": n, "frist": n, "fremd": n}, "zuletzt": <t oder null>}`,
+      nur für Sitzungen mit Kanal. Ohne Kanal in irgendeiner Sitzung fehlt `dienst.gate`, damit bestehende Erwartungen gleich bleiben.
+    - am Ende der Sitzung (DI12 Punkt 12) als genau eine Zeile auf stderr:
+      `wb-dienst: gate <kennung> angenommen <n> verworfen <m>`, mit `n` der Summe der Zähler aus Punkt 8 ohne `verworfen` und `m` der
+      Summe von `verworfen`; nur für Sitzungen mit Kanal. Die Zeile nennt nie einen Schlüssel und nie einen Inhalt.
+    Die Anzeige in der Oberfläche ist offen (Punkt 14 (a)).
+    - **Größe in `Zustand`** (Durchsicht des Eigentümers, 10.12.2026; neu). Fällt eine Sitzung aus der `Sitzungsliste` (DI12 Punkt 5,
+      `BEENDET_MAX`), fallen ihre Zähler mit ihr. Die Obergrenze von `dienst.gate`, ausgerechnet für die kompakte Schreibung:
+      - Schlüssel nach Punkt 7 und 8 je Sitzung höchstens 48: `gate.vor erlaubt` mit 5 Klassen, `gate.vor abgelehnt` mit
+        `gate.werkzeug_unbekannt` und `-` (1) und den 7 anderen Codes der Ablehnung mit je 5 Klassen (35), `gate.vor fehler` mit 5 Codes,
+        `gate.start` und `gate.nach` (je 1). Der längste Schlüssel ist `gate.vor abgelehnt gate.push_git_config_env schreiben` mit
+        53 Byte.
+      - Eine Sitzung mit allen 48 Schlüsseln, jedem Zähler und `zuletzt` bei 2^64 − 1 (20 Ziffern) und der längsten Kennung `s-999999999`
+        (`KENNUNG_MAX`) belegt 3243 Byte samt Kennung.
+      - Sitzungen mit Zählern gibt es höchstens 519: höchstens `NUMMER_MAX` = 255 mit Rasternummer (laufende und abonnierte beendete)
+        und höchstens `BEENDET_MAX` = 256 beendete in der Liste, dazu höchstens `SITZUNGEN_MAX` = 8 laufende (hergeleitet aus DI12
+        Punkt 4 und 5; die Summe zählt Sitzungen doppelt und ist darum eine obere Grenze).
+      - Damit belegt `{"gate":{…}}` höchstens 1 683 646 Byte, gerechnet mit 519 vollen Sitzungen. Das ist rund ein Zehntel (10,0 %) von `RAHMEN_MAX` =
+        16 777 216 Byte (Abschnitt 8 Punkt 20, `zustand_zu_gross`). Der Kanal allein bringt `Zustand` also nie an die Grenze. Den
+        Rest des Rahmens tragen wie bisher vor allem `traeger_zeilen`.
+      - Im Bau prüft ein Test die größte mögliche Ausgabe von `dienst.gate` gegen diese Zahl und gegen `RAHMEN_MAX` (Punkt 13).
+11. **Nie in die Kette, keine Entscheidung.** Der Dienst schreibt keine Zeile dieses Kanals und keinen Zähler in die Kette (E4 des
+    Vertrags `gate`; Vertrag 5 ändert sich nicht). Keine Entscheidung des Dienstes, der Stelle oder eines Kerns hängt von einer Zeile
+    oder einem Zähler ab.
+12. **Windows: offen, Empfehlung nach dem Pilot.** Unter Windows legt der Dienst keinen Kanal an, auch nicht mit `lauf.gate_kanal`
+    `true`. Er schreibt dann beim Start einmal `wb-dienst: gate-kanal unter Windows nicht gebaut` auf stderr und läuft sonst unverändert.
+    Die Zeile kommt nur einmal je Dienststart, nie je Sitzung (Durchsicht des Eigentümers, 10.12.2026; Klarstellung). Ein Fall belegt
+    das: Die Entscheidung, ob die Zeile kommt, ist eine Funktion ohne Plattformabfrage, die unter jedem System läuft; ein Test für das
+    Windows-Ziel prüft mit zwei Starts von Sitzungen genau eine Zeile (Punkt 13).
+    Gründe für den Aufschub:
+    - Unter Windows gibt es heute keinen Sender. copilot hat dort keine Einrichtung durch die Werkbank (Vertrag `gate`, E3; A182), und
+      die Hülle von pi ruft das Gate ohne `--melden` (Vertrag `gate`, OPEN 14; alt: „OPEN 13“, die Nummer vergab development zuerst). Ein Kanal ohne Sender wäre Code ohne Prüfung.
+    - Der Weg braucht eine Messung in der VM. Vorschlag: eine Named Pipe je Sitzung nach dem Muster der Such-Pipe (Vertrag
+      `windows-einschluss`): `\\.\pipe\wb-gate-<32 Hex-Zeichen Zufall>`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, geschützte DACL nur für die
+      Nutzer-SID der Person und die AppContainer-SID des Laufs. Zwei Läufe desselben Projekts teilen die AppContainer-SID; die Zuordnung
+      zur Sitzung kommt darum aus der Pipe je Sitzung, nicht aus der SID. Der Name müsste über die Hook-Argumente in den AppContainer,
+      denn einen festen Gastpfad gibt es dort nicht.
+    - Der Pilot leidet nicht: Dort bleibt der Schalter aus, und ohne Schalter entsteht nichts.
+13. **Prüfmittel. Kein neuer Außenfall** (wie Abschnitt 18 Punkt 8): Der Prüfclient legt keinen Socket in den Ordner einer Sitzung, und
+    die Referenz `dienst_ref.py` kennt den Kanal nicht. Die Regeln halten Rust-Tests und Mutanten:
+    - Einheitstests in `rust/crates/dienst/src/gatekanal.rs`: jede Regel aus Punkt 7 mit einer gültigen und mindestens einer ungültigen
+      Zeile; alle erwarteten stderr-Zeilen von `gate.vor` aus `rust/spec/gate/faelle/g-24.json` bis `g-31.json` und die Zeilen
+      `gate.start` und `gate.nach` aus Vertrag `gate`, Abschnitt 15.4, sind gültig, wenn der `harness` der Sitzung passt, und ungültig
+      mit einem anderen `harness`; Lesegrenze (200 Byte und `\n` gültig der Form nach, 201 Byte ohne `\n` ungültig, ein Rest nach dem
+      `\n` im selben Schreibaufruf gültig, Ende ohne Byte ungültig; alt: „ein Byte nach dem `\n` ungültig“); Frist von 1000 ms über die Uhr des Prüfmodus; Flut (die 101. Verbindung im Fenster
+      verworfen, im nächsten Fenster wieder gelesen); höchstens 8 offen; höchstens 16 je Runde; Sättigung bei 2^64 − 1; Schlüssel mit
+      `-`; fremde uid über eine eingesetzte Messung (ein zweites Konto gibt es im Test nicht); die größte mögliche Ausgabe von
+      `dienst.gate` aus Punkt 10 (519 Sitzungen mit allen 48 Schlüsseln, alle Zahlen bei 2^64 − 1, Kennungen mit neun Ziffern) ist
+      höchstens 1 683 646 Byte und unter `RAHMEN_MAX`; die Zeile über Windows aus Punkt 12 kommt bei zwei Sitzungen genau einmal
+      (die Entscheidung plattformneutral, der Test auch im Bau für das Windows-Ziel).
+    - `rust/crates/dienst/tests/gatekanal.rs` (Linux und macOS, das echte `wb-dienst`, ein Skript spielt `lauf` und schreibt an den Pfad
+      aus `--gate-kanal`): mit `lauf.gate_kanal` `true` hat das Kind sechs Argumente (beim Worker sieben, Punkt 3) und `gate.sock` den
+      Modus 0600; gültige und
+      ungültige Zeilen und eine Flut erscheinen in `Zustand` unter `dienst.gate.<kennung>`; `code`, `grund` und die `Sitzungsliste`
+      bleiben wie ohne Zeilen; eine Zeile an `gate.sock` in der Form von `laeuft` oder einer Code-Zeile ändert nichts an der Sitzung;
+      die Zeile auf stderr am Ende der Sitzung; mit `false` und ohne den Schlüssel kein `gate.sock`, vier Argumente, kein `dienst.gate`,
+      keine Zeile; ein Wert `1` oder `"true"` ist Exitcode 2.
+    - `rust/crates/dienst/src/kindprogramm.rs`: Das feste Kindprogramm lässt das Paar `--gate-kanal <pfad>` weg
+      (`die_meldung_und_der_gate_kanal_vor_der_startdatei_werden_weggelassen`).
+    - `cargo mutants -p dienst --in-diff` im Einschluss: 0 MISSED (`dienst` ist ein Sicherheits-Crate).
+    - **Gegenproben-Mutanten** (jeder muss mindestens einen Fall dieses Punktes rot machen): `gate_zeile_als_meldung` (eine Zeile an
+      `gate.sock` geht in den Leser von Abschnitt 18), `gate_ohne_lesegrenze`, `gate_ohne_flut`, `gate_harness_ungeprueft`,
+      `gate_nicht_kanonisch` (eine Zeile mit Leerraum gilt), `gate_kanal_ohne_schalter` (der Socket entsteht auch bei `false`).
+14. **Offen.** Empfänger: Orchestrator; Durchsicht durch den Eigentümer dieses Vertrags.
+    - (a) Anzeige der Zähler in der Oberfläche: ein Feld der `Sitzungsliste` nur mit Kanal und höchstens einmal je Sekunde, oder eine
+      eigene Nachricht. Empfehlung: eine eigene Nachricht auf Anfrage eines Betrachters. Grund: Die `Sitzungsliste` geht nach jeder
+      Änderung an alle Betrachter; ein Zähler darin schickte sie je Werkzeugaufruf neu und änderte die Verträge `bruecke` und der
+      Oberfläche.
+    - (b) Windows nach Punkt 12.
+    - (c) Ort des Schalters. Diese Fassung: die Startdatei. Eine Option in `regelebenen` (etwa `optionen.gate_meldekanal`, Bereich
+      admin, Vorgabe `false`) gäbe es nur auf Entscheid des Betreibers, wie beim Schalter des Recall (Vertrag `brain-hooks`, Abschnitt 6).
+15. **Bestehende Fälle und Erwartungen** sind Byte für Byte unverändert, solange `lauf.gate_kanal` fehlt oder `false` ist. Keine Datei
+    unter `aussentests/` und `verdeckt/` ändert sich (`cmp` aller Dateien, Ergebnis des Baus), und die Tests aus Abschnitt 18 bleiben
+    unverändert grün. Geändert sind die Kopfzeile, DI12 Punkt 1 (Schlüssel `gate_kanal`), Punkt 3 Ziffer 6 (sechs Einträge mit Kanal, beim Worker sieben)
+    und Punkt 9 (das feste Kindprogramm lässt auch `--gate-kanal <pfad>` weg) sowie Abschnitt 8 Punkt 23.
+16. **Verweise.** Vertrag `gate`, Abschnitte 8 und 15.3, verweist auf diesen Abschnitt; der Vertrag `start` beschreibt im Abschnitt
+    „Meldekanal des Gate“ die Seite von `lauf` und des Einschlusses.
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

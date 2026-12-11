@@ -10,6 +10,10 @@
 //! - `opencode`: a data file at `einschluss::OPENCODE_KONFIG_ZIEL` whose `plugin` names the shell of opencode.
 //! - `claude`: nothing.
 //!
+//! With the report channel of the gate (`--gate-kanal`, contract 1, "Meldekanal des Gate") `copilot` gets the policy
+//! [`copilot_policy_mit_kanal`] instead of that of the installation, written into the folder of the configuration files
+//! of the session; `pi`, `opencode` and `claude` stay as they are.
+//!
 //! A start of `copilot`, `pi` or `opencode` without the gate program or without its file ends before the hand-over with
 //! `lauf.harness_fehlt` (A165: a missing required function blocks the start visibly with a fixed code).
 //!
@@ -145,6 +149,42 @@ impl Gate {
         format!("{{\"plugin\":[{}]}}\n", text_schreiben(&url))
     }
 }
+
+/// The text of the policy of `copilot` for Linux (contract `gate`, section 10), byte for byte the file
+/// `rust/paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json` (a test compares both). Only the policy with the report
+/// channel is made from it ([`copilot_policy_mit_kanal`]); without the channel the start binds the file of the
+/// installation.
+pub const COPILOT_POLICY_VORLAGE: &str = concat!(
+    "{\"version\": 1,\n",
+    " \"hooks\": {\n",
+    "  \"sessionStart\": [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "\"--format\", \"copilot\", \"--ereignis\", \"start\"], \"timeoutSec\": 30}],\n",
+    "  \"preToolUse\":   [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "\"--format\", \"copilot\", \"--ereignis\", \"vor\"], \"timeoutSec\": 30}],\n",
+    "  \"postToolUse\":  [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "\"--format\", \"copilot\", \"--ereignis\", \"nach\"], \"timeoutSec\": 30}]}}\n",
+);
+
+/// The name of the policy of `copilot` with the report channel in the folder of the configuration files of the session
+/// (contract 1, "Meldekanal des Gate", point 3).
+pub const COPILOT_POLICY_KANAL_NAME: &str = "gate-copilot.json";
+
+/// The policy of `copilot` with the report channel (contract 1, "Meldekanal des Gate", point 3): [`COPILOT_POLICY_VORLAGE`]
+/// byte for byte, only with `, "--melden", "/run/brain/gate.sock"` after the last member of each `args`, that is after
+/// `"start"`, `"vor"` and `"nach"`.
+#[must_use]
+pub fn copilot_policy_mit_kanal() -> String {
+    let ende = "], \"timeoutSec\"";
+    let melden = format!(
+        ", {}, {}{ende}",
+        text_schreiben(MELDEN_OPTION),
+        text_schreiben(einschluss::GAST_GATE_SOCKET)
+    );
+    COPILOT_POLICY_VORLAGE.replace(ende, &melden)
+}
+
+/// The option of the gate program that names the socket of the report channel (contract `gate`, section 15.3).
+pub const MELDEN_OPTION: &str = "--melden";
 
 /// Puts the options of `pi` ([`Gate::pi_optionen`] with `recall`) right after the program in `argv`; every other
 /// harness keeps it.

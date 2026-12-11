@@ -1,7 +1,8 @@
-//! The check command `pruefen --harness copilot --ordner <pfad>` (section 7, A66, A165).
+//! The check command `pruefen --harness copilot --ordner <pfad> [--melden <ort>]` (section 7, A66, A165).
 //!
 //! It reads every file `*.json` of a folder of copilot hook files, looks for the three hooks of `wb-gate` and starts the
-//! hook of preToolUse twice with fixed probes. Its lines never name a path or a value of a file.
+//! hook of preToolUse twice with fixed probes. Its lines never name a path or a value of a file. With `--melden <ort>` a hook
+//! counts only when its `args` end with the pair `--melden <ort>`, and the probes run without that pair, so they never send.
 
 use std::ffi::OsString;
 use std::fs;
@@ -37,9 +38,9 @@ const DENY: &[u8] = b"\"permissionDecision\":\"deny\"";
 /// The step of the wait for the end of a probe.
 const SCHRITT: Duration = Duration::from_millis(5);
 
-/// Checks the folder `ordner` (section 7, points 1 to 6).
+/// Checks the folder `ordner` (section 7, points 1 to 6); `melden` is the place every hook must name with `--melden`.
 #[must_use]
-pub fn pruefen(ordner: &Path) -> Ausgang {
+pub fn pruefen(ordner: &Path, melden: Option<&str>) -> Ausgang {
     let Ok(eintraege) = fs::read_dir(ordner) else {
         return Ausgang {
             rc: 66,
@@ -76,7 +77,7 @@ pub fn pruefen(ordner: &Path) -> Ausgang {
             .iter()
             .filter_map(|h| h.get(ereignis).and_then(Value::as_array))
             .flatten()
-            .find(|e| zaehlt(e, art));
+            .find(|e| zaehlt(e, art, melden));
         let Some(eintrag) = eintrag else {
             zeilen.push(format!("gate.hook_fehlt: {ereignis}"));
             continue;
@@ -88,7 +89,7 @@ pub fn pruefen(ordner: &Path) -> Ausgang {
         {
             zeilen.push(format!("gate.hook_frist: {ereignis}"));
         }
-        if art == "vor" && !wirkt(eintrag, ordner) {
+        if art == "vor" && !wirkt(eintrag, ordner, melden.is_some()) {
             zeilen.push(format!("gate.hook_wirkt_nicht: {ereignis}"));
         }
     }
@@ -121,8 +122,9 @@ fn datei(pfad: &Path) -> Option<Map<String, Value>> {
     o.get("hooks")?.as_object().cloned()
 }
 
-/// Whether `e` is a hook of `wb-gate` for the event `art` (section 7, point 3).
-fn zaehlt(e: &Value, art: &str) -> bool {
+/// Whether `e` is a hook of `wb-gate` for the event `art` (section 7, point 3). With `melden` its `args` must end with the pair
+/// `--melden <ort>` of the same place, after the event and the optional pair `--regeln`; without it no such pair is allowed.
+fn zaehlt(e: &Value, art: &str, melden: Option<&str>) -> bool {
     let Some(o) = e.as_object() else {
         return false;
     };
@@ -131,11 +133,16 @@ fn zaehlt(e: &Value, art: &str) -> bool {
         .get("args")
         .and_then(Value::as_array)
         .map_or_else(Vec::new, |a| a.iter().map(Value::as_str).collect());
-    let args_gut = match args.as_slice() {
+    let ohne_ort = match (melden, args.as_slice()) {
+        (None, alle) => Some(alle),
+        (Some(ort), [kopf @ .., Some("--melden"), Some(wert)]) if *wert == ort => Some(kopf),
+        (Some(_), _) => None,
+    };
+    let args_gut = ohne_ort.is_some_and(|args| match args {
         [kopf @ .., Some("--regeln"), Some(_)] | kopf => {
             kopf.iter().copied().eq(soll.iter().copied().map(Some))
         }
-    };
+    });
     o.get("type").is_none_or(|t| t.as_str() == Some("command"))
         && !["bash", "powershell", "command"]
             .iter()
@@ -147,14 +154,18 @@ fn zaehlt(e: &Value, art: &str) -> bool {
 }
 
 /// The two probes of point 5: `view` inside the folder (rc 0, stdout empty), `create` outside (rc 0, one line with `deny`).
-fn wirkt(eintrag: &Value, ordner: &Path) -> bool {
+/// With `ohne_paar` the last two `args`, the pair `--melden <ort>` that [`zaehlt`] found, stay out of the probes.
+fn wirkt(eintrag: &Value, ordner: &Path, ohne_paar: bool) -> bool {
     let Some(exec) = eintrag.get("exec").and_then(Value::as_str) else {
         return false;
     };
-    let args: Vec<&str> = eintrag
+    let mut args: Vec<&str> = eintrag
         .get("args")
         .and_then(Value::as_array)
         .map_or_else(Vec::new, |a| a.iter().filter_map(Value::as_str).collect());
+    if ohne_paar {
+        args.truncate(args.len().saturating_sub(2));
+    }
     let Ok(cwd) = std::path::absolute(ordner) else {
         return false;
     };

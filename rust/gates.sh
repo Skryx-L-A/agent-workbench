@@ -32,7 +32,12 @@
 #                         crates with seams (NAHT_CRATES) with the feature `pruefbau`. WB_MUTANTS_BASIS=<git ref> runs
 #                         only the crates changed since the merge base with it, each limited to the changed lines
 #                         (`--in-diff`); without it every security crate runs, in full. A changed file whose reader is
-#                         another gate (TORLESER in MUTANTS_PLAN_PY: paket.sh, the gate paket) runs that gate, no crate
+#                         another gate (TORLESER in MUTANTS_PLAN_PY: paket.sh, the gate paket) runs that gate, no crate;
+#                         before any run, every pattern of the kind `re` of mutants/<crate>.liste of a crate that runs must
+#                         match exactly one mutant of `cargo mutants --list`, or the number <n> of a line `# treffer: <n>
+#                         <reason>` directly above it, else red with file, line, pattern, count and the mutants matched
+#                         (decisions of the orchestrator, 10.12.2026; alt: first only the patterns anchored by function
+#                         were counted, before that none, and a pattern could leave out a second mutant or none)
 #   ./gates.sh paket      the checker of the delivered foreign files (`paket/bau.py fremd`) for every platform below paket/ whose
 #                         positive list has a line with a foreign source (`fremd:` or `fremd-ordner:`); red if one check is red or
 #                         if a positive list cannot be read; green with a note if no platform has such a line; then the unit tests
@@ -50,6 +55,8 @@
 #   ./gates.sh advisories-pin  not a gate: only the checks of the copy against its pin, no cargo-deny run
 #   ./gates.sh mutants-plan  not a gate: prints which crates `mutants` would run, starts no cargo-mutants
 #   ./gates.sh mutants-list  not a gate: `cargo mutants --list` for each run of the plan, with its count
+#   ./gates.sh mutants-muster  not a gate: the check of every pattern of the kind `re` for every list of mutants/, one line
+#                         per pattern with its count (tools/muster-gegenprobe.sh is its counter-test)
 #   ./gates.sh all        every gate in this order; prints one line per gate
 #   ./gates.sh tools      not a gate: checks the tool folder (~/.local/share/wb-rust-werkzeuge), the toolchain
 #                         and the three tools in their pinned versions; every gate makes the same checks first
@@ -2287,14 +2294,137 @@ mutants_diff_args() {
   DARGS=(--in-diff "$diff_datei")
 }
 
-# Reads every mutants/<crate>.liste into the lists erster, gleichwertig and testhilfe of gate_mutants (arrays of its
-# scope, extended by name). One entry per line, `<list> <kind> <pattern>`; `#` starts a comment line, empty lines are
+# The folder of the lists of exclusions. WB_MUTANTS_LISTEN replaces it only while WB_TESTUMGEBUNG=1 (test seam of
+# tools/muster-gegenprobe.sh). When it does, mutants_listen_lesen says so in a line `lists from WB_MUTANTS_LISTEN=<folder>`.
+mutants_listen_ort() {
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_MUTANTS_LISTEN:-}" ]; then
+    printf '%s\n' "$WB_MUTANTS_LISTEN"
+  else
+    printf '%s\n' mutants
+  fi
+}
+
+# Checks every entry of the kind `re` of the lists of the crates $@, in every list (erster, gleichwertig, testhilfe): its
+# pattern must match exactly one mutant of its crate, a pattern anchored by line and column as well as one anchored by the
+# function (`[0-9]+:[0-9]+` in place of line and column). Else a pattern by function leaves out a second mutant of the same
+# kind without a word, and a pattern by line that no longer fits leaves out nothing (decisions of the orchestrator,
+# 10.12.2026). The only exception is a line `# treffer: <n> <reason>` directly above the entry (mutants/README.md): the
+# pattern must then match exactly <n> mutants, so the exception stays fail closed too; mutants_listen_lesen checks its form.
+# Entries of the kind `datei` are not counted. The count uses cargo-mutants itself, so the semantics are its own
+# (`--exclude-re`, a Rust regex searched in `<file>:<line>:<column>: <description>`): the mutants of `cargo mutants --list -p
+# <crate>` without any exclusion of the lists, less those of the same list with the one pattern as `--exclude-re`. Neither
+# a feature nor the diff limits the list; `.cargo/mutants.toml` applies, as in every run. Prints one line per pattern.
+# Red (1), with file, line, pattern, count and the mutants matched: a pattern that matches another number of mutants than
+# it must. Red as well, fail closed: a list of cargo-mutants that cannot be made, and a list with the pattern that is no part
+# of the list without it. The lists are read and checked by mutants_listen_lesen first.
+mutants_muster_pruefen() {
+  local ort tmp crate datei nr zeile rest art muster n soll erwartet rc=0
+  ort="$(mutants_listen_ort)"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-muster.XXXXXX")" || return 64
+  # A trap removes the folder also when the gate is stopped (as for the scratch folder of laeufer); reset at the end.
+  MUSTER_TMP="$tmp"
+  trap 'case "$MUSTER_TMP" in */gates-muster.??????) rm -rf -- "$MUSTER_TMP" ;; esac' EXIT
+  trap 'case "$MUSTER_TMP" in */gates-muster.??????) rm -rf -- "$MUSTER_TMP" ;; esac; exit 130' INT TERM HUP
+  for crate in "$@"; do
+    datei="$ort/$crate.liste"
+    [ -f "$datei" ] || continue
+    # Every write, sort and comparison below is checked: a file that stays empty or short would count wrong (fail closed).
+    : > "$tmp/muster" || { echo "gates.sh: mutants: $datei: no file for its patterns under $tmp; the count fails closed" >&2; rc=1; continue; }
+    nr=0
+    erwartet=1
+    while IFS= read -r zeile || [ -n "$zeile" ]; do
+      nr=$((nr + 1))
+      case "$zeile" in
+        '# treffer: '*) rest="${zeile#\# treffer: }"; erwartet="${rest%% *}"; continue ;;
+        '' | '#'*) erwartet=1; continue ;;
+      esac
+      rest="${zeile#* }"; art="${rest%% *}"; muster="${rest#* }"
+      if [ "$art" = re ]; then
+        printf '%s\t%s\t%s\n' "$nr" "$erwartet" "$muster" >> "$tmp/muster" \
+          || { echo "gates.sh: mutants: $datei:$nr: the pattern cannot be written under $tmp; the count fails closed" >&2; rc=1; continue 2; }
+      fi
+      erwartet=1
+    done < "$datei"
+    [ -s "$tmp/muster" ] || continue
+    # --list comes first here: a run of the mode list puts it last, so a run of a crate without exclusions differs from this call.
+    if ! cargo mutants --list -p "$crate" --no-shuffle > "$tmp/alle" 2> "$tmp/fehler" < /dev/null; then
+      echo "gates.sh: mutants: $datei: cargo mutants --list -p $crate failed ($(tail -n 1 "$tmp/fehler")); its patterns cannot be counted (fail closed)" >&2
+      rc=1
+      continue
+    fi
+    LC_ALL=C sort "$tmp/alle" > "$tmp/alle.sortiert" \
+      || { echo "gates.sh: mutants: $datei: the list of cargo-mutants cannot be sorted; the count fails closed" >&2; rc=1; continue; }
+    while IFS=$'\t' read -r nr soll muster; do
+      # A second guard behind mutants_listen_lesen, which checks the line treffer first: the number is from 1 to 999999.
+      case "$soll" in
+        '' | *[!0-9]* | 0* | ???????*)
+          echo "gates.sh: mutants: $datei:$nr: no number from 1 to 999999 for the pattern (line treffer); the count fails closed: $muster" >&2
+          rc=1
+          continue ;;
+      esac
+      if ! cargo mutants --list -p "$crate" --no-shuffle --exclude-re "$muster" > "$tmp/ohne" 2> "$tmp/fehler" < /dev/null; then
+        echo "gates.sh: mutants: $datei:$nr: cargo mutants --list -p $crate with the pattern failed ($(tail -n 1 "$tmp/fehler")); the pattern cannot be counted (fail closed): $muster" >&2
+        rc=1
+        continue
+      fi
+      if ! LC_ALL=C sort "$tmp/ohne" > "$tmp/ohne.sortiert" || ! LC_ALL=C comm -13 "$tmp/alle.sortiert" "$tmp/ohne.sortiert" > "$tmp/mehr"; then
+        echo "gates.sh: mutants: $datei:$nr: the lists cannot be sorted or compared; the count fails closed: $muster" >&2
+        rc=1
+        continue
+      fi
+      if [ -s "$tmp/mehr" ]; then
+        echo "gates.sh: mutants: $datei:$nr: the list with the pattern holds mutants that the list without it lacks; the pattern cannot be counted (fail closed): $muster" >&2
+        rc=1
+        continue
+      fi
+      LC_ALL=C comm -23 "$tmp/alle.sortiert" "$tmp/ohne.sortiert" > "$tmp/treffer" \
+        || { echo "gates.sh: mutants: $datei:$nr: the lists cannot be compared; the count fails closed: $muster" >&2; rc=1; continue; }
+      n="$(grep -c . "$tmp/treffer")"
+      if [ "$n" -eq "$soll" ] && [ "$soll" -eq 1 ]; then
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches 1 mutant: $(cat "$tmp/treffer")"
+      elif [ "$n" -eq "$soll" ]; then
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, as its line treffer says: $muster"
+      elif [ "$soll" -eq 1 ]; then
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, not exactly one; anchor it by line and column, correct its line, or name the number in a line treffer (mutants/README.md): $muster" >&2
+        sed 's/^/gates.sh: mutants:   matched: /' "$tmp/treffer" >&2
+        rc=1
+      else
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, not the $soll of its line treffer: $muster" >&2
+        sed 's/^/gates.sh: mutants:   matched: /' "$tmp/treffer" >&2
+        rc=1
+      fi
+    done < "$tmp/muster"
+  done
+  case "$tmp" in */gates-muster.??????) rm -rf -- "$tmp" ;; esac
+  trap - EXIT INT TERM HUP
+  return "$rc"
+}
+
+# Not a gate: the check of mutants_muster_pruefen for every list in the folder of the lists, with no plan and no run.
+gate_mutants_muster() {
+  need cargo || return
+  need_subcommand mutants || return
+  local ausschluss=() datei crates=()
+  mutants_listen_lesen || return 1
+  for datei in "$(mutants_listen_ort)"/*.liste; do
+    [ -f "$datei" ] || continue
+    crates+=("$(basename "$datei" .liste)")
+  done
+  mutants_muster_pruefen ${crates[@]+"${crates[@]}"}
+}
+
+# Reads every mutants/<crate>.liste into the array ausschluss of the caller (its scope, extended by name), four elements per
+# entry: crate, list, option, pattern; mutants_ausschluesse takes the entries of one crate from it. One entry per line, `<list> <kind> <pattern>`; `#` starts a comment line, empty lines are
 # skipped (mutants/README.md). Red (1), with file and line: a file whose name is no crate folder below crates/, an unknown
-# list or kind, an empty pattern, a pattern that does not start with crates/<crate>/ of its own file (also after `^`), or a
-# carriage return.
+# list or kind, an empty pattern, a pattern that does not start with crates/<crate>/ of its own file (also after `^`), a
+# carriage return, or a line `# treffer:` that is not `# treffer: <n> <reason>` with a number from 2 to 999999 (at most six
+# digits, so the shell can compare it) and a reason, or
+# that does not stand directly above an entry of the kind `re` (mutants_muster_pruefen counts it).
 mutants_listen_lesen() {
-  local datei crate nr zeile wahl rest art muster opt rc=0
-  for datei in mutants/*.liste; do
+  local datei crate nr zeile wahl rest art muster opt rc=0 ort zahl grund ausnahme
+  ort="$(mutants_listen_ort)"
+  [ "$ort" = mutants ] || echo "gates.sh: mutants: lists from WB_MUTANTS_LISTEN=$ort (test seam, WB_TESTUMGEBUNG=1)"
+  for datei in "$ort"/*.liste; do
     [ -f "$datei" ] || continue
     crate="$(basename "$datei" .liste)"
     if [ ! -d "crates/$crate" ]; then
@@ -2303,10 +2433,28 @@ mutants_listen_lesen() {
       continue
     fi
     nr=0
+    ausnahme=""
     while IFS= read -r zeile || [ -n "$zeile" ]; do
       nr=$((nr + 1))
-      case "$zeile" in '' | '#'*) continue ;; *$'\r'*) echo "gates.sh: mutants: $datei:$nr: carriage return" >&2; rc=1; continue ;; esac
+      case "$zeile" in *$'\r'*) echo "gates.sh: mutants: $datei:$nr: carriage return" >&2; rc=1; ausnahme=""; continue ;; esac
       wahl="${zeile%% *}"; rest="${zeile#* }"; art="${rest%% *}"; muster="${rest#* }"
+      # The line treffer stands directly above an entry of the kind `re`.
+      if [ -n "$ausnahme" ] && [[ -z "$zeile" || "$zeile" == '#'* || "$wahl" == "$zeile" || "$art" != re ]]; then
+        echo "gates.sh: mutants: $datei:$ausnahme: the line treffer does not stand directly above an entry of the kind re" >&2; rc=1
+      fi
+      ausnahme=""
+      case "$zeile" in
+        '# treffer:'*)
+          rest="${zeile#\# treffer:}"; zahl=""; grund=""
+          case "$rest" in ' '*) rest="${rest# }"; zahl="${rest%% *}"; [ "$zahl" = "$rest" ] || grund="${rest#* }" ;; esac
+          case "$zahl" in '' | *[!0-9]* | 0* | ???????*) zahl="" ;; esac
+          grund="$(printf '%s' "$grund" | tr -d '[:space:]')"
+          if [ -z "$zahl" ] || [ "$zahl" -lt 2 ] || [ -z "$grund" ]; then
+            echo "gates.sh: mutants: $datei:$nr: not '# treffer: <n> <reason>' with a number from 2 to 999999 and a reason" >&2; rc=1
+          fi
+          ausnahme="$nr"; continue ;;
+        '' | '#'*) continue ;;
+      esac
       if [ "$wahl" = "$zeile" ] || [ "$art" = "$rest" ] || [ -z "$muster" ]; then
         echo "gates.sh: mutants: $datei:$nr: not <list> <kind> <pattern>" >&2; rc=1; continue
       fi
@@ -2320,14 +2468,36 @@ mutants_listen_lesen() {
         *) echo "gates.sh: mutants: $datei:$nr: unknown kind '$art' (re, datei)" >&2; rc=1; continue ;;
       esac
       case "$wahl" in
-        erster) erster+=("$opt" "$muster") ;;
-        gleichwertig) gleichwertig+=("$opt" "$muster") ;;
-        testhilfe) testhilfe+=("$opt" "$muster") ;;
+        erster | gleichwertig | testhilfe) ausschluss+=("$crate" "$wahl" "$opt" "$muster") ;;
         *) echo "gates.sh: mutants: $datei:$nr: unknown list '$wahl' (erster, gleichwertig, testhilfe)" >&2; rc=1 ;;
       esac
     done < "$datei"
+    if [ -n "$ausnahme" ]; then
+      echo "gates.sh: mutants: $datei:$ausnahme: the line treffer does not stand directly above an entry of the kind re" >&2; rc=1
+    fi
   done
   return "$rc"
+}
+
+# Sets the lists erster, gleichwertig and testhilfe of the caller (its scope) to the entries of the list of the crate $1 alone,
+# from ausschluss (mutants_listen_lesen). A run gets only the exclusions of its own crate: the count of
+# mutants_muster_pruefen sees only the mutants of that crate, and a pattern with `|` on its top level would else leave out
+# mutants of another crate in its run without being counted. Every pattern starts with crates/<crate>/ of its own list
+# (mutants_listen_lesen), and a run mutates only its own crate, so no entry is meant for the run of another crate.
+mutants_ausschluesse() {
+  local crate="$1"
+  erster=() gleichwertig=() testhilfe=()
+  set -- ${ausschluss[@]+"${ausschluss[@]}"}
+  while [ "$#" -ge 4 ]; do
+    if [ "$1" = "$crate" ]; then
+      case "$2" in
+        erster) erster+=("$3" "$4") ;;
+        gleichwertig) gleichwertig+=("$3" "$4") ;;
+        testhilfe) testhilfe+=("$3" "$4") ;;
+      esac
+    fi
+    shift 4
+  done
 }
 
 # $1 is `run` (the gate), `plan` (prints the plan, starts no cargo-mutants) or `list` (cargo mutants --list per run).
@@ -2347,9 +2517,10 @@ gate_mutants() {
   #   `cfg(not(feature = "pruefbau"))` and code without `cfg` stays in this run.
   # - gleichwertig: equivalent mutants, left out of both runs (decision of 25.11.2026, list per place).
   # - testhilfe: test help that is never delivered, left out of every run (also the second one).
-  # A pattern with a line number that no longer fits leaves its mutant in the run, which then reports it as missed (the
-  # run fails closed); the entry is then moved to the new line.
-  local erster=() gleichwertig=() testhilfe=()
+  # Every pattern of the kind `re` of a crate that runs must match exactly one mutant, or the number of its line
+  # `# treffer:` (mutants_muster_pruefen, before any run); a pattern with a line number that no longer fits is red there.
+  # Each run gets the entries of the list of its own crate only (mutants_ausschluesse).
+  local ausschluss=() erster=() gleichwertig=() testhilfe=()
   mutants_listen_lesen || return 1
   local tmp code crate grund bericht=target/mutants/bericht.tsv pflicht_wahl="" bericht_wahl="" liste="" aus=""
   local voll_wahl="" diff_datei=target/mutants-diff.patch DARGS=() art_diff="" naht_extra=() weiter=""
@@ -2424,6 +2595,11 @@ gate_mutants() {
     fi
     return "$rc"
   fi
+  # Each pattern `re` of a crate that runs matches exactly one mutant, or its number (mutants_muster_pruefen); else red before any run.
+  if ! mutants_muster_pruefen $pflicht_wahl $bericht_wahl; then
+    echo "gates.sh: mutants: red: a pattern of a list does not match exactly one mutant (or the number of its line treffer), or cannot be counted" >&2
+    return 1
+  fi
   mkdir -p target/mutants || return
   if [ -n "$MUTANTS_GABEL" ]; then
     mutants_diff "$diff_datei" || { echo "gates.sh: mutants: the diff against the merge base cannot be written" >&2; return 1; }
@@ -2440,6 +2616,7 @@ gate_mutants() {
   for crate in $pflicht_wahl; do
     code=0
     mutants_diff_args "$crate"
+    mutants_ausschluesse "$crate"
     beginn_erst="$(date +%s)"
     mutants_one "$crate" "target/mutants/$crate" "$mode" ${erster[@]+"${erster[@]}"} ${gleichwertig[@]+"${gleichwertig[@]}"} ${testhilfe[@]+"${testhilfe[@]}"} ${DARGS[@]+"${DARGS[@]}"} || code=$?
     if [ "$mode" = list ]; then
@@ -2494,6 +2671,7 @@ gate_mutants() {
   for crate in $bericht_wahl; do
     code=0
     mutants_diff_args "$crate"
+    mutants_ausschluesse "$crate"
     mutants_one "$crate" "target/mutants/$crate" "$mode" ${erster[@]+"${erster[@]}"} ${gleichwertig[@]+"${gleichwertig[@]}"} ${testhilfe[@]+"${testhilfe[@]}"} ${DARGS[@]+"${DARGS[@]}"} || code=$?
     if [ "$mode" = list ]; then
       [ "$code" -eq 0 ] || rc="$code"
@@ -3082,6 +3260,7 @@ run_gate() {
     paket) gate_paket ;;
     mutants-plan) gate_mutants plan ;;
     mutants-list) gate_mutants list ;;
+    mutants-muster) gate_mutants_muster ;;
     tools) gate_tools ;;
     *) echo "gates.sh: unknown gate '$1' (gates: $GATES all)" >&2; return 64 ;;
   esac

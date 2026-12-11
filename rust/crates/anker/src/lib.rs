@@ -11,7 +11,10 @@
 //! - [`codes`]: every code of section 10 with its exit and its fixed reason.
 //! - [`signatur`]: Ed25519 over RFC 8785 of `daten` (section 7.2); [`mengen`]: a limit of requests per caller and time.
 //!
-//! The services of each system, the setup and the endpoints with real rights come with the second cut.
+//! - [`sys`]: the platform of the second cut (Linux and macOS) and the three programs on it; Windows refuses fail
+//!   closed until its own cut.
+//!
+//! The setup (accounts, units, the initial states) comes with the third cut.
 
 pub mod ausroller;
 pub mod client;
@@ -26,5 +29,6 @@ pub mod rechte;
 pub mod signatur;
 pub mod stamm;
 pub mod start;
+pub mod sys;
 pub mod zeilen;
 pub mod zustand;

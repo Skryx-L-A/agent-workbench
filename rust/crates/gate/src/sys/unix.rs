@@ -1,9 +1,10 @@
-//! Unix: stdout reaches no reader when it is the null device.
+//! Unix: stdout reaches no reader when it is the null device. The report channel is a Unix stream socket.
 
 use std::fs::{self, File, Metadata};
-use std::io;
+use std::io::{self, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
+use std::os::unix::net::UnixStream;
 
 /// True when stdout is the null device, or closed. The standard library opens `/dev/null` for a closed stdout before
 /// `main`, so a closed stdout arrives here as the null device; a line written there reaches no one, and the write succeeds.
@@ -17,6 +18,14 @@ pub(crate) fn stdout_ohne_leser() -> bool {
         return false;
     };
     File::from(eigen).metadata().ok().and_then(|m| geraet(&m)) == Some(null)
+}
+
+/// Connects to the Unix stream socket `ort`, writes `zeile` in one call and closes (section 15.3, point 4). Every failure is
+/// dropped: no second try, no answer read, no line about it.
+pub(crate) fn melden(ort: &str, zeile: &[u8]) {
+    if let Ok(mut kanal) = UnixStream::connect(ort) {
+        let _ = kanal.write_all(zeile);
+    }
 }
 
 /// The device number of a character device, otherwise `None`.

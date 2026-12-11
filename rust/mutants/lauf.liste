@@ -12,15 +12,13 @@ testhilfe datei crates/lauf/src/bin/attrappe/**
 
 # lauf, `einthreadig`: each test case runs in a thread of libtest, so the run without the feature has no case with one
 # thread; only the test build puts in the way that counts the threads. Caught in the run with the feature pruefbau.
-erster re crates/lauf/src/kind.rs:148:5: replace einthreadig -> bool with false
+# alt: line 148; the line moved word for word, with the lines around it, to 156 (measured 10.12.2026).
+erster re crates/lauf/src/kind.rs:156:5: replace einthreadig -> bool with false
 
-# lauf, `lesen_text`: the delivered build reads no configuration from the test path (`cfg!(feature = "pruefbau")` comes
-# first in the condition). Caught in the run with the feature pruefbau and by `tests/naht.rs`.
-erster re crates/lauf/src/konfig.rs:180:76: replace == with != in lesen_text
-
-# lauf, `lesen_text`: the same for the key `ohne_fortsetzen` of the test build (a harness without an option to continue);
-# the delivered build never reads it. Caught in the run with the feature pruefbau.
-erster re crates/lauf/src/konfig.rs:186:68: replace == with != in lesen_text
+# alt: two entries of `lesen_text` in `src/konfig.rs` (180:76 and 186:68, `replace == with !=`), the test keys `bwrap` and
+# `ohne_fortsetzen` that only the test build reads. Removed 10.12.2026: neither line stands in the file any more, and no
+# mutant `replace == with != in lesen_text` of `src/konfig.rs` is left (measured with `cargo mutants --list -p lauf`), so
+# both entries left out nothing.
 
 # lauf, `bwrap_halten`: it is reached only once a real enclosure profile is built and the real `bwrap` holds the start;
 # no test of the run without the feature can get there, and with the feature pruefbau the mutant does not build. The

@@ -12,4 +12,5 @@ erster re crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: replace testnaht::anlegen -
 # replacement of their body behaves the same (decision of 25.11.2026).
 gleichwertig re crates/peerkanal/src/vorgabe.rs:107:9: replace <impl std::fmt::Debug for JobBezug>::fmt -> std::fmt::Result with Ok\(Default::default\(\)\)
 
+# treffer: 2 both replacements of the body, Some(true) and Some(false), are equivalent for the same reason
 gleichwertig re crates/peerkanal/src/sys/mod.rs:58:13: replace ohne::<impl Plattform for Os>::im_job -> Option<bool> with Some\((true|false)\)

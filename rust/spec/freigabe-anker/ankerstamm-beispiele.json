@@ -1,0 +1,1566 @@
+{
+ "fassung": 1,
+ "beispiele": [
+  {
+   "name": "grund",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "windows",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "windows",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "macos",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "macos",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "ohne-geraete",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {},
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schalter-aus",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": false,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "gesperrt-hex",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [
+     "729d8bee4c39da4ee16eb0ddb8a45c160226723a3b2a135618fcfe1d7bddab40"
+    ],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "zahl-grenze",
+   "gueltig": true,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 9007199254740991,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "ohne-origin",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost"
+   }
+  },
+  {
+   "name": "zusatzfeld",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost",
+    "kommentar": "x"
+   }
+  },
+  {
+   "name": "fassung-2",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 2,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "fassung-text",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": "1",
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "plattform-unbekannt",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "freebsd",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schalter-text",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": "true",
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "arten-zahl",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     7
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-kurz",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5A=="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-lang",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5ACz"
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-ohne-auffuellung",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA"
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-restbits",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIMB="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-dritte-rolle",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     },
+     "gate": {}
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-ohne-anker",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "kid-leer",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-id-leer",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-person-name",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "beispielname",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-person-gross",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000A1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-zusatzfeld",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c=",
+      "name": "Telefon"
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-ohne-schluessel",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1"
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "gesperrt-gross",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [
+     "729D8BEE4C39DA4EE16EB0DDB8A45C160226723A3B2A135618FCFE1D7BDDAB40"
+    ],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "gesperrt-kurz",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [
+     "729d8bee4c39da4ee16eb0ddb8a45c160226723a3b2a135618fcfe1d7bddab4"
+    ],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "frist-negativ",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": -1,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "frist-bruch",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 1.5,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "zahl-zu-gross",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 9007199254740992,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "rp-id-leer",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "origin-zahl",
+   "gueltig": false,
+   "schema": false,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": 443
+   }
+  },
+  {
+   "name": "schluessel-zwei-rollen",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "schluessel-zwei-kennungen",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA=",
+      "bau-2": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "geraet-wie-bauschluessel",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "arten-ausserhalb",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "export.kunde",
+     "kern.alles"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "konten-gleich",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "anker",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "anker-konto-person",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "person",
+    "orchestrator_konto": "orchestrator",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  },
+  {
+   "name": "orchestrator-konto-root",
+   "gueltig": false,
+   "schema": true,
+   "stamm": {
+    "fassung": 1,
+    "plattform": "linux",
+    "hauptzweig": "main",
+    "anker_konto": "anker",
+    "orchestrator_konto": "system",
+    "orchestrator_bestaetigt": true,
+    "orchestrator_arten": [
+     "werkzeug.befehl"
+    ],
+    "freigabe_arten": [
+     "werkzeug.befehl",
+     "export.kunde"
+    ],
+    "schluessel": {
+     "bau": {
+      "bau-1": "swMs8u7R3+FCayV0XTaxNWKlOTJIMyQ4OTKS77JH5AA="
+     },
+     "anker": {
+      "anker-1": "XwIffuqEowP95K0dIArn8P9pc/CWuqUBQxSQV54KIM8="
+     }
+    },
+    "geraete": {
+     "g-1": {
+      "person": "ps_000000000000000000000000000000a1",
+      "schluessel": "YCCSbMtMMp9DCFxZ74IRuF/wW8fVDOCTHl9925/P82c="
+     }
+    },
+    "gesperrt": [],
+    "wartefrist_ms": 0,
+    "schein_frist_ms": 900000,
+    "rp_id": "werkbank.localhost",
+    "origin": "https://werkbank.localhost"
+   }
+  }
+ ]
+}

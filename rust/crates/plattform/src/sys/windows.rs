@@ -1157,9 +1157,10 @@ fn sid_von(sid: &str) -> Result<winsys::Sid, wfp::Fehler> {
 }
 
 /// The check that the server of the helper pipe is the helper (review H-5, point 19 of the addendum "Netzgrenze je
-/// AppContainer-SID"): the user SID of the process that serves `pipe` must be `LocalSystem`. The measurement stands in
-/// `sys::helfer_windows::server_pruefen`, its decision in `helfer_pruefen::server_pruefen`; every other server and every
-/// failed measurement is stage 16, and nothing is written to an unchecked server.
+/// AppContainer-SID", with its addendum of 10.12.2026): the owner of the pipe, read on the client handle `pipe` itself, must
+/// be `LocalSystem`. The measurement stands in `sys::helfer_windows::server_pruefen`, its decision in
+/// `helfer_pruefen::server_pruefen`; every other owner and every failed measurement is stage 16, and nothing is written to an
+/// unchecked server.
 fn helfer_server_pruefen(pipe: &OwnedHandle) -> Result<(), Code> {
     super::helfer_windows::server_pruefen(pipe)
 }

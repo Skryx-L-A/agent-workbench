@@ -129,6 +129,19 @@ pub const BEDINGUNG_PROTOKOLL: Kennung = Kennung {
     d3: 0x4f9a,
     d4: [0x8c, 0xb1, 0x6e, 0x79, 0xb8, 0x06, 0xb9, 0xa7],
 };
+/// `FWPM_CONDITION_FLAGS`, the flags of the connection, a field of both connect layers. The digits stand so in `windows-sys`
+/// 0.61.2 (`FWPM_CONDITION_FLAGS`).
+pub const BEDINGUNG_FLAGS: Kennung = Kennung {
+    d1: 0x632c_e23b,
+    d2: 0x5167,
+    d3: 0x435c,
+    d4: [0x86, 0xd7, 0xe9, 0x03, 0x68, 0x4a, 0xa8, 0x0c],
+};
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`: the connection is looped back inside the computer. The engine sets it for `127.0.0.0/8`
+/// and `::1`, and also for a connection to an own address of the computer that is no loopback address (project decision,
+/// 10.12.2026, after W16 run 8: a listener of the person on `10.0.2.15` answered the agent). Measured in W16 run 9: own IPv4
+/// and IPv6 addresses, `fe80::`, a second network card, `127.1.2.3` and `::ffff:127.0.0.1` were refused with 10013.
+pub const FLAG_LOOPBACK: u32 = 0x0000_0001;
 
 /// The name of the provider in the engine.
 pub const PROVIDER_NAME: &str = "wb-plattform";
@@ -152,16 +165,35 @@ pub const WIEDERHOLUNG: Duration = Duration::from_millis(200);
 pub const PROTOKOLL_TCP: u8 = 6;
 /// The most session ports of one run, so at most eight permissions.
 pub const PORTS_HOECHSTENS: usize = 4;
-/// `127.0.0.0`, the net of the block V4.
+/// `127.0.0.0`, the net of the block V4 in the address form ([`Form::Adresse`]).
 pub const LOOPBACK_V4_NETZ: u32 = 0x7f00_0000;
 /// The mask of `127.0.0.0/8`.
 pub const LOOPBACK_V4_MASKE: u32 = 0xff00_0000;
 /// `127.0.0.1`, the address of a permission V4.
 pub const LOOPBACK_V4: u32 = 0x7f00_0001;
-/// `::1`, the net of the block V6 and the address of a permission V6.
+/// `::1`, the net of the block V6 in the address form and the address of a permission V6.
 pub const LOOPBACK_V6: [u8; 16] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
 /// The prefix of `::1/128`.
 pub const LOOPBACK_V6_PRAEFIX: u8 = 128;
+
+/// The form of a lasting block: which condition beside the package condition carries the loopback.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Form {
+    /// `FWPM_CONDITION_FLAGS` with `FWP_MATCH_FLAGS_ALL_SET` on [`FLAG_LOOPBACK`]: every looped back connection, also one to
+    /// an own address of the computer that is no loopback address (project decision, 10.12.2026).
+    Flagge,
+    /// `FWPM_CONDITION_IP_REMOTE_ADDRESS` on `127.0.0.0/8` (V4) or `::1/128` (V6): the form up to 10.12.2026. It left open a
+    /// listener on an own address of the computer (W16 run 8, cases L and LAN). Today only the fallback names it.
+    Adresse,
+}
+
+/// The forms of the block the service lays per SID and layer, each exactly once. Every own block of a SID in another form is
+/// stale: `sperre_anlegen` lays the missing ones first and then deletes the stale ones, in the same transaction (upgrade).
+///
+/// The fallback of the decision of 10.12.2026 (run 9 shows an address of `127.0.0.0/8` or `::1` passing without the flag
+/// condition) is this list with [`Form::Adresse`] added: then both forms stand per layer, side by side. The admin helper then
+/// has to count per form as well.
+pub const SPERRFORMEN: &[Form] = &[Form::Flagge];
 
 // ---- the security descriptor of every own object ----------------------------------------------------------------------------
 
@@ -367,15 +399,74 @@ pub enum Wert {
     Port(u16),
     /// `FWP_UINT8`.
     Protokoll(u8),
+    /// `FWP_UINT32` of a field of flags; its match is `FWP_MATCH_FLAGS_ALL_SET` ([`Vergleich::FlaggenAlle`]).
+    Flaggen(u32),
 }
 
-/// One condition of a filter; the match is always `FWP_MATCH_EQUAL`.
+/// The match of a condition (`FWP_MATCH_TYPE`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Vergleich {
+    /// `FWP_MATCH_EQUAL`.
+    Gleich,
+    /// `FWP_MATCH_FLAGS_ALL_SET`: every flag of the value is set in the field.
+    FlaggenAlle,
+}
+
+impl Wert {
+    /// The match the value stands with: [`Vergleich::FlaggenAlle`] for flags, else [`Vergleich::Gleich`].
+    #[must_use]
+    pub const fn vergleich(&self) -> Vergleich {
+        match self {
+            Wert::Flaggen(_) => Vergleich::FlaggenAlle,
+            _ => Vergleich::Gleich,
+        }
+    }
+}
+
+/// One condition of a filter; its match follows from its value ([`Wert::vergleich`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Bedingung {
     /// The field of the layer.
     pub feld: Kennung,
     /// Its value.
     pub wert: Wert,
+}
+
+/// The form of a block with the conditions `bedingungen` at `schicht`: exactly two conditions, the package condition (of any
+/// SID; the caller compares the SID) and either the flag [`FLAG_LOOPBACK`] with all set ([`Form::Flagge`]) or the loopback
+/// range of the layer ([`Form::Adresse`]). Every other list is no form: a further condition would narrow the block, and the
+/// service then counts the filter as stale and replaces it (fail closed).
+#[must_use]
+pub fn form_von(schicht: Kennung, bedingungen: &[Bedingung]) -> Option<Form> {
+    let [a, b] = bedingungen else {
+        return None;
+    };
+    let paket = |c: &Bedingung| c.feld == BEDINGUNG_PAKET && matches!(c.wert, Wert::Paket(_));
+    let andere = if paket(a) {
+        b
+    } else if paket(b) {
+        a
+    } else {
+        return None;
+    };
+    match (&andere.wert, andere.feld) {
+        (Wert::Flaggen(FLAG_LOOPBACK), BEDINGUNG_FLAGS) => Some(Form::Flagge),
+        (
+            Wert::V4Netz {
+                adresse: LOOPBACK_V4_NETZ,
+                maske: LOOPBACK_V4_MASKE,
+            },
+            BEDINGUNG_FERNADRESSE,
+        ) if schicht == SCHICHT_V4 => Some(Form::Adresse),
+        (
+            Wert::V6Netz {
+                adresse: LOOPBACK_V6,
+                praefix: LOOPBACK_V6_PRAEFIX,
+            },
+            BEDINGUNG_FERNADRESSE,
+        ) if schicht == SCHICHT_V6 => Some(Form::Adresse),
+        _ => None,
+    }
 }
 
 /// What a filter does. A block is a hard block of itself and can be permitted in no other sublayer; the service never sets
@@ -427,20 +518,39 @@ impl Filter {
     }
 }
 
-/// The lasting block of `sid` for one family: the package condition and the loopback net, action block, weight 10 (point 3 of
-/// the addendum).
+/// The lasting block of `sid` for one family: the package condition and the loopback flag ([`Form::Flagge`]), action block,
+/// weight 10 (point 3 of the addendum; decision of the orchestrator of 10.12.2026 for the condition).
 #[must_use]
 pub fn sperre(sid: &Sid, familie: Familie) -> Filter {
-    let (name, netz) = match familie {
-        Familie::V4 => (
+    sperre_in_form(sid, familie, Form::Flagge)
+}
+
+/// The lasting block of `sid` for one family in the form `form`; [`sperre`] is the flag form. The address form stands for
+/// the fallback and for the cases of the upgrade.
+#[must_use]
+pub fn sperre_in_form(sid: &Sid, familie: Familie, form: Form) -> Filter {
+    let (name, feld, wert) = match (form, familie) {
+        (Form::Flagge, Familie::V4) => (
             "wb-plattform: Sperre Loopback V4",
+            BEDINGUNG_FLAGS,
+            Wert::Flaggen(FLAG_LOOPBACK),
+        ),
+        (Form::Flagge, Familie::V6) => (
+            "wb-plattform: Sperre Loopback V6",
+            BEDINGUNG_FLAGS,
+            Wert::Flaggen(FLAG_LOOPBACK),
+        ),
+        (Form::Adresse, Familie::V4) => (
+            "wb-plattform: Sperre Loopback-Adresse V4",
+            BEDINGUNG_FERNADRESSE,
             Wert::V4Netz {
                 adresse: LOOPBACK_V4_NETZ,
                 maske: LOOPBACK_V4_MASKE,
             },
         ),
-        Familie::V6 => (
-            "wb-plattform: Sperre Loopback V6",
+        (Form::Adresse, Familie::V6) => (
+            "wb-plattform: Sperre Loopback-Adresse V6",
+            BEDINGUNG_FERNADRESSE,
             Wert::V6Netz {
                 adresse: LOOPBACK_V6,
                 praefix: LOOPBACK_V6_PRAEFIX,
@@ -459,10 +569,7 @@ pub fn sperre(sid: &Sid, familie: Familie) -> Filter {
                 feld: BEDINGUNG_PAKET,
                 wert: Wert::Paket(sid.clone()),
             },
-            Bedingung {
-                feld: BEDINGUNG_FERNADRESSE,
-                wert: netz,
-            },
+            Bedingung { feld, wert },
         ],
     }
 }
@@ -552,6 +659,8 @@ pub struct Gefunden {
     pub lebensdauer: Lebensdauer,
     /// The value of its condition `FWPM_CONDITION_ALE_PACKAGE_ID`, if it carries one.
     pub paket: Option<Sid>,
+    /// The form of its conditions ([`form_von`]); `None` when they are no form of a block.
+    pub form: Option<Form>,
 }
 
 /// Which of the own objects the engine holds already.
@@ -563,9 +672,9 @@ pub struct Bestand {
     pub provider: bool,
     /// The sublayer stands.
     pub sublayer: bool,
-    /// The block V4 of the SID stands.
+    /// The block V4 of the SID stands, in the form the plan is made for.
     pub sperre_v4: bool,
-    /// The block V6 of the SID stands.
+    /// The block V6 of the SID stands, in the form the plan is made for.
     pub sperre_v6: bool,
 }
 
@@ -578,10 +687,10 @@ impl Bestand {
     }
 }
 
-/// Whether a filter of the list is a block of this service for `sid`: the own sublayer, the action block, the own provider,
-/// the lasting flag and the package condition with this SID. These are the marks the admin helper reads in its stage 6
-/// (addendum 2 of 04.12.2026), so the service counts what the helper counts. A filter of the own sublayer that fits no
-/// project of this service is foreign; the service never changes it and never deletes it (point 1 of the addendum).
+/// Whether a filter of the list is a block of this service for `sid`, in any form: the own sublayer, the action block, the
+/// own provider, the lasting flag and the package condition with this SID. A filter of the own sublayer that fits no project
+/// of this service is foreign; the service never changes it and never deletes it (point 1 of the addendum). Whether the block
+/// still holds is its form ([`gueltige_sperre`]); a block of another form is stale and is replaced.
 fn eigene_sperre(g: &Gefunden, sid: &Sid) -> bool {
     g.sublayer == SUBLAYER
         && g.aktion == Aktion::Sperren
@@ -590,38 +699,63 @@ fn eigene_sperre(g: &Gefunden, sid: &Sid) -> bool {
         && g.paket.as_ref() == Some(sid)
 }
 
-/// Whether the blocks V4 and V6 of `sid` stand, counted over the list of the own sublayer.
-#[must_use]
-pub fn sperren_der_sid(liste: &[Gefunden], sid: &Sid) -> (bool, bool) {
-    let steht = |schicht: Kennung| {
-        liste
-            .iter()
-            .any(|g| eigene_sperre(g, sid) && g.schicht == schicht)
-    };
-    (steht(SCHICHT_V4), steht(SCHICHT_V6))
+/// Whether a filter of the list is a block of `sid` in the form `form`. These are the marks the admin helper reads in its
+/// stage 6 (addendum 2 of 04.12.2026, with the flag form since 10.12.2026), so the service counts what the helper counts.
+fn gueltige_sperre(g: &Gefunden, sid: &Sid, form: Form) -> bool {
+    eigene_sperre(g, sid) && g.form == Some(form)
 }
 
-/// How many blocks of `sid` lie at the layer V4 and how many at V6, counted over the list of the own sublayer. The admin
-/// helper counts in its stage 6 the same way and demands exactly one block per layer; two blocks of one layer let it refuse
-/// every `SETZE` (decision of the orchestrator, 04.12.2026, addendum 2), so the service reads the number back and does not
-/// commit a state the helper would reject.
+/// How many blocks of `sid` in the form `form` lie at the layer V4 and how many at V6.
 #[must_use]
-pub fn sperren_zaehlen(liste: &[Gefunden], sid: &Sid) -> (usize, usize) {
+pub fn sperren_in_form(liste: &[Gefunden], sid: &Sid, form: Form) -> (usize, usize) {
     let zahl = |schicht: Kennung| {
         liste
             .iter()
-            .filter(|g| eigene_sperre(g, sid) && g.schicht == schicht)
+            .filter(|g| gueltige_sperre(g, sid, form) && g.schicht == schicht)
             .count()
     };
     (zahl(SCHICHT_V4), zahl(SCHICHT_V6))
 }
 
-/// The keys of the blocks of `sid`, in the order of the list.
+/// Whether the blocks V4 and V6 of `sid` stand, each in every form of [`SPERRFORMEN`], counted over the list of the own
+/// sublayer. A block of a stale form counts not.
+#[must_use]
+pub fn sperren_der_sid(liste: &[Gefunden], sid: &Sid) -> (bool, bool) {
+    SPERRFORMEN.iter().fold((true, true), |(v4, v6), form| {
+        let (a, b) = sperren_in_form(liste, sid, *form);
+        (v4 && a > 0, v6 && b > 0)
+    })
+}
+
+/// How many blocks of `sid` in a form of [`SPERRFORMEN`] lie at the layer V4 and how many at V6, counted over the list of the
+/// own sublayer. The admin helper counts in its stage 6 the same way and demands exactly one block per layer; two blocks of one
+/// layer let it refuse every `SETZE` (decision of the orchestrator, 04.12.2026, addendum 2), so the service reads the number
+/// back and does not commit a state the helper would reject. A block of a stale form counts not, as at the helper.
+#[must_use]
+pub fn sperren_zaehlen(liste: &[Gefunden], sid: &Sid) -> (usize, usize) {
+    SPERRFORMEN.iter().fold((0, 0), |(v4, v6), form| {
+        let (a, b) = sperren_in_form(liste, sid, *form);
+        (v4 + a, v6 + b)
+    })
+}
+
+/// The keys of the blocks of `sid` in any form, in the order of the list: what `sperre_loeschen` deletes.
 #[must_use]
 pub fn eigene_sperren(liste: &[Gefunden], sid: &Sid) -> Vec<Kennung> {
     liste
         .iter()
         .filter(|g| eigene_sperre(g, sid))
+        .map(|g| g.schluessel)
+        .collect()
+}
+
+/// The keys of the stale blocks of `sid`, in the order of the list: own blocks whose form is no form of [`SPERRFORMEN`], among
+/// them the address form up to 10.12.2026 (upgrade) and a block whose conditions are no form at all.
+#[must_use]
+pub fn veraltete_sperren(liste: &[Gefunden], sid: &Sid) -> Vec<Kennung> {
+    liste
+        .iter()
+        .filter(|g| eigene_sperre(g, sid) && !g.form.is_some_and(|f| SPERRFORMEN.contains(&f)))
         .map(|g| g.schluessel)
         .collect()
 }
@@ -643,6 +777,12 @@ pub enum Objekt {
 /// stands whole.
 #[must_use]
 pub fn plan_sperre(bestand: &Bestand, sid: &Sid) -> Vec<Objekt> {
+    plan_sperre_in_form(bestand, sid, Form::Flagge)
+}
+
+/// [`plan_sperre`] for the blocks of the form `form`.
+#[must_use]
+pub fn plan_sperre_in_form(bestand: &Bestand, sid: &Sid, form: Form) -> Vec<Objekt> {
     let mut plan = Vec::with_capacity(4);
     if !bestand.provider {
         plan.push(Objekt::Provider);
@@ -651,10 +791,10 @@ pub fn plan_sperre(bestand: &Bestand, sid: &Sid) -> Vec<Objekt> {
         plan.push(Objekt::Sublayer);
     }
     if !bestand.sperre_v4 {
-        plan.push(Objekt::Filter(sperre(sid, Familie::V4)));
+        plan.push(Objekt::Filter(sperre_in_form(sid, Familie::V4, form)));
     }
     if !bestand.sperre_v6 {
-        plan.push(Objekt::Filter(sperre(sid, Familie::V6)));
+        plan.push(Objekt::Filter(sperre_in_form(sid, Familie::V6, form)));
     }
     plan
 }
@@ -835,6 +975,8 @@ pub struct Angelegt {
     pub sublayer: bool,
     /// The keys of the filters the run laid, in their order.
     pub filter: Vec<Kennung>,
+    /// The keys of the stale blocks the run deleted after laying the new ones ([`veraltete_sperren`], upgrade), in their order.
+    pub ersetzt: Vec<Kennung>,
 }
 
 /// The step of one object of the plan.
@@ -862,6 +1004,12 @@ fn schritt_des_filters(filter: &Filter) -> Schritt {
 /// The run is idempotent: a second call for the same SID, and a project from the time before a restart of the service, lay
 /// nothing and give [`Angelegt::default`]. Fails a step, the run aborts the transaction and gives the step and the code; then
 /// nothing of it stands, and no half pair remains.
+///
+/// The upgrade (project decision, 10.12.2026): stands a block of the SID in a stale form ([`veraltete_sperren`],
+/// the address form up to 10.12.2026), the run lays the blocks of [`SPERRFORMEN`] first and then deletes the stale ones, in
+/// the same transaction; the read back demands exactly one block per form and layer and no stale one. `projekt_neu` and the
+/// check at the start of the service both lay the block over this run before `SETZE`, so the helper, which counts only the
+/// flag form, never meets a SID of this service with only the old form.
 ///
 /// # Errors
 /// [`Fehler`] with the step of the failure; its answer is always `dienst.intern`.
@@ -896,38 +1044,58 @@ fn sperre_in_transaktion<E: Engine + ?Sized>(
     let liste = engine
         .filter_im_sublayer()
         .map_err(fehler(Schritt::Aufzaehlen))?;
-    let (sperre_v4, sperre_v6) = sperren_der_sid(&liste, sid);
-    let bestand = Bestand {
-        provider,
-        sublayer,
-        sperre_v4,
-        sperre_v6,
-    };
     let mut angelegt = Angelegt::default();
-    for objekt in plan_sperre(&bestand, sid) {
-        let schritt = schritt_des_objekts(&objekt);
-        match objekt {
-            Objekt::Provider => {
-                nachsehen(engine.provider_anlegen(), schritt)?;
-                angelegt.provider = true;
-            }
-            Objekt::Sublayer => {
-                nachsehen(engine.sublayer_anlegen(), schritt)?;
-                angelegt.sublayer = true;
-            }
-            Objekt::Filter(filter) => {
-                let schluessel = engine.schluessel().ok_or(Fehler { schritt, code: 0 })?;
-                engine
-                    .filter_anlegen(&filter, schluessel)
-                    .map_err(fehler(schritt))?;
-                angelegt.filter.push(schluessel);
+    for form in SPERRFORMEN {
+        let (v4, v6) = sperren_in_form(&liste, sid, *form);
+        let bestand = Bestand {
+            provider: provider || angelegt.provider,
+            sublayer: sublayer || angelegt.sublayer,
+            sperre_v4: v4 > 0,
+            sperre_v6: v6 > 0,
+        };
+        for objekt in plan_sperre_in_form(&bestand, sid, *form) {
+            let schritt = schritt_des_objekts(&objekt);
+            match objekt {
+                Objekt::Provider => {
+                    nachsehen(engine.provider_anlegen(), schritt)?;
+                    angelegt.provider = true;
+                }
+                Objekt::Sublayer => {
+                    nachsehen(engine.sublayer_anlegen(), schritt)?;
+                    angelegt.sublayer = true;
+                }
+                Objekt::Filter(filter) => {
+                    let schluessel = engine.schluessel().ok_or(Fehler { schritt, code: 0 })?;
+                    engine
+                        .filter_anlegen(&filter, schluessel)
+                        .map_err(fehler(schritt))?;
+                    angelegt.filter.push(schluessel);
+                }
             }
         }
+    }
+    // the upgrade: a stale block (the address form up to 10.12.2026) goes only after the new ones are laid, in the same
+    // transaction, so no moment of the engine holds neither
+    for schluessel in veraltete_sperren(&liste, sid) {
+        match engine.filter_loeschen(schluessel) {
+            Ok(()) => {}
+            Err(code) if fehlt_schon(code) => {}
+            Err(code) => {
+                return Err(Fehler {
+                    schritt: Schritt::Loeschen,
+                    code,
+                });
+            }
+        }
+        angelegt.ersetzt.push(schluessel);
     }
     let nachher = engine
         .filter_im_sublayer()
         .map_err(fehler(Schritt::Aufzaehlen))?;
-    if sperren_zaehlen(&nachher, sid) != (1, 1) {
+    let je_form_eine = SPERRFORMEN
+        .iter()
+        .all(|form| sperren_in_form(&nachher, sid, *form) == (1, 1));
+    if !je_form_eine || !veraltete_sperren(&nachher, sid).is_empty() {
         return Err(Fehler {
             schritt: Schritt::Rueckgelesen,
             code: 0,
@@ -1016,7 +1184,8 @@ fn loeschen_in_transaktion<E: Engine + ?Sized>(engine: &mut E, sid: &Sid) -> Res
     let nachher = engine
         .filter_im_sublayer()
         .map_err(fehler(Schritt::Aufzaehlen))?;
-    if sperren_der_sid(&nachher, sid) != (false, false) {
+    // no block of the SID in any form may stay, a stale one neither
+    if !eigene_sperren(&nachher, sid).is_empty() {
         return Err(Fehler {
             schritt: Schritt::Rueckgelesen,
             code: 0,

@@ -374,6 +374,57 @@
     "pruefbefehl-hook-wscript",
     "pruefbefehl-installationsordner-anders"
    ]
+  },
+  {
+   "id": "M-A50",
+   "aenderung": "Konto ohne Nachweis erst nach der Kopie des Pakets geprüft",
+   "faengt": [
+    "bestaetigen-worker-vor-kopie"
+   ]
+  },
+  {
+   "id": "M-A51",
+   "aenderung": "Eine SSH-Sitzung mit Terminal zählt als Mensch",
+   "faengt": [
+    "bestaetigen-nachweis-ssh"
+   ]
+  },
+  {
+   "id": "M-A52",
+   "aenderung": "Ein Bauschein ohne Signatur gilt, wenn der Transport rc 0 meldet",
+   "faengt": [
+    "bestaetigen-fernbau-nur-rc"
+   ]
+  },
+  {
+   "id": "M-A53",
+   "aenderung": "Abbruch gibt die gesetzten Teile nicht frei",
+   "faengt": [
+    "abbrechen-teile-frei"
+   ]
+  },
+  {
+   "id": "M-A54",
+   "aenderung": "Abbruch gibt die Teile frei, auch wenn ein späterer, noch gültiger Schein sie gesetzt hat",
+   "faengt": [
+    "abbrechen-frueher-schein"
+   ]
+  },
+  {
+   "id": "M-A55",
+   "aenderung": "Abbruch eines Scheins, der nichts gesetzt hat, ändert die Teile",
+   "faengt": [
+    "abbrechen-ohne-teile"
+   ]
+  },
+  {
+   "id": "M-A56",
+   "aenderung": "Abweichung von bestaetigt_teile meldet anker.mensch_noetig statt anker.teile_ausstehend",
+   "faengt": [
+    "bestaetigen-schein-abgelaufen-teile",
+    "bestaetigen-ankerteile-zurueckgesetzt",
+    "zurueck-bestaetigt-anders"
+   ]
   }
  ]
 }

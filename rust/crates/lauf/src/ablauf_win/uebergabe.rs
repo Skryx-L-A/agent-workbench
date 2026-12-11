@@ -119,10 +119,13 @@ pub fn basis(port: u16) -> String {
 
 /// The environment of the agent (contract windows-einschluss, "Umgebung des Agenten" and "Vorprobe V1", point 4): empty but for
 /// this list. `harness` adds its own variables: `pi` the folder of its provider file `pi_ordner` and `PI_OFFLINE`, `opencode`
-/// its configuration as text with the ticket as the key of its route. Then the ticket of the run `schein` in the variables of
-/// the harness (`crate::schein::harness_umgebung`, contract `modellweg`, 17a.3). No other variable with access data;
-/// `SSH_AUTH_SOCK` never. `None` for a harness without a form, a container folder without a drive, `pi` without `pi_ordner`,
-/// or a ticket out of form.
+/// its configuration as text with the ticket as the key of its route and the search tool `such` ([`such_befehl`]) as its only
+/// MCP server, and `OPENCODE_DISABLE_PROJECT_CONFIG=1`, so no file of the working folder names a server of its own. Then the
+/// ticket of the run `schein` in the variables of the harness (`crate::schein::harness_umgebung`, contract `modellweg`,
+/// 17a.3). No other variable with access data; `SSH_AUTH_SOCK` never. `None` for a harness without a form, a container folder
+/// without a drive, `pi` without `pi_ordner`, `opencode` without `such`, or a ticket out of form.
+// eight inputs: each harness takes its own part of them, and the function stays pure, so that no read of a file happens here
+#[allow(clippy::too_many_arguments)]
 #[must_use]
 pub fn umgebung(
     harness: &str,
@@ -131,6 +134,7 @@ pub fn umgebung(
     modell: &str,
     effort: Option<&str>,
     pi_ordner: Option<&str>,
+    such: Option<&[String]>,
     schein: &str,
 ) -> Option<Vec<(String, String)>> {
     let (laufwerk, pfad) = orte.container.split_at_checked(2)?;
@@ -161,10 +165,13 @@ pub fn umgebung(
         "opencode" => {
             v.push((
                 "OPENCODE_CONFIG_CONTENT".to_owned(),
-                opencode_konfig(modell, effort, port, schein)?,
+                opencode_konfig(modell, effort, port, schein, such?)?,
             ));
             v.push(("OPENCODE_DISABLE_AUTOUPDATE".to_owned(), "1".to_owned()));
             v.push(("OPENCODE_DISABLE_MODELS_FETCH".to_owned(), "1".to_owned()));
+            // a configuration of the working folder never names a server of its own (contract 1, "Kein zweiter Server mit
+            // dem Namen such-mcp")
+            v.push(("OPENCODE_DISABLE_PROJECT_CONFIG".to_owned(), "1".to_owned()));
         }
         _ => return None,
     }
@@ -197,23 +204,41 @@ pub fn pi_anbieter(modell: &str, denkt: bool, port: u16) -> Option<String> {
     )
 }
 
-/// The configuration of `opencode` (`OPENCODE_CONFIG_CONTENT`): the text of the Unix form with the session port and the ticket
-/// `schein` as `options.apiKey` of its provider, without the final LF. The text goes only into the environment, never into a
-/// file. `None` for a ticket out of form.
+/// The command of the search tool of the session under Windows (contract 1, Windows step 8; contract such-socket/windows,
+/// section 6): `[<such-mcp.exe>, "--socket", <pipe>]`. `None` unless `pipe` has the form of [`super::hilfe::such_pipe`]
+/// (`\\.\pipe\wb-such-` and 32 lower-case hex characters) and the program is a path of text.
+#[must_use]
+pub fn such_befehl(programm: &Path, pipe: &str) -> Option<Vec<String>> {
+    let zufall = pipe.strip_prefix(r"\\.\pipe\wb-such-")?;
+    if super::hilfe::such_pipe(zufall).as_deref() != Some(pipe) {
+        return None;
+    }
+    Some(vec![
+        programm.to_str()?.to_owned(),
+        "--socket".to_owned(),
+        pipe.to_owned(),
+    ])
+}
+
+/// The configuration of `opencode` (`OPENCODE_CONFIG_CONTENT`): the text of the Unix form with the session port, the ticket
+/// `schein` as `options.apiKey` of its provider and the search tool of the session `such` ([`such_befehl`]) as its only MCP
+/// server, without the final LF. The text goes only into the environment, never into a file. `None` for a ticket out of
+/// form or an empty command: without the pipe there is no configuration.
 #[must_use]
 pub fn opencode_konfig(
     modell: &str,
     effort: Option<&str>,
     port: u16,
     schein: &str,
+    such: &[String],
 ) -> Option<String> {
-    if !crate::schein::form(schein) {
+    if !crate::schein::form(schein) || such.is_empty() {
         return None;
     }
     let eintrag = format!("\"baseURL\":\"{}\"", basis(port));
     einmal_ersetzen(
         &mit_basis(
-            crate::harness::opencode_konfig(modell, effort, None).trim_end(),
+            crate::harness::opencode_konfig_befehl(modell, effort, Some(such)).trim_end(),
             port,
         )?,
         &eintrag,

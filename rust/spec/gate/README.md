@@ -75,7 +75,9 @@ OPEN 51) und `frist` (`rust/crates/frist/README.md`).
   Bei gleichen Regeln und gleichem Ereignis liefert `entscheide` immer dasselbe, auf jeder Plattform (G-23). Die Pfadregeln hängen
   an der Schreibung des Pfads, nie am Betriebssystem, auf dem das Programm läuft (Abschnitt 5.3).
 - **Programm.** Die Hülle um den Kern liest Aufruf, Regeldatei und stdin, hält die Frist und schreibt das Format des Harness.
-- **Kein Geheimnis, kein Socket, keine Datei außer der Regeldatei (V).** Das Programm liest weder Uhr noch Umgebung für die Entscheidung.
+- **Kein Geheimnis, keine Datei außer der Regeldatei, ein Socket nur mit `--melden` (V).** Einen Socket öffnet das Programm nur mit
+  der Option `--melden`, nur als Client und erst nach der Entscheidung (Abschnitt 15.3). alt: „Kein Geheimnis, kein Socket, keine
+  Datei außer der Regeldatei (V).“ Das Programm liest weder Uhr noch Umgebung für die Entscheidung.
   Es braucht keine Startprüfung und keine Zeile in `localdumps.txt`. Unter Windows bleibt `dllsuche::haerten("wb-gate")` der erste
   Schritt, mit Exit 5 bei Fehler, wie bei den anderen Programmen. Exit 5 ist für copilot ein Fehler und sperrt (Abschnitt 6).
 - **Keine Verbindung zur Stelle.** Das Gate läuft als Kind des Harness im Einschluss. Nach Vertrag `stelle`, Abschnitt 3, ist jeder
@@ -96,18 +98,22 @@ OPEN 51) und `frist` (`rust/crates/frist/README.md`).
 | Aufruf | Zweck |
 |---|---|
 | `wb-gate --version` | Fassung: rc 0, stdout genau eine Zeile `wb-gate <a.b.c>` mit der Fassung des Crates `gate` |
-| `wb-gate pruefe --format <copilot\|wb> --ereignis <vor\|nach\|start> [--regeln <pfad>]` | Entscheidung über ein Ereignis |
-| `wb-gate pruefen --harness copilot --ordner <pfad>` | Prüfbefehl nach A66 (Abschnitt 7) |
+| `wb-gate pruefe --format <copilot\|wb> --ereignis <vor\|nach\|start> [--regeln <pfad>] [--melden <ort>]` | Entscheidung über ein Ereignis |
+| `wb-gate pruefen --harness copilot --ordner <pfad> [--melden <ort>]` | Prüfbefehl nach A66 (Abschnitt 7) |
 
 - Die Optionen von `pruefe` und `pruefen` stehen in beliebiger Reihenfolge, jede höchstens einmal, jede mit genau einem Wert.
-  `--format` und `--ereignis` sind Pflicht; `--regeln` ist frei. Im Format `wb` gibt es nur `--ereignis vor`.
+  `--format` und `--ereignis` sind Pflicht; `--regeln` und `--melden` sind frei. Im Format `wb` gibt es nur `--ereignis vor`.
+- **`--melden <ort>` (V, Abschnitt 15.3).** Der Wert ist ein Text von 2 bis 100 Byte, der mit `/` beginnt. Jeder andere Wert ist
+  `gate.aufruf` (Fall G-51). Bei `pruefe` sendet das Programm mit der Option je Aufruf eine Zeile an den Ort; bei `pruefen` nennt sie
+  den Ort, den die Hook-Einträge tragen müssen (Abschnitt 7). alt: beide Aufrufe ohne `--melden`, und „`--regeln` ist frei“.
 - Jeder andere Aufruf endet mit rc 64, leerem stdout und der Zeile `wb-gate: gate.aufruf` auf stderr. Das Programm liest dann
   weder stdin noch eine Datei. Dazu zählen ein unbekannter Unterbefehl, eine unbekannte Option, ein fehlender Wert,
   `--version` mit weiterem Argument, `--format wb --ereignis nach` und `pruefen --harness pi` oder `--harness opencode` (Fall G-1).
   Den Prüfbefehl für pi und opencode legt G6 fest (OPEN 5).
 - **`--ereignis start` und `--ereignis nach` (Pilot, V):** Das Programm liest stdin bis zum Ende, höchstens bis zur Grenze und zur Frist,
   und verwirft es. Es endet immer mit rc 0 und leerem stdout und stderr, auch bei ungültiger Eingabe. Diese Hooks verlangt A65. Im Pilot
-  haben sie keine Wirkung; ein Zähler folgt mit dem Meldekanal nach E4.
+  haben sie keine Wirkung; ein Zähler folgt mit dem Meldekanal nach E4. Mit `--melden` senden sie danach die Zeile `gate.start` oder
+  `gate.nach` an den Ort; rc, stdout und stderr bleiben gleich (Abschnitt 15.3, Fälle G-33 und G-53; alt: „G-49“).
 
 ## 3. Eingabe
 
@@ -462,8 +468,15 @@ stehen in Abschnitt 7.
 
 ## 7. Prüfbefehl `pruefen --harness copilot` (A66, A165)
 
-`wb-gate pruefen --harness copilot --ordner <pfad>` prüft einen Ordner mit Hook-Dateien von copilot, etwa den Policy-Ordner. Er
-liest keine Eingabe von stdin.
+`wb-gate pruefen --harness copilot --ordner <pfad> [--melden <ort>]` prüft einen Ordner mit Hook-Dateien von copilot, etwa den
+Policy-Ordner. Er liest keine Eingabe von stdin.
+
+**Mit `--melden <ort>` (V, Abschnitt 15.3).** Ohne die Option gilt dieser Abschnitt Byte für Byte wie bisher; ein Eintrag mit
+`--melden` in `args` zählt dann nicht (Punkt 3). Mit der Option ändern sich nur zwei Dinge. (a) In Punkt 3 zählt ein Eintrag nur, wenn
+seine `args` nach dem Ereignis und dem wahlfreien Paar `--regeln` genau mit dem Paar `["--melden",<ort>]` enden, mit demselben Ort wie
+im Prüfbefehl. Ein Eintrag ohne das Paar oder mit einem anderen Ort ergibt `gate.hook_fehlt`. (b) In Punkt 5 startet der Befehl die
+Proben mit den `args` des Eintrags ohne das Paar `--melden <ort>`. Die Proben senden also nie eine Zeile an den Dienst. Fall G-52.
+alt: ohne diesen Absatz.
 
 1. Fehlt der Ordner oder ist er nicht lesbar: rc 66, stdout leer, stderr `wb-gate: gate.ordner`.
 2. Jede Datei `*.json` im Ordner wird in alphabetischer Reihenfolge gelesen. Eine Datei, die kein JSON-Objekt der Form
@@ -502,6 +515,20 @@ Linux stehen im Vertrag `start`, Abschnitt „Einrichtung des Gate“ (alt: „D
 
 Aus der Vorgängersitzung kommt nur das Gespräch, nie eine Einstellung (Vertrag `start`). Der Arbeitsordner bleibt aber erhalten.
 Darum hängt keine Einrichtung von Dateien im Arbeitsordner ab.
+
+**Meldekanal in der Einrichtung (V, Abschnitt 15.3).** Die Einrichtung setzt `--melden` nur, wenn der Schalter `lauf.gate_kanal` in der
+Startdatei des Dienstes `true` ist (Vertrag `dienst`, Abschnitt 22; Vorgabe `false`). Ist er `false` oder fehlt er, ist die
+Einrichtung Byte für Byte wie in der Tabelle oben. Mit dem Schalter gilt unter Linux:
+
+| Harness | Einrichtung mit Kanal |
+|---|---|
+| copilot, Linux | statt der Vorlage eine erzeugte Policy mit `"--melden", "/run/brain/gate.sock"` am Ende der `args` aller drei Ereignisse, gebunden an dasselbe Ziel wie oben (Vertrag `start`, Abschnitt „Meldekanal des Gate“) |
+| copilot, Windows | keine Änderung: Die Werkbank richtet dort nichts ein (E3); die Vorlage für die IT bleibt ohne Kanal (Abschnitt 10) |
+| pi, opencode | keine Änderung: Die Hüllen rufen `wb-gate` ohne `--melden` (Abschnitt 9, Pflicht 5). Bis nach dem Pilot melden sie nicht (OPEN 14, entschieden: (c); alt der Nummer: „OPEN 13“; alt: „Wie sie den Kanal bekommen, ist OPEN 13“) |
+
+Der Ort `/run/brain/gate.sock` ist ein fester Gastpfad im Einschluss, nur lesend gebunden; der Agent kann ihn weder ersetzen noch
+umbiegen (Vertrag `start`). Die Funktion `einrichtung` aus Abschnitt 13a.3 ändert sich nicht: Den Austausch der Quelle von
+`@policy_copilot` macht „Lauf starten“. alt: ohne diesen Absatz.
 
 ## 9. Hüllen für pi und opencode (E2)
 
@@ -1054,9 +1081,12 @@ alt: Die Überschrift „## 14. Gemessen und hergeleitet“ fehlte seit dem Nach
 
 ## 15. Protokollzeile je Entscheidung (Nachtrag G8, Stand 04.12.2026)
 
-Der Schnitt ist angenommen (Entscheid des Orchestrators, 04.12.2026): G8a gilt jetzt, G8b und G8c folgen nach dem Pilot. Damit sind
-15.1, 15.2, 15.4 (G-24 bis G-31) und 15.5 Festlegungen (V); 15.3 und die Fälle G-32 und G-33 bleiben Vorschlag für nach dem Pilot.
-Die Abschnitte 6.1 und 6.3 sind angepasst, je mit alt:. alt: „Nachtrag. Dieser Abschnitt ist ein Vorschlag. Bis der Orchestrator den
+Der Schnitt ist angenommen (Entscheid des Orchestrators, 04.12.2026): G8a gilt jetzt. G8b und G8c entstehen ebenfalls jetzt statt
+nach dem Pilot; der Kanal ist aus, bis ein Schalter ihn einschaltet, und der Pilotweg bleibt unverändert (Entscheid des Orchestrators,
+10.12.2026). Damit sind 15.1 bis 15.5 Festlegungen (V), auch 15.3 und die Fälle G-32, G-33 und G-51 bis G-54 (alt der Nummern: „G-50 bis G-53“, davor „G-49 bis G-52“; G-50 vergab development zuerst). alt: „G8b und G8c
+folgen nach dem Pilot. Damit sind 15.1, 15.2, 15.4 (G-24 bis G-31) und 15.5 Festlegungen (V); 15.3 und die Fälle G-32 und G-33
+bleiben Vorschlag für nach dem Pilot.“
+Die Abschnitte 1, 2, 6.1, 6.3, 7 und 8 sind angepasst, je mit alt:. alt: „Nachtrag. Dieser Abschnitt ist ein Vorschlag. Bis der Orchestrator den
 Schnitt annimmt, gelten die Abschnitte 2, 5.1, 6.1 und 6.3 unverändert, und unter `faelle/` kommt keine Datei hinzu.“
 Grundlage sind E4 und A18. E4 nimmt Möglichkeit (a) des Plans für den
 Pilot: „Im Pilot nirgends außer stdout und stderr.“ Nach dem Pilot folgt Möglichkeit (b): „Über einen Meldekanal an den Dienst, mit
@@ -1071,8 +1101,8 @@ Aufruf“.
 
 | Feld | Wert |
 |---|---|
-| `aktionsname` | genau `gate.vor` (Ereignis `vor`); nach dem Pilot auch `gate.start` und `gate.nach` (Abschnitt 15.3) |
-| `ergebnis` | `erlaubt`, `abgelehnt` (Code der Art „Ablehnung“) oder `fehler` (Code der Art „Fehler“, Abschnitt 6.2); nach dem Pilot bei `gate.start` und `gate.nach` genau `gesehen` |
+| `aktionsname` | genau `gate.vor` (Ereignis `vor`); auf dem Meldekanal auch `gate.start` und `gate.nach` (Abschnitt 15.3; alt: „nach dem Pilot auch“) |
+| `ergebnis` | `erlaubt`, `abgelehnt` (Code der Art „Ablehnung“) oder `fehler` (Code der Art „Fehler“, Abschnitt 6.2); auf dem Meldekanal bei `gate.start` und `gate.nach` genau `gesehen` (alt: „nach dem Pilot“) |
 | `fassung` | genau `1`: die Fassung dieser Zeilenform, nicht die Fassung 2 des Kettenformats |
 | `grund` | `null` bei `erlaubt` und `gesehen`; sonst der Code aus Abschnitt 6.2 |
 | `harness` | im Format `copilot` immer `copilot`. Im Format `wb` der Wert des Felds `harness` (`pi` oder `opencode`) bei `erlaubt` und `abgelehnt`, `null` bei `fehler` |
@@ -1090,7 +1120,7 @@ Aufruf“.
   Schlüsselform aus Vertrag 5 (`^[a-z0-9][a-z0-9._-]{0,63}$`). Die Werkzeugklasse heißt `werkzeugklasse`, nicht `klasse`, weil
   `klasse` in Vertrag 5 die Datenklasse ist. Es fehlen `vorher`, `zeit` und `sitzung`. Grund: Die Zeile ist kein Glied der Kette
   (E4). Das Gate liest keine Uhr (Abschnitt 1), und G-23 verlangt gleiche Bytes auf jeder Plattform. Die Sitzung kennt nur der
-  Empfänger nach dem Pilot (Abschnitt 15.3).
+  Empfänger (Abschnitt 15.3; alt: „der Empfänger nach dem Pilot“).
 - **Menge.** Genau eine Zeile je Aufruf `pruefe --ereignis vor`, auch bei `gate.regeln`, `gate.frist` und `gate.intern`. Der
   Panik-Hook (Abschnitt 5.1) und der Wächter (Abschnitt 6.3) schreiben sie mit `ergebnis` `fehler`. Keine Zeile schreiben
   `--version`, `pruefen` und ein ungültiger Aufruf (`gate.aufruf`); dort gilt Abschnitt 6.1 unverändert.
@@ -1116,28 +1146,75 @@ Aufruf“.
 - **Hülle.** Die Hüllen lesen stderr weiter nicht und geben es nicht weiter (Abschnitt 9, Pflicht 5). Den Grund nehmen sie weiter aus
   stdout. Im Pilot sehen die Zeile darum nur Tests, Messungen nach A18 und ein Protokoll von copilot, falls es stderr aufzeichnet.
 
-### 15.3 Nach dem Pilot: Meldekanal an den Dienst (Vorschlag; ändert bei Annahme Abschnitt 1)
+### 15.3 Meldekanal an den Dienst (V; Entscheid des Orchestrators, 10.12.2026; ändert Abschnitt 1, 2, 7 und 8)
 
-- **Was.** Dieselbe Zeile geht zusätzlich als eine Nachricht an den Dienst. Dazu senden `--ereignis start` und `--ereignis nach` eine
+G8b und G8c entstehen jetzt statt nach dem Pilot. Der Kanal ist aus, bis der Schalter ihn einschaltet (Punkt 10). Ohne Schalter bleibt
+der Pilotweg Byte für Byte, wie er ist: keine Option in der Einrichtung, kein Socket, keine Bindung. alt: Überschrift „Nach dem Pilot:
+Meldekanal an den Dienst (Vorschlag; ändert bei Annahme Abschnitt 1)“; der alte Wortlaut steht am Ende dieses Abschnitts.
+
+1. **Was.** Mit `--melden <ort>` sendet `pruefe` je Aufruf genau eine Zeile nach Abschnitt 15.1 an den Ort. Bei `--ereignis vor` ist
+   es dieselbe Zeile wie auf stderr, Byte für Byte, samt `\n`. Bei `--ereignis start` und `--ereignis nach` ist es die Zeile
+   `gate.start` oder `gate.nach` mit `ergebnis` `gesehen` und `null` in `grund`, `werkzeug` und `werkzeugklasse`; `harness` ist im
+   Format `copilot` immer `copilot`. Die Eingabe wird dafür nicht gelesen, nur verworfen: Auch ungültige Eingabe ergibt `gesehen`.
+   stdout, stderr und rc beider Ereignisse bleiben wie in Abschnitt 2: leer und 0. Ohne `--melden` sendet das Programm nichts.
+2. **Woher der Ort kommt.** Nur aus den Argumenten des Hooks, also aus der Einrichtung (Abschnitt 8). Nie aus Umgebung, Arbeitsordner,
+   Regeldatei oder Eingabe. Die Vorlage für die IT (Abschnitt 10) bleibt ohne `--melden`; eine Policy der IT sendet darum nie.
+3. **Form der Option.** Abschnitt 2: nur bei `pruefe` und `pruefen`, höchstens einmal, ein Text von 2 bis 100 Byte, der mit `/` beginnt;
+   sonst `gate.aufruf` mit rc 64, und das Programm liest weder stdin noch eine Datei. Grund für 100 Byte: die Grenze von `sun_path`, wie
+   im Vertrag `dienst`, Abschnitt 18. Unter Windows nimmt das Programm die Option an und sendet nichts, bis der Kanal dort gebaut ist
+   (OPEN 10 (b)). So geben die Proben mit `plattform` `beide` auf beiden Plattformen dieselben Bytes (G-23).
+4. **Senden.** Unter Linux und macOS über einen Unix-Stream-Socket: `connect` auf den Ort, ein Schreibaufruf mit der ganzen Zeile,
+   dann Schließen. Das Programm liest nie eine Antwort und versucht es nie ein zweites Mal. Es prüft weder Art noch Besitzer des Orts;
+   die Gegenseite prüft der Empfänger. Grund: Der Ort ist fest und im Einschluss nur lesend gebunden (Vertrag `start`), und die Zeile
+   trägt keinen Wert aus der Eingabe (Punkt 8).
+5. **Reihenfolge und Frist.** Bei `vor` sendet das Programm erst, wenn stdout und stderr geschrieben sind (Abschnitt 15.2). Bei
+   `start` und `nach` sendet es, wenn stdin bis zum Ende oder bis zur Grenze gelesen ist. Verbinden und Schreiben laufen in einem
+   eigenen Faden. Der Hauptfaden wartet auf ihn höchstens 200 ms und nie über 2000 ms nach dem Start hinaus. Danach endet das Programm
+   mit dem rc der Entscheidung, auch wenn der Faden noch hängt; der Faden endet mit dem Prozess. Der Wächter aus Abschnitt 6.3 bleibt
+   die letzte Grenze bei 2000 ms. Ohne `unsafe` und ohne Signal, wie Abschnitt 6.3.
+6. **Still verwerfen.** Fehlt der Ort, ist er kein Socket, weist er ab, nimmt er nicht an, scheitert das Schreiben oder reichen die
+   200 ms nicht, verwirft das Programm die Zeile. rc, stdout und stderr bleiben genau wie ohne `--melden`. Es schreibt keine Zeile über
+   das Scheitern, auch nicht auf stderr. Grund: Der Kanal ist nur ein Hinweis (E4). Er ändert weder Entscheidung noch Frist noch
+   Ausgabe.
+7. **Was nie gesendet wird.** Der Wächter (Abschnitt 6.3) und der Panik-Hook (Abschnitt 5.1) senden nichts; ihre Zeile steht nur auf
+   stderr. Grund: Beide beenden den Prozess sofort, und ein Senden verlängerte das Ende. `--version`, ein ungültiger Aufruf und
+   `pruefen` senden nie; der Prüfbefehl startet seine Proben ohne `--melden` (Abschnitt 7).
+8. **G-16.** Die gesendete Zeile folgt Abschnitt 15.1: kein Pfad, kein Befehl, kein `cwd`, kein Name eines MCP-Werkzeugs und auch nicht
+   der Ort selbst. Der Test prüft bei jeder Probe mit Attrappe die empfangenen Bytes nach G-16.
+9. **Empfänger.** Vertrag `dienst`, Abschnitt 22 „Meldekanal des Gate“: der Socket `gate.sock` im Ordner der Sitzung, im Einschluss am
+   festen Gastpfad `/run/brain/gate.sock` (Vertrag `start`, Abschnitt „Meldekanal des Gate“). Der Dienst nimmt jede Verbindung als
+   `agent` an (Vertrag `stelle`, Abschnitt 3), prüft die Form, ordnet die Zeile der Sitzung des Sockets zu, nie einem Feld der Zeile,
+   und zählt sie. Er setzt die Zeit des Empfangs selbst, begrenzt eine Flut mit einem Zähler verworfener Zeilen und schreibt nie eine
+   Zeile in die Kette. Keine Entscheidung hängt von ihr ab (E4). Die Stelle bleibt unberührt: Für `agent` gilt dort weiter „nichts“, und
+   der Kanal führt nicht zu ihr.
+10. **Schalter.** Der Schalter ist `lauf.gate_kanal` in der Startdatei des Dienstes, ein Wahrheitswert mit der Vorgabe `false`
+    (Vertrag `dienst`, Abschnitt 22 Punkt 1). Nur bei `true` legt der Dienst den Socket an, „Lauf starten“ bindet ihn und setzt
+    `--melden` in die Einrichtung (Abschnitt 8). Bei `false` oder ohne den Schlüssel entsteht nichts davon: Einrichtung, Policy, Hüllen
+    und Prüfbefehl sind Byte für Byte wie ohne diesen Abschnitt.
+
+alt (Vorschlag vom 04.12.2026):
+- „**Was.** Dieselbe Zeile geht zusätzlich als eine Nachricht an den Dienst. Dazu senden `--ereignis start` und `--ereignis nach` eine
   Zeile `gate.start` oder `gate.nach` mit `ergebnis` `gesehen` und `null` in `grund`, `werkzeug` und `werkzeugklasse`. So entsteht der
-  Zähler aus Abschnitt 2. Auf stdout und stderr bleiben diese zwei Ereignisse leer.
-- **Wie das Gate den Kanal findet.** Nur über eine neue Option `--melden <ort>` in den Argumenten des Hooks, die die Einrichtung setzt
+  Zähler aus Abschnitt 2. Auf stdout und stderr bleiben diese zwei Ereignisse leer.“
+- „**Wie das Gate den Kanal findet.** Nur über eine neue Option `--melden <ort>` in den Argumenten des Hooks, die die Einrichtung setzt
   (Abschnitt 8). Nie über Umgebung oder Arbeitsordner. Ohne die Option sendet das Gate nichts; so bleibt die Vorlage für die IT
   (Abschnitt 10) ohne Kanal. Ort und Form (Unix-Socket im Einschluss, Named Pipe unter Windows) legt der Vertrag `dienst` fest.
-  alt (Abschnitt 1): „Kein Geheimnis, kein Socket, keine Datei außer der Regeldatei“.
-- **Frist (V).** Das Gate sendet erst nach dem Schreiben auf stdout und stderr. Verbinden und Schreiben haben zusammen höchstens
+  alt (Abschnitt 1): „Kein Geheimnis, kein Socket, keine Datei außer der Regeldatei“.“
+- „**Frist (V).** Das Gate sendet erst nach dem Schreiben auf stdout und stderr. Verbinden und Schreiben haben zusammen höchstens
   200 ms und enden spätestens bei 2000 ms nach dem Start. Das Gate liest keine Antwort und versucht es nicht ein zweites Mal. Fehlt
   der Kanal, weist er ab, scheitert das Schreiben oder hängt er, verwirft das Gate die Nachricht still. rc, stdout und stderr bleiben
   gleich. Der Wächter aus Abschnitt 15.2 begrenzt das Ende auf 2000 ms. Grund: Der Kanal ist nur ein Hinweis. Er darf weder die
-  Entscheidung noch die Frist ändern.
-- **Empfänger (Vorschlag an den Vertrag `dienst`).** Die Transportschicht misst den Aufrufer als `agent` (Vertrag `stelle`,
+  Entscheidung noch die Frist ändern.“
+- „**Empfänger (Vorschlag an den Vertrag `dienst`).** Die Transportschicht misst den Aufrufer als `agent` (Vertrag `stelle`,
   Abschnitt 3). Die Stelle bleibt unberührt: Für `agent` gilt dort weiter „nichts“. Der Dienst nimmt auf diesem Kanal nur Zeilen in
   der Form von Abschnitt 15.1 an und ordnet sie der Sitzung des Einschlusses zu, nie einem Feld der Zeile. Er setzt die Zeit des
   Empfangs selbst. Er schreibt nie eine Zeile davon in die Kette, und keine Entscheidung hängt von ihr ab (E4). Grund: Jede Zeile
   aus dem Einschluss ist so vertrauenswürdig wie der Agent. Eine Flut begrenzt der Dienst je Sitzung mit einem Zähler für verworfene
-  Zeilen.
+  Zeilen.“
 
-### 15.4 Fälle (V für G-24 bis G-31, Vorschlag für G-32 und G-33)
+### 15.4 Fälle (V)
+
+alt: Überschrift „Fälle (V für G-24 bis G-31, Vorschlag für G-32 und G-33)“.
 
 | Fall | Eingabe | Erwartete Zeile auf stderr (ohne `\n`) | sonst |
 |---|---|---|---|
@@ -1149,11 +1226,17 @@ Aufruf“.
 | G-29 | wb, ein Objekt mit einem zusätzlichen Feld | `{"aktionsname":"gate.vor","ergebnis":"fehler","fassung":1,"grund":"gate.eingabe","harness":null,"werkzeug":null,"werkzeugklasse":null}` | rc 65 |
 | G-30 | copilot, stdin offen ohne Ende (wie G-13) | `{"aktionsname":"gate.vor","ergebnis":"fehler","fassung":1,"grund":"gate.frist","harness":"copilot","werkzeug":null,"werkzeugklasse":null}` | rc 2, Ende nach höchstens 2500 ms |
 | G-31 | wie G-25, stderr ohne Leser oder geschlossen (nur POSIX) | keine | rc 0 und stdout wie G-25, Ende nach höchstens 2500 ms |
-| G-32 | nach dem Pilot: wie G-25 mit `--melden`; Attrappe des Kanals fehlt, nimmt nie an, oder liest nie | wie G-25 | rc und stdout wie G-25; Ende nach höchstens 2500 ms, mit fehlendem Kanal höchstens 300 ms später als ohne `--melden` |
-| G-33 | nach dem Pilot: wie G-25 und `--ereignis nach` mit `--melden`, Attrappe liest | Kanal erhält die Zeile von G-25 und `{"aktionsname":"gate.nach","ergebnis":"gesehen","fassung":1,"grund":null,"harness":"copilot","werkzeug":null,"werkzeugklasse":null}` | stdout und stderr bei `nach` leer |
+| G-32 | wie G-25 mit `--melden`; der Kanal fehlt, hat keinen Hörer, hat einen vollen Rückstau oder liest nie | wie G-25 | rc und stdout wie G-25; Ende nach höchstens 2500 ms und höchstens 300 ms später als dieselbe Probe ohne `--melden` |
+| G-33 | wie G-24 bis G-26, G-29 und G-31 sowie `--ereignis nach`, je mit `--melden`; die Attrappe liest | wie ohne `--melden` | Die Attrappe erhält genau eine Verbindung mit genau der Zeile auf stderr samt `\n`; bei `nach` die Zeile `{"aktionsname":"gate.nach","ergebnis":"gesehen","fassung":1,"grund":null,"harness":"copilot","werkzeug":null,"werkzeugklasse":null}`, und stdout und stderr bleiben leer |
+
+alt (Zeilen G-32 und G-33): „G-32 | nach dem Pilot: wie G-25 mit `--melden`; Attrappe des Kanals fehlt, nimmt nie an, oder liest nie |
+wie G-25 | rc und stdout wie G-25; Ende nach höchstens 2500 ms, mit fehlendem Kanal höchstens 300 ms später als ohne `--melden`“ und
+„G-33 | nach dem Pilot: wie G-25 und `--ereignis nach` mit `--melden`, Attrappe liest | Kanal erhält die Zeile von G-25 und
+`{…"gate.nach"…}` | stdout und stderr bei `nach` leer“.
 
 - G-24 bis G-31 stehen in `faelle/g-24.json` bis `faelle/g-31.json`, mit mehr Proben als die Tabelle zeigt (26 zusammen); sie
-  laufen „ohne Konto“ in `tests/faelle.rs`. G-31 ist `posix`. G-32 und G-33 haben noch keine Datei.
+  laufen „ohne Konto“ in `tests/faelle.rs`. G-31 ist `posix`. Die Dateien von G-32, G-33 und G-51 bis G-54 (alt: „G-50 bis G-53“, davor „G-49 bis G-52“) entstehen mit dem Bau (G8b);
+  ihre Proben stehen unten. alt: „G-32 und G-33 haben noch keine Datei.“
 - Neues Feld einer Probe (Nachtrag zu Abschnitt 11): `stderr_ohne_leser` (`true`): Der Test schließt das Leseende von stderr, bevor er
   stdin schreibt. Nur G-31 nutzt es.
 - G-16 gilt für jede dieser Zeilen: kein Text aus `cwd`, `toolArgs`, `tool_input` oder `eingabe` mit mehr als drei Zeichen.
@@ -1164,18 +1247,81 @@ Aufruf“.
 - Die Windows-Hälfte von G-23 (Abschnitt 11, gemessen am 04.12.2026) lief gegen die Falldateien und das Programm vor G8a. Für die
   neuen Erwartungen gilt sie erst nach einer neuen Messung mit einem `wb-gate.exe`, das G8a enthält.
 
-### 15.5 Schnitt (V, Entscheid des Orchestrators, 04.12.2026)
+#### 15.4.1 Attrappe des Kanals (V; Nachtrag zu Abschnitt 11)
+
+Neue Felder einer Probe. Die Dateien bestehender Fälle ändern sich nicht.
+
+| Feld | Bedeutung |
+|---|---|
+| `kanal` | Was am Ort steht. `{kanal}` in `aufruf` und in den Dateien von `ordner` ersetzt der Test durch den Pfad, als JSON-Text maskiert, höchstens 100 Byte. Arten: `fehlt` (kein Eintrag), `datei` (reguläre Datei), `ordner`, `fifo`, `verweis_tot` (Verweis ohne Ziel), `ohne_hoerer` (Socket gebunden, Hörer geschlossen), `rueckstau_voll` (Socket hört, der Rückstau ist mit Verbindungen des Tests gefüllt, er nimmt nie an), `liest_nie` (nimmt an, liest nie), `liest` (nimmt jede Verbindung an und liest bis zu ihrem Ende) |
+| `erwartet.kanal` | nur bei `liest`: die Liste der empfangenen Bytes, je Verbindung ein Eintrag als Text, in der Reihenfolge der Verbindungen; `[]` heißt: keine Verbindung |
+| `erwartet.ort_unberuehrt` | nur mit `true` und nur bei `datei`, `ordner`, `fifo` und `verweis_tot`: Nach der Probe ist der Ort, wie der Test ihn anlegte. `datei` hat 0 Byte, `ordner` ist leer, das Ziel von `verweis_tot` fehlt, und `fifo` liefert beim nicht blockierenden Lesen 0 Byte. Gegenprobe: Eine Umsetzung, die den Ort mit `open` statt `connect` beschreibt, macht G-54 rot (Durchsicht Block C, 10.12.2026; neues Feld) |
+| `mehr_als_ohne_hoechstens_ms` | Der Test führt dieselbe Probe ohne das Paar `--melden <ort>` aus und vergleicht die Wanduhrzeit; die Probe mit `--melden` darf höchstens so viel länger dauern |
+
+- Bei jeder Probe mit `kanal` prüft der Test die empfangenen Bytes nach G-16 wie stdout und stderr.
+- `fifo`, `ohne_hoerer`, `rueckstau_voll`, `liest_nie` und `liest` gibt es nur mit `plattform` `posix`. `fehlt` gibt es auch mit `beide`.
+- Hergeleitet: Unter Linux blockiert `connect` auf einen vollen Rückstau, unter macOS endet es sofort mit einem Fehler. Die Grenze von
+  200 ms aus 15.3 Punkt 5 prüft darum nur der Lauf unter Linux; die Mutanten laufen dort (Abschnitt 12).
+
+#### 15.4.2 Proben der Fälle des Meldekanals (V)
+
+Alle Proben mit `regeln` `null`, Eingaben wie in den genannten Fällen. Erwartet ist, wo nicht anders genannt, dasselbe rc, stdout und
+stderr wie ohne `--melden`.
+
+| Fall | Probe | Plattform | `kanal` | erwartet zusätzlich |
+|---|---|---|---|---|
+| G-32 | `fehlt` (Eingabe von G-25) | beide | `fehlt` | höchstens 2500 ms; `mehr_als_ohne_hoechstens_ms` 300 |
+| G-32 | `ohne-hoerer` | posix | `ohne_hoerer` | wie `fehlt` |
+| G-32 | `rueckstau-voll` | posix | `rueckstau_voll` | wie `fehlt` |
+| G-32 | `liest-nie` | posix | `liest_nie` | wie `fehlt` |
+| G-33 | `vor-abgelehnt` (G-25) | posix | `liest` | `kanal` genau die stderr-Zeile von G-25 |
+| G-33 | `vor-erlaubt` (G-24) | posix | `liest` | `kanal` genau die stderr-Zeile von G-24 |
+| G-33 | `vor-wb-pi` (G-26) | posix | `liest` | `kanal` genau die stderr-Zeile von G-26; rc 1 |
+| G-33 | `vor-fehler` (G-29) | posix | `liest` | `kanal` genau die stderr-Zeile von G-29; rc 65 |
+| G-33 | `vor-stderr-ohne-leser` (G-31) | posix | `liest` | `kanal` genau die stderr-Zeile von G-25, obwohl stderr keinen Leser hat |
+| G-33 | `vor-frist` (G-30, stdin offen) | posix | `liest` | `kanal` `[]`: Der Wächter sendet nicht; rc 2 und die Zeile `gate.frist` auf stderr nach höchstens 2500 ms |
+| G-33 | `nach` (Eingabe von G-25) | posix | `liest` | `kanal` die Zeile `gate.nach`; rc 0, stdout und stderr leer |
+| G-33 | `nach-ungueltig` (stdin `kein json`) | posix | `liest` | wie `nach` |
+| G-53 | `start` (Eingabe von G-25) | posix | `liest` | `kanal` `{"aktionsname":"gate.start","ergebnis":"gesehen","fassung":1,"grund":null,"harness":"copilot","werkzeug":null,"werkzeugklasse":null}` samt `\n`; rc 0, stdout und stderr leer |
+| G-53 | `start-ungueltig` (stdin `kein json`) | posix | `liest` | wie `start` |
+| G-53 | `start-gross` (8 MiB + 1 Byte, wie G-11) | posix | `liest` | wie `start` |
+| G-53 | `start-stdin-offen` | posix | `liest` | `kanal` `[]`; rc 0, stdout und stderr leer, nach höchstens 2500 ms |
+| G-53 | `start-fehlt` | beide | `fehlt` | rc 0, stdout und stderr leer, `mehr_als_ohne_hoechstens_ms` 300 |
+| G-54 (alt: G-50) | `datei`, `ordner`, `fifo`, `verweis-tot` (je Eingabe von G-25) | posix | je die Art mit demselben Namen | wie G-25; `mehr_als_ohne_hoechstens_ms` 300; `ort_unberuehrt` `true` (alt: „wie G-25; `mehr_als_ohne_hoechstens_ms` 300“) |
+| G-51 | `relativ` (`gate.sock`), `leer` (leerer Text), `nur-schraegstrich` (`/`), `zu-lang` (101 Byte), `zweimal`, `ohne-wert` (`--melden` als letztes Argument), `version` (`--version --melden /x`), `wb-nach` (`--format wb --ereignis nach --melden /x`), `pruefen-relativ` (`pruefen --harness copilot --ordner {ordner} --melden x`) | beide | – | rc 64, stdout leer, stderr `wb-gate: gate.aufruf`; stdin wird nicht gelesen |
+| G-51 | `vorn` (`pruefe --melden {kanal} --format copilot --ereignis vor`, Eingabe von G-25) | beide | `fehlt` | wie G-25 |
+| G-52 | `vollstaendig-mit-ort`: Hook-Datei wie die Vorlage, jede `args` mit `--melden {kanal}` am Ende; `pruefen … --melden {kanal}` | posix | `liest` | rc 0, `vollstaendig: …`; `kanal` `[]`: Die Proben des Prüfbefehls senden nicht |
+| G-52 | `ohne-paar`: Hook-Datei wie die Vorlage; `pruefen … --melden /wb-gate-probe/gate.sock` | beide | – | rc 1, `gate.hook_fehlt` für alle drei Ereignisse |
+| G-52 | `paar-ohne-option`: jede `args` mit `--melden /wb-gate-probe/gate.sock`; `pruefen` ohne `--melden` | beide | – | rc 1, `gate.hook_fehlt` für alle drei Ereignisse (wie bisher) |
+| G-52 | `anderer-ort`: `args` mit `/wb-gate-probe/a.sock`, `pruefen … --melden /wb-gate-probe/b.sock` | beide | – | rc 1, `gate.hook_fehlt` für alle drei Ereignisse |
+| G-52 | `paar-vor-regeln`: `args` `[…,"--melden",<ort>,"--regeln",<pfad>]` | beide | – | rc 1, `gate.hook_fehlt` für alle drei Ereignisse |
+
+- G-32, G-33 und G-51 bis G-54 gehören zum Mutantentor von `gate` (E7, „0 MISSED“, `cargo mutants -p gate --in-diff`). alt: „G-50 bis G-53“.
+- Nummern: G-53 hieß auf dem Zweig des Meldekanals G-49; development vergab G-49 zuerst (eigener Server `such-mcp`, Abschnitt 11).
+  alt: „G-49“ in den Zeilen oben, „G-49 bis G-52“ in diesem Abschnitt, in 15.5 und in Abschnitt 2.
+- Gegenprobe ohne Schalter: Alle bestehenden Falldateien (G-1 bis G-49) laufen unverändert grün, und keine ihrer Dateien ändert sich (alt: „G-1 bis G-48“).
+
+### 15.5 Schnitt (V, Entscheid des Orchestrators, 04.12.2026; nachgezogen 10.12.2026)
 
 | Teil | Wann | Inhalt | hängt ab von |
 |---|---|---|---|
-| G8a | im Pilot, nach G2 | Zeile auf stderr (15.1, 15.2), Nachtrag zum Wächter, Fälle G-24 bis G-31, neue Erwartungen in G-2 bis G-16 | nur Crate `gate`; die Messung des stderr von copilot am Firmenlaptop (OPEN 10 (c)) |
-| G8b | nach dem Pilot | Option `--melden`, Senden mit Frist (15.3), Fälle G-32 und G-33, `--melden` im Prüfbefehl (Abschnitt 7) und in der Einrichtung (G4) | G8a; Vertrag `dienst` (Kanal, Ort, Annahme als `agent`); G4 |
-| G8c | nach dem Pilot | Empfänger im Dienst: Zuordnung zur Sitzung, Zähler, Begrenzung einer Flut, keine Kette | Vertrag `dienst`; G8b |
+| G8a | im Pilot, gebaut | Zeile auf stderr (15.1, 15.2), Nachtrag zum Wächter, Fälle G-24 bis G-31, neue Erwartungen in G-2 bis G-16 | nur Crate `gate`; die Messung des stderr von copilot am Firmenlaptop (OPEN 10 (c)) |
+| G8b | jetzt, Kanal aus bis zum Schalter | Option `--melden`, Senden mit Frist (15.3), Ereignisse `start` und `nach`, `--melden` im Prüfbefehl (Abschnitt 7), Fälle G-32, G-33 und G-51 bis G-54 (alt: „G-50 bis G-53“, davor „G-49 bis G-52“) | G8a; nur Crate `gate` |
+| G8c | jetzt, Kanal aus bis zum Schalter | Empfänger im Dienst: Schalter, Socket, Annahme, Form, Zuordnung zur Sitzung, Zähler, Begrenzung einer Flut, keine Kette (Vertrag `dienst`, Abschnitt 22) | Vertrag `dienst`; für den Gegentest die Zeilen aus 15.4 |
+| G8d | jetzt, Kanal aus bis zum Schalter | Einrichtung mit Kanal: `lauf` nimmt `--gate-kanal`, bindet den Socket an `/run/brain/gate.sock` und erzeugt die Policy von copilot mit `--melden` (Abschnitt 8; Vertrag `start`, Abschnitt „Meldekanal des Gate“) | Verträge `start` und `dienst`; für den Kreuztest G8b und G8c |
+| G8e | nach dem Pilot | Windows: Named Pipe (Vertrag `dienst`, Abschnitt 22 Punkt 12) und der Weg des Orts in den AppContainer | OPEN 10 (b), OPEN 14 (alt: „OPEN 13“) |
+
+alt (Tabelle vom 04.12.2026): „G8b | nach dem Pilot | Option `--melden`, Senden mit Frist (15.3), Fälle G-32 und G-33, `--melden` im
+Prüfbefehl (Abschnitt 7) und in der Einrichtung (G4) | G8a; Vertrag `dienst` (Kanal, Ort, Annahme als `agent`); G4“ und „G8c | nach
+dem Pilot | Empfänger im Dienst: Zuordnung zur Sitzung, Zähler, Begrenzung einer Flut, keine Kette | Vertrag `dienst`; G8b“; ohne G8d
+und G8e. G8a hieß „im Pilot, nach G2“.
 
 - Vertrag 5 ändert sich nicht. Die Zeile ist keine Zeilenart der Kette und braucht darum weder eine Quelle in `abschnitt` noch einen
   Eintrag im Register des Prüfers. Grund: E4 („Das Gate schreibt nie in die Kette“).
-- G8a baut der Bau des Crates `gate`; gebaut mit diesem Nachtrag. G8b baut der Bau des Crates `gate` zusammen mit der Einrichtung
-  aus G4. G8c baut der Bau des Dienstes. alt: „Die Annahme des Schnitts und die Zuordnung trifft der Orchestrator (OPEN 10 (a)).“
+- G8a baut der Bau des Crates `gate`; gebaut mit diesem Nachtrag. G8b baut der Bau des Crates `gate`, G8c der Bau des Dienstes und G8d
+  der Bau von `lauf` und `einschluss`. Die Teile berühren keine gemeinsame Datei. alt: „G8b baut der Bau des Crates `gate` zusammen mit
+  der Einrichtung aus G4. G8c baut der Bau des Dienstes.“ Davor: „Die Annahme des Schnitts und die Zuordnung trifft der Orchestrator
+  (OPEN 10 (a)).“
 
 ## OPEN
 
@@ -1222,20 +1368,32 @@ Aufruf“.
 8. **Zeilen der Positivliste und AT-4.** Die Zeilen für `werkbank-gate` und `bin/wb-gate.exe` und die neue Zeile AT-4 nach Abschnitt 13
    schreibt G2 in den Paketvertrag. Geschrieben mit G2; offen bleibt nur die Messung in der VM. alt: ohne diesen Satz.
 9. **Vorlagen** für Linux und Windows als `daten` und der Schalter der MSI (Vorgabe aus). Schließt G3.
-10. **Protokollzeile je Entscheidung (G8).** G8a gilt (Abschnitt 15); offen sind G8b und G8c nach dem Pilot. Hooks je Stufe der Tür und Push-Tor (A18, A84)
-    schließt G9. alt: „**Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8.“
-    - (a) Geschlossen: Der Schnitt ist angenommen, G8a jetzt, G8b und G8c nach dem Pilot (Entscheid des Orchestrators, 04.12.2026).
-      G8a ist gebaut (Abschnitt 15). alt: „Annahme des Schnitts G8a, G8b, G8c und Zuordnung der Teile. Empfänger: Orchestrator.
-      Vorschlag: G8a im Pilot, weil er nur das Crate `gate` ändert und A18 eine Zeile je Aufruf verlangt; G8b und G8c nach dem Pilot,
-      wie E4.“
-    - (b) Kanal im Vertrag `dienst`: Ort, Form unter Linux und Windows, Annahme als `agent`, Begrenzung einer Flut. Empfänger: Vertrag
-      `dienst`. Vorschlag: Unix-Socket an einem festen Ort im Einschluss, den der Agent nicht ersetzen kann; Named Pipe mit ACL für den AppContainer; Begrenzung
-      je Sitzung mit Zähler für verworfene Zeilen.
+10. **Protokollzeile je Entscheidung (G8).** G8a gilt und ist gebaut (Abschnitt 15). G8b, G8c und G8d sind festgelegt und entstehen
+    jetzt, mit dem Kanal aus bis zum Schalter (Entscheid des Orchestrators, 10.12.2026); G8e (Windows) folgt nach dem Pilot. Hooks je
+    Stufe der Tür: Abschnitt 13a. Das Push-Tor (A84) gehört nicht zu G9 (Nachtrag aus Abschnitt 13a, hier übernommen). alt: „G8a gilt
+    (Abschnitt 15); offen sind G8b und G8c nach dem Pilot. Hooks je Stufe der Tür und Push-Tor (A18, A84) schließt G9.“ Davor:
+    „**Protokoll nach dem Pilot:** Meldekanal an den Dienst mit Aufrufer `agent`, nur als Hinweis (E4). Schließt G8.“
+    - (a) Geschlossen: Der Schnitt ist angenommen (Entscheid des Orchestrators, 04.12.2026) und am 10.12.2026 nachgezogen: G8a gebaut,
+      G8b bis G8d jetzt, G8e nach dem Pilot (Abschnitt 15.5). alt: „Der Schnitt ist angenommen, G8a jetzt, G8b und G8c nach dem Pilot
+      (Entscheid des Orchestrators, 04.12.2026). G8a ist gebaut (Abschnitt 15).“ Davor: „Annahme des Schnitts G8a, G8b, G8c und
+      Zuordnung der Teile. Empfänger: Orchestrator. Vorschlag: G8a im Pilot, weil er nur das Crate `gate` ändert und A18 eine Zeile je
+      Aufruf verlangt; G8b und G8c nach dem Pilot, wie E4.“
+    - (b) Kanal im Vertrag `dienst`: **Linux und macOS festgelegt** im Vertrag `dienst`, Abschnitt 22: Unix-Socket `gate.sock` im
+      Ordner der Sitzung, im Einschluss am festen Gastpfad `/run/brain/gate.sock`, Annahme als `agent` mit Prüfung der uid, Begrenzung
+      je Sitzung mit Zählern für verworfene Zeilen. **Windows offen** (G8e): Vorschlag ist eine Named Pipe je Sitzung nach dem Muster der
+      Such-Pipe (Vertrag `dienst`, Abschnitt 22 Punkt 12). Grund für den Aufschub: Unter Windows gibt es heute keinen Sender (E3, A182,
+      OPEN 14; alt: „OPEN 13“). Empfänger: Vertrag `dienst` mit dem Vertrag `windows-einschluss`. alt: „Kanal im Vertrag `dienst`: Ort, Form unter Linux
+      und Windows, Annahme als `agent`, Begrenzung einer Flut. Empfänger: Vertrag `dienst`. Vorschlag: Unix-Socket an einem festen Ort
+      im Einschluss, den der Agent nicht ersetzen kann; Named Pipe mit ACL für den AppContainer; Begrenzung je Sitzung mit Zähler für
+      verworfene Zeilen.“
     - (c) Messung am Firmenlaptop: Zeigt copilot den stderr eines erlaubenden Hooks an? Empfänger: Abnahme am Firmenlaptop (A66).
       Vorschlag: mit G-20 messen. Zeigt er ihn an, entfällt im Format `copilot` die Zeile bei `erlaubt`.
-    - (d) Wo der Dienst die Hinweise hält, wenn nicht in der Kette (Zähler im Speicher oder eigene Datei ohne Kette). Empfänger:
-      Orchestrator. Vorschlag: nur Zähler je Sitzung, Code und Werkzeugklasse in der Oberfläche; keine Datei, solange niemand die
-      einzelnen Zeilen braucht.
+    - (d) Wo der Dienst die Hinweise hält: **festgelegt** im Vertrag `dienst`, Abschnitt 22 Punkt 10: nur Zähler je Sitzung im Speicher,
+      sichtbar in `Zustand` des Prüfmodus und als eine Zeile auf stderr am Ende der Sitzung; keine Datei, keine Kette. **Offen** bleibt
+      die Anzeige in der Oberfläche (Feld der `Sitzungsliste` oder eigene Nachricht); Empfänger: Orchestrator mit den Verträgen der
+      Oberfläche und `bruecke`. alt: „Wo der Dienst die Hinweise hält, wenn nicht in der Kette (Zähler im Speicher oder eigene Datei ohne
+      Kette). Empfänger: Orchestrator. Vorschlag: nur Zähler je Sitzung, Code und Werkzeugklasse in der Oberfläche; keine Datei, solange
+      niemand die einzelnen Zeilen braucht.“
 11. **opencode 2.x:** eigene Tabelle, Hülle für die neue Plugin-API und eigene Messung des Einschlusses, nach dem Pilot (E6).
 12. **`NUL` als stdout unter Windows.** Ist stdout das Gerät `NUL`, erkennt `wb-gate` das nicht als geschlossen; eine Ablehnung im
     Format copilot endet dann mit rc 0 statt 2 (Abschnitt 6.1). Die Erkennung bräuchte `GetFileType`. Offen gelassen, weil copilot
@@ -1244,9 +1402,19 @@ Aufruf“.
     echtem copilot gemessen ist; das geht nur am Firmenlaptop (A66). Bis dahin ergibt jeder Name `gate.werkzeug_unbekannt`
     (Probe `copilot-bis-gemessen-abgelehnt` in G-49). Mit der Messung kommt die Form in die Tabelle von Abschnitt 5.2, und die
     Probe kehrt sich um (Entscheid des Orchestrators, 08.12.2026).
+14. **Meldekanal für die Hüllen von pi und opencode (G8b). Entschieden** (Entscheid des Orchestrators, 10.12.2026): (c). Bis nach
+    dem Pilot meldet keine Hülle; die Hüllen rufen `wb-gate` weiter ohne `--melden` (Abschnitt 9, Pflicht 5). Einziger Sender ist die
+    erzeugte Policy von copilot unter Linux (Vertrag `start`, Abschnitt „Meldekanal des Gate“). Grund: Hülle, sha256 und Ladebeleg von
+    pi bleiben unberührt, und Weg (a) bleibt später ohne Bruch möglich. alt: „Empfänger: Orchestrator. Wege: (a) je Harness eine
+    zweite Hülle mit festem `--melden /run/brain/gate.sock`, eigene sha256 und Zeile im Paket; „Lauf starten“ wählt sie nur mit dem
+    Schalter. (b) eine Fassung 3 jeder Hülle, die `--melden /run/brain/gate.sock` nur anhängt, wenn dort ein Socket steht (`lstat`,
+    kein Verweis); das ändert Pflicht 5 und die sha256 auch ohne Schalter. (c) keine Meldung von pi und opencode bis nach dem Pilot.
+    Empfehlung: (a). […] Bis zum Entscheid gilt (c).“
+    Nummer: Dieser Punkt hieß auf seinem Zweig OPEN 13; development vergab OPEN 13 zuerst (Name von `such-mcp` bei copilot).
+    alt: „13. **Meldekanal für die Hüllen von pi und opencode (G8b).“
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

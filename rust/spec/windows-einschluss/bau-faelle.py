@@ -4,8 +4,8 @@
 Aufruf: python3 -I rust/spec/windows-einschluss/bau-faelle.py
 Formen: `konfig` (Einschlussdatei der Installation), `steuer` (eine Anfrage an die Steuer-Pipe des
 Plattformdienstes), `helfer` (eine Zeile an den Admin-Helfer), `aufruf` (das Programm "Lauf starten" und
-`einschluss-loeschen` als Ganzes) und `vm` (Außentest für die Windows-VM). `aufruf` und `vm` sind erst mit
-dem Bau prüfbar.
+`einschluss-loeschen` als Ganzes), `dacl` (die Zugriffsliste der Pipe des Helfers, Punkt 19) und `vm` (Außentest
+für die Windows-VM). `aufruf` und `vm` sind erst mit dem Bau prüfbar.
 """
 import base64
 import copy
@@ -522,6 +522,34 @@ h("ohne-sperre-zweimal-v4", "Härtung: SETZE mit zwei V4-Sperren und keiner V6-S
   "ABGELEHNT ohne_sperre", lage={"sperre": "zweimal V4 (ohne V6)"})
 h("intern-liste-unlesbar", "Stufe 7: die Sperren stehen, die Liste der Ausnahmen ist unlesbar", b"SETZE " + SID + b"\n",
   "ABGELEHNT intern", lage={"sperre": True, "liste": "unlesbar"})
+
+# ---- dacl -----------------------------------------------------------------------------------------
+# Die Zugriffsliste der Pipe `\\.\pipe\wb-helfer` (Punkt 19, Nachtrag 10.12.2026): `FILE_CREATE_PIPE_INSTANCE` (0x4)
+# nur bei `SY`. Der erste Fall ist die Liste des Helfers (`plattform_helfer::dienst::sddl` mit `RECHTE_DIENST`), der
+# Besitzer `SY` wie unter dem Dienststeuerungsmanager, die Dienst-SID ein Beispiel. Die übrigen sind Gegenproben.
+PLATTFORM_SID = "S-1-5-80-1-2-3-4-5"
+HELFER_DACL = f"O:SYG:SYD:P(A;;GA;;;SY)(A;;0x12019b;;;{PLATTFORM_SID})"
+
+
+def d(name, beschr, sddl, grund=None):
+    fall("dacl-" + name, beschr, "dacl", {"gueltig": True} if grund is None else {"gueltig": False, "grund": grund},
+         sddl=sddl)
+
+
+d("helfer", "die Liste des Helfers: GA für SYSTEM, 0x12019b (ohne 0x4) für den Plattformdienst", HELFER_DACL)
+d("helfer-sy-als-sid", "wie die Liste des Helfers, SYSTEM als S-1-5-18 geschrieben",
+  HELFER_DACL.replace("(A;;GA;;;SY)", "(A;;GA;;;S-1-5-18)"))
+d("helfer-ba-0x4", "Gegenprobe: zusätzlich 0x4 (FILE_CREATE_PIPE_INSTANCE) für Administratoren",
+  HELFER_DACL + "(A;;0x4;;;BA)", "0x4 bei BA")
+d("helfer-au-fw", "Gegenprobe: FILE_GENERIC_WRITE (enthält 0x4) für angemeldete Benutzer", HELFER_DACL + "(A;;FW;;;AU)",
+  "0x4 bei AU")
+d("helfer-ba-gw", "Gegenprobe: GENERIC_WRITE (auf einer Pipe mit 0x4) für Administratoren", HELFER_DACL + "(A;;GW;;;BA)",
+  "0x4 bei BA")
+d("helfer-plattform-0x4", "Gegenprobe: der Plattformdienst mit 0x12019f statt 0x12019b",
+  HELFER_DACL.replace("0x12019b", "0x12019f"), f"0x4 bei {PLATTFORM_SID}")
+d("helfer-ungeschuetzt", "Gegenprobe: die Liste ohne P (nicht geschützt), sie könnte Einträge erben",
+  HELFER_DACL.replace("D:P(", "D:("), "nicht geschützt")
+
 
 # ---- aufruf ---------------------------------------------------------------------------------------
 START_DATEI = {"fassung": 1, "sitzung": "s-1", "harness": "claude", "modell": "claude-sonnet-5-5",

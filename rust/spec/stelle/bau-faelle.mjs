@@ -30,8 +30,8 @@ const LADEN = T0 - 60000; // fester laden_ms der Faelle
 const LADEN2 = T0 + 2500; // zweiter Ladezeitpunkt (Neustart)
 const mf = (n, laden = LADEN) => `mf-${laden}-${n}`;
 const ARTEN = ['kern', 'hub', 'mensch', 'agent', 'takt', 'unbekannt'];
-const VORGAENGE = ['sitzung.starten', 'mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'worker.anfordern'];
-const ERLAUBT = { 'sitzung.starten': 'kern', 'mcp.anfragen': 'hub', 'mcp.entscheiden': 'mensch', 'mcp.einloesen': 'hub', 'mcp.offene': 'mensch', 'mcp.stand': 'hub', 'ablauf.pruefen': 'takt', 'worker.anfordern': 'kern' };
+const VORGAENGE = ['sitzung.starten', 'mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'worker.anfordern', 'entwurf.abnehmen'];
+const ERLAUBT = { 'sitzung.starten': 'kern', 'mcp.anfragen': 'hub', 'mcp.entscheiden': 'mensch', 'mcp.einloesen': 'hub', 'mcp.offene': 'mensch', 'mcp.stand': 'hub', 'ablauf.pruefen': 'takt', 'worker.anfordern': 'kern', 'entwurf.abnehmen': 'mensch' };
 
 const GRUENDE = {
   'stelle.aufrufer_nicht_erlaubt': 'Aufrufer nicht erlaubt',
@@ -159,6 +159,9 @@ function pruefer(herausf, nachweis) {
   const m = /^h1:(ps_[0-9a-f]{32}):([0-9a-f]{64})$/.exec(nachweis);
   return m && m[2] === h1Hex(SCHLUESSEL_1, m[1], herausf) ? m[1] : null;
 }
+// Abschnitt 17: die Herausforderung der Abnahme bindet nur den Inhalt; ein Nachweis einer Freigabe gilt hier nie.
+const herausforderungAbnahme = (inhalt) => jcs({ art: 'entwurf.abnahme', inhalt });
+const nachweisAbnahme = (person, inhalt, schluessel = SCHLUESSEL_1) => `h1:${person}:${h1Hex(schluessel, person, herausforderungAbnahme(inhalt))}`;
 const nachweisFuer = (person, anfrage, digest, entscheidung, vorschau, schluessel = SCHLUESSEL_1) => `h1:${person}:${h1Hex(schluessel, person, herausforderung(anfrage, digest, entscheidung, vorschauHash(vorschau)))}`;
 
 // ---------- Referenzmodell: Start (Vertrag 1, Stufen 1 bis 14, soweit nachgerechnet) ----------
@@ -282,6 +285,10 @@ const FORM = {
     werkzeug: (v) => typeof v === 'string' && WERKZEUG.test(v),
   },
   'mcp.offene': {},
+  'entwurf.abnehmen': {
+    inhalt: (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v),
+    nachweis: (v) => typeof v === 'string' && v.length >= 1 && v.length <= 4096,
+  },
   'mcp.stand': { anfrage: (v) => typeof v === 'string' && ANFRAGE.test(v) },
   'ablauf.pruefen': {},
   'worker.anfordern': {
@@ -373,6 +380,13 @@ function entscheide(z0, e, jetzt) {
   }
 
   const i = e.eingabe;
+  if (e.vorgang === 'entwurf.abnehmen') {
+    // Abschnitt 17, Stufe 4: der Nachweis fuer genau diesen Inhalt; das Pseudonym kommt aus dem Nachweis
+    const handelnd = pruefer(herausforderungAbnahme(i.inhalt), i.nachweis);
+    if (handelnd === null) return nein('stelle.nachweis_ungueltig');
+    zeilen.push({ aktionsname: 'entwurf.abgenommen', ergebnis: 'abgenommen', handelnd, inhalt: i.inhalt });
+    return aus({ ok: true, ergebnis: 'abgenommen', inhalt: i.inhalt });
+  }
   if (e.vorgang === 'worker.anfordern') {
     // Abschnitt 15.3, Stufe 4 in dieser Reihenfolge
     const w = z.worker;
@@ -463,6 +477,7 @@ const FORMEN = {
   'sitzung.gestartet': { ergebnis: (v) => v === 'gestartet', grund: (v) => v === null, harness: SCHL0, kunde: SCHL0, route: SCHL0, sitzung: SCHL0 },
   'sitzung.abgelehnt': { ergebnis: (v) => v === 'abgelehnt', grund: SCHL, harness: SCHL0, kunde: SCHL0, route: SCHL0, sitzung: SCHL0 },
   'vorgang.abgelehnt': { anfrage: (v) => v === null || ANFRAGE.test(v), aufrufer: (v) => ARTEN.includes(v), ergebnis: (v) => v === 'abgelehnt', grund: SCHL, vorgang: (v) => VORGAENGE.includes(v) },
+  'entwurf.abgenommen': { ergebnis: (v) => v === 'abgenommen', handelnd: (v) => PSEUDONYM.test(v), inhalt: (v) => /^[0-9a-f]{64}$/.test(v) },
   'mcp.schreibaufruf': {
     anfrage: (v) => ANFRAGE.test(v), digest: (v) => /^[0-9a-f]{64}$/.test(v), entscheidend: (v) => v === null || PSEUDONYM.test(v),
     ergebnis: (v) => ['eingeloest', 'abgelehnt', 'abgelaufen', 'ohne_freigabe'].includes(v), person: (v) => PSEUDONYM.test(v), server: SCHL, sitzung: SCHL,
@@ -889,6 +904,38 @@ fall('worker-zusage-neustart', ['Nachtrag 27.11.2026, Abschnitt 15.3', 'E1'], 'E
     KW(3004, S_WORKER, 's-1', wz(1, LADEN2), GESTARTET('cloud'))],
   { sitzungen: ['s-1', 's-3'], anfragen: {}, zaehler: 0 }, { worker: W_REGELN_2, einst: E_WORKER });
 
+// Abschnitt 17: entwurf.abnehmen (A78, Entscheid E7 des Export-Tors). Die Inhalte sind sha256 erfundener Ergebnistexte.
+const ERG1 = sha('Ergebnis des Laufs.\n');
+const ERG2 = sha('Ergebnis des Laufs, geaendert.\n');
+const H3 = `ps_${'0'.repeat(29)}e01`;
+const abn = (inhalt, person = H3) => ({ inhalt, nachweis: nachweisAbnahme(person, inhalt) });
+const ABGENOMMEN = (inhalt) => ({ ok: true, ergebnis: 'abgenommen', inhalt, zeilen: ['entwurf.abgenommen:abgenommen'] });
+fall('entwurf-abnahme-mensch', ['A78', 'A92'], 'Ein Mensch nimmt mit Nachweis ab: eine Zeile entwurf.abgenommen mit dem Pseudonym aus dem Nachweis und dem sha256 des Ergebnisses. Eine zweite Abnahme desselben Inhalts schreibt eine zweite Zeile; ein anderer Mensch nimmt ein anderes Ergebnis ab. Es braucht keine gestartete Sitzung.',
+  [st('mensch', 'entwurf.abnehmen', 100, abn(ERG1), ABGENOMMEN(ERG1)),
+    st('mensch', 'entwurf.abnehmen', 101, abn(ERG1), ABGENOMMEN(ERG1)),
+    st('mensch', 'entwurf.abnehmen', 102, abn(ERG2, H2), ABGENOMMEN(ERG2))],
+  { sitzungen: [], anfragen: {}, zaehler: 0 });
+fall('entwurf-abnahme-nur-mensch', ['A78', 'A92', 'Prueffolge'], 'Agent, Hub, Kern, Taktgeber und ein nicht gemessener Aufrufer nehmen nie ab, auch nicht mit gueltigem Nachweis: stelle.aufrufer_nicht_erlaubt vor der Pruefung der Eingabe, je eine Zeile vorgang.abgelehnt ohne Anfrage. Danach nimmt ein Mensch ab.',
+  [...['agent', 'hub', 'kern', 'takt', 'unbekannt'].map((a, n) => st(a, 'entwurf.abnehmen', 100 + n, abn(ERG1), ABG('stelle.aufrufer_nicht_erlaubt'))),
+    st('agent', 'entwurf.abnehmen', 105, {}, ABG('stelle.aufrufer_nicht_erlaubt')),
+    st('mensch', 'entwurf.abnehmen', 200, abn(ERG1), ABGENOMMEN(ERG1))],
+  { sitzungen: [], anfragen: {}, zaehler: 0 });
+fall('entwurf-abnahme-gruende', ['A78', 'A92', 'A105'], 'Eingabe und Nachweis der Abnahme: ein fehlendes oder zusaetzliches Feld (auch aufrufer), ein Inhalt in Grossbuchstaben oder mit 63 Ziffern sind stelle.eingabe_ungueltig; ein Nachweis fuer einen anderen Inhalt, mit falschem Schluessel, mit fremdem Pseudonym im Text, eine Freigabe statt einer Abnahme und ein fremdes Format sind stelle.nachweis_ungueltig. Jede Ablehnung steht als vorgang.abgelehnt im Protokoll; danach gilt der richtige Nachweis.',
+  [st('mensch', 'entwurf.abnehmen', 100, { inhalt: ERG1 }, ABG('stelle.eingabe_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 101, { ...abn(ERG1), sitzung: 's-1' }, ABG('stelle.eingabe_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 102, { ...abn(ERG1), aufrufer: 'mensch' }, ABG('stelle.eingabe_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 103, { ...abn(ERG1), inhalt: ERG1.toUpperCase() }, ABG('stelle.eingabe_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 104, { ...abn(ERG1), inhalt: ERG1.slice(1) }, ABG('stelle.eingabe_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 105, { ...abn(ERG1), anfrage: mf(1) }, { ok: false, code: 'stelle.eingabe_ungueltig', zeilen: ['vorgang.abgelehnt:abgelehnt'] }),
+    st('mensch', 'entwurf.abnehmen', 200, { inhalt: ERG2, nachweis: nachweisAbnahme(H3, ERG1) }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 201, { inhalt: ERG1, nachweis: nachweisAbnahme(H3, ERG1, SCHLUESSEL_2) }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 202, { inhalt: ERG1, nachweis: nachweisAbnahme(H3, ERG1).replace(`h1:${H3}:`, `h1:${H2}:`) }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 203, { inhalt: ERG1, nachweis: nachweisFuer(H3, mf(1), ERG1, 'erteilen', null) }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 204, { inhalt: ERG1, nachweis: 'egal' }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 205, { inhalt: ERG1, nachweis: nachweisAbnahme(H3, ERG1).toUpperCase() }, ABG('stelle.nachweis_ungueltig')),
+    st('mensch', 'entwurf.abnehmen', 300, abn(ERG1), ABGENOMMEN(ERG1))],
+  { sitzungen: [], anfragen: {}, zaehler: 0 });
+
 // ---------- Lauf ----------
 
 function ende(z) {
@@ -932,7 +979,7 @@ for (const f of FAELLE) {
       const r = entscheide(z, { aufrufer: s.aufrufer, vorgang: s.vorgang, eingabe: s.eingabe }, jetzt);
       if (JSON.stringify(z) !== vorZ) throw new Error(`${wo}: entscheide hat den alten Zustand veraendert`);
       const a = s.absicht;
-      for (const k of ['ok', 'code', 'ergebnis', 'anfrage', 'route_art', 'abgelaufen', 'frist_bis_ms', 'einloesen_bis_ms', 'zustand', 'sitzung', 'zusage', 'zusage_bis_ms'].filter((k) => k in a)) {
+      for (const k of ['ok', 'code', 'ergebnis', 'anfrage', 'route_art', 'abgelaufen', 'frist_bis_ms', 'einloesen_bis_ms', 'zustand', 'sitzung', 'zusage', 'zusage_bis_ms', 'inhalt'].filter((k) => k in a)) {
         if (!gleich(r.antwort[k], a[k])) throw new Error(`${wo}: Antwort ${k} = ${JSON.stringify(r.antwort[k])}, Absicht ${JSON.stringify(a[k])}`);
       }
       if ('offene_ids' in a && !gleich(r.antwort.offene.map((o) => o.anfrage), a.offene_ids)) throw new Error(`${wo}: offene ${JSON.stringify(r.antwort.offene.map((o) => o.anfrage))}, Absicht ${JSON.stringify(a.offene_ids)}`);

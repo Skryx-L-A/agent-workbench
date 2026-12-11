@@ -56,10 +56,14 @@ pub enum Code {
     AbnahmeAgent,
     /// An internal error, also a panic.
     Intern,
+    /// The command `push`: its caller is the account of the agent (contract 13.6).
+    MenschFehlt,
+    /// The command `push`: fetching from the target or the push itself failed (contract 13.6).
+    PushGescheitert,
 }
 
 /// Every code, in the order of the table of the contract (section 6.4).
-pub const ALLE_CODES: [Code; 26] = [
+pub const ALLE_CODES: [Code; 28] = [
     Code::Aufruf,
     Code::Eingabe,
     Code::EingabeGross,
@@ -86,6 +90,8 @@ pub const ALLE_CODES: [Code; 26] = [
     Code::ZielNichtEingetragen,
     Code::AbnahmeAgent,
     Code::Intern,
+    Code::MenschFehlt,
+    Code::PushGescheitert,
 ];
 
 impl Code {
@@ -119,6 +125,8 @@ impl Code {
             Self::ZielNichtEingetragen => "et.ziel_nicht_eingetragen",
             Self::AbnahmeAgent => "et.abnahme_agent",
             Self::Intern => "et.intern",
+            Self::MenschFehlt => "et.mensch_fehlt",
+            Self::PushGescheitert => "et.push_gescheitert",
         }
     }
 
@@ -152,6 +160,8 @@ impl Code {
             Self::ZielNichtEingetragen => "Ziel nicht eingetragen",
             Self::AbnahmeAgent => "Abnahme nur durch einen Menschen",
             Self::Intern => "Interner Fehler",
+            Self::MenschFehlt => "Kein Mensch am Befehl",
+            Self::PushGescheitert => "Push gescheitert",
         }
     }
 
@@ -172,7 +182,7 @@ impl Code {
 mod tests {
     use super::*;
 
-    const ALLE: [(Code, &str, &str, u8); 26] = [
+    const ALLE: [(Code, &str, &str, u8); 28] = [
         (Code::Aufruf, "et.aufruf", "", 64),
         (Code::Eingabe, "et.eingabe", "Eingabe ungueltig", 65),
         (
@@ -294,6 +304,18 @@ mod tests {
             1,
         ),
         (Code::Intern, "et.intern", "Interner Fehler", 70),
+        (
+            Code::MenschFehlt,
+            "et.mensch_fehlt",
+            "Kein Mensch am Befehl",
+            1,
+        ),
+        (
+            Code::PushGescheitert,
+            "et.push_gescheitert",
+            "Push gescheitert",
+            1,
+        ),
     ];
 
     #[test]

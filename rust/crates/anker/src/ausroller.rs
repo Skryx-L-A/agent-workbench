@@ -92,9 +92,9 @@ pub struct Ergebnis {
     pub schritt: Schritt,
     /// The lines for the chain of the rollout (from A3 on; A1 and A2 only go to the system log).
     pub zeilen: Vec<Zeile>,
-    /// The state after the run. It differs from the state before after A12, and in the used ids once A10 started the
-    /// installer.
-    pub zustand: Ausroller,
+    /// The state after the run, `None` exactly when the run had no state before. It differs from the state before
+    /// after A12, and in the used ids once A10 started the installer.
+    pub zustand: Option<Ausroller>,
 }
 
 /// The data of a slip in its closed form (section 7.3).
@@ -177,7 +177,8 @@ struct Lauf<'p> {
     p: &'p mut dyn Plattform,
     signaturen: &'p dyn Verifizierer,
     argumente: &'p [OsString],
-    z: Ausroller,
+    /// The state before the run; without one the run ends after A2 with `anker.intern` (there is no stand-in state).
+    z: Option<Ausroller>,
     stamm: Option<Stamm>,
     bytes: Vec<u8>,
     daten: Option<Daten>,
@@ -192,6 +193,10 @@ impl Lauf<'_> {
 
     fn daten(&self) -> Result<&Daten, Code> {
         self.daten.as_ref().ok_or(Code::Intern)
+    }
+
+    fn z(&self) -> Result<&Ausroller, Code> {
+        self.z.as_ref().ok_or(Code::Intern)
     }
 
     fn installer(&self, paket_sha256: &str) -> Result<Aufruf, Code> {
@@ -218,6 +223,8 @@ impl Lauf<'_> {
             }
             Schritt::A2 => {
                 self.stamm = Some(stamm::laden(&*self.p)?);
+                // past A1 and A2 a missing state is an internal error
+                self.z()?;
                 Ok(Schritt::A3)
             }
             Schritt::A3 => {
@@ -248,7 +255,7 @@ impl Lauf<'_> {
             Schritt::A5 => {
                 let d = self.daten()?;
                 let jetzt = self.p.jetzt_ms();
-                if self.z.verbraucht.contains(&d.kennung) {
+                if self.z()?.verbraucht.contains(&d.kennung) {
                     return Err(Code::ScheinVerbraucht);
                 }
                 if self.p.abgebrochen(&d.kennung) {
@@ -292,19 +299,18 @@ impl Lauf<'_> {
                 let d = self.daten()?;
                 match d.aktion {
                     Aktion::Ausrollen => {
-                        if d.kern_fassung <= self.z.hoechste_fassung {
+                        if d.kern_fassung <= self.z()?.hoechste_fassung {
                             return Err(Code::Rueckschritt);
                         }
                     }
                     Aktion::Zurueck => {
-                        let vor = self.z.vorgaenger.as_ref();
+                        let z = self.z()?;
+                        let vor = z.vorgaenger.as_ref();
                         if vor.is_none_or(|v| v.paket_sha256 != d.paket_sha256) {
                             return Err(Code::Rueckweg);
                         }
                         // the slip starts from the running version it names, else it is stale
-                        if d.von_paket_sha256.as_deref()
-                            != Some(self.z.laufend.paket_sha256.as_str())
-                        {
+                        if d.von_paket_sha256.as_deref() != Some(z.laufend.paket_sha256.as_str()) {
                             return Err(Code::Rueckweg);
                         }
                     }
@@ -335,7 +341,7 @@ impl Lauf<'_> {
                 if self.p.starte(&a) != 0 {
                     // the running version again; the state stays as it was. If that fails as well, the system holds a
                     // version that failed its check: exit 70 (section 7.4).
-                    let alt = self.installer(&self.z.laufend.paket_sha256)?;
+                    let alt = self.installer(&self.z()?.laufend.paket_sha256)?;
                     if self.p.starte(&alt) != 0 {
                         return Err(Code::Intern);
                     }
@@ -345,20 +351,22 @@ impl Lauf<'_> {
             }
             Schritt::A12 => {
                 let d = self.daten()?.clone();
-                let alt = self.z.laufend.clone();
+                let mut z = self.z()?.clone();
+                let alt = z.laufend.clone();
                 match d.aktion {
                     Aktion::Ausrollen => {
-                        self.z.hoechste_fassung = d.kern_fassung;
-                        self.z.archiv.extend(self.z.vorgaenger.take());
-                        self.z.vorgaenger = Some(alt.clone());
+                        z.hoechste_fassung = d.kern_fassung;
+                        z.archiv.extend(z.vorgaenger.take());
+                        z.vorgaenger = Some(alt);
                     }
-                    Aktion::Zurueck => self.z.vorgaenger = None,
+                    Aktion::Zurueck => z.vorgaenger = None,
                 }
-                self.z.laufend = Kurzstand {
+                z.laufend = Kurzstand {
                     paket_sha256: d.paket_sha256.clone(),
                     kern_fassung: d.kern_fassung,
                 };
-                self.z.verbraucht.push(d.kennung.clone());
+                z.verbraucht.push(d.kennung);
+                self.z = Some(z);
                 Ok(Schritt::Fertig)
             }
             Schritt::Fertig => Ok(Schritt::Fertig),
@@ -366,18 +374,18 @@ impl Lauf<'_> {
     }
 }
 
-/// One run of the rollout with the state `zustand` before it.
+/// One run of the rollout with the state `zustand` before it; `None` when the platform could not read one.
 pub fn ausrollen(
     p: &mut dyn Plattform,
     signaturen: &dyn Verifizierer,
     argumente: &[OsString],
-    zustand: &Ausroller,
+    zustand: Option<&Ausroller>,
 ) -> Ergebnis {
     let mut lauf = Lauf {
         p,
         signaturen,
         argumente,
-        z: zustand.clone(),
+        z: zustand.cloned(),
         stamm: None,
         bytes: Vec::new(),
         daten: None,
@@ -397,9 +405,10 @@ pub fn ausrollen(
                         vorgang: "ausrollen".to_owned(),
                     });
                 }
-                let mut nachher = zustand.clone();
+                let mut nachher = zustand.cloned();
                 if lauf.installiert
                     && let Some(d) = lauf.daten.as_ref()
+                    && let Some(nachher) = nachher.as_mut()
                 {
                     nachher.verbraucht.push(d.kennung.clone());
                 }
@@ -414,12 +423,13 @@ pub fn ausrollen(
         }
     }
     let d = lauf.daten.as_ref();
+    let laufend = lauf.z.as_ref().map(|z| &z.laufend);
     let zeile = Zeile::Ausgerollt {
         aktion: d.map_or("", |d| d.aktion.text()).to_owned(),
-        alt_paket_sha256: zustand.laufend.paket_sha256.clone(),
+        alt_paket_sha256: zustand.map_or(String::new(), |z| z.laufend.paket_sha256.clone()),
         kennung: d.map_or(String::new(), |d| d.kennung.clone()),
-        kern_fassung: lauf.z.laufend.kern_fassung,
-        paket_sha256: lauf.z.laufend.paket_sha256.clone(),
+        kern_fassung: laufend.map_or(0, |l| l.kern_fassung),
+        paket_sha256: laufend.map_or(String::new(), |l| l.paket_sha256.clone()),
     };
     Ergebnis {
         exit: 0,

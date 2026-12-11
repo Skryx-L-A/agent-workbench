@@ -377,19 +377,26 @@ impl Lauf<'_, '_> {
             )?;
             return Ok((Handelnd::Mensch, Some(person)));
         }
+        self.ohne_nachweis(orchestrator_darf)?;
+        Ok((Handelnd::Orchestrator, None))
+    }
+
+    /// Without a proof only the measured orchestrator acts, and only where it may (section 6.2).
+    fn ohne_nachweis(&self, orchestrator_darf: bool) -> Result<(), Code> {
         if !self.orchestrator {
             return Err(Code::NachweisFehlt);
         }
         if !orchestrator_darf {
             return Err(Code::MenschNoetig);
         }
-        Ok((Handelnd::Orchestrator, None))
+        Ok(())
     }
 
     /// Issues a signed rollout slip (section 7.3) and writes `kern.bestaetigt`.
     ///
     /// A slip of the way back also binds the running version it starts from (`von_paket_sha256`, section 7.5). A slip
-    /// sets `bestaetigt_teile`; a slip of the way back only with a human proof.
+    /// sets `bestaetigt_teile`, a slip of the way back only with a human proof; it keeps the value before, which an abort
+    /// gives back (section 8.3, R1).
     fn schein_ausstellen(
         &mut self,
         aktion: &str,
@@ -399,7 +406,7 @@ impl Lauf<'_, '_> {
         begruendung: &str,
     ) -> Result<Value, Code> {
         let stamm = self.u.stamm;
-        let setzt_teile = wer.0 == Handelnd::Mensch;
+        let mensch = wer.0 == Handelnd::Mensch;
         self.z.schein_zaehler += 1;
         let kennung = format!("as-{}-{}", self.u.laden_ms, self.z.schein_zaehler);
         let ab = self.u.jetzt_ms.saturating_add(stamm.wartefrist_ms);
@@ -426,9 +433,14 @@ impl Lauf<'_, '_> {
         }
         self.schein = Some(unterschreiben(daten, self.u.signierer).ok_or(Code::Intern)?);
         // a way back sets the confirmed parts only with a human proof (section 8.3, `kern.zurueck`)
-        if aktion != "zurueck" || setzt_teile {
-            self.z.bestaetigt_teile = Some(b.anker_teile_sha256.clone());
-        }
+        let setzt_teile = aktion != "zurueck" || mensch;
+        let teile_vorher = if setzt_teile {
+            self.z
+                .bestaetigt_teile
+                .replace(b.anker_teile_sha256.clone())
+        } else {
+            None
+        };
         self.z.scheine.push(Schein {
             kennung: kennung.clone(),
             aktion: aktion.to_owned(),
@@ -436,6 +448,9 @@ impl Lauf<'_, '_> {
             kern_fassung: b.kern_fassung,
             ab_ms: ab,
             bis_ms: bis,
+            bauschein: Some(bauschein.clone()),
+            setzt_teile,
+            teile_vorher,
         });
         self.zeilen.push(Zeile::Bestaetigt {
             aktion: aktion.to_owned(),
@@ -559,7 +574,11 @@ fn bestaetigen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value,
     let begruendung = text(e, "begruendung")
         .filter(|b| begruendung_ok(b))
         .ok_or(Code::Begruendung)?;
-    // 7. package: copy, sha256 over the copy
+    // 7. without a proof only the orchestrator gets this far: the account before the copy (finding N1 of the review of
+    //    the platform), then the package: copy, sha256 over the copy
+    if !e.contains_key("nachweis") {
+        lauf.ohne_nachweis(stamm.orchestrator_bestaetigt)?;
+    }
     let paket = text(e, "paket").ok_or(Code::PaketUnlesbar)?;
     let paket_sha = lauf
         .u
@@ -596,12 +615,8 @@ fn bestaetigen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value,
     }
     // 16. the anchor parts change only with a human (M2, decision E3): the orchestrator alone needs the parts of the
     //     running version and of the version the service confirmed last
-    let teile = &b.anker_teile_sha256;
-    let wie_bestaetigt = lauf.z.bestaetigt_teile.as_ref().is_none_or(|t| t == teile);
-    if wer.0 == Handelnd::Orchestrator
-        && (*teile != lauf.z.laufend.anker_teile_sha256 || !wie_bestaetigt)
-    {
-        return Err(Code::MenschNoetig);
+    if wer.0 == Handelnd::Orchestrator {
+        teile_wie_bestaetigt(&*lauf.z, &b.anker_teile_sha256)?;
     }
     // 17. slip
     let antwort = lauf.schein_ausstellen("ausrollen", roh, &b, wer, begruendung)?;
@@ -640,15 +655,24 @@ fn zurueck(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, Cod
     }
     // the way back changes the anchor parts only with a human (M2): the orchestrator alone needs the parts of the
     // running version and of the version the service confirmed last, as in step 16
-    let teile = &vor.anker_teile_sha256;
-    let wie_bestaetigt = lauf.z.bestaetigt_teile.as_ref().is_none_or(|t| t == teile);
-    if wer.0 == Handelnd::Orchestrator
-        && (*teile != lauf.z.laufend.anker_teile_sha256 || !wie_bestaetigt)
-    {
-        return Err(Code::MenschNoetig);
+    if wer.0 == Handelnd::Orchestrator {
+        teile_wie_bestaetigt(&*lauf.z, &vor.anker_teile_sha256)?;
     }
     let b = bauschein_form(&vor.bauschein).ok_or(Code::Intern)?;
     lauf.schein_ausstellen("zurueck", &vor.bauschein, &b, wer, begruendung)
+}
+
+/// Step 16 for the orchestrator alone: parts other than those of the running version need a human
+/// (`anker.mensch_noetig`); parts of the running version that differ from the parts confirmed last wait for a slip that
+/// never rolled out, and only a human confirmation ends that (`anker.teile_ausstehend`, R1).
+fn teile_wie_bestaetigt(z: &Dienst, teile: &str) -> Result<(), Code> {
+    if teile != z.laufend.anker_teile_sha256 {
+        return Err(Code::MenschNoetig);
+    }
+    if z.bestaetigt_teile.as_deref().is_some_and(|t| t != teile) {
+        return Err(Code::TeileAusstehend);
+    }
+    Ok(())
 }
 
 fn abbrechen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, Code> {
@@ -665,6 +689,7 @@ fn abbrechen(lauf: &mut Lauf<'_, '_>, e: &Map<String, Value>) -> Result<Value, C
         return Err(Code::ScheinUnbekannt);
     }
     z.abbrueche.push(kennung.to_owned());
+    z.teile_freigeben();
     lauf.zeilen.push(Zeile::Abgelehnt {
         code: Code::Abgebrochen,
         kennung: Some(kennung.to_owned()),

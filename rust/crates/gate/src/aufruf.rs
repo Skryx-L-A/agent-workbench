@@ -20,7 +20,7 @@ pub enum Art {
 pub enum Aufruf {
     /// `--version`.
     Version,
-    /// `pruefe --format <copilot|wb> --ereignis <vor|nach|start> [--regeln <pfad>]`.
+    /// `pruefe --format <copilot|wb> --ereignis <vor|nach|start> [--regeln <pfad>] [--melden <ort>]`.
     Pruefe {
         /// The format of input and output.
         format: Format,
@@ -28,11 +28,15 @@ pub enum Aufruf {
         art: Art,
         /// The rules file, when given.
         regeln: Option<OsString>,
+        /// The place of the report channel (section 15.3), when given.
+        melden: Option<String>,
     },
-    /// `pruefen --harness copilot --ordner <pfad>`.
+    /// `pruefen --harness copilot --ordner <pfad> [--melden <ort>]`.
     Pruefen {
         /// The folder with the hook files.
         ordner: OsString,
+        /// The place every hook entry must name with `--melden` (section 7), when given.
+        melden: Option<String>,
     },
 }
 
@@ -43,7 +47,8 @@ pub fn lesen(argumente: &[OsString]) -> Option<Aufruf> {
     match erstes.to_str()? {
         "--version" if rest.is_empty() => Some(Aufruf::Version),
         "pruefe" => {
-            let [format, art, regeln] = optionen(rest, ["--format", "--ereignis", "--regeln"])?;
+            let [format, art, regeln, melden] =
+                optionen(rest, ["--format", "--ereignis", "--regeln", "--melden"])?;
             let format = match format?.to_str()? {
                 "copilot" => Format::Copilot,
                 "wb" => Format::Wb,
@@ -62,20 +67,41 @@ pub fn lesen(argumente: &[OsString]) -> Option<Aufruf> {
                 format,
                 art,
                 regeln: regeln.map(OsStr::to_owned),
+                melden: match melden {
+                    Some(wert) => Some(ort(wert)?),
+                    None => None,
+                },
             })
         }
         "pruefen" => {
-            let [harness, ordner] = optionen(rest, ["--harness", "--ordner"])?;
+            let [harness, ordner, melden] = optionen(rest, ["--harness", "--ordner", "--melden"])?;
             if harness?.to_str()? != "copilot" {
                 return None;
             }
             Some(Aufruf::Pruefen {
                 ordner: ordner?.to_owned(),
+                melden: match melden {
+                    Some(wert) => Some(ort(wert)?),
+                    None => None,
+                },
             })
         }
         _ => None,
     }
 }
+
+/// The value of `--melden` (section 2): a text of 2 to 100 bytes that starts with `/`; every other value is `None`, that is
+/// `gate.aufruf`.
+fn ort(wert: &OsStr) -> Option<String> {
+    let text = wert.to_str()?;
+    (text.starts_with('/') && (ORT_MIN..=ORT_MAX).contains(&text.len())).then(|| text.to_owned())
+}
+
+/// The shortest place of `--melden`: `/` and one more byte.
+const ORT_MIN: usize = 2;
+
+/// The longest place of `--melden`, the bound of `sun_path` as in contract `dienst`, section 18.
+pub const ORT_MAX: usize = 100;
 
 /// Pairs of option and value in any order, each option at most once; `None` for an unknown option or a missing value.
 fn optionen<'a, const N: usize>(
@@ -114,6 +140,7 @@ mod tests {
             format,
             art,
             regeln: regeln.map(OsString::from),
+            melden: None,
         })
     }
 
@@ -146,6 +173,7 @@ mod tests {
         );
         let ordner = Some(Aufruf::Pruefen {
             ordner: OsString::from("/o"),
+            melden: None,
         });
         assert_eq!(a("pruefen --harness copilot --ordner /o"), ordner);
         assert_eq!(a("pruefen --ordner /o --harness copilot"), ordner);
@@ -173,6 +201,14 @@ mod tests {
             "pruefe --format wb --ereignis start",
             "pruefe --format copilot --ereignis vor --ordner /o",
             "pruefe --format=copilot --ereignis vor",
+            "pruefe --format copilot --ereignis vor --melden",
+            "pruefe --format copilot --ereignis vor --melden gate.sock",
+            "pruefe --format copilot --ereignis vor --melden /",
+            "pruefe --format copilot --ereignis vor --melden /a --melden /a",
+            "pruefe --format wb --ereignis nach --melden /a",
+            "--version --melden /a",
+            "pruefen --harness copilot --ordner /o --melden x",
+            "pruefen --harness copilot --ordner /o --melden /a --melden /a",
             "pruefen",
             "pruefen --harness copilot",
             "pruefen --ordner /o",
@@ -185,6 +221,71 @@ mod tests {
         ] {
             assert_eq!(a(text), None, "{text}");
         }
+    }
+
+    /// `--melden` (section 2): 2 to 100 bytes with `/` at the start, in any place among the options; an empty value too is
+    /// `gate.aufruf`.
+    #[test]
+    fn melden() {
+        let mit = |ort: &str| {
+            Some(Aufruf::Pruefe {
+                format: Format::Copilot,
+                art: Art::Vor,
+                regeln: None,
+                melden: Some(ort.to_owned()),
+            })
+        };
+        assert_eq!(
+            a("pruefe --format copilot --ereignis vor --melden /a"),
+            mit("/a")
+        );
+        assert_eq!(
+            a("pruefe --melden /a --format copilot --ereignis vor"),
+            mit("/a")
+        );
+        let lang = format!("/{}", "a".repeat(ORT_MAX - 1));
+        let zu_lang = format!("/{}", "a".repeat(ORT_MAX));
+        assert_eq!(
+            a(&format!(
+                "pruefe --format copilot --ereignis vor --melden {lang}"
+            )),
+            mit(&lang)
+        );
+        assert_eq!(
+            a(&format!(
+                "pruefe --format copilot --ereignis vor --melden {zu_lang}"
+            )),
+            None
+        );
+        let leer: Vec<OsString> = [
+            "pruefe",
+            "--format",
+            "copilot",
+            "--ereignis",
+            "vor",
+            "--melden",
+            "",
+        ]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+        assert_eq!(lesen(&leer), None);
+        assert_eq!(
+            a("pruefe --format wb --ereignis vor --melden /a"),
+            Some(Aufruf::Pruefe {
+                format: Format::Wb,
+                art: Art::Vor,
+                regeln: None,
+                melden: Some("/a".to_owned()),
+            })
+        );
+        assert_eq!(
+            a("pruefen --melden /a --harness copilot --ordner /o"),
+            Some(Aufruf::Pruefen {
+                ordner: OsString::from("/o"),
+                melden: Some("/a".to_owned()),
+            })
+        );
     }
 
     #[cfg(unix)]
@@ -222,14 +323,26 @@ mod tests {
                 format: Format::Copilot,
                 art: Art::Vor,
                 regeln: Some(roh.clone()),
+                melden: None,
             })
         );
         let p = ["pruefen", "--harness", "copilot", "--ordner", "o"];
         assert_eq!(lesen(&mit(&p, 2)), None);
+        let m = [
+            "pruefe",
+            "--format",
+            "copilot",
+            "--ereignis",
+            "vor",
+            "--melden",
+            "/a",
+        ];
+        assert_eq!(lesen(&mit(&m, 6)), None);
         assert_eq!(
             lesen(&mit(&p, 4)),
             Some(Aufruf::Pruefen {
-                ordner: roh.clone()
+                ordner: roh.clone(),
+                melden: None,
             })
         );
     }

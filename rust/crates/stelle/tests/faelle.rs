@@ -246,11 +246,11 @@ fn alle_sichtbaren_faelle() {
         zahl.faelle += 1;
     }
     // The cases as `bau-faelle.mjs` builds them (version 1 of the contract): no case may go missing.
-    assert_eq!(zahl.faelle, 57, "cases");
+    assert_eq!(zahl.faelle, 60, "cases");
     assert_eq!(zahl.ladefehler, 6, "cases with a failed load");
     assert_eq!(zahl.neustarts, 2, "restarts");
-    assert_eq!(zahl.schritte, 267, "steps");
-    assert_eq!(zahl.zeilen, 193, "lines");
+    assert_eq!(zahl.schritte, 290, "steps");
+    assert_eq!(zahl.zeilen, 216, "lines");
 }
 
 #[test]

@@ -1,0 +1,90 @@
+{
+  "beschreibung": "Ein Mensch nimmt mit Nachweis ab: eine Zeile entwurf.abgenommen mit dem Pseudonym aus dem Nachweis und dem sha256 des Ergebnisses. Eine zweite Abnahme desselben Inhalts schreibt eine zweite Zeile; ein anderer Mensch nimmt ein anderes Ergebnis ab. Es braucht keine gestartete Sitzung.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "A78",
+    "A92"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "schritte": [
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600100,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "abgenommen",
+          "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000e01\",\"inhalt\":\"68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.100Z\"}",
+            "sha256": "a3d28882f915b3bf3c966416c4bd4afe4715a3f796c60f6d562a91f05d60cf83"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600101,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "abgenommen",
+          "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000e01\",\"inhalt\":\"68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58\",\"vorher\":\"a3d28882f915b3bf3c966416c4bd4afe4715a3f796c60f6d562a91f05d60cf83\",\"zeit\":\"2026-11-20T13:00:00.101Z\"}",
+            "sha256": "62464773bd913c75a4253a60b8a4019a001c407e1f20050ad9d06c1dc6dc5def"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600102,
+      "eingabe": {
+        "inhalt": "c7f0c95d1cf41d542c5407c748a1940ff533b3cebfe23a8e28877b3e667170ad",
+        "nachweis": "h1:ps_00000000000000000000000000000a02:0ce9f117efcbe014ee4dbb15abdc89ce22c8c0b241e0cbf0920eb89b484b8680"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "abgenommen",
+          "inhalt": "c7f0c95d1cf41d542c5407c748a1940ff533b3cebfe23a8e28877b3e667170ad"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000a02\",\"inhalt\":\"c7f0c95d1cf41d542c5407c748a1940ff533b3cebfe23a8e28877b3e667170ad\",\"vorher\":\"62464773bd913c75a4253a60b8a4019a001c407e1f20050ad9d06c1dc6dc5def\",\"zeit\":\"2026-11-20T13:00:00.102Z\"}",
+            "sha256": "dd0cd13cf6b3cb09fb35753901e6b0ee449a724a53dc60cc3066a58656f7af0f"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [],
+    "anfragen": {},
+    "zaehler": 0,
+    "zeilen": 3,
+    "letzte": "dd0cd13cf6b3cb09fb35753901e6b0ee449a724a53dc60cc3066a58656f7af0f"
+  }
+}

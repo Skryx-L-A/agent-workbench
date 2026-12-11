@@ -852,6 +852,244 @@
       }
     },
     {
+      "fall": "entwurf.abgenommen: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"2729eff310ac141c6538758c4f7db14ad3bc0e3005192d2bd1b6520da4fb9897\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit achtem Feld sitzung: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"sitzung\":\"s-1\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit Zusatzfeld pfad: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"pfad\":\"/srv/beispiel/ergebnis.md\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen ohne Feld inhalt: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen ohne Feld handelnd: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit handelnd null: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":null,\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit handelnd als Name: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"anna\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit inhalt in Grossbuchstaben: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit inhalt aus 63 Ziffern: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit ergebnis abgelehnt: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "entwurf.abgenommen mit ergebnis als Zahl: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":1,\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform entwurf.abgenommene ausserhalb des Registers: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"entwurf.abgenommene\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang entwurf.abnehmen: gueltig",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"dd38fa809218386f525344929079da102d9cc75fee34b379073432c5959f60d5\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "vorgang.abgelehnt mit Vorgang entwurf.abnahme: Form falsch",
+      "dateien": [
+        {
+          "name": "stelle-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnahme\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@stelle-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"stelle-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
       "fall": "Kette aus allen vier Zeilenarten der Stelle: gruen",
       "dateien": [
         {
@@ -1099,6 +1337,94 @@
         "stelle": {
           "exit": 0,
           "stdout": "{\"bruch\":null,\"letzte\":\"b3ce503f369e9c7f33125a6670a7671a53f3cd060b9f156c67e0e6e8d795e618\",\"ok\":true,\"zeilen\":3}\n"
+        }
+      }
+    },
+    {
+      "fall": "allgemeines Anhaengen: entwurf.abgenommen nur in der geschlossenen Form",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "entwurf.abgenommen",
+            "ergebnis": "abgenommen",
+            "handelnd": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inhalt": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "sitzung": "s-1"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "entwurf.abgenommen",
+            "ergebnis": "abgenommen",
+            "inhalt": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "entwurf.abgenommene",
+            "ergebnis": "abgenommen",
+            "handelnd": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inhalt": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "entwurf.abgenommen",
+            "ergebnis": "abgenommen",
+            "handelnd": "ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "inhalt": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          },
+          "erwartet": {
+            "sha256": "e6f78a6c95f36a05ef5434959e19a8242551ae9bb99aa77908e3803e2cbbae76"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "stelle",
+          "zeit_ms": 1794744000000,
+          "objekt": {
+            "aktionsname": "vorgang.abgelehnt",
+            "anfrage": null,
+            "aufrufer": "hub",
+            "ergebnis": "abgelehnt",
+            "grund": "stelle.bereits_eingeloest",
+            "vorgang": "entwurf.abnehmen"
+          },
+          "erwartet": {
+            "sha256": "44775149adb57e69fe65337a6219986b7addcb2979aa913a8377146bed9d3078"
+          }
+        }
+      ],
+      "ende": {
+        "stelle.anker.jsonl": "",
+        "stelle-2026-11.jsonl": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"inhalt\":\"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.bereits_eingeloest\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"e6f78a6c95f36a05ef5434959e19a8242551ae9bb99aa77908e3803e2cbbae76\",\"zeit\":\"2026-11-15T12:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "stelle": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"44775149adb57e69fe65337a6219986b7addcb2979aa913a8377146bed9d3078\",\"ok\":true,\"zeilen\":2}\n"
         }
       }
     }

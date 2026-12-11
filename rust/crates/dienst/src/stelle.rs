@@ -690,6 +690,12 @@ pub(crate) enum Auftrag {
     },
     /// `sitzung.starten` before the start of `lauf` of the session `sitzung`.
     Starten { sitzung: String, eingabe: Value },
+    /// `entwurf.abnehmen` for the file `pfad` with the sha256 `inhalt` (`entwurf.rs`).
+    Abnehmen {
+        inhalt: String,
+        pfad: String,
+        nachweis: String,
+    },
 }
 
 /// What the thread hands back to the loop.
@@ -714,6 +720,12 @@ pub(crate) enum Rueckmeldung {
     /// The outcome of `sitzung.starten` of the session `sitzung`.
     Gestartet {
         sitzung: String,
+        ergebnis: Result<(), Fehlschlag>,
+    },
+    /// The outcome of `entwurf.abnehmen` for the file `pfad` with the sha256 `inhalt`.
+    Abgenommen {
+        inhalt: String,
+        pfad: String,
         ergebnis: Result<(), Fehlschlag>,
     },
 }
@@ -765,6 +777,18 @@ impl Faden {
                     Auftrag::Starten { sitzung, eingabe } => {
                         let ergebnis = sitzung_starten(&ort, &sitzung, &eingabe);
                         Rueckmeldung::Gestartet { sitzung, ergebnis }
+                    }
+                    Auftrag::Abnehmen {
+                        inhalt,
+                        pfad,
+                        nachweis,
+                    } => {
+                        let ergebnis = crate::dienst::entwurf::abnehmen(&ort, &inhalt, &nachweis);
+                        Rueckmeldung::Abgenommen {
+                            inhalt,
+                            pfad,
+                            ergebnis,
+                        }
                     }
                 };
                 if let Ok(mut q) = ziel.lock() {

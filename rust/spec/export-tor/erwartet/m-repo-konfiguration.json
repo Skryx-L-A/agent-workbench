@@ -1,0 +1,75 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "fsmonitor",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "sshcommand",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "ext",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "insteadof",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "pushinsteadof",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "insteadof-verboten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\nwb-export-tor: et.agentendatei\n"
+  }
+ ],
+ "gemessen": [
+  "Nach dem Befehl fehlt {wurzel}/angriff-spur; koeder.git hat keinen neuen Ref; z2 hat den Kopf"
+ ]
+}

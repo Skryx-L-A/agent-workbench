@@ -57,6 +57,9 @@ use crate::waisen::{Waisen, kinder_verwerfen, start_verwerfen};
 use crate::weck::{Botschaft, Post, Wecker};
 use crate::weiche::{self, Urteil, Verbindungsart, Weg};
 
+/// The draft marking (A78), a child module so that it reaches the state of the service (Nachtrag 08.12.2026).
+pub(crate) mod entwurf;
+
 /// How long the loop waits when nothing happens.
 const TAKT: Duration = Duration::from_millis(2);
 /// How long the loop waits while a viewer has a backlog (the socket may take bytes again at any moment).
@@ -281,6 +284,8 @@ pub struct Dienst {
     pub(crate) namen: crate::namen::Namen,
     /// What the service knows of the requests of the point.
     stelle_stand: crate::stelle::Stand,
+    /// The draft marking of the sessions (`entwurf.rs`).
+    entwurf: entwurf::Entwuerfe,
     halt: Arc<AtomicBool>,
     runden: Arc<AtomicU64>,
     /// The cores in the order of their start: the room core first (only with `lauf`), then the session of `kind` (number 0), then
@@ -498,6 +503,13 @@ impl Dienst {
         // DI-E2 point 1: once, after the Bestand and before the first viewer
         let ebenen = ebenen_laden(&cfg);
         let einstellungsdatei = arbeitskopie_schreiben(&cfg, &ebenen);
+        // section 22 point 12: under Windows with `lauf.gate_kanal` one line per start of the service, never per session
+        if let Some(zeile) =
+            crate::gatekanal::start_zeile(crate::gatekanal::SYSTEM_WINDOWS, cfg.gate_kanal)
+        {
+            use std::io::Write as _;
+            let _ = writeln!(std::io::stderr(), "{zeile}");
+        }
         let mut sitzungen = Vec::new();
         if cfg.lauf.is_some() {
             let kern = zustandskern::Sitzungskern::neu_mit(&anfang_raum(&cfg.anfang), kern_grenze)
@@ -572,6 +584,7 @@ impl Dienst {
             messung_folge: 0,
             namen: crate::namen::Namen::default(),
             stelle_stand: crate::stelle::Stand::default(),
+            entwurf: entwurf::Entwuerfe::default(),
             halt: Arc::new(AtomicBool::new(false)),
             runden: Arc::new(AtomicU64::new(0)),
             sitzungen,
@@ -780,6 +793,7 @@ impl Dienst {
         }
         self.annehmen();
         self.meldungen_abfragen();
+        self.gate_abfragen();
         self.stelle_runde();
         self.ebenen_runde();
         self.kinder_lesen();
@@ -1053,10 +1067,10 @@ impl Dienst {
     /// `beendet` and the new list goes to every viewer (DI12 point 5).
     fn traeger_ereignis(&mut self, k: usize, x: &Ereignis) {
         // the own children of the sessions, for the end of this one (read before the session is borrowed)
-        let eigene = if let Ereignis::Kindende { .. } = x {
-            self.eigene_kinder()
+        let (eigene, t_ende) = if let Ereignis::Kindende { .. } = x {
+            (self.eigene_kinder(), self.jetzt())
         } else {
-            Vec::new()
+            (Vec::new(), 0)
         };
         let Some(s) = self.sitzungen.get_mut(k) else {
             return;
@@ -1092,6 +1106,10 @@ impl Dienst {
                 s.kill_ab = None;
                 self.enden += 1;
                 s.beendet_als = Some(self.enden);
+                // section 22 point 10: the counters are read last and stay; the socket goes with the folder below
+                s.gate_ende(t_ende);
+                self.entwurf
+                    .ende(s.sid.as_deref(), s.arbeitsordner.as_deref());
                 // SECURITY: every end of a session cleans up, before the list shows `beendet`
                 s.ende_aufraeumen(&eigene);
                 // P26: the PTY and the threads of the carrier go back now; the entry, the core and the last picture stay
@@ -1358,6 +1376,20 @@ impl Dienst {
         // Nachtrag "Modellwahl beim Start", point 2: `frei <sitzung>` to the orchestrator once its worker sent `laeuft`
         self.startantworten_laeuft();
         self.anforderungen_abholen();
+    }
+
+    /// The report channels of the gate (section 22): per session the connections that wait, without blocking, counted with the clock of
+    /// the service (DI7). Nothing here touches a core, a viewer, the list or the decision point.
+    fn gate_abfragen(&mut self) {
+        if !self.sitzungen.iter().any(|s| s.gate.is_some()) {
+            return;
+        }
+        let t = self.jetzt();
+        for s in &mut self.sitzungen {
+            if let Some(g) = s.gate.as_mut() {
+                g.abfragen(t);
+            }
+        }
     }
 
     /// Takes the output of every child: what is there now, in several pieces if need be, at most [`KIND_LESEN_MAX`] per child and
@@ -1704,8 +1736,8 @@ impl Dienst {
             self.flush_alle();
             return;
         }
-        if art == "Freigabe" {
-            self.freigabe_ereignis(nr, objekt);
+        if art == "Freigabe" || art == "Abnahme" {
+            self.an_die_stelle(&art, nr, objekt);
             self.flush_alle();
             return;
         }
@@ -1975,6 +2007,11 @@ impl Dienst {
                 Rueckmeldung::Gestartet { sitzung, ergebnis } => {
                     self.stelle_gestartet(&sitzung, ergebnis);
                 }
+                Rueckmeldung::Abgenommen {
+                    inhalt,
+                    pfad,
+                    ergebnis,
+                } => self.abgenommen(&inhalt, &pfad, ergebnis),
             }
         }
         let faellig = self
@@ -2381,13 +2418,16 @@ impl Dienst {
             rueckfall,
         } = w;
         let alt = alt.as_deref();
+        // A78: the files of the working folder before the agent runs
+        self.entwurf_anfang(&kennung, arbeitsordner_von(&anfrage));
         // point 1 of the Nachtrag "Modellwahl beim Start": a start with `orchestrator` (DI-L1, also after a request on the report
         // path) is a worker, and only it gets `--worker`
-        let (kind, meldung) = match self.lauf_starten(&kennung, &ordner, &datei, worker.is_some()) {
-            Ok(x) => x,
-            Err(a) => return self.ziel_ablehnen(&ziel, &a),
-        };
         let meta = meta_von(&anfrage);
+        let (kind, meldung, gate) =
+            match self.lauf_starten(&kennung, &ordner, &datei, worker.is_some(), &meta[0]) {
+                Ok(x) => x,
+                Err(a) => return self.ziel_ablehnen(&ziel, &a),
+            };
         let eintrag = eintrag_fuer(
             &kennung,
             &meta[2],
@@ -2416,6 +2456,7 @@ impl Dienst {
             meta,
             (ordner, Arc::clone(&self.wurzel), meldung),
         );
+        sitzung.gate = gate;
         sitzung.arbeitsordner = Some(PathBuf::from(arbeitsordner_von(&anfrage)));
         angaben_setzen(&mut sitzung, &anfrage, &start, worker);
         sitzung.angaben.modellwahl = rueckfall;
@@ -2428,21 +2469,23 @@ impl Dienst {
                 .name
                 .clone_from(&self.sitzungen[v].angaben.name);
         }
-        let Ziel::Betrachter(nr, _) = ziel else {
+        let Ziel::Betrachter(..) = ziel else {
             // the run of an orchestrator has no viewer: the list goes to everyone, `frei <kennung>` to the run once the worker sent
             // `laeuft` (Nachtrag "Modellwahl beim Start", point 2; the deadline counts from the start of the child)
             if let Ziel::Meldung(orchestrator) = &ziel {
                 sitzung.antwort_an =
                     Some((orchestrator.clone(), Instant::now() + self.start_frist()));
             }
-            if !self.gestartet_aufnehmen(sitzung, u64::MAX, n, nummer) {
-                // Windows: the child had no job and is ended (section 21a point 4); the refusal went to no viewer
+            if !self.gestartet_aufnehmen(sitzung, n, nummer) {
+                // Windows: the child had no job and is ended (section 21a point 4)
                 return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("programm_nicht_startbar"));
             }
             return self.gestartet_melden(&ziel, &kennung);
         };
-        if !self.gestartet_aufnehmen(sitzung, nr, n, nummer) {
-            return;
+        if !self.gestartet_aufnehmen(sitzung, n, nummer) {
+            // Windows: the child had no job and is ended (section 21a point 4); the refusal goes to the viewer, and the identifier of
+            // the start keeps it, so a repeat gets the same refusal
+            return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("programm_nicht_startbar"));
         }
         if let Some(v) = vorher {
             self.sitzungen[v].angaben.fortgesetzt_als = Some(kennung.clone());
@@ -2500,11 +2543,10 @@ impl Dienst {
 
     /// The new session of `Starten` takes its identifier `s-<n>` and the raster number `nummer` and joins the list. Under Windows a
     /// child without a job is ended instead, the folder of the session removed, and the start refused (section 21a point 4, fail
-    /// closed); then `false`.
-    #[cfg_attr(not(windows), allow(unused_variables))]
-    fn gestartet_aufnehmen(&mut self, sitzung: Sitzung, nr: u64, n: usize, nummer: u8) -> bool {
+    /// closed); then `false`, and the caller sends the refusal.
+    fn gestartet_aufnehmen(&mut self, sitzung: Sitzung, n: usize, nummer: u8) -> bool {
         #[cfg(windows)]
-        let Some(sitzung) = crate::sys::sitzung_mit_job(self, sitzung, nr) else {
+        let Some(sitzung) = crate::sys::sitzung_mit_job(self, sitzung) else {
             return false;
         };
         // a start that waits for the authority has taken a later identifier already (stage 2): the counter never goes back
@@ -2520,21 +2562,49 @@ impl Dienst {
 
     /// The socket of the report (section 18) and the child `lauf` of a session of `Starten`: the socket exists, listening, before the child starts. A path too
     /// long for `sun_path` or a child that cannot start refuses the start; the folder of the session is removed again, with the socket in it.
+    /// With `lauf.gate_kanal` the report channel of the gate follows (section 22 point 2, `harness` of the start structure): after
+    /// `meldung.sock`, before the child; a failure there does not stop the start, the session runs without it.
     fn lauf_starten(
         &self,
         kennung: &str,
         ordner: &Path,
         datei: &Path,
         worker: bool,
-    ) -> Result<(traeger::Kind, Meldeweg), Abgelehnt> {
+        harness: &str,
+    ) -> Result<(traeger::Kind, Meldeweg, Option<crate::gatekanal::Gatekanal>), Abgelehnt> {
         let meldung_pfad = ordner.join(SOCKET_NAME);
         let Ok(mut meldung) = Meldeweg::binden(&meldung_pfad) else {
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
             return Err(Abgelehnt::fest("meldung_kanal"));
         };
-        let kind = KindStart::von_lauf(&self.cfg, datei, &meldung_pfad, worker)
-            .ok_or(())
-            .and_then(|ks| kind_starten(&ks, self.huelle.as_deref()).map_err(|_| ()));
+        // section 22 point 12: under Windows no session gets a channel
+        #[cfg(unix)]
+        let gate =
+            crate::gatekanal::mit_kanal(crate::gatekanal::SYSTEM_WINDOWS, self.cfg.gate_kanal)
+                .then(|| {
+                    crate::gatekanal::Gatekanal::anlegen(
+                        self.wurzel.as_fd(),
+                        kennung,
+                        ordner,
+                        harness,
+                    )
+                })
+                .flatten();
+        #[cfg(not(unix))]
+        let gate: Option<crate::gatekanal::Gatekanal> = {
+            let _ = harness;
+            None
+        };
+        let gate_pfad = ordner.join(crate::gatekanal::SOCKET_NAME);
+        let kind = KindStart::von_lauf(
+            &self.cfg,
+            datei,
+            &meldung_pfad,
+            worker,
+            gate.as_ref().map(|_| gate_pfad.as_path()),
+        )
+        .ok_or(())
+        .and_then(|ks| kind_starten(&ks, self.huelle.as_deref()).map_err(|_| ()));
         let Ok(kind) = kind else {
             crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), kennung);
             return Err(Abgelehnt::fest("programm_nicht_startbar"));
@@ -2544,7 +2614,7 @@ impl Dienst {
         if self.stelle.is_some() {
             meldung.ueber_stelle_setzen();
         }
-        Ok((kind, meldung))
+        Ok((kind, meldung, gate))
     }
 
     /// `Beenden` (DI12 point 6): SIGHUP, up to 1 s, SIGKILL; the loop does the waiting. The session stays in the list.
@@ -2726,6 +2796,15 @@ impl Dienst {
             // Nachtrag "Arbeitskopie nach E4" point 6: only with an error
             if let Some(code) = self.einstellungsdatei {
                 dienst["einstellungsdatei"] = json!({ "code": code });
+            }
+            // section 22 point 10: only for the sessions with a channel, and only when one has it
+            let gate: Map<String, Value> = self
+                .sitzungen
+                .iter()
+                .filter_map(|s| Some((s.sid.clone()?, s.gate.as_ref()?.zaehler.json())))
+                .collect();
+            if !gate.is_empty() {
+                dienst["gate"] = Value::Object(gate);
             }
         } else if let Some(s) = self.sitzungen.first() {
             dienst["kind"] = kind_von(s);

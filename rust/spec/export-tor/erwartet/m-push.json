@@ -1,0 +1,52 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "sauber",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  },
+  {
+   "name": "verboten",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 1,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.sperrliste",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/lib.rs",
+     "zeile": 1,
+     "art": "name",
+     "eintrag": 3
+    }
+   ],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\nwb-export-tor: et.agentendatei\n"
+  },
+  {
+   "name": "url-mit-nutzer",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  }
+ ],
+ "gemessen": [
+  "sauber: Kopf von z2 ist der neue Commit",
+  "verboten: Kopf von z2 bleibt unveraendert"
+ ]
+}

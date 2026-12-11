@@ -34,11 +34,11 @@ use std::process::Command;
 
 use crate::beschreibung::{
     Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
-    GAST_ANFORDERN_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER, HARNESS_COPILOT,
-    HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS,
-    OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE,
-    OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD, PI_UMGEBUNG,
-    WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
+    GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER,
+    HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_HEIM_GITIGNORE,
+    OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE,
+    OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND,
+    ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
 };
 use crate::fehler::Fehler;
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
@@ -157,6 +157,10 @@ fn anker() -> [String; 4] {
 const TMP_BYTES: u64 = 256 * 1024 * 1024;
 /// Size of the private `/run` and of the private home.
 pub(crate) const KLEIN_BYTES: u64 = 16 * 1024 * 1024;
+
+/// The size of each tmpfs of [`crate::KETTEN`]. `pi` writes into its folder `mcp.log` and, past 5 MiB, `mcp.log.1`, besides
+/// small files and locks (read in pi 1.7.0); its conversation is a mount of its own and does not count.
+const KETTE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Switches every profile must carry.
 const PFLICHT: [&str; 10] = [
@@ -376,6 +380,9 @@ fn felder_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     if b.anfordern_socket.as_deref().is_some_and(|p| !normal(p)) {
         return Err(ungueltig("anfordern_socket"));
     }
+    if b.gate_socket.as_deref().is_some_and(|p| !normal(p)) {
+        return Err(ungueltig("gate_socket"));
+    }
     if let Some(w) = &b.lokal_weiter {
         if b.modell_socket.is_none() {
             return Err(ungueltig("lokal_weiter without modell_socket"));
@@ -472,6 +479,7 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     quellen.extend(b.programmordner.iter().map(PathBuf::as_path));
     quellen.extend(b.modell_socket.as_deref());
     quellen.extend(b.anfordern_socket.as_deref());
+    quellen.extend(b.gate_socket.as_deref());
     quellen.extend(b.lokal_weiter.as_deref());
     quellen.extend(b.dateien.iter().map(|d| d.quelle.as_path()));
     quellen.extend(b.daten.iter().map(|d| d.quelle.as_path()));
@@ -502,6 +510,7 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     let sockel: Vec<&Path> = std::iter::once(b.such_socket.as_path())
         .chain(b.modell_socket.as_deref())
         .chain(b.anfordern_socket.as_deref())
+        .chain(b.gate_socket.as_deref())
         .chain(b.cloud.iter().map(|c| c.weiterreicher.as_path()))
         .collect();
     if sockel
@@ -701,6 +710,7 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     }
     let zustand_ziel = text(&gast_pfad(&b.heim, &b.zustand.name));
     zeichen(&mut k, &["--bind", &text(&b.zustand.host), &zustand_ziel]);
+    ketten_binden(&mut k, b);
     // only the conversation passes from one session to the next, at its fixed place inside the empty state folder
     if let (Some(g), Some(ort)) = (&b.zustand.gespraech, gespraech_ort(&b.harness)) {
         let ziel = text(&gast_pfad(&gast_pfad(&b.heim, &b.zustand.name), ort));
@@ -715,6 +725,59 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     k
 }
 
+/// The folders of [`crate::KETTEN`] of the harness, right after the state folder and before every mount inside them: each
+/// that is not the state folder becomes a tmpfs of its own (mode 0700, [`KETTE_BYTES`]), so it is a mount point.
+fn ketten_binden(k: &mut Vec<String>, b: &Beschreibung) {
+    let zustand_ziel = gast_pfad(&b.heim, &b.zustand.name);
+    let groesse = KETTE_BYTES.to_string();
+    for ort in crate::ketten(&b.harness) {
+        let ziel = gast_pfad(&b.heim, ort);
+        if ziel != zustand_ziel {
+            zeichen(
+                k,
+                &[
+                    "--size",
+                    &groesse,
+                    "--perms",
+                    "0700",
+                    "--tmpfs",
+                    &text(&ziel),
+                ],
+            );
+        }
+    }
+}
+
+/// The check of [`ketten_binden`] in the text: each folder of [`crate::KETTEN`] of the harness is the place of a `--tmpfs`
+/// or of a `--bind`, and that comes before every other mount, link or folder inside it.
+fn ketten_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Fehler> {
+    for ort in crate::ketten(harness) {
+        let ziel = gast_pfad(heim, ort);
+        let ist = |i: usize, option: &str| {
+            kopf[i] == option && kopf.get(i + 1).is_some_and(|z| Path::new(z) == ziel)
+        };
+        let ist_bind =
+            |i: usize| kopf[i] == "--bind" && kopf.get(i + 2).is_some_and(|z| Path::new(z) == ziel);
+        let Some(stelle) = (0..kopf.len()).find(|&i| ist(i, "--tmpfs") || ist_bind(i)) else {
+            return Err(Fehler::Verboten(
+                "a folder above a protected place is no mount point",
+            ));
+        };
+        let darin = kopf[..stelle]
+            .windows(2)
+            .any(|w| BAUEND.contains(&w[0].as_str()) && innerhalb(Path::new(&w[1]), &ziel))
+            || kopf[..stelle].windows(3).any(|w| {
+                EINBINDUNGEN.contains(&w[0].as_str()) && innerhalb(Path::new(&w[2]), &ziel)
+            });
+        if darin {
+            return Err(Fehler::Verboten(
+                "a folder above a protected place is no mount point",
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// The read-only binds after the working folder: sockets, files, package, cloud part and data files, in this order.
 fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
     zeichen(k, &["--ro-bind", &text(&b.such_socket), GAST_SUCH_SOCKET]);
@@ -723,6 +786,9 @@ fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
     }
     if let Some(anfordern) = &b.anfordern_socket {
         zeichen(k, &["--ro-bind", &text(anfordern), GAST_ANFORDERN_SOCKET]);
+    }
+    if let Some(gate) = &b.gate_socket {
+        zeichen(k, &["--ro-bind", &text(gate), GAST_GATE_SOCKET]);
     }
     if let Some(weiter) = &b.lokal_weiter {
         zeichen(k, &["--ro-bind", &text(weiter), GAST_WEITER]);
@@ -1084,6 +1150,7 @@ pub(crate) fn kopf_pruefen(
     daten_text_pruefen(kopf, harness)?;
     module_pruefen(kopf, heim)?;
     opencode_heim_pruefen(kopf, heim, harness)?;
+    ketten_pruefen(kopf, heim, harness)?;
     let nutzer = format!("/run/user/{uid}");
     if stelle("--tmpfs", &text(heim)).is_none() {
         return Err(fehlt("home is not a private tmpfs"));

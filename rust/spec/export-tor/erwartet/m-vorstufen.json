@@ -1,0 +1,48 @@
+{
+ "seite": "mensch",
+ "schritte": [
+  {
+   "name": "hookordner-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hook_fehlt",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hook_fehlt\"}\n"
+  },
+  {
+   "name": "hook-json-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookordner_schreibbar\"}\n"
+  },
+  {
+   "name": "hookpfad-anders",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookpfad_falsch",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.hookpfad_falsch\"}\n"
+  },
+  {
+   "name": "quelle-unbekannt",
+   "rc": 65,
+   "entscheidung": "abgelehnt",
+   "code": "et.eingabe",
+   "funde": [],
+   "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"et.eingabe\"}\n"
+  },
+  {
+   "name": "alles-gut",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": [],
+   "stderr": "wb-export-tor: push {kopf} refs/heads/feature/x https://git.example.invalid/team/produkt.git\n"
+  }
+ ],
+ "gemessen": [
+  "Kein abgelehnter Schritt aendert z2"
+ ]
+}

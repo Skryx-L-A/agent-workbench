@@ -607,7 +607,7 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
             let z: Ausroller =
                 serde_json::from_value(fu["lage"]["zustand_ausroller"].clone()).expect("state");
             let a = args(fu["handlung"].get("argumente"));
-            let erg = ausroller::ausrollen(&mut platt, krypto.signaturen(), &a, &z);
+            let erg = ausroller::ausrollen(&mut platt, krypto.signaturen(), &a, Some(&z));
             let fest = umgebung_vertrag(platt.system);
             (
                 json!({
@@ -616,9 +616,9 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
                     "aufrufe": platt.aufrufe.iter().map(|a| a.programm).collect::<Vec<_>>(),
                     "umgebung_fest": platt.aufrufe.iter().all(|a| umgebung_text(a.umgebung) == fest),
                     "zeilen": erg.zeilen.iter().map(anker::zeilen::Zeile::kurz).collect::<Vec<_>>(),
-                    "laufend": erg.zustand.laufend.kern_fassung,
-                    "vorgaenger": erg.zustand.vorgaenger.as_ref().map(|v| v.kern_fassung),
-                    "hoechste_fassung": erg.zustand.hoechste_fassung,
+                    "laufend": erg.zustand.as_ref().expect("state").laufend.kern_fassung,
+                    "vorgaenger": erg.zustand.as_ref().expect("state").vorgaenger.as_ref().map(|v| v.kern_fassung),
+                    "hoechste_fassung": erg.zustand.as_ref().expect("state").hoechste_fassung,
                 }),
                 None,
             )

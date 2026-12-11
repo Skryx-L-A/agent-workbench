@@ -1,7 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, argv_ergaenzen, datei_gut, sha_form_gut, vorlauf_gut,
+    COPILOT_POLICY_VORLAGE, Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, argv_ergaenzen,
+    copilot_policy_mit_kanal, datei_gut, sha_form_gut, vorlauf_gut,
 };
 
 fn w(a: &[&str]) -> Vec<String> {
@@ -241,6 +242,45 @@ fn the_sha256_of_the_pi_shell_is_that_of_its_file_and_of_the_lists() {
         assert_eq!(zeilen.len(), 1, "{liste}: {zeilen:?}");
         assert!(zeilen[0].ends_with(&eintrag), "{liste}: {}", zeilen[0]);
     }
+}
+
+/// The template of the policy of copilot in this crate is the file of the Linux package byte for byte.
+#[test]
+fn the_template_of_the_copilot_policy_is_the_file_of_the_package() {
+    let pfad = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .join("paket")
+        .join("ubuntu-26.04-x64")
+        .join("copilot-policy-wb-gate.json");
+    let datei =
+        std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+    assert_eq!(COPILOT_POLICY_VORLAGE, datei);
+}
+
+/// Contract 1, "Meldekanal des Gate", point 3: the template with `, "--melden", "/run/brain/gate.sock"` after the last
+/// member of each `args`, and nothing else changed.
+#[test]
+fn the_policy_with_the_channel_is_the_template_with_the_three_insertions() {
+    let einfuegung = ", \"--melden\", \"/run/brain/gate.sock\"";
+    let mut erwartet = COPILOT_POLICY_VORLAGE.to_owned();
+    for ereignis in ["start", "vor", "nach"] {
+        let alt = format!("\"--ereignis\", \"{ereignis}\"]");
+        assert_eq!(erwartet.matches(&alt).count(), 1, "{ereignis}");
+        erwartet = erwartet.replace(
+            &alt,
+            &format!("\"--ereignis\", \"{ereignis}\"{einfuegung}]"),
+        );
+    }
+    let text = copilot_policy_mit_kanal();
+    assert_eq!(text, erwartet);
+    assert_eq!(text.matches(einfuegung).count(), 3);
+    assert_eq!(
+        text.len(),
+        COPILOT_POLICY_VORLAGE.len() + 3 * einfuegung.len()
+    );
+    // the same text with the three insertions taken out again is the template
+    assert_eq!(text.replace(einfuegung, ""), COPILOT_POLICY_VORLAGE);
 }
 
 /// The sha256 of the recall shell of `pi` is that of its source file and that of its line in both positive lists of the

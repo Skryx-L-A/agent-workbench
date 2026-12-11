@@ -1,0 +1,13 @@
+{
+ "antwort": {
+  "ok": true,
+  "ergebnis": "abgebrochen",
+  "kennung": "as-1799999000000-1"
+ },
+ "zeilen": [
+  "kern.abgelehnt:anker.abgebrochen"
+ ],
+ "zustand": {
+  "bestaetigt_teile": "550524e063f416bb4bc14b372380196018da470b471a0c651f44ed11e5ced36d"
+ }
+}

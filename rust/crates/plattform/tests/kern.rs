@@ -248,6 +248,7 @@ fn gefunden((schluessel, f): &(Kennung, Filter)) -> Gefunden {
             Wert::Paket(s) => Some(s.clone()),
             _ => None,
         }),
+        form: wfp::form_von(f.schicht(), &f.bedingungen),
     }
 }
 

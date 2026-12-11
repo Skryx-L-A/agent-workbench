@@ -559,7 +559,7 @@ const AUFRUFER_STELLE: [&str; 6] = ["kern", "hub", "mensch", "agent", "takt", "u
 
 /// The operations whose refusal is a line `vorgang.abgelehnt` (contract 6, section 4). A refused
 /// `sitzung.starten` is a line `sitzung.abgelehnt`, so its name never stands in this field.
-const VORGAENGE_STELLE: [&str; 8] = [
+const VORGAENGE_STELLE: [&str; 9] = [
     "mcp.anfragen",
     "mcp.entscheiden",
     "mcp.einloesen",
@@ -568,6 +568,7 @@ const VORGAENGE_STELLE: [&str; 8] = [
     "ablauf.pruefen",
     "person.pseudonym",
     "worker.anfordern",
+    "entwurf.abnehmen",
 ];
 
 /// The results of a line `mcp.schreibaufruf` (contract 6, section 7.1).
@@ -681,6 +682,31 @@ pub(super) fn vorgang_form(map: &Map<String, Value>) -> bool {
         && text("aufrufer").is_some_and(|a| AUFRUFER_STELLE.contains(&a))
         && text("grund").is_some_and(schluessel_ok)
         && text("vorgang").is_some_and(|v| VORGAENGE_STELLE.contains(&v))
+        && text("vorher").is_some_and(ist_sha256)
+        && text("zeit").is_some_and(zeit_muster)
+}
+
+/// The fields of a line `entwurf.abgenommen` (contract 5, section 6.12).
+const ENTWURF_FELDER: [&str; 7] = [
+    "aktionsname",
+    "ergebnis",
+    "fassung",
+    "handelnd",
+    "inhalt",
+    "vorher",
+    "zeit",
+];
+
+/// The line is a closed `entwurf.abgenommen` line of version 2 (contract 5, section 6.12): seven fields, the human only
+/// as a pseudonym, the result only as its sha256.
+pub(super) fn entwurf_form(map: &Map<String, Value>) -> bool {
+    let text = |schluessel: &str| map.get(schluessel).and_then(Value::as_str);
+    felder_genau(map, &ENTWURF_FELDER)
+        && text("aktionsname") == Some("entwurf.abgenommen")
+        && text("ergebnis") == Some("abgenommen")
+        && map.get("fassung").and_then(Value::as_u64) == Some(2)
+        && text("handelnd").is_some_and(ist_pseudonym)
+        && text("inhalt").is_some_and(ist_sha256)
         && text("vorher").is_some_and(ist_sha256)
         && text("zeit").is_some_and(zeit_muster)
 }
@@ -889,7 +915,7 @@ const REGISTER_FREMD: [&str; 18] = [
 
 /// Whether a line of a closed kind (`ausgabe.gesperrt`, `kanal.abgewiesen`, `probelauf.zaehlung`, `suche.rueckfall`,
 /// `ordnermarke.geloest`, `ordnermarke.gesenkt`, `person.geloescht`, `person.auskunft`, `modellweg.aufruf`,
-/// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`, `lauf.harness`,
+/// `mcp.schreibaufruf`, `sitzung.gestartet`, `sitzung.abgelehnt`, `vorgang.abgelehnt`, `entwurf.abgenommen`, `lauf.harness`,
 /// `regel.geaendert`, `regel.abgelehnt`) has the closed form of
 /// version 2, and whether a line of version 2 carries a kind of the register at all (contract 5, section 3,
 /// decision of the operator, 23.11.2026: fail closed for version 2). A line of version 1g or 1s comes here with `fassung_2`
@@ -907,8 +933,13 @@ pub(super) fn zeilenart_ok(map: &Map<String, Value>, fassung_2: bool) -> bool {
         Some("mcp.schreibaufruf") => fassung_2 && schreibaufruf_form(map),
         Some("sitzung.gestartet" | "sitzung.abgelehnt") => fassung_2 && sitzung_form(map),
         Some("vorgang.abgelehnt") => fassung_2 && vorgang_form(map),
+        Some("entwurf.abgenommen") => fassung_2 && entwurf_form(map),
         Some("lauf.harness") => fassung_2 && harness_form(map),
         Some("regel.geaendert" | "regel.abgelehnt") => fassung_2 && regel_form(map),
+        // the approval anchor (section 6.11)
+        Some(art) if super::ankerzeilen::ARTEN.contains(&art) => {
+            fassung_2 && super::ankerzeilen::anker_form(map)
+        }
         // Register: a version 2 line whose kind contract 5 does not name is `form_falsch`. So a kind with a
         // typo, such as `mcp.schreibaufrufe` with a `vorschau`, no longer passes.
         Some(art) => !fassung_2 || REGISTER_FREMD.contains(&art),
@@ -1143,8 +1174,8 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     use super::{
-        LESE_GRENZE, ZEILE_MAX, harness_form, jahr_monat, modellweg_form, name_ohne_fassung,
-        pfad_feld_ok, regel_form, zeilenart_ok,
+        LESE_GRENZE, ZEILE_MAX, entwurf_form, harness_form, jahr_monat, modellweg_form,
+        name_ohne_fassung, pfad_feld_ok, regel_form, vorgang_form, zeilenart_ok,
     };
 
     /// A line `modellweg.aufruf` of mode 1 with the 15 fields of the closed form.
@@ -1876,5 +1907,79 @@ mod tests {
         assert!(zeilenart_ok(&zeile("halter.anmeldung_uebergeben"), true));
         assert!(!zeilenart_ok(&zeile("halter.anmeldung_uebergebe"), true));
         assert!(zeilenart_ok(&zeile("halter.anmeldung_uebergebe"), false));
+    }
+    /// The line `entwurf.abgenommen` of contract 5, section 6.12, with its seven fields.
+    fn ea() -> Map<String, Value> {
+        let o = json!({
+            "aktionsname": "entwurf.abgenommen",
+            "ergebnis": "abgenommen",
+            "fassung": 2,
+            "handelnd": PS_Z,
+            "inhalt": "e".repeat(64),
+            "vorher": "0".repeat(64),
+            "zeit": "2026-12-08T10:00:00.000Z"
+        });
+        o.as_object().expect("object").clone()
+    }
+
+    /// The closed form of `entwurf.abgenommen`: every field with its form; an eighth field, a missing field and every wrong
+    /// value are `form_falsch`, also through the register.
+    #[test]
+    fn die_zeile_der_abnahme_hat_genau_ihre_form() {
+        assert!(entwurf_form(&ea()));
+        assert!(zeilenart_ok(&ea(), true));
+        assert!(!zeilenart_ok(&ea(), false), "only version 2");
+        assert!(!zeilenart_ok(
+            &mit(ea(), &[("sitzung", json!("s-1"))]),
+            true
+        ));
+        for feld in [
+            "aktionsname",
+            "ergebnis",
+            "fassung",
+            "handelnd",
+            "inhalt",
+            "vorher",
+            "zeit",
+        ] {
+            let mut m = ea();
+            m.remove(feld);
+            assert!(!entwurf_form(&m), "without {feld}");
+        }
+        for (feld, wert) in [
+            ("aktionsname", json!("entwurf.abgenommene")),
+            ("ergebnis", json!("abgelehnt")),
+            ("fassung", json!(3)),
+            ("handelnd", json!("anna")),
+            ("handelnd", Value::Null),
+            ("inhalt", json!("E".repeat(64))),
+            ("inhalt", json!("e".repeat(63))),
+            ("vorher", json!("x")),
+            ("zeit", json!("2026-12-08T10:00:00Z")),
+        ] {
+            assert!(
+                !entwurf_form(&mit(ea(), &[(feld, wert.clone())])),
+                "{feld} {wert}"
+            );
+        }
+        // a neighbouring kind outside the register stays `form_falsch` in version 2
+        let nachbar = mit(ea(), &[("aktionsname", json!("entwurf.abgenommene"))]);
+        assert!(!zeilenart_ok(&nachbar, true));
+    }
+
+    /// The refusal of an acceptance names the operation `entwurf.abnehmen`; a name with a typo is `form_falsch`.
+    #[test]
+    fn die_ablehnung_einer_abnahme_nennt_ihren_vorgang() {
+        let va = |vorgang: &str| {
+            json!({"aktionsname": "vorgang.abgelehnt", "anfrage": null, "aufrufer": "agent", "ergebnis": "abgelehnt",
+                   "fassung": 2, "grund": "stelle.aufrufer_nicht_erlaubt", "vorgang": vorgang,
+                   "vorher": "0".repeat(64), "zeit": "2026-12-08T10:00:00.000Z"})
+            .as_object()
+            .expect("object")
+            .clone()
+        };
+        assert!(vorgang_form(&va("entwurf.abnehmen")));
+        assert!(vorgang_form(&va("worker.anfordern")));
+        assert!(!vorgang_form(&va("entwurf.abnahme")));
     }
 }

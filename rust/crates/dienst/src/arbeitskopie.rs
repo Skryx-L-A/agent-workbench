@@ -8,6 +8,9 @@
 //! the mode 0600). New bytes go into a side file made exclusively with mode 0600, `fsync`, `rename` onto the file and `fsync` of the
 //! folder; a failed step removes the side file over the folder's descriptor.
 
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
+
 use regelebenen::Stand;
 
 use crate::starten::Abgelehnt;
@@ -77,27 +80,108 @@ pub(crate) fn eigene_person(
     }
 }
 
+/// The three steps of the system of the working copy (the seam of the core, [`anwenden_kern`]; the seam of its tests).
+pub(crate) trait Ablage {
+    /// The checked folder of the file, held while the file is read and replaced.
+    type Ordner;
+
+    /// The folder of the file, checked. `Ok(None)`: a folder of the path is missing.
+    ///
+    /// # Errors
+    /// [`DATEI_UNSICHER`]: a link, no folder, or a refusal other than a missing folder.
+    fn ordner_oeffnen(&mut self, ordner: &Path) -> Result<Option<Self::Ordner>, &'static str>;
+
+    /// The file `name` in `ordner`, checked; its bytes up to one byte over the bound of 65 536. `Ok(None)`: the file is missing.
+    ///
+    /// # Errors
+    /// [`DATEI_UNSICHER`]: a link, no regular file, another owner or other rights, or a refusal other than a missing file.
+    fn datei_lesen(
+        &mut self,
+        ordner: &Self::Ordner,
+        name: &OsStr,
+    ) -> Result<Option<Vec<u8>>, &'static str>;
+
+    /// Writes `roh` into the side file `neben`, renames it onto `name` and flushes; a failed step removes the side file.
+    ///
+    /// # Errors
+    /// [`DATEI_SCHREIBEN`]: a step failed; the old file stays.
+    fn ersetzen(
+        &mut self,
+        ordner: &Self::Ordner,
+        name: &OsStr,
+        neben: &OsStr,
+        roh: &[u8],
+    ) -> Result<(), &'static str>;
+}
+
+/// The steps of the working copy over a system [`Ablage`]: the same for Unix and Windows. `Ok(true)`: new bytes were written;
+/// `Ok(false)`: nothing was written.
+///
+/// # Errors
+/// The code of point 7 of the Nachtrag; the file stays unchanged.
+pub(crate) fn anwenden_kern<A: Ablage>(
+    a: &mut A,
+    pfad: &str,
+    stand: &Stand,
+    wer: Option<&str>,
+) -> Result<bool, &'static str> {
+    let p = Path::new(pfad);
+    let (Some(ordner), Some(name)) = (p.parent(), p.file_name()) else {
+        return Err(DATEI_UNSICHER);
+    };
+    // point 4: a missing file (a missing folder of the path or a missing file) starts nothing anyway, every start is
+    // `einst_unlesbar` (DI12); no error of the service
+    let Some(ordner) = a.ordner_oeffnen(ordner)? else {
+        return Ok(false);
+    };
+    // a file over the bound arrives with one byte more than the bound; the reader of contract 2 refuses it (DI12 point 3): an
+    // invalid file, point 2b
+    let Some(roh) = a.datei_lesen(&ordner, name)? else {
+        return Ok(false);
+    };
+    // The person of the file is that of the service's own account (`eigene_person`); without one the field `herabstufen` of a
+    // file of version 3 is written with `an: false` (contract `regelebenen` 15.14, fail closed). alt: "The person of the file is
+    // not known to the service at its start: no pseudonym".
+    let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand, wer) {
+        Ok(neu) => neu,
+        // point 2a: a file of version 1 has no block `harness`, `effort` or `netzziele` (contract 2), nothing to narrow;
+        // point 2b: a file the reader of contract 2 refuses starts nothing anyway, every start is `einst_unlesbar` (DI12).
+        // Neither is an error of the service: nothing written, no field in the state.
+        Err(
+            regelebenen::einstellungsdatei::Dateifehler::Fassung(_)
+            | regelebenen::einstellungsdatei::Dateifehler::Eingabe(_),
+        ) => return Ok(false),
+        Err(f) => return Err(f.code()),
+    };
+    if neu == roh {
+        return Ok(false);
+    }
+    let mut neben = OsString::from(".");
+    neben.push(name);
+    neben.push(format!(".neu.{}", std::process::id()));
+    a.ersetzen(&ordner, name, &neben, &neu)?;
+    Ok(true)
+}
+
 /// Applies the loader to the file `pfad` with the levels `stand` and the person `wer` of the file ([`eigene_person`]). `Ok(true)`:
 /// new bytes were written; `Ok(false)`: the loader gave the same bytes, and nothing was written (inode and time of change stay).
 ///
 /// # Errors
-/// The code of point 7 of the Nachtrag; the file stays unchanged. Under Windows the working copy is not built yet:
-/// [`DATEI_SCHREIBEN`] (fail closed).
+/// The code of point 7 of the Nachtrag; the file stays unchanged.
 pub(crate) fn anwenden(pfad: &str, stand: &Stand, wer: Option<&str>) -> Result<bool, &'static str> {
     #[cfg(unix)]
     {
         unix::anwenden_mit(pfad, stand, wer, crate::sys::euid(), &unix::umbenennen)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = (pfad, stand, wer);
-        Err(DATEI_SCHREIBEN)
+        crate::sys::arbeitskopie_anwenden(pfad, stand, wer)
     }
 }
 
 #[cfg(unix)]
 mod unix {
-    use std::ffi::{OsStr, OsString};
+    use std::ffi::OsStr;
     use std::io::{Read, Write};
     use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
     use std::os::unix::ffi::OsStrExt;
@@ -107,7 +191,7 @@ mod unix {
     use rustix::fs::{AtFlags, FileType, Mode, OFlags};
     use rustix::io::Errno;
 
-    use super::{DATEI_SCHREIBEN, DATEI_UNSICHER};
+    use super::{Ablage, DATEI_SCHREIBEN, DATEI_UNSICHER, anwenden_kern};
 
     /// The bound of the settings file, the same as for reading it at a start (contract `dienst`, DI12 point 3, 65 536 bytes).
     const EINST_MAX: u64 = 65_536;
@@ -221,6 +305,40 @@ mod unix {
         rustix::fs::fsync(ordner).map_err(|_| DATEI_SCHREIBEN)
     }
 
+    /// The system of the working copy under Unix: descriptors, `openat` and `renameat`.
+    struct UnixAblage<'a> {
+        eigner: u32,
+        umbenennen: &'a Umbenennen,
+    }
+
+    impl Ablage for UnixAblage<'_> {
+        type Ordner = OwnedFd;
+
+        fn ordner_oeffnen(&mut self, ordner: &Path) -> Result<Option<OwnedFd>, &'static str> {
+            ordner_oeffnen(ordner)
+        }
+
+        fn datei_lesen(
+            &mut self,
+            ordner: &OwnedFd,
+            name: &OsStr,
+        ) -> Result<Option<Vec<u8>>, &'static str> {
+            datei_lesen(ordner.as_fd(), name, self.eigner)
+        }
+
+        fn ersetzen(
+            &mut self,
+            ordner: &OwnedFd,
+            name: &OsStr,
+            neben: &OsStr,
+            roh: &[u8],
+        ) -> Result<(), &'static str> {
+            // a name with a byte of the form of a path is never made: `name` comes from `file_name`, the rest is fixed
+            debug_assert!(!neben.as_bytes().contains(&b'/'));
+            ersetzen(ordner.as_fd(), name, neben, roh, self.umbenennen)
+        }
+    }
+
     /// [`super::anwenden`] with the owner `eigner` the file must have and the step `umbenennen` (the seams of the tests).
     pub(super) fn anwenden_mit(
         pfad: &str,
@@ -229,44 +347,304 @@ mod unix {
         eigner: u32,
         umbenennen: &Umbenennen,
     ) -> Result<bool, &'static str> {
-        let p = Path::new(pfad);
-        let (Some(ordner), Some(name)) = (p.parent(), p.file_name()) else {
-            return Err(DATEI_UNSICHER);
+        anwenden_kern(&mut UnixAblage { eigner, umbenennen }, pfad, stand, wer)
+    }
+}
+
+/// The cases the tests of the core and of the system share.
+#[cfg(test)]
+pub(crate) mod fall {
+    use regelebenen::Stand;
+    use serde_json::{Map, Value, json};
+
+    /// The demonstration file of contract 2 (version 2).
+    pub(crate) const VORFUEHRUNG: &str =
+        include_str!("../../../spec/einstellungen/vorfuehrung.json");
+
+    /// The limits of the block `effort` of the tests (the demonstration file has no block `effort`).
+    pub(crate) fn grenzen() -> Value {
+        json!([{"harness": "claude", "klasse": "internal", "erlaubt": ["low", "high"]}])
+    }
+
+    /// The demonstration file with the block `effort` of [`grenzen`].
+    pub(crate) fn mit_effort() -> Vec<u8> {
+        let mut datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        datei["effort"] = json!({ "grenzen": grenzen() });
+        serde_json::to_vec_pretty(&datei).expect("bytes")
+    }
+
+    /// The state with the values of the level `firma` that keep [`mit_effort`] as it is: its block `effort` and both options on.
+    pub(crate) fn stand_wie_vorfuehrung() -> Stand {
+        let datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        let klassen = datei["klassen"]
+            .as_array()
+            .expect("classes")
+            .iter()
+            .map(|k| k.as_str().expect("class").to_owned())
+            .collect();
+        let mut firma = Map::new();
+        firma.insert("effort.grenzen".to_owned(), grenzen());
+        firma.insert("optionen.copilot_ohne_rueckfrage".to_owned(), json!(true));
+        firma.insert("optionen.copilot_telemetrie".to_owned(), json!(true));
+        let mut s = Stand {
+            klassen,
+            ..Stand::default()
         };
-        // point 4: a missing file (ENOENT at the file or a folder of the path) starts nothing anyway, every start is
-        // `einst_unlesbar` (DI12); no error of the service
-        let Some(ordner) = ordner_oeffnen(ordner)? else {
-            return Ok(false);
-        };
-        // a file over the bound arrives with one byte more than the bound; the reader of contract 2 refuses it (DI12 point 3): an
-        // invalid file, point 2b
-        let Some(roh) = datei_lesen(ordner.as_fd(), name, eigner)? else {
-            return Ok(false);
-        };
-        // The person of the file is that of the service's own account (`eigene_person`); without one the field `herabstufen` of a
-        // file of version 3 is written with `an: false` (contract `regelebenen` 15.14, fail closed). alt: "The person of the file is
-        // not known to the service at its start: no pseudonym".
-        let neu = match regelebenen::einstellungsdatei::schreiben(&roh, stand, wer) {
-            Ok(neu) => neu,
-            // point 2a: a file of version 1 has no block `harness`, `effort` or `netzziele` (contract 2), nothing to narrow;
-            // point 2b: a file the reader of contract 2 refuses starts nothing anyway, every start is `einst_unlesbar` (DI12).
-            // Neither is an error of the service: nothing written, no field in the state.
-            Err(
-                regelebenen::einstellungsdatei::Dateifehler::Fassung(_)
-                | regelebenen::einstellungsdatei::Dateifehler::Eingabe(_),
-            ) => return Ok(false),
-            Err(f) => return Err(f.code()),
-        };
-        if neu == roh {
-            return Ok(false);
+        s.werte.firma = firma;
+        s
+    }
+
+    /// [`mit_effort`] as the loader writes it with [`stand_wie_vorfuehrung`]: the same content in canonical bytes.
+    pub(crate) fn kanonisch() -> Vec<u8> {
+        regelebenen::einstellungsdatei::schreiben(&mit_effort(), &stand_wie_vorfuehrung(), None)
+            .expect("canonical")
+    }
+
+    /// [`mit_effort`] with spaces to `laenge` bytes: before its closing brace (`innen`) or after it. Each byte matters within
+    /// the bound; after the bound the first 65 536 bytes alone are still a valid file.
+    pub(crate) fn gepolstert(laenge: usize, innen: bool) -> Vec<u8> {
+        let mut roh = mit_effort();
+        let polster = vec![b' '; laenge - roh.len()];
+        if innen {
+            let klammer = roh.pop();
+            assert_eq!(klammer, Some(b'}'));
+            roh.extend(polster);
+            roh.push(b'}');
+        } else {
+            roh.extend(polster);
         }
-        let mut neben = OsString::from(".");
-        neben.push(name);
-        neben.push(format!(".neu.{}", std::process::id()));
-        // a name with a byte of the form of a path is never made: `name` comes from `file_name`, the rest is fixed
-        debug_assert!(!neben.as_bytes().contains(&b'/'));
-        ersetzen(ordner.as_fd(), name, &neben, &neu, umbenennen)?;
-        Ok(true)
+        assert_eq!(roh.len(), laenge);
+        roh
+    }
+}
+
+/// The tests of the core [`anwenden_kern`] over a recording stand-in of the system (under every system).
+#[cfg(test)]
+mod kern_tests {
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    use regelebenen::Stand;
+    use regelebenen::einstellungsdatei::HERABSTUFEN;
+    use serde_json::{Value, json};
+
+    use super::fall::{VORFUEHRUNG, gepolstert, kanonisch, mit_effort, stand_wie_vorfuehrung};
+    use super::{Ablage, DATEI_SCHREIBEN, DATEI_UNSICHER, anwenden_kern};
+
+    type Antwort<T> = Result<T, &'static str>;
+    /// What the core gave to `ersetzen`: name, side name and bytes.
+    type Ersatz = (String, String, Vec<u8>);
+
+    /// The stand-in: it answers as set and records every call.
+    struct Attrappe {
+        ordner: Antwort<Option<()>>,
+        datei: Antwort<Option<Vec<u8>>>,
+        ersetzen: Antwort<()>,
+        /// The calls in order: `ordner <path>`, `datei <name>`, `ersetzen`.
+        aufrufe: Vec<String>,
+        /// The arguments of `ersetzen`: name, side name and bytes.
+        ersetzt: Vec<Ersatz>,
+    }
+
+    impl Attrappe {
+        /// A stand-in whose folder is there and whose file holds `roh`.
+        fn mit(roh: &[u8]) -> Self {
+            Self {
+                ordner: Ok(Some(())),
+                datei: Ok(Some(roh.to_vec())),
+                ersetzen: Ok(()),
+                aufrufe: Vec::new(),
+                ersetzt: Vec::new(),
+            }
+        }
+    }
+
+    impl Ablage for Attrappe {
+        type Ordner = ();
+
+        fn ordner_oeffnen(&mut self, ordner: &Path) -> Antwort<Option<()>> {
+            self.aufrufe.push(format!("ordner {}", ordner.display()));
+            self.ordner
+        }
+
+        fn datei_lesen(&mut self, (): &(), name: &OsStr) -> Antwort<Option<Vec<u8>>> {
+            self.aufrufe
+                .push(format!("datei {}", name.to_string_lossy()));
+            self.datei.clone()
+        }
+
+        fn ersetzen(&mut self, (): &(), name: &OsStr, neben: &OsStr, roh: &[u8]) -> Antwort<()> {
+            self.aufrufe.push("ersetzen".to_owned());
+            self.ersetzt.push((
+                name.to_string_lossy().into_owned(),
+                neben.to_string_lossy().into_owned(),
+                roh.to_vec(),
+            ));
+            self.ersetzen
+        }
+    }
+
+    const PFAD: &str = "/wo/ordner/einst.json";
+
+    #[test]
+    fn kern_missing_folder_writes_nothing() {
+        let mut a = Attrappe::mit(&mit_effort());
+        a.ordner = Ok(None);
+        assert_eq!(
+            anwenden_kern(&mut a, PFAD, &Stand::default(), None),
+            Ok(false)
+        );
+        assert_eq!(a.aufrufe, ["ordner /wo/ordner"]);
+    }
+
+    #[test]
+    fn kern_missing_file_writes_nothing() {
+        let mut a = Attrappe::mit(&mit_effort());
+        a.datei = Ok(None);
+        assert_eq!(
+            anwenden_kern(&mut a, PFAD, &Stand::default(), None),
+            Ok(false)
+        );
+        assert_eq!(a.aufrufe, ["ordner /wo/ordner", "datei einst.json"]);
+    }
+
+    #[test]
+    fn kern_same_bytes_call_no_replace() {
+        let mut a = Attrappe::mit(&kanonisch());
+        assert_eq!(
+            anwenden_kern(&mut a, PFAD, &stand_wie_vorfuehrung(), None),
+            Ok(false)
+        );
+        assert_eq!(a.aufrufe, ["ordner /wo/ordner", "datei einst.json"]);
+        assert_eq!(a.ersetzt, Vec::<Ersatz>::new());
+    }
+
+    #[test]
+    fn kern_version_1_and_invalid_file_call_no_replace() {
+        let fall: Value = serde_json::from_str(include_str!(
+            "../../../spec/einstellungen/faelle/gueltig-fassung-1.json"
+        ))
+        .expect("case");
+        let fassung_1 = fall["text"].as_str().expect("text").as_bytes().to_vec();
+        for (name, roh) in [
+            ("fassung 1", fassung_1),
+            ("form", br#"{"fassung": 1, "routen": 5}"#.to_vec()),
+            ("null", b"null".to_vec()),
+            ("gross", gepolstert(65_537, false)),
+        ] {
+            let mut a = Attrappe::mit(&roh);
+            assert_eq!(
+                anwenden_kern(&mut a, PFAD, &stand_wie_vorfuehrung(), None),
+                Ok(false),
+                "{name}"
+            );
+            assert!(a.ersetzt.is_empty(), "{name}");
+            assert_eq!(a.aufrufe.len(), 2, "{name}");
+        }
+    }
+
+    #[test]
+    fn kern_loader_error_passes_its_code() {
+        let mut stand = stand_wie_vorfuehrung();
+        stand.werte.firma.insert(
+            "effort.grenzen".to_owned(),
+            json!([{"harness": "claude", "klasse": "gibt-es-nicht", "erlaubt": ["low"]}]),
+        );
+        let mut a = Attrappe::mit(&mit_effort());
+        assert_eq!(
+            anwenden_kern(&mut a, PFAD, &stand, None),
+            Err("ebenen.firmenwert_ungueltig")
+        );
+        assert_eq!(a.ersetzt, Vec::<Ersatz>::new());
+    }
+
+    #[test]
+    fn kern_new_bytes_go_with_the_side_name() {
+        let mut a = Attrappe::mit(VORFUEHRUNG.as_bytes());
+        let stand = Stand::default();
+        assert_eq!(anwenden_kern(&mut a, PFAD, &stand, None), Ok(true));
+        let erwartet =
+            regelebenen::einstellungsdatei::schreiben(VORFUEHRUNG.as_bytes(), &stand, None)
+                .expect("loader");
+        assert_ne!(erwartet, VORFUEHRUNG.as_bytes());
+        assert_eq!(
+            a.ersetzt,
+            [(
+                "einst.json".to_owned(),
+                format!(".einst.json.neu.{}", std::process::id()),
+                erwartet
+            )]
+        );
+        assert_eq!(
+            a.aufrufe,
+            ["ordner /wo/ordner", "datei einst.json", "ersetzen"]
+        );
+    }
+
+    #[test]
+    fn kern_errors_of_the_seam_pass_unchanged() {
+        for fehler in [DATEI_UNSICHER, DATEI_SCHREIBEN] {
+            let mut a = Attrappe::mit(VORFUEHRUNG.as_bytes());
+            a.ordner = Err(fehler);
+            assert_eq!(
+                anwenden_kern(&mut a, PFAD, &Stand::default(), None),
+                Err(fehler)
+            );
+            assert_eq!(a.aufrufe, ["ordner /wo/ordner"]);
+
+            let mut a = Attrappe::mit(VORFUEHRUNG.as_bytes());
+            a.datei = Err(fehler);
+            assert_eq!(
+                anwenden_kern(&mut a, PFAD, &Stand::default(), None),
+                Err(fehler)
+            );
+            assert_eq!(a.ersetzt, Vec::<Ersatz>::new());
+
+            let mut a = Attrappe::mit(VORFUEHRUNG.as_bytes());
+            a.ersetzen = Err(fehler);
+            assert_eq!(
+                anwenden_kern(&mut a, PFAD, &Stand::default(), None),
+                Err(fehler)
+            );
+            assert_eq!(a.ersetzt.len(), 1);
+        }
+    }
+
+    #[test]
+    fn kern_path_without_parent_or_name_is_unsafe() {
+        for pfad in ["/", ""] {
+            let mut a = Attrappe::mit(VORFUEHRUNG.as_bytes());
+            assert_eq!(
+                anwenden_kern(&mut a, pfad, &Stand::default(), None),
+                Err(DATEI_UNSICHER),
+                "{pfad:?}"
+            );
+            assert!(a.aufrufe.is_empty(), "{pfad:?}: no step of the system");
+        }
+    }
+
+    #[test]
+    fn kern_person_reaches_the_loader() {
+        const PS: &str = "ps_0000000000000000000000000000a001";
+        let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+        drei["fassung"] = json!(3);
+        let roh = serde_json::to_vec(&drei).expect("bytes");
+        let mut stand = stand_wie_vorfuehrung();
+        stand
+            .werte
+            .firma
+            .insert(HERABSTUFEN.to_owned(), json!(true));
+        stand.werte.nutzer.insert(
+            PS.to_owned(),
+            serde_json::from_value(json!({ HERABSTUFEN: true })).expect("map"),
+        );
+        // the person of the file picks the value of the person; without one the field stays off
+        for (wer, an) in [(Some(PS), true), (None, false)] {
+            let mut a = Attrappe::mit(&roh);
+            assert_eq!(anwenden_kern(&mut a, PFAD, &stand, wer), Ok(true));
+            let neu: Value = serde_json::from_slice(&a.ersetzt[0].2).expect("JSON");
+            assert_eq!(neu["herabstufen"], json!({"an": an}), "{wer:?}");
+        }
     }
 }
 
@@ -278,16 +656,16 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use regelebenen::Stand;
-    use serde_json::{Map, Value, json};
+    use serde_json::{Value, json};
 
+    use super::fall::{
+        VORFUEHRUNG, gepolstert, grenzen, kanonisch, mit_effort, stand_wie_vorfuehrung,
+    };
     use super::unix::{anwenden_mit, umbenennen};
     use super::{DATEI_SCHREIBEN, DATEI_UNSICHER, GRUND, ablehnung, eigene_person, eigenes_konto};
     use crate::ebenen::Ebenen;
     use regelebenen::einstellungsdatei::HERABSTUFEN;
     use regelebenen::vorgabe::{self, Vorgabefehler};
-
-    /// The demonstration file of contract 2 (version 2).
-    const VORFUEHRUNG: &str = include_str!("../../../spec/einstellungen/vorfuehrung.json");
 
     /// A throw-away folder 0700 of the test, removed on drop.
     struct Ordner(PathBuf);
@@ -344,62 +722,6 @@ mod tests {
 
     fn text(p: &Path) -> &str {
         p.to_str().expect("utf8")
-    }
-
-    /// The limits of the block `effort` of the tests (the demonstration file has no block `effort`).
-    fn grenzen() -> Value {
-        json!([{"harness": "claude", "klasse": "internal", "erlaubt": ["low", "high"]}])
-    }
-
-    /// The demonstration file with the block `effort` of [`grenzen`].
-    fn mit_effort() -> Vec<u8> {
-        let mut datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
-        datei["effort"] = json!({ "grenzen": grenzen() });
-        serde_json::to_vec_pretty(&datei).expect("bytes")
-    }
-
-    /// The state with the values of the level `firma` that keep [`mit_effort`] as it is: its block `effort` and both options on.
-    fn stand_wie_vorfuehrung() -> Stand {
-        let datei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
-        let klassen = datei["klassen"]
-            .as_array()
-            .expect("classes")
-            .iter()
-            .map(|k| k.as_str().expect("class").to_owned())
-            .collect();
-        let mut firma = Map::new();
-        firma.insert("effort.grenzen".to_owned(), grenzen());
-        firma.insert("optionen.copilot_ohne_rueckfrage".to_owned(), json!(true));
-        firma.insert("optionen.copilot_telemetrie".to_owned(), json!(true));
-        let mut s = Stand {
-            klassen,
-            ..Stand::default()
-        };
-        s.werte.firma = firma;
-        s
-    }
-
-    /// [`mit_effort`] as the loader writes it with [`stand_wie_vorfuehrung`]: the same content in canonical bytes.
-    fn kanonisch() -> Vec<u8> {
-        regelebenen::einstellungsdatei::schreiben(&mit_effort(), &stand_wie_vorfuehrung(), None)
-            .expect("canonical")
-    }
-
-    /// [`mit_effort`] with spaces to `laenge` bytes: before its closing brace (`innen`) or after it. Each byte matters within
-    /// the bound; after the bound the first 65 536 bytes alone are still a valid file.
-    fn gepolstert(laenge: usize, innen: bool) -> Vec<u8> {
-        let mut roh = mit_effort();
-        let polster = vec![b' '; laenge - roh.len()];
-        if innen {
-            let klammer = roh.pop();
-            assert_eq!(klammer, Some(b'}'));
-            roh.extend(polster);
-            roh.push(b'}');
-        } else {
-            roh.extend(polster);
-        }
-        assert_eq!(roh.len(), laenge);
-        roh
     }
 
     #[test]

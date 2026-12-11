@@ -258,7 +258,8 @@ fn h1_orchestrator_cannot_reset_the_anchor_parts_a_human_confirmed() {
     assert_eq!(z.laufend.anker_teile_sha256, x);
     let zurueck = json!({"op": "kern.bestaetigen", "paket": "p3.deb", "bauschein": bauschein(&h('c'), 3, &x), "begruendung": "revert"});
     let r = anfrage(&s, &mut z, &mut e, "orchestrator", t0 + 2000, &zurueck);
-    assert_eq!(r.antwort["code"], "anker.mensch_noetig", "{}", r.antwort);
+    // the parts of the running version, but not the ones a human confirmed: only a human ends the wait (R1)
+    assert_eq!(r.antwort["code"], "anker.teile_ausstehend", "{}", r.antwort);
     // the new parts Y alone are no way either: the running version still names X
     let neu = json!({"op": "kern.bestaetigen", "paket": "p3.deb", "bauschein": bauschein(&h('c'), 3, &y), "begruendung": "y"});
     let r = anfrage(&s, &mut z, &mut e, "orchestrator", t0 + 2100, &neu);
@@ -339,12 +340,12 @@ fn neu1_the_way_back_does_not_reset_the_confirmed_parts() {
     let zurueck =
         json!({"op": "kern.zurueck", "ziel_paket_sha256": h('9'), "begruendung": "zurueck"});
     let r = anfrage(&s, &mut z, &mut e, "orchestrator", t0 + 3000, &zurueck);
-    assert_eq!(r.antwort["code"], "anker.mensch_noetig", "{}", r.antwort);
+    assert_eq!(r.antwort["code"], "anker.teile_ausstehend", "{}", r.antwort);
     assert!(r.ausrollschein.is_none());
     assert_eq!(z.bestaetigt_teile.as_deref(), Some(y.as_str()));
     let revert = json!({"op": "kern.bestaetigen", "paket": "p43.deb", "bauschein": bauschein(&h('c'), 43, &x), "begruendung": "revert"});
     let r = anfrage(&s, &mut z, &mut e, "orchestrator", t0 + 4000, &revert);
-    assert_eq!(r.antwort["code"], "anker.mensch_noetig", "{}", r.antwort);
+    assert_eq!(r.antwort["code"], "anker.teile_ausstehend", "{}", r.antwort);
     // a human may go back: the way back then sets the confirmed parts to those of the predecessor
     let a = anfrage(
         &s,
@@ -453,6 +454,9 @@ fn m2_old_approvals_slips_and_aborts_are_cleaned() {
         kern_fassung: 2,
         ab_ms: 0,
         bis_ms: bis,
+        bauschein: None,
+        setzt_teile: false,
+        teile_vorher: None,
     };
     z.scheine = vec![schein("as-1-1", 100), schein("as-1-2", 101)];
     z.abbrueche = vec!["as-1-1".into(), "as-1-2".into(), "as-1-9".into()];
@@ -665,27 +669,33 @@ fn za() -> Ausroller {
 fn m5_failed_reinstallation_is_70_and_the_slip_is_used() {
     let schein = ausrollschein(&[]);
     let mut p1 = p(schein.clone(), 500, vec![0, 1, 1]);
-    let e = ausroller::ausrollen(&mut p1, &Ed25519, &[] as &[OsString], &za());
+    let e = ausroller::ausrollen(&mut p1, &Ed25519, &[] as &[OsString], Some(&za()));
     assert_eq!((e.exit, e.code), (70, Some(Code::Intern)));
     assert_eq!(p1.aufrufe.len(), 3);
-    assert_eq!(e.zustand.laufend.paket_sha256, h('a'));
-    assert_eq!(e.zustand.verbraucht, ["as-1-1"]);
+    assert_eq!(
+        e.zustand.as_ref().expect("state").laufend.paket_sha256,
+        h('a')
+    );
+    assert_eq!(e.zustand.as_ref().expect("state").verbraucht, ["as-1-1"]);
     assert_eq!(e.zeilen.len(), 1);
     let mut p2 = p(schein.clone(), 600, vec![0, 0]);
-    let e2 = ausroller::ausrollen(&mut p2, &Ed25519, &[] as &[OsString], &e.zustand);
+    let e2 = ausroller::ausrollen(&mut p2, &Ed25519, &[] as &[OsString], e.zustand.as_ref());
     assert_eq!(e2.code, Some(Code::ScheinVerbraucht));
     assert_eq!(p2.aufrufe, []);
     // a red check with a good reinstallation and a failed installer use the slip as well
     for rc in [vec![0, 1, 0], vec![1]] {
         let mut p3 = p(schein.clone(), 500, rc);
-        let e3 = ausroller::ausrollen(&mut p3, &Ed25519, &[] as &[OsString], &za());
-        assert_eq!(e3.zustand.verbraucht, ["as-1-1"]);
+        let e3 = ausroller::ausrollen(&mut p3, &Ed25519, &[] as &[OsString], Some(&za()));
+        assert_eq!(e3.zustand.as_ref().expect("state").verbraucht, ["as-1-1"]);
     }
     // before A10 nothing is used
     let mut p4 = p(schein, 50, vec![]);
-    let e4 = ausroller::ausrollen(&mut p4, &Ed25519, &[] as &[OsString], &za());
+    let e4 = ausroller::ausrollen(&mut p4, &Ed25519, &[] as &[OsString], Some(&za()));
     assert_eq!(e4.code, Some(Code::Wartet));
-    assert_eq!(e4.zustand.verbraucht, Vec::<String>::new());
+    assert_eq!(
+        e4.zustand.as_ref().expect("state").verbraucht,
+        Vec::<String>::new()
+    );
 }
 
 /// M1 at the rollout: a slip of the way back names the running version it started from.
@@ -716,8 +726,14 @@ fn m1_rollout_checks_the_start_of_the_way_back() {
         archiv: vec![],
         verbraucht: vec![],
     };
-    let lauf =
-        |s: Vec<u8>| ausroller::ausrollen(&mut p(s, 500, vec![]), &Ed25519, &[] as &[OsString], &z);
+    let lauf = |s: Vec<u8>| {
+        ausroller::ausrollen(
+            &mut p(s, 500, vec![]),
+            &Ed25519,
+            &[] as &[OsString],
+            Some(&z),
+        )
+    };
     assert_eq!(lauf(zurueck(Some(&h('b')))).code, None);
     assert_eq!(lauf(zurueck(Some(&h('c')))).code, Some(Code::Rueckweg));
     assert_eq!(lauf(zurueck(None)).code, Some(Code::ScheinForm));
@@ -736,7 +752,7 @@ fn n5_the_read_bytes_count() {
     gross.resize(65_537, b' ');
     let mut p1 = p(gross, 500, vec![]);
     p1.groesse = Some(10);
-    let e = ausroller::ausrollen(&mut p1, &Ed25519, &[] as &[OsString], &za());
+    let e = ausroller::ausrollen(&mut p1, &Ed25519, &[] as &[OsString], Some(&za()));
     assert_eq!(e.code, Some(Code::ScheinForm));
     // exactly 65 536 bytes read are still allowed: the slip runs as without the padding
     let mut genau = ausrollschein(&[]);
@@ -745,8 +761,8 @@ fn n5_the_read_bytes_count() {
     p2.groesse = Some(10);
     let mut p3 = p(ausrollschein(&[]), 500, vec![]);
     p3.groesse = Some(10);
-    let e2 = ausroller::ausrollen(&mut p2, &Ed25519, &[] as &[OsString], &za());
-    let e3 = ausroller::ausrollen(&mut p3, &Ed25519, &[] as &[OsString], &za());
+    let e2 = ausroller::ausrollen(&mut p2, &Ed25519, &[] as &[OsString], Some(&za()));
+    let e3 = ausroller::ausrollen(&mut p3, &Ed25519, &[] as &[OsString], Some(&za()));
     assert_ne!(e2.code, Some(Code::ScheinForm));
     assert_eq!(e2.code, e3.code);
 }
@@ -777,8 +793,13 @@ fn m6_package_name_is_checked_before_the_inbox() {
     let mut z = dienst_z(stand(&h('a'), 1, &h('1')), None);
     let mut e = eing(&[]);
     let a = json!({"op": "kern.bestaetigen", "paket": "kern_42.v1-a.deb", "bauschein": {}, "begruendung": "x"});
-    anfrage(&s, &mut z, &mut e, "person", 1, &a);
+    anfrage(&s, &mut z, &mut e, "orchestrator", 1, &a);
     assert_eq!(e.1, ["kern_42.v1-a.deb"]);
+    // without a proof another account does not reach the inbox either (finding N1 of the review of the platform)
+    let mut e = eing(&[]);
+    let r = anfrage(&s, &mut z, &mut e, "person", 1, &a);
+    assert_eq!(r.antwort["code"], "anker.nachweis_fehlt");
+    assert!(e.1.is_empty(), "no access to the inbox");
 }
 
 /// N1: numbers above 2^53 - 1 in a signed field or in the root file are refused.

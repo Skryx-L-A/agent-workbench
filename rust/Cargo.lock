@@ -211,6 +211,10 @@ dependencies = [
  "base64",
  "ed25519-compact",
  "formate",
+ "frist",
+ "kernabbild",
+ "nix",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
 ]
@@ -960,6 +964,7 @@ name = "dienst"
 version = "0.1.0"
 dependencies = [
  "einstellungen",
+ "exporttor",
  "formate",
  "frist",
  "kernabbild",

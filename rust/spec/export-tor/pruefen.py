@@ -41,8 +41,11 @@ CODES = {
     "markierung": [],
     "abnahme": ["et.abnahme_agent"],
     "befehl": GATE,
+    # Befehl push eines Menschen (13.6): seine Stufen vor dem Push und jeder Code des Hooks, den er weitergibt.
+    "mensch": ["et.aufruf", "et.eingabe", "et.mensch_fehlt", "et.push_gescheitert"] + [c for c in PUSH + HOOK
+                                                                                        if c != "et.aufruf"],
 }
-PROGRAMM = {"push", "export", "einrichtung"}
+PROGRAMM = {"push", "export", "einrichtung", "mensch"}
 RC = {"et.aufruf": 64, "et.vorgabe_ungueltig": 66, "et.pflichten_ungueltig": 66, "et.eingabe_gross": 65,
       "et.eingabe": 65, "et.intern": 70}
 OHNE_FALL = {"et.intern"}  # Panik: Test gegen das gebaute Programm (README, Ausgabe), keine Falldatei.
@@ -60,7 +63,7 @@ GEHEIM = [re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), re.compile(r"\.ssh[
 # Die Namen der Forges und ihre Aliase (13.3, H2): echte Hosts, die die Fälle der Normalform brauchen; nie ein Zugang.
 FORGES = {"github.com", "www.github.com", "ssh.github.com", "web.github.com", "gitlab.com", "www.gitlab.com",
           "altssh.gitlab.com", "bitbucket.org", "www.bitbucket.org", "altssh.bitbucket.org"}
-README_NAME = re.compile(r"`((?:a[0-9]+|s|v|p|g|h|e|i|r)-[a-z0-9-]+)`")
+README_NAME = re.compile(r"`((?:a[0-9]+|s|v|p|g|h|e|i|r|m)-[a-z0-9-]+)`")
 # Die einzige Domain fuer Mailadressen in Beispielwerten (README, Schema, Erzeuger, Faelle).
 BEISPIEL_DOMAIN = "example.invalid"
 

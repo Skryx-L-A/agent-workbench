@@ -470,7 +470,7 @@ pub(crate) mod tests {
     /// the source folder (the test program alone in the VM of Windows). [`die_quellen_sind_der_modulbaum`] holds the list equal to
     /// the module tree of the crate: a new module without an entry here, or an entry that no module names, is red. Every new module
     /// of the crate is entered here; the test demands it and names the missing module.
-    pub(crate) const QUELLEN: [(&str, &str); 54] = [
+    pub(crate) const QUELLEN: [(&str, &str); 57] = [
         ("abschirmung.rs", include_str!("abschirmung.rs")),
         ("anfordern.rs", include_str!("anfordern.rs")),
         ("arbeitskopie.rs", include_str!("arbeitskopie.rs")),
@@ -482,12 +482,18 @@ pub(crate) mod tests {
         ("bestand_datei.rs", include_str!("bestand_datei.rs")),
         ("betrachter.rs", include_str!("betrachter.rs")),
         ("dienst.rs", include_str!("dienst.rs")),
+        ("dienst/entwurf.rs", include_str!("dienst/entwurf.rs")),
+        (
+            "dienst/entwurf/tests.rs",
+            include_str!("dienst/entwurf/tests.rs"),
+        ),
         ("ebenen.rs", include_str!("ebenen.rs")),
         ("ebenen/tests.rs", include_str!("ebenen/tests.rs")),
         ("einstellen.rs", include_str!("einstellen.rs")),
         ("fehler.rs", include_str!("fehler.rs")),
         ("firmenvorgabe.rs", include_str!("firmenvorgabe.rs")),
         ("fristen.rs", include_str!("fristen.rs")),
+        ("gatekanal.rs", include_str!("gatekanal.rs")),
         ("gespraeche.rs", include_str!("gespraeche.rs")),
         ("huelle.rs", include_str!("huelle.rs")),
         ("json.rs", include_str!("json.rs")),

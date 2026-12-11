@@ -669,3 +669,25 @@ fn eine_vergiftete_sperre_gibt_stufe_7() {
     assert!(lage.geschrieben.borrow().is_empty());
     assert_eq!(v.schritte, ["schreiben"]);
 }
+
+/// The access list of the helper is the one of the case `dacl-helfer` of the contract (point 19): the rule of the form
+/// `dacl` (`FILE_CREATE_PIPE_INSTANCE` only for `SYSTEM`) is checked by `pruefen.py` on that case, so the code must give
+/// the same text. The owner `SY` and the example service SID are the ones of the case.
+#[test]
+fn dacl_gleich_dem_fall_dacl_helfer_des_vertrags() {
+    let ordner =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec/windows-einschluss");
+    let lesen = |teil: &str| -> serde_json::Value {
+        let pfad = ordner.join(teil).join("dacl-helfer.json");
+        let text = std::fs::read_to_string(&pfad).expect("case of the contract");
+        serde_json::from_str(&text).expect("JSON of the case")
+    };
+    let fall = lesen("faelle");
+    assert_eq!(fall["form"], "dacl");
+    assert_eq!(lesen("erwartet")["gueltig"], true);
+    let im_fall = fall["sddl"].as_str().expect("sddl");
+    let teile: Vec<&str> = im_fall.rsplit(";;;").collect();
+    let plattform = teile[0].trim_end_matches(')');
+    assert_eq!(dienst::sddl("SY", plattform), im_fall);
+    assert_eq!(dienst::RECHTE_DIENST & dienst::FILE_CREATE_PIPE_INSTANCE, 0);
+}

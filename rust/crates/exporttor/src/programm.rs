@@ -11,7 +11,7 @@ use std::panic;
 use std::path::Path;
 use std::process;
 
-use crate::aufruf::{self, Aufruf};
+use crate::aufruf::{self, Aufruf, PushAufruf};
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::Eingabe;
@@ -33,6 +33,9 @@ pub trait Anschluss {
 
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
     fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang;
+
+    /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (section 13.6).
+    fn push(&self, aufruf: &PushAufruf) -> Ausgang;
 }
 
 /// A connection without the two calls, for the tests of the core: both refuse with `et.intern` (rc 70). The program uses
@@ -46,6 +49,10 @@ impl Anschluss for NichtGebaut {
     }
 
     fn einrichtung_pruefen(&self, _hookordner: &Path, _repo: &Path, _konto: &OsStr) -> Ausgang {
+        Ausgang::fehler(Code::Intern)
+    }
+
+    fn push(&self, _aufruf: &PushAufruf) -> Ausgang {
         Ausgang::fehler(Code::Intern)
     }
 }
@@ -206,6 +213,7 @@ pub fn ausgang_von(
             repo,
             konto,
         } => anschluss.einrichtung_pruefen(&hookordner, &repo, &konto),
+        Aufruf::Push(p) => anschluss.push(&p),
     }
 }
 
@@ -560,6 +568,22 @@ mod tests {
                 stderr: String::new(),
             }
         }
+
+        fn push(&self, aufruf: &PushAufruf) -> Ausgang {
+            self.0.borrow_mut().push(format!(
+                "push {} {} {} {} {}",
+                aufruf.hookordner.display(),
+                aufruf.repo.display(),
+                aufruf.url,
+                aufruf.quelle,
+                aufruf.ziel
+            ));
+            Ausgang {
+                rc: 5,
+                stdout: "p\n".to_owned(),
+                stderr: String::new(),
+            }
+        }
     }
 
     #[test]
@@ -590,7 +614,32 @@ mod tests {
             &b""[..],
         );
         assert_eq!((r.rc, r.stdout.as_str()), (4, "e\n"));
-        assert_eq!(*at.0.borrow(), ["hook origin u refs", "einrichtung h r k"]);
+        let r = ausgang_von(
+            &a(&[
+                OsStr::new("push"),
+                OsStr::new("--ziel"),
+                OsStr::new("refs/heads/x"),
+                OsStr::new("--quelle"),
+                OsStr::new("HEAD"),
+                OsStr::new("--url"),
+                OsStr::new("https://h.example/x.git"),
+                OsStr::new("--repo"),
+                OsStr::new("/r"),
+                OsStr::new("--hookordner"),
+                OsStr::new("/h"),
+            ]),
+            &at,
+            &b"nie gelesen"[..],
+        );
+        assert_eq!((r.rc, r.stdout.as_str()), (5, "p\n"));
+        assert_eq!(
+            *at.0.borrow(),
+            [
+                "hook origin u refs",
+                "einrichtung h r k",
+                "push /h /r https://h.example/x.git HEAD refs/heads/x"
+            ]
+        );
     }
 
     #[test]
@@ -610,6 +659,19 @@ mod tests {
                 OsStr::new("r"),
                 OsStr::new("--konto"),
                 OsStr::new("k"),
+            ]),
+            a(&[
+                OsStr::new("push"),
+                OsStr::new("--hookordner"),
+                OsStr::new("/h"),
+                OsStr::new("--repo"),
+                OsStr::new("/r"),
+                OsStr::new("--url"),
+                OsStr::new("https://h.example/x.git"),
+                OsStr::new("--quelle"),
+                OsStr::new("HEAD"),
+                OsStr::new("--ziel"),
+                OsStr::new("refs/heads/x"),
             ]),
         ] {
             let r = ausgang_von(&args, &NichtGebaut, &b""[..]);

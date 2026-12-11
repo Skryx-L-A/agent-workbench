@@ -17,7 +17,7 @@ const NULL64 = '0'.repeat(64);
 const SCHLUESSEL = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const ZEIT = /^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\.[0-9]{3}Z$/;
 const HEX = /^[0-9a-f]{64}$/;
-const QUELLEN = ['gateway', 'stelle', 'brain', 'halter', 'ordnermarke'];
+const QUELLEN = ['gateway', 'stelle', 'brain', 'halter', 'ordnermarke', 'anker', 'ausrollen'];
 const MAX_MS = Date.UTC(9999, 11, 31, 23, 59, 59, 999);
 const ZEILE_MAX = 4194304;
 const GESCHLOSSEN = ['aktionsname', 'anzahl', 'ergebnis', 'fassung', 'grund', 'klasse', 'kunde', 'route', 'sitzung', 'vorher', 'zeit'];
@@ -208,7 +208,7 @@ const ST_SITZUNG = ['aktionsname', 'ergebnis', 'fassung', 'grund', 'harness', 'k
 const ST_VORGANG = ['aktionsname', 'anfrage', 'aufrufer', 'ergebnis', 'fassung', 'grund', 'vorgang', 'vorher', 'zeit'];
 const ST_ERGEBNIS = ['eingeloest', 'abgelehnt', 'abgelaufen', 'ohne_freigabe'];
 const ST_AUFRUFER = ['kern', 'hub', 'mensch', 'agent', 'takt', 'unbekannt'];
-const ST_VORGAENGE = ['mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'person.pseudonym', 'worker.anfordern'];
+const ST_VORGAENGE = ['mcp.anfragen', 'mcp.entscheiden', 'mcp.einloesen', 'mcp.offene', 'mcp.stand', 'ablauf.pruefen', 'person.pseudonym', 'worker.anfordern', 'entwurf.abnehmen'];
 const ST_SITZUNGSARTEN = ['sitzung.gestartet', 'sitzung.abgelehnt'];
 const ST_ANFRAGE = /^mf-[0-9]{1,15}-[1-9][0-9]{0,9}$/;
 const ST_WERKZEUG = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -308,17 +308,67 @@ function geschlossenRegel(w) {
     && (w.alt === null || txt(w.alt, HEX)) && neuOk && codeOk && txt(w.handelnd, PS) && zweiterOk && ebeneOk
     && (w.pflicht === null || txt(w.pflicht, SCHLUESSEL)) && txt(w.vorher, HEX) && txt(w.zeit, ZEIT);
 }
+// Die Zeile entwurf.abgenommen (Abschnitt 6.12): sieben Felder, handelnd ein Pseudonym, inhalt ein sha256.
+const EA_FELDER = ['aktionsname', 'ergebnis', 'fassung', 'handelnd', 'inhalt', 'vorher', 'zeit'];
+function geschlossenEntwurf(w) {
+  if (!felderGenau(w, EA_FELDER)) return false;
+  return w.aktionsname === 'entwurf.abgenommen' && w.ergebnis === 'abgenommen' && w.fassung === 2
+    && typeof w.handelnd === 'string' && PS.test(w.handelnd) && typeof w.inhalt === 'string' && HEX.test(w.inhalt)
+    && typeof w.vorher === 'string' && HEX.test(w.vorher) && typeof w.zeit === 'string' && ZEIT.test(w.zeit);
+}
 const stelleForm = (w) => (w.aktionsname === 'mcp.schreibaufruf' ? geschlossenSchreib(w)
   : (ST_SITZUNGSARTEN.includes(w.aktionsname) ? geschlossenSitzung(w)
-    : (w.aktionsname === 'vorgang.abgelehnt' ? geschlossenVorgang(w) : true)));
-const ST_ARTEN = ['mcp.schreibaufruf', 'sitzung.gestartet', 'sitzung.abgelehnt', 'vorgang.abgelehnt'];
+    : (w.aktionsname === 'vorgang.abgelehnt' ? geschlossenVorgang(w)
+      : (w.aktionsname === 'entwurf.abgenommen' ? geschlossenEntwurf(w) : true))));
+const ST_ARTEN = ['mcp.schreibaufruf', 'sitzung.gestartet', 'sitzung.abgelehnt', 'vorgang.abgelehnt', 'entwurf.abgenommen'];
+// Die drei Zeilen des Freigabe-Ankers (Abschnitt 6.11): kern.bestaetigt mit 13 Feldern, kern.ausgerollt mit 10,
+// kern.abgelehnt mit 9. Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable ANKER_MUTANT): K1 nimmt ein
+// zusaetzliches Feld an, K2 prueft die Kopplung von handelnd und person nicht, K3 nimmt bei kern.bestaetigt eine
+// kennung null an. Ohne die Variable bleibt die Ausgabe gleich.
+const ANKER_MUTANT = process.env.ANKER_MUTANT ?? '';
+const AK_FELDER = {
+  'kern.bestaetigt': ['aktion', 'aktionsname', 'begruendung_sha256', 'ergebnis', 'fassung', 'handelnd', 'kennung', 'kern_fassung', 'paket_sha256', 'person', 'quelle', 'vorher', 'zeit'],
+  'kern.ausgerollt': ['aktion', 'aktionsname', 'alt_paket_sha256', 'ergebnis', 'fassung', 'kennung', 'kern_fassung', 'paket_sha256', 'vorher', 'zeit'],
+  'kern.abgelehnt': ['aktionsname', 'code', 'ergebnis', 'fassung', 'kennung', 'stelle', 'vorgang', 'vorher', 'zeit'],
+};
+const AK_ARTEN = Object.keys(AK_FELDER);
+const AK_KENNUNG = /^as-[0-9]{1,20}-[0-9]{1,20}$/;
+const AK_CODE = /^anker\.[a-z_]{1,40}$/;
+const AK_QUELLE = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+const AK_VORGAENGE = ['kern.bestaetigen', 'kern.zurueck', 'kern.abbrechen', 'ausrollen'];
+function geschlossenAnker(w) {
+  const soll = AK_FELDER[w.aktionsname];
+  if (soll === undefined) return false;
+  const felder = ANKER_MUTANT === 'K1' ? soll.every((f) => has(w, f))
+    : Object.keys(w).length === soll.length && soll.every((f) => has(w, f));
+  const txt = (v, re) => typeof v === 'string' && re.test(v);
+  const gemeinsam = w.fassung === 2 && txt(w.vorher, HEX) && txt(w.zeit, ZEIT);
+  const aktion = w.aktion === 'ausrollen' || w.aktion === 'zurueck';
+  const kf = Number.isSafeInteger(w.kern_fassung) && w.kern_fassung >= 1;
+  let art;
+  if (w.aktionsname === 'kern.bestaetigt') {
+    const person = ANKER_MUTANT === 'K2'
+      ? ['orchestrator', 'mensch'].includes(w.handelnd) && (w.person === null || txt(w.person, PS))
+      : (w.handelnd === 'orchestrator' && w.person === null) || (w.handelnd === 'mensch' && txt(w.person, PS));
+    const kennung = txt(w.kennung, AK_KENNUNG) || (ANKER_MUTANT === 'K3' && w.kennung === null);
+    art = w.ergebnis === 'bestaetigt' && aktion && kf && person && kennung && txt(w.quelle, AK_QUELLE)
+      && txt(w.begruendung_sha256, HEX) && txt(w.paket_sha256, HEX);
+  } else if (w.aktionsname === 'kern.ausgerollt') {
+    art = w.ergebnis === 'ausgerollt' && aktion && kf && txt(w.kennung, AK_KENNUNG)
+      && txt(w.alt_paket_sha256, HEX) && txt(w.paket_sha256, HEX);
+  } else {
+    art = w.ergebnis === 'abgelehnt' && txt(w.code, AK_CODE) && (w.kennung === null || txt(w.kennung, AK_KENNUNG))
+      && (w.stelle === 'dienst' || w.stelle === 'ausroller') && AK_VORGAENGE.includes(w.vorgang);
+  }
+  return felder && art && gemeinsam;
+}
 // Register (Abschnitt 3): Eine Zeile der Fassung 2 mit einem Aktionsnamen, den Vertrag 5 nicht nennt, ist form_falsch.
 // Gruppe "fremd": die Form steht in einem anderen Vertrag. Die Gruppe "angemeldet" ist seit dem Bau der Regelzeilen (6.6) leer.
 const REG_FREMD = ['hersteller.zugang', 'hersteller.zugriff', 'pflicht.aenderung', 'protokoll.einsicht', 'vorgang.gedrosselt',
   'modell.aufruf', 'fall.freitext', 'mcp.schein_abgelehnt', 'halter.leck_gesperrt', 'halter.pfad_verboten', 'halter.anmeldung_uebergeben', 'wissen.geschrieben', 'wissen.schreiben.abgelehnt',
   'klasse.erlaubt', 'lauf.melden', 'sitzung.abgemeldet'];
 const REG_MIT_FORM = ['ausgabe.gesperrt', 'kanal.abgewiesen', 'probelauf.zaehlung', 'suche.rueckfall', 'ordnermarke.geloest', 'ordnermarke.gesenkt',
-  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN];
+  'person.geloescht', 'person.auskunft', 'modellweg.aufruf', 'lauf.harness', ...ST_ARTEN, ...RG_ARTEN, ...AK_ARTEN];
 const imRegister = (art) => ST_MUTANT === 'S3' || REG_MIT_FORM.includes(art) || REG_FREMD.includes(art);
 // Die Zeilen ordnermarke.geloest und ordnermarke.gesenkt (Abschnitt 6.4): zehn Felder je Zeile, marke ist eine zufaellige Kennung.
 // Mutanten des Modells (nur zur Gegenprobe, Umgebungsvariable ORDNERMARKE_MUTANT): O1 nimmt ein zusaetzliches Feld an,
@@ -432,6 +482,7 @@ function pruefe(dateien, { vorher = NULL64, letzte = null, nach = null } = {}) {
       if (ST_ARTEN.includes(w.aktionsname) && (fas !== '2' || !stelleForm(w))) return rot(d.name, nr, 'form_falsch');
       if (w.aktionsname === 'lauf.harness' && (fas !== '2' || !geschlossenHarness(w))) return rot(d.name, nr, 'form_falsch');
       if (RG_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenRegel(w))) return rot(d.name, nr, 'form_falsch');
+      if (AK_ARTEN.includes(w.aktionsname) && (fas !== '2' || !geschlossenAnker(w))) return rot(d.name, nr, 'form_falsch');
       if (fas === '2' && !imRegister(w.aktionsname)) return rot(d.name, nr, 'form_falsch');
       prev = sha(roh);
       n += 1;
@@ -584,6 +635,7 @@ function zeileAllgemein(objekt, ms, vorher) {
   if (ST_ARTEN.includes(o.aktionsname) && !stelleForm(o)) throw fehler('feld_ungueltig:zeile');
   if (o.aktionsname === 'lauf.harness' && !geschlossenHarness(o)) throw fehler('feld_ungueltig:zeile');
   if (RG_ARTEN.includes(o.aktionsname) && !geschlossenRegel(o)) throw fehler('feld_ungueltig:zeile');
+  if (AK_ARTEN.includes(o.aktionsname) && !geschlossenAnker(o)) throw fehler('feld_ungueltig:zeile');
   if (!imRegister(o.aktionsname)) throw fehler('feld_ungueltig:zeile');
   if (Buffer.byteLength(z) > ZEILE_MAX) throw fehler('feld_ungueltig:zeile');
   return z;
@@ -1944,6 +1996,23 @@ const stelleAnhaengen = [];
   einzeln('vorgang.abgelehnt mit Vorgang worker.anfordern: gueltig', va({ vorgang: 'worker.anfordern', aufrufer: 'kern', anfrage: null, grund: 'stelle.worker_hoechstzahl' }), null);
   einzeln('vorgang.abgelehnt mit Vorgang worker.starten: Form falsch', va({ vorgang: 'worker.starten', aufrufer: 'kern', anfrage: null }), 'form_falsch');
   einzeln('vorgang.abgelehnt mit Grund null: Form falsch', va({ grund: null }), 'form_falsch');
+  // entwurf.abgenommen (Abschnitt 6.12): gueltig, Zusatzfeld, fehlendes Feld, Formen der Werte, Nachbarform
+  const INH = 'e'.repeat(64);
+  const ea = (ueber = {}) => ({ aktionsname: 'entwurf.abgenommen', ergebnis: 'abgenommen', handelnd: PSE, inhalt: INH, ...ueber });
+  einzeln('entwurf.abgenommen: gueltig', ea(), null);
+  einzeln('entwurf.abgenommen mit achtem Feld sitzung: Form falsch', { ...ea(), sitzung: 's-1' }, 'form_falsch');
+  einzeln('entwurf.abgenommen mit Zusatzfeld pfad: Form falsch', { ...ea(), pfad: '/srv/beispiel/ergebnis.md' }, 'form_falsch');
+  einzeln('entwurf.abgenommen ohne Feld inhalt: Form falsch', ohne(ea(), 'inhalt'), 'form_falsch');
+  einzeln('entwurf.abgenommen ohne Feld handelnd: Form falsch', ohne(ea(), 'handelnd'), 'form_falsch');
+  einzeln('entwurf.abgenommen mit handelnd null: Form falsch', ea({ handelnd: null }), 'form_falsch');
+  einzeln('entwurf.abgenommen mit handelnd als Name: Form falsch', ea({ handelnd: 'anna' }), 'form_falsch');
+  einzeln('entwurf.abgenommen mit inhalt in Grossbuchstaben: Form falsch', ea({ inhalt: 'E'.repeat(64) }), 'form_falsch');
+  einzeln('entwurf.abgenommen mit inhalt aus 63 Ziffern: Form falsch', ea({ inhalt: 'e'.repeat(63) }), 'form_falsch');
+  einzeln('entwurf.abgenommen mit ergebnis abgelehnt: Form falsch', ea({ ergebnis: 'abgelehnt' }), 'form_falsch');
+  einzeln('entwurf.abgenommen mit ergebnis als Zahl: Form falsch', ea({ ergebnis: 1 }), 'form_falsch');
+  einzeln('Nachbarform entwurf.abgenommene ausserhalb des Registers: Form falsch', ea({ aktionsname: 'entwurf.abgenommene' }), 'form_falsch');
+  einzeln('vorgang.abgelehnt mit Vorgang entwurf.abnehmen: gueltig', va({ vorgang: 'entwurf.abnehmen', aufrufer: 'agent', anfrage: null, grund: 'stelle.aufrufer_nicht_erlaubt' }), null);
+  einzeln('vorgang.abgelehnt mit Vorgang entwurf.abnahme: Form falsch', va({ vorgang: 'entwurf.abnahme', aufrufer: 'agent', anfrage: null, grund: 'stelle.aufrufer_nicht_erlaubt' }), 'form_falsch');
   // eine Kette aus allen vier Arten
   const z1 = zeileAllgemein(sg(), T0, NULL64);
   const z2 = zeileAllgemein(va(), T0 + 1000, sha(z1));
@@ -1961,6 +2030,8 @@ const stelleAnhaengen = [];
   mFall('allgemeines Anhaengen: mcp.schreibaufruf nur in der geschlossenen Form', {}, [zl({ ...sch(), vorschau: 'Inhalt der Notiz' }, 'feld_ungueltig:zeile'), zl(ohne(sch(), 'digest'), 'feld_ungueltig:zeile'), zl(sch(), 'ok')], ['stelle']);
   stelleAnhaengen.push(monateFaelle.pop());
   mFall('allgemeines Anhaengen: die drei Zeilenarten der Sitzung und des Vorgangs', {}, [zl({ ...va(), argumente: { id: 7 } }, 'feld_ungueltig:zeile'), zl(sg({ grund: 'start.route_unbekannt' }), 'feld_ungueltig:zeile'), zl(sg(), 'ok'), zl(sa(), 'ok'), zl(va(), 'ok')], ['stelle']);
+  stelleAnhaengen.push(monateFaelle.pop());
+  mFall('allgemeines Anhaengen: entwurf.abgenommen nur in der geschlossenen Form', {}, [zl({ ...ea(), sitzung: 's-1' }, 'feld_ungueltig:zeile'), zl(ohne(ea(), 'handelnd'), 'feld_ungueltig:zeile'), zl(ea({ aktionsname: 'entwurf.abgenommene' }), 'feld_ungueltig:zeile'), zl(ea(), 'ok'), zl(va({ vorgang: 'entwurf.abnehmen', anfrage: null }), 'ok')], ['stelle']);
   stelleAnhaengen.push(monateFaelle.pop());
 }
 
@@ -2079,6 +2150,118 @@ const regelAnhaengen = [];
     ], ['stelle']);
     regelAnhaengen.push(monateFaelle.pop());
   }
+}
+
+// --- Fälle: die drei Zeilen des Freigabe-Ankers (Abschnitt 6.11) ---
+
+const ankerZeile = [];
+const ankerPruefe = [];
+const ankerAnhaengen = [];
+{
+  const H = (t) => sha(`anker ${t}`);
+  const PSM = `ps_${'0'.repeat(29)}a11`;
+  const QU = 'c'.repeat(40);
+  const be = (ueber = {}) => ({ aktion: 'ausrollen', aktionsname: 'kern.bestaetigt', begruendung_sha256: H('begruendung'), ergebnis: 'bestaetigt', handelnd: 'orchestrator', kennung: 'as-1799999000000-1', kern_fassung: 42, paket_sha256: H('paket 42'), person: null, quelle: QU, ...ueber });
+  const au = (ueber = {}) => ({ aktion: 'zurueck', aktionsname: 'kern.ausgerollt', alt_paket_sha256: H('paket 42'), ergebnis: 'ausgerollt', kennung: 'as-1799999000000-2', kern_fassung: 40, paket_sha256: H('paket 40'), ...ueber });
+  const ab = (ueber = {}) => ({ aktionsname: 'kern.abgelehnt', code: 'anker.rueckschritt', ergebnis: 'abgelehnt', kennung: null, stelle: 'dienst', vorgang: 'kern.bestaetigen', ...ueber });
+  const ohne = (objekt, feld) => { const o = { ...objekt }; delete o[feld]; return o; };
+  const roh = (objekt, ms = T0, vorher = NULL64) => jcs({ ...objekt, fassung: 2, vorher, zeit: zeitText(ms) });
+  const aF = (fall, dateien, absicht, name) => pFall(fall, dateien, ['pruefe', `@${name}`], absicht, ankerPruefe);
+  // Eine Zeile: das allgemeine Anhaengen in einen leeren Ordner der Quelle; dieselbe Zeile am Schreiber vorbei in der
+  // Kette: gruen genau dann, wenn der Schreiber sie annimmt, sonst form_falsch.
+  const zF = (fall, objekt, gut, quelle = 'anker') => {
+    const AD = monat(quelle, T0);
+    const ordner = {};
+    let erg;
+    try {
+      const hash = zeileIn(ordner, quelle, T0, objekt);
+      erg = { zeile: zeilenVon(ordner[AD])[0], sha256: hash };
+    } catch (x) {
+      if (!(x instanceof Fehler)) throw x;
+      erg = { fehler: x.message };
+    }
+    if ((erg.fehler ?? 'ok') !== (gut ? 'ok' : 'feld_ungueltig:zeile')) throw new Error(`anker ${fall}: ${erg.fehler ?? 'ok'}`);
+    ankerZeile.push({ fall, quelle, objekt, zeit_ms: T0, erwartet: erg });
+    const z = roh(objekt);
+    aF(`${fall} (pruefe)`, [datei(AD, [z])], gut ? { ...ok(1), letzte: sha(z) } : br(AD, 1, 'form_falsch', 0), AD);
+  };
+  // gueltig
+  zF('bestaetigt: der Orchestrator bestaetigt', be(), true);
+  zF('bestaetigt: ein Mensch bestaetigt, person als Pseudonym', be({ handelnd: 'mensch', person: PSM }), true);
+  zF('bestaetigt: der Rueckweg', be({ aktion: 'zurueck', kern_fassung: 40, paket_sha256: H('paket 40') }), true);
+  zF('bestaetigt: quelle als Commit aus 64 hex', be({ quelle: 'c'.repeat(64) }), true);
+  zF('bestaetigt: kern_fassung 1, kennung mit je 20 Ziffern', be({ kern_fassung: 1, kennung: `as-${'9'.repeat(20)}-${'9'.repeat(20)}` }), true);
+  zF('bestaetigt in der Quelle ausrollen: der Pruefer koppelt die Art nicht an die Quelle', be(), true, 'ausrollen');
+  zF('ausgerollt: der Rueckweg', au(), true, 'ausrollen');
+  zF('ausgerollt: ein Ausrollen', au({ aktion: 'ausrollen', alt_paket_sha256: H('paket 41'), kern_fassung: 42, paket_sha256: H('paket 42') }), true, 'ausrollen');
+  zF('abgelehnt: der Dienst ohne kennung', ab(), true);
+  zF('abgelehnt: der Dienst bricht ab, mit kennung', ab({ code: 'anker.schein_unbekannt', kennung: 'as-1799999000000-1', vorgang: 'kern.abbrechen' }), true);
+  zF('abgelehnt: der Dienst lehnt den Rueckweg ab', ab({ code: 'anker.nachweis_fehlt', vorgang: 'kern.zurueck' }), true);
+  zF('abgelehnt: der Ausroller lehnt einen Lauf ab', ab({ code: 'anker.schein_form', stelle: 'ausroller', vorgang: 'ausrollen' }), true, 'ausrollen');
+  zF('abgelehnt: code mit 40 Zeichen nach dem Punkt', ab({ code: `anker.${'a'.repeat(40)}` }), true);
+  // Form: Zusatzfeld und jedes fehlende Feld je Art
+  zF('bestaetigt mit Zusatzfeld begruendung (A104)', { ...be(), begruendung: 'Fehler behoben' }, false);
+  zF('ausgerollt mit Zusatzfeld pfad', { ...au(), pfad: '/srv/beispiel/kern.deb' }, false, 'ausrollen');
+  zF('abgelehnt mit Zusatzfeld konto', { ...ab(), konto: 'beispielname' }, false);
+  for (const f of ['aktion', 'begruendung_sha256', 'handelnd', 'kennung', 'kern_fassung', 'paket_sha256', 'person', 'quelle']) zF(`bestaetigt ohne Feld ${f}`, ohne(be(), f), false);
+  for (const f of ['aktion', 'alt_paket_sha256', 'kennung', 'kern_fassung', 'paket_sha256']) zF(`ausgerollt ohne Feld ${f}`, ohne(au(), f), false, 'ausrollen');
+  for (const f of ['code', 'kennung', 'stelle', 'vorgang']) zF(`abgelehnt ohne Feld ${f}`, ohne(ab(), f), false);
+  // Werte
+  zF('bestaetigt mit ergebnis ausgerollt', be({ ergebnis: 'ausgerollt' }), false);
+  zF('ausgerollt mit ergebnis bestaetigt', au({ ergebnis: 'bestaetigt' }), false, 'ausrollen');
+  zF('abgelehnt mit ergebnis bestaetigt', ab({ ergebnis: 'bestaetigt' }), false);
+  zF('bestaetigt mit aktion loeschen', be({ aktion: 'loeschen' }), false);
+  zF('ausgerollt mit aktion null', au({ aktion: null }), false, 'ausrollen');
+  zF('bestaetigt mit kern_fassung 0', be({ kern_fassung: 0 }), false);
+  zF('bestaetigt mit kern_fassung -1', be({ kern_fassung: -1 }), false);
+  zF('bestaetigt mit kern_fassung als Text', be({ kern_fassung: '42' }), false);
+  zF('ausgerollt mit kern_fassung 1.5', au({ kern_fassung: 1.5 }), false, 'ausrollen');
+  zF('bestaetigt mit paket_sha256 in Grossbuchstaben', be({ paket_sha256: 'A'.repeat(64) }), false);
+  zF('bestaetigt mit begruendung_sha256 aus 63 Zeichen', be({ begruendung_sha256: 'b'.repeat(63) }), false);
+  zF('bestaetigt mit begruendung_sha256 null', be({ begruendung_sha256: null }), false);
+  zF('ausgerollt mit alt_paket_sha256 null', au({ alt_paket_sha256: null }), false, 'ausrollen');
+  zF('bestaetigt mit quelle aus 39 hex', be({ quelle: 'c'.repeat(39) }), false);
+  zF('bestaetigt mit quelle aus 50 hex', be({ quelle: 'c'.repeat(50) }), false);
+  zF('bestaetigt mit quelle in Grossbuchstaben', be({ quelle: 'C'.repeat(40) }), false);
+  zF('bestaetigt mit kennung null', be({ kennung: null }), false);
+  zF('ausgerollt mit kennung null', au({ kennung: null }), false, 'ausrollen');
+  zF('bestaetigt mit kennung ohne Praefix', be({ kennung: '1799999000000-1' }), false);
+  zF('bestaetigt mit kennung aus 21 Ziffern', be({ kennung: `as-${'1'.repeat(21)}-1` }), false);
+  zF('abgelehnt mit kennung als Zahl', ab({ kennung: 1 }), false);
+  zF('abgelehnt mit kennung ohne zweite Zahl', ab({ kennung: 'as-1799999000000-' }), false);
+  // Kopplung von handelnd und person
+  zF('bestaetigt: Orchestrator mit Pseudonym', be({ person: PSM }), false);
+  zF('bestaetigt: Mensch ohne Pseudonym', be({ handelnd: 'mensch' }), false);
+  zF('bestaetigt: Mensch mit Kontoname', be({ handelnd: 'mensch', person: 'beispielname' }), false);
+  zF('bestaetigt: Mensch mit Pseudonym in Grossbuchstaben', be({ handelnd: 'mensch', person: PSM.toUpperCase() }), false);
+  zF('bestaetigt: handelnd agent', be({ handelnd: 'agent' }), false);
+  // code, stelle, vorgang
+  zF('abgelehnt mit code einer anderen Stelle', ab({ code: 'stelle.aufrufer_nicht_erlaubt' }), false);
+  zF('abgelehnt mit code in Grossbuchstaben', ab({ code: 'anker.Rueckschritt' }), false);
+  zF('abgelehnt mit code aus 41 Zeichen nach dem Punkt', ab({ code: `anker.${'a'.repeat(41)}` }), false);
+  zF('abgelehnt mit code null', ab({ code: null }), false);
+  zF('abgelehnt mit stelle kern', ab({ stelle: 'kern' }), false);
+  zF('abgelehnt mit vorgang kern.stand', ab({ vorgang: 'kern.stand' }), false);
+  zF('Nachbarform kern.bestaetigte ausserhalb des Registers', be({ aktionsname: 'kern.bestaetigte' }), false);
+  // Fassung und Kette
+  const AD = monat('anker', T0);
+  const ohneF = (() => { const o = JSON.parse(roh(be())); delete o.fassung; return jcs(o); })();
+  aF('bestaetigt ohne fassung: fassung fehlt', [datei(AD, [ohneF])], br(AD, 1, 'fassung_fehlt', 0), AD);
+  aF('bestaetigt mit fassung 3: Form falsch', [datei(AD, [jcs({ ...JSON.parse(roh(be())), fassung: 3 })])], br(AD, 1, 'form_falsch', 0), AD);
+  const k1 = roh(ab(), T0);
+  const k2 = roh(be(), T0 + 1000, sha(k1));
+  const k3 = roh(au(), T0 + 2000, sha(k2));
+  aF('Kette aus allen drei Arten: gruen', [datei(AD, [k1, k2, k3])], { ...ok(3), letzte: sha(k3) }, AD);
+  aF('Kette mit geaendertem paket_sha256 in Zeile 2: rot in Zeile 3', [datei(AD, [k1, k2.replace(H('paket 42'), H('paket 43')), k3])], br(AD, 3, 'kette_gebrochen', 2), AD);
+  // Anhaengen in beide Quellen, mit Monatswechsel und Anker
+  const zl = (quelle, zeit_ms, objekt, absicht) => ({ art: 'zeile', quelle, zeit_ms, objekt, absicht });
+  const DEZ8 = Date.UTC(2026, 11, 8, 10, 0, 0, 0);
+  mFall('Anhaengen: der Dienst schreibt in die Quelle anker, ueber einen Monatswechsel', {}, [zl('anker', T0, be(), 'ok'), zl('anker', T0 + 1000, { ...be(), begruendung: 'Text' }, 'feld_ungueltig:zeile'), zl('anker', DEZ8, ab(), 'ok')], ['anker']);
+  ankerAnhaengen.push(monateFaelle.pop());
+  mFall('Anhaengen: der Ausroller schreibt in die Quelle ausrollen', {}, [zl('ausrollen', T0, au(), 'ok'), zl('ausrollen', T0 + 1000, au({ kennung: null }), 'feld_ungueltig:zeile'), zl('ausrollen', T0 + 2000, ab({ stelle: 'ausroller', vorgang: 'ausrollen' }), 'ok')], ['ausrollen']);
+  ankerAnhaengen.push(monateFaelle.pop());
+  mFall('Anhaengen: eine unbekannte Quelle bleibt feld_ungueltig:quelle', {}, [zl('ankerdienst', T0, be(), 'feld_ungueltig:quelle')], ['anker']);
+  ankerAnhaengen.push(monateFaelle.pop());
 }
 
 // --- Fälle: letzte Zeile einer Art (Abschnitt 5.7) ---
@@ -2200,4 +2383,5 @@ schreibe('personenzeilen.json', { pruefe: persPruefe, anhaengen: persAnhaengen }
 schreibe('stellezeilen.json', { pruefe: stellePruefe, anhaengen: stelleAnhaengen });
 schreibe('regel.json', { zeile: regelZeile, pruefe: regelPruefe, anhaengen: regelAnhaengen });
 schreibe('letzte-zeile.json', { faelle: letzteFaelle });
-process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, rueckfall zeile ${rueckZeile.length} pruefe ${rueckPruefe.length} anhaengen ${rueckAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, regel zeile ${regelZeile.length} pruefe ${regelPruefe.length} anhaengen ${regelAnhaengen.length}, letzte-zeile ${letzteFaelle.length}\n`);
+schreibe('ankerzeilen.json', { zeile: ankerZeile, pruefe: ankerPruefe, anhaengen: ankerAnhaengen });
+process.stdout.write(`kanonisch ${kanonischFaelle.length}, zeile ${zeileFaelle.length}, zeit_text ${zeitFaelle.length}, abschnitt ${abschnittFaelle.length}, anhaengen ${anhaengenFaelle.length}+1, pruefe ${pruefeFaelle.length}, monate ${monateFaelle.length}+1, pruefe-quelle ${quelleFaelle.length}, abgewiesen zeile ${abgZeile.length} pruefe ${abgPruefe.length} anhaengen ${abgAnhaengen.length}, probelauf zeile ${probeZeile.length} pruefe ${probePruefe.length} anhaengen ${probeAnhaengen.length}, rueckfall zeile ${rueckZeile.length} pruefe ${rueckPruefe.length} anhaengen ${rueckAnhaengen.length}, ordnermarke zeile ${ordZeile.length} pruefe ${ordPruefe.length} anhaengen ${ordAnhaengen.length}, personenzeilen pruefe ${persPruefe.length} anhaengen ${persAnhaengen.length}, stellezeilen pruefe ${stellePruefe.length} anhaengen ${stelleAnhaengen.length}, regel zeile ${regelZeile.length} pruefe ${regelPruefe.length} anhaengen ${regelAnhaengen.length}, letzte-zeile ${letzteFaelle.length}, ankerzeilen zeile ${ankerZeile.length} pruefe ${ankerPruefe.length} anhaengen ${ankerAnhaengen.length}\n`);

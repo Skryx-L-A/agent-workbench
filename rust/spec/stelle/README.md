@@ -73,7 +73,7 @@ Eine Eingabe mit einem Feld, das die Tabelle in Abschnitt 4 nicht nennt (etwa `a
 |---|---|---|
 | `kern` | der Kern-Dienst der Sitzungen | `sitzung.starten` |
 | `hub` | der MCP-Hub der Sitzung (eigener Prozess außerhalb des Einschlusses) | `mcp.anfragen`, `mcp.einloesen`, `mcp.stand` |
-| `mensch` | die Brücke der Oberfläche (Kern-Dienst im Browserweg, außerhalb des Einschlusses) für den angemeldeten Menschen | `mcp.entscheiden`, `mcp.offene` |
+| `mensch` | die Brücke der Oberfläche (Kern-Dienst im Browserweg, außerhalb des Einschlusses) für den angemeldeten Menschen | `mcp.entscheiden`, `mcp.offene`, `entwurf.abnehmen` (Abschnitt 17) |
 | `agent` | jeder Prozess im Einschluss eines Laufs, auch ein Worker | nichts |
 | `takt` | der Taktgeber der Stelle selbst | `ablauf.pruefen` |
 | `unbekannt` | Messung gescheitert oder nicht zuzuordnen | nichts |
@@ -354,6 +354,7 @@ Jeder Fall beginnt mit einer neuen Datei ohne Zeile (`vorher` der ersten Zeile s
 | `anfragen-gruende`, `drei-schreibaufrufe-im-protokoll`, `zeit-ungueltig` | Prüfreihenfolge der Anfrage, A91 mit drei Zeilen, Stufe 0 |
 | `worker-frei`, `worker-gruende`, `worker-ohne-vorgabe`, `worker-hoechstzahl-grenzen` | `worker.anfordern` (Abschnitt 14.5) |
 | `worker-klasse`, `worker-kunde`, `worker-nur-eine-ebene`, `worker-modellname`, `worker-start-mit-zusage`, `worker-start-zusage-gruende`, `worker-zusage-neustart` | Worker startet nur der Orchestrator (Abschnitt 15.5) |
+| `entwurf-abnahme-mensch`, `entwurf-abnahme-nur-mensch`, `entwurf-abnahme-gruende` | `entwurf.abnehmen` (Abschnitt 17) |
 
 ## 10. Was im Durchstich echt ist und was später kommt
 
@@ -836,6 +837,71 @@ Jede muss mindestens einen Fall rot machen. Die mit „Modell“ markierten prü
 - **F1, wer `h1` unter Windows ausstellt.** Heute niemand (16.5): Unter Windows gibt es keine Freigabe von MCP-Schreibaufrufen. Optionen: (a) so lassen, bis die Gerätesignatur `h1` ersetzt (Abschnitt 6); (b) `wb-dienst` bekommt Leserecht am Schlüssel. Das wäre die Lage von Unix (Restrisiko B23), aber jeder Prozess der Person könnte dann freigeben, gegen (a) und (c) der Bedrohung; (c) ein eigener Dienst unter `NT SERVICE` stellt `h1` nach einem gemessenen Klick aus und bekommt einen Leser-Eintrag (`winsys::eigen_anlegen_mit_leser`). **Empfehlung: (a) für den Pilot.** Grund: Abschnitt 15 braucht keine Freigabe, der Hub fehlt unter Windows ohnehin (16.3 Punkt 3), und (b) nähme die Sperre weg, für die die Stelle ein eigenes Konto bekommt.
 - **F2, mehrere Personen an einer Stelle.** Heute genau eine (16.3 Punkt 2). Für mehrere bräuchte der Kern eine Bindung von Sitzung und Anfrage an das gemessene Konto (die Art trüge dann eine Kennung) und `mcp.offene` je Konto. Das ändert die Schnittstelle des Kerns und Fälle. **Empfehlung: nach dem Pilot**, weil die Plätze des Teams je eine Person haben; bis dahin lehnt `wb stelle einrichten` eine zweite Person ab.
 - **F3, Annahme an Vertrag 5** (16.6): Liste einer neuen Datei der Kette unter Windows. **Empfehlung:** als Windows-Form von „0600“ für alle Quellen übernehmen, Prüfung mit `kette_datei`.
+
+## 17. Nachtrag 08.12.2026: Vorgang `entwurf.abnehmen` (A78)
+
+Herkunft: Entscheid des Vertragsinhabers vom 08.12.2026 zum Auftrag „Entwurfsmarkierung im Betrieb“ (Vertrag `export-tor`, Abschnitt 10.3,
+Annahme S2). Ergebnisse eines Agenten tragen bei eingeschalteter Pflicht `entwurfsmarkierung` die Zeile `Entwurf, KI-unterstützt`, bis ein
+Mensch sie abnimmt. Die Abnahme nimmt im Betrieb die Stelle an, weil nur sie den Aufrufer gemessen bekommt (Abschnitt 3) und den Nachweis
+eines Menschen prüft (Abschnitt 6). Die Stelle hängt nicht vom Crate `exporttor` ab; sie baut den Vorgang selbst. Die Funktion
+`exporttor::kennzeichnung::abnehmen` bleibt die Referenz für Fälle und Tor. Der gemeinsame Fall `a78-abnahme` des Vertrags `export-tor`
+bindet beide: gleiche Eingaben, gleiche Entscheidung (Test `rust/crates/stelle/tests/abnahme.rs`).
+
+### 17.1 Der Vorgang
+
+| Vorgang | Aufrufer | Eingabe (geschlossen) | Antwort bei Erfolg |
+|---|---|---|---|
+| `entwurf.abnehmen` | `mensch` | `inhalt` (sha256 des Ergebnisses, 64 kleine Hexziffern), `nachweis` (Text mit 1 bis 4096 Zeichen) | `{"ok":true,"ergebnis":"abgenommen","inhalt":…}` |
+
+Prüfreihenfolge wie Abschnitt 4: Stufe 0 (Zeit), Stufe 1 (Fristen), Stufe 2 (nur `mensch`, sonst `stelle.aufrufer_nicht_erlaubt`),
+Stufe 3 (genau die zwei Felder mit ihrer Form, sonst `stelle.eingabe_ungueltig`), dann Stufe 4:
+
+1. Der Nachweis besteht die Prüfung für die Herausforderung der Abnahme (17.2), sonst `stelle.nachweis_ungueltig`.
+2. Sonst entsteht die Zeile `entwurf.abgenommen` (17.3) mit dem Pseudonym aus dem Nachweis; die Antwort nennt den Inhalt.
+
+- **Keine Sitzung nötig.** Die Abnahme geschieht meist nach dem Ende einer Sitzung, und ein Neustart der Stelle vergisst alle Sitzungen
+  (E1). Die Stelle prüft darum keine Sitzung. Die Eingabe trägt keine Sitzung, keinen Pfad und keinen Namen.
+- **Kein Zustand.** Die Stelle merkt sich keine Abnahme. Eine zweite Abnahme desselben Inhalts schreibt eine zweite Zeile (Fall
+  `entwurf-abnahme-mensch`). Grund: Die Kette ist der Beleg; doppelte Zeilen schaden nicht, ein vergessener Zustand nach einem Neustart
+  dagegen schon.
+- **Agent und nicht gemessener Aufrufer.** Sie scheitern in Stufe 2. Die Referenz `abnehmen` nennt denselben Fall `et.abnahme_agent`;
+  die Stelle bleibt bei ihrem Code `stelle.aufrufer_nicht_erlaubt` und schreibt `vorgang.abgelehnt` mit `vorgang` `entwurf.abnehmen`
+  und `anfrage` `null`.
+
+### 17.2 Herausforderung
+
+RFC 8785 von `{"art": "entwurf.abnahme", "inhalt": <sha256>}`. Der Nachweis `h1` (Abschnitt 6) gilt damit nur für genau diesen Inhalt.
+Ein Nachweis einer Freigabe (`"art": "mcp.entscheidung"`) gilt nie für eine Abnahme und umgekehrt. Den Nachweis stellt der Dienst
+nach einem Klick des Menschen aus, wie bei einer Freigabe (Vertrag `dienst`, Kanal zur Stelle, Punkt 4). Funktion:
+`stelle::herausforderung_abnahme`.
+
+### 17.3 Die Zeile `entwurf.abgenommen`
+
+```
+{"aktionsname":"entwurf.abgenommen","ergebnis":"abgenommen","fassung":2,"handelnd":"ps_00000000000000000000000000000e01","inhalt":"<64 hex>","vorher":"<64 hex>","zeit":"2026-11-20T13:00:00.100Z"}
+```
+
+Genau sieben Felder, Quelle `stelle`. `handelnd` ist das Pseudonym aus dem Nachweis, `inhalt` der sha256 der Eingabe. Die Form und
+ihre Prüfung legt Vertrag 5 fest (`rust/spec/protokollzeile/README.md`, Abschnitt 6.12). Die Zeile entsteht vor der Antwort (E2,
+Abschnitt 13.1). Abschnitt 7 nennt damit fünf Zeilenarten; `vorgang.abgelehnt` kennt den Vorgang `entwurf.abnehmen` (Vertrag 5,
+Abschnitt 6.8).
+
+### 17.4 Fälle
+
+| Fall | Zeigt |
+|---|---|
+| `entwurf-abnahme-mensch` | Abnahme mit Nachweis, zweite Abnahme desselben Inhalts, ein zweiter Mensch mit anderem Inhalt; ohne Sitzung |
+| `entwurf-abnahme-nur-mensch` | Agent, Hub, Kern, Takt und unbekannt scheitern auch mit gültigem Nachweis, vor der Prüfung der Eingabe |
+| `entwurf-abnahme-gruende` | fehlendes und zusätzliches Feld, Inhalt in Großbuchstaben oder zu kurz; Nachweis für anderen Inhalt, falscher Schlüssel, fremdes Pseudonym, Nachweis einer Freigabe, fremdes Format, Großbuchstaben |
+
+Dazu `rust/crates/stelle/tests/abnahme.rs`: der gemeinsame Fall `a78-abnahme` des Export-Tors und die festen Bytes der Herausforderung.
+Gegenproben für den Mutationslauf: Abnahme ohne Prüfung des Nachweises, Abnahme durch `agent`, Zeile ohne `handelnd`.
+
+### 17.5 Offen
+
+- Die Anzeige in der Oberfläche (Knopf „Abnehmen“) ist nicht gebaut. Die Nachricht des Dienstes steht als Vorschlag im Ergebnis des
+  Auftrags und gehört in den Vertrag `seite`.
+- Die Gerätesignatur (Abschnitt 6) ersetzt `h1` später auch für die Abnahme, hinter derselben Schnittstelle.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `wb-stelle`.

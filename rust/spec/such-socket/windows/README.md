@@ -193,6 +193,11 @@ die Pipe, mit dem Job als entscheidendem Teil:
 - **Woher der Name kommt:** Der Starter schreibt ihn je Sitzung in die MCP-Einstellung, mit der er den Harness startet
   (argv des Werkzeugs). Ändert der Agent den Namen, erreicht er höchstens eine fremde Pipe; die weist ihn nach DACL oder
   Abschnitt 4 ab.
+- **Einrichtung bei `opencode` (Stand des Codes, 09.12.2026).** „Lauf starten“ gibt `opencode` in `OPENCODE_CONFIG_CONTENT` genau
+  einen MCP-Server `such-mcp`, lokal, mit `command: [<such-mcp.exe>, "--socket", <Pipe aus Schritt 7a>]`. Ohne Pipe der Form aus
+  Abschnitt 2 gibt es keine Konfiguration, und der Start endet mit 69. Fehlt `such-mcp.exe`, endet der Start vor der Übergabe mit
+  69, `lauf.harness_fehlt`. Die Maßnahmen gegen einen zweiten Server mit demselben Namen nennt Vertrag 1 (`rust/spec/start/README.md`,
+  Abschnitt `opencode`, „Unter Windows“). `pi` und `copilot` haben unter Windows noch keine Form.
 - **Öffnen:** `CreateFileW` mit `GENERIC_READ | FILE_WRITE_DATA`, nicht `GENERIC_WRITE` (das verlangte 0x4 und
   scheiterte an der DACL), und mit `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`. So kann ein falscher Server den
   Agenten nur erkennen, nicht in seinem Namen handeln. Bei 231 wartet es mit `WaitNamedPipe`, innerhalb der 10 s.
@@ -304,7 +309,7 @@ der braucht einen echten Lauf.
    Schritt wie unter Linux und macOS. Bis dahin gilt die Zusage „kein Kernabbild“ nur unter Linux und macOS.
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 use einstellungen::{Einstellungen, Route, Routenart, Schema, Ziel};
 use start::{Startdatei, Startform};
 
-pub use crate::aufruf::{MELDUNG_OPTION, WORKER_OPTION, aufruf_lesen};
+pub use crate::aufruf::{
+    GATE_KANAL_OPTION, MELDUNG_OPTION, WORKER_OPTION, aufruf_lesen, aufruf_mit_kanal_lesen,
+};
 use crate::fehler::Fehler;
 use crate::kind::{Ausfall, BEREIT_FRIST, Kind};
 use crate::konfig::Konfig;
@@ -58,6 +60,9 @@ struct Lage {
     /// Step 4b: the measured list names more than `off` for the model of the start (contract 1, "Startform `pi` mit
     /// `reasoning`"). Only with `--worker`; without it there is no measurement and the value is `false`.
     denkt: bool,
+    /// Step 1: the socket of the report channel of the gate (`--gate-kanal`, contract 1, "Meldekanal des Gate"); `None`
+    /// without the option.
+    gate_kanal: Option<PathBuf>,
     /// The state of the company default when it was read and is valid (`Firmenstand::Da`): the source of the price of step 7a
     /// (contract 8, section 8a). `None` without one; the run then hands no price to the model path.
     firma: Option<regelebenen::Stand>,
@@ -131,13 +136,13 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
         return Fehler::TlsUmgebung;
     }
     // step 1: the arguments, before any file or connection
-    let (meldung_pfad, worker, startdatei) = match aufruf_lesen(args) {
+    let aufruf = match aufruf_mit_kanal_lesen(args) {
         Ok(a) => a,
         Err(f) => return f,
     };
     // descriptor 3 (and with a report descriptor 4) is reserved before the first file is opened
     let mut platz = Platz::reservieren();
-    let mut meldung = match meldung_pfad {
+    let mut meldung = match aufruf.meldung {
         None => Meldung::default(),
         Some(p) => {
             let vier = Meldung::reservieren();
@@ -151,7 +156,7 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
     let fehler = if meldung.aktiv() && !meldung.vier_da() {
         Fehler::MeldungFehlt
     } else {
-        pruefen_und_starten(startdatei, worker, umgebung, &mut platz, &mut meldung)
+        pruefen_und_starten(aufruf, umgebung, &mut platz, &mut meldung)
     };
     // a start that reached the starter has ended this process already; every fault here is one before the start
     meldung.melden(&fehler);
@@ -160,16 +165,16 @@ pub fn lauf(args: &[OsString], umgebung: &Umgebung) -> Fehler {
 
 /// Steps 2 to 8 and the clean-up after a fault.
 fn pruefen_und_starten(
-    startdatei: &OsString,
-    worker: bool,
+    aufruf: crate::aufruf::Aufruf<'_>,
     umgebung: &Umgebung,
     platz: &mut Platz,
     meldung: &mut Meldung,
 ) -> Fehler {
-    let lage = match pruefen(std::slice::from_ref(startdatei), worker) {
+    let mut lage = match pruefen(std::slice::from_ref(aufruf.startdatei), aufruf.worker) {
         Ok(lage) => lage,
         Err(f) => return f,
     };
+    lage.gate_kanal = aufruf.gate_kanal.map(Path::to_path_buf);
     let mut kinder = Kinder::default();
     let fehler = starten(&lage, umgebung, platz, meldung, &mut kinder);
     if let Some(alt) = kinder.umbenannt.take() {
@@ -327,6 +332,7 @@ fn pruefen_mit_wahl(
         ordner,
         fortsetzung,
         denkt,
+        gate_kanal: None,
         firma,
     })
 }
@@ -1126,13 +1132,7 @@ fn beschreibung_bauen(
     // recorded as soon as it exists, so a later fault removes it again (and a refused name never)
     kinder.sitzung = Some(sitzung.clone());
     let mut dateien_liste = harness_dateien(lage, &konfig_ordner)?;
-    let daten = gate_einrichten(
-        &k.gate,
-        harness_name,
-        &konfig_ordner,
-        &k.heim,
-        &mut dateien_liste,
-    )?;
+    let daten = gate_einrichten(lage, &konfig_ordner, &mut dateien_liste)?;
     let modell_socket = sockel.join("modell.sock");
     let lokal = lage.route()?.art() == Routenart::Lokal;
     let cloud_teil = match (cloud, verteilung) {
@@ -1170,6 +1170,7 @@ fn beschreibung_bauen(
         such_socket: sockel.join("such.sock"),
         modell_socket: cloud_teil.is_none().then(|| modell_socket.clone()),
         anfordern_socket: None,
+        gate_socket: lage.gate_kanal.clone(),
         lokal_weiter: lokal.then(|| k.programme.weiter.clone()),
         cloud: cloud_teil,
         paket,
@@ -1356,18 +1357,30 @@ fn vorlauf_ende(ende: Option<(Option<i32>, Vec<u8>)>) -> Result<(), Fehler> {
 const STARTER_ABBRUCH: &[u8] = b"lauf.einschluss_fehlt:";
 
 /// Step 8, the data files of the gate: for `copilot` the policy of the installation at
-/// [`einschluss::COPILOT_POLICY_ZIEL`]; for `opencode` the system configuration with the shell as plugin
+/// [`einschluss::COPILOT_POLICY_ZIEL`], with the report channel of the gate (`Lage::gate_kanal`) instead the policy
+/// [`crate::gate::copilot_policy_mit_kanal`], written exclusively into the folder of the configuration files of the session
+/// (0600, [`crate::gate::COPILOT_POLICY_KANAL_NAME`]; contract 1, "Meldekanal des Gate", point 3); for `opencode` the system configuration with the shell as plugin
 /// ([`crate::gate::Gate::opencode_konfig`]), written into the folder of the configuration files of the session (0600),
 /// at [`einschluss::OPENCODE_KONFIG_ZIEL`], and the lock file [`einschluss::OPENCODE_SPERRE`] in `dateien`, so opencode
 /// does not wait for npm. No data file for any other harness.
 fn gate_einrichten(
-    gate: &crate::gate::Gate,
-    harness: &str,
+    lage: &Lage,
     konfig_ordner: &Path,
-    heim: &Path,
     dateien_liste: &mut Vec<einschluss::Datei>,
 ) -> Result<Vec<einschluss::Daten>, Fehler> {
-    match harness {
+    let gate = &lage.konfig.gate;
+    let heim = &lage.konfig.heim;
+    let kanal = lage.gate_kanal.is_some();
+    match lage.start.harness() {
+        "copilot" if kanal => {
+            let quelle = konfig_ordner.join(crate::gate::COPILOT_POLICY_KANAL_NAME);
+            dateien::datei_neu(&quelle, crate::gate::copilot_policy_mit_kanal().as_bytes())
+                .map_err(|_| Fehler::Intern)?;
+            Ok(vec![einschluss::Daten {
+                quelle,
+                ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),
+            }])
+        }
         "copilot" => Ok(vec![einschluss::Daten {
             quelle: gate.copilot_policy.clone(),
             ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),

@@ -3,6 +3,11 @@
 > **Stand 04.12.2026.** Entwurf, kein Bau. Alle Fälle tragen `gebaut: false`. Das Referenzmodell `referenz.py` rechnet
 > jede Erwartung nach; es ersetzt keinen Bau. „Gemessen“ nennt eine Messung mit Quelle. „Hergeleitet“ ist nicht gemessen
 > und keine Zusage. Was offen ist, steht unter OPEN; Entscheidungen des Orchestrators sind dort mit **Entscheidung** markiert.
+>
+> **Bau, Schnitt 2 (Linux und macOS), 08.12.2026.** Die drei Programme und der Prüfbefehl laufen unter Linux und macOS; Windows
+> endet fail closed. Die Vermerke stehen in Abschnitt 16. Alle Fälle tragen weiter `gebaut: false` (Zusatz zu W3).
+>
+> **Nachschnitt (Linux und macOS), 10.12.2026.** R1 (Abbruch), OPEN 12, 19, 25 und 26; die Vermerke stehen in Abschnitt 17.
 
 ## Herkunft
 
@@ -29,6 +34,9 @@ W3 und G1. Der Orchestrator hat diese Befunde am 04.12.2026 zu Anforderungen die
 | `faelle/<name>.json` | ein Fall (Abschnitt 11.1) |
 | `erwartet/<name>.json` | die Erwartung dazu |
 | `mutanten.json` | der Mutationskatalog (Abschnitt 12) |
+| `einschluss-mac.py` | Messung von OPEN 24 am Mac: Seatbelt-Profil der Werkbank gegen den Ordner des Ankersockets, mit Gegenproben |
+| `ankerstamm.schema.json` | JSON Schema (2020-12) der Form des Ankerstamms (3.1, OPEN 12) |
+| `ankerstamm-beispiele.json` | Beispiele des Ankerstamms in echter Form, gültig und ungültig; `pruefen.py` prüft sie gegen das Schema, die Tests des Crates gegen den Code |
 
 Aufruf: `python3 -I rust/spec/freigabe-anker/bau-faelle.py`, dann `python3 -I rust/spec/freigabe-anker/pruefen.py`.
 
@@ -126,7 +134,13 @@ Felder (geschlossene Form, strenges JSON wie im Halter-Vertrag, höchstens 1 MiB
 | `origin` | eingetragener Ursprung der Brücke (WebAuthn `origin`); nicht leer |
 
 Der Ankerstamm enthält kein Geheimnis. Ungültig ist er auch, wenn eine Konto-Regel der Tabelle verletzt ist
-(`anker.stamm_ungueltig`). Ebenso ungültig ist er (Befunde N1, N2 und M4 des Sicherheitsreviews von Schnitt 1,
+(`anker.stamm_ungueltig`). Für die Konto-Regeln trennt der Kern zwei Fragen (Befund M1 des Plattform-Reviews, Entscheid des
+Vertragsinhabers vom 10.12.2026): Für die Rechte zählt ein unklares Konto als `andere`, das ist dort die strengere Wahl. Für
+`anker_konto` und `orchestrator_konto` ist ein Konto nur frei, wenn es in der Kontendatenbank steht und `andere` ist; ein Name
+ohne Eintrag, auch die Form `uid:<n>`, ist nicht frei. Unter Linux zählen auch die Gruppen `root` und `adm` als Admin. Rechte
+außerhalb der Gruppen (`sudoers`, polkit, `doas`) kann der Kern nicht sicher lesen. Pflicht der Einrichtung (Schnitt 3) ist
+darum, vor dem Schreiben des Ankerstamms zu prüfen, dass keines der beiden Konten über solche Rechte root werden kann
+(Messung OPEN 23). Ebenso ungültig ist er (Befunde N1, N2 und M4 des Sicherheitsreviews von Schnitt 1,
 Entscheid des Vertragsinhabers vom 08.12.2026), wenn
 
 - `rp_id` oder `origin` fehlt oder leer ist,
@@ -171,7 +185,8 @@ und Kette des Anker-Dienstes): Besitzer ist das Dienstkonto, nur es liest und sc
 | Zustand, Kette | `/var/lib/werkbank-anker/zustand/`, `/var/lib/werkbank-anker/protokoll/` | `wb-anker` 0700, Kette 0644 lesbar |
 | Eingang | `/var/lib/werkbank-anker/eingang/` | `wb-anker`, Schreibrecht nur für `orchestrator_konto` über eine ACL; die Person schreibt nie |
 | Endpunkt | `/run/werkbank-anker/anker.sock` (`RuntimeDirectory=` der Einheit) | Ordner `wb-anker` 0755, Socket 0666 |
-| Ausroller | `/usr/lib/werkbank/werkbank-ausrollen`, System-Einheit `werkbank-ausrollen.service` (`Type=oneshot`, root), gestartet von `werkbank-ausrollen.path` auf `/var/lib/werkbank-anker/ausrollen/` | Zustand `/var/lib/werkbank-ausrollen/` root 0700 |
+| Ausroller | `/usr/lib/werkbank/werkbank-ausrollen`, System-Einheit `werkbank-ausrollen.service` (`Type=oneshot`, root), gestartet von `werkbank-ausrollen.path` auf `/var/lib/werkbank-anker/ausrollen/schein.json` | Zustand `/var/lib/werkbank-ausrollen/` root 0700 |
+| Rückmeldung | `/var/lib/werkbank-anker/rueckmeldung/stand.json` (8.4) | Ordner root 0755, Datei root 0644 |
 | Kern | `/usr/lib/werkbank/` und die übrigen Orte des Pakets | `root:root`, Paketvertrag, Abschnitt „Bestandteile“ |
 
 Eine System-Einheit erbt keine Umgebung des Auslösers. Die Person startet sie nicht (polkit), sie löst sie nur über eine
@@ -187,6 +202,7 @@ Datei aus, die nur `wb-anker` schreibt.
 | Zustand, Kette, Eingang | `%ProgramData%\agent-workbench\anker\zustand\`, `…\protokoll\`, `…\eingang\` | wie Schlüsselablage; Eingang zusätzlich Schreiben für die SID von `orchestrator_konto` |
 | Endpunkt | `\\.\pipe\wb-anker`, `FILE_FLAG_FIRST_PIPE_INSTANCE`, `PIPE_REJECT_REMOTE_CLIENTS` | Besitzer `NT SERVICE\wb-anker`; DACL: Dienst und SYSTEM Vollzugriff, angemeldete Benutzer Lesen und Schreiben ohne `FILE_CREATE_PIPE_INSTANCE`; keine ACE für `ALL APPLICATION PACKAGES` oder eine AppContainer-SID |
 | Ausroller | `<Installationsordner>\bin\wb-ausrollen.exe`, Dienst `wb-ausrollen` unter LocalSystem, Start nach Bedarf; nur `NT SERVICE\wb-anker` hat `SERVICE_START` | Zustand `%ProgramData%\agent-workbench\ausrollen\`, nur SYSTEM |
+| Rückmeldung | `%ProgramData%\agent-workbench\anker\rueckmeldung\stand.json` (8.4; Windows folgt mit seinem Schnitt) | Besitzer SYSTEM; `NT SERVICE\wb-anker` Lesen |
 | Kern | `ProgramFiles64Folder\agent-workbench\` (Paketvertrag, Teil B) | wie von der MSI gesetzt; R-ROOT |
 
 `<Installationsordner>` ist der Ordner der MSI. `%SystemRoot%` liest der Ausroller aus der Registry, nie aus der Umgebung.
@@ -201,7 +217,8 @@ Datei aus, die nur `wb-anker` schreibt.
 | Schlüsselablage | `/Library/Werkbank/anker-geheim/` | `_wbanker` 0700, Dateien 0600, R-DIENST |
 | Zustand, Kette, Eingang | `/Library/Werkbank/anker-zustand/` mit `protokoll/`, `eingang/`, `ausrollen/` | `_wbanker` 0700; Eingang mit ACL-Schreibrecht für `orchestrator_konto` |
 | Endpunkt | `/var/run/werkbank-anker/anker.sock` | Ordner `_wbanker` 0755, Socket 0666 |
-| Ausroller | `/Library/Werkbank/bin/werkbank-ausrollen`, launchd-Daemon unter root mit `WatchPaths` auf `ausrollen/` | Zustand `/Library/Werkbank/ausrollen/` root 0700 |
+| Ausroller | `/Library/Werkbank/bin/werkbank-ausrollen`, launchd-Daemon unter root mit `WatchPaths` auf `ausrollen/schein.json` | Zustand `/Library/Werkbank/ausrollen/` root 0700 |
+| Rückmeldung | `/Library/Werkbank/anker-zustand/rueckmeldung/stand.json` (8.4) | Ordner root 0755, Datei root 0644 |
 | Kern | `/Library/Werkbank/` (Paketvertrag, macOS) | `root:wheel`, R-ROOT |
 
 Messung aus dem Vorentwurf (alter Stack, 04.12.2026, `ls -ld`): `/Library` und `/Library/LaunchDaemons` gehören root und
@@ -218,9 +235,14 @@ Ankers ruft darum ein Werkzeug aus diesen Orten (Abschnitt 4).
 - Vor dem ersten Byte prüft der Client den Besitzer des Endpunkts: unter Linux die Kennung aus `SO_PEERCRED` des Servers,
   unter macOS aus `LOCAL_PEERCRED`, je gleich der Kennung von `anker_konto`; unter Windows den Besitzer der Pipe-Instanz
   (`GetSecurityInfo`) gleich der SID von `NT SERVICE\wb-anker`. Sonst `anker.dienst_unecht` (Fall `client-dienst-unecht`).
-- Der Dienst misst den Peer über `peerkanal` (Konto, Einschluss: Sandbox, AppContainer, eingeschränktes Token). Ein Peer
-  im Einschluss wird abgewiesen (`anker.peer`). Ein Hook im Einschluss fragt den Anker darum nie; dort gilt Vertrag `gate`,
-  Abschnitt 1: kein Socket, nur Ablehnen.
+- Unter Linux und macOS misst der Dienst am eigenen Socket nur das Konto des Peers (Entscheid des Orchestrators vom
+  08.12.2026, Abschnitt 16), nicht den Einschluss. Pflicht jedes Einschlussprofils der Werkbank ist darum, dass kein Prozess
+  im Einschluss den Ordner des Sockets erreicht (`/run/werkbank-anker`, `/var/run/werkbank-anker`). Der Kern baut keine
+  Prüfung des Namensraums (Befund M3 des Plattform-Reviews, Entscheid des Vertragsinhabers vom 10.12.2026; Messung OPEN 24).
+  Ein Hook im Einschluss fragt den Anker darum nie; dort gilt Vertrag `gate`, Abschnitt 1: kein Socket, nur Ablehnen. Ein
+  Peer, den eine Plattform als eingeschlossen meldet, wird abgewiesen (`anker.peer`). Unter Windows gilt der vorige Text,
+  bis dessen Schnitt entscheidet. Vorher stand hier: „Der Dienst misst den Peer über `peerkanal` (Konto, Einschluss:
+  Sandbox, AppContainer, eingeschränktes Token). Ein Peer im Einschluss wird abgewiesen (`anker.peer`).“
 - Der Schlüssel des Nachweises `h1` (Vertrag `stelle`, Abschnitt 6) ist **kein** Freigabeschlüssel dieses Ankers. Er
   liegt unter Linux und macOS in Fassung 1 bei Prozessen der Person und ist für A1 lesbar (OPEN 4).
 
@@ -336,6 +358,22 @@ Je Befund:
 
 Hergeleitet, nicht gemessen: dass ein Agent mit Recht für Bedienungshilfen das Gerät nicht bedienen kann. Das prüfen die
 Außentests `x1-*` und die Abnahme.
+
+### 5.7 Keine SSH-Sitzung als Mensch (Entscheid des Betreibers, 10.12.2026)
+
+Ein Agent kann sich im Produkt nie über SSH als Mensch ausgeben. Eine SSH-Sitzung ist kein Menschen-Nachweis. Das gilt auch
+mit Pseudoterminal und auch dann, wenn sie von einer anderen Maschine des Betriebs kommt.
+
+Grund: Ein Agent mit SSH-Schlüssel für eine Maschine des Betriebs bekommt dort mit `ssh -tt` ein steuerndes Terminal. In der
+Ahnenreihe steht dann kein Agent. Kein Merkmal des Terminals unterscheidet ihn von der Person; im alten Stack zählte genau
+dieser Weg als Mensch (gemessen am 10.12.2026).
+
+Es gibt darum keine Klasse für ein Terminal, eine Sitzung oder eine Netzadresse. Ein Nachweis der Klasse `ssh` endet wie jede
+Klasse außer `geraet` mit `anker.nachweis_klasse` (5.3, Schritt 1; Fall `bestaetigen-nachweis-ssh`, Mutant M-A51).
+
+Dasselbe gilt für jeden Weg, der im Produkt eine Handlung als `mensch` markiert (5.6, „Jeder Weg durch dieselbe Prüfung“).
+Kein Teil des Produkts leitet den Menschen aus einer Anmeldung über SSH, aus einem Terminal oder aus der Adresse der
+Gegenstelle ab.
 
 ## 6. Bestätigung durch den Orchestrator
 
@@ -458,7 +496,7 @@ Bau-Schlüssel, und die höchste Fassung hält der Ausroller in seinem eigenen Z
 | A9 | Paket nicht in `gesperrt` | 1, `anker.gesperrt` |
 | A10 | Installer mit festem Pfad und fester Umgebung (Abschnitt 4). Ab dem Start des Installers ist die Kennung verbraucht, auch bei rotem Ausgang | 70, `anker.installation` |
 | A11 | Nachprüfung mit festem Pfad; ist sie rot, installiert der Ausroller den laufenden Stand erneut. Scheitert auch diese Installation, liegt ein rot geprüfter Stand im System | 1, `anker.nachpruefung`; 70, `anker.intern` |
-| A12 | Zustand: bei `ausrollen` wird der laufende Stand Vorgänger und die höchste Fassung steigt; bei `zurueck` wird der Vorgänger laufend, und es gibt danach keinen Vorgänger mehr. Kennung verbraucht, Zeile `kern.ausgerollt` | 0 |
+| A12 | Zustand: bei `ausrollen` wird der laufende Stand Vorgänger und die höchste Fassung steigt; bei `zurueck` wird der Vorgänger laufend, und es gibt danach keinen Vorgänger mehr. Kennung verbraucht, Rückmeldung `stand.json` im Ordner `rueckmeldung` (8.4), Zeile `kern.ausgerollt` | 0 |
 
 Ab A3 schreibt jede Ablehnung eine Zeile `kern.abgelehnt` mit `stelle` `ausroller`, außer `anker.wartet` (der Ausroller wird
 später erneut geweckt). A1 und A2 schreiben nur eine Zeile ins Systemprotokoll: Ohne gültigen Ankerstamm gibt es keine Kette,
@@ -496,6 +534,27 @@ Bau-Schlüssel, Geräte und Schalter in den Ankerstamm ein. Er tut das in einem 
 sha256 er über einen zweiten Weg vergleicht (Paketvertrag, „Prüfsumme und Signatur“), und endet mit `sudo -k`. Das Entfernen
 nimmt Dienste, Konten und Ordner des Ankers mit; danach rollt nichts mehr aus.
 
+### 7.8 Fernbefehle zwischen Maschinen (Entscheid des Betreibers, 10.12.2026)
+
+Im Produkt läuft ein Befehl von einer Maschine auf einer anderen nur mit Schlüssel. Ein Zugang ohne Schlüssel ist nie ein Weg
+für einen Fernbefehl: keine Anmeldung mit Passwort und kein Zugang ohne Anmeldung, auch nicht zwischen Maschinen des Betriebs.
+
+Den Erfolg eines Fernbefehls glaubt das Produkt nie allein aus dem Exitcode des Transports. Erfolg gilt erst mit einer Aussage
+der Gegenstelle, die der Empfänger selbst prüft, und zwar mit einem Schlüssel, den er schon kennt.
+
+Grund: Ein Transport kann den Exitcode des fernen Befehls verlieren. Gemessen am 10.12.2026: Ein ssh-Aufruf zwischen zwei
+Maschinen des Betriebs endete mit rc 0, obwohl der ferne Befehl mit 1 oder mit 7 endete. Wer diesem rc glaubt, hält einen
+gescheiterten Lauf für erfolgreich.
+
+Im Anker betrifft das den Weg vom Bauhost. Der Bau läuft auf einer anderen Maschine als der Anker-Dienst. Für den Anker ist
+er nur mit einem Bauschein grün, den der Bau-Schlüssel signiert hat (7.2). Ein Bauschein ohne Signatur endet mit
+`anker.bauschein_form`. Das gilt auch dann, wenn ihm ein Exitcode 0 des Transports beiliegt (Fall
+`bestaetigen-fernbau-nur-rc`, Mutant M-A52). Kein Feld eines Scheins trägt einen Exitcode als Beleg.
+
+Dasselbe gilt für jeden anderen Weg des Produkts zwischen Maschinen, etwa vom Firmenserver zum Runner am Arbeitsrechner
+(Gateway-Vertrag, Abschnitt 9a, A133). Ein Auftrag kommt dort nur mit Schlüssel an. Sein Ergebnis gilt erst mit einer
+geprüften Aussage der Gegenstelle, nie allein mit dem Exitcode des Transports.
+
 ## 8. Endpunkt, Vorgänge und Programme
 
 ### 8.1 Transport
@@ -503,6 +562,14 @@ nimmt Dienste, Konten und Ordner des Ankers mit; danach rollt nichts mehr aus.
 Je Anfrage eine Zeile UTF-8 ohne BOM mit LF, je Antwort eine Zeile. Die Bytes sind genau RFC 8785 ihres Werts. Eine Zeile
 hat höchstens 65536 Byte. Erste Zeile binnen 10 s, sonst schließt der Dienst. Eine Verbindung trägt eine Anfrage nach der
 anderen.
+
+Unter Last (Befund M2 des Plattform-Reviews, Entscheid des Vertragsinhabers vom 10.12.2026): Der Dienst bedient höchstens 16
+Verbindungen zugleich und höchstens 4 je Konto. `orchestrator_konto` und root haben je 4 eigene Plätze; alle anderen Konten
+zusammen haben höchstens 8. Eine Verbindung über einer Grenze schließt der Dienst sofort ohne Antwort. Eine Verbindung lebt
+höchstens 60 s; danach liest der Dienst keine weitere Zeile und schließt sie. Eine laufende Anfrage bricht er nicht ab. Andere
+Konten können sich so gegenseitig und die Person zeitweise aussperren, nie aber Orchestrator und root, und keine Verbindung
+hält einen Platz länger als 60 s. Vorher galt nur die Grenze von 16 Verbindungen; 16 langsame Clients eines beliebigen Kontos
+hielten den Endpunkt dauerhaft (gemessen im Review).
 
 ### 8.2 Start des Anker-Dienstes
 
@@ -546,8 +613,11 @@ Jede Ablehnung ist `{"ok":false,"code":"<code>","grund":"<fester Text>"}`. `nach
 
 **`kern.bestaetigen`, weiter:**
 6. `begruendung` leer, über 500 Zeichen oder mit Steuerzeichen: `anker.begruendung`.
-7. Paket im Eingang nicht lesbar, kein gewöhnliches File, Verweis: `anker.paket_unlesbar`. Der Dienst kopiert es in seinen
-   Zustand und rechnet sha256 über die Kopie.
+7. Ohne `nachweis` kommt nur das gemessene Orchestrator-Konto weiter, und nur mit `orchestrator_bestaetigt`
+   (`anker.nachweis_fehlt`, `anker.mensch_noetig`; Befund N1 des Plattform-Reviews: sonst ließe jedes Konto den Dienst
+   Pakete kopieren). Dann: Paket im Eingang nicht lesbar, kein gewöhnliches File, Verweis: `anker.paket_unlesbar`. Der
+   Dienst kopiert es in seinen Zustand und rechnet sha256 über die Kopie. Vorher stand hier nur der zweite Satz; die
+   Prüfung des Kontos lag ganz in Stufe 8.
 8. Berechtigung nach 6.2 mit Bezug gleich dieser sha256 (`anker.nachweis_*`, `anker.mensch_noetig`, `anker.nachweis_fehlt`).
 9. Bauschein nicht in der Form: `anker.bauschein_form`.
 10. Signatur nicht von einem Schlüssel aus `schluessel.bau`: `anker.signatur`.
@@ -556,29 +626,52 @@ Jede Ablehnung ist `{"ok":false,"code":"<code>","grund":"<fester Text>"}`. `nach
 13. Plattform ungleich dem Ankerstamm: `anker.plattform`.
 14. Paket in `gesperrt`: `anker.gesperrt`.
 15. `kern_fassung` nicht größer als die höchste je bestätigte: `anker.rueckschritt`.
-16. Handelt der Orchestrator ohne Nachweis und weicht `anker_teile_sha256` vom laufenden Stand oder vom zuletzt bestätigten
-    Stand ab: `anker.mensch_noetig`. Der Dienst hält dafür `anker_teile_sha256` des zuletzt ausgestellten Scheins in seinem
-    Zustand (`bestaetigt_teile`, vor dem ersten Schein `null`, dann zählt nur der laufende Stand), gleich ob ein Mensch oder
-    der Orchestrator bestätigte; ein Rückweg-Schein setzt ihn nur mit Geräte-Nachweis (Befund H1, NEU-1; vorläufig, fail
-    closed, OPEN R1). Vorher stand hier: „16. Handelt der Orchestrator
-    ohne Nachweis und weicht `anker_teile_sha256` vom laufenden Stand ab: `anker.mensch_noetig`.“
+16. Handelt der Orchestrator ohne Nachweis und weicht `anker_teile_sha256` vom laufenden Stand ab: `anker.mensch_noetig`.
+    Gleicht es dem laufenden Stand, aber nicht dem zuletzt bestätigten: `anker.teile_ausstehend`. Der Dienst hält dafür
+    `anker_teile_sha256` des zuletzt ausgestellten Scheins in seinem Zustand (`bestaetigt_teile`, vor dem ersten Schein
+    `null`, dann zählt nur der laufende Stand), gleich ob ein Mensch oder der Orchestrator bestätigte. Ein Rückweg-Schein setzt
+    ihn nur mit Geräte-Nachweis (Befund H1, NEU-1). Ein Abbruch setzt ihn zurück (`kern.abbrechen`); ein Ablauf nicht (R1,
+    Entscheid des Vertragsinhabers vom 10.12.2026). Läuft ein Schein mit neuen Teilen ab, ohne dass er ausgerollt wurde,
+    endet darum jede Bestätigung des Orchestrators mit `anker.teile_ausstehend`, bis ein Mensch mit Nachweis bestätigt; der
+    Grund dieses Codes sagt das (Fall `bestaetigen-schein-abgelaufen-teile`). Vorher stand hier: „16. Handelt der Orchestrator
+    ohne Nachweis und weicht `anker_teile_sha256` vom laufenden Stand oder vom zuletzt bestätigten Stand ab:
+    `anker.mensch_noetig`“ mit dem Zusatz „vorläufig, fail closed, OPEN R1“.
 17. Sonst Ausrollschein, Zeile `kern.bestaetigt`.
 
 **`kern.zurueck`:** Begründung, Berechtigung (Bezug ist `ziel_paket_sha256`), Ziel gleich dem Vorgänger sonst
 `anker.rueckweg`, kein offener Rückweg-Schein auf dieses Ziel sonst `anker.rueckweg`, Ziel nicht in `gesperrt` sonst
 `anker.gesperrt`, handelt der Orchestrator ohne Nachweis und hat der Vorgänger andere Teile des Ankers als der laufende Stand
-oder als `bestaetigt_teile` (wenn nicht `null`) `anker.mensch_noetig`, dann Schein mit `aktion` `zurueck`, dem Bauschein des
-Vorgängers und `von_paket_sha256` gleich dem laufenden Stand (Befund M1). Der Rückweg setzt `bestaetigt_teile` nur mit
-Geräte-Nachweis; ein Rückweg des Orchestrators lässt den Wert, wie er ist (Befund NEU-1 des zweiten Reviews: sonst nähme
-der Orchestrator über einen Rückweg auf die alten Teile und eine Bestätigung danach die vom Menschen bestätigten Teile
-zurück). Vorher stand hier: „handelt der Orchestrator ohne Nachweis und hat der Vorgänger andere Teile des Ankers als der
-laufende Stand `anker.mensch_noetig`“; der Schein setzte `bestaetigt_teile` immer.
+`anker.mensch_noetig`, sonst andere als `bestaetigt_teile` (wenn nicht `null`) `anker.teile_ausstehend` (wie Stufe 16), dann
+Schein mit `aktion` `zurueck`, dem Bauschein des Vorgängers und `von_paket_sha256` gleich dem laufenden Stand (Befund M1).
+Der Rückweg setzt `bestaetigt_teile` nur mit Geräte-Nachweis; ein Rückweg des Orchestrators lässt den Wert, wie er ist
+(Befund NEU-1 des zweiten Reviews: sonst nähme der Orchestrator über einen Rückweg auf die alten Teile und eine Bestätigung
+danach die vom Menschen bestätigten Teile zurück). Vorher stand hier: „handelt der Orchestrator ohne Nachweis und hat der
+Vorgänger andere Teile des Ankers als der laufende Stand `anker.mensch_noetig`“; der Schein setzte `bestaetigt_teile` immer.
+Bis zum 10.12.2026 endete auch die Abweichung von `bestaetigt_teile` mit `anker.mensch_noetig`.
 
 **`nachweis.anfordern`:** Hat das gemessene Konto schon 16 offene Herausforderungen (offen: nicht beantwortet, höchstens
 `60000` ms alt), `anker.zu_viele` (Befund M2; Grenze `MAX_OFFENE_NONCES` im Code).
 
 **`kern.abbrechen`:** Berechtigung (Bezug ist die Kennung; der Orchestrator darf immer); Schein bekannt, nicht abgebrochen und
 noch in der Wartefrist, sonst `anker.schein_unbekannt`. Erfolg schreibt `kern.abgelehnt` mit `anker.abgebrochen`.
+
+Ein Abbruch gibt die Teile frei, die der Schein gesetzt hat (R1, Entscheid des Vertragsinhabers vom 10.12.2026). Jeder Schein,
+der `bestaetigt_teile` setzt, merkt sich den Wert davor (Felder `setzt_teile` und `teile_vorher` im Zustand; beide fehlen bei
+einem Schein, der nichts setzt). Nach dem Abbruch geht der Dienst die gehaltenen Scheine vom jüngsten an durch: Ein
+abgebrochener Schein, der den Wert gesetzt hat, gibt ihn auf seinen Wert davor zurück und setzt danach nichts mehr; der erste
+nicht abgebrochene Schein, der den Wert gesetzt hat, beendet den Gang. Ein späterer Schein, der noch gilt, hält den Wert also
+fest (Fall `abbrechen-frueher-schein`). Das lockert nichts: Ein abgebrochener Schein rollt nie aus (A5), und ein Abbruch ist
+nur in der Wartefrist möglich. Ein Schein, der ohne Ausrollen abläuft, gibt nichts frei (Stufe 16).
+
+Erwogen und verworfen (R1, 10.12.2026):
+- (A) Der Orchestrator darf nach einem abgelaufenen Schein Pakete mit den vom Menschen bestätigten Teilen ausstellen. Verworfen:
+  Das weitet die Reichweite eines Menschen-Nachweises vom Paket auf seine Teile aus. Der Orchestrator dürfte dann ohne Menschen
+  Pakete ausrollen, die kein Mensch so gesehen hat; das lockert eine Sicherheitsgrenze für einen seltenen Fall.
+- (B) Der Ausroller trägt eine Kennung als verbraucht in Zustand und Rückmeldung ein, bevor er die Frist prüft, und der Dienst
+  gibt nach `bis_ms` die Teile eines Scheins frei, den die Rückmeldung nicht als verbraucht nennt. Verworfen: Das ändert die
+  Schrittfolge des Ausrollers und bleibt unter Windows ohne Rückmeldung gesperrt; der Aufwand lohnt für diesen Fall nicht.
+  Ohne diese Änderung weiß der Dienst nach `bis_ms` nicht, ob ein Schein gerade installiert wird (A5 prüft die Frist, A10
+  verbraucht die Kennung, A12 meldet); ein Freigeben beim Ablauf wäre dann nicht sicher.
 
 **`freigabe.erteilen`:** Art nicht in `freigabe_arten`: `anker.art_unbekannt`; Berechtigung mit Bezug sha256 über RFC 8785 von
 `{"art", "digest"}`, für den Orchestrator nur Arten aus `orchestrator_arten`.
@@ -596,7 +689,31 @@ Vor jedem Schreiben seines Zustands räumt der Dienst auf: Herausforderungen äl
 `jetzt` gleich oder nach `bis_ms` und Abbrüche von Scheinen, die er nicht mehr hält (Befund M2). Die Liste verbrauchter Nonces
 bleibt. Der Anker-Dienst läuft nach Bedarf: unter Linux über Socket-Aktivierung (`werkbank-anker.socket`), unter macOS über `Sockets`
 in der Plist, unter Windows als Dienst mit Start nach Bedarf, den der Client startet, wenn die Pipe fehlt (OPEN 7). Der
-Ausroller läuft nur, wenn ein Schein liegt. Gemessen ist nichts, weil nichts gebaut ist; der Bau misst RSS und CPU im Leerlauf.
+Ausroller läuft nur, wenn ein Schein liegt.
+
+**Rückmeldung außerhalb des Ordners `ausrollen` (OPEN 26, Befund N5 des Plattform-Reviews).** Der Ausroller legt `stand.json`
+in einen eigenen Ordner `rueckmeldung` neben `ausrollen` (Tabellen 3.3 bis 3.5), nie in den Ordner, auf den seine Einheit
+achtet. Er legt den Ordner selbst an, wenn er fehlt: root, 0755, kein Verweis; ein vorhandener Ordner muss ein Ordner ohne
+Verweis sein und root gehören, sonst schreibt er keine Rückmeldung und endet mit `anker.intern` (der Zustand ist geschrieben,
+die Installation geschehen). Der Dienst liest die Rückmeldung nur dort. Damit löst ein grüner Lauf keinen zweiten aus.
+Vorher lag `stand.json` in `ausrollen`, und jeder grüne Lauf löste einen zweiten aus, der mit `anker.schein_verbraucht`
+endete. Weiter Pflicht der Einrichtung (Schnitt 3) ist, den Ausroller nur durch `schein.json` auszulösen (systemd
+`PathChanged=` auf die Datei, launchd `WatchPaths` auf die Datei): Der Dienst legt beim Ablegen eines Scheins erst das Paket
+und dann den Schein, und schon das Paket löste sonst einen Lauf ohne gültigen Schein aus. `schein.json` bleibt nach dem
+Gebrauch liegen; ein zweiter Auslöser endet mit `anker.schein_verbraucht` und installiert nichts.
+
+**Kopien von Paketen (OPEN 25, Befund N1 des Plattform-Reviews).** Nach jeder Anfrage, auch nach einer Ablehnung, löscht der
+Dienst jede Datei in `zustand/pakete`, deren Name nicht die sha256 des laufenden Stands, des Vorgängers oder des Pakets eines
+gehaltenen Scheins ist (gehalten: nach dem Aufräumen oben noch im Zustand). Die Liste rechnet der Kern aus dem Zustand nach
+der Anfrage (`Dienst::pakete_behalten`); die Plattform löscht nur gewöhnliche Dateien und Verweise im Ordner selbst, ohne
+einem Verweis zu folgen, und lässt Ordner stehen. Gebraucht wird eine Kopie nur, solange der Dienst aus ihr einen Schein
+ablegen kann: für einen neuen Schein (gehalten), für einen Rückweg (Vorgänger) und für den laufenden Stand, der nach dem
+nächsten Ausrollen Vorgänger wird. Das Archiv ist nie Ziel eines Rückwegs (7.5); seine Kopien bleiben nicht. Der Ausroller
+hält seine eigenen Kopien. Scheitert das Löschen, bleibt die Antwort, wie sie ist; die Kopie fällt bei der nächsten Anfrage
+weg. Vorher stand hier: „Kopien von Paketen im Zustand des Dienstes räumt Fassung 1 nicht auf (Befund N1, OPEN 25)“. Ohne
+Nachweis kommt weiter nur der Orchestrator bis zur Kopie (8.3, Stufe 7).
+
+Gemessen ist der Leerlauf nicht; der Bau misst RSS und CPU im Leerlauf.
 
 ### 8.5 Client `werkbank-freigabe`
 
@@ -692,6 +809,7 @@ Grund ist ein fester ASCII-Text. Ohne Zeile in der Tabelle: `anker.intern` (Exit
 | `anker.nachweis_abgelaufen` | Dienst | – | `Herausforderung abgelaufen` |
 | `anker.zu_viele` | Dienst | – | `zu viele offene Herausforderungen` |
 | `anker.mensch_noetig` | Dienst | – | `Mensch noetig` |
+| `anker.teile_ausstehend` | Dienst | – | `bestaetigte Ankerteile nicht ausgerollt; Mensch bestaetigt mit Nachweis` |
 | `anker.bauschein_form` | Dienst | – | `Bauschein ungueltig` |
 | `anker.signatur` | Dienst, Ausroller | 1 | `Signatur ungueltig` |
 | `anker.paket_abweichend` | Dienst, Ausroller | 1 | `Paket weicht ab` |
@@ -830,6 +948,13 @@ anderes Ergebnis bekommt. Mit dem Bau gilt derselbe Katalog für den Code (Vertr
 | M-A47 | Rückweg des Orchestrators ohne Vergleich mit den zuletzt bestätigten Teilen | `zurueck-bestaetigt-anders` |
 | M-A48 | Rückweg des Orchestrators setzt die bestätigten Teile | `zurueck-ohne-bestaetigt` |
 | M-A49 | Hook-Programm außerhalb des Kernordners angenommen | `pruefbefehl-hook-nohup`, `pruefbefehl-hook-ausserhalb-kernordner`, `pruefbefehl-hook-wscript`, `pruefbefehl-installationsordner-anders` |
+| M-A50 | Konto ohne Nachweis erst nach der Kopie des Pakets geprüft | `bestaetigen-worker-vor-kopie` |
+| M-A51 | Eine SSH-Sitzung mit Terminal zählt als Mensch (5.7) | `bestaetigen-nachweis-ssh` |
+| M-A52 | Ein Bauschein ohne Signatur gilt, wenn der Transport rc 0 meldet (7.8) | `bestaetigen-fernbau-nur-rc` |
+| M-A53 | Abbruch gibt die gesetzten Teile nicht frei | `abbrechen-teile-frei` |
+| M-A54 | Abbruch gibt die Teile frei, auch wenn ein späterer, noch gültiger Schein sie gesetzt hat | `abbrechen-frueher-schein` |
+| M-A55 | Abbruch eines Scheins, der nichts gesetzt hat, ändert die Teile | `abbrechen-ohne-teile` |
+| M-A56 | Abweichung von `bestaetigt_teile` meldet `anker.mensch_noetig` statt `anker.teile_ausstehend` | `bestaetigen-schein-abgelaufen-teile`, `bestaetigen-ankerteile-zurueckgesetzt`, `zurueck-bestaetigt-anders` |
 
 ## 13. Zeilen der Kette (Vorschlag für Vertrag 5)
 
@@ -845,6 +970,9 @@ Kettenform wie in Vertrag 5 Abschnitt 1 (`vorher`, `zeit`, RFC 8785). Quelle des
 
 Die Begründung selbst steht nicht in der Kette (A104), sondern im Zustand des Dienstes; die Kette trägt ihre sha256. Eine
 Begrenzung bei Flut für `kern.abgelehnt` folgt dem Muster von Vertrag 6 Fassung 2, Abschnitt 6.2 (OPEN 6).
+
+Sichtbare Fälle der drei Arten stehen in `rust/spec/protokollzeile/faelle/ankerzeilen.json` (Erzeuger `bau-faelle.mjs` von
+Vertrag 5, Abschnitt 6.11; OPEN 19).
 
 ## 14. Gemessen und hergeleitet
 
@@ -868,6 +996,93 @@ Begrenzung bei Flut für `kern.abgelehnt` folgt dem Muster von Vertrag 6 Fassung
 | `peerkanal` | Peer-Messung am Endpunkt, Prüfung des Servers durch den Client |
 | `protokollzeile` | drei neue Arten (Abschnitt 13), nur als Vorschlag |
 | `zustandskern`, `seite`, `dienst` | Pflichtpunkte von 5.6 für jeden Weg, der eine Handlung als `mensch` markiert; Start von Workern für ein eigenes Orchestrator-Konto (6.1, Pflicht 4) |
+
+## 16. Bau-Vermerke, Schnitt 2 (Linux und macOS)
+
+Stand 08.12.2026. Gebaut im Crate `anker`, Modul `sys::unix`, mit den Programmen `werkbank-anker`, `werkbank-ausrollen` und
+`werkbank-freigabe` (`src/bin/`). Unter Windows schreiben alle drei eine Zeile `anker.intern` und enden mit 70; sie lesen nichts
+und ändern nichts. Der Windows-Teil folgt in einem eigenen Schnitt.
+
+- **Orte.** Die festen Orte stehen in `rust/crates/anker/src/orte.rs`. Neu sind die Ordner des Dienstes `zustand`, `protokoll`,
+  `eingang` und `ausrollen`, der Endpunkt und der Ordner des Ausrollers. Linux: `/var/lib/werkbank-anker/<ordner>`,
+  `/run/werkbank-anker/anker.sock`, `/var/lib/werkbank-ausrollen`. macOS: `/Library/Werkbank/anker-zustand/<ordner>`,
+  `/var/run/werkbank-anker/anker.sock`, `/Library/Werkbank/ausrollen`. Die Programme benutzen nur diese Orte; ein anderer
+  Wurzelordner ist nur in den Unit-Tests möglich.
+- **Ablage.** Jede Datei wird ohne Folgen eines Verweises geöffnet (`O_NOFOLLOW`) und am offenen Handle gemessen. Die Vorfahren
+  prüft die Ablage nach R-ROOT bis zur Wurzel. Geschrieben wird über eine neue Datei im selben Ordner, `fsync` und Umbenennen.
+- **Konten.** Die Art eines Kontos folgt aus der uid: 0 ist `root`. Ein Konto in einer der Gruppen `sudo`, `wheel`, `admin`,
+  `root` oder `adm` ist `admin`; das ist ein Vorschlag (OPEN 13). Für die Rechte zählt jedes Konto, dessen Art unklar ist, als
+  `andere` (fail closed). Für den Ankerstamm ist ein Konto nur frei, wenn es einen Eintrag in der Kontendatenbank hat und
+  `andere` ist (3.1, `Konten::frei`).
+- **Endpunkt.** Ein eigener Socket des Dienstes, nicht der Peerkanal (Entscheid des Orchestrators, 08.12.2026). Der Dienst misst
+  das Konto der Gegenseite vor dem ersten gelesenen Byte (Linux `SO_PEERCRED`, macOS `LOCAL_PEERCRED`). Ohne Messung schließt er
+  die Verbindung ohne Antwort. Der Client misst ebenso das Konto des Servers, bevor er das erste Byte schreibt, und vergleicht es
+  mit `anker_konto`. Der Dienst bedient höchstens 16 Verbindungen zugleich, höchstens 4 je Konto, mit eigenen Plätzen für
+  `orchestrator_konto` und root, und jede höchstens 60 s (8.1); jede weitere schließt er sofort. Die Frist für eine Zeile ist
+  10 s; der Client wartet bis 120 s auf die Antwort, weil eine Bestätigung das Paket kopiert. Scheitert `accept`, wartet der
+  Dienst 100 ms, bevor er es erneut versucht (Kleinigkeit K2 des Plattform-Reviews). Den Modus 0666 setzt der Dienst ohne
+  Folgen eines Verweises und nur am gebundenen Socket (Gerät und Inode vor und nach dem Setzen; macOS `fchmodat` mit
+  `AT_SYMLINK_NOFOLLOW`, Linux über einen `O_PATH`-Griff; Befund N4). Liegt dort etwas anderes, endet der Start mit 74.
+- **Ablagen beim Start.** Für Schritt 5 misst die Plattform den Modus jedes Orts ohne Folgen eines Verweises und listet jeden
+  Eintrag unter einer Ablage in beliebiger Tiefe. Einem Verweis darunter folgt sie nicht; er zählt als Eintrag, der kein Ordner
+  ist. Ist ein Ordner darunter nicht lesbar oder ein Name kein UTF-8, gilt die Ablage als nicht gemessen. Die Regeln je Ablage
+  legt der Kern fest (`start::ablage_ok`).
+- **Start.** Der Endpunkt entsteht exklusiv. Liegt am Pfad schon etwas, auch ein verwaister Socket, endet der Start mit 74;
+  der Dienst löscht nichts (OPEN 17).
+- **Ausrollschein und Paket.** Der Ordner `ausrollen` hält höchstens einen Schein (`schein.json`) und sein Paket (`paket`). Eine
+  neue Bestätigung ersetzt beide. Der Ausroller kopiert das Paket in seinen eigenen Ordner und prüft die Kopie. Ein Paket darf
+  höchstens 1 GiB groß sein und wird ganz in den Speicher gelesen.
+- **Reihenfolge einer Anfrage.** Erst die Zeile der Kette, dann der Zustand, dann der Schein. Scheitert die Zeile, gibt es weder
+  Zustand noch Schein, und die Antwort ist `anker.intern`. Scheitert der Schein, schreibt der Dienst den Zustand von vorher
+  zurück; ein Zustand mit einem Schein, der nie abgelegt wurde, rollt nichts aus.
+- **Rückmeldung.** Nach Schritt A12 legt der Ausroller `stand.json` (root, 0644) in den Ordner `rueckmeldung` (8.4; bis zum
+  Nachschnitt lag sie im Ordner `ausrollen`, Abschnitt 17). Der Dienst übernimmt
+  daraus vor jeder Anfrage den laufenden Stand und den Vorgänger, wenn er beide kennt; die höchste Fassung sinkt nie
+  (`Dienst::uebernehmen`). Eine Rückmeldung, die nicht root gehört, zählt nicht. Kann der Dienst den übernommenen Zustand nicht
+  schreiben, endet die Anfrage mit `anker.intern`, und der Zustand bleibt wie vorher.
+- **Erste Zustände.** Den Schlüssel des Dienstes und die ersten Zustände legt die Einrichtung (Schnitt 3). Fehlen sie, endet der
+  Start mit `anker.intern` (70). Ein Schlüssel mit Bits für Gruppe oder andere ist `anker.schluessel_rechte`. Ist der Zustand
+  des Ausrollers nicht lesbar, bekommt der Kern keinen Ersatzzustand: Er endet nach A1 und A2 mit `anker.intern` (Befund N3
+  des Plattform-Reviews; vorher lief er nach einem zweiten Laden des Ankerstamms mit einem Nullzustand weiter).
+- **Ketten.** Der Dienst schreibt die Quelle `anker` in seinen Ordner `protokoll` (Dateien 0644). Der Ausroller schreibt die Quelle
+  `ausrollen` in `protokoll` unter seinem eigenen Ordner (0700, nur root liest). Die Form prüft Vertrag 5, Abschnitt 6.11. Fehlt
+  nach einem grünen Lauf die Zeile `kern.ausgerollt`, schreibt der Ausroller seinen Zustand trotzdem (die Installation ist
+  geschehen) und endet mit `anker.intern` (70; Befund N2 des Plattform-Reviews).
+- **Roter Lauf des Ausrollers.** Ab A10 ist die Kennung verbraucht, auch bei rotem Ausgang (7.4). Hat der Kern den Zustand
+  dabei geändert, schreibt der Ausroller ihn auch bei rotem Ausgang (`anker.installation`, `anker.nachpruefung`,
+  `anker.intern`). Scheitert das Schreiben, endet er mit `anker.intern` (70). Ein zweiter Lauf mit demselben Schein endet mit
+  `anker.schein_verbraucht` (Befund H1 des Plattform-Reviews; vorher blieb die Kennung auf der Platte unverbraucht).
+- **Prüfnähte.** Andere Wurzelordner (`Orte::unter`) gibt es nur im Bau der Tests (`cfg(test)`); die Funktionen `*_unter`
+  sind nicht öffentlich (Kleinigkeit K1 des Plattform-Reviews).
+- **Prüfbefehl.** Die vier Orte der Einrichtung (Gate, Regeln, Richtlinie des Harness, Programm des Harness) sind ein Vorschlag in
+  `einrichtung_orte` (OPEN 18). Das Programm des Hooks misst der Befehl dort, wohin der Befehl im Eintrag zeigt: am Programm,
+  also am Befehl bis zum ersten Leerzeichen. Dieser Pfad muss absolut und kanonisch sein, ohne Verweis; sonst gilt er als nicht
+  gemessen (Review von Schnitt 1, M3; R2). Ob der Befehl gebunden ist, entscheidet der Kern nach 9.4. Stehen mehrere Befehle im
+  Eintrag, misst der Prüfbefehl den ersten nicht gebundenen. Was nicht gemessen ist, hat nie leere Listen, sondern gilt als für
+  alle schreibbar (N7). Zwischen der kanonischen Form (`canonicalize`) und der Messung ohne Folgen (`lstat`) liegt ein
+  Zeitfenster; es zu nutzen braucht Schreibrecht in Ordnern unter R-ROOT (Kleinigkeit K3 des Plattform-Reviews, nur vermerkt).
+- **Gemessen.** Siehe das Ergebnis des Baus: Unit-Tests unter macOS und Linux, Fälle mit zwei Konten in einer Wegwerf-VM, RSS und
+  CPU im Leerlauf. Was dort nicht steht, ist hergeleitet.
+
+## 17. Bau-Vermerke, Nachschnitt (Linux und macOS)
+
+Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abschnitt 16).
+
+- **Abbruch und Teile (R1).** `Schein` trägt `setzt_teile` und `teile_vorher` (beide mit Vorgabe, ein alter Zustand ohne sie
+  liest sich als „setzt nichts“). `kern.abbrechen` gibt die Teile nach 8.3 frei. Der Orchestrator bekommt in Stufe 16 und
+  beim Rückweg `anker.teile_ausstehend`, wenn die Teile dem laufenden Stand gleichen, aber nicht `bestaetigt_teile`.
+- **Kopien von Paketen (OPEN 25).** `Dienst::pakete_behalten` nennt die Kopien, die bleiben; die Plattform löscht nach jeder
+  Anfrage die übrigen in `zustand/pakete` (8.4).
+- **Rückmeldung (OPEN 26).** Neuer Ort `orte::rueckmeldung`; der Ausroller legt den Ordner an (root, 0755; ein Verweis oder
+  ein Ordner eines anderen Besitzers endet `anker.intern`) und schreibt `stand.json` dorthin, der Dienst liest nur dort (8.4).
+- **Schema (OPEN 12).** `ankerstamm.schema.json` und `ankerstamm-beispiele.json` (erzeugt von `bau-faelle.py`). `pruefen.py`
+  prüft jedes Beispiel gegen das Schema; ein Test des Crates prüft dieselben Beispiele mit `stamm::lies`. So gilt: Das Schema
+  und der Code nehmen jedes Beispiel gleich an oder ab, außer den Beispielen für die Regeln über die Form hinaus, die nur der
+  Code ablehnt.
+- **Sichtbare Zeilenfälle (OPEN 19).** `rust/spec/protokollzeile/faelle/ankerzeilen.json` (67 Fälle `zeile`, 71 `pruefe`,
+  3 `anhaengen`) mit dem Referenzprüfer in `bau-faelle.mjs`, dessen Mutanten K1 bis K3 je ein Fall fängt; die übrigen
+  Dateien in `faelle/` bleiben Byte für Byte gleich. Der Läufer steht in `rust/crates/formate/tests/monate.rs`.
+- **Gemessen.** Siehe das Ergebnis des Nachschnitts. Was dort nicht steht, ist hergeleitet.
 
 ## OPEN
 
@@ -919,7 +1134,67 @@ Begrenzung bei Flut für `kern.abgelehnt` folgt dem Muster von Vertrag 6 Fassung
 10. Phishing des Menschen: Das Gerät zeigt nur den Namen der Gegenstelle, nicht den Bezug. Die Brücke muss Paket, Fassung und
     Quelle zeigen; 5.6 verlangt mindestens 1 s Sichtbarkeit.
 11. Pflichten des Orchestrator-Kontos (6.1) prüft kein Programm. Ein Prüfbefehl könnte Gruppen, Schlüssel und Sockets prüfen.
-12. Schema des Ankerstamms als JSON Schema; kommt mit dem Bau.
+12. Schema des Ankerstamms als JSON Schema; kommt mit dem Bau. Geschlossen mit dem Nachschnitt (Abschnitt 17):
+    `ankerstamm.schema.json` beschreibt die Form; die Regeln über die Form hinaus (3.1: Konten, ein Schlüssel an einer Stelle,
+    `orchestrator_arten` in `freigabe_arten`) kann ein Schema nicht ausdrücken, sie stehen in seiner Beschreibung.
+13. Art eines Kontos unter Linux und macOS (Bau Schnitt 2): Vorschlag `admin` für die Gruppen `sudo`, `wheel` und `admin`,
+    alles Unklare `andere`. Entscheidung des Orchestrators offen. Bau-Vermerk 10.12.2026 (Befund M1 des Plattform-Reviews,
+    Entscheid des Vertragsinhabers): Die Gruppen `root` und `adm` zählen dazu, und für den Ankerstamm gilt ein unbekanntes
+    Konto als nicht frei (3.1).
+14. ACL unter macOS: Eine gesetzte ACL erkennt die Ablage heute nicht (hergeleitet); sie misst nur Besitzer und Modus. Schließen
+    würde eine Messung auf macOS: eine ACL mit `chmod +a` auf Ankerstamm oder Ordner setzen und zeigen, dass der Start mit 78
+    endet. Dafür braucht die Ablage ein Lesen der ACL.
+15. Einschluss des Aufrufers: Ob die Gegenseite in einem Einschluss läuft, misst der Endpunkt nicht; das bleibt hergeleitet.
+    Später kann der Endpunkt auf einen Dienstmodus des Peerkanals umsteigen. Entscheid des Vertragsinhabers vom 10.12.2026:
+    Pflicht der Einschlussprofile (3.6); gemessen nach OPEN 24.
+16. Nachtrag zum Tor-Urteil: folgt, sobald der Zweig der vertraulichen Firmenvorgabe gemergt ist. Bis dahin enthält dieser Zweig nichts davon.
+17. Socket-Aktivierung und verwaister Socket nach einem Absturz: Der Dienst läuft dauernd und endet bei einem verwaisten Socket
+    mit 74. Einheit, Aktivierung und das Aufräumen gehören zur Einrichtung (Schnitt 3).
+18. Orte des Prüfbefehls (Gate, Regeln, Richtlinie und Programm des Harness) sind ein Vorschlag; sie kommen mit der Einrichtung.
+19. Sichtbare Fälle für die drei Zeilenarten in `rust/spec/protokollzeile/faelle/`. Geschlossen mit dem Nachschnitt
+    (Abschnitt 17): `faelle/ankerzeilen.json`, Referenzprüfer in `bau-faelle.mjs`, Läufer in `rust/crates/formate/tests/`.
+20. macOS: `eingang` liegt unter `/Library/Werkbank/anker-zustand/`. Die Einrichtung muss diesen Ordner für das Konto des
+    Orchestrators passierbar lassen (0755) und nur `zustand` auf 0700 setzen.
+21. Passkeys der Apple-Plattform liefern den Zähler 0; der Kern bleibt dafür fail closed (Review von Schnitt 1, M4). Die Abnahme
+    unter macOS misst, welchen Zähler das Gerät der Person liefert.
+22. R-DIENST beim Start auch für Zustand und Kette (Review von Schnitt 1, N4): Die Ablage misst jeden dieser Orte mit
+    `rechte`; welche Dateien der Start prüft, legt der Kern fest. Bau-Vermerk: geschlossen für Linux und macOS. Der Kern prüft
+    Schlüsselablage, Zustand und Kette mit allen Einträgen; die Plattform liefert `modus` und `eintraege` (Abschnitt 16).
+23. Konten mit Rechten außerhalb der Gruppen (Befund M1 des Plattform-Reviews): Die Einrichtung prüft `sudoers`, polkit und
+    `doas` für `anker_konto` und `orchestrator_konto` (3.1). Messvorschlag in der VM: ein Konto `orch` ohne Gruppe, mit
+    `orch ALL=(ALL) NOPASSWD: ALL` unter `/etc/sudoers.d/`; die Einrichtung muss den Ankerstamm mit diesem Konto ablehnen.
+    Ebenso die Person, wenn ihr Konto in keiner der Admin-Gruppen steht.
+24. Einschluss und Socket (Befund M3 des Plattform-Reviews): geschlossen für Linux und macOS, gemessen am 10.12.2026. Kein
+    Prozess im Einschluss erreicht den Ordner des Ankersockets, und jede Gegenprobe ohne die Grenze erreicht ihn.
+    - Linux: Außentest `rust/crates/einschluss/tests/anker_socket.rs` (Feature `attrappe`) mit dem echten Profil
+      (`Profil::bauen`). Innen ergeben `/run/werkbank-anker/anker.sock` und sein Ordner `ENOENT`; `/run` enthält nur die Orte
+      des Profils. Ein eigener Wegwerf-Socket im Laufordner des Kontos (Ordner `werkbank-anker` 0755, Socket 0666) antwortet
+      außen und ergibt innen `ENOENT`. Gegenproben: Mit dem Ordner des Sockets oder dem Laufordner eingebunden antwortet er
+      innen. Den Ordner des Vertrags legt nur root an; der Test legt außerhalb des Laufordners nichts unter `/run` an.
+      Voraussetzung ist eine Anmeldesitzung des Kontos: Laufordner ist `XDG_RUNTIME_DIR`, sonst `/run/user/<uid>`. Ohne ihn
+      ist der Test rot mit Meldung, nie übersprungen (Entscheid des Vertragsinhabers vom 10.12.2026; die Linux-Tore laufen mit
+      Anmeldesitzung).
+    - macOS: Einen Rust-Bau des Seatbelt-Profils gibt es noch nicht. `einschluss-mac.py` baut das Profil mit der Referenz des
+      Vertrags `macos-einschluss` (`pruefen.py`, `bauen`). Gemessen unter macOS 27.2.1: `connect` innen auf einen eigenen Socket
+      außerhalb der Freigaben (0666 in einem Ordner 0755) und auf `/var/run/mDNSResponder` ergibt `EPERM`, außen gelingt er.
+      Mit einer Freigabe für das Ziel gelingt er innen (Gegenprobe). Ein Link oder Socket im Arbeitsordner ergibt ebenfalls
+      `EPERM`: Als Ziel frei ist nur der Such-Socket. `system.sb` gibt unter `/private/var/run` nur `syslog` frei. Ein Pfad,
+      der nicht existiert, ergibt innen `ENOENT`; Seatbelt verrät also, ob ein Socketpfad existiert. Den Vertragspfad gibt
+      es ohne Dienst nicht. Sobald das Profil in Rust gebaut wird, braucht es denselben Fall als Außentest.
+25. Kopien von Paketen (Befund N1 des Plattform-Reviews): Geschlossen mit dem Nachschnitt (8.4, Abschnitt 17). Der Dienst
+    löscht nach jeder Anfrage jede Kopie, die weder laufender Stand, Vorgänger noch Paket eines gehaltenen Scheins ist. Anders als
+    der Kandidat behält er die Kopien des Archivs nicht: Das Archiv ist nie Ziel eines Rückwegs. Vorher stand hier: „Der Dienst
+    löscht Kopien in `zustand/pakete` nie. Kandidat für Schnitt 3 und 8.4: beim Aufräumen jede Kopie löschen, die weder laufend,
+    Vorgänger, Archiv noch Paket eines gehaltenen Scheins ist.“
+26. Auslöser des Ausrollers (Befund N5 des Plattform-Reviews): Geschlossen für die Rückmeldung mit dem Nachschnitt (8.4,
+    Abschnitt 17). Der Ausroller legt `stand.json` in den eigenen Ordner `rueckmeldung`, nicht mehr in den beobachteten Ordner
+    `ausrollen`; ein grüner Lauf löst keinen zweiten aus. Weiter Pflicht der Einrichtung (Schnitt 3, OPEN 17) ist die Einheit nur
+    auf `schein.json`, weil das Ablegen des Pakets vor dem Schein sonst einen Lauf ohne gültigen Schein auslöst. Vorher stand
+    hier: „`schein.json` bleibt nach dem Gebrauch liegen, und der Ausroller legt `stand.json` in den beobachteten Ordner. Jeder
+    grüne Lauf löst so einen zweiten aus, der mit `anker.schein_verbraucht` endet. Pflicht für Schnitt 3: die Einheit nur auf
+    `schein.json` auslösen […] oder die Rückmeldung in einen nicht beobachteten Ordner legen.“
+27. Prüfbefehl, Zeitfenster zwischen `canonicalize` und `lstat` (Kleinigkeit K3 des Plattform-Reviews): nur vermerkt
+    (Abschnitt 16, Prüfbefehl).
 
 **Offen aus dem Sicherheitsreview von Schnitt 1 (Entscheid des Vertragsinhabers, 08.12.2026):**
 
@@ -930,8 +1205,18 @@ Begrenzung bei Flut für `kern.abgelehnt` folgt dem Muster von Vertrag 6 Fassung
     trägt dann ein veraltetes `von_paket_sha256`, und der Ausroller lehnt ihn in A8 mit `anker.rueckweg` ab.
   - `bestaetigt_teile` steigt beim Ausstellen eines Scheins, nicht beim Ausrollen. Ein abgebrochener oder abgelaufener
     Schein mit neuen Teilen sperrt danach jede Bestätigung des Orchestrators, bis ein Mensch bestätigt.
+  Bau-Vermerk Schnitt 2: Unter Linux und macOS übernimmt der Dienst vor jeder Anfrage `laufend` und `vorgaenger` aus der
+  Rückmeldung `stand.json` des Ausrollers (Abschnitt 16, `Dienst::uebernehmen`), nicht aus seiner Kette. Ein Rückweg-Schein
+  trägt danach das `von_paket_sha256` des Stands, den der Ausroller meldet (Unit-Test). Damit ist die erste Folge für Linux
+  und macOS geschlossen. Die zweite Folge (`bestaetigt_teile` nach einem abgebrochenen Schein) bleibt offen.
+  Geschlossen mit dem Nachschnitt (Entscheid des Vertragsinhabers vom 10.12.2026, Variante C; 8.3 und Abschnitt 17): Ein
+  Abbruch gibt die Teile frei, die der Schein gesetzt hat. Ein Ablauf ohne Ausrollen gibt nichts frei und bleibt fail closed:
+  Ein Mensch löst mit einer neuen Bestätigung, und der Orchestrator bekommt bis dahin `anker.teile_ausstehend` mit einem Grund,
+  der das sagt. Die Varianten A und B stehen mit ihrem Grund unter `kern.abbrechen` (8.3) als erwogen und verworfen.
 - R2. Abgleich, dass der gemessene Pfad des Hook-Programms der Pfad des Befehls im Eintrag ist (9.4); heute prüft der
   Prüfbefehl beide getrennt.
+  Bau-Vermerk Schnitt 2: Unter Linux und macOS misst der Prüfbefehl das Programm am Pfad des Befehls (Abschnitt 16). Windows
+  folgt mit seinem Schnitt.
 - R3. Zähler 0: Plattform-Passkeys (Apple) melden den Signaturzähler 0 (hergeleitet, nicht gemessen). Schritt 5 lehnt sie ab
   (fail closed). Kommt mit ES256 in Schnitt 2; messen bei der Abnahme unter macOS.
 

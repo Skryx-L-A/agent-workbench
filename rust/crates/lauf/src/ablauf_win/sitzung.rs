@@ -41,6 +41,66 @@ pub trait SitzungSystem {
 
     /// Step 8: the places of the environment of the agent for the app container `sid`. `None` when one cannot be read.
     fn plaetze(&self, sid: &str) -> Option<Plaetze>;
+
+    /// Step 8, the program of the search tool: whether `pfad` is a regular file, read without following a link, that is no
+    /// reparse point of any kind. `false` for every error.
+    fn programm_da(&self, pfad: &Path) -> bool;
+
+    /// Step 8, the home of `opencode`: whether anything stands at `pfad`, read without following a link. `false` only when
+    /// the system says the entry is missing; every other error counts as an entry (fail closed).
+    fn eintrag_da(&self, pfad: &Path) -> bool;
+}
+
+/// The harnesses that get the search tool of the session (contract 1, "Programm der Wissenssuche in Schritt 8"); the same
+/// three as under Unix (`ablauf::such_mcp_bereit`).
+pub const MIT_SUCH_MCP: [&str; 3] = [
+    einschluss::HARNESS_PI,
+    einschluss::HARNESS_OPENCODE,
+    einschluss::HARNESS_COPILOT,
+];
+
+/// Step 8, the program of the search tool under Windows: for the harnesses of [`MIT_SUCH_MCP`] `such_mcp` must be there
+/// ([`SitzungSystem::programm_da`]). The Windows start has no rule of owner or place for its other programs; a missing one
+/// fails when it starts. This check comes before anything is handed over.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` when the program is missing.
+pub fn such_mcp_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    such_mcp: &Path,
+) -> Result<(), Fehler> {
+    if MIT_SUCH_MCP.contains(&harness) && !sys.programm_da(such_mcp) {
+        return Err(Fehler::HarnessFehlt);
+    }
+    Ok(())
+}
+
+/// The folder in the home of `opencode` that it reads even with `OPENCODE_DISABLE_PROJECT_CONFIG=1`:
+/// `<folder of the container>\.opencode` ([`einschluss::OPENCODE_HEIM_ORDNER`]); the home is `USERPROFILE`.
+#[must_use]
+pub fn opencode_heim(container: &str) -> String {
+    format!(r"{container}\{}", einschluss::OPENCODE_HEIM_ORDNER)
+}
+
+/// Step 8, the home of `opencode` under Windows (contract 1, "Kein zweiter Server mit dem Namen such-mcp"): the folder of the
+/// container stays from start to start of the project, and the session can write in it. A `.opencode` there could name a
+/// server `such-mcp` of its own, so a start of `opencode` ends when anything stands at [`opencode_heim`]. Other harnesses
+/// are not checked.
+///
+/// # Errors
+/// 69 `lauf.einschluss_fehlt` when an entry stands there or cannot be read.
+pub fn opencode_heim_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    container: &str,
+) -> Result<(), Fehler> {
+    if harness == einschluss::HARNESS_OPENCODE
+        && sys.eintrag_da(Path::new(&opencode_heim(container)))
+    {
+        return Err(Fehler::EinschlussFehlt);
+    }
+    Ok(())
 }
 
 /// Step 6d, the grants, after `projekt_neu` and the profile: first the folders (`arbeitsordner`, the final path of step 5,
@@ -91,7 +151,7 @@ pub struct Gestartet<H> {
     pub argv: Vec<String>,
     /// The environment of the agent.
     pub umgebung: Vec<(String, String)>,
-    /// The name of the search pipe of the session. No harness under Windows names it yet.
+    /// The name of the search pipe of the session; `opencode` gets it in the command of its search tool.
     pub such_pipe: String,
     /// The model path of step 7b.
     pub modellweg: H,
@@ -107,7 +167,8 @@ pub struct Gestartet<H> {
 /// The codes of [`super::hilfe::suche_starten`] (69 `lauf.suche_fehlt`, `lauf.suche_nicht_bereit`) and of
 /// [`super::modellweg::schein_ziehen`] and [`super::modellweg::modellweg_starten`] (69 `lauf.einschluss_fehlt`); in step 8 69 `lauf.harness_fehlt` for a harness
 /// without a program in the configuration or without a form under Windows (also `pi`, whose provider file has no place
-/// under Windows yet), and 69 `lauf.einschluss_fehlt` when the places of the system cannot be read.
+/// under Windows yet) or without its search tool ([`such_mcp_pruefen`]), and 69 `lauf.einschluss_fehlt` when the places of the
+/// system cannot be read or the home of `opencode` holds a `.opencode` ([`opencode_heim_pruefen`]).
 pub fn schritte_7a_bis_8<S>(
     sys: &S,
     e: &Eingabe<'_>,
@@ -156,6 +217,7 @@ where
     // step 8
     let harness = start.harness();
     let effort = start::effort(start, e.einst);
+    such_mcp_pruefen(sys, harness, &k.programme.such_mcp)?;
     let programm = k.harness.get(harness).ok_or(Fehler::HarnessFehlt)?;
     let agent = super::uebergabe::agent_argv(&super::uebergabe::Agent {
         harness,
@@ -166,6 +228,10 @@ where
     })
     .ok_or(Fehler::HarnessFehlt)?;
     let plaetze = sys.plaetze(&e.projekt.sid).ok_or(Fehler::EinschlussFehlt)?;
+    opencode_heim_pruefen(sys, harness, &plaetze.container)?;
+    // the search tool of the session: `such-mcp.exe` with the pipe of step 7a (contract such-socket/windows, section 6)
+    let such = super::uebergabe::such_befehl(&k.programme.such_mcp, &such_pipe)
+        .ok_or(Fehler::HarnessFehlt)?;
     // The folder of the provider file of `pi` has no place under Windows yet (it must be readable by the container and not
     // writable by it): without it `umgebung` gives nothing for `pi`, and the start ends with 69 `lauf.harness_fehlt`.
     let umgebung = super::uebergabe::umgebung(
@@ -180,6 +246,7 @@ where
         start.modell(),
         effort,
         None,
+        Some(&such),
         &schein,
     )
     .ok_or(Fehler::HarnessFehlt)?;

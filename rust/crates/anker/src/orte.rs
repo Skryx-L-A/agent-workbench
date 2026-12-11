@@ -75,6 +75,71 @@ pub fn protokoll(s: System) -> &'static str {
     }
 }
 
+/// The inbox: packages the orchestrator puts there for `kern.bestaetigen`.
+#[must_use]
+pub fn eingang(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-anker/eingang",
+        System::Windows => "%ProgramData%\\agent-workbench\\anker\\eingang",
+        System::Macos => "/Library/Werkbank/anker-zustand/eingang",
+    }
+}
+
+/// The folder `ausrollen/`: at most one slip ([`SCHEIN`]) with its package ([`PAKET`]). The unit of the rollout watches
+/// it; the report of the rollout lies in [`rueckmeldung`].
+#[must_use]
+pub fn ausrollen(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-anker/ausrollen",
+        System::Windows => "%ProgramData%\\agent-workbench\\anker\\ausrollen",
+        System::Macos => "/Library/Werkbank/anker-zustand/ausrollen",
+    }
+}
+
+/// The folder of the report of the rollout ([`STAND`], section 8.4): root 0755, beside `ausrollen/` and never in the
+/// folder the unit of the rollout watches, so a report does not start a second run.
+#[must_use]
+pub fn rueckmeldung(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-anker/rueckmeldung",
+        System::Windows => "%ProgramData%\\agent-workbench\\anker\\rueckmeldung",
+        System::Macos => "/Library/Werkbank/anker-zustand/rueckmeldung",
+    }
+}
+
+/// The endpoint of the anchor service (a Unix socket; under Windows the pipe).
+#[must_use]
+pub fn endpunkt(s: System) -> &'static str {
+    match s {
+        System::Linux => "/run/werkbank-anker/anker.sock",
+        System::Windows => "\\\\.\\pipe\\wb-anker",
+        System::Macos => "/var/run/werkbank-anker/anker.sock",
+    }
+}
+
+/// The own folder of the rollout: its state ([`AUSROLLER_ZUSTAND`]) and the copies of the packages (root 0700).
+#[must_use]
+pub fn ausroller(s: System) -> &'static str {
+    match s {
+        System::Linux => "/var/lib/werkbank-ausrollen",
+        System::Windows => "%ProgramData%\\agent-workbench\\ausrollen",
+        System::Macos => "/Library/Werkbank/ausrollen",
+    }
+}
+
+/// The key file in the key store: `{"kid", "seed"}`, the seed of the Ed25519 key, Base64 with padding.
+pub const SCHLUESSEL_DATEI: &str = "schluessel.json";
+/// The state file of the service in [`zustand`].
+pub const DIENST_ZUSTAND: &str = "dienst.json";
+/// The state file of the rollout in [`ausroller`].
+pub const AUSROLLER_ZUSTAND: &str = "zustand.json";
+/// The slip in [`ausrollen`].
+pub const SCHEIN: &str = "schein.json";
+/// The package of the slip in [`ausrollen`].
+pub const PAKET: &str = "paket";
+/// The report of the rollout in [`rueckmeldung`], owned by root.
+pub const STAND: &str = "stand.json";
+
 /// The core folder of the system (section 9.4): the program of a hook lies below it. Under Windows the platform puts
 /// the folder of the MSI in place of `<Installationsordner>`.
 #[must_use]
@@ -147,8 +212,8 @@ pub fn installer_argumente(s: System, kopie: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        System, Wert, installer, installer_argumente, kernordner, nachpruefung, protokoll,
-        schluessel, stamm, umgebung, zustand,
+        System, Wert, ausrollen, ausroller, eingang, endpunkt, installer, installer_argumente,
+        kernordner, nachpruefung, protokoll, rueckmeldung, schluessel, stamm, umgebung, zustand,
     };
 
     #[test]
@@ -198,6 +263,51 @@ mod tests {
             protokoll(System::Windows),
             "%ProgramData%\\agent-workbench\\anker\\protokoll"
         );
+        assert_eq!(eingang(System::Linux), "/var/lib/werkbank-anker/eingang");
+        assert_eq!(
+            ausrollen(System::Linux),
+            "/var/lib/werkbank-anker/ausrollen"
+        );
+        // the report beside ausrollen/, never in it (section 8.4)
+        assert_eq!(
+            rueckmeldung(System::Linux),
+            "/var/lib/werkbank-anker/rueckmeldung"
+        );
+        assert_eq!(
+            rueckmeldung(System::Macos),
+            "/Library/Werkbank/anker-zustand/rueckmeldung"
+        );
+        assert_eq!(
+            rueckmeldung(System::Windows),
+            "%ProgramData%\\agent-workbench\\anker\\rueckmeldung"
+        );
+        assert_eq!(endpunkt(System::Linux), "/run/werkbank-anker/anker.sock");
+        assert_eq!(ausroller(System::Linux), "/var/lib/werkbank-ausrollen");
+        assert_eq!(
+            eingang(System::Macos),
+            "/Library/Werkbank/anker-zustand/eingang"
+        );
+        assert_eq!(
+            ausrollen(System::Macos),
+            "/Library/Werkbank/anker-zustand/ausrollen"
+        );
+        assert_eq!(
+            endpunkt(System::Macos),
+            "/var/run/werkbank-anker/anker.sock"
+        );
+        assert_eq!(ausroller(System::Macos), "/Library/Werkbank/ausrollen");
+        for s in [System::Linux, System::Windows, System::Macos] {
+            for o in [
+                zustand(s),
+                protokoll(s),
+                eingang(s),
+                ausrollen(s),
+                endpunkt(s),
+                ausroller(s),
+            ] {
+                assert_ne!(o, "");
+            }
+        }
         assert_eq!(
             umgebung(System::Windows),
             &[("SystemRoot", Wert::SystemRootAusRegistry)]

@@ -10,10 +10,10 @@
 mod gemeinsam;
 
 use anker::codes::{ALLE, Code};
-use gemeinsam::{Krypto, abweichungen, faelle, vertrag};
+use gemeinsam::{Krypto, ModellKonten, abweichungen, faelle, vertrag};
 use serde_json::Value;
 
-const ZAHL: usize = 190;
+const ZAHL: usize = 199;
 
 #[test]
 fn every_case_with_symbolic_signatures() {
@@ -92,4 +92,31 @@ fn codes_as_in_section_10() {
     assert_eq!(Code::Intern.grund(), "interner Fehler");
     gesehen.push(Code::Intern);
     assert_eq!(gesehen, ALLE.to_vec());
+}
+
+/// The examples of the root file in real form (`ankerstamm-beispiele.json`, OPEN 12): the code accepts exactly the ones
+/// marked `gueltig`. `pruefen.py` checks the same examples against the schema, so schema and code agree on each one
+/// except the rules beyond the form, which only the code refuses.
+#[test]
+fn examples_of_the_root_file_as_the_code_reads_them() {
+    let pfad = vertrag().join("ankerstamm-beispiele.json");
+    let alle: Value =
+        serde_json::from_slice(&std::fs::read(pfad).expect("examples")).expect("json");
+    let beispiele = alle["beispiele"].as_array().expect("list");
+    let mut je = [0usize; 3];
+    for b in beispiele {
+        let name = b["name"].as_str().expect("name");
+        let bytes = serde_json::to_vec(&b["stamm"]).expect("bytes");
+        let gelesen = anker::stamm::lies(&bytes, &ModellKonten);
+        let gueltig = b["gueltig"].as_bool().expect("gueltig");
+        let schema = b["schema"].as_bool().expect("schema");
+        assert_eq!(gelesen.is_ok(), gueltig, "{name}");
+        if !gueltig {
+            assert_eq!(gelesen.err(), Some(Code::StammUngueltig), "{name}");
+        }
+        je[usize::from(gueltig) + usize::from(schema)] += 1;
+    }
+    // valid, refused by the form, refused only beyond the form
+    assert_eq!(beispiele.len(), 40);
+    assert_eq!(je, [26, 7, 7]);
 }

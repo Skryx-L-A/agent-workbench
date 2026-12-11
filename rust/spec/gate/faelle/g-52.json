@@ -1,0 +1,136 @@
+{
+  "fall": "G-52",
+  "titel": "Meldekanal: Pruefbefehl mit --melden",
+  "anforderungen": [
+    "A66",
+    "A165"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "vollstaendig-mit-ort",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}",
+        "--melden",
+        "{kanal}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "vollstaendig: sessionStart, preToolUse, postToolUse\n",
+        "stderr": "",
+        "kanal": []
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\",\"--melden\",\"{kanal}\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\",\"--melden\",\"{kanal}\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\",\"--melden\",\"{kanal}\"],\"timeoutSec\":30}]}}"
+      },
+      "kanal": "liest"
+    },
+    {
+      "name": "ohne-paar",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}",
+        "--melden",
+        "/wb-gate-probe/gate.sock"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\"],\"timeoutSec\":30}]}}"
+      }
+    },
+    {
+      "name": "paar-ohne-option",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\",\"--melden\",\"/wb-gate-probe/gate.sock\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\",\"--melden\",\"/wb-gate-probe/gate.sock\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\",\"--melden\",\"/wb-gate-probe/gate.sock\"],\"timeoutSec\":30}]}}"
+      }
+    },
+    {
+      "name": "anderer-ort",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}",
+        "--melden",
+        "/wb-gate-probe/b.sock"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\",\"--melden\",\"/wb-gate-probe/a.sock\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\",\"--melden\",\"/wb-gate-probe/a.sock\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\",\"--melden\",\"/wb-gate-probe/a.sock\"],\"timeoutSec\":30}]}}"
+      }
+    },
+    {
+      "name": "paar-vor-regeln",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--ordner",
+        "{ordner}",
+        "--melden",
+        "/wb-gate-probe/gate.sock"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: sessionStart\ngate.hook_fehlt: preToolUse\ngate.hook_fehlt: postToolUse\n",
+        "stderr": ""
+      },
+      "ordner": {
+        "wb-gate.json": "{\"version\":1,\"hooks\":{\"sessionStart\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"start\",\"--melden\",\"/wb-gate-probe/gate.sock\",\"--regeln\",\"/wb-gate-probe/r.json\"],\"timeoutSec\":30}],\"preToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"vor\",\"--melden\",\"/wb-gate-probe/gate.sock\",\"--regeln\",\"/wb-gate-probe/r.json\"],\"timeoutSec\":30}],\"postToolUse\":[{\"type\":\"command\",\"exec\":\"{gate}\",\"args\":[\"pruefe\",\"--format\",\"copilot\",\"--ereignis\",\"nach\",\"--melden\",\"/wb-gate-probe/gate.sock\",\"--regeln\",\"/wb-gate-probe/r.json\"],\"timeoutSec\":30}]}}"
+      }
+    }
+  ]
+}

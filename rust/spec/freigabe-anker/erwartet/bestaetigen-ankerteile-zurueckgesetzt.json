@@ -1,9 +1,9 @@
 {
  "antwort": {
   "ok": false,
-  "code": "anker.mensch_noetig"
+  "code": "anker.teile_ausstehend"
  },
  "zeilen": [
-  "kern.abgelehnt:anker.mensch_noetig"
+  "kern.abgelehnt:anker.teile_ausstehend"
  ]
 }

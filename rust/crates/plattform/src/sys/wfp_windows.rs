@@ -20,7 +20,8 @@ use std::ffi::c_void;
 use winsys::Sid;
 
 use crate::wfp::{
-    self, Aktion, Eigen, Engine, Familie, Filter, Gefunden, Kennung, Lebensdauer, Wert,
+    self, Aktion, Bedingung, Eigen, Engine, Familie, Filter, Gefunden, Kennung, Lebensdauer,
+    Vergleich, Wert,
 };
 
 type Handle = *mut c_void;
@@ -205,7 +206,7 @@ struct Wert0 {
     inhalt: Inhalt,
 }
 
-/// The union of [`Wert0`]. Nothing of it is ever read back here; the engine reads it.
+/// The union of [`Wert0`]. It is read back only from a condition of an enumerated filter, by the member its data type names.
 #[repr(C)]
 union Inhalt {
     zahl: u64,
@@ -395,6 +396,8 @@ const AKTION_SPERREN: u32 = 0x1001;
 const AKTION_ERLAUBEN: u32 = 0x1002;
 /// `FWP_MATCH_EQUAL`.
 const GLEICH: i32 = 0;
+/// `FWP_MATCH_FLAGS_ALL_SET` (6 in `windows-sys` 0.61.2): every flag of the value is set in the field.
+const FLAGGEN_ALLE: i32 = 6;
 /// `FWP_EMPTY`.
 const FWP_EMPTY: i32 = 0;
 /// `FWP_UINT8`.
@@ -591,33 +594,42 @@ unsafe fn gefundener(f: *mut Filter0) -> Option<Gefunden> {
         _ => return None,
     };
     let mut paket = None;
+    // the conditions as the pure module reads them, for the form of a block; `None` once one of them is no condition of a
+    // block form, so the filter has no form (fail closed: an own block of the SID without a form is stale and replaced)
+    let mut gelesen = Some(Vec::new());
     if !filter.bedingung.is_null() && filter.bedingungen > 0 {
         // SAFETY: the engine wrote `bedingungen` conditions at `bedingung`; they live as long as the filter.
         let bedingungen =
             unsafe { std::slice::from_raw_parts(filter.bedingung, filter.bedingungen as usize) };
         for b in bedingungen {
-            if kennung(b.feld) == wfp::BEDINGUNG_PAKET && b.wert.typ == FWP_SID {
-                // SAFETY: the type says `FWP_SID`, so the union holds the pointer to one `SID` of this condition.
-                let zeiger: *const u8 = unsafe { b.wert.inhalt.zeiger }.cast();
-                if zeiger.is_null() {
-                    continue;
+            let feld = kennung(b.feld);
+            if feld == wfp::BEDINGUNG_PAKET && b.wert.typ == FWP_SID {
+                // SAFETY: the caller stands for the filter, and `b` is one of its conditions.
+                let sid = unsafe { sid_der_bedingung(b) };
+                if b.vergleich == GLEICH {
+                    gelesen = gelesen.zip(sid.clone()).map(|(mut liste, s)| {
+                        liste.push(Bedingung {
+                            feld,
+                            wert: Wert::Paket(s),
+                        });
+                        liste
+                    });
+                } else {
+                    gelesen = None;
                 }
-                // SAFETY: a `SID` of revision 1 begins with the revision and the count of its sub-authorities; those two
-                // bytes lie in the object the engine gave.
-                let kopf = unsafe { std::slice::from_raw_parts(zeiger, 2) };
-                // The head is read before the length: a count above 15 is no `SID`, and reading `8 + 4 * count` bytes for it
-                // would read past the object (fail closed, the condition then carries no package for this service).
-                if kopf[0] != 1 || kopf[1] > SID_UNTER_MAX {
-                    continue;
-                }
-                let laenge = 8 + 4 * usize::from(kopf[1]);
-                // SAFETY: the head names the length of this `SID`, at most `SID_PUFFER` bytes, and the whole `SID` lies in
-                // the object of the engine.
-                let bytes = unsafe { std::slice::from_raw_parts(zeiger, laenge) };
-                paket = Sid::aus_bytes(bytes);
+                paket = sid;
+            } else {
+                // SAFETY: the caller stands for the filter, and `b` is one of its conditions.
+                let wert = unsafe { form_wert(b) };
+                gelesen = gelesen.zip(wert).map(|(mut liste, wert)| {
+                    liste.push(Bedingung { feld, wert });
+                    liste
+                });
             }
         }
     }
+    let schicht = kennung(filter.schicht);
+    let form = gelesen.and_then(|liste| wfp::form_von(schicht, &liste));
     let provider = if filter.provider.is_null() {
         None
     } else {
@@ -627,7 +639,7 @@ unsafe fn gefundener(f: *mut Filter0) -> Option<Gefunden> {
     Some(Gefunden {
         schluessel: kennung(filter.schluessel),
         sublayer: wfp::SUBLAYER,
-        schicht: kennung(filter.schicht),
+        schicht,
         aktion,
         provider,
         lebensdauer: if filter.flags & DAUERHAFT == 0 {
@@ -636,7 +648,72 @@ unsafe fn gefundener(f: *mut Filter0) -> Option<Gefunden> {
             Lebensdauer::Dauerhaft
         },
         paket,
+        form,
     })
+}
+
+/// The SID of a package condition (type `FWP_SID`); `None` when the pointer is null or the bytes are no `SID`.
+///
+/// # Safety
+/// `b` is a condition of a filter the engine gave, of the type `FWP_SID`, and its filter lives for the call.
+unsafe fn sid_der_bedingung(b: &Bedingung0) -> Option<Sid> {
+    // SAFETY: the type says `FWP_SID`, so the union holds the pointer to one `SID` of this condition.
+    let zeiger: *const u8 = unsafe { b.wert.inhalt.zeiger }.cast();
+    if zeiger.is_null() {
+        return None;
+    }
+    // SAFETY: a `SID` of revision 1 begins with the revision and the count of its sub-authorities; those two
+    // bytes lie in the object the engine gave.
+    let kopf = unsafe { std::slice::from_raw_parts(zeiger, 2) };
+    // The head is read before the length: a count above 15 is no `SID`, and reading `8 + 4 * count` bytes for it
+    // would read past the object (fail closed, the condition then carries no package for this service).
+    if kopf[0] != 1 || kopf[1] > SID_UNTER_MAX {
+        return None;
+    }
+    let laenge = 8 + 4 * usize::from(kopf[1]);
+    // SAFETY: the head names the length of this `SID`, at most `SID_PUFFER` bytes, and the whole `SID` lies in
+    // the object of the engine.
+    let bytes = unsafe { std::slice::from_raw_parts(zeiger, laenge) };
+    Sid::aus_bytes(bytes)
+}
+
+/// The value of a condition that can stand beside the package condition in a block form: the flags with
+/// `FWP_MATCH_FLAGS_ALL_SET` ([`wfp::Form::Flagge`]), or the remote address as an address with a mask (V4) or a prefix (V6)
+/// with `FWP_MATCH_EQUAL` ([`wfp::Form::Adresse`]). `None` for every other field, type or match.
+///
+/// # Safety
+/// `b` is a condition of a filter the engine gave, and its filter lives for the call.
+unsafe fn form_wert(b: &Bedingung0) -> Option<Wert> {
+    let feld = kennung(b.feld);
+    match (b.wert.typ, b.vergleich) {
+        (FWP_UINT32, FLAGGEN_ALLE) if feld == wfp::BEDINGUNG_FLAGS => {
+            // SAFETY: the type says `FWP_UINT32`, a value of the union itself; it stands in the low bytes of the eight
+            // (little-endian, as every Windows target of this workspace), and reading all eight reads only the union.
+            let zahl = unsafe { b.wert.inhalt.zahl }.to_le_bytes();
+            Some(Wert::Flaggen(u32::from_le_bytes([
+                zahl[0], zahl[1], zahl[2], zahl[3],
+            ])))
+        }
+        (FWP_V4_ADDR_MASK, GLEICH) if feld == wfp::BEDINGUNG_FERNADRESSE => {
+            // SAFETY: the type says `FWP_V4_ADDR_MASK`, so the union holds a pointer to one `FWP_V4_ADDR_AND_MASK` of the
+            // engine, which lives as long as the filter; a null pointer is checked first.
+            let m = unsafe { b.wert.inhalt.zeiger.cast::<V4Maske>().as_ref() }?;
+            Some(Wert::V4Netz {
+                adresse: m.adresse,
+                maske: m.maske,
+            })
+        }
+        (FWP_V6_ADDR_MASK, GLEICH) if feld == wfp::BEDINGUNG_FERNADRESSE => {
+            // SAFETY: the type says `FWP_V6_ADDR_MASK`, so the union holds a pointer to one `FWP_V6_ADDR_AND_MASK` of the
+            // engine, which lives as long as the filter; a null pointer is checked first.
+            let m = unsafe { b.wert.inhalt.zeiger.cast::<V6Maske>().as_ref() }?;
+            Some(Wert::V6Netz {
+                adresse: m.adresse,
+                praefix: m.praefix,
+            })
+        }
+        _ => None,
+    }
 }
 
 /// The memory of the values a condition points to. It is built before the conditions and not changed afterwards, so every
@@ -667,7 +744,9 @@ fn speicher(wert: &Wert) -> Option<Speicher> {
             praefix: *praefix,
         }),
         Wert::V6Adresse(bytes) => Speicher::Bytes(*bytes),
-        Wert::V4Adresse(_) | Wert::Port(_) | Wert::Protokoll(_) => Speicher::Keiner,
+        Wert::V4Adresse(_) | Wert::Port(_) | Wert::Protokoll(_) | Wert::Flaggen(_) => {
+            Speicher::Keiner
+        }
     })
 }
 
@@ -687,6 +766,7 @@ fn wert0(wert: &Wert, platz: &Speicher) -> Wert0 {
         (Wert::V4Adresse(a), _) => Wert0::zahl(FWP_UINT32, u64::from(*a)),
         (Wert::Port(p), _) => Wert0::zahl(FWP_UINT16, u64::from(*p)),
         (Wert::Protokoll(p), _) => Wert0::zahl(FWP_UINT8, u64::from(*p)),
+        (Wert::Flaggen(f), _) => Wert0::zahl(FWP_UINT32, u64::from(*f)),
         // a value and a memory that do not fit each other never arise: `speicher` makes the memory of this very value. An
         // empty value matches no condition of the engine, so the add refuses it (fail closed).
         _ => Wert0::leer(),
@@ -806,7 +886,10 @@ impl Engine for Filterengine {
         for (b, p) in filter.bedingungen.iter().zip(platz.iter()) {
             bedingungen.push(Bedingung0 {
                 feld: guid(b.feld),
-                vergleich: GLEICH,
+                vergleich: match b.wert.vergleich() {
+                    Vergleich::Gleich => GLEICH,
+                    Vergleich::FlaggenAlle => FLAGGEN_ALLE,
+                },
                 wert: wert0(&b.wert, p),
             });
         }
@@ -960,6 +1043,7 @@ mod tests {
                 wfp::BEDINGUNG_PAKET.text()
             );
             for feld in [
+                wfp::BEDINGUNG_FLAGS,
                 wfp::BEDINGUNG_FERNADRESSE,
                 wfp::BEDINGUNG_FERNPORT,
                 wfp::BEDINGUNG_PROTOKOLL,

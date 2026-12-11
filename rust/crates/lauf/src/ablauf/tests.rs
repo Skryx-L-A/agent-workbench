@@ -280,6 +280,156 @@ fn step_1_takes_the_start_file_alone_or_after_the_option_of_the_report() {
     }
 }
 
+/// Contract 1, "Meldekanal des Gate", point 1: `--gate-kanal <pfad>` only after `--meldung <pfad>` and a `--worker`,
+/// directly before the start file; the seven wrong forms and every other one are `lauf.aufruf`. The forms without the
+/// channel read as before, and the call of Windows ([`aufruf_lesen`]) has no channel.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn step_1_takes_the_channel_of_the_gate_only_right_before_the_start_file_after_the_report() {
+    use crate::aufruf::Aufruf;
+    let os = |w: &[&str]| -> Vec<OsString> { w.iter().map(OsString::from).collect() };
+    let m = "/srv/beispiel/m.sock";
+    let g = "/srv/beispiel/gate.sock";
+    let s = "/srv/beispiel/start.json";
+    let sechs = os(&["--meldung", m, "--gate-kanal", g, s]);
+    assert_eq!(
+        aufruf_mit_kanal_lesen(&sechs),
+        Ok(Aufruf {
+            meldung: Some(Path::new(m)),
+            worker: false,
+            gate_kanal: Some(Path::new(g)),
+            startdatei: &sechs[4],
+        })
+    );
+    let sieben = os(&["--meldung", m, "--worker", "--gate-kanal", g, s]);
+    assert_eq!(
+        aufruf_mit_kanal_lesen(&sieben),
+        Ok(Aufruf {
+            meldung: Some(Path::new(m)),
+            worker: true,
+            gate_kanal: Some(Path::new(g)),
+            startdatei: &sieben[5],
+        })
+    );
+    // without the channel the forms of before, with no channel
+    for (args, meldung, worker) in [
+        (os(&[s]), None, false),
+        (os(&["--meldung", m, s]), Some(Path::new(m)), false),
+        (
+            os(&["--meldung", m, "--worker", s]),
+            Some(Path::new(m)),
+            true,
+        ),
+    ] {
+        let a = aufruf_mit_kanal_lesen(&args).expect("valid");
+        assert_eq!(
+            a,
+            Aufruf {
+                meldung,
+                worker,
+                gate_kanal: None,
+                startdatei: args.last().expect("start file"),
+            }
+        );
+        assert_eq!(
+            aufruf_lesen(&args),
+            Ok((meldung, worker, args.last().expect("start file")))
+        );
+    }
+    // Windows reads no channel
+    assert_eq!(aufruf_lesen(&sechs), Err(Fehler::Aufruf));
+    assert_eq!(aufruf_lesen(&sieben), Err(Fehler::Aufruf));
+    // the path: absolute, normal, at most 100 bytes
+    let hundert = format!("/{}", "a".repeat(99));
+    assert_eq!(
+        aufruf_mit_kanal_lesen(&os(&["--meldung", m, "--gate-kanal", &hundert, s]))
+            .map(|a| a.gate_kanal),
+        Ok(Some(Path::new(&hundert)))
+    );
+    let hunderteins = format!("/{}", "a".repeat(100));
+    let lang_ordner = format!("/{}/g", "b".repeat(98));
+    for schlecht in [
+        // without --meldung
+        &["--gate-kanal", g, s][..],
+        &["--worker", "--gate-kanal", g, s][..],
+        // after the start file
+        &["--meldung", m, s, "--gate-kanal", g][..],
+        &[s, "--gate-kanal", g][..],
+        // before --meldung
+        &["--gate-kanal", g, "--meldung", m, s][..],
+        &["--gate-kanal", g, "--meldung", m, "--worker", s][..],
+        // between --meldung <pfad> and --worker
+        &["--meldung", m, "--gate-kanal", g, "--worker", s][..],
+        // a relative path, or one that is not normal or too long
+        &["--meldung", m, "--gate-kanal", "gate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", "./gate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", "", s][..],
+        &["--meldung", m, "--gate-kanal", "/", s][..],
+        &["--meldung", m, "--gate-kanal", "/a//gate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", "/a/../gate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", "/a/./gate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", "/a/gate.sock/", s][..],
+        &["--meldung", m, "--gate-kanal", "/a/g\nate.sock", s][..],
+        &["--meldung", m, "--gate-kanal", &hunderteins, s][..],
+        &["--meldung", m, "--gate-kanal", &lang_ordner, s][..],
+        &["--meldung", m, "--worker", "--gate-kanal", "gate.sock", s][..],
+        // without a value
+        &["--meldung", m, "--gate-kanal", s][..],
+        &["--meldung", m, "--gate-kanal"][..],
+        &["--meldung", m, "--worker", "--gate-kanal", s][..],
+        &["--gate-kanal"][..],
+        &["--gate-kanal", s][..],
+        // twice
+        &["--meldung", m, "--gate-kanal", g, "--gate-kanal", g, s][..],
+        &[
+            "--meldung",
+            m,
+            "--worker",
+            "--gate-kanal",
+            g,
+            "--gate-kanal",
+            g,
+            s,
+        ][..],
+        // an option in the place of the start file or of a path
+        &["--meldung", m, "--gate-kanal", g, "--worker"][..],
+        &["--meldung", m, "--gate-kanal", g, "--meldung"][..],
+        &["--meldung", m, "--gate-kanal", g, "--gate-kanal"][..],
+        &["--meldung", m, "--worker", "--gate-kanal", g, "--worker"][..],
+        &["--meldung", m, "--worker", "--gate-kanal", g, "--meldung"][..],
+        &[
+            "--meldung",
+            m,
+            "--worker",
+            "--gate-kanal",
+            g,
+            "--gate-kanal",
+        ][..],
+        &["--meldung", m, "--worker", "--gate-kanal"][..],
+        &["--meldung", m, "--worker", "--worker", "--gate-kanal", g, s][..],
+        // another spelling, or the report path relative
+        &["--meldung", m, "--gate-kanal=/srv/beispiel/gate.sock", s][..],
+        &["--meldung", m, "--Gate-kanal", g, s][..],
+        &["--meldung", m, "--melden", g, s][..],
+        &["--meldung", "m.sock", "--gate-kanal", g, s][..],
+        &["--meldung", "m.sock", "--worker", "--gate-kanal", g, s][..],
+        &["--melden", m, "--gate-kanal", g, s][..],
+        &["--melden", m, "--worker", "--gate-kanal", g, s][..],
+        &["--meldung", m, "--Worker", "--gate-kanal", g, s][..],
+    ] {
+        assert_eq!(
+            aufruf_mit_kanal_lesen(&os(schlecht)),
+            Err(Fehler::Aufruf),
+            "{schlecht:?}"
+        );
+        assert_eq!(
+            aufruf_lesen(&os(schlecht)),
+            Err(Fehler::Aufruf),
+            "{schlecht:?}"
+        );
+    }
+}
+
 // ---- the steps with a world of their own ---------------------------------------------------------------------------
 //
 // The delivered build reads its configuration below `/etc`, so the steps after step 2 run here on a world of the test:
@@ -450,6 +600,7 @@ fn lage(w: &Path, harness: &str, route: &str, marker: Option<&Path>) -> Lage {
         ordner: w.join("arbeit"),
         fortsetzung: None,
         denkt: false,
+        gate_kanal: None,
         firma: None,
     }
 }
@@ -899,9 +1050,22 @@ fn beschreibung_von(
     crate::testhilfe::Ordner,
     Result<einschluss::Beschreibung, Fehler>,
 ) {
+    beschreibung_mit_kanal(name, harness, None, vorher)
+}
+
+/// [`beschreibung_von`] with the report channel of the gate `kanal` of step 1 (`--gate-kanal`).
+fn beschreibung_mit_kanal(
+    name: &str,
+    harness: &str,
+    kanal: Option<&Path>,
+    vorher: impl FnOnce(&Path),
+) -> (
+    crate::testhilfe::Ordner,
+    Result<einschluss::Beschreibung, Fehler>,
+) {
     let o = crate::testhilfe::Ordner::neu(name);
     let w = o.0.clone();
-    let l = if harness == "opencode" {
+    let mut l = if harness == "opencode" {
         let konfig = welt_opencode(&w);
         let start = w.join("start/start.json");
         schreiben(&start, &start_text_opencode(&w, "null"), 0o600);
@@ -916,6 +1080,7 @@ fn beschreibung_von(
         };
         lage(&w, harness, route, None)
     };
+    l.gate_kanal = kanal.map(Path::to_path_buf);
     vorher(&w);
     let umgebung = Umgebung {
         namen: Vec::new(),
@@ -1003,6 +1168,103 @@ fn the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration() {
         std::fs::read_to_string(&sperre).expect("file"),
         einschluss::OPENCODE_SPERRE_INHALT
     );
+}
+
+/// The text form of a description with the path of its world `w` replaced by `W`, so two worlds compare.
+fn text_ohne_welt(b: &einschluss::Beschreibung, w: &Path) -> String {
+    einschluss::beschreibung_schreiben(b).replace(&w.display().to_string(), "W")
+}
+
+/// Contract 1, "Meldekanal des Gate", points 2 to 5: with the channel the description carries `gate_socket` and
+/// nothing else changes, except the policy of copilot, which is the one with `--melden` in the folder of the
+/// configuration files of the session (0600); without the channel the field is missing and the text has no trace of it.
+#[test]
+fn with_the_channel_only_the_field_and_the_policy_of_copilot_change() {
+    use std::os::unix::fs::PermissionsExt;
+    let kanal = Path::new("/var/tmp/wb-dienst/s-9/gate.sock");
+    for harness in ["copilot", "pi", "opencode"] {
+        let (o, ohne) = beschreibung_von(&format!("kanal-ohne-{harness}"), harness, |_| {});
+        let ohne = ohne.expect("description");
+        assert_eq!(ohne.gate_socket, None, "{harness}");
+        let text_ohne = text_ohne_welt(&ohne, &o.0);
+        assert!(!text_ohne.contains("gate_socket"), "{harness}");
+        assert!(!text_ohne.contains("--melden"), "{harness}");
+        assert!(
+            !o.0.join("sitzungen/s-1/konfig/gate-copilot.json").exists()
+                && !o.0.join("sitzungen/s-4/konfig/gate-copilot.json").exists(),
+            "{harness}: no policy of its own without the channel"
+        );
+        let (m, mit) = beschreibung_mit_kanal(
+            &format!("kanal-mit-{harness}"),
+            harness,
+            Some(kanal),
+            |_| {},
+        );
+        let mit = mit.expect("description");
+        assert_eq!(mit.gate_socket.as_deref(), Some(kanal), "{harness}");
+        assert_eq!(mit.argv.len(), ohne.argv.len(), "{harness}");
+        assert_eq!(mit.dateien.len(), ohne.dateien.len(), "{harness}");
+        assert_eq!(
+            ["s-1", "s-4"].iter().any(|s| m
+                .0
+                .join(format!("sitzungen/{s}/konfig/gate-copilot.json"))
+                .exists()),
+            harness == "copilot",
+            "{harness}: the policy of its own only for copilot"
+        );
+        let mut zurueck = mit.clone();
+        zurueck.gate_socket = None;
+        if harness == "copilot" {
+            // the session of the world of copilot (`lage`): `s-1`
+            let quelle = m.0.join("sitzungen/s-1/konfig/gate-copilot.json");
+            assert_eq!(
+                mit.daten,
+                [einschluss::Daten {
+                    quelle: quelle.clone(),
+                    ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),
+                }]
+            );
+            assert_eq!(
+                std::fs::read_to_string(&quelle).expect("policy"),
+                crate::gate::copilot_policy_mit_kanal()
+            );
+            let modus = std::fs::metadata(&quelle)
+                .expect("mode")
+                .permissions()
+                .mode();
+            assert_eq!(modus & 0o777, 0o600);
+            // the policy of the installation stays as it was
+            assert_eq!(
+                std::fs::read(m.0.join("gate/policy.json")).expect("installation"),
+                std::fs::read(o.0.join("gate/policy.json")).expect("installation")
+            );
+            zurueck.daten.clone_from(&ohne.daten);
+            zurueck.daten[0].quelle = m.0.join("gate/policy.json");
+        }
+        let text_zurueck = text_ohne_welt(&zurueck, &m.0);
+        assert_eq!(text_zurueck, text_ohne, "{harness}");
+        // the text with the channel is the one without it plus the pair right after anfordern_socket
+        let text_mit = text_ohne_welt(&mit, &m.0);
+        let pfad = format!(",\"gate_socket\":\"{}\"", kanal.display());
+        assert_eq!(text_mit.matches(&pfad).count(), 1, "{harness}");
+        assert!(
+            text_mit.contains(&format!("\"anfordern_socket\":null{pfad},\"lokal_weiter\"")),
+            "{harness}: {text_mit}"
+        );
+    }
+}
+
+/// Contract 1, "Meldekanal des Gate", point 3: the check of the policy of the installation stays; without it no start
+/// with the channel either, and no session folder.
+#[test]
+fn with_the_channel_copilot_still_needs_the_policy_of_the_installation() {
+    let kanal = Path::new("/var/tmp/wb-dienst/s-9/gate.sock");
+    let (o, b) = beschreibung_mit_kanal("kanal-ohne-vorlage", "copilot", Some(kanal), |w| {
+        std::fs::remove_file(w.join("gate/policy.json")).expect("remove");
+    });
+    assert_eq!(b, Err(Fehler::HarnessFehlt));
+    assert!(o.0.join("sitzungen").is_dir());
+    assert!(!o.0.join("sitzungen/s-1").exists());
 }
 
 /// A case of a missing gate: the harness, the name of the case and the change of the world.
@@ -2878,6 +3140,7 @@ fn lage_route_without_a_model(w: &Path, harness: &str, modell: Option<&str>) -> 
         ordner: w.join("arbeit"),
         fortsetzung: None,
         denkt: false,
+        gate_kanal: None,
         firma: None,
     }
 }

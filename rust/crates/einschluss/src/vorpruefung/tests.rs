@@ -79,6 +79,7 @@ fn profil_in(o: &Ordner) -> Profil {
         such_socket: o.0.join("such").join("such.sock"),
         modell_socket: None,
         anfordern_socket: None,
+        gate_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -337,6 +338,7 @@ fn cloud_profil(
         such_socket: o.0.join("such").join("such.sock"),
         modell_socket: None,
         anfordern_socket: None,
+        gate_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -431,6 +433,7 @@ fn lokal_profil(
         such_socket: o.0.join("such").join("such.sock"),
         modell_socket: Some(o.0.join("such").join("modell.sock")),
         anfordern_socket: None,
+        gate_socket: None,
         lokal_weiter: Some(weiter),
         dateien: vec![crate::Datei {
             quelle,

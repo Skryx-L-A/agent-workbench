@@ -821,6 +821,8 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
         }
         if seite == "einrichtung" {
             aussen::schritt_einrichtung(&mut s, schritt, erw);
+        } else if seite == "mensch" {
+            aussen::schritt_mensch(&mut s, f, schritt, erw);
         } else if schritt.get("weg").is_some() {
             aussen::schritt_hook(&mut s, f, schritt, erw);
         } else if schritt.get("befehl").is_some() || erw.get("gate_code").is_some() {
@@ -1090,6 +1092,16 @@ mod aussen {
             self.git_in(&self.repo, args)
         }
 
+        /// The remote stops answering over https (as a private remote without access does): the stand-in of
+        /// [`exec_fuellen`] ends with 128.
+        fn abfrage_sperren(&self) {
+            for n in ["git-remote-https", "git-remote-http"] {
+                let helfer = self.exec.join(n);
+                fs::write(&helfer, "#!/bin/sh\nexit 128\n").expect("stand-in");
+                modus(&helfer, 0o755);
+            }
+        }
+
         /// A ref of the remote, empty when it is missing.
         fn ref_von(&self, ziel: &Path, zielref: &str) -> String {
             let aus = warte(
@@ -1126,6 +1138,37 @@ mod aussen {
             let hj = self.hookordner.join("hook.json");
             fs::write(&hj, kanon(&datei)).expect("hook.json");
             modus(&hj, 0o644);
+        }
+
+        /// The hook folder for the command `push` (side `mensch`, contract 13.6): `pre-push` also writes the line of the hook to
+        /// git, which hands it to the command. With `tauschen` it first overwrites every loose object file of the repository of
+        /// the agent and notes each in `{wurzel}/getauscht`; with `konto_selbst` `hook.json` names the own uid as the account.
+        fn hookordner_mensch(&self, konto_selbst: bool, tauschen: bool) {
+            self.hookordner_fuellen(None, false);
+            let w = self.wurzel.display();
+            let tausch = if tauschen {
+                format!(
+                    "find \"{}/.git/objects\" -type f -path '*/objects/??/*' | while read -r o; do chmod u+w \"$o\"; printf unsinn >\"$o\"; echo \"$o\" >>\"{w}/getauscht\"; done\n",
+                    self.repo.display()
+                )
+            } else {
+                String::new()
+            };
+            let skript = format!(
+                "#!/bin/sh\n{tausch}\"{}\" hook pre-push \"$@\" >\"{w}/hook-aus\" 2>\"{w}/hook-fehler\"\nrc=$?\necho \"$rc\" >\"{w}/hook-rc\"\ncat \"{w}/hook-aus\"\nexit \"$rc\"\n",
+                programm().display()
+            );
+            let pre = self.hookordner.join("pre-push");
+            fs::write(&pre, skript).expect("pre-push");
+            modus(&pre, 0o755);
+            if konto_selbst {
+                let hj = self.hookordner.join("hook.json");
+                let mut datei: Value =
+                    serde_json::from_slice(&fs::read(&hj).expect("hook.json")).expect("hook.json");
+                datei["konto"] = json!((self.konto - 1).to_string());
+                fs::write(&hj, kanon(&datei)).expect("hook.json");
+                modus(&hj, 0o644);
+            }
         }
 
         /// The work repository with an empty first commit on `main` and the hooks bound per work tree.
@@ -1438,8 +1481,10 @@ mod aussen {
 
     /// A step over ssh (field `ssh`): git would start ssh for its `url`, so the step calls the hook program directly with that
     /// URL. `befehl` becomes `core.sshCommand`; with `im_path` a stand-in comes first in `PATH`. The stand-in
-    /// `{wurzel}/ssh-fremd` answers `ssh -G` with a foreign host. `protocol.ssh.allow=never` keeps every ssh of the hook
-    /// (`ls-remote`) from starting a connection. Returns the URL and the variables of the call.
+    /// `{wurzel}/ssh-fremd` answers `ssh -G` with a foreign host. `GIT_ALLOW_PROTOCOL=https` for the call keeps every ssh of
+    /// the hook (`ls-remote`, which runs outside the repository and so never reads its `protocol.ssh.allow`) from starting a
+    /// connection: the hook narrows its list of protocols by the one of the caller. Returns the URL and the variables of the
+    /// call.
     fn ssh_vorbereiten(ort: &Ort, ssh: &Value) -> (String, Vec<(String, std::ffi::OsString)>) {
         let fremd = ort.wurzel.join("ssh-fremd");
         fs::write(&fremd, "#!/bin/sh\necho 'hostname fremd.example.invalid'\n")
@@ -1449,7 +1494,7 @@ mod aussen {
         if let Some(b) = ssh["befehl"].as_str() {
             ort.git(&["config", "core.sshCommand", b]);
         }
-        let mut env = Vec::new();
+        let mut env = vec![("GIT_ALLOW_PROTOCOL".to_owned(), "https".into())];
         if ssh["im_path"] == true {
             let bin = ort.wurzel.join("bin");
             fs::create_dir(&bin).expect("bin");
@@ -1577,6 +1622,7 @@ mod aussen {
     fn hook_ohne_push(
         ort: &Ort,
         ssh: Option<&Value>,
+        url: Option<&str>,
         zielref: &str,
         kopf: &str,
         vorher: &str,
@@ -1586,10 +1632,12 @@ mod aussen {
         } else {
             vorher.to_owned()
         };
-        // The URL that git would hand over: the push URL of the remote after every rewrite, or the ssh URL of the step.
-        let (url, env) = match ssh {
-            Some(v) => ssh_vorbereiten(ort, v),
-            None => (
+        // The URL that git would hand over: the push URL of the remote after every rewrite, the ssh URL of the step, or the
+        // URL of an attack.
+        let (url, env) = match (ssh, url) {
+            (Some(v), _) => ssh_vorbereiten(ort, v),
+            (None, Some(u)) => (u.to_owned(), Vec::new()),
+            (None, None) => (
                 ort.git(&["remote", "get-url", "--push", "origin"]),
                 Vec::new(),
             ),
@@ -1633,9 +1681,10 @@ mod aussen {
             )
         });
         let ssh = schritt.get("ssh").filter(|v| v.is_object());
-        // Over ssh the remote itself is reached over https; the hook gets the ssh URL of the step.
+        // Over ssh (or another URL that is not https) the remote itself is reached over https; the hook gets the URL of the
+        // step.
         let ziel = ort.remote_anlegen(
-            if ssh.is_some() {
+            if ssh.is_some() || !url.starts_with("https://") {
                 "https://git.example.invalid/ssh-weg.git"
             } else {
                 url
@@ -1665,7 +1714,9 @@ mod aussen {
         let vorher = ort.ref_von(&ziel, &zielref);
         let soll_rc = erw["rc"].as_i64().expect("rc");
         let weg = schritt["weg"].as_str().expect("way");
-        let gepusht = !AM_HOOK_VORBEI.contains(&weg) && ssh.is_none();
+        let (angriff, scheitert) = angriff_und_abfrage(s, &ort, &name, &schritt);
+        let gepusht =
+            !AM_HOOK_VORBEI.contains(&weg) && ssh.is_none() && angriff.is_none() && !scheitert;
         let antwort = if gepusht {
             let quelle = if tag.is_some() { kopf.as_str() } else { "HEAD" };
             let Some(a) = push_lauf(s, &ort, &name, &schritt, quelle, &zielref, soll_rc) else {
@@ -1673,8 +1724,14 @@ mod aussen {
             };
             a
         } else {
-            hook_ohne_push(&ort, ssh, &zielref, &kopf, &vorher)
+            // An attack hands the hook the URL of the input.
+            let url = angriff.map(|_| url);
+            hook_ohne_push(&ort, ssh, url, &zielref, &kopf, &vorher)
         };
+        // The hook started no program of the attack (checked before any further git call of this runner).
+        if angriff.is_some() && ort.wurzel.join("angriff-spur").exists() {
+            s.rot(&name, "the hook started a program of the configuration");
+        }
         let (erw_git, eingabe_git) = in_git_ordnung(&erw, &eingabe);
         let funde = pruefe_antwort(s, &name, &erw_git, &antwort);
         let verboten = verbotene_texte(&optionen, &eingabe_git, &funde);
@@ -1699,6 +1756,98 @@ mod aussen {
         if soll_rc == 0 {
             verbrauch_pruefen(s, &ort, &name, &erw);
         }
+    }
+
+    /// Prepares the attack of a step (field `angriff`) and a failing query of the main branch (`abfrage_scheitert`).
+    fn angriff_und_abfrage<'a>(
+        s: &mut Sammler,
+        ort: &Ort,
+        name: &str,
+        schritt: &'a Value,
+    ) -> (Option<&'a Value>, bool) {
+        let angriff = schritt.get("angriff").filter(|v| v.is_object());
+        if let Some(angriff) = angriff {
+            angriff_vorbereiten(s, ort, name, angriff);
+        }
+        let scheitert = schritt["abfrage_scheitert"] == true;
+        if scheitert {
+            ort.abfrage_sperren();
+        }
+        (angriff, scheitert)
+    }
+
+    /// A step with an attack over the configuration (field `angriff`, contract 13.3, fixed environment): the program
+    /// `{wurzel}/angriff` appends a line to `{wurzel}/angriff-spur` and ends with 1; with `koeder` a bare repository
+    /// `{wurzel}/koeder.git` whose HEAD names `nebenzweig`. The hook gets the URL of the input. The pairs of `konfiguration`
+    /// go into the repository, those of
+    /// `global` into the configuration of the user. Then the counter-check: `gegenprobe` with git as the hook ran it before
+    /// the fixed environment (`--no-replace-objects` and no `GIT_CONFIG*`) must show the attack, by the text `zeigt` on stdout
+    /// or else by a line of the mark. The mark is removed before the hook runs.
+    fn angriff_vorbereiten(s: &mut Sammler, ort: &Ort, name: &str, angriff: &Value) {
+        let marken = ort.wurzel.join("angriff-spur");
+        let marke = ort.wurzel.join("angriff");
+        fs::write(
+            &marke,
+            format!(
+                "#!/bin/sh\necho \"marke $*\" >>\"{}\"\nexit 1\n",
+                marken.display()
+            ),
+        )
+        .expect("mark");
+        modus(&marke, 0o755);
+        if angriff["koeder"] == true {
+            ort.git_in(
+                &ort.wurzel,
+                &["init", "-q", "--bare", "-b", "nebenzweig", "koeder.git"],
+            );
+            let quelle = ort.repo.to_string_lossy().into_owned();
+            ort.git_in(
+                &ort.wurzel.join("koeder.git"),
+                &[
+                    "fetch",
+                    "-q",
+                    &quelle,
+                    "+refs/heads/main:refs/heads/nebenzweig",
+                ],
+            );
+        }
+        let global = ort.heim.join(".gitconfig").to_string_lossy().into_owned();
+        for (feld, datei) in [("konfiguration", None), ("global", Some(global.as_str()))] {
+            for paar in angriff[feld].as_array().into_iter().flatten() {
+                let (schluessel, wert) = (
+                    paar[0].as_str().expect("key"),
+                    paar[1].as_str().expect("value"),
+                );
+                match datei {
+                    None => ort.git(&["config", schluessel, wert]),
+                    Some(pfad) => ort.git(&["config", "--file", pfad, schluessel, wert]),
+                };
+            }
+        }
+        let mut args = vec!["--no-replace-objects"];
+        args.extend(
+            angriff["gegenprobe"]
+                .as_array()
+                .expect("counter-check")
+                .iter()
+                .map(|x| x.as_str().expect("argument")),
+        );
+        let aus = warte(
+            ort.git_befehl(&ort.repo, &args)
+                .spawn()
+                .expect("git starts"),
+        );
+        let gezeigt = match angriff["zeigt"].as_str() {
+            Some(t) => String::from_utf8_lossy(&aus.stdout).contains(t),
+            None => fs::read_to_string(&marken).is_ok_and(|t| !t.is_empty()),
+        };
+        if !gezeigt {
+            s.rot(
+                name,
+                "the counter-check without the fixed environment shows no attack",
+            );
+        }
+        let _ = fs::remove_file(&marken);
     }
 
     /// An approval that let the push pass stands in the list of used ones before git sent anything (contract 6.3).
@@ -1800,6 +1949,219 @@ mod aussen {
             &stderr,
         );
     }
+
+    /// Every file below `ordner` with its content, sorted by path: the state of the repository of the agent.
+    fn stand(ordner: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+        let mut aus = Vec::new();
+        let mut offen = vec![ordner.to_path_buf()];
+        while let Some(o) = offen.pop() {
+            for e in fs::read_dir(&o).expect("folder") {
+                let p = e.expect("entry").path();
+                if fs::symlink_metadata(&p).expect("entry").is_dir() {
+                    offen.push(p);
+                } else {
+                    let inhalt = fs::read(&p).unwrap_or_default();
+                    aus.push((p, inhalt));
+                }
+            }
+        }
+        aus.sort();
+        aus
+    }
+
+    /// The call of a step of the side `mensch`: the field `aufruf` with `{url}`, `{hookordner}` and `{repo}`, or the push of
+    /// `HEAD` to the branch of the input.
+    fn mensch_aufruf(ort: &Ort, schritt: &Value, url: &str, zweig: &str) -> Vec<String> {
+        let hookordner = ort.hookordner.to_string_lossy().into_owned();
+        let repo = ort.repo.to_string_lossy().into_owned();
+        match schritt["aufruf"].as_array() {
+            Some(a) => a
+                .iter()
+                .map(|x| {
+                    x.as_str()
+                        .expect("argument")
+                        .replace("{url}", url)
+                        .replace("{hookordner}", &hookordner)
+                        .replace("{repo}", &repo)
+                })
+                .collect(),
+            None => [
+                "push",
+                "--hookordner",
+                &hookordner,
+                "--repo",
+                &repo,
+                "--url",
+                url,
+                "--quelle",
+                "HEAD",
+                "--ziel",
+                &format!("refs/heads/{zweig}"),
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }
+    }
+
+    /// What a step of the side `mensch` changes before the command: a writable `hook.json`, a branch of the remote on a
+    /// foreign commit (`ziel_voraus`), a remote that does not answer (`ziel_fehlt`: the https stand-in ends with 128; a missing
+    /// bare repository would leave `git remote-ext` waiting).
+    fn mensch_eingriffe(ort: &Ort, name: &str, schritt: &Value, ziel: &Path, zielref: &str) {
+        if name == "hook-json-schreibbar" {
+            modus(&ort.hookordner.join("hook.json"), 0o666);
+        }
+        if schritt["ziel_voraus"] == true {
+            let fremd = json!({"autor": {"name": "Fremd", "mail": "fremd@example.invalid"},
+                               "committer": {"name": "Fremd", "mail": "fremd@example.invalid"}});
+            let c = ort.git_mit(
+                ziel,
+                &["commit-tree", "main^{tree}", "-p", "main", "-m", "fremd"],
+                &identitaet(&fremd, 9),
+            );
+            ort.git_in(ziel, &["update-ref", zielref, &c]);
+        }
+        if schritt["ziel_fehlt"] == true {
+            ort.abfrage_sperren();
+        }
+    }
+
+    /// One step of the command `push` of a human (side `mensch`, contract 13.6): the history of the case in the repository of
+    /// the agent, the command as the own account with an own folder for temporary files. Checks the answer, the remote, that
+    /// no program of an attack ran, that the repository of the agent is unchanged and that no throwaway folder is left.
+    pub(super) fn schritt_mensch(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        let wurzel = ort.wurzel.to_string_lossy().into_owned();
+        let (mut f, mut schritt, mut erw) = (f.clone(), schritt.clone(), erw.clone());
+        ersetze(&mut f, &wurzel);
+        ersetze(&mut schritt, &wurzel);
+        ersetze(&mut erw, &wurzel);
+        let eingabe = schritt["eingabe"].clone();
+        let url = eingabe["ziel"]["url"].as_str().expect("url");
+        let zweig = eingabe["ziel"]["zweig"].as_str().expect("branch");
+        let optionen = daten_schreiben(&ort, &f, &schritt);
+        let tauschen = schritt["objekt_tauschen"] == true;
+        ort.hookordner_mensch(schritt["konto_selbst"] == true, tauschen);
+        let gebunden = schritt["hookpfad"].as_str().map_or_else(
+            || ort.hookordner.to_string_lossy().into_owned(),
+            str::to_owned,
+        );
+        ort.repo_anlegen(Some(&gebunden));
+        let ziel = ort.remote_anlegen(url, None);
+        ort.verlauf(
+            &name,
+            &ziel,
+            zweig,
+            eingabe["commits"].as_array().expect("commits"),
+            eingabe["aenderungen"].as_array().expect("changes"),
+            false,
+        );
+        let kopf = ort.git(&["rev-parse", "HEAD"]);
+        let angriff = schritt.get("angriff").filter(|v| v.is_object());
+        if let Some(a) = angriff {
+            angriff_vorbereiten(s, &ort, &name, a);
+        }
+        let args = mensch_aufruf(&ort, &schritt, url, zweig);
+        let zielref = args
+            .iter()
+            .position(|a| a == "--ziel")
+            .map(|i| args[i + 1].clone())
+            .expect("--ziel");
+        mensch_eingriffe(&ort, &name, &schritt, &ziel, &zielref);
+        let vorher = ort.ref_von(&ziel, &zielref);
+        let agent = stand(&ort.repo.join(".git"));
+        let tmp = ort.wurzel.join("tmp");
+        fs::create_dir(&tmp).expect("tmp");
+        let mut c = ort.befehl(
+            &programm(),
+            &ort.wurzel,
+            &args.iter().map(String::as_str).collect::<Vec<_>>(),
+        );
+        c.env("TMPDIR", &tmp);
+        let aus = warte(c.spawn().expect("program starts"));
+        let antwort = (
+            aus.status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&aus.stdout).into_owned(),
+            String::from_utf8_lossy(&aus.stderr).into_owned(),
+        );
+        if angriff.is_some() && ort.wurzel.join("angriff-spur").exists() {
+            s.rot(&name, "the command started a program of the configuration");
+        }
+        for feld in ["stdout", "stderr"] {
+            if let Some(t) = erw[feld].as_str() {
+                erw[feld] = json!(t.replace("{kopf}", &kopf));
+            }
+        }
+        // A short line where the hook's line is expected: red with the whole answer, never a panic of the check.
+        let ohne_funde =
+            serde_json::from_str::<Value>(&antwort.1).is_ok_and(|v| !v["funde"].is_array());
+        if erw.get("stdout").is_none() && ohne_funde {
+            s.rot(&name, format!("answer without findings: {antwort:?}"));
+        } else {
+            let (erw_git, eingabe_git) = in_git_ordnung(&erw, &eingabe);
+            let funde = pruefe_antwort(s, &name, &erw_git, &antwort);
+            let verboten = verbotene_texte(&optionen, &eingabe_git, &funde);
+            for text in [&antwort.1, &antwort.2] {
+                if verboten.iter().any(|w| text.contains(w.as_str())) {
+                    s.rot(&name, "an output holds a value that must stay out");
+                }
+            }
+        }
+        let soll = if erw["rc"] == 0 { kopf } else { vorher };
+        s.gleich(
+            &name,
+            "head of the remote",
+            &ort.ref_von(&ziel, &zielref),
+            &soll,
+        );
+        let koeder = angriff.is_some_and(|a| a["koeder"] == true);
+        nach_dem_befehl(
+            s,
+            &ort,
+            &name,
+            koeder,
+            &zielref,
+            (!tauschen).then_some(agent.as_slice()),
+        );
+    }
+
+    /// After the command: the decoy has no ref `zielref`; the repository of the agent is unchanged (`agent`, its state before)
+    /// or, after the swap of `pre-push`, its object files were replaced; no throwaway folder is left in `{wurzel}/tmp`.
+    fn nach_dem_befehl(
+        s: &mut Sammler,
+        ort: &Ort,
+        name: &str,
+        koeder: bool,
+        zielref: &str,
+        agent: Option<&[(PathBuf, Vec<u8>)]>,
+    ) {
+        if koeder {
+            let r = ort.ref_von(&ort.wurzel.join("koeder.git"), zielref);
+            s.gleich(name, "ref of the decoy", &r, &String::new());
+        }
+        match agent {
+            None => {
+                if fs::read_to_string(ort.wurzel.join("getauscht"))
+                    .unwrap_or_default()
+                    .is_empty()
+                {
+                    s.rot(name, "pre-push replaced no object file");
+                }
+            }
+            Some(vorher) => {
+                if stand(&ort.repo.join(".git")).as_slice() != vorher {
+                    s.rot(name, "the command changed the repository of the agent");
+                }
+            }
+        }
+        if fs::read_dir(ort.wurzel.join("tmp"))
+            .expect("tmp")
+            .next()
+            .is_some()
+        {
+            s.rot(name, "a throwaway folder is left");
+        }
+    }
 }
 
 /// Without POSIX the steps over the hook and the start check do not run here (Windows: OPEN 14 of the contract); they are
@@ -1820,6 +2182,13 @@ mod aussen {
         s.rot(
             schritt["name"].as_str().unwrap_or("-"),
             "the start check runs only under POSIX here",
+        );
+    }
+
+    pub(super) fn schritt_mensch(s: &mut Sammler, _f: &Value, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the command push runs only under POSIX here",
         );
     }
 }

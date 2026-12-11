@@ -1,0 +1,176 @@
+{
+  "beschreibung": "Agent, Hub, Kern, Taktgeber und ein nicht gemessener Aufrufer nehmen nie ab, auch nicht mit gueltigem Nachweis: stelle.aufrufer_nicht_erlaubt vor der Pruefung der Eingabe, je eine Zeile vorgang.abgelehnt ohne Anfrage. Danach nimmt ein Mensch ab.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "A78",
+    "A92",
+    "Prueffolge"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "schritte": [
+    {
+      "aufrufer": "agent",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600100,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.100Z\"}",
+            "sha256": "d1ec087e5f08d4a048aecc4950e41cd203924bae2a294f8e4ad26a972cbf7ea1"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "hub",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600101,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"hub\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"d1ec087e5f08d4a048aecc4950e41cd203924bae2a294f8e4ad26a972cbf7ea1\",\"zeit\":\"2026-11-20T13:00:00.101Z\"}",
+            "sha256": "dc1e5c55fbea0e74b4eb83b468bcffaaff8885085611874b2d43b45c7b5addc0"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "kern",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600102,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"kern\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"dc1e5c55fbea0e74b4eb83b468bcffaaff8885085611874b2d43b45c7b5addc0\",\"zeit\":\"2026-11-20T13:00:00.102Z\"}",
+            "sha256": "0440ecae5344d37453a274db3212e4d951bed0c042a6b4b91b4b8baf6b10c65e"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "takt",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600103,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"takt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"0440ecae5344d37453a274db3212e4d951bed0c042a6b4b91b4b8baf6b10c65e\",\"zeit\":\"2026-11-20T13:00:00.103Z\"}",
+            "sha256": "2228ce8911b473694b99419437ce35ac6403d8b87842785bff5fae6c11e0cf70"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "unbekannt",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600104,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"2228ce8911b473694b99419437ce35ac6403d8b87842785bff5fae6c11e0cf70\",\"zeit\":\"2026-11-20T13:00:00.104Z\"}",
+            "sha256": "cf1311c0e98abc7c36be0079f8e2c9ae7aa5bb1c063b771d50b04e00908108cd"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "agent",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600105,
+      "eingabe": {},
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.aufrufer_nicht_erlaubt",
+          "grund": "Aufrufer nicht erlaubt"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"agent\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.aufrufer_nicht_erlaubt\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"cf1311c0e98abc7c36be0079f8e2c9ae7aa5bb1c063b771d50b04e00908108cd\",\"zeit\":\"2026-11-20T13:00:00.105Z\"}",
+            "sha256": "ce2c448f845b30ecbb46d4dc75bc7298065d38273d6220c24d73314d9c7bc0ed"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600200,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "abgenommen",
+          "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000e01\",\"inhalt\":\"68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58\",\"vorher\":\"ce2c448f845b30ecbb46d4dc75bc7298065d38273d6220c24d73314d9c7bc0ed\",\"zeit\":\"2026-11-20T13:00:00.200Z\"}",
+            "sha256": "865b95096460344c9c850b5cf27b45ba2092b812f281c2648bf3ee5f1dd9a9b9"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [],
+    "anfragen": {},
+    "zaehler": 0,
+    "zeilen": 7,
+    "letzte": "865b95096460344c9c850b5cf27b45ba2092b812f281c2648bf3ee5f1dd9a9b9"
+  }
+}

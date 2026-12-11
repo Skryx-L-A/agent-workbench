@@ -20,6 +20,7 @@ fn muster(cloud: bool) -> Beschreibung {
         such_socket: PathBuf::from("/srv/beispiel/s/such.sock"),
         modell_socket: (!cloud).then(|| PathBuf::from("/srv/beispiel/s/modell.sock")),
         anfordern_socket: (!cloud).then(|| PathBuf::from("/srv/beispiel/s/anfordern.sock")),
+        gate_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -433,4 +434,48 @@ fn the_folder_of_the_conversation_round_trips_as_a_path_or_null() {
         );
     }
     assert_eq!(lesen_mit(&geaendert(",\"gespraech\":null", "")), None);
+}
+
+/// Contract 1, "Meldekanal des Gate", point 2: `gate_socket` is the one field that may be missing. Without it the text
+/// is the one without the channel; with it the pair stands right after `anfordern_socket`; `null` or another type is
+/// refused.
+#[test]
+fn the_socket_of_the_gate_is_missing_without_the_channel_and_a_path_with_it() {
+    for cloud in [false, true] {
+        let ohne = muster(cloud);
+        let text = beschreibung_schreiben(&ohne);
+        assert!(!text.contains("gate_socket"), "{text}");
+        assert_eq!(lesen_mit(&text), Some(ohne.clone()));
+        let mut mit = ohne;
+        mit.gate_socket = Some(PathBuf::from("/srv/beispiel/d/gate.sock"));
+        let text_mit = beschreibung_schreiben(&mit);
+        let anfordern = if cloud {
+            "\"anfordern_socket\":null".to_owned()
+        } else {
+            "\"anfordern_socket\":\"/srv/beispiel/s/anfordern.sock\"".to_owned()
+        };
+        assert_eq!(
+            text_mit,
+            text.replacen(
+                &anfordern,
+                &format!("{anfordern},\"gate_socket\":\"/srv/beispiel/d/gate.sock\""),
+                1
+            )
+        );
+        assert_eq!(lesen_mit(&text_mit), Some(mit));
+    }
+    let basis = beschreibung_schreiben(&muster(false));
+    let nach = "\"anfordern_socket\":\"/srv/beispiel/s/anfordern.sock\"";
+    for falsch in ["null", "4", "[]", "{}", "true"] {
+        let text = basis.replacen(nach, &format!("{nach},\"gate_socket\":{falsch}"), 1);
+        assert_ne!(text, basis);
+        assert_eq!(lesen_mit(&text), None, "{falsch}");
+    }
+    // twice is a duplicate key of the JSON rules
+    let zweimal = basis.replacen(
+        nach,
+        &format!("{nach},\"gate_socket\":\"/a/gate.sock\",\"gate_socket\":\"/a/gate.sock\""),
+        1,
+    );
+    assert_eq!(lesen_mit(&zweimal), None);
 }

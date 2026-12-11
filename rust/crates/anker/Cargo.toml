@@ -29,6 +29,23 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 serde = { version = "1", default-features = false, features = ["std", "derive"] }
 base64 = "0.22"
 ed25519-compact = { version = "2", default-features = false }
+# kernabbild (path, workspace crate): step 0 of the start, the shield against a core image; no new package.
+kernabbild = { path = "../kernabbild" }
+# frist (path, workspace crate): the first line of a connection within 10 s, a read that EINTR interrupted is read again;
+#   no dependency, no new package.
+frist = { path = "../frist" }
+
+# The Unix platform (module sys::unix), without unsafe in this crate:
+# rustix =1.1.6 (same version as peerkanal and kernabbild): lstat without following (`statat` with SYMLINK_NOFOLLOW), open
+#   with O_NOFOLLOW, the effective uid, `SO_PEERCRED` under Linux. Already in the lock, features already used there.
+# nix 0.28 (feature `user`, as vorgabe-leser and dienst): account name to uid and back, members of a group. Already in the lock.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "=1.1.6", features = ["std", "fs", "process", "net"] }
+nix = { version = "0.28", default-features = false, features = ["user"] }
+
+# nix 0.28 under macOS also with `socket` (as peerkanal): `LOCAL_PEERCRED` of the other end of the endpoint.
+[target.'cfg(target_os = "macos")'.dependencies]
+nix = { version = "0.28", default-features = false, features = ["user", "socket"] }
 
 [lints]
 workspace = true

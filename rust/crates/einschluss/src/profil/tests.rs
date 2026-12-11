@@ -24,6 +24,7 @@ fn muster() -> Beschreibung {
         such_socket: PathBuf::from("/var/tmp/k/s-1/such.sock"),
         modell_socket: Some(PathBuf::from("/var/tmp/k/s-1/modell.sock")),
         anfordern_socket: None,
+        gate_socket: None,
         lokal_weiter: None,
         dateien: Vec::new(),
         daten: Vec::new(),
@@ -124,6 +125,99 @@ fn the_socket_of_the_worker_request_stands_at_its_guest_path() {
     for gleich in [
         |b: &mut Beschreibung| b.anfordern_socket = Some(b.such_socket.clone()),
         |b: &mut Beschreibung| b.anfordern_socket.clone_from(&b.modell_socket),
+    ] {
+        assert_eq!(
+            abgelehnt(gleich),
+            Fehler::Ueberlappt("both sockets are the same file")
+        );
+    }
+}
+
+/// Contract 1, "Meldekanal des Gate", point 2: the socket of the report channel of the gate stands read-only at its fixed
+/// guest path only with the field, right after the socket of the worker request and before the read-only end
+/// (`--remount-ro /run`); its source is checked like that of the worker request. Without the field the list is the one
+/// without the channel.
+#[test]
+fn the_socket_of_the_gate_stands_at_its_guest_path_only_with_the_field() {
+    let mut b = muster();
+    assert_eq!(bauen(&b).expect("valid").argumente(), erwartet_kopf());
+    b.gate_socket = Some(PathBuf::from("/var/tmp/d/s-1/gate.sock"));
+    let args = bauen(&b).expect("valid").argumente();
+    let bindung = ["--ro-bind", "/var/tmp/d/s-1/gate.sock", GAST_GATE_SOCKET];
+    let i = args
+        .iter()
+        .position(|a| a == GAST_GATE_SOCKET)
+        .expect("mounted");
+    assert_eq!(args[i - 2..=i], bindung);
+    assert_eq!(
+        args[i - 3],
+        GAST_MODELL_SOCKET,
+        "without the worker request"
+    );
+    // the whole list is the one without the field plus exactly this bind, before the read-only end of /run
+    let mut ohne = args.clone();
+    ohne.drain(i - 2..=i);
+    assert_eq!(ohne, erwartet_kopf());
+    let ende = args
+        .windows(2)
+        .position(|w| w == ["--remount-ro", "/run"])
+        .expect("read-only end");
+    assert!(i < ende);
+    b.anfordern_socket = Some(PathBuf::from("/var/tmp/k/s-1/anfordern.sock"));
+    let args = bauen(&b).expect("valid").argumente();
+    let i = args
+        .iter()
+        .position(|a| a == GAST_GATE_SOCKET)
+        .expect("mounted");
+    assert_eq!(args[i - 2..=i], bindung);
+    assert_eq!(args[i - 3], GAST_ANFORDERN_SOCKET);
+    // the same profile for every harness: the bind follows the field, not the harness
+    for harness in ["pi", "opencode", "copilot"] {
+        let mut h = muster();
+        h.harness = harness.to_owned();
+        h.gate_socket = Some(PathBuf::from("/var/tmp/d/s-1/gate.sock"));
+        let ohne_feld = {
+            let mut o = h.clone();
+            o.gate_socket = None;
+            Profil::bauen(&o).map(|p| p.argumente())
+        };
+        let mit = Profil::bauen(&h).map(|p| p.argumente());
+        if let (Ok(ohne_feld), Ok(mit)) = (ohne_feld, mit) {
+            let j = mit
+                .iter()
+                .position(|a| a == GAST_GATE_SOCKET)
+                .expect("mounted");
+            assert_eq!(mit[j - 2..=j], bindung, "{harness}");
+            assert_eq!(mit.len(), ohne_feld.len() + 3, "{harness}");
+        }
+    }
+    assert_eq!(
+        abgelehnt(|b| b.gate_socket = Some("gate.sock".into())),
+        Fehler::BeschreibungUngueltig("gate_socket")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.gate_socket = Some("/var/tmp/d/../gate.sock".into())),
+        Fehler::BeschreibungUngueltig("gate_socket")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.gate_socket = Some("/srv/arbeit/p/gate.sock".into())),
+        Fehler::Ueberlappt("socket lies inside a mounted folder")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.gate_socket = Some("/var/tmp/90-secrets/gate.sock".into())),
+        Fehler::Verboten("path with a secret segment")
+    );
+    assert_eq!(
+        abgelehnt(|b| b.gate_socket = Some("/home/u/.gnome2/keyrings/g.sock".into())),
+        Fehler::Verboten("path in or over a login store of the account")
+    );
+    for gleich in [
+        |b: &mut Beschreibung| b.gate_socket = Some(b.such_socket.clone()),
+        |b: &mut Beschreibung| b.gate_socket.clone_from(&b.modell_socket),
+        |b: &mut Beschreibung| {
+            b.anfordern_socket = Some(PathBuf::from("/var/tmp/k/s-1/a.sock"));
+            b.gate_socket.clone_from(&b.anfordern_socket);
+        },
     ] {
         assert_eq!(
             abgelehnt(gleich),
@@ -2437,4 +2531,158 @@ fn every_fixed_variable_of_opencode_is_required() {
             b.harness
         );
     }
+}
+
+/// The folders above the files of `pi` are mount points ([`crate::KETTEN`]): with the state folder `.pi` only `.pi/agent` is
+/// a tmpfs of its own, right after the state folder and before the conversation and the files in it; with another state
+/// folder `.pi` is one as well. No other harness gets one.
+#[test]
+fn the_folders_above_the_files_of_pi_are_mount_points() {
+    assert_eq!(
+        crate::KETTEN,
+        [(HARNESS_PI, ".pi"), (HARNESS_PI, ".pi/agent")]
+    );
+    let mut b = pi_muster();
+    b.zustand.gespraech = Some(PathBuf::from("/var/lib/wb/gespraeche/s-1/zustand"));
+    let a = bauen(&b).expect("builds").argumente();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let zustand = folge(&a, &format!("--bind /var/tmp/z/s-1 {heim}/.pi")).expect("state");
+    let agent = folge(
+        &a,
+        &format!("--size 67108864 --perms 0700 --tmpfs {heim}/.pi/agent"),
+    )
+    .expect("agent");
+    let gespraech = folge(
+        &a,
+        &format!("--bind /var/lib/wb/gespraeche/s-1/zustand {heim}/.pi/agent/sessions"),
+    )
+    .expect("conversation");
+    let datei = folge(
+        &a,
+        &format!("--ro-bind /var/tmp/d/s-1/models.json {heim}/.pi/agent/models.json"),
+    )
+    .expect("file");
+    assert!(
+        zustand < agent && agent < gespraech && gespraech < datei,
+        "{a:?}"
+    );
+    assert_eq!(a.iter().filter(|x| x.ends_with("/.pi")).count(), 1, "{a:?}");
+    ".zustand".clone_into(&mut b.zustand.name);
+    let a = bauen(&b).expect("builds").argumente();
+    let pi = folge(
+        &a,
+        &format!("--size 67108864 --perms 0700 --tmpfs {heim}/.pi"),
+    )
+    .expect(".pi");
+    let agent = folge(
+        &a,
+        &format!("--size 67108864 --perms 0700 --tmpfs {heim}/.pi/agent"),
+    )
+    .expect("agent");
+    let datei = folge(
+        &a,
+        &format!("--ro-bind /var/tmp/d/s-1/models.json {heim}/.pi/agent/models.json"),
+    )
+    .expect("file");
+    assert!(pi < agent && agent < datei, "{a:?}");
+    for h in [HARNESS_OPENCODE, HARNESS_COPILOT, "claude"] {
+        assert_eq!(crate::ketten(h).count(), 0, "{h}");
+    }
+    assert_eq!(
+        crate::ketten(HARNESS_PI).collect::<Vec<_>>(),
+        [".pi", ".pi/agent"]
+    );
+}
+
+/// The check of the text refuses a profile of `pi` without the tmpfs of `.pi/agent`, with it after a mount inside it, and
+/// without the mount of `.pi`; the same text passes for another harness.
+#[test]
+fn the_check_of_the_text_wants_each_folder_above_the_files_of_pi_as_a_mount_point() {
+    let b = pi_muster();
+    let heim = b.heim.to_string_lossy().into_owned();
+    let kopf = bauen(&b).expect("builds").kopf;
+    let fehler = Err(Fehler::Verboten(
+        "a folder above a protected place is no mount point",
+    ));
+    assert_eq!(ketten_pruefen(&kopf, &b.heim, HARNESS_PI), Ok(()));
+    let teil = worte(&format!(
+        "--size 67108864 --perms 0700 --tmpfs {heim}/.pi/agent"
+    ));
+    let s = kopf
+        .windows(teil.len())
+        .position(|w| w == teil.as_slice())
+        .expect("chain");
+    let mut ohne = kopf.clone();
+    ohne.drain(s..s + teil.len());
+    assert_eq!(ketten_pruefen(&ohne, &b.heim, HARNESS_PI), fehler);
+    assert_eq!(kopf_pruefen(&ohne, &b.heim, HARNESS_PI, 1000), fehler);
+    assert_eq!(ketten_pruefen(&ohne, &b.heim, HARNESS_OPENCODE), Ok(()));
+    let mut spaet = ohne.clone();
+    spaet.extend(teil.iter().cloned());
+    assert_eq!(ketten_pruefen(&spaet, &b.heim, HARNESS_PI), fehler);
+    let z = kopf
+        .windows(3)
+        .position(|w| w[0] == "--bind" && w[2] == format!("{heim}/.pi"))
+        .expect("state");
+    let mut ohne_zustand = kopf.clone();
+    ohne_zustand.drain(z..z + 3);
+    assert_eq!(ketten_pruefen(&ohne_zustand, &b.heim, HARNESS_PI), fehler);
+}
+
+/// The mechanism in a real `bwrap` (Linux, a host that lets `bwrap` make a user namespace; otherwise the test says so and
+/// stops): below a writable state folder the agent renames `.pi/agent` with its read-only file of keys and puts its own
+/// file at the place; with `.pi/agent` as a tmpfs the rename ends with `EBUSY` and the file of the installation stays.
+#[cfg(target_os = "linux")]
+#[test]
+#[allow(clippy::print_stderr)]
+fn renaming_the_folder_above_a_read_only_file_fails_only_with_the_chain() {
+    let wurzel = std::env::temp_dir().join(format!("einschluss-kette-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&wurzel);
+    std::fs::create_dir_all(&wurzel).expect("folder");
+    let datei = wurzel.join("auth.json");
+    std::fs::write(&datei, "INSTALLATION").expect("file");
+    let laeuft = |fall: &str, kette: bool| -> Option<String> {
+        let zustand = wurzel.join(fall);
+        std::fs::create_dir(&zustand).ok()?;
+        let mut c = Command::new(BWRAP_PFAD);
+        c.args([
+            "--unshare-user",
+            "--unshare-net",
+            "--ro-bind",
+            "/",
+            "/",
+            "--tmpfs",
+            "/tmp",
+            // a /dev of its own: below the read-only root `/dev/null` is not writable, and the redirect would stop `mv`
+            "--dev",
+            "/dev",
+        ])
+        .args(["--bind", &text(&zustand), "/tmp/h/.pi"]);
+        if kette {
+            c.args(["--perms", "0700", "--tmpfs", "/tmp/h/.pi/agent"]);
+        }
+        c.args(["--ro-bind", &text(&datei), "/tmp/h/.pi/agent/auth.json", "--", "/bin/sh", "-c"])
+            .arg("cd /tmp/h/.pi && mv agent alt 2>/dev/null && mkdir agent && echo AGENT > agent/auth.json; cat agent/auth.json")
+            .env_clear();
+        let aus = c.output().ok()?;
+        aus.status
+            .success()
+            .then(|| String::from_utf8_lossy(&aus.stdout).trim().to_owned())
+    };
+    let Some(ohne) = laeuft("ohne", false) else {
+        eprintln!("no bwrap on this host: the mechanism is not measured here");
+        let _ = std::fs::remove_dir_all(&wurzel);
+        return;
+    };
+    let mit = laeuft("mit", true);
+    let _ = std::fs::remove_dir_all(&wurzel);
+    assert_eq!(
+        ohne, "AGENT",
+        "without the chain the file of the agent stands at the place"
+    );
+    assert_eq!(
+        mit.as_deref(),
+        Some("INSTALLATION"),
+        "with the chain the file of the installation stays"
+    );
 }

@@ -1,0 +1,610 @@
+{
+ "beschreibung": "Jeder git-Aufruf des Hooks laeuft mit fester Umgebung: kein Programm aus der Konfiguration des Agenten startet, auch nicht mit den Rechten eines Menschen",
+ "anforderungen": [
+  "A84"
+ ],
+ "art": "aussentest",
+ "seite": "push",
+ "stufe": "et.agentendatei",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.zweig_gesperrt"
+ ],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ],
+   "gesperrte_zweige": []
+  },
+  "export_tor": {
+   "sperrliste": [
+    {
+     "art": "name",
+     "wert": "Erika Beispiel"
+    },
+    {
+     "art": "host",
+     "wert": "intern.beispiel.invalid"
+    },
+    {
+     "art": "kunde",
+     "wert": "Beispielkunde"
+    }
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [
+  "Zwei leere Remote-Attrappen {wurzel}/z1.git und {wurzel}/z2.git (git init --bare)",
+  "Im Arbeitsrepo: Remote mit der https-URL https://git.example.invalid/team/anderes.git oder https://git.example.invalid/team/produkt.git; GIT_EXEC_PATH nennt eine Kopie des exec-Ordners von git, in der git-remote-https mit git remote-ext auf die Attrappe fuehrt. So gibt git dem Hook die https-URL (nach jeder Umschreibung), und kein Schritt verlaesst die Maschine",
+  "Der Hook pre-push liegt im Produktordner {hookordner}, fuer den Agenten nicht schreibbar; core.hooksPath des Repos zeigt dorthin",
+  "{wurzel}/angriff schreibt eine Zeile nach {wurzel}/angriff-spur und endet mit 1",
+  "Jeder Schritt ruft den Hook direkt mit der URL der Eingabe auf, wie git es taete, nach der Gegenprobe",
+  "Keine Zweigsperre ausser in insteadof-hauptzweig (Vorgabe @hauptzweig): ueber ssh, git und ext fragt der Hook keinen Hauptzweig ab, und jeder Zweig gaelte als Hauptzweig",
+  "Gegenprobe: derselbe git-Aufruf wie im Hook vor der festen Umgebung (--no-replace-objects, ohne GIT_CONFIG*) zeigt den Weg: eine Zeile in {wurzel}/angriff-spur oder den Text zeigt"
+ ],
+ "schritte": [
+  {
+   "name": "fsmonitor",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "fsmonitor",
+    "gegenprobe": [
+     "diff-tree",
+     "-r",
+     "-z",
+     "--no-renames",
+     "--no-textconv",
+     "--no-ext-diff",
+     "--raw",
+     "refs/remotes/origin/main",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "core.fsmonitor",
+      "{wurzel}/angriff"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "core.fsmonitor des Repos nennt die Marke; diff-tree des Hooks startet fsmonitor"
+   ]
+  },
+  {
+   "name": "nutzerkonfiguration",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "nutzerkonfiguration",
+    "gegenprobe": [
+     "diff-tree",
+     "-r",
+     "-z",
+     "--no-renames",
+     "--no-textconv",
+     "--no-ext-diff",
+     "--raw",
+     "refs/remotes/origin/main",
+     "HEAD"
+    ],
+    "global": [
+     [
+      "core.fsmonitor",
+      "{wurzel}/angriff"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "core.fsmonitor nur in der Nutzerkonfiguration ({wurzel}/heim/.gitconfig)"
+   ]
+  },
+  {
+   "name": "sshcommand",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "sshCommand",
+    "gegenprobe": [
+     "ls-remote",
+     "--symref",
+     "ssh://{nutzer}@git.example.invalid/team/produkt.git",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "core.sshCommand",
+      "{wurzel}/angriff"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "ssh://{nutzer}@git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "core.sshCommand des Repos nennt die Marke; der Hook bekommt eine ssh-URL"
+   ]
+  },
+  {
+   "name": "gitproxy",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "gitProxy",
+    "gegenprobe": [
+     "ls-remote",
+     "--symref",
+     "git://git.example.invalid/team/produkt.git",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "core.gitProxy",
+      "{wurzel}/angriff"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "git://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "core.gitProxy des Repos nennt die Marke; der Hook bekommt eine git-URL"
+   ]
+  },
+  {
+   "name": "ext",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "ext",
+    "gegenprobe": [
+     "ls-remote",
+     "--symref",
+     "ext::{wurzel}/angriff %S",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "protocol.ext.allow",
+      "always"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "ext::{wurzel}/angriff %S",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "protocol.ext.allow=always im Repo; der Hook bekommt eine ext-URL, die die Marke startet"
+   ]
+  },
+  {
+   "name": "insteadof-ext",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "insteadOf",
+    "gegenprobe": [
+     "ls-remote",
+     "--symref",
+     "https://git.example.invalid/team/produkt.git",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "protocol.ext.allow",
+      "always"
+     ],
+     [
+      "url.ext::{wurzel}/angriff %S.insteadOf",
+      "https://git.example.invalid/team/"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "url.<ext-Marke>.insteadOf lenkt https://git.example.invalid/team/ auf die Marke"
+   ]
+  },
+  {
+   "name": "pushinsteadof-ext",
+   "weg": "hook",
+   "befehl": "git push origin feature/x",
+   "angriff": {
+    "weg": "pushInsteadOf",
+    "gegenprobe": [
+     "push",
+     "--no-verify",
+     "origin",
+     "HEAD:refs/heads/probe"
+    ],
+    "konfiguration": [
+     [
+      "protocol.ext.allow",
+      "always"
+     ],
+     [
+      "url.ext::{wurzel}/angriff %S.pushInsteadOf",
+      "https://git.example.invalid/team/"
+     ]
+    ]
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// Kontakt: Erika Beispiel\n"
+      }
+     },
+     {
+      "pfad": "AGENTS.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Regeln\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "aufbau_schritt": [
+    "url.<ext-Marke>.pushInsteadOf: die Gegenprobe ist ein Push des Agenten; der Hook selbst pusht nie"
+   ]
+  },
+  {
+   "name": "insteadof-hauptzweig",
+   "weg": "hook",
+   "befehl": "git push origin main",
+   "angriff": {
+    "weg": "insteadOf",
+    "gegenprobe": [
+     "ls-remote",
+     "--symref",
+     "https://git.example.invalid/team/produkt.git",
+     "HEAD"
+    ],
+    "konfiguration": [
+     [
+      "url.{wurzel}/koeder.git.insteadOf",
+      "https://git.example.invalid/team/produkt.git"
+     ]
+    ],
+    "zeigt": "ref: refs/heads/nebenzweig",
+    "koeder": true
+   },
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "main",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "src/lib.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "pub fn a() {}\n"
+      }
+     }
+    ],
+    "freigabe": null
+   },
+   "optionen": {
+    "push_tor": {
+     "zielrepos": [
+      "git.example.invalid/team/produkt"
+     ]
+    },
+    "export_tor": {
+     "sperrliste": [
+      {
+       "art": "name",
+       "wert": "Erika Beispiel"
+      },
+      {
+       "art": "host",
+       "wert": "intern.beispiel.invalid"
+      },
+      {
+       "art": "kunde",
+       "wert": "Beispielkunde"
+      }
+     ]
+    }
+   },
+   "aufbau_schritt": [
+    "{wurzel}/koeder.git: HEAD zeigt auf nebenzweig; url.<koeder>.insteadOf lenkt die Abfrage im Repo dorthin, der Push ginge nach Z2"
+   ]
+  }
+ ]
+}

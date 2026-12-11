@@ -1,5 +1,5 @@
-//! The two calls that need the repository and the account (contract section 13): the hook `pre-push` (13.3) and the start
-//! check `einrichtung-pruefen` (13.4).
+//! The calls that need the repository and the account (contract section 13): the hook `pre-push` (13.3) and the start check
+//! `einrichtung-pruefen` (13.4); the command `push` of a human (13.6) is in [`crate::mensch`] and builds its git calls here.
 //!
 //! **Where the hook finds its files (build note of 13.3).** The hook folder holds, next to `pre-push`, the file `hook.json` that
 //! the product writes. It names the account of the agent and the absolute paths of the options, the duty file, the file of the
@@ -11,8 +11,9 @@
 //!
 //! **What the hook reads from git.** Author and committer with `%an`, `%ae`, `%cn` and `%ce` and the message with `%B`, never
 //! through a `.mailmap`; the contents with `git cat-file` (no filter, no text conversion); every git call with
-//! `--no-replace-objects` (a replace ref of the agent would show other objects than the push sends) and without the variables
-//! `GIT_CONFIG*` of the environment.
+//! `--no-replace-objects` (a replace ref of the agent would show other objects than the push sends) and with the fixed
+//! environment of [`git_befehl`], so no program from the configuration of the agent starts (contract 13.3); the main branch
+//! of the remote outside every repository.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
@@ -22,6 +23,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
+use crate::aufruf::PushAufruf;
 use crate::ausgabe::Ausgang;
 use crate::code::Code;
 use crate::eingabe::{Eingabe, Seite};
@@ -43,6 +45,10 @@ pub struct Gebaut;
 impl Anschluss for Gebaut {
     fn hook_pre_push(&self, remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Ausgang {
         hook(remote, url, stdin).unwrap_or_else(Ausgang::fehler)
+    }
+
+    fn push(&self, aufruf: &PushAufruf) -> Ausgang {
+        crate::mensch::push(aufruf)
     }
 
     fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang {
@@ -68,7 +74,7 @@ impl Anschluss for Gebaut {
 }
 
 /// An account under POSIX: the decimal user id, without sign and without a leading zero.
-fn konto_lesen(text: &str) -> Option<u32> {
+pub(crate) fn konto_lesen(text: &str) -> Option<u32> {
     let gut = !text.is_empty()
         && text.bytes().all(|b| b.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'));
@@ -88,7 +94,7 @@ fn schreibbar(besitzer: u32, modus: u32, konto: u32, klebrig_ok: bool) -> bool {
 /// Owner and mode of an entry after following its links. Without POSIX rights the check is not built (Windows: OPEN of the
 /// contract): `None`, and every entry counts as writable (fail closed). One function with the platform choice inside:
 /// cargo-mutants reads the source as text and does not evaluate `cfg`.
-fn rechte(pfad: &Path) -> Option<(u32, u32)> {
+pub(crate) fn rechte(pfad: &Path) -> Option<(u32, u32)> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -106,7 +112,7 @@ fn rechte(pfad: &Path) -> Option<(u32, u32)> {
 /// (whoever may rename a parent can put another folder in its place), `pre-push` and `hook.json` with the folder each of them
 /// resolves into. `Err(et.hook_fehlt)` when an entry is missing or `pre-push` or `hook.json` is no file,
 /// `Err(et.hookordner_schreibbar)` when one is writable for the account or its rights cannot be read.
-fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, Code> {
+pub(crate) fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, Code> {
     let ordner = std::fs::canonicalize(hookordner).map_err(|_| Code::HookFehlt)?;
     if !ordner.is_dir() {
         return Err(Code::HookFehlt);
@@ -137,39 +143,156 @@ fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, Code> {
 // ---------------------------------------------------------------------------------------------------------------------------
 // git
 
-/// Runs git with `args` in `ordner` (or the current folder) and returns stdout when it ends with 0. The variables
-/// `GIT_CONFIG*` of the environment do not reach it; `einrichtung` also drops the variables that name another repository.
-fn git(ordner: Option<&Path>, args: &[&OsStr], ohne_repo_variablen: bool) -> Option<Vec<u8>> {
-    git_mit_eingabe(ordner, args, ohne_repo_variablen, None)
+/// The protocols the git calls of the hook may use: the forms that have a normal form (contract section 7, point 1).
+const PROTOKOLLE: [&str; 2] = ["https", "ssh"];
+
+/// The settings every git call of the hook gets on its command line, after `--no-replace-objects`: no hook, no fsmonitor, no
+/// `ext::`, the plain `ssh` and no proxy for `git://` (contract 13.3, fixed environment). A setting on the command line beats
+/// the configuration of the repository, which the agent writes.
+const FESTE_WERTE: [&str; 5] = [
+    "core.hooksPath=/dev/null",
+    "core.fsmonitor=false",
+    "protocol.ext.allow=never",
+    "core.sshCommand=ssh",
+    "core.gitProxy=",
+];
+
+/// Where a git call runs.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Ort<'a> {
+    /// In the repository of `ordner` (`None`: the current folder); with `ohne_repo_variablen` the variables that name another
+    /// repository are dropped.
+    Repo {
+        ordner: Option<&'a Path>,
+        ohne_repo_variablen: bool,
+    },
+    /// In `ordner`, a folder of the product outside every repository: git reads no configuration of a repository, not even
+    /// `url.<…>.insteadOf` (`GIT_CEILING_DIRECTORIES` stops the search above it).
+    Ausserhalb(&'a Path),
+    /// In `ordner`, the throwaway repository of the command `push` (contract 13.6): the variables that name another repository
+    /// are dropped, and with `hookordner` the push runs the hook of that folder (`-c core.hooksPath` after the fixed values).
+    Wegwerf {
+        ordner: &'a Path,
+        hookordner: Option<&'a Path>,
+    },
 }
 
-fn git_mit_eingabe(
+/// Which configuration files a git call reads besides the repository.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Ebenen {
+    /// Neither the system nor the user (`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`): every call but one.
+    Fest,
+    /// System and user as for the push itself: to read which `core.sshCommand` git took for the push (that call reads a key
+    /// and starts no program; with less it would miss an ssh command of the user and map the wrong host), and for `fetch` and
+    /// `push` of the command `push` in its throwaway repository, whose caller is a human (contract 13.6).
+    WieDerPush,
+}
+
+/// The one place that builds a git call of the hook: a fixed environment and the settings of [`FESTE_WERTE`] in front of
+/// `args`. From the environment it drops every `GIT_CONFIG*`, `GIT_SSH`, `GIT_SSH_COMMAND` and `GIT_PROXY_COMMAND` (with
+/// [`Ort::Ausserhalb`] or `ohne_repo_variablen` also the variables that name a repository) and sets `GIT_ALLOW_PROTOCOL` to
+/// [`PROTOKOLLE`], narrowed by a list the caller already set, never widened. `GIT_PROXY_COMMAND` is set empty: git reads it
+/// before `core.gitProxy`, and the first value of `core.gitProxy` wins, so the command line alone does not override the
+/// repository (measured). `ssh` names the ssh program for this call instead of `ssh` from `PATH`.
+pub(crate) fn git_befehl(
+    ort: Ort<'_>,
+    ebenen: Ebenen,
+    ssh: Option<&str>,
+    args: &[&OsStr],
+) -> Command {
+    let mut befehl = Command::new("git");
+    befehl.arg("--no-replace-objects");
+    for w in FESTE_WERTE {
+        befehl.arg("-c").arg(w);
+    }
+    if let Ort::Wegwerf {
+        hookordner: Some(h),
+        ..
+    } = ort
+    {
+        let mut wert = OsString::from("core.hooksPath=");
+        wert.push(h);
+        befehl.arg("-c").arg(wert);
+    }
+    befehl.args(args);
+    let ohne_repo_variablen = match ort {
+        Ort::Repo {
+            ordner,
+            ohne_repo_variablen,
+        } => {
+            if let Some(o) = ordner {
+                befehl.current_dir(o);
+            }
+            ohne_repo_variablen
+        }
+        Ort::Ausserhalb(o) => {
+            befehl.current_dir(o);
+            if let Some(oben) = o.parent() {
+                befehl.env("GIT_CEILING_DIRECTORIES", oben);
+            }
+            true
+        }
+        Ort::Wegwerf { ordner, .. } => {
+            befehl.current_dir(ordner);
+            true
+        }
+    };
+    for (name, _) in std::env::vars_os() {
+        if entfernen(&name.to_string_lossy(), ohne_repo_variablen) {
+            befehl.env_remove(&name);
+        }
+    }
+    if ebenen == Ebenen::Fest {
+        befehl
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", "/dev/null");
+    }
+    let vorher = std::env::var("GIT_ALLOW_PROTOCOL").ok();
+    befehl
+        .env("GIT_ALLOW_PROTOCOL", protokolle(vorher.as_deref()))
+        .env("GIT_PROXY_COMMAND", "")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_OPTIONAL_LOCKS", "0");
+    if let Some(s) = ssh {
+        befehl.env("GIT_SSH_COMMAND", s);
+    }
+    befehl
+}
+
+/// The value of `GIT_ALLOW_PROTOCOL` for git: [`PROTOKOLLE`], and with a list of the caller only those in both.
+fn protokolle(vorher: Option<&str>) -> String {
+    PROTOKOLLE
+        .iter()
+        .filter(|p| vorher.is_none_or(|v| v.split(':').any(|x| x == **p)))
+        .copied()
+        .collect::<Vec<_>>()
+        .join(":")
+}
+
+/// Runs git (see [`git_befehl`]) in the repository of `ordner` (or the current folder) and returns stdout when it ends
+/// with 0; `einrichtung` also drops the variables that name another repository.
+pub(crate) fn git(
     ordner: Option<&Path>,
     args: &[&OsStr],
     ohne_repo_variablen: bool,
-    eingabe: Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
-    let mut befehl = Command::new("git");
+    let ort = Ort::Repo {
+        ordner,
+        ohne_repo_variablen,
+    };
+    ausfuehren(git_befehl(ort, Ebenen::Fest, None, args), None)
+}
+
+/// Runs `befehl` with `eingabe` on stdin (else none) and returns stdout when it ends with 0 and both streams were complete.
+pub(crate) fn ausfuehren(mut befehl: Command, eingabe: Option<Vec<u8>>) -> Option<Vec<u8>> {
     befehl
-        .arg("--no-replace-objects")
-        .args(args)
         .stdin(if eingabe.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
         })
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .env("GIT_TERMINAL_PROMPT", "0")
-        .env("GIT_OPTIONAL_LOCKS", "0");
-    if let Some(o) = ordner {
-        befehl.current_dir(o);
-    }
-    for (name, _) in std::env::vars_os() {
-        if entfernen(&name.to_string_lossy(), ohne_repo_variablen) {
-            befehl.env_remove(&name);
-        }
-    }
+        .stderr(Stdio::null());
     let mut kind = befehl.spawn().ok()?;
     let schreiber = match (eingabe, kind.stdin.take()) {
         (Some(e), Some(mut ein)) => Some(std::thread::spawn(move || ein.write_all(&e).is_ok())),
@@ -185,8 +308,8 @@ fn git_mit_eingabe(
     (status.success() && gelesen == Some(true) && geschrieben).then_some(aus)
 }
 
-/// Whether the variable `name` stays away from git: every `GIT_CONFIG*`, in any case, and with `ohne_repo_variablen` the
-/// variables that name another repository.
+/// Whether the variable `name` stays away from git: every `GIT_CONFIG*` in any case, the ssh and proxy programs of the
+/// caller (the call names its own), and with `ohne_repo_variablen` the variables that name another repository.
 fn entfernen(name: &str, ohne_repo_variablen: bool) -> bool {
     let repo_variable = [
         "GIT_DIR",
@@ -197,33 +320,49 @@ fn entfernen(name: &str, ohne_repo_variablen: bool) -> bool {
         "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     ]
     .contains(&name);
-    name.to_ascii_uppercase().starts_with("GIT_CONFIG") || (ohne_repo_variablen && repo_variable)
+    let programm = ["GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"].contains(&name);
+    name.to_ascii_uppercase().starts_with("GIT_CONFIG")
+        || programm
+        || (ohne_repo_variablen && repo_variable)
 }
 
-fn os(s: &str) -> &OsStr {
+/// The last value of `git config --show-scope --get-all` (lines `<scope>` TAB `<value>`) that does not come from the command
+/// line: the value of the repository, not the fixed one of [`FESTE_WERTE`]; with `ohne_system` also none of the scope
+/// `system`.
+fn letzter_wert(aus: &str, ohne_system: bool) -> Option<String> {
+    aus.lines()
+        .filter_map(|z| z.split_once('\t'))
+        .rfind(|(scope, _)| *scope != "command" && !(ohne_system && *scope == "system"))
+        .map(|(_, wert)| wert.to_owned())
+}
+
+pub(crate) fn os(s: &str) -> &OsStr {
     OsStr::new(s)
 }
 
 /// One line of the output of git without its line end, as UTF-8.
-fn zeile(aus: &[u8]) -> Option<String> {
+pub(crate) fn zeile(aus: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(aus).ok()?;
     let text = text.strip_suffix('\n').unwrap_or(text);
     (!text.is_empty() && !text.contains('\n')).then(|| text.to_owned())
 }
 
-/// `core.hooksPath` of the repository in `ordner` as git expands it, resolved against the top of the work tree.
-fn hookpfad(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
-    let wert = git(
+/// `core.hooksPath` of the repository in `ordner` as git expands it, resolved against the top of the work tree: the last value
+/// of the repository (the starter sets it per work tree), never the fixed `/dev/null` of the command line.
+pub(crate) fn hookpfad(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
+    let aus = git(
         Some(ordner),
         &[
             os("config"),
+            os("--show-scope"),
             os("--type=path"),
-            os("--get"),
+            os("--get-all"),
             os("core.hooksPath"),
         ],
         ohne_repo_variablen,
     )?;
-    let wert = PathBuf::from(zeile(&wert)?);
+    let wert = letzter_wert(std::str::from_utf8(&aus).ok()?, false).filter(|w| !w.is_empty())?;
+    let wert = PathBuf::from(wert);
     if wert.is_absolute() {
         return Some(wert);
     }
@@ -232,7 +371,7 @@ fn hookpfad(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
 }
 
 /// The top of the work tree, resolved.
-fn arbeitsbaum(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
+pub(crate) fn arbeitsbaum(ordner: &Path, ohne_repo_variablen: bool) -> Option<PathBuf> {
     let aus = git(
         Some(ordner),
         &[os("rev-parse"), os("--show-toplevel")],
@@ -266,8 +405,8 @@ fn einrichtung(hookordner: &Path, repo: &Path, konto: u32) -> Result<(), Code> {
 /// `"verbraucht"` (each a path or `null`) and `"fremde_ziele"``}`. Every path is absolute. Only `"fremde_ziele": "erlauben"`
 /// lets a push to a target that is no target repository pass; a missing key or any other value refuses it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct HookDatei {
-    konto: u32,
+pub(crate) struct HookDatei {
+    pub(crate) konto: u32,
     fremde_ziele: bool,
     optionen: PathBuf,
     pflichten: PathBuf,
@@ -278,7 +417,7 @@ struct HookDatei {
 
 impl HookDatei {
     /// Reads `hook.json` from the resolved hook folder; `et.hook_fehlt` when it is missing or not valid.
-    fn lesen(ordner: &Path) -> Result<Self, Code> {
+    pub(crate) fn lesen(ordner: &Path) -> Result<Self, Code> {
         let roh = datei_lesen(&ordner.join(HOOK_JSON), DATEI_GRENZE).ok_or(Code::HookFehlt)?;
         Self::aus_bytes(&roh).ok_or(Code::HookFehlt)
     }
@@ -314,7 +453,7 @@ impl HookDatei {
         })
     }
 
-    fn pfade(&self) -> impl Iterator<Item = &PathBuf> {
+    pub(crate) fn pfade(&self) -> impl Iterator<Item = &PathBuf> {
         [&self.optionen, &self.pflichten]
             .into_iter()
             .chain(self.sitzung.iter())
@@ -337,7 +476,7 @@ fn aufgeloest(pfad: &Path) -> PathBuf {
 }
 
 /// Whether `pfad` lies in `baum`, as written (without `..`) or resolved.
-fn unter(pfad: &Path, baum: &Path) -> bool {
+pub(crate) fn unter(pfad: &Path, baum: &Path) -> bool {
     pfad.components().any(|c| c == Component::ParentDir)
         || pfad.starts_with(baum)
         || aufgeloest(pfad).starts_with(baum)
@@ -423,14 +562,20 @@ struct Lage<'a> {
     hauptzweig: Option<String>,
 }
 
-/// The branch HEAD of the remote points to, as the remote says it (`git ls-remote --symref`), never from a local ref.
-fn hauptzweig_lesen(url: &str) -> Option<String> {
-    let aus = git(
-        None,
-        &[os("ls-remote"), os("--symref"), os(url), os("HEAD")],
-        false,
-    )?;
-    let text = String::from_utf8(aus).ok()?;
+/// The branch HEAD of the remote points to, as the remote says it (`git ls-remote --symref`), never from a local ref. git runs
+/// in `ausserhalb`, a folder of the product outside every repository, so no `url.<…>.insteadOf` of the agent leads the query to
+/// another remote than the push (contract 13.3). Only https and ssh are asked; over ssh only when `befehl`, the ssh program
+/// git takes for the push, is one trusted program without arguments: an argument such as `-o HostName` could lead the push
+/// to another host than the query, and an argument of the agent must not run with the rights of a human. `None` otherwise
+/// (the pushed branch then counts as the main branch, fail closed).
+fn hauptzweig_lesen(url: &str, ausserhalb: &Path, befehl: Option<&[String]>) -> Option<String> {
+    let ssh = match abfrage_weg(url, befehl)? {
+        Abfrage::Https => None,
+        Abfrage::Ssh(programm) => Some(programm),
+    };
+    let args = [os("ls-remote"), os("--symref"), os(url), os("HEAD")];
+    let befehl = git_befehl(Ort::Ausserhalb(ausserhalb), Ebenen::Fest, ssh, &args);
+    let text = String::from_utf8(ausfuehren(befehl, None)?).ok()?;
     text.lines().find_map(|z| {
         z.strip_prefix("ref: refs/heads/")?
             .strip_suffix("\tHEAD")
@@ -455,6 +600,30 @@ fn tracking_refs(name: &str) -> Option<Vec<String>> {
     )?;
     let text = String::from_utf8(aus).ok()?;
     Some(text.lines().map(str::to_owned).collect())
+}
+
+/// The way [`hauptzweig_lesen`] asks the remote.
+#[derive(Debug, PartialEq, Eq)]
+enum Abfrage<'a> {
+    Https,
+    /// Over ssh with this one trusted program.
+    Ssh(&'a str),
+}
+
+/// How [`hauptzweig_lesen`] asks the remote at `url`; `None` when it does not ask (another kind of URL, or ssh without
+/// exactly one program in `befehl`).
+fn abfrage_weg<'a>(url: &str, befehl: Option<&'a [String]>) -> Option<Abfrage<'a>> {
+    match (ssh_teile(url), befehl) {
+        (Some(_), Some([programm])) => Some(Abfrage::Ssh(programm.as_str())),
+        (None, _) if ist_https(url) => Some(Abfrage::Https),
+        _ => None,
+    }
+}
+
+/// Whether `url` starts with `https://`, in any case.
+pub(crate) fn ist_https(url: &str) -> bool {
+    url.get(..8)
+        .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
 }
 
 /// A plain remote name: not empty, not starting with `.` or `-`, only ASCII letters, digits, `.`, `_` and `-`.
@@ -822,7 +991,12 @@ fn inhalte_lesen(hashes: &[&str]) -> Option<Vec<Vec<u8>>> {
         .iter()
         .flat_map(|h| format!("{h}\n").into_bytes())
         .collect();
-    let aus = git_mit_eingabe(None, &[os("cat-file"), os("--batch")], false, Some(eingabe))?;
+    let ort = Ort::Repo {
+        ordner: None,
+        ohne_repo_variablen: false,
+    };
+    let befehl = git_befehl(ort, Ebenen::Fest, None, &[os("cat-file"), os("--batch")]);
+    let aus = ausfuehren(befehl, Some(eingabe))?;
     batch_lesen(&aus, hashes)
 }
 
@@ -899,7 +1073,7 @@ fn ssh_befehl(
             .find(|(k, _)| k == n)
             .map(|(_, v)| v.as_str())
     };
-    // GIT_CONFIG_NOSYSTEM only drops a source; the reading of core.sshCommand follows it (see `sshcommand_lesen`).
+    // GIT_CONFIG_NOSYSTEM only drops a source; the reading of core.sshCommand follows it (see `sshcommand`).
     if umgebung.iter().any(|(k, _)| {
         k.to_ascii_uppercase().starts_with("GIT_CONFIG") && k != "GIT_CONFIG_NOSYSTEM"
     }) {
@@ -922,33 +1096,25 @@ fn ohne_systemkonfiguration(umgebung: &[(String, String)]) -> bool {
     umgebung.iter().any(|(k, _)| k == "GIT_CONFIG_NOSYSTEM")
 }
 
-/// The `core.sshCommand` that git took for the push in the repository of `ordner` (`None`: the current folder; see
-/// [`sshcommand_lesen`]).
+/// The `core.sshCommand` that git took for the push in the repository of `ordner` (`None`: the current folder): read with
+/// [`Ebenen::WieDerPush`], the last value of system, user and repository (see [`letzter_wert`]); with `GIT_CONFIG_NOSYSTEM`
+/// in the environment of the push none of the system.
 fn sshcommand(ordner: Option<&Path>, umgebung: &[(String, String)]) -> Option<String> {
-    let aus = git(
+    let ort = Ort::Repo {
         ordner,
-        &[
-            os("config"),
-            os("--show-scope"),
-            os("--get-all"),
-            os("core.sshCommand"),
-        ],
-        false,
-    )?;
-    sshcommand_lesen(
+        ohne_repo_variablen: false,
+    };
+    let args = [
+        os("config"),
+        os("--show-scope"),
+        os("--get-all"),
+        os("core.sshCommand"),
+    ];
+    let aus = ausfuehren(git_befehl(ort, Ebenen::WieDerPush, None, &args), None)?;
+    letzter_wert(
         &String::from_utf8(aus).ok()?,
         ohne_systemkonfiguration(umgebung),
     )
-}
-
-/// The `core.sshCommand` that git took, from `git config --show-scope --get-all` (lines `<scope>` TAB `<value>`): the last
-/// value; with `ohne_system` (git ran with `GIT_CONFIG_NOSYSTEM`, which the hook's own git calls drop) the last value that
-/// is not of the scope `system`.
-fn sshcommand_lesen(aus: &str, ohne_system: bool) -> Option<String> {
-    aus.lines()
-        .filter_map(|z| z.split_once('\t'))
-        .rfind(|(scope, _)| !(ohne_system && *scope == "system"))
-        .map(|(_, wert)| wert.to_owned())
 }
 
 /// The words of a command without any shell character; `None` with one.
@@ -1207,7 +1373,7 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
         projekt,
         kunde,
         freigabe,
-        hauptzweig: hauptzweig_lesen(url),
+        hauptzweig: hauptzweig_lesen(url, &ordner, befehl.as_deref()),
     };
     let pflichten = datei.pflichten.clone();
     let eingaben = zeilen.iter().flat_map(|z| match eingabe_fuer(z, &lage) {
@@ -1606,25 +1772,183 @@ mod tests {
     fn sshcommand_nach_scope() {
         let aus = "system\t/usr/bin/ssh -o A=s\nglobal\t/usr/bin/ssh -o A=g\nlocal\t/usr/bin/ssh -o A=l\n";
         assert_eq!(
-            sshcommand_lesen(aus, false).as_deref(),
+            letzter_wert(aus, false).as_deref(),
             Some("/usr/bin/ssh -o A=l")
         );
         assert_eq!(
-            sshcommand_lesen(aus, true).as_deref(),
+            letzter_wert(aus, true).as_deref(),
             Some("/usr/bin/ssh -o A=l")
         );
         let nur_system = "global\t/usr/bin/ssh -o A=g\nsystem\t/usr/bin/ssh -o A=s\n";
         assert_eq!(
-            sshcommand_lesen(nur_system, false).as_deref(),
+            letzter_wert(nur_system, false).as_deref(),
             Some("/usr/bin/ssh -o A=s")
         );
         assert_eq!(
-            sshcommand_lesen(nur_system, true).as_deref(),
+            letzter_wert(nur_system, true).as_deref(),
             Some("/usr/bin/ssh -o A=g")
         );
-        assert_eq!(sshcommand_lesen("system\t/usr/bin/ssh\n", true), None);
-        assert_eq!(sshcommand_lesen("", false), None);
-        assert_eq!(sshcommand_lesen("ohne-tab\n", false), None);
+        assert_eq!(letzter_wert("system\t/usr/bin/ssh\n", true), None);
+        assert_eq!(letzter_wert("", false), None);
+        assert_eq!(letzter_wert("ohne-tab\n", false), None);
+        // The fixed value of the command line never counts; the value of the repository before it does.
+        let mit_fest = "local\t/x/hooks\ncommand\t/dev/null\n";
+        assert_eq!(letzter_wert(mit_fest, false).as_deref(), Some("/x/hooks"));
+        assert_eq!(letzter_wert("command\tssh\n", false), None);
+    }
+
+    #[test]
+    fn protokolle_nur_enger() {
+        assert_eq!(protokolle(None), "https:ssh");
+        assert_eq!(protokolle(Some("https")), "https");
+        assert_eq!(protokolle(Some("ssh:file:ext")), "ssh");
+        assert_eq!(protokolle(Some("file:ext")), "");
+        assert_eq!(protokolle(Some("")), "");
+        assert_eq!(protokolle(Some("ext:ssh:https")), "https:ssh");
+        assert!(ist_https("https://h.example/x"));
+        assert!(ist_https("HTTPS://h.example/x"));
+        for u in ["http://h.example/x", "https:/x", "ext::x", "", "git://h/x"] {
+            assert!(!ist_https(u), "{u}");
+        }
+    }
+
+    #[test]
+    fn abfrage_nur_https_und_ssh_mit_einem_programm() {
+        let eins = [String::from("/usr/bin/ssh")];
+        let zwei = [String::from("/usr/bin/ssh"), String::from("-v")];
+        for befehl in [None, Some(&eins[..]), Some(&zwei[..])] {
+            assert_eq!(
+                abfrage_weg("https://h.example/x.git", befehl),
+                Some(Abfrage::Https)
+            );
+        }
+        for url in ["ssh://git@h.example/x.git", "git@h.example:x.git"] {
+            assert_eq!(
+                abfrage_weg(url, Some(&eins)),
+                Some(Abfrage::Ssh("/usr/bin/ssh")),
+                "{url}"
+            );
+            assert_eq!(abfrage_weg(url, Some(&zwei)), None, "{url}");
+            assert_eq!(abfrage_weg(url, Some(&[])), None, "{url}");
+            assert_eq!(abfrage_weg(url, None), None, "{url}");
+        }
+        for url in [
+            "git://h.example/x.git",
+            "http://h.example/x.git",
+            "/srv/x.git",
+            "file:///srv/x.git",
+        ] {
+            for befehl in [None, Some(&eins[..])] {
+                assert_eq!(abfrage_weg(url, befehl), None, "{url}");
+            }
+        }
+    }
+
+    /// The variables of a built call: name and value, `None` for a removed one.
+    fn variablen(b: &Command) -> BTreeMap<String, Option<String>> {
+        b.get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn jeder_aufruf_fest() {
+        let befehl = git_befehl(
+            Ort::Repo {
+                ordner: None,
+                ohne_repo_variablen: false,
+            },
+            Ebenen::Fest,
+            None,
+            &[os("status")],
+        );
+        let args: Vec<String> = befehl
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            args,
+            [
+                "--no-replace-objects",
+                "-c",
+                "core.hooksPath=/dev/null",
+                "-c",
+                "core.fsmonitor=false",
+                "-c",
+                "protocol.ext.allow=never",
+                "-c",
+                "core.sshCommand=ssh",
+                "-c",
+                "core.gitProxy=",
+                "status"
+            ]
+        );
+        let fest = git_befehl(
+            Ort::Repo {
+                ordner: None,
+                ohne_repo_variablen: false,
+            },
+            Ebenen::Fest,
+            None,
+            &[],
+        );
+        let v = variablen(&fest);
+        let wert = |n: &str| v.get(n).cloned().flatten();
+        assert_eq!(wert("GIT_CONFIG_NOSYSTEM").as_deref(), Some("1"));
+        assert_eq!(wert("GIT_CONFIG_GLOBAL").as_deref(), Some("/dev/null"));
+        assert_eq!(wert("GIT_PROXY_COMMAND").as_deref(), Some(""));
+        assert_eq!(wert("GIT_TERMINAL_PROMPT").as_deref(), Some("0"));
+        assert_eq!(wert("GIT_OPTIONAL_LOCKS").as_deref(), Some("0"));
+        assert!(wert("GIT_ALLOW_PROTOCOL").is_some());
+        assert!(wert("GIT_SSH_COMMAND").is_none());
+        assert!(wert("GIT_CEILING_DIRECTORIES").is_none());
+        assert_eq!(fest.get_current_dir(), None);
+        // Reading the ssh command of the push: system and user stay, the rest is fixed as well.
+        let push = variablen(&git_befehl(
+            Ort::Repo {
+                ordner: None,
+                ohne_repo_variablen: false,
+            },
+            Ebenen::WieDerPush,
+            None,
+            &[],
+        ));
+        assert!(!push.contains_key("GIT_CONFIG_NOSYSTEM"));
+        assert!(!push.contains_key("GIT_CONFIG_GLOBAL"));
+        assert_eq!(
+            push.get("GIT_PROXY_COMMAND").cloned().flatten().as_deref(),
+            Some("")
+        );
+        // Outside every repository: in the folder, the search stops above it, and the ssh of the call.
+        let ordner = Path::new("/ein/ordner");
+        let aussen = git_befehl(
+            Ort::Ausserhalb(ordner),
+            Ebenen::Fest,
+            Some("/usr/bin/ssh"),
+            &[],
+        );
+        assert_eq!(aussen.get_current_dir(), Some(ordner));
+        let a = variablen(&aussen);
+        assert_eq!(
+            a.get("GIT_CEILING_DIRECTORIES")
+                .cloned()
+                .flatten()
+                .as_deref(),
+            Some("/ein")
+        );
+        assert_eq!(
+            a.get("GIT_SSH_COMMAND").cloned().flatten().as_deref(),
+            Some("/usr/bin/ssh")
+        );
+        assert_eq!(
+            a.get("GIT_CONFIG_NOSYSTEM").cloned().flatten().as_deref(),
+            Some("1")
+        );
     }
 
     #[test]
@@ -1875,7 +2199,17 @@ mod tests {
             assert!(!entfernen(n, false), "{n}");
             assert!(entfernen(n, true), "{n}");
         }
-        for n in ["HOME", "PATH", "GIT_AUTHOR_NAME", "XGIT_CONFIG"] {
+        for n in ["GIT_SSH", "GIT_SSH_COMMAND", "GIT_PROXY_COMMAND"] {
+            assert!(entfernen(n, false), "{n}");
+            assert!(entfernen(n, true), "{n}");
+        }
+        for n in [
+            "HOME",
+            "PATH",
+            "GIT_AUTHOR_NAME",
+            "XGIT_CONFIG",
+            "GIT_SSH_VARIANT",
+        ] {
             assert!(!entfernen(n, false), "{n}");
             assert!(!entfernen(n, true), "{n}");
         }

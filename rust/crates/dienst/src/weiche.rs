@@ -9,8 +9,9 @@
 use serde_json::{Value, json};
 
 /// The kinds of event a viewer may give in every mode (DI3): the lines `Ansicht` of `VT` section 4 without `Verbinden` and
-/// `Trennen`, with `OrdnerLesen` and `InhaltSuchen` of the way L9. They go to a core or to the way L9.
-pub(crate) const ERLAUBT: [&str; 12] = [
+/// `Trennen`, with `OrdnerLesen` and `InhaltSuchen` of the way L9, and `Abnahme` of a draft (it goes to the point like `Freigabe`).
+/// They go to a core, to the way L9 or to the point.
+pub(crate) const ERLAUBT: [&str; 13] = [
     "Abo",
     "Groesse",
     "Text",
@@ -18,6 +19,7 @@ pub(crate) const ERLAUBT: [&str; 12] = [
     "Einfuegen",
     "Antwort",
     "Freigabe",
+    "Abnahme",
     "RouteWaehlen",
     "EinstellungSetzen",
     "RaumWechsel",
@@ -39,8 +41,8 @@ pub(crate) const IM_LAUF: [&str; 9] = [
 ];
 
 /// The catalogue of all modes: [`ERLAUBT`], then [`IM_LAUF`] (the order of the contract).
-pub(crate) const KATALOG: [&str; 21] = {
-    let mut k = [""; 21];
+pub(crate) const KATALOG: [&str; 22] = {
+    let mut k = [""; 22];
     let mut i = 0;
     while i < ERLAUBT.len() {
         k[i] = ERLAUBT[i];
@@ -59,7 +61,7 @@ pub(crate) const KATALOG: [&str; 21] = {
 pub(crate) const NICHT_ERLAUBT: &str = "art_nicht_erlaubt";
 /// The fixed refusal of `RaumWechsel` with `lauf` (`EinstellungSetzen` goes to the service in a run, "L4 und L10 im Dienst" point 1).
 const NICHT_IM_LAUF: &str = "nicht_im_lauf";
-/// The fixed refusal of every `Freigabe` over `dienst.sock` (DI-E5 point 5).
+/// The fixed refusal of every `Freigabe` and every `Abnahme` over `dienst.sock` (DI-E5 point 5).
 const FREIGABE_NUR_LOKAL: &str = "freigabe_nur_lokal";
 /// The fixed refusal of a `Freigabe` on the local way without `lauf.stelle` (DI-E5 point 5, DI-L6 point 5). The channel to the
 /// point (`stelle.rs`) gives the same reason when the point cannot be reached, so it takes the name from here.
@@ -104,7 +106,7 @@ pub(crate) fn weiche(art: &str, v: Verbindungsart) -> Urteil {
             _,
         )
         | ("RaumWechsel", false, _, _)
-        | ("Freigabe", true, Weg::Lokal, true)
+        | ("Freigabe" | "Abnahme", true, Weg::Lokal, true)
         | (
             "Starten" | "Beenden" | "Umbenennen" | "Loeschen" | "Fortsetzen" | "Wiederbeleben"
             | "Pausieren" | "Abschalten" | "Wecken",
@@ -113,8 +115,8 @@ pub(crate) fn weiche(art: &str, v: Verbindungsart) -> Urteil {
             _,
         ) => Urteil::Angenommen,
         ("RaumWechsel", true, _, _) => Urteil::Ablehnung(NICHT_IM_LAUF),
-        ("Freigabe", _, Weg::Bruecke, _) => Urteil::Ablehnung(FREIGABE_NUR_LOKAL),
-        ("Freigabe", _, Weg::Lokal, _) => Urteil::Ablehnung(STELLE_NICHT_ERREICHBAR),
+        ("Freigabe" | "Abnahme", _, Weg::Bruecke, _) => Urteil::Ablehnung(FREIGABE_NUR_LOKAL),
+        ("Freigabe" | "Abnahme", _, Weg::Lokal, _) => Urteil::Ablehnung(STELLE_NICHT_ERREICHBAR),
         _ => Urteil::Fehler(NICHT_ERLAUBT),
     }
 }
@@ -269,7 +271,8 @@ mod tests {
                 ],
             ),
             (
-                &["Freigabe"],
+                // the acceptance of a draft has the rule of the release
+                &["Freigabe", "Abnahme"],
                 [
                     ab("freigabe_nur_lokal"),
                     ab("stelle_nicht_erreichbar"),
@@ -357,6 +360,7 @@ mod tests {
         ];
         let mut lauf_stelle = lauf.to_vec();
         lauf_stelle.insert(7, "Freigabe");
+        lauf_stelle.insert(0, "Abnahme");
         assert_eq!(liste(art(false, Weg::Bruecke, false)), ohne_lauf);
         assert_eq!(liste(art(false, Weg::Lokal, false)), ohne_lauf);
         assert_eq!(liste(art(true, Weg::Bruecke, false)), lauf);

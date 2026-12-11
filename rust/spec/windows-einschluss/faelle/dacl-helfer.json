@@ -1,0 +1,5 @@
+{
+ "beschreibung": "die Liste des Helfers: GA für SYSTEM, 0x12019b (ohne 0x4) für den Plattformdienst",
+ "form": "dacl",
+ "sddl": "O:SYG:SYD:P(A;;GA;;;SY)(A;;0x12019b;;;S-1-5-80-1-2-3-4-5)"
+}

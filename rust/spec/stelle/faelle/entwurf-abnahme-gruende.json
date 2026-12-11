@@ -1,0 +1,313 @@
+{
+  "beschreibung": "Eingabe und Nachweis der Abnahme: ein fehlendes oder zusaetzliches Feld (auch aufrufer), ein Inhalt in Grossbuchstaben oder mit 63 Ziffern sind stelle.eingabe_ungueltig; ein Nachweis fuer einen anderen Inhalt, mit falschem Schluessel, mit fremdem Pseudonym im Text, eine Freigabe statt einer Abnahme und ein fremdes Format sind stelle.nachweis_ungueltig. Jede Ablehnung steht als vorgang.abgelehnt im Protokoll; danach gilt der richtige Nachweis.",
+  "laden_ms": 1795179540000,
+  "regeln": [
+    "A78",
+    "A92",
+    "A105"
+  ],
+  "einstellungen": {
+    "text": "{\"fassung\":2,\"klassen\":[\"oeffentlich\",\"intern\",\"kundendaten\"],\"vorgabestufe\":\"kundendaten\",\"routen\":[{\"schluessel\":\"cloud-beispiel\",\"art\":\"cloud\",\"klasse\":\"intern\",\"netzziele\":[{\"host\":\"api.beispiel.invalid\",\"port\":443,\"zugriff\":\"kopf-einsetzen\",\"schluessel\":true,\"pfade\":[{\"methode\":\"GET\",\"pfad\":\"/modelle/*\"}]}]},{\"schluessel\":\"lokal-beispiel\",\"art\":\"lokal\",\"klasse\":\"kundendaten\",\"ziel\":\"http://127.0.0.1:11434/v1\",\"modell\":\"qwen3:8b\",\"netzziele\":[]}],\"kunden\":[{\"schluessel\":\"k-beispiel\",\"erlaubt\":[\"lokal-beispiel\"],\"verboten\":[]}],\"kundendaten_an_cloud\":{\"vorgabe\":\"nie\",\"freigaben\":[]},\"mcp\":{\"tickets\":{\"lesen\":[\"get\"],\"schreiben\":[\"update\"],\"freigabe\":true,\"frist_ms\":60000,\"einloesefrist_ms\":30000},\"notizen\":{\"lesen\":[],\"schreiben\":[\"anlegen\"],\"freigabe\":false},\"such-mcp\":{\"lesen\":[\"brain_suche\"],\"schreiben\":[]}}}"
+  },
+  "pruefer": {
+    "art": "h1",
+    "schluessel_hex": "0101010101010101010101010101010101010101010101010101010101010101"
+  },
+  "schritte": [
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600100,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.100Z\"}",
+            "sha256": "c54ee5d42048dcd8f5dc099fe78f93acdb983883d3ced6f4045e3c2785d6abde"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600101,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0",
+        "sitzung": "s-1"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"c54ee5d42048dcd8f5dc099fe78f93acdb983883d3ced6f4045e3c2785d6abde\",\"zeit\":\"2026-11-20T13:00:00.101Z\"}",
+            "sha256": "87c6f6a6d9fb94786645f4b1b3a00c5ae0120549749f7aa70f2aa869a91d8f52"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600102,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0",
+        "aufrufer": "mensch"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"87c6f6a6d9fb94786645f4b1b3a00c5ae0120549749f7aa70f2aa869a91d8f52\",\"zeit\":\"2026-11-20T13:00:00.102Z\"}",
+            "sha256": "6cb7b264d7cacb6691bebc41bd5dec012a4a6416d38c7993431a930fef9b6c65"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600103,
+      "eingabe": {
+        "inhalt": "68C8F05EFA29490190B2AEA0CFFD239A233BB69ECB2C283E6620E224B2D7AB58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"6cb7b264d7cacb6691bebc41bd5dec012a4a6416d38c7993431a930fef9b6c65\",\"zeit\":\"2026-11-20T13:00:00.103Z\"}",
+            "sha256": "711b7e9b19c00f23d14cb7c71489bca293e073da608a9b39eb27037e06761c3d"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600104,
+      "eingabe": {
+        "inhalt": "8c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"711b7e9b19c00f23d14cb7c71489bca293e073da608a9b39eb27037e06761c3d\",\"zeit\":\"2026-11-20T13:00:00.104Z\"}",
+            "sha256": "ff2692614f868ce0a631cddbcef29dfe39046de2d2dae93837768357a41a7ae5"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600105,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0",
+        "anfrage": "mf-1795179540000-1"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.eingabe_ungueltig",
+          "grund": "Eingabe ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":\"mf-1795179540000-1\",\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.eingabe_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"ff2692614f868ce0a631cddbcef29dfe39046de2d2dae93837768357a41a7ae5\",\"zeit\":\"2026-11-20T13:00:00.105Z\"}",
+            "sha256": "f3800413db814bd932040066131b8bc71ce245e1f09fd744d8c1e0059f79b547"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600200,
+      "eingabe": {
+        "inhalt": "c7f0c95d1cf41d542c5407c748a1940ff533b3cebfe23a8e28877b3e667170ad",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"f3800413db814bd932040066131b8bc71ce245e1f09fd744d8c1e0059f79b547\",\"zeit\":\"2026-11-20T13:00:00.200Z\"}",
+            "sha256": "a57e511e6af24e389c97a87132b6410d4c32faea3bbb6c1d3f1b620aa9522f8b"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600201,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:5a65e71a6d0b8c1f11daf2d413aa89c8270a943cd436432d630dbf209f10e7f4"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"a57e511e6af24e389c97a87132b6410d4c32faea3bbb6c1d3f1b620aa9522f8b\",\"zeit\":\"2026-11-20T13:00:00.201Z\"}",
+            "sha256": "dbe24a159cc3b25e5537e3d8470358620a411e1cc8b64cdd3e35d7c0411632d4"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600202,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000a02:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"dbe24a159cc3b25e5537e3d8470358620a411e1cc8b64cdd3e35d7c0411632d4\",\"zeit\":\"2026-11-20T13:00:00.202Z\"}",
+            "sha256": "942cc00949593e8ccf7c9081e9ca93020b04ac2ebc10572bb0ac1aa937888a94"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600203,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:30344cfa0a8c3aa40eb5f1d42c89e22d46145525b11da5eb58d7a2de3e9bc5e4"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"942cc00949593e8ccf7c9081e9ca93020b04ac2ebc10572bb0ac1aa937888a94\",\"zeit\":\"2026-11-20T13:00:00.203Z\"}",
+            "sha256": "ffb62b49de77df7e0e4b1ffb4b06a6711ca711fe4f781255c0350445d4776f3f"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600204,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "egal"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"ffb62b49de77df7e0e4b1ffb4b06a6711ca711fe4f781255c0350445d4776f3f\",\"zeit\":\"2026-11-20T13:00:00.204Z\"}",
+            "sha256": "0ec48a7a43508ac79d2c13aed52412691408ed67bb6e9db4bf913402c16fe830"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600205,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "H1:PS_00000000000000000000000000000E01:682BFBA9B74CB276C6F5B65DFFBE74EBF69B4869027EA41D6443DBC4410FFCC0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": false,
+          "code": "stelle.nachweis_ungueltig",
+          "grund": "Nachweis ungueltig"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"vorgang.abgelehnt\",\"anfrage\":null,\"aufrufer\":\"mensch\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"grund\":\"stelle.nachweis_ungueltig\",\"vorgang\":\"entwurf.abnehmen\",\"vorher\":\"0ec48a7a43508ac79d2c13aed52412691408ed67bb6e9db4bf913402c16fe830\",\"zeit\":\"2026-11-20T13:00:00.205Z\"}",
+            "sha256": "f616935bd55ba257e734b8b81887fc252f93038fa53df8da079234f4b21c9282"
+          }
+        ]
+      }
+    },
+    {
+      "aufrufer": "mensch",
+      "vorgang": "entwurf.abnehmen",
+      "jetzt_ms": 1795179600300,
+      "eingabe": {
+        "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58",
+        "nachweis": "h1:ps_00000000000000000000000000000e01:682bfba9b74cb276c6f5b65dffbe74ebf69b4869027ea41d6443dbc4410ffcc0"
+      },
+      "erwartet": {
+        "antwort": {
+          "ok": true,
+          "ergebnis": "abgenommen",
+          "inhalt": "68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58"
+        },
+        "zeilen": [
+          {
+            "text": "{\"aktionsname\":\"entwurf.abgenommen\",\"ergebnis\":\"abgenommen\",\"fassung\":2,\"handelnd\":\"ps_00000000000000000000000000000e01\",\"inhalt\":\"68c8f05efa29490190b2aea0cffd239a233bb69ecb2c283e6620e224b2d7ab58\",\"vorher\":\"f616935bd55ba257e734b8b81887fc252f93038fa53df8da079234f4b21c9282\",\"zeit\":\"2026-11-20T13:00:00.300Z\"}",
+            "sha256": "789afad54c4ab572a89d190253e9469140c388b08935438daa89c582211dbc83"
+          }
+        ]
+      }
+    }
+  ],
+  "ende": {
+    "sitzungen": [],
+    "anfragen": {},
+    "zaehler": 0,
+    "zeilen": 13,
+    "letzte": "789afad54c4ab572a89d190253e9469140c388b08935438daa89c582211dbc83"
+  }
+}

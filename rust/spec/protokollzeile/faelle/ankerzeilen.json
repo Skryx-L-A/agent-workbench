@@ -1,0 +1,2613 @@
+{
+  "quelle": "Vertrag 5 (rust/spec/protokollzeile/README.md). Erzeugt von bau-faelle.mjs; nicht von Hand aendern.",
+  "zeile": [
+    {
+      "fall": "bestaetigt: der Orchestrator bestaetigt",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909"
+      }
+    },
+    {
+      "fall": "bestaetigt: ein Mensch bestaetigt, person als Pseudonym",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "mensch",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": "ps_00000000000000000000000000000a11",
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"mensch\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":\"ps_00000000000000000000000000000a11\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "b3ca1047fe3fe55cea53b1cf8399dcacf2d1419e2333cfdec4cd6ecfadd59453"
+      }
+    },
+    {
+      "fall": "bestaetigt: der Rueckweg",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "9bf73db5759daff0ed78323d1e66cea366a046fbcf56a9b16f475f7fddbe08d6"
+      }
+    },
+    {
+      "fall": "bestaetigt: quelle als Commit aus 64 hex",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "451dc0aca13d7315a5da469fbcc42163c45f135d1f2ed8e4e2bbba9f4ecefd0a"
+      }
+    },
+    {
+      "fall": "bestaetigt: kern_fassung 1, kennung mit je 20 Ziffern",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-99999999999999999999-99999999999999999999",
+        "kern_fassung": 1,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-99999999999999999999-99999999999999999999\",\"kern_fassung\":1,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "cbf8bb12192d50471b6d8db33690f2d9b7b1e8e5a676ad7d0646afdeed266b00"
+      }
+    },
+    {
+      "fall": "bestaetigt in der Quelle ausrollen: der Pruefer koppelt die Art nicht an die Quelle",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909"
+      }
+    },
+    {
+      "fall": "ausgerollt: der Rueckweg",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "764a798ed2f55b710f6c7750a4d9813cc7f650238cf69814af9040c4fae6b9e3"
+      }
+    },
+    {
+      "fall": "ausgerollt: ein Ausrollen",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "f4714735f8d34896286ed2ae2f464b77000dc7c9ff93c4a193a87f987c9dbf1d",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"f4714735f8d34896286ed2ae2f464b77000dc7c9ff93c4a193a87f987c9dbf1d\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "45c25d24d3b8b535ee833803a61d02573319526ed820cd9aea1c818c068d42e3"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst ohne kennung",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "398ec5cf54a380320dc94b2f18d726e63c40727c5cd2672addaa93cf8542118c"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst bricht ab, mit kennung",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.schein_unbekannt",
+        "ergebnis": "abgelehnt",
+        "kennung": "as-1799999000000-1",
+        "stelle": "dienst",
+        "vorgang": "kern.abbrechen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.schein_unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":\"as-1799999000000-1\",\"stelle\":\"dienst\",\"vorgang\":\"kern.abbrechen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "6882d4fd7e21fefb38ea921581886ee1bf976d757016a63970ec0cd637c8a2ab"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst lehnt den Rueckweg ab",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.nachweis_fehlt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.zurueck"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.nachweis_fehlt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.zurueck\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "dd78e362d3083ecb90e6545db349cce8c184fd3e68e5da7a6526f07c1edc1348"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Ausroller lehnt einen Lauf ab",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.schein_form",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "ausroller",
+        "vorgang": "ausrollen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.schein_form\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"ausroller\",\"vorgang\":\"ausrollen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "420048ea060486bd484a51636b06175535abbd0c5047dc977db75be6e0d04735"
+      }
+    },
+    {
+      "fall": "abgelehnt: code mit 40 Zeichen nach dem Punkt",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "zeile": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}",
+        "sha256": "a91652595e71375a7d60aab988285e57e957cc22a8e7a2fea64c194075befb3d"
+      }
+    },
+    {
+      "fall": "bestaetigt mit Zusatzfeld begruendung (A104)",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc",
+        "begruendung": "Fehler behoben"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit Zusatzfeld pfad",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363",
+        "pfad": "/srv/beispiel/kern.deb"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit Zusatzfeld konto",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen",
+        "konto": "beispielname"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld aktion",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld begruendung_sha256",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld handelnd",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld kennung",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld kern_fassung",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld paket_sha256",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld person",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld quelle",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld aktion",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld alt_paket_sha256",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld kennung",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld kern_fassung",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld paket_sha256",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld code",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld kennung",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld stelle",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld vorgang",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit ergebnis ausgerollt",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "ausgerollt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit ergebnis bestaetigt",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "bestaetigt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit ergebnis bestaetigt",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "bestaetigt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit aktion loeschen",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "loeschen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit aktion null",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": null,
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung 0",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 0,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung -1",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": -1,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung als Text",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": "42",
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit kern_fassung 1.5",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 1.5,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit paket_sha256 in Grossbuchstaben",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit begruendung_sha256 aus 63 Zeichen",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit begruendung_sha256 null",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": null,
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit alt_paket_sha256 null",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": null,
+        "ergebnis": "ausgerollt",
+        "kennung": "as-1799999000000-2",
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle aus 39 hex",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "ccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle aus 50 hex",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle in Grossbuchstaben",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung null",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": null,
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "ausgerollt mit kennung null",
+      "quelle": "ausrollen",
+      "objekt": {
+        "aktion": "zurueck",
+        "aktionsname": "kern.ausgerollt",
+        "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "ergebnis": "ausgerollt",
+        "kennung": null,
+        "kern_fassung": 40,
+        "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung ohne Praefix",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung aus 21 Ziffern",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-111111111111111111111-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit kennung als Zahl",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": 1,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit kennung ohne zweite Zahl",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": "as-1799999000000-",
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt: Orchestrator mit Pseudonym",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": "ps_00000000000000000000000000000a11",
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch ohne Pseudonym",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "mensch",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch mit Kontoname",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "mensch",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": "beispielname",
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch mit Pseudonym in Grossbuchstaben",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "mensch",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": "PS_00000000000000000000000000000A11",
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "bestaetigt: handelnd agent",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigt",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "agent",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code einer anderen Stelle",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "stelle.aufrufer_nicht_erlaubt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code in Grossbuchstaben",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.Rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code aus 41 Zeichen nach dem Punkt",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code null",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": null,
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit stelle kern",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "kern",
+        "vorgang": "kern.bestaetigen"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "abgelehnt mit vorgang kern.stand",
+      "quelle": "anker",
+      "objekt": {
+        "aktionsname": "kern.abgelehnt",
+        "code": "anker.rueckschritt",
+        "ergebnis": "abgelehnt",
+        "kennung": null,
+        "stelle": "dienst",
+        "vorgang": "kern.stand"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    },
+    {
+      "fall": "Nachbarform kern.bestaetigte ausserhalb des Registers",
+      "quelle": "anker",
+      "objekt": {
+        "aktion": "ausrollen",
+        "aktionsname": "kern.bestaetigte",
+        "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+        "ergebnis": "bestaetigt",
+        "handelnd": "orchestrator",
+        "kennung": "as-1799999000000-1",
+        "kern_fassung": 42,
+        "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+        "person": null,
+        "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+      },
+      "zeit_ms": 1795179600000,
+      "erwartet": {
+        "fehler": "feld_ungueltig:zeile"
+      }
+    }
+  ],
+  "pruefe": [
+    {
+      "fall": "bestaetigt: der Orchestrator bestaetigt (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: ein Mensch bestaetigt, person als Pseudonym (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"mensch\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":\"ps_00000000000000000000000000000a11\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"b3ca1047fe3fe55cea53b1cf8399dcacf2d1419e2333cfdec4cd6ecfadd59453\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: der Rueckweg (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"9bf73db5759daff0ed78323d1e66cea366a046fbcf56a9b16f475f7fddbe08d6\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: quelle als Commit aus 64 hex (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"451dc0aca13d7315a5da469fbcc42163c45f135d1f2ed8e4e2bbba9f4ecefd0a\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: kern_fassung 1, kennung mit je 20 Ziffern (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-99999999999999999999-99999999999999999999\",\"kern_fassung\":1,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"cbf8bb12192d50471b6d8db33690f2d9b7b1e8e5a676ad7d0646afdeed266b00\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt in der Quelle ausrollen: der Pruefer koppelt die Art nicht an die Quelle (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt: der Rueckweg (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"764a798ed2f55b710f6c7750a4d9813cc7f650238cf69814af9040c4fae6b9e3\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt: ein Ausrollen (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"f4714735f8d34896286ed2ae2f464b77000dc7c9ff93c4a193a87f987c9dbf1d\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"45c25d24d3b8b535ee833803a61d02573319526ed820cd9aea1c818c068d42e3\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst ohne kennung (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"398ec5cf54a380320dc94b2f18d726e63c40727c5cd2672addaa93cf8542118c\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst bricht ab, mit kennung (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.schein_unbekannt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":\"as-1799999000000-1\",\"stelle\":\"dienst\",\"vorgang\":\"kern.abbrechen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"6882d4fd7e21fefb38ea921581886ee1bf976d757016a63970ec0cd637c8a2ab\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Dienst lehnt den Rueckweg ab (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.nachweis_fehlt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.zurueck\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"dd78e362d3083ecb90e6545db349cce8c184fd3e68e5da7a6526f07c1edc1348\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: der Ausroller lehnt einen Lauf ab (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.schein_form\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"ausroller\",\"vorgang\":\"ausrollen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"420048ea060486bd484a51636b06175535abbd0c5047dc977db75be6e0d04735\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt: code mit 40 Zeichen nach dem Punkt (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"a91652595e71375a7d60aab988285e57e957cc22a8e7a2fea64c194075befb3d\",\"ok\":true,\"zeilen\":1}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit Zusatzfeld begruendung (A104) (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung\":\"Fehler behoben\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit Zusatzfeld pfad (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"pfad\":\"/srv/beispiel/kern.deb\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit Zusatzfeld konto (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"konto\":\"beispielname\",\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld aktion (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld begruendung_sha256 (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld handelnd (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld kennung (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld kern_fassung (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld paket_sha256 (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld person (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne Feld quelle (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld aktion (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld alt_paket_sha256 (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld kennung (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld kern_fassung (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt ohne Feld paket_sha256 (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld code (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld kennung (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld stelle (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt ohne Feld vorgang (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit ergebnis ausgerollt (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit ergebnis bestaetigt (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit ergebnis bestaetigt (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit aktion loeschen (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"loeschen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit aktion null (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":null,\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung 0 (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":0,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung -1 (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":-1,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kern_fassung als Text (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":\"42\",\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit kern_fassung 1.5 (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":1.5,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit paket_sha256 in Grossbuchstaben (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit begruendung_sha256 aus 63 Zeichen (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit begruendung_sha256 null (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":null,\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit alt_paket_sha256 null (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":null,\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle aus 39 hex (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"ccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle aus 50 hex (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit quelle in Grossbuchstaben (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung null (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":null,\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "ausgerollt mit kennung null (pruefe)",
+      "dateien": [
+        {
+          "name": "ausrollen-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":null,\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@ausrollen-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"ausrollen-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung ohne Praefix (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit kennung aus 21 Ziffern (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-111111111111111111111-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit kennung als Zahl (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":1,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit kennung ohne zweite Zahl (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":\"as-1799999000000-\",\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: Orchestrator mit Pseudonym (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":\"ps_00000000000000000000000000000a11\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch ohne Pseudonym (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"mensch\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch mit Kontoname (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"mensch\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":\"beispielname\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: Mensch mit Pseudonym in Grossbuchstaben (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"mensch\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":\"PS_00000000000000000000000000000A11\",\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt: handelnd agent (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"agent\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code einer anderen Stelle (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"stelle.aufrufer_nicht_erlaubt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code in Grossbuchstaben (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.Rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code aus 41 Zeichen nach dem Punkt (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit code null (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":null,\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit stelle kern (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"kern\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "abgelehnt mit vorgang kern.stand (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.stand\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Nachbarform kern.bestaetigte ausserhalb des Registers (pruefe)",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigte\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt ohne fassung: fassung fehlt",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"fassung_fehlt\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "bestaetigt mit fassung 3: Form falsch",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":3,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"form_falsch\",\"zeile\":1},\"letzte\":null,\"ok\":false,\"zeilen\":0}\n"
+      }
+    },
+    {
+      "fall": "Kette aus allen drei Arten: gruen",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"398ec5cf54a380320dc94b2f18d726e63c40727c5cd2672addaa93cf8542118c\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"944dd0cf5c341b4c8c6629bc0048acd624f402370a7c969135db231198dfef90\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 0,
+        "stdout": "{\"bruch\":null,\"letzte\":\"8bfe04f9c7e74fb6ffe0014f240f2b95ce0d064b89b9af102486befc3e242034\",\"ok\":true,\"zeilen\":3}\n"
+      }
+    },
+    {
+      "fall": "Kette mit geaendertem paket_sha256 in Zeile 2: rot in Zeile 3",
+      "dateien": [
+        {
+          "name": "anker-2026-11.jsonl",
+          "inhalt": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"59414aef0f0036b515832589619020b287d532a596d89bb46706937f710790a0\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"398ec5cf54a380320dc94b2f18d726e63c40727c5cd2672addaa93cf8542118c\",\"zeit\":\"2026-11-20T13:00:01.000Z\"}\n{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"944dd0cf5c341b4c8c6629bc0048acd624f402370a7c969135db231198dfef90\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+        }
+      ],
+      "aufruf": [
+        "pruefe",
+        "@anker-2026-11.jsonl"
+      ],
+      "erwartet": {
+        "exit": 1,
+        "stdout": "{\"bruch\":{\"datei\":\"anker-2026-11.jsonl\",\"grund\":\"kette_gebrochen\",\"zeile\":3},\"letzte\":null,\"ok\":false,\"zeilen\":2}\n"
+      }
+    }
+  ],
+  "anhaengen": [
+    {
+      "fall": "Anhaengen: der Dienst schreibt in die Quelle anker, ueber einen Monatswechsel",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "anker",
+          "zeit_ms": 1795179600000,
+          "objekt": {
+            "aktion": "ausrollen",
+            "aktionsname": "kern.bestaetigt",
+            "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+            "ergebnis": "bestaetigt",
+            "handelnd": "orchestrator",
+            "kennung": "as-1799999000000-1",
+            "kern_fassung": 42,
+            "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+            "person": null,
+            "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "erwartet": {
+            "sha256": "772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "anker",
+          "zeit_ms": 1795179601000,
+          "objekt": {
+            "aktion": "ausrollen",
+            "aktionsname": "kern.bestaetigt",
+            "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+            "ergebnis": "bestaetigt",
+            "handelnd": "orchestrator",
+            "kennung": "as-1799999000000-1",
+            "kern_fassung": 42,
+            "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+            "person": null,
+            "quelle": "cccccccccccccccccccccccccccccccccccccccc",
+            "begruendung": "Text"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "anker",
+          "zeit_ms": 1796724000000,
+          "objekt": {
+            "aktionsname": "kern.abgelehnt",
+            "code": "anker.rueckschritt",
+            "ergebnis": "abgelehnt",
+            "kennung": null,
+            "stelle": "dienst",
+            "vorgang": "kern.bestaetigen"
+          },
+          "erwartet": {
+            "sha256": "33eaed0f8c686e5f144a958ebff7c224ad4912d83e1caa22ab55ee836865ae43"
+          }
+        }
+      ],
+      "ende": {
+        "anker.anker.jsonl": "{\"abschnitt\":\"anker-2026-11.jsonl\",\"bis\":1795179600,\"fassung\":2,\"letzte\":\"772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909\",\"monat\":\"2026-11\",\"von\":1795179600,\"vorher_erste\":\"0000000000000000000000000000000000000000000000000000000000000000\"}\n",
+        "anker-2026-11.jsonl": "{\"aktion\":\"ausrollen\",\"aktionsname\":\"kern.bestaetigt\",\"begruendung_sha256\":\"2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a\",\"ergebnis\":\"bestaetigt\",\"fassung\":2,\"handelnd\":\"orchestrator\",\"kennung\":\"as-1799999000000-1\",\"kern_fassung\":42,\"paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"person\":null,\"quelle\":\"cccccccccccccccccccccccccccccccccccccccc\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n",
+        "anker-2026-12.jsonl": "{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"dienst\",\"vorgang\":\"kern.bestaetigen\",\"vorher\":\"772f55e9e1e9e97bd30b21579da0980715894210d5b1a531da30a3d6ad8d2909\",\"zeit\":\"2026-12-08T10:00:00.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "anker": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"33eaed0f8c686e5f144a958ebff7c224ad4912d83e1caa22ab55ee836865ae43\",\"ok\":true,\"zeilen\":2}\n"
+        }
+      }
+    },
+    {
+      "fall": "Anhaengen: der Ausroller schreibt in die Quelle ausrollen",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "ausrollen",
+          "zeit_ms": 1795179600000,
+          "objekt": {
+            "aktion": "zurueck",
+            "aktionsname": "kern.ausgerollt",
+            "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+            "ergebnis": "ausgerollt",
+            "kennung": "as-1799999000000-2",
+            "kern_fassung": 40,
+            "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+          },
+          "erwartet": {
+            "sha256": "764a798ed2f55b710f6c7750a4d9813cc7f650238cf69814af9040c4fae6b9e3"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "ausrollen",
+          "zeit_ms": 1795179601000,
+          "objekt": {
+            "aktion": "zurueck",
+            "aktionsname": "kern.ausgerollt",
+            "alt_paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+            "ergebnis": "ausgerollt",
+            "kennung": null,
+            "kern_fassung": 40,
+            "paket_sha256": "ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:zeile"
+          }
+        },
+        {
+          "art": "zeile",
+          "quelle": "ausrollen",
+          "zeit_ms": 1795179602000,
+          "objekt": {
+            "aktionsname": "kern.abgelehnt",
+            "code": "anker.rueckschritt",
+            "ergebnis": "abgelehnt",
+            "kennung": null,
+            "stelle": "ausroller",
+            "vorgang": "ausrollen"
+          },
+          "erwartet": {
+            "sha256": "53ac61e03e8d0024de3cdd93cd9103c32bea5c7c8f43c20c9030ea8b11bcadf2"
+          }
+        }
+      ],
+      "ende": {
+        "ausrollen.anker.jsonl": "",
+        "ausrollen-2026-11.jsonl": "{\"aktion\":\"zurueck\",\"aktionsname\":\"kern.ausgerollt\",\"alt_paket_sha256\":\"e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73\",\"ergebnis\":\"ausgerollt\",\"fassung\":2,\"kennung\":\"as-1799999000000-2\",\"kern_fassung\":40,\"paket_sha256\":\"ea9552c23f60bcb747edeeb3e87e3ebdbdbf460c03274ff730af73a619e0d363\",\"vorher\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"zeit\":\"2026-11-20T13:00:00.000Z\"}\n{\"aktionsname\":\"kern.abgelehnt\",\"code\":\"anker.rueckschritt\",\"ergebnis\":\"abgelehnt\",\"fassung\":2,\"kennung\":null,\"stelle\":\"ausroller\",\"vorgang\":\"ausrollen\",\"vorher\":\"764a798ed2f55b710f6c7750a4d9813cc7f650238cf69814af9040c4fae6b9e3\",\"zeit\":\"2026-11-20T13:00:02.000Z\"}\n"
+      },
+      "pruefe_quelle": {
+        "ausrollen": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":\"53ac61e03e8d0024de3cdd93cd9103c32bea5c7c8f43c20c9030ea8b11bcadf2\",\"ok\":true,\"zeilen\":2}\n"
+        }
+      }
+    },
+    {
+      "fall": "Anhaengen: eine unbekannte Quelle bleibt feld_ungueltig:quelle",
+      "anfang": {},
+      "aufrufe": [
+        {
+          "art": "zeile",
+          "quelle": "ankerdienst",
+          "zeit_ms": 1795179600000,
+          "objekt": {
+            "aktion": "ausrollen",
+            "aktionsname": "kern.bestaetigt",
+            "begruendung_sha256": "2c4e0c3c9c7768488f37d498f47f0a429c0dc7df2a20bc2c4392bdb651fb055a",
+            "ergebnis": "bestaetigt",
+            "handelnd": "orchestrator",
+            "kennung": "as-1799999000000-1",
+            "kern_fassung": 42,
+            "paket_sha256": "e60b02fad2e522c8aec5e9fd6621b13b6551f20b9017448ac19966e281722b73",
+            "person": null,
+            "quelle": "cccccccccccccccccccccccccccccccccccccccc"
+          },
+          "erwartet": {
+            "fehler": "feld_ungueltig:quelle"
+          }
+        }
+      ],
+      "ende": {},
+      "pruefe_quelle": {
+        "anker": {
+          "exit": 0,
+          "stdout": "{\"bruch\":null,\"letzte\":null,\"ok\":true,\"zeilen\":0}\n"
+        }
+      }
+    }
+  ]
+}

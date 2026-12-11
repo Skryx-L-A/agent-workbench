@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use plattform::Code;
 use plattform::wfp::{
-    self, Aktion, Angelegt, Bedingung, Bestand, Engine, Familie, Fehler, Filter, Gefunden, Kennung,
-    Lebensdauer, Objekt, Schritt, Wert,
+    self, Aktion, Angelegt, Bedingung, Bestand, Engine, Familie, Fehler, Filter, Form, Gefunden,
+    Kennung, Lebensdauer, Objekt, Schritt, Vergleich, Wert,
 };
 use winsys::Sid;
 
@@ -158,6 +158,7 @@ impl Engine for Probe {
             provider: Some(filter.provider),
             lebensdauer: filter.lebensdauer,
             paket,
+            form: wfp::form_von(filter.schicht(), &filter.bedingungen),
         };
         self.schreiben().filter.push(gefunden);
         Ok(())
@@ -170,6 +171,9 @@ impl Engine for Probe {
             .position(|(s, _)| s == "loeschen")
             .map(|i| self.fehler.remove(i).1);
         self.spur.push("loeschen".to_owned());
+        if geplant.is_none() && self.verschluckt.iter().any(|s| s == "loeschen") {
+            return Ok(());
+        }
         if let Some(code) = geplant {
             // a code of a missing filter means that another one was faster: the filter is gone, and the engine says so
             if !wfp::fehlt_schon(code) {
@@ -209,6 +213,7 @@ fn fremd(nummer: u8, paket: Option<Sid>) -> Gefunden {
         provider: Some(wfp::PROVIDER),
         lebensdauer: Lebensdauer::Dauerhaft,
         paket,
+        form: Some(Form::Flagge),
     }
 }
 
@@ -246,6 +251,11 @@ fn die_festen_kennungen_stehen_woertlich() {
         wfp::BEDINGUNG_PROTOKOLL.text(),
         "3971ef2b-623e-4f9a-8cb1-6e79b806b9a7"
     );
+    assert_eq!(
+        wfp::BEDINGUNG_FLAGS.text(),
+        "632ce23b-5167-435c-86d7-e903684aa80c"
+    );
+    assert_eq!(wfp::FLAG_LOOPBACK, 0x1);
     assert_eq!(Familie::V4.schicht(), wfp::SCHICHT_V4);
     assert_eq!(Familie::V6.schicht(), wfp::SCHICHT_V6);
     assert_eq!(Familie::BEIDE, [Familie::V4, Familie::V6]);
@@ -276,8 +286,9 @@ fn die_zahlen_der_entscheidungen() {
     );
 }
 
-/// The block pair of one SID: two filters, V4 before V6, each with the package condition and the loopback net of its family,
-/// action block, weight 10, lasting. No other condition.
+/// The block pair of one SID: two filters, V4 before V6, each with the package condition and the loopback flag
+/// (`FWPM_CONDITION_FLAGS`, all set, `FWP_CONDITION_FLAG_IS_LOOPBACK`; decision of 10.12.2026), action block, weight 10,
+/// lasting. No other condition, and no address condition.
 #[test]
 fn das_sperrpaar_je_sid_ist_vollstaendig_und_ohne_doppel() {
     let p = sid(PROJEKT);
@@ -296,34 +307,37 @@ fn das_sperrpaar_je_sid_ist_vollstaendig_und_ohne_doppel() {
                 wert: Wert::Paket(p.clone()),
             }
         );
-        assert_eq!(f.bedingungen[1].feld, wfp::BEDINGUNG_FERNADRESSE);
+        assert_eq!(
+            f.bedingungen[1],
+            Bedingung {
+                feld: wfp::BEDINGUNG_FLAGS,
+                wert: Wert::Flaggen(wfp::FLAG_LOOPBACK),
+            }
+        );
+        assert_eq!(f.bedingungen[1].wert.vergleich(), Vergleich::FlaggenAlle);
+        assert_eq!(f.bedingungen[0].wert.vergleich(), Vergleich::Gleich);
+        assert!(
+            f.bedingungen
+                .iter()
+                .all(|b| b.feld != wfp::BEDINGUNG_FERNADRESSE)
+        );
+        assert_eq!(
+            wfp::form_von(f.schicht(), &f.bedingungen),
+            Some(Form::Flagge)
+        );
     }
     assert_eq!(paar[0].schicht(), wfp::SCHICHT_V4);
     assert_eq!(paar[1].schicht(), wfp::SCHICHT_V6);
-    assert_eq!(
-        paar[0].bedingungen[1].wert,
-        Wert::V4Netz {
-            adresse: wfp::LOOPBACK_V4_NETZ,
-            maske: wfp::LOOPBACK_V4_MASKE,
-        }
-    );
-    assert_eq!(
-        paar[1].bedingungen[1].wert,
-        Wert::V6Netz {
-            adresse: wfp::LOOPBACK_V6,
-            praefix: wfp::LOOPBACK_V6_PRAEFIX,
-        }
-    );
     assert_ne!(paar[0].name, paar[1].name);
     assert_eq!(wfp::sperre(&p, Familie::V4), paar[0]);
     assert_eq!(wfp::sperre(&p, Familie::V6), paar[1]);
 }
 
 /// Every planned object of this service carries the provider `e3b7e26e-8845-4759-b12e-37818fcb6220`, and every block carries
-/// the address condition of its family (decision of the orchestrator, 04.12.2026, addendum 2). The admin helper counts a
-/// block in its stage 6 only when all six marks hold: the own sublayer, the connect layer of the family, this provider, the
-/// action block, the flag persistent and the two conditions `ALE_PACKAGE_ID` on the SID and `IP_REMOTE_ADDRESS` on the
-/// loopback range. Misses one of them, the helper refuses every `SETZE`, and no project arises.
+/// the loopback flag (decision of the orchestrator, 04.12.2026, addendum 2; condition of 10.12.2026). The admin helper counts
+/// a block in its stage 6 only when all six marks hold: the own sublayer, the connect layer of the family, this provider, the
+/// action block, the flag persistent and the two conditions `ALE_PACKAGE_ID` on the SID and `FLAGS` all set on
+/// `IS_LOOPBACK`. Misses one of them, the helper refuses every `SETZE`, and no project arises.
 #[test]
 fn die_geplanten_objekte_tragen_den_provider() {
     let p = sid(PROJEKT);
@@ -332,24 +346,7 @@ fn die_geplanten_objekte_tragen_den_provider() {
     assert_eq!(plan.len(), 4);
     assert_eq!(plan[0], Objekt::Provider);
     assert_eq!(plan[1], Objekt::Sublayer);
-    for (objekt, schicht, adresse) in [
-        (
-            &plan[2],
-            wfp::SCHICHT_V4,
-            Wert::V4Netz {
-                adresse: wfp::LOOPBACK_V4_NETZ,
-                maske: wfp::LOOPBACK_V4_MASKE,
-            },
-        ),
-        (
-            &plan[3],
-            wfp::SCHICHT_V6,
-            Wert::V6Netz {
-                adresse: wfp::LOOPBACK_V6,
-                praefix: wfp::LOOPBACK_V6_PRAEFIX,
-            },
-        ),
-    ] {
+    for (objekt, schicht) in [(&plan[2], wfp::SCHICHT_V4), (&plan[3], wfp::SCHICHT_V6)] {
         let Objekt::Filter(f) = objekt else {
             panic!("the plan holds a filter here");
         };
@@ -359,8 +356,8 @@ fn die_geplanten_objekte_tragen_den_provider() {
         assert_eq!(f.lebensdauer, Lebensdauer::Dauerhaft);
         assert_eq!(f.bedingungen[0].feld, wfp::BEDINGUNG_PAKET);
         assert_eq!(f.bedingungen[0].wert, Wert::Paket(p.clone()));
-        assert_eq!(f.bedingungen[1].feld, wfp::BEDINGUNG_FERNADRESSE);
-        assert_eq!(f.bedingungen[1].wert, adresse);
+        assert_eq!(f.bedingungen[1].feld, wfp::BEDINGUNG_FLAGS);
+        assert_eq!(f.bedingungen[1].wert, Wert::Flaggen(wfp::FLAG_LOOPBACK));
     }
     // the sublayer and every permission carry the same provider
     for f in wfp::erlaubnisse(&p, &[41001, 41002]).expect("two ports") {
@@ -1002,4 +999,465 @@ fn jeder_unbekannte_win32_code_wird_intern() {
             assert_eq!(fehler.schritt.text(), s.text());
         }
     }
+}
+
+// ---- the loopback flag instead of the address (project decision, 10.12.2026) ----------------
+
+/// A block of `sid` in the form `form` at `familie`, as the enumeration gives it, with the key `nummer`.
+fn sperre_gefunden(nummer: u8, sid: &Sid, familie: Familie, form: Form) -> Gefunden {
+    let f = wfp::sperre_in_form(sid, familie, form);
+    Gefunden {
+        schluessel: Kennung::aus_bytes([nummer; 16]),
+        sublayer: wfp::SUBLAYER,
+        schicht: f.schicht(),
+        aktion: f.aktion,
+        provider: Some(f.provider),
+        lebensdauer: f.lebensdauer,
+        paket: Some(sid.clone()),
+        form: wfp::form_von(f.schicht(), &f.bedingungen),
+    }
+}
+
+/// The engine of the time before 10.12.2026: provider, sublayer and the address pair of `sid`, keys `0xa1` and `0xa2`.
+fn alte_welt(sid: &Sid) -> Welt {
+    Welt {
+        provider: true,
+        sublayer: true,
+        filter: vec![
+            sperre_gefunden(0xa1, sid, Familie::V4, Form::Adresse),
+            sperre_gefunden(0xa2, sid, Familie::V6, Form::Adresse),
+        ],
+    }
+}
+
+/// The condition of the block is the flag, not the address: W16 run 8 showed that the address range lets the agent reach a
+/// listener on an own address of the computer (cases L and LAN). Counter-check: the address form, which the fallback keeps,
+/// carries the range and no flag, and the two forms differ.
+#[test]
+fn die_sperre_prueft_das_flag_nicht_die_adresse() {
+    let p = sid(PROJEKT);
+    assert_eq!(wfp::SPERRFORMEN, &[Form::Flagge]);
+    for familie in Familie::BEIDE {
+        let flagge = wfp::sperre(&p, familie);
+        assert_eq!(flagge, wfp::sperre_in_form(&p, familie, Form::Flagge));
+        let felder: Vec<Kennung> = flagge.bedingungen.iter().map(|b| b.feld).collect();
+        assert_eq!(felder, [wfp::BEDINGUNG_PAKET, wfp::BEDINGUNG_FLAGS]);
+        assert_eq!(flagge.bedingungen[1].wert, Wert::Flaggen(1));
+
+        let adresse = wfp::sperre_in_form(&p, familie, Form::Adresse);
+        let felder: Vec<Kennung> = adresse.bedingungen.iter().map(|b| b.feld).collect();
+        assert_eq!(felder, [wfp::BEDINGUNG_PAKET, wfp::BEDINGUNG_FERNADRESSE]);
+        assert_eq!(adresse.bedingungen[1].wert.vergleich(), Vergleich::Gleich);
+        assert_ne!(adresse, flagge);
+        assert_ne!(adresse.name, flagge.name);
+        assert_eq!(adresse.gewicht, flagge.gewicht);
+        assert_eq!(adresse.aktion, flagge.aktion);
+        assert_eq!(adresse.lebensdauer, flagge.lebensdauer);
+        assert_eq!(
+            wfp::form_von(adresse.schicht(), &adresse.bedingungen),
+            Some(Form::Adresse)
+        );
+    }
+    assert_eq!(
+        wfp::sperre_in_form(&p, Familie::V4, Form::Adresse).bedingungen[1].wert,
+        Wert::V4Netz {
+            adresse: wfp::LOOPBACK_V4_NETZ,
+            maske: wfp::LOOPBACK_V4_MASKE,
+        }
+    );
+    assert_eq!(
+        wfp::sperre_in_form(&p, Familie::V6, Form::Adresse).bedingungen[1].wert,
+        Wert::V6Netz {
+            adresse: wfp::LOOPBACK_V6,
+            praefix: wfp::LOOPBACK_V6_PRAEFIX,
+        }
+    );
+}
+
+/// Only a whole form counts: exactly the package condition and the flag, or the package condition and the range of the own
+/// layer. Counter-checks: another flag, the range of the other layer, another mask or prefix, a third condition, a missing
+/// package condition, and the flag in the address field each give no form.
+#[test]
+fn nur_eine_ganze_form_zaehlt() {
+    let p = sid(PROJEKT);
+    let paket = Bedingung {
+        feld: wfp::BEDINGUNG_PAKET,
+        wert: Wert::Paket(p.clone()),
+    };
+    let mit = |feld: Kennung, wert: Wert| vec![paket.clone(), Bedingung { feld, wert }];
+    let flagge = mit(wfp::BEDINGUNG_FLAGS, Wert::Flaggen(wfp::FLAG_LOOPBACK));
+    let v4 = Wert::V4Netz {
+        adresse: wfp::LOOPBACK_V4_NETZ,
+        maske: wfp::LOOPBACK_V4_MASKE,
+    };
+    let v6 = Wert::V6Netz {
+        adresse: wfp::LOOPBACK_V6,
+        praefix: wfp::LOOPBACK_V6_PRAEFIX,
+    };
+    for schicht in [wfp::SCHICHT_V4, wfp::SCHICHT_V6] {
+        assert_eq!(wfp::form_von(schicht, &flagge), Some(Form::Flagge));
+        let mut umgekehrt = flagge.clone();
+        umgekehrt.reverse();
+        assert_eq!(wfp::form_von(schicht, &umgekehrt), Some(Form::Flagge));
+        // another flag, a third condition, no package condition, the flag in another field
+        assert_eq!(
+            wfp::form_von(schicht, &mit(wfp::BEDINGUNG_FLAGS, Wert::Flaggen(0x2))),
+            None
+        );
+        let mut drei = flagge.clone();
+        drei.push(Bedingung {
+            feld: wfp::BEDINGUNG_FERNPORT,
+            wert: Wert::Port(41001),
+        });
+        assert_eq!(wfp::form_von(schicht, &drei), None);
+        assert_eq!(wfp::form_von(schicht, &flagge[1..]), None);
+        assert_eq!(wfp::form_von(schicht, &[]), None);
+        assert_eq!(
+            wfp::form_von(schicht, &[flagge[1].clone(), flagge[1].clone()]),
+            None
+        );
+        assert_eq!(
+            wfp::form_von(
+                schicht,
+                &mit(
+                    wfp::BEDINGUNG_FERNADRESSE,
+                    Wert::Flaggen(wfp::FLAG_LOOPBACK)
+                )
+            ),
+            None
+        );
+        assert_eq!(
+            wfp::form_von(schicht, &mit(wfp::BEDINGUNG_FLAGS, v4.clone())),
+            None
+        );
+    }
+    let adresse_v4 = mit(wfp::BEDINGUNG_FERNADRESSE, v4);
+    let adresse_v6 = mit(wfp::BEDINGUNG_FERNADRESSE, v6);
+    assert_eq!(
+        wfp::form_von(wfp::SCHICHT_V4, &adresse_v4),
+        Some(Form::Adresse)
+    );
+    assert_eq!(
+        wfp::form_von(wfp::SCHICHT_V6, &adresse_v6),
+        Some(Form::Adresse)
+    );
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V6, &adresse_v4), None);
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V4, &adresse_v6), None);
+    let breiter = mit(
+        wfp::BEDINGUNG_FERNADRESSE,
+        Wert::V4Netz {
+            adresse: wfp::LOOPBACK_V4_NETZ,
+            maske: 0xffff_0000,
+        },
+    );
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V4, &breiter), None);
+    let anderes_netz = mit(
+        wfp::BEDINGUNG_FERNADRESSE,
+        Wert::V4Netz {
+            adresse: 0x0a00_0000,
+            maske: wfp::LOOPBACK_V4_MASKE,
+        },
+    );
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V4, &anderes_netz), None);
+    let praefix = mit(
+        wfp::BEDINGUNG_FERNADRESSE,
+        Wert::V6Netz {
+            adresse: wfp::LOOPBACK_V6,
+            praefix: 64,
+        },
+    );
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V6, &praefix), None);
+    let anderes_v6 = mit(
+        wfp::BEDINGUNG_FERNADRESSE,
+        Wert::V6Netz {
+            adresse: [0; 16],
+            praefix: wfp::LOOPBACK_V6_PRAEFIX,
+        },
+    );
+    assert_eq!(wfp::form_von(wfp::SCHICHT_V6, &anderes_v6), None);
+    // a layer that is no connect layer has no address form
+    assert_eq!(wfp::form_von(wfp::SUBLAYER, &adresse_v4), None);
+}
+
+/// The package condition needs both its field and its value: the SID in another field, or another value in the field of the
+/// package, is no package condition, so the list is no form. Counter-check: field and value together give the flag form.
+#[test]
+fn die_paketbedingung_braucht_feld_und_wert() {
+    let p = sid(PROJEKT);
+    let flagge = Bedingung {
+        feld: wfp::BEDINGUNG_FLAGS,
+        wert: Wert::Flaggen(wfp::FLAG_LOOPBACK),
+    };
+    let ganz = Bedingung {
+        feld: wfp::BEDINGUNG_PAKET,
+        wert: Wert::Paket(p.clone()),
+    };
+    let sid_im_falschen_feld = Bedingung {
+        feld: wfp::BEDINGUNG_PROTOKOLL,
+        wert: Wert::Paket(p),
+    };
+    let falscher_wert = Bedingung {
+        feld: wfp::BEDINGUNG_PAKET,
+        wert: Wert::Protokoll(wfp::PROTOKOLL_TCP),
+    };
+    for schicht in [wfp::SCHICHT_V4, wfp::SCHICHT_V6] {
+        assert_eq!(
+            wfp::form_von(schicht, &[ganz.clone(), flagge.clone()]),
+            Some(Form::Flagge)
+        );
+        assert_eq!(
+            wfp::form_von(schicht, &[sid_im_falschen_feld.clone(), flagge.clone()]),
+            None
+        );
+        assert_eq!(
+            wfp::form_von(schicht, &[falscher_wert.clone(), flagge.clone()]),
+            None
+        );
+    }
+}
+
+/// The permission is unchanged: the loopback address of its family, the port and TCP, every match equal, no flag condition,
+/// weight 1000, dynamic. Counter-check: it is no block form, so no count of blocks ever takes it.
+#[test]
+fn die_erlaubnis_bleibt_unveraendert() {
+    let p = sid(PROJEKT);
+    for (familie, adresse) in [
+        (Familie::V4, Wert::V4Adresse(wfp::LOOPBACK_V4)),
+        (Familie::V6, Wert::V6Adresse(wfp::LOOPBACK_V6)),
+    ] {
+        let f = wfp::erlaubnis(&p, familie, 41001);
+        assert_eq!(
+            f.bedingungen,
+            vec![
+                Bedingung {
+                    feld: wfp::BEDINGUNG_PAKET,
+                    wert: Wert::Paket(p.clone()),
+                },
+                Bedingung {
+                    feld: wfp::BEDINGUNG_FERNADRESSE,
+                    wert: adresse,
+                },
+                Bedingung {
+                    feld: wfp::BEDINGUNG_FERNPORT,
+                    wert: Wert::Port(41001),
+                },
+                Bedingung {
+                    feld: wfp::BEDINGUNG_PROTOKOLL,
+                    wert: Wert::Protokoll(wfp::PROTOKOLL_TCP),
+                },
+            ]
+        );
+        assert!(
+            f.bedingungen
+                .iter()
+                .all(|b| b.wert.vergleich() == Vergleich::Gleich)
+        );
+        assert!(f.bedingungen.iter().all(|b| b.feld != wfp::BEDINGUNG_FLAGS));
+        assert_eq!(f.gewicht, wfp::GEWICHT_ERLAUBNIS);
+        assert!(f.gewicht > wfp::GEWICHT_SPERRE);
+        assert_eq!(f.aktion, Aktion::Erlauben);
+        assert_eq!(f.lebensdauer, Lebensdauer::Dynamisch);
+        assert_eq!(wfp::form_von(f.schicht(), &f.bedingungen), None);
+    }
+}
+
+/// The count knows both forms apart: a block of the flag form counts, one of the address form is stale, one without a form as
+/// well. `eigene_sperren` (what `sperre_loeschen` takes) holds every form. Counter-check: the blocks of another SID count for
+/// that SID alone.
+#[test]
+fn die_zaehlung_erkennt_beide_formen() {
+    let p = sid(PROJEKT);
+    let a = sid(ANDERES);
+    let mut liste = vec![
+        sperre_gefunden(1, &p, Familie::V4, Form::Adresse),
+        sperre_gefunden(2, &p, Familie::V6, Form::Adresse),
+    ];
+    assert_eq!(wfp::sperren_in_form(&liste, &p, Form::Adresse), (1, 1));
+    assert_eq!(wfp::sperren_in_form(&liste, &p, Form::Flagge), (0, 0));
+    assert_eq!(wfp::sperren_zaehlen(&liste, &p), (0, 0));
+    assert_eq!(wfp::sperren_der_sid(&liste, &p), (false, false));
+    assert_eq!(
+        wfp::veraltete_sperren(&liste, &p),
+        [Kennung::aus_bytes([1; 16]), Kennung::aus_bytes([2; 16])]
+    );
+
+    liste.push(sperre_gefunden(3, &p, Familie::V4, Form::Flagge));
+    assert_eq!(wfp::sperren_zaehlen(&liste, &p), (1, 0));
+    assert_eq!(wfp::sperren_der_sid(&liste, &p), (true, false));
+    liste.push(sperre_gefunden(4, &p, Familie::V6, Form::Flagge));
+    assert_eq!(wfp::sperren_in_form(&liste, &p, Form::Flagge), (1, 1));
+    assert_eq!(wfp::sperren_in_form(&liste, &p, Form::Adresse), (1, 1));
+    assert_eq!(wfp::sperren_zaehlen(&liste, &p), (1, 1));
+    assert_eq!(wfp::sperren_der_sid(&liste, &p), (true, true));
+    assert_eq!(wfp::veraltete_sperren(&liste, &p).len(), 2);
+    assert_eq!(wfp::eigene_sperren(&liste, &p).len(), 4);
+
+    // a block of the SID whose conditions are no form is stale too
+    liste.push(Gefunden {
+        form: None,
+        ..sperre_gefunden(5, &p, Familie::V4, Form::Flagge)
+    });
+    assert_eq!(wfp::sperren_zaehlen(&liste, &p), (1, 1));
+    assert_eq!(
+        wfp::veraltete_sperren(&liste, &p),
+        [
+            Kennung::aus_bytes([1; 16]),
+            Kennung::aus_bytes([2; 16]),
+            Kennung::aus_bytes([5; 16])
+        ]
+    );
+    assert_eq!(wfp::eigene_sperren(&liste, &p).len(), 5);
+
+    // the other SID: nothing of the project counts for it, and its own old block counts for it alone
+    assert_eq!(wfp::sperren_zaehlen(&liste, &a), (0, 0));
+    assert_eq!(wfp::veraltete_sperren(&liste, &a), Vec::new());
+    liste.push(sperre_gefunden(6, &a, Familie::V4, Form::Adresse));
+    assert_eq!(
+        wfp::veraltete_sperren(&liste, &a),
+        [Kennung::aus_bytes([6; 16])]
+    );
+    assert_eq!(wfp::veraltete_sperren(&liste, &p).len(), 3);
+    // a foreign filter of the address form (another provider) is never stale for this service
+    let fremde = Gefunden {
+        provider: None,
+        ..sperre_gefunden(7, &a, Familie::V6, Form::Adresse)
+    };
+    assert_eq!(wfp::veraltete_sperren(&[fremde], &a), Vec::new());
+}
+
+/// The upgrade: an engine holds the address pair of the time before 10.12.2026. `sperre_anlegen` lays the flag pair first,
+/// then deletes the old pair, in one transaction, and the read back sees the flag pair alone. The second call lays and
+/// deletes nothing. The old pair of another SID stays untouched.
+#[test]
+fn der_alte_adressfilter_wird_beim_anlegen_ersetzt() {
+    let p = sid(PROJEKT);
+    let a = sid(ANDERES);
+    let mut probe = Probe::neu();
+    probe.fest = alte_welt(&p);
+    probe
+        .fest
+        .filter
+        .push(sperre_gefunden(0xb1, &a, Familie::V4, Form::Adresse));
+    let angelegt = wfp::sperre_anlegen(&mut probe, &p).expect("the upgrade");
+    assert!(!angelegt.provider);
+    assert!(!angelegt.sublayer);
+    assert_eq!(angelegt.filter.len(), 2);
+    assert_eq!(
+        angelegt.ersetzt,
+        [
+            Kennung::aus_bytes([0xa1; 16]),
+            Kennung::aus_bytes([0xa2; 16])
+        ]
+    );
+    assert_eq!(
+        probe.spur(),
+        [
+            "beginn",
+            "provider_da",
+            "sublayer_da",
+            "lesen",
+            "anlegen:Sperren:V4",
+            "anlegen:Sperren:V6",
+            "loeschen",
+            "loeschen",
+            "lesen",
+            "abschliessen",
+        ]
+    );
+    let liste = &probe.fest.filter;
+    assert_eq!(wfp::sperren_in_form(liste, &p, Form::Flagge), (1, 1));
+    assert_eq!(wfp::sperren_in_form(liste, &p, Form::Adresse), (0, 0));
+    assert_eq!(wfp::veraltete_sperren(liste, &p), Vec::new());
+    assert_eq!(
+        wfp::veraltete_sperren(liste, &a),
+        [Kennung::aus_bytes([0xb1; 16])]
+    );
+    assert_eq!(liste.len(), 3);
+
+    let zweiter = wfp::sperre_anlegen(&mut probe, &p).expect("the second call");
+    assert_eq!(zweiter, Angelegt::default());
+    assert_eq!(probe.fest.filter.len(), 3);
+}
+
+/// A half upgrade: the flag block of V4 stands already beside the old pair. The run lays only the flag block of V6 and deletes
+/// both old ones.
+#[test]
+fn ein_halber_ersatz_wird_ergaenzt() {
+    let p = sid(PROJEKT);
+    let mut probe = Probe::neu();
+    probe.fest = alte_welt(&p);
+    probe
+        .fest
+        .filter
+        .push(sperre_gefunden(0xc1, &p, Familie::V4, Form::Flagge));
+    let angelegt = wfp::sperre_anlegen(&mut probe, &p).expect("the rest of the upgrade");
+    assert_eq!(angelegt.filter.len(), 1);
+    assert_eq!(angelegt.ersetzt.len(), 2);
+    assert!(probe.spur().contains(&"anlegen:Sperren:V6"));
+    assert!(!probe.spur().contains(&"anlegen:Sperren:V4"));
+    assert_eq!(
+        wfp::sperren_in_form(&probe.fest.filter, &p, Form::Flagge),
+        (1, 1)
+    );
+    assert_eq!(probe.fest.filter.len(), 2);
+}
+
+/// Counter-checks of the upgrade: fails the delete of an old block, or the laying of a new one, the transaction is aborted
+/// and the engine holds the old pair as before, no new block. An old block that another one deleted meanwhile is no error.
+/// Stays an old block although its delete answered green, the read back refuses the commit.
+#[test]
+fn ein_gescheiterter_ersatz_laesst_die_alte_sperre_stehen() {
+    let p = sid(PROJEKT);
+    for (schritt, erwartet) in [
+        ("loeschen", Schritt::Loeschen),
+        ("anlegen:Sperren:V4", Schritt::SperreV4),
+        ("anlegen:Sperren:V6", Schritt::SperreV6),
+        ("abschliessen", Schritt::Abschluss),
+    ] {
+        let mut probe = Probe::neu().scheitert(schritt, 0x8032_0099);
+        probe.fest = alte_welt(&p);
+        let fehler = wfp::sperre_anlegen(&mut probe, &p).expect_err(schritt);
+        assert_eq!(fehler.schritt, erwartet, "{schritt}");
+        assert_eq!(fehler.code, 0x8032_0099, "{schritt}");
+        assert_eq!(probe.fest, alte_welt(&p), "{schritt}");
+        assert_eq!(probe.spur().last(), Some(&"abbrechen"), "{schritt}");
+    }
+
+    let mut schon_weg = Probe::neu().scheitert("loeschen", wfp::FWP_E_FILTER_NOT_FOUND);
+    schon_weg.fest = alte_welt(&p);
+    let angelegt = wfp::sperre_anlegen(&mut schon_weg, &p).expect("a missing old block");
+    assert_eq!(angelegt.ersetzt.len(), 2);
+    assert_eq!(
+        wfp::veraltete_sperren(&schon_weg.fest.filter, &p),
+        Vec::new()
+    );
+
+    let mut bleibt = Probe::neu();
+    bleibt.fest = alte_welt(&p);
+    bleibt.verschluckt.push("loeschen".to_owned());
+    let fehler = wfp::sperre_anlegen(&mut bleibt, &p).expect_err("the old pair stays");
+    assert_eq!(fehler.schritt, Schritt::Rueckgelesen);
+    assert_eq!(bleibt.fest, alte_welt(&p));
+}
+
+/// `sperre_loeschen` takes every block of the SID, of both forms, and its read back demands that none of them stays.
+#[test]
+fn das_loeschen_nimmt_beide_formen() {
+    let p = sid(PROJEKT);
+    let mut probe = Probe::neu();
+    probe.fest = alte_welt(&p);
+    probe
+        .fest
+        .filter
+        .push(sperre_gefunden(0xc1, &p, Familie::V4, Form::Flagge));
+    assert_eq!(wfp::sperre_loeschen(&mut probe, &p), Ok(3));
+    assert_eq!(wfp::eigene_sperren(&probe.fest.filter, &p), Vec::new());
+
+    // counter-check: an old block that stays although its delete answered green lets the read back refuse the commit
+    let mut bleibt = Probe::neu();
+    bleibt.fest = alte_welt(&p);
+    bleibt.verschluckt.push("loeschen".to_owned());
+    let fehler = wfp::sperre_loeschen(&mut bleibt, &p).expect_err("the old pair stays");
+    assert_eq!(fehler.schritt, Schritt::Rueckgelesen);
+    assert_eq!(bleibt.fest, alte_welt(&p));
 }

@@ -192,17 +192,30 @@ pub fn pi_anbieter(modell: &str, denkt: bool) -> String {
 /// only MCP server (contract 4): the entry `mcp` names `such-mcp` as a local program without arguments, as for copilot
 /// ([`copilot_mcp`]); opencode calls its tool `such-mcp_brain_suche` and asks no question before a call (measured with
 /// 1.19.5). The entry holds neither the base address nor `baseURL`, so the form of Windows still finds each exactly once.
-/// `None` only for the form of Windows, which has no search tool of its own yet. No plugin, no sharing, no update.
+/// `None` gives no entry `mcp`. No plugin, no sharing, no update.
 #[must_use]
 pub fn opencode_konfig(modell: &str, effort: Option<&str>, such_mcp: Option<&Path>) -> String {
+    let befehl = such_mcp.map(|p| [p.to_string_lossy().into_owned()]);
+    opencode_konfig_befehl(modell, effort, befehl.as_ref().map(<[String; 1]>::as_slice))
+}
+
+/// [`opencode_konfig`] with the full command of the search tool: `befehl` is the program and its arguments, the form of
+/// Windows `[<such-mcp.exe>, "--socket", <pipe of the session>]` (contract 1, Windows step 8). `None` gives no entry `mcp`.
+#[must_use]
+pub fn opencode_konfig_befehl(
+    modell: &str,
+    effort: Option<&str>,
+    befehl: Option<&[String]>,
+) -> String {
     let m = text_schreiben(modell);
     let optionen = effort.map_or_else(String::new, |e| {
         format!(",\"options\":{{\"reasoningEffort\":{}}}", text_schreiben(e))
     });
-    let mcp = such_mcp.map_or_else(String::new, |p| {
+    let mcp = befehl.map_or_else(String::new, |b| {
+        let teile: Vec<String> = b.iter().map(|t| text_schreiben(t)).collect();
         format!(
             ",\"mcp\":{{\"such-mcp\":{{\"type\":\"local\",\"command\":[{}],\"enabled\":true}}}}",
-            text_schreiben(&p.to_string_lossy())
+            teile.join(",")
         )
     });
     format!(

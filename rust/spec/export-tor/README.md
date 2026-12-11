@@ -198,6 +198,7 @@ nennt, wer die Form angenommen hat: „abgestimmt“ (vor dem 04.12.2026), „an
 | `wb-export-tor pruefe --seite <push\|export> --optionen <pfad> [--pflichten <pfad>] [--verbraucht <pfad>]` | Entscheidung über die Eingabe auf stdin; Kern für Fälle, Hook und Server |
 | `wb-export-tor hook pre-push <remote-name> <remote-url>` | vom Hook `pre-push` aufgerufen; baut die Eingabe aus dem Repo (Abschnitt 13.3) |
 | `wb-export-tor einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>` | Startprüfung des Hookordners (Abschnitt 13.4) |
+| `wb-export-tor push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` | Push eines Menschen aus dem Worktree eines Agenten (Abschnitt 13.6) |
 
 Jede Option höchstens einmal, jede mit genau einem Wert, in beliebiger Reihenfolge. Jeder andere Aufruf endet mit rc 64, leerem
 stdout und der Zeile `wb-export-tor: et.aufruf` auf stderr; das Programm liest dann weder stdin noch eine Datei.
@@ -330,6 +331,8 @@ bei jeder Ablehnung und jedem Fehler.
 | `et.trailer` | Ablehnung | `Trailer verboten` | 1 |
 | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` | Startfehler | `Hook fehlt`, `Hookordner schreibbar`, `core.hooksPath falsch` | 1 |
 | `et.ziel_nicht_eingetragen` | Ablehnung (nur Hook, Stufe 8 des Hooks) | `Ziel nicht eingetragen` | 1 |
+| `et.mensch_fehlt` | Ablehnung (nur `push`, Abschnitt 13.6) | `Kein Mensch am Befehl` | 1 |
+| `et.push_gescheitert` | Fehler (nur `push`, Abschnitt 13.6) | `Push gescheitert` | 1 |
 | `et.abnahme_agent` | Ablehnung (Bibliothek) | `Abnahme nur durch einen Menschen` | – |
 | `et.intern` | Fehler | `Interner Fehler` | 70 |
 
@@ -601,6 +604,14 @@ dort liegt. Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).
   Sperre ohne weiteren Schritt. Mit `entwurf_sperrt` false bleibt die Markierung in der Datei, aber das Tor lehnt sie nicht ab; mit
   `entwurfsmarkierung` false gibt es keine Markierung und damit nichts zu sperren (Fall `a78-sperre`, vier Schritte). Nur ein Admin
   auf der Ebene `firma` stellt `entwurf_sperrt` um (Abschnitt 5). alt: Die Stufe galt nur mit `entwurfsmarkierung` true.
+- **Bau (08.12.2026).** Im Betrieb nimmt die Stelle ab (Vorgang entwurf.abnehmen); abnehmen bleibt die Referenz fuer Faelle und Tor.
+  - Die Stelle prüft den Aufrufer in Stufe 2: nur `mensch`, `agent` und `unbekannt` ergeben `stelle.aufrufer_nicht_erlaubt`. Dazu
+    verlangt sie einen Nachweis `h1` wie bei `mcp.entscheiden` und schreibt die Zeile `entwurf.abgenommen` vor der Antwort (Vertrag
+    `stelle`, Abschnitt 17). Die Stelle hängt nicht vom Crate `exporttor` ab; der gemeinsame Fall `a78-abnahme` bindet beide.
+  - Der Dienst markiert im Betrieb: Mit `lauf.pflichten` und `entwurfsmarkierung` true trägt jede neue oder geänderte Datei von doku
+    oder quelltext im Arbeitsordner nach dem Ende des Kindes die Marke (`markiere`, `ort_von`). Die Ansicht nimmt mit dem Ereignis
+    `Abnahme` auf dem lokalen Weg ab; der Dienst fragt die Stelle und nimmt die Marke erst nach `abgenommen` heraus (Vertrag `dienst`,
+    „Nachtrag 08.12.2026: Entwurfsmarkierung (A78)“).
 
 ## 11. Protokollzeilen (Vorschlag für den Vertrag protokollzeile)
 
@@ -614,7 +625,9 @@ dort liegt. Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).
   nicht abbildbaren Remote. `projekt` ist `null`, wenn das Projekt unbekannt ist (`et.projekt_unbekannt`). Die Zeile nennt keinen
   Pfad, keinen Zweig, keine Commit-Nachricht, keinen Namen, keine Anschrift und keinen Wert (A12, A104). alt: ohne Namen und Anschrift.
 - `entwurf.abgenommen`: `handelnd` ist das Pseudonym des Menschen (Vertrag `personenbezug`), `inhalt` sha256 über das Ergebnis.
-- Die Zeilen kommen erst mit dem Register in Vertrag `protokollzeile` (Annahme P1). Bis dahin schreibt das Programm keine Zeile.
+- Die Zeile `entwurf.abgenommen` steht im Register (Vertrag `protokollzeile`, Abschnitt 6.12); die Stelle schreibt sie (Abschnitt
+  10.3, Bau). `pushtor.entschieden` kommt erst mit dem Register (Annahme P1); bis dahin schreibt das Programm diese Zeile nicht.
+  alt: „Die Zeilen kommen erst mit dem Register in Vertrag `protokollzeile` (Annahme P1). Bis dahin schreibt das Programm keine Zeile.“
 
 ## 12. Optionen im Fall
 
@@ -630,6 +643,7 @@ Programm mit `--optionen` und `--pflichten` auf.
 |---|---|---|---|---|
 | Shell-Aufruf des Agenten | der Harness ruft `wb-gate` (Vertrag `gate`, Abschnitt 2) | Modul `push` im Crate `gate` | Befehlstext des Werkzeugs der Klasse `shell` | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar` |
 | `git push` (Agent oder Mensch) | git ruft `pre-push` aus dem Hookordner | `wb-export-tor hook pre-push` mit `exporttor::entscheide` | Remote-Name, URL, Zeilen der Refs auf stdin, Objekte des Repos | `et.…` (Abschnitt 6.4) |
+| Push eines Menschen aus dem Worktree eines Agenten | der Mensch ruft `wb-export-tor push` (Abschnitt 13.6) | der Hook im Wegwerf-Repo des Befehls | Repo, Hookordner, URL, Quelle und Ziel aus dem Aufruf | `et.mensch_fehlt`, `et.push_gescheitert` und die Codes des Hooks |
 | Start einer Sitzung | der Starter (Vertrag `start`) | `wb-export-tor einrichtung-pruefen` | Hookordner, Repo, Konto des Agenten | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` |
 | Server im Endprodukt (A160) | der Git-Server (`pre-receive`) | `exporttor::entscheide` | wie der Hook | `et.…` |
 
@@ -729,6 +743,17 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   prüft der Hook ohne Projekt weiter: A152 gilt dann nicht, die Zweigsperre schon. alt: OPEN 3 ohne Entscheid.
 - Der Hook fängt auch den Push eines Menschen im selben Worktree (Fall `h-push-ausserhalb`), weil `core.hooksPath` für jeden Aufruf
   von git im Worktree gilt.
+- **Push eines Menschen aus dem Worktree eines Agenten (Entscheid des Orchestrators, 10.12.2026).** Das Produkt pusht nie mit der
+  Repo-Konfiguration des Agenten. Ein Mensch pusht aus dem Worktree eines Agenten über einen Befehl des Produkts, der git mit
+  derselben festen Umgebung startet wie der Hook (Absatz „Feste Umgebung jedes git-Aufrufs“). Die Ziel-URL nennt das Produkt, nie
+  das Repo. Weil sich `url.<…>.insteadOf` und `url.<…>.pushInsteadOf` mit `-c` nicht entfernen lassen (Mehrfachschlüssel), darf der
+  Befehl die Repo-Konfiguration für den Push gar nicht lesen; die Bauform steht in Abschnitt 13.6 (schließt OPEN 33). alt: Die
+  Bauform war offen (OPEN 33). Grund: Außerhalb des Einschlusses
+  liefen Programme aus der Konfiguration des Agenten sonst mit den Rechten des Menschen. **Grenze:** Ein Mensch, der dort mit
+  einfachem `git push` arbeitet, vertraut der `.git/config` des Agenten. `git push` selbst startet `core.sshCommand`, `ext::` und
+  folgt `insteadOf` und `pushInsteadOf`, bevor der Hook läuft (gemessen unter Linux, git 2.55.0, am
+  10.12.2026); die feste Umgebung des Hooks ändert daran nichts. Der Befehl des Produkts heißt `wb-export-tor push` (Abschnitt
+  13.6). alt: Der Befehl war noch nicht gebaut (OPEN 33).
 - **Jeder Commit einzeln (Entscheid des Orchestrators, 08.12.2026; schließt OPEN 25 a).** Der Hook prüft jeden neuen Commit des
   Bereichs, Merges eingeschlossen: jede Nachricht und jede neue Fassung jeder Datei. Er liest dazu je Commit
   `git diff-tree -r -m --root` gegen jeden Elternteil. Die erste Eingabe trägt wie bisher den Unterschied der Bäume. Jede Fassung
@@ -769,6 +794,39 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   das Zielrepo; führt der Name eines Zielrepos auf ein anderes Ziel, prüft er dieses andere Ziel. Grund: Die lokale Konfiguration
   schreibt der Agent; nur das echte Ziel sagt, wohin der Inhalt geht.
 
+- **Feste Umgebung jedes git-Aufrufs (Entscheid des Orchestrators, 10.12.2026).** Jeder git-Aufruf des Crates `exporttor` (Hook
+  und Startprüfung) entsteht in einer einzigen Funktion. Sie entfernt aus der Umgebung jede Variable `GIT_CONFIG*`, `GIT_SSH`,
+  `GIT_SSH_COMMAND` und `GIT_PROXY_COMMAND` und setzt `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`,
+  `GIT_ALLOW_PROTOCOL=https:ssh` (die Formen mit Normalform, Abschnitt 7; eine Liste des Aufrufers verengt sie, erweitert sie nie),
+  `GIT_PROXY_COMMAND` leer, `GIT_TERMINAL_PROMPT=0` und `GIT_OPTIONAL_LOCKS=0`. Vor den Unterbefehl setzt sie
+  `--no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false -c protocol.ext.allow=never -c core.sshCommand=ssh
+  -c core.gitProxy=`. Grund: Der Agent schreibt jeden Schlüssel der Repo-Konfiguration außer `core.hooksPath` und `include*`;
+  ohne feste Umgebung startete `diff-tree` `core.fsmonitor` und `ls-remote` `core.sshCommand`, `core.gitProxy` und `ext::`, außerhalb
+  des Einschlusses mit den Rechten eines Menschen (Fall `h-git-haertung`, je Weg ein Schritt mit Gegenprobe). Gemessen (macOS,
+  git 2.54.0, je Maßnahme einzeln): `-c core.fsmonitor=false` schließt fsmonitor; `GIT_CONFIG_GLOBAL=/dev/null` und
+  `GIT_CONFIG_NOSYSTEM=1` schließen einen Eintrag in Nutzer- und Systemkonfiguration; `-c core.sshCommand=ssh` schließt
+  `core.sshCommand`; `-c protocol.ext.allow=never` und `GIT_ALLOW_PROTOCOL` schließen `ext::` und eine Umleitung per `insteadOf`
+  auf `ext::`, `-c protocol.allow=never` allein nicht; `-c core.gitProxy=` allein schließt `core.gitProxy` des Repos **nicht**
+  (git nimmt den ersten passenden Wert, die Befehlszeile kommt zuletzt), `GIT_PROXY_COMMAND` leer und `GIT_ALLOW_PROTOCOL` schon. Kein
+  Unterbefehl des Hooks startet einen Hook aus `.git/hooks`; `-c core.hooksPath=/dev/null` sichert spätere Unterbefehle.
+  Ausnahmen in der Funktion: (a) `core.hooksPath` liest der Hook mit `--show-scope` und nimmt den letzten Wert, der nicht von der
+  Befehlszeile kommt; er liest damit nur Repo und Worktree, wo der Starter den Wert setzt (Annahme T1). (b) `core.sshCommand` für die
+  Abbildung über `ssh -G` liest er mit System- und Nutzerkonfiguration wie der Push selbst, ohne den Wert der Befehlszeile. Grund: Der
+  Aufruf liest nur einen Schlüssel und startet kein Programm (gemessen); ohne diese Ebenen sähe der Hook ein ssh-Programm des Nutzers
+  nicht und bildete den falschen Host ab.
+- **Hauptzweig außerhalb jedes Repos (Entscheid des Orchestrators, 10.12.2026; schließt OPEN 25 c und 26 d).** Den Hauptzweig fragt
+  der Hook mit `git ls-remote --symref <url> HEAD` im Hookordner ab, außerhalb jedes Repos, mit `GIT_CEILING_DIRECTORIES` auf dem
+  Ordner darüber und mit der festen Umgebung. git liest dort keine Repo-Konfiguration; ein `url.<…>.insteadOf` des Agenten lenkt die
+  Abfrage nicht auf einen anderen Remote als den Push (Fall `h-git-haertung`, Schritt `insteadof-hauptzweig`; gemessen: im Repo nennt
+  die Abfrage den Hauptzweig des Köders, außerhalb den des Ziels). Gefragt wird nur über https und ssh; über ssh nur, wenn git für den
+  Push genau ein vertrautes ssh-Programm ohne Argumente nimmt (Absatz „Host über ssh“), und dann mit diesem Programm. Grund: Ein
+  Argument wie `-o HostName` führte den Push auf einen anderen Host als die Abfrage, und ein Argument des Agenten darf nicht mit den
+  Rechten eines Menschen laufen. In jedem anderen Fall und wenn die Abfrage scheitert, gilt der gepushte Zweig als Hauptzweig (fail
+  closed; Fall `h-hauptzweig-unbekannt`). **Bekannte Folge:** Die Abfrage hat weder Anmeldung noch Proxy noch CA aus System- oder
+  Nutzerkonfiguration. Ein privates https-Ziel antwortet ihr darum nicht; mit der Vorgabe `["@hauptzweig"]` braucht dann jeder Push
+  dorthin eine Freigabe, bis das Produkt der Abfrage einen eigenen Zugang gibt (OPEN 34). ssh mit Schlüsseln des Kontos bleibt
+  unberührt. alt: `ls-remote` lief im Repo des Agenten und folgte dessen `insteadOf`, `core.sshCommand` und `ext::`.
+
 ### 13.4 Startprüfung `einrichtung-pruefen` (V)
 
 | Prüfung | Code |
@@ -795,6 +853,116 @@ Das Gate liest nur den Befehlstext. Es sieht keine Umgebung, die der Harness sch
 erkennt es nur, wenn der Pfad im Befehl steht. Darum bleibt die Sicherung im Endprodukt der Server (A160); OPEN 4 nennt die Restwege
 und eine Empfehlung.
 
+### 13.6 Befehl `push` für den Push eines Menschen (V; Entscheid des Vertragsinhabers, 10.12.2026; schließt OPEN 33)
+
+```
+wb-export-tor push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>
+```
+
+Ein Mensch pusht damit einen Commit oder ein Tag-Objekt aus dem Worktree eines Agenten an ein Ziel, ohne der Konfiguration des
+Agenten zu vertrauen. Der Befehl liest im Repo des Agenten nur mit der festen Umgebung (Abschnitt 13.3). Er pusht aus einem
+Wegwerf-Repo des Menschen, das nur eigene, geprüfte Objekte enthält. Der Hook `pre-push` prüft dabei wie bei jedem Push. Grund:
+Außerhalb des Einschlusses liefen Programme aus der `.git/config` des Agenten sonst mit den Rechten des Menschen, und `insteadOf`
+oder `pushInsteadOf` führten den Push an ein anderes Ziel (Abschnitt 13.3, Absatz „Push eines Menschen aus dem Worktree eines
+Agenten“).
+
+**Aufruf.** Jede der fünf Optionen genau einmal, jede mit einem Wert, in beliebiger Reihenfolge; sonst `et.aufruf` (rc 64, Abschnitt
+6.1). Dazu gilt:
+
+- `--hookordner` und `--repo` sind absolute Pfade.
+- `--url` ist eine https-URL oder eine ssh-URL in langer oder kurzer Form (Abschnitt 7, Punkt 1). Der Mensch nennt sie; der Befehl
+  liest nie einen Remote, eine URL oder eine Umleitung aus dem Repo (Entscheid 3 A).
+- `--quelle` ist ein Name oder Hash, 1 bis 255 Byte, ohne `:`, nicht mit `-` am Anfang, ohne Steuerzeichen und ohne Leerzeichen.
+  Grund: Ein Ausdruck mit `:` nennt bei git einen Pfad in einem Baum oder eine Suche, ein `-` am Anfang eine Option.
+- `--ziel` ist der volle Name des Ziel-Refs: `refs/heads/<name>` oder `refs/tags/<name>`, `<name>` in der Form eines Zweignamens
+  (Abschnitt 6.2, Z3).
+
+**Prüfreihenfolge (fail closed).** Die erste rote Stufe beendet den Befehl mit ihrem Code. Vor Stufe 8 schreibt der Befehl nichts außer
+dem Wegwerf-Ordner.
+
+| Stufe | Prüfung | Code |
+|---|---|---|
+| 1 | Aufruf wie oben | `et.aufruf` |
+| 2 | Hookordner aufgelöst vorhanden, `hook.json` darin lesbar und gültig (Abschnitt 13.3) | `et.hook_fehlt` |
+| 3 | **Nachweis des Menschen** (unten) | `et.mensch_fehlt` |
+| 4 | Rechte von Hookordner, `pre-push` und `hook.json` für das Konto aus `hook.json` wie im Hook (Abschnitt 13.4, Bau-Vermerk) | `et.hook_fehlt`, `et.hookordner_schreibbar` |
+| 5 | `core.hooksPath` des Repos zeigt nach Auflösen von Links auf den Hookordner (wie Abschnitt 13.4); kein Pfad aus `hook.json` liegt unter dem Arbeitsbaum des Repos (wie im Hook) | `et.hookpfad_falsch`, `et.hookordner_schreibbar` |
+| 6 | `--quelle` löst im Repo genau einmal zu einem vollen Hash eines Commits oder Tag-Objekts auf (`rev-parse --verify --end-of-options`, dann `cat-file -t`) | `et.eingabe` |
+| 7 | Wegwerf-Repo anlegen, die Refs des Ziels holen, die Objekte kopieren und prüfen (unten) | `et.push_gescheitert` (Holen), `et.intern` |
+| 8 | Push des Hashes; der Hook entscheidet (unten) | Code des Hooks, `et.push_gescheitert` |
+
+**Nachweis des Menschen (Entscheid 1 A).** Der Befehl legt seinen Wegwerf-Ordner neu an (unten); dessen Besitzer ist die effektive uid
+des Aufrufers. Ist sie das Konto aus `hook.json`, endet er mit `et.mensch_fehlt` (rc 1). Ist sie 0 (ein Mensch mit `sudo`) und nennt
+`SUDO_UID` das Konto aus `hook.json`, gilt dasselbe. Ohne POSIX-Rechte endet er immer mit `et.mensch_fehlt` (fail closed, wie Abschnitt
+13.4 unter Windows). Grund: Das Konto ist die Grenze, die das Produkt schon misst, und ein Agent kann seine uid nicht wechseln. Eine
+Bestätigung am Terminal wäre kein Nachweis, weil der Harness eines Agenten ein PTY hat. **Grenze:** Teilt ein Mensch das Konto des
+Agenten, verweigert der Befehl immer; eine Anmeldung über das Betriebssystem ist nicht gebaut. Der Agent kann den Befehl unter seinem
+Konto nicht nutzen, und ein Mensch mit anderem Konto ist nicht durch eine Datei des Agenten zu täuschen: `hook.json` und der Hookordner
+sind für das Konto nicht schreibbar (Stufe 4).
+
+**Wegwerf-Repo.** Der Befehl legt im Ordner für temporäre Dateien des Aufrufers einen neuen Ordner mit Modus 0700 an (ein schon
+vorhandener Name gilt nie) und darin ein Repo mit dem Hash-Format der Quelle (40 Zeichen sha1, 64 Zeichen sha256). Er setzt in dessen
+Konfiguration nur `core.hooksPath` (der Hookordner), `remote.ziel.url` (die URL aus `--url`) und
+`remote.ziel.fetch` (`+refs/heads/*:refs/remotes/ziel/*`). Den Ordner löscht er am Ende in jedem Fall.
+
+**Holen und Kopieren (Pflicht des Vertragsinhabers: Rennen über `alternates`).** Die Objekte des Agenten liegen in dessen Ordner; der
+Agent könnte eine lose Objektdatei zwischen der Prüfung des Hooks und dem Packen für den Push austauschen. Darum gilt diese
+Reihenfolge:
+
+1. `git fetch --no-tags ziel` im Wegwerf-Repo, noch ohne Verbindung zum Repo des Agenten: Die Objekte des Ziels kommen vom Ziel.
+   Scheitert das, endet der Befehl mit `et.push_gescheitert`.
+2. `objects/info/alternates` des Wegwerf-Repos nennt den Objektordner des Repos (`rev-parse --path-format=absolute --git-common-dir`
+   im Repo, dann `objects`). Der Ordner dient nur zum Kopieren.
+3. `git pack-objects --revs` schreibt die Objekte, die von dem Hash aus erreichbar sind, ohne die von `refs/remotes/ziel/*`
+   erreichbaren, in einen Pack. `git index-pack --stdin` nimmt ihn in das Wegwerf-Repo auf und rechnet dabei jeden Hash aus dem
+   Inhalt nach.
+4. Der Befehl löscht `objects/info/alternates` und prüft mit `git fsck --connectivity-only <hash>`, dass der Hash mit allem, was er
+   erreicht, im Wegwerf-Repo liegt.
+
+Scheitert Schritt 2, 3 oder 4, endet der Befehl mit `et.intern` (rc 70). Hook und Push sehen danach nur Objekte des Menschen; ein
+Austausch im Ordner des Agenten nach Schritt 3 wirkt nicht (Fall `m-objekt-getauscht`).
+
+**Feste Umgebung (Entscheid 2 A).** Jeder git-Aufruf des Befehls entsteht in derselben Funktion wie die des Hooks (Abschnitt 13.3,
+Absatz „Feste Umgebung jedes git-Aufrufs“), mit denselben Variablen und Werten auf der Befehlszeile. Die Aufrufe im Repo des Agenten
+(Stufen 5 und 6, Schritt 2) lesen weder System- noch Nutzerkonfiguration. `fetch` und `push` lesen System- und Nutzerkonfiguration
+des Menschen (Anmeldung, Proxy, CA): Diese Dateien gehören dem Menschen, dessen uid nicht das Konto ist (Stufe 3). Das Repo des
+Agenten liest keiner dieser beiden Aufrufe. Nur für den Push steht nach den festen Werten `-c core.hooksPath=<hookordner>`, damit
+der Hook läuft. Der Hook liest `core.hooksPath` wie immer nur aus Repo und Worktree (Ausnahme a); dort steht derselbe Ordner.
+
+**Push.** Vor dem Push schreibt der Befehl auf stderr die Zeile `wb-export-tor: push <hash> <ziel> <url>`. In der URL ersetzt er den
+Teil vor `@` in der Autorität durch nichts, sodass Nutzer und Passwort einer https-URL nie erscheinen (E2). Dann ruft er
+`git push --porcelain ziel <hash>:<ziel>` im Wegwerf-Repo. Er pusht genau diesen Hash (Entscheid 3 A, Zusatz). git startet den
+Hook mit dem Remote `ziel` und der URL; der Hook prüft wie in Abschnitt 13.3, trägt eine benutzte Freigabe ein und schreibt seine
+Antwortzeile.
+
+**Antwort.** stdout trägt genau eine Zeile:
+
+- Endet `git push` mit 0 und hat der Hook eine Antwortzeile geschrieben, ist es diese Zeile; rc 0.
+- Hat der Hook abgelehnt oder ist er mit einem Fehler geendet, ist es seine Zeile, und der Befehl endet mit dem rc des Codes des Hooks.
+  Der Befehl liest die Zeile aus stdout und danach stderr von git: Wohin git die Ausgabe von `pre-push` gibt, hängt von seiner
+  Fassung ab (gemessen mit git 2.55.0: stdout). Es zählt die letzte Zeile, die mit `{"entscheidung":` beginnt, sonst die letzte
+  Zeile `wb-export-tor: <code>`. Zeilen des Ziels beginnen bei git mit `remote: ` und zählen so nie. Ein Fehler des Hooks ohne Antwortzeile ergibt
+  `{"entscheidung":"abgelehnt","code":"<code>"}`.
+- Hat der Hook erlaubt oder nichts geschrieben und scheitert `git push` dennoch (Netz, Rechte, Ziel lehnt ab, kein Vorspulen), ist es
+  `{"entscheidung":"abgelehnt","code":"et.push_gescheitert"}`, rc 1. Eine benutzte Freigabe bleibt verbraucht (F1). git startet den
+  Hook nicht, wenn es den Ref schon vorher abweist (etwa ohne Vorspulen).
+- Endet `git push` mit 0 ohne Antwortzeile des Hooks, ist es `{"entscheidung":"abgelehnt","code":"et.intern"}`, rc 70. Das darf nicht
+  vorkommen, weil Stufe 4 `pre-push` geprüft hat.
+- Jeder Code einer Stufe vor dem Push ergibt `{"entscheidung":"abgelehnt","code":"<code>"}` wie die Startprüfung, außer
+  `et.aufruf`: Dann ist stdout leer wie bei jedem ungültigen Aufruf (Abschnitt 6.1).
+
+Bei jeder Ablehnung und jedem Fehler trägt stderr zusätzlich `wb-export-tor: <code>`. Weitere Ausgaben von git gibt der Befehl nicht
+weiter; so gilt E2 wie für den Hook.
+
+**Was der Befehl schreibt.** Den Wegwerf-Ordner (danach gelöscht), über git den Ref `<ziel>` am Ziel und über den Hook die Liste
+`verbraucht`. Im Repo und Worktree des Agenten schreibt er nichts: keinen Ref, kein Objekt, keine Konfiguration, kein `FETCH_HEAD`.
+
+**Hergeleitet, Folgen.** (a) Der Hook sieht im Wegwerf-Repo die Refs des Ziels frisch geholt, nicht die Remote-Refs des Agenten; ein
+neuer Zweig zählt darum alle Commits als neu, die das Ziel noch nicht hat. (b) Für ein ssh-Ziel erreicht `GIT_CONFIG_PARAMETERS` mit
+den festen Werten den Hook; nach Absatz „Host über ssh“ ist das Ziel dann nicht abbildbar und gilt als eingetragen (Inhaltsprüfung,
+fail closed). (c) Ein Commit mit einem Teil, der nur über `info/grafts`, ein Ersatzobjekt oder einen flachen Klon fehlt, scheitert in
+Schritt 3 oder 4 (`et.intern`).
+
 ## 14. Annahmen an den Vertrag gate
 
 | Nr | Annahme | Was gelten muss | Bestätigt durch |
@@ -820,9 +988,9 @@ und eine Empfehlung.
 | T3 | `start` | Die Identität, unter der eine Sitzung committet, stammt aus der Anmeldung des Menschen und nicht aus einer Datei, die der Agent schreibt. Ohne das prüfte Stufe 18 eine Angabe, die der Agent selbst gesetzt hat (OPEN 20). | Vertrag `start`; OPEN 20 |
 | T4 | `start` | Aus einem Projektschlüssel folgt der Kunde nach Vertrag 1. Gemessen: `rust/spec/start/README.md` (Zeile 68) kennt `kunde` nur je Sitzung als Pflichtfeld der Startdatei, keine Zuordnung Projekt zu Kunde; der Hook ohne Sitzung braucht sie (Abschnitt 13.3, OPEN 22). | Vertrag `start` |
 | S1 | `stelle` | Die Freigabe-Funktion liefert `{kennung, hash, ziel, zweig}` nur auf den Nachweis eines Menschen (Abschnitt 6) und legt sie für den Hook in der Sitzung ab; der Agent kann sie nicht schreiben. | Fall `a160-umgehungswege`; OPEN 15 |
-| S2 | `stelle` | Der Aufrufer `mensch` oder `agent` ist gemessen (Abschnitt 3), nie aus dem Ergebnis gelesen. | Fall `a78-abnahme` |
+| S2 | `stelle` | Der Aufrufer `mensch` oder `agent` ist gemessen (Abschnitt 3), nie aus dem Ergebnis gelesen. | Fall `a78-abnahme`; bestätigt durch Vertrag `stelle` Abschnitt 17 (Stufe 2 erlaubt `entwurf.abnehmen` nur `mensch`) |
 | H1 | `halter` | Zugangsdaten zu Zielrepos hält der Halter; der Agent liest sie nicht. Das schützt im Endprodukt zusammen mit dem Server. | Vertrag `halter`; OPEN 16 |
-| P1 | `protokollzeile` | Die Arten `pushtor.entschieden` und `entwurf.abgenommen` kommen in das Register, geschlossene Form wie Abschnitt 11. Die Zeile `regel.geaendert` (Annahme R1) steht dort schon (Abschnitt 6.6). | Fälle `s-protokoll`, `a78-abnahme`, `i-ausgabe` |
+| P1 | `protokollzeile` | Die Arten `pushtor.entschieden` und `entwurf.abgenommen` kommen in das Register, geschlossene Form wie Abschnitt 11. Die Zeile `regel.geaendert` (Annahme R1) steht dort schon (Abschnitt 6.6). | Fälle `s-protokoll`, `a78-abnahme`, `i-ausgabe`; für `entwurf.abgenommen` bestätigt durch Vertrag `protokollzeile` Abschnitt 6.12 |
 
 ## 16. Fälle und Prüfer
 
@@ -832,7 +1000,7 @@ und eine Empfehlung.
 | `export-tor.schema.json` | Schema der Optionen, der Pflichtendatei, der Fälle und der Erwartungen |
 | `bau-faelle.py` | Erzeuger der Fälle: `python3 -I rust/spec/export-tor/bau-faelle.py` |
 | `pruefen.py` | Prüfer: `uv run --offline --no-project --with jsonschema==4.26.0 python -I -B rust/spec/export-tor/pruefen.py` |
-| `faelle/<name>.json`, `erwartet/<name>.json` | je Fall ein Paar; das Crate `exporttor` besteht sie (`tests/faelle.rs`), die Befehle der Schritte prüft `gate` (`tests/push.rs`) |
+| `faelle/<name>.json`, `erwartet/<name>.json` | je Fall ein Paar; das Crate `exporttor` besteht sie (`tests/faelle.rs`), die Befehle der Schritte prüft `gate` (`tests/push.rs`); den Fall `a78-abnahme` läuft auch das Crate `stelle` (`tests/abnahme.rs`) |
 | `faelle-ausstehend/`, `erwartet-ausstehend/` | leer; ein künftiger Fall ohne gebauten Anschluss käme hierher (Menge `AUSSTEHEND` in `bau-faelle.py`). alt: zwölf Fälle für Hook, Modul `push` und Startprüfung |
 
 **Form.** Ein Fall hat `beschreibung`, `anforderungen`, `art` (`aussentest`, `funktion` für eine Bibliotheksfunktion, `vorgabe` für
@@ -854,6 +1022,18 @@ stdout, stderr und die Protokollzeile keinen Wert der Sperrliste, keine Zeile ei
 Name noch Anschrift aus `autor` oder `committer` eines Commits und kein Muster aus `identitaeten` oder Namen aus `trailer_verboten`
 enthalten. alt: ohne Name, Anschrift, Muster und Trailer-Namen. `gate_code` ist die Erwartung an das gebaute Gate (Annahmen G1, G2); `code` ist die Entscheidung des Tors über denselben
 Inhalt, die im Endprodukt der Server trifft.
+
+**Seite `mensch` (Abschnitt 13.6).** Jeder Schritt baut wie ein Schritt über den Hook Hookordner, `hook.json`, ein Repo mit
+Worktree des Agenten (`core.hooksPath` auf den Hookordner), den Verlauf aus `eingabe` und einen Remote hinter der URL
+`https://git.example.invalid/team/produkt.git`. Dann ruft er `wb-export-tor push` mit den Wörtern von `aufruf` (Ersetzungen wie
+oben, dazu `{url}`) oder ohne `aufruf` mit `--quelle HEAD --ziel refs/heads/<ziel.zweig>` und der URL. Er prüft rc, stdout und
+stderr wie im Schritt über den Hook; `stdout` und `stderr` der Erwartung nennen die kurze Zeile und die Zeile vor dem Push, mit
+`{kopf}` für den Hash des Kopfs. Dazu prüft er den Kopf des Remotes: der Hash nach rc 0, sonst unverändert. Nach jedem Schritt prüft er, dass Refs, Konfiguration und Objektordner des Repos
+unverändert sind und kein Wegwerf-Ordner des Befehls übrig ist. Felder: `konto_selbst` (`hook.json` nennt die eigene uid des
+Läufers), `angriff` (wie beim Hook; die Gegenprobe läuft im Repo des Agenten, und der Befehl darf das Programm nicht starten,
+`koeder.git` bekommt keinen Ref), `objekt_tauschen` (`pre-push` des Hookordners überschreibt vor dem Hook jede lose Objektdatei des
+Repos mit Unsinn), `ziel_fehlt` (der Remote hinter der URL antwortet nicht), `ziel_voraus` (der Zweig des Remotes steht auf einem fremden Commit)
+und `hookpfad` (`core.hooksPath` des Repos zeigt auf einen anderen Ordner).
 
 **Prüfer.** Er prüft Paarung, strenges JSON, Schema, Codes je Seite, rc je Code, Entscheidung, Funde gegen Eingabe und Sperrliste,
 Abdeckung (jede Anforderung mit einem Kriteriumsfall, jeder Code außer `et.intern` mit einem Fall und einer Gegenprobe), Beispielwerte
@@ -891,13 +1071,15 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z23 | Der Hook ohne Sitzung nimmt das Projekt aus `push_tor.repo_projekte`; ohne Zuordnung lehnt er ab, sobald Zielrepos eingetragen sind (OPEN 3). | `r-hook-zuordnung` |
 | Z25 | Befunde des Reviews vom 08.12.2026: AWS-Kennung, `ssh-ordner` im Pfad und weitere Schlüsselnamen, UTF-16 mit BOM, Vergleichsform der Sperrliste, Sperrliste in Autor, Committer und Zweig, Pfad ohne Sperrwert in `ausgeschlossen`, weitere Harnesses, Freigabe nur mit Liste `verbraucht`, jeder Ref unter Zweigsperre und A152, Löschpush nur mit Zielprüfung. | `a82-aws-kennung`, `a82-schluessel-im-pfad`, `a82-utf16`, `a81-normalisierung`, `a81-autor-und-zweig`, `a80-sperrwert-im-pfad`, `a80-weitere-harnesses`, `a160-ohne-verbraucht`, `a160-jeder-ref`, `a160-loeschpush` |
 | Z26 | Befunde des zweiten Reviews vom 08.12.2026: Skelettform, Kommentar- und Zitatzeichen am Anfang einer Folgezeile und weiches Trennzeichen, annotierte Tags, Freigabe bei fehlender Datei `verbraucht`, Zweignamen nach `git check-ref-format`, Zweigsperre ohne ASCII-Großschreibung. | `a81-skelettform`, `a81-folgezeile`, `a81-tag-objekt`, `a160-ohne-verbraucht`, `a160-refnamen`, `a160-zweig-gross` |
+| Z27 | Jeder git-Aufruf des Hooks läuft mit fester Umgebung: kein Programm aus der Konfiguration des Agenten startet (je Weg eine Gegenprobe); der Hauptzweig kommt vom Ziel des Pushs, nie über eine Umleitung des Repos; scheitert die Abfrage, gilt der gepushte Zweig als Hauptzweig. | `h-git-haertung`, `h-hauptzweig-unbekannt` |
+| Z28 | Ein Mensch pusht aus dem Worktree eines Agenten mit `wb-export-tor push`: nur mit einer uid außer dem Konto, nie mit Konfiguration, Remote oder Umleitung des Agenten, nur mit eigenen, nachgerechneten Objekten, und der Hook prüft wie bei jedem Push (Abschnitt 13.6). | `m-push`, `m-mensch-fehlt`, `m-repo-konfiguration`, `m-objekt-getauscht`, `m-aufruf`, `m-vorstufen`, `m-push-gescheitert` |
 | Z24 | Die Formen der neuen Schlüssel: Untergrenze der Sperrliste, Doppel ohne Groß- und Kleinschreibung, Zuordnung, Identitäten, Trailer-Namen. | `v-sperrliste-kurz`, `v-sperrliste-drei-zeichen`, `v-zielrepo-doppelt-gross-klein`, `v-repo-projekte-gueltig`, `v-repo-projekte-schema`, `v-identitaeten-gueltig`, `v-identitaet-ohne-mail`, `v-identitaet-doppelt`, `v-trailer-gueltig`, `v-trailer-form`, `v-trailer-doppelt-gross-klein` |
 
 ## 17. Gegenproben für den Bau (Mutanten)
 
 Jeder Mutant muss mindestens einen genannten Fall rot machen. Der Katalog nach Vertrag `mutationskatalog` bekommt die Einträge mit dem
 Code (A152 verlangt den Eintrag ausdrücklich). Das Crate `exporttor` steht in `MUTANTS_PFLICHT` (E6; `rust/gates.sh`); für jeden Mutanten
-aus M1 bis M56 gilt 0 MISSED. alt: M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
+aus M1 bis M66 gilt 0 MISSED. alt: M1 bis M59; davor M1 bis M56 und M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
 
 **Crate `exporttor`:**
 
@@ -959,6 +1141,16 @@ aus M1 bis M56 gilt 0 MISSED. alt: M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFL
 | M54 | Freigabe ohne `--verbraucht` angenommen, oder der Hook trägt den Verbrauch nicht ein | `a160-ohne-verbraucht`, `a160-jeder-ref` (Schritt `hook-tag-freigabe`) |
 | M55 | ein Ref ohne Zweig frei von Zweigsperre oder A152 | `a160-jeder-ref` |
 | M56 | Löschpush mit Inhalts- oder A152-Prüfung, ohne Zweigsperre, oder Null-Hash an anderer Stelle angenommen | `a160-loeschpush` |
+| M57 | ein Wert der festen Umgebung fehlt (eine Variable oder ein `-c`), oder ein git-Aufruf geht an der Funktion vorbei | `h-git-haertung`; Unit-Test `jeder_aufruf_fest` |
+| M58 | `ls-remote` im Repo des Agenten statt außerhalb, über ssh mit Argumenten des Agenten, über ssh mit dem einen vertrauten Programm nicht gefragt, oder eine URL außer https und ssh gefragt | `h-git-haertung` (Schritt `insteadof-hauptzweig`); Unit-Test `abfrage_nur_https_und_ssh_mit_einem_programm` |
+| M59 | gescheiterte Abfrage als Hauptzweig `main` statt als gepushter Zweig gelesen | `h-hauptzweig-unbekannt` |
+| M60 | `push` ohne Nachweis des Menschen, mit dem Konto als uid, oder `SUDO_UID` nicht beachtet | `m-mensch-fehlt`; Unit-Test des Nachweises |
+| M61 | eine Stufe vor dem Push von `push` ausgelassen (Rechte, `core.hooksPath`, Arbeitsbaum, Quelle) | `m-vorstufen` |
+| M62 | eine Regel des Aufrufs von `push` gelockert (`:` oder `-` in `--quelle`, Ziel ohne `refs/heads/` oder `refs/tags/`, URL ohne https oder ssh, Option doppelt) | `m-aufruf`; Unit-Test des Aufrufs |
+| M63 | `fetch` oder `push` im Repo des Agenten, mit seiner Konfiguration, seinem Remote oder seiner Umleitung | `m-repo-konfiguration` |
+| M64 | `alternates` bleibt für Hook und Push, kein eigener Pack, kein Nachrechnen der Hashes oder keine Prüfung der Verbindung | `m-objekt-getauscht`; Unit-Test `kopieren_nur_ganz_und_ohne_alternates` |
+| M65 | Antwort von `push` falsch gelesen: Zeile des Hooks, rc, `et.push_gescheitert`, Zeile vor dem Push oder Nutzer der URL gezeigt | `m-push`, `m-push-gescheitert`; Unit-Test der Antwort |
+| M66 | Wegwerf-Ordner bleibt, ist für andere lesbar, oder `push` schreibt ins Repo des Agenten | Läuferregel der Seite `mensch` in allen Fällen `m-…`; Unit-Test des Wegwerf-Ordners (auch ein anderer Fehler als ein vorhandener Name) |
 
 **Modul `push` im Crate `gate` (einzeln, weil `gate` in `MUTANTS_PFLICHT` steht):**
 
@@ -1054,7 +1246,8 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 18. **Entschieden (E8, Entscheid des Orchestrators, 04.12.2026): Identität und Trailer (Team-Issue 7, Wunsch 3).** Aufgenommen als
     Stufe 18 mit Vorgabe aus (Abschnitt 8 und 9.7); die Schlüssel `export_tor.identitaeten` und `export_tor.trailer_verboten` sind ein
     Vorschlag an den Katalog (Abschnitt 5). alt: zurückgestellt.
-19. **Register der Protokollzeilen** (Annahme P1) beim Eigentümer des Vertrags `protokollzeile`.
+19. **Register der Protokollzeilen** (Annahme P1) beim Eigentümer des Vertrags `protokollzeile`. `entwurf.abgenommen` steht dort seit
+    dem 08.12.2026 (Abschnitt 6.12); offen bleibt `pushtor.entschieden`.
 20. **Die Identität ist eine Angabe, kein Nachweis.** Stufe 18 prüft, was im Commit steht. Ein Agent, der Name und Anschrift eines
     Menschen aus der Liste einträgt, besteht sie. Sie hält also versehentliche Agenten-Identitäten fern, aber keinen Täuscher.
     Empfehlung: Der Starter setzt die Identität der Sitzung aus der Anmeldung (Annahme T3), und signierte Commits mit einem Schlüssel
@@ -1085,20 +1278,22 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 25. **Grenzen des gebauten Hooks (hergeleitet, nicht gemessen).** (a) Geschlossen: Der Hook prüft jeden Commit einzeln (Abschnitt
     13.3). alt: Eine Datei, die ein Zwischen-Commit anlegt und ein späterer wieder löscht, prüfte der Hook nicht. (b) Geschlossen
     (K2, 08.12.2026): Ein Löschpush prüft nur das Ziel (Abschnitt 8). alt: Mit eingeschalteter Stufe 18 oder Ticket-Pflicht lehnte das
-    Tor ein Löschen ab. (c) Den Hauptzweig fragt der Hook mit
-    `git ls-remote --symref` am Remote ab. Dabei gelten `url.<…>.insteadOf` und andere Schlüssel der lokalen Konfiguration, die der
-    Agent schreiben kann; nennt der Remote keinen Hauptzweig, gilt der gepushte Zweig als Hauptzweig (fail closed). (d) Hook und
+    Tor ein Löschen ab. (c) Geschlossen (10.12.2026): Den Hauptzweig fragt der Hook außerhalb jedes Repos mit fester Umgebung ab
+    (Abschnitt 13.3, „Hauptzweig außerhalb jedes Repos“). alt: Dabei galten `url.<…>.insteadOf` und andere Schlüssel der lokalen
+    Konfiguration, die der Agent schreiben kann. (d) Hook und
     Startprüfung rufen `git` über `PATH` (siehe OPEN 4, eigenes git-Programm). (e) Die Liste der bekannten Unterbefehle in Rang 4 von
     Abschnitt 13.2 stammt aus git 2.54 (`git --list-cmds=main,nohelpers` und `git help -a`), weil das Paket noch keine Fassung nennt
     (OPEN 5). (f) `git config $K …` mit einem Namen aus einer Variable lehnt Rang 2 nicht ab, weil der Name im Befehlstext nicht steht.
-    Empfehlung: (c) mit dem Server im Endprodukt schließen (OPEN 16); (e) mit der Fassung des Pakets abgleichen; (f) `git config` mit `$` im Namen in Rang 4 aufnehmen.
+    Empfehlung: (e) mit der Fassung des Pakets abgleichen; (f) `git config` mit `$` im Namen in Rang 4 aufnehmen. alt: (c) mit dem
+    Server im Endprodukt schließen (OPEN 16).
 26. **Grenzen der Abbildung über ssh (hergeleitet).** (a) `ssh -G` liest die Systemkonfiguration und die des Nutzers; ein Alias
     dort wirkt wie gewollt, eine dortige Zeile `Match exec` oder `ProxyCommand` schließt die Regel aus Abschnitt 13.3 nicht aus. (b) Die
     Fälle mit dem ssh des Systems hängen davon ab, dass die Konfiguration der Prüfmaschine keinen Eintrag für ihre Hosts hat. (c)
     Unter Windows gilt kein ssh als vertraut, weil die Rechteprüfung dort fehlt (OPEN 24); jedes ssh-Ziel ist dort nicht
-    abbildbar und gilt als eingetragen. Der Pfad `System32\OpenSSH\ssh.exe` steht schon in der Liste. (d) Den Hauptzweig fragt der Hook mit
-    `git ls-remote` an der ssh-URL ab; das öffnet eine Verbindung mit dem ssh, das git wählt. Empfehlung: (a) mit der Firma
-    entscheiden, ob `ssh -G` nur die Systemkonfiguration lesen soll; (d) mit OPEN 25 (c) lösen.
+    abbildbar und gilt als eingetragen. Der Pfad `System32\OpenSSH\ssh.exe` steht schon in der Liste. (d) Geschlossen (10.12.2026):
+    Über ssh fragt der Hook den Hauptzweig nur mit genau einem vertrauten ssh-Programm ohne Argumente ab (Abschnitt 13.3). alt: Die
+    Abfrage öffnete eine Verbindung mit dem ssh, das git wählt. Empfehlung: (a) mit der Firma entscheiden, ob `ssh -G` nur die
+    Systemkonfiguration lesen soll.
 27. **Grenzen der Vergleichsform der Sperrliste (S1, 08.12.2026).** Homoglyphen (ein kyrillisches `е` statt `e`) und Escapes
     (`&nbsp;`, `%20`, `\u00a0` im Quelltext) gleicht die Vergleichsform nicht an; Schreibungen mit `-` oder `_` statt des Leerzeichens
     auch nicht (Fall `a81-normalisierung`, Schritte `homoglyph-offen` und `escape-offen`). Grund: Eine Tabelle der Homoglyphen (Unicode
@@ -1119,6 +1314,18 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 32. **Form der Muster mit `refs/` (Z1).** Das Branchmodell nimmt Muster mit `refs/` an (Abschnitt 5 und 9.2); das ist ein Vorschlag an
     den Katalog wie die übrige Form von `….branchmodell.muster`. Empfehlung: Der Eigentümer des Katalogs übernimmt die Form in den
     Lader.
+33. **Entschieden (Entscheid des Vertragsinhabers, 10.12.2026): Befehl des Produkts für den Push eines Menschen.** Abschnitt 13.6:
+    `wb-export-tor push` mit Nachweis über die uid (1 A), System- und Nutzerkonfiguration des Menschen nur für `fetch` und `push`
+    (2 A), URL aus dem Aufruf (3 A), Kopie der Objekte in einen eigenen Pack vor Hook und Push. Offen bleibt eine Anmeldung über das
+    Betriebssystem für einen Menschen, der das Konto des Agenten teilt. alt: Abschnitt 13.3 verlangt einen
+    Befehl, mit dem ein Mensch aus dem Worktree eines Agenten pusht: feste Umgebung wie der Hook, Ziel-URL aus dem Produkt, keine
+    Repo-Konfiguration des Agenten für den Push. Offen sind Inhaber und Bauform. Empfehlung: Der Befehl holt die zu pushenden Commits
+    mit fester Umgebung in ein Repo des Produkts ohne Konfiguration des Agenten und pusht von dort an die URL des Produkts; der Hook
+    prüft dabei wie bisher. Bis dahin gilt die Grenze aus Abschnitt 13.3 (einfaches `git push` vertraut der `.git/config`).
+34. **Zugang der Hauptzweig-Abfrage (Entscheid des Vertragsinhabers, 10.12.2026).** Die Abfrage des Hauptzweigs läuft ohne System- und
+    Nutzerkonfiguration (Abschnitt 13.3); ein privates https-Ziel antwortet ihr nicht, und jeder Push dorthin braucht eine Freigabe.
+    Empfehlung: Das Produkt liefert der Abfrage einen eigenen Zugang (Anmeldung, Proxy, CA) aus seiner Konfiguration, nie aus der des
+    Agenten, mit eigenem Fall.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi`.

@@ -1,4 +1,4 @@
-//! The four kinds of line of the point (contract 6, section 7). A line here carries its fields without
+//! The five kinds of line of the point (contract 6, section 7). A line here carries its fields without
 //! `fassung`, `vorher` and `zeit`; the shell adds them through [`verketten`] when it writes the lines of one event.
 
 use formate::kette::{Fehler, kanonisch, sha256_hex, zeit_text};
@@ -79,6 +79,13 @@ pub enum Protokollzeile {
         /// Name of the operation.
         vorgang: &'static str,
     },
+    /// `entwurf.abgenommen`: a human accepted a result (section 17).
+    EntwurfAbgenommen {
+        /// Pseudonym of the human, from the proof.
+        handelnd: String,
+        /// sha256 of the result.
+        inhalt: String,
+    },
 }
 
 /// The fields of a start line.
@@ -103,6 +110,7 @@ impl Protokollzeile {
             Self::SitzungGestartet(_) => "sitzung.gestartet",
             Self::SitzungAbgelehnt(..) => "sitzung.abgelehnt",
             Self::VorgangAbgelehnt { .. } => "vorgang.abgelehnt",
+            Self::EntwurfAbgenommen { .. } => "entwurf.abgenommen",
         }
     }
 
@@ -143,6 +151,12 @@ impl Protokollzeile {
                 "ergebnis": "abgelehnt",
                 "grund": grund.code(),
                 "vorgang": vorgang,
+            }),
+            Self::EntwurfAbgenommen { handelnd, inhalt } => json!({
+                "aktionsname": self.aktionsname(),
+                "ergebnis": "abgenommen",
+                "handelnd": handelnd,
+                "inhalt": inhalt,
             }),
         })
     }

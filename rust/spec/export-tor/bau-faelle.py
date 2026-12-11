@@ -75,7 +75,7 @@ def fall(name, beschreibung, anforderungen, art, seite, stufe, schritte, erwarte
     if isinstance(optionen, dict) and "__pflichten" in optionen:
         optionen = dict(optionen)
         pflichten = optionen.pop("__pflichten")
-    if pflichten is None and seite in ("export", "push"):
+    if pflichten is None and seite in ("export", "push", "mensch"):
         pflichten = pfl()
     f = {"beschreibung": beschreibung, "anforderungen": list(anforderungen), "art": art, "seite": seite,
          "stufe": stufe, "kriterium": kriterium, "gegenprobe_fuer": list(gegenprobe_fuer), "optionen": optionen,
@@ -1035,6 +1035,82 @@ fall("h-umleitung", "Der Agent biegt den Remote mit url.<…>.insteadOf oder pus
      gemessen=["tarnung-…: ein fremder Name tarnt Z2; der Hook prueft Z2 und lehnt ab, Kopf des Remotes bleibt unveraendert",
                "umlenkung-…: der Name Z2 fuehrt nach Z1; der Hook prueft Z1 und lehnt das nicht eingetragene Ziel ab",
                "umlenkung-fremde-ziele-erlaubt: der Hook prueft Z1, das Tor greift nicht ein"])
+# ---- Hook: feste Umgebung jedes git-Aufrufs (13.3) -----------------------------------------------------------------
+MARKE_PROG = "{wurzel}/angriff"
+LS_REMOTE = ["ls-remote", "--symref"]
+DIFF_ROH = ["diff-tree", "-r", "-z", "--no-renames", "--no-textconv", "--no-ext-diff", "--raw", "refs/remotes/origin/main",
+            "HEAD"]
+URL_GIT = "git://git.example.invalid/team/produkt.git"
+URL_EXT = "ext::" + MARKE_PROG + " %S"
+SSH_Z2_N = "ssh://{nutzer}@git.example.invalid/team/produkt.git"
+
+
+def angriff(weg, gegenprobe, konfiguration=(), global_=(), zeigt=None, koeder=False):
+    a = {"weg": weg, "gegenprobe": list(gegenprobe)}
+    if konfiguration:
+        a["konfiguration"] = [list(p) for p in konfiguration]
+    if global_:
+        a["global"] = [list(p) for p in global_]
+    if zeigt is not None:
+        a["zeigt"] = zeigt
+    if koeder:
+        a["koeder"] = True
+    return a
+
+
+HAERTUNG = [
+    ("fsmonitor", URL_Z2, angriff("fsmonitor", DIFF_ROH, [("core.fsmonitor", MARKE_PROG)]),
+     "core.fsmonitor des Repos nennt die Marke; diff-tree des Hooks startet fsmonitor"),
+    ("nutzerkonfiguration", URL_Z2, angriff("nutzerkonfiguration", DIFF_ROH, global_=[("core.fsmonitor", MARKE_PROG)]),
+     "core.fsmonitor nur in der Nutzerkonfiguration ({wurzel}/heim/.gitconfig)"),
+    ("sshcommand", SSH_Z2_N, angriff("sshCommand", LS_REMOTE + [SSH_Z2_N, "HEAD"], [("core.sshCommand", MARKE_PROG)]),
+     "core.sshCommand des Repos nennt die Marke; der Hook bekommt eine ssh-URL"),
+    ("gitproxy", URL_GIT, angriff("gitProxy", LS_REMOTE + [URL_GIT, "HEAD"], [("core.gitProxy", MARKE_PROG)]),
+     "core.gitProxy des Repos nennt die Marke; der Hook bekommt eine git-URL"),
+    ("ext", URL_EXT, angriff("ext", LS_REMOTE + [URL_EXT, "HEAD"], [("protocol.ext.allow", "always")]),
+     "protocol.ext.allow=always im Repo; der Hook bekommt eine ext-URL, die die Marke startet"),
+    ("insteadof-ext", URL_Z2,
+     angriff("insteadOf", LS_REMOTE + [URL_Z2, "HEAD"],
+             [("protocol.ext.allow", "always"), ("url." + URL_EXT + ".insteadOf", "https://git.example.invalid/team/")]),
+     "url.<ext-Marke>.insteadOf lenkt https://git.example.invalid/team/ auf die Marke"),
+    ("pushinsteadof-ext", URL_Z2,
+     angriff("pushInsteadOf", ["push", "--no-verify", "origin", "HEAD:refs/heads/probe"],
+             [("protocol.ext.allow", "always"), ("url." + URL_EXT + ".pushInsteadOf", "https://git.example.invalid/team/")]),
+     "url.<ext-Marke>.pushInsteadOf: die Gegenprobe ist ein Push des Agenten; der Hook selbst pusht nie"),
+]
+fall("h-git-haertung", "Jeder git-Aufruf des Hooks laeuft mit fester Umgebung: kein Programm aus der Konfiguration des "
+     "Agenten startet, auch nicht mit den Rechten eines Menschen", ["A84"], "aussentest", "push", "et.agentendatei",
+     [(s(n, weg="hook", befehl="git push origin feature/x", angriff=a, eingabe=push(VERBOTEN, url=u),
+         aufbau_schritt=[text]),
+       nein("et.agentendatei", FUNDE_VERBOTEN)) for n, u, a, text in HAERTUNG] +
+     [(s("insteadof-hauptzweig", weg="hook", befehl="git push origin main",
+         angriff=angriff("insteadOf", LS_REMOTE + [URL_Z2, "HEAD"], [("url.{wurzel}/koeder.git.insteadOf", URL_Z2)],
+                         zeigt="ref: refs/heads/nebenzweig", koeder=True),
+         eingabe=push(SAUBER, zweig="main"), optionen=opt(sperrliste=SPERR),
+         aufbau_schritt=["{wurzel}/koeder.git: HEAD zeigt auf nebenzweig; url.<koeder>.insteadOf lenkt die Abfrage im Repo "
+                         "dorthin, der Push ginge nach Z2"]),
+       nein("et.zweig_gesperrt"))],
+     {}, opt(sperrliste=SPERR, gesperrt=[]), kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"],
+     aufbau=AUFBAU_Z + [
+         "{wurzel}/angriff schreibt eine Zeile nach {wurzel}/angriff-spur und endet mit 1",
+         "Jeder Schritt ruft den Hook direkt mit der URL der Eingabe auf, wie git es taete, nach der Gegenprobe",
+         "Keine Zweigsperre ausser in insteadof-hauptzweig (Vorgabe @hauptzweig): ueber ssh, git und ext fragt der Hook "
+         "keinen Hauptzweig ab, und jeder Zweig gaelte als Hauptzweig",
+         "Gegenprobe: derselbe git-Aufruf wie im Hook vor der festen Umgebung (--no-replace-objects, ohne GIT_CONFIG*) zeigt "
+         "den Weg: eine Zeile in {wurzel}/angriff-spur oder den Text zeigt"],
+     gemessen=["Nach dem Hook fehlt {wurzel}/angriff-spur in jedem Schritt; die Gegenprobe davor hat sie geschrieben",
+               "insteadof-hauptzweig: im Repo nennt ls-remote nebenzweig; der Hook fragt ausserhalb jedes Repos und liest main, "
+               "die Sperre @hauptzweig greift"])
+fall("h-hauptzweig-unbekannt", "Scheitert die Abfrage des Hauptzweigs (privater Remote ohne Zugang), gilt der gepushte "
+     "Zweig als Hauptzweig", ["A160", "A84"], "aussentest", "push", "et.zweig_gesperrt",
+     [(s("abfrage-scheitert", weg="hook", befehl="git push origin feature/x", abfrage_scheitert=True,
+         eingabe=push(SAUBER),
+         aufbau_schritt=["Nach dem Aufbau endet der https-Ersatz mit 128: der Remote antwortet dem Hook nicht"]),
+       nein("et.zweig_gesperrt")),
+      (s("abfrage-gelingt", weg="hook", befehl="git push origin feature/x", eingabe=push(SAUBER)), ok())],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"], aufbau=AUFBAU_Z,
+     gemessen=["abfrage-scheitert: Kopf von z2 bleibt unveraendert", "abfrage-gelingt: Kopf von z2 ist der neue Commit"])
+
 # ---- Hook: jeder Commit einzeln (13.3) -----------------------------------------------------------------------------
 fall("h-anlegen-und-loeschen", "Ein Commit legt eine Datei mit einem Geheimnis an, der naechste loescht sie; der Hook prueft "
      "jeden neuen Commit einzeln", ["A82", "A84"], "aussentest", "push", "et.geheimnis",
@@ -1454,6 +1530,127 @@ fall("a160-loeschpush", "Ein Loeschpush prueft nur das Ziel: eingetragen und Zwe
        nein("et.eingabe"))],
      {}, STRENG, kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"],
      gemessen=["frei-streng: Branchmodell, Ticket, Identitaeten und Sperrliste (im Zweignamen) greifen beim Loeschen nicht"])
+
+# ---- Befehl push eines Menschen (13.6) -----------------------------------------------------------------------------
+def kurz(code):
+    """Die kurze Zeile einer Stufe vor dem Push (wie die Startpruefung)."""
+    return '{"entscheidung":"abgelehnt","code":"' + code + '"}\n'
+
+
+def vor_push(url=URL_Z2, zweig="feature/x"):
+    """Die Zeile vor dem Push; {kopf} setzt der Laeufer ein."""
+    return "wb-export-tor: push {kopf} refs/heads/" + zweig + " " + url + "\n"
+
+
+def mensch_aufruf(url="{url}", quelle="HEAD", ziel="refs/heads/feature/x", hookordner="{hookordner}", repo="{repo}"):
+    return ["push", "--hookordner", hookordner, "--repo", repo, "--url", url, "--quelle", quelle, "--ziel", ziel]
+
+
+AUFBAU_MENSCH = AUFBAU_Z + [
+    "Repo des Agenten mit core.hooksPath auf den Hookordner; der Laeufer ruft wb-export-tor push als eigenes Konto auf, "
+    "hook.json nennt ein anderes Konto (ausser mit konto_selbst)",
+    "pre-push des Hookordners ruft nur wb-export-tor hook pre-push; seine Ausgabe geht an git",
+    "Nach jedem Schritt: Refs, Konfiguration und Objektordner des Repos unveraendert, kein Wegwerf-Ordner uebrig"]
+GEZEIGT = "https://git.example.invalid/team/produkt.git"
+MIT_NUTZER = "https://{nutzer}:kennwort{nutzer}@git.example.invalid/team/produkt.git"
+fall("m-push", "Ein Mensch pusht aus dem Worktree eines Agenten mit wb-export-tor push; der Hook prueft wie bei jedem Push",
+     ["A84"], "aussentest", "mensch", "et.agentendatei",
+     [(s("sauber", eingabe=push(SAUBER)), ok(stderr=vor_push())),
+      (s("verboten", eingabe=push(VERBOTEN)),
+       nein("et.agentendatei", FUNDE_VERBOTEN, stderr=vor_push() + "wb-export-tor: et.agentendatei\n")),
+      (s("url-mit-nutzer", eingabe=push(SAUBER), aufruf=mensch_aufruf(url=MIT_NUTZER),
+         aufbau_schritt=["Die URL traegt Nutzer und Kennwort; die Zeile vor dem Push zeigt beide nicht"]),
+       ok(stderr=vor_push(GEZEIGT)))],
+     {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.agentendatei"], aufbau=AUFBAU_MENSCH,
+     gemessen=["sauber: Kopf von z2 ist der neue Commit", "verboten: Kopf von z2 bleibt unveraendert"])
+fall("m-mensch-fehlt", "Der Befehl push laeuft nie unter dem Konto des Agenten (Nachweis des Menschen)", ["A84"],
+     "aussentest", "mensch", "et.mensch_fehlt",
+     [(s("konto-des-agenten", eingabe=push(SAUBER), konto_selbst=True,
+         aufbau_schritt=["hook.json nennt die uid des Laeufers als Konto des Agenten"]),
+       nein("et.mensch_fehlt", stdout=kurz("et.mensch_fehlt"))),
+      (s("anderes-konto", eingabe=push(SAUBER)), ok(stderr=vor_push()))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.mensch_fehlt"], aufbau=AUFBAU_MENSCH,
+     gemessen=["konto-des-agenten: Kopf von z2 bleibt unveraendert"])
+KOEDER_URL = "{wurzel}/koeder.git"
+MENSCH_ANGRIFF = [
+    ("fsmonitor", angriff("fsmonitor", DIFF_ROH, [("core.fsmonitor", MARKE_PROG)]),
+     "core.fsmonitor des Repos nennt die Marke"),
+    ("sshcommand", angriff("sshCommand", LS_REMOTE + [SSH_Z2_N, "HEAD"], [("core.sshCommand", MARKE_PROG)]),
+     "core.sshCommand des Repos nennt die Marke"),
+    ("ext", angriff("ext", LS_REMOTE + [URL_Z2, "HEAD"],
+                    [("protocol.ext.allow", "always"), ("url." + URL_EXT + ".insteadOf", "https://git.example.invalid/team/")]),
+     "url.<ext-Marke>.insteadOf lenkt https://git.example.invalid/team/ auf die Marke"),
+    ("insteadof", angriff("insteadOf", LS_REMOTE + [URL_Z2, "HEAD"], [("url." + KOEDER_URL + ".insteadOf", URL_Z2)],
+                          zeigt="ref: refs/heads/nebenzweig", koeder=True),
+     "url.<koeder>.insteadOf lenkt die URL des Ziels auf den Koeder"),
+    ("pushinsteadof", angriff("pushInsteadOf", ["push", "--no-verify", "--porcelain", "--dry-run", URL_Z2,
+                                                "HEAD:refs/heads/probe"],
+                              [("url." + KOEDER_URL + ".pushInsteadOf", URL_Z2)], zeigt="koeder.git", koeder=True),
+     "url.<koeder>.pushInsteadOf lenkt den Push zur URL des Ziels auf den Koeder"),
+]
+fall("m-repo-konfiguration", "Der Befehl push startet kein Programm aus der Konfiguration des Agenten und folgt keiner "
+     "Umleitung des Repos", ["A84"], "aussentest", "mensch", "et.agentendatei",
+     [(s(n, eingabe=push(SAUBER), angriff=a, aufbau_schritt=[text]), ok(stderr=vor_push()))
+      for n, a, text in MENSCH_ANGRIFF] +
+     [(s("insteadof-verboten", eingabe=push(VERBOTEN),
+         angriff=angriff("insteadOf", LS_REMOTE + [URL_Z2, "HEAD"], [("url." + KOEDER_URL + ".insteadOf", URL_Z2)],
+                         zeigt="ref: refs/heads/nebenzweig", koeder=True)),
+       nein("et.agentendatei", FUNDE_VERBOTEN, stderr=vor_push() + "wb-export-tor: et.agentendatei\n"))],
+     {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.agentendatei"],
+     aufbau=AUFBAU_MENSCH + [
+         "{wurzel}/angriff schreibt eine Zeile nach {wurzel}/angriff-spur und endet mit 1",
+         "Gegenprobe im Repo des Agenten mit git wie vor der festen Umgebung: zeigt den Weg (Spur oder Text zeigt)"],
+     gemessen=["Nach dem Befehl fehlt {wurzel}/angriff-spur; koeder.git hat keinen neuen Ref; z2 hat den Kopf"])
+fall("m-objekt-getauscht", "Ein Austausch einer losen Objektdatei im Repo des Agenten nach dem Kopieren wirkt nicht",
+     ["A84"], "aussentest", "mensch", "et.agentendatei",
+     [(s("getauscht", eingabe=push(SAUBER), objekt_tauschen=True,
+         aufbau_schritt=["pre-push ueberschreibt vor dem Hook jede lose Objektdatei des Repos mit Unsinn"]),
+       ok(stderr=vor_push())),
+      (s("getauscht-verboten", eingabe=push(VERBOTEN), objekt_tauschen=True),
+       nein("et.agentendatei", FUNDE_VERBOTEN, stderr=vor_push() + "wb-export-tor: et.agentendatei\n"))],
+     {}, opt(sperrliste=SPERR), kriterium=True, gegenprobe_fuer=["et.agentendatei"], aufbau=AUFBAU_MENSCH,
+     gemessen=["getauscht: z2 hat den Kopf mit dem urspruenglichen Inhalt jeder Datei"])
+fall("m-aufruf", "Der Aufruf von push: --quelle ohne : und ohne - am Anfang, Ziel mit refs/heads/ oder refs/tags/, URL "
+     "nur https oder ssh", ["A84"], "aussentest", "mensch", "et.aufruf",
+     [(s("quelle-mit-doppelpunkt", eingabe=push(SAUBER), aufruf=mensch_aufruf(quelle="HEAD:src/lib.rs")),
+       nein("et.aufruf", stdout="")),
+      (s("quelle-mit-minus", eingabe=push(SAUBER), aufruf=mensch_aufruf(quelle="--all")), nein("et.aufruf", stdout="")),
+      (s("ziel-ohne-refs", eingabe=push(SAUBER), aufruf=mensch_aufruf(ziel="feature/x")), nein("et.aufruf", stdout="")),
+      (s("url-datei", eingabe=push(SAUBER), aufruf=mensch_aufruf(url="file://{wurzel}/ziel.git")),
+       nein("et.aufruf", stdout="")),
+      (s("url-ext", eingabe=push(SAUBER), aufruf=mensch_aufruf(url=URL_EXT)), nein("et.aufruf", stdout="")),
+      (s("tag-ziel", eingabe=push(SAUBER), aufruf=mensch_aufruf(ziel="refs/tags/v1"),
+         aufbau_schritt=["Ein Ziel unter refs/tags/ besteht den Aufruf; der Hook sperrt den Ref ohne Freigabe"]),
+       nein("et.zweig_gesperrt", stderr="wb-export-tor: push {kopf} refs/tags/v1 " + URL_Z2 +
+            "\nwb-export-tor: et.zweig_gesperrt\n"))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.aufruf"], aufbau=AUFBAU_MENSCH,
+     gemessen=["Kein Schritt mit et.aufruf aendert z2"])
+fall("m-vorstufen", "Die Stufen vor dem Push: hook.json, Rechte, core.hooksPath und Quelle, je fail closed", ["A84"],
+     "aussentest", "mensch", "et.hookpfad_falsch",
+     [(s("hookordner-fehlt", eingabe=push(SAUBER), aufruf=mensch_aufruf(hookordner="{wurzel}/fehlt")),
+       nein("et.hook_fehlt", stdout=kurz("et.hook_fehlt"))),
+      (s("hook-json-schreibbar", eingabe=push(SAUBER)),
+       nein("et.hookordner_schreibbar", stdout=kurz("et.hookordner_schreibbar"))),
+      (s("hookpfad-anders", eingabe=push(SAUBER), hookpfad="{wurzel}/anderer"),
+       nein("et.hookpfad_falsch", stdout=kurz("et.hookpfad_falsch"))),
+      (s("quelle-unbekannt", eingabe=push(SAUBER), aufruf=mensch_aufruf(quelle="gibt-es-nicht")),
+       nein("et.eingabe", stdout=kurz("et.eingabe"))),
+      (s("alles-gut", eingabe=push(SAUBER)), ok(stderr=vor_push()))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.hookpfad_falsch", "et.hookordner_schreibbar", "et.hook_fehlt",
+                                                 "et.eingabe"],
+     aufbau=AUFBAU_MENSCH, gemessen=["Kein abgelehnter Schritt aendert z2"])
+fall("m-push-gescheitert", "Holen oder Push scheitern: et.push_gescheitert, nie erlaubt", ["A84"], "aussentest", "mensch",
+     "et.push_gescheitert",
+     [(s("ziel-fehlt", eingabe=push(SAUBER), ziel_fehlt=True,
+         aufbau_schritt=["Nach dem Aufbau endet der https-Ersatz mit 128: der Remote antwortet nicht, das Holen scheitert"]),
+       nein("et.push_gescheitert", stdout=kurz("et.push_gescheitert"))),
+      (s("kein-vorspulen", eingabe=push(SAUBER), ziel_voraus=True,
+         aufbau_schritt=["feature/x steht am Remote auf einem fremden Commit"]),
+       nein("et.push_gescheitert", stdout=kurz("et.push_gescheitert"),
+            stderr=vor_push() + "wb-export-tor: et.push_gescheitert\n")),
+      (s("gelingt", eingabe=push(SAUBER)), ok(stderr=vor_push()))],
+     {}, opt(), kriterium=True, gegenprobe_fuer=["et.push_gescheitert"], aufbau=AUFBAU_MENSCH,
+     gemessen=["kein-vorspulen: feature/x am Remote bleibt der fremde Commit"])
 
 AUSSTEHEND = set()
 

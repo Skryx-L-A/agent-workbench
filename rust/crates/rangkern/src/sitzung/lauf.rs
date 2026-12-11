@@ -496,6 +496,26 @@ mod tests {
         alle
     }
 
+    /// The keys of the hash fields of a log line. A hash is random and may contain the digits of a uid by chance, so these
+    /// fields are not searched for the uid.
+    const HASH_FELDER: [&str; 1] = ["vorher"];
+
+    /// Whether a field of a log line carries the uid: as a number that equals it, or as text that contains its digits.
+    /// Every field is checked except the hash fields. A line that is not an object cannot be vouched for: it counts as carrying the uid.
+    fn traegt_uid(zeile: &Value, uid: u32) -> bool {
+        let Some(objekt) = zeile.as_object() else {
+            return true;
+        };
+        objekt
+            .iter()
+            .filter(|(schluessel, _)| !HASH_FELDER.contains(&schluessel.as_str()))
+            .any(|(_, wert)| match wert {
+                Value::Number(zahl) => zahl.as_u64() == Some(u64::from(uid)),
+                Value::String(text) => text.contains(&uid.to_string()),
+                _ => false,
+            })
+    }
+
     /// The idle time of the tests through the seam: short, but far above the pauses the tests make.
     const KURZ: Duration = Duration::from_millis(400);
 
@@ -655,7 +675,7 @@ mod tests {
             assert_eq!(zeile["kanal"], "such");
             assert_eq!(zeile["route"], "cloud");
             assert_eq!(zeile["sitzung"], "s-1");
-            assert!(!zeile.to_string().contains(&FREMD.to_string()), "no uid");
+            assert!(!traegt_uid(zeile, FREMD), "no uid");
         }
         // The next connection of the own user is answered: the process went on.
         let eigen = sitzung_fuer(&ordner, mac_peer(messen_eigen));
@@ -665,6 +685,25 @@ mod tests {
         );
         assert_eq!(zeilen(&ordner).len(), 2, "an accepted peer writes no line");
         let _ = fs::remove_dir_all(&ordner);
+    }
+
+    #[test]
+    fn a_hash_field_with_the_digits_of_the_uid_does_not_count() {
+        let hash = format!("dbf4242999{}", "0".repeat(54));
+        let zeile = serde_json::json!({
+            "aktionsname": "kanal.abgewiesen",
+            "fassung": 1,
+            "vorher": hash,
+        });
+        assert!(!traegt_uid(&zeile, FREMD));
+    }
+
+    #[test]
+    fn a_field_that_carries_the_uid_counts_as_number_and_as_text() {
+        let als_zahl = serde_json::json!({"vorher": "0".repeat(64), "fassung": FREMD});
+        assert!(traegt_uid(&als_zahl, FREMD));
+        let als_text = serde_json::json!({"vorher": "0".repeat(64), "grund": "uid 4242"});
+        assert!(traegt_uid(&als_text, FREMD));
     }
 
     #[test]

@@ -37,7 +37,7 @@ use crate::meldung::Meldung;
 use crate::sitzung::{KindStart, Sitzung};
 use crate::startdatei::Einschluss;
 use crate::startdatei::{Lauf, SOCKET_PFAD_MAX};
-use crate::starten::{Abgelehnt, eintraege_der_nummer, zielliste_name};
+use crate::starten::{eintraege_der_nummer, zielliste_name};
 use crate::waisen::{kinder_verwerfen, start_verwerfen};
 
 /// A socket of the poll set (`bereit.rs`): the owned socket of `std`.
@@ -347,6 +347,12 @@ unsafe extern "system" {
         griff: *mut c_void,
         klasse: i32,
         info: *mut c_void,
+        laenge: u32,
+    ) -> i32;
+    fn SetFileInformationByHandle(
+        griff: *mut c_void,
+        klasse: i32,
+        info: *const c_void,
         laenge: u32,
     ) -> i32;
 }
@@ -1118,6 +1124,8 @@ fn sid_kopie(sid: *const c_void) -> Option<Vec<u8>> {
 /// An entry of an access list: type, flags and SID.
 struct Eintrag {
     typ: u8,
+    /// The flags of the head of the entry (`AceFlags`, byte 1; 0 for an entry that could not be read).
+    flags: u8,
     /// The access mask of an allowed or denied entry (0 for other types).
     maske: u32,
     sid: Option<Vec<u8>>,
@@ -1191,14 +1199,16 @@ fn liste_eintraege(dacl: *mut c_void) -> Option<Vec<Eintrag>> {
             if unsafe { GetAce(dacl, i, &raw mut ace) } == 0 || ace.is_null() {
                 liste.push(Eintrag {
                     typ: u8::MAX,
+                    flags: 0,
                     maske: 0,
                     sid: None,
                 });
                 continue;
             }
-            // SAFETY: `ace` points at an ACE of the list; its first byte is the type. The SID of an allowed or denied ACE starts
-            // after the head (4 bytes) and the mask (4 bytes); other types are not read further.
-            let typ = unsafe { *ace.cast::<u8>() };
+            // SAFETY: `ace` points at an ACE of the list; its first two bytes are the type and the flags (the head of an ACE is 4
+            // bytes). The SID of an allowed or denied ACE starts after the head (4 bytes) and the mask (4 bytes); other types are
+            // not read further.
+            let (typ, flags) = unsafe { (*ace.cast::<u8>(), *ace.cast::<u8>().add(1)) };
             let (maske, sid) = if typ == ACCESS_ALLOWED_ACE_TYPE || typ == ACCESS_DENIED_ACE_TYPE {
                 // SAFETY: as above; the mask is the 4 bytes after the head, read without alignment.
                 let maske = unsafe { ace.cast::<u8>().add(4).cast::<u32>().read_unaligned() };
@@ -1206,7 +1216,12 @@ fn liste_eintraege(dacl: *mut c_void) -> Option<Vec<Eintrag>> {
             } else {
                 (0, None)
             };
-            liste.push(Eintrag { typ, maske, sid });
+            liste.push(Eintrag {
+                typ,
+                flags,
+                maske,
+                sid,
+            });
         }
         Some(liste)
     }
@@ -1314,24 +1329,7 @@ fn socket_liste_setzen(pfad: &Path) -> Result<(), ()> {
 fn liste_eigen_setzen(griff: &File, vererben: bool) -> Result<(), ()> {
     let eigen = eigene_sid().map_err(|_| ())?;
     // OBJECT_INHERIT_ACE | CONTAINER_INHERIT_ACE
-    let flags = if vererben { 0x3 } else { 0 };
-    let laenge = 8 + 8 + eigen.len();
-    let mut acl = vec![0_u32; laenge.div_ceil(4) + 1];
-    let groesse = u32::try_from(acl.len() * 4).map_err(|_| ())?;
-    // SAFETY: `acl` is DWORD aligned and large enough for the head and one allowed ACE with this SID; `eigen` is a valid SID.
-    let gebaut = unsafe {
-        InitializeAcl(acl.as_mut_ptr().cast(), groesse, ACL_REVISION) != 0
-            && AddAccessAllowedAceEx(
-                acl.as_mut_ptr().cast(),
-                ACL_REVISION,
-                flags,
-                FILE_ALL_ACCESS,
-                eigen.as_ptr().cast(),
-            ) != 0
-    };
-    if !gebaut {
-        return Err(());
-    }
+    let acl = liste_eigen_bauen(&eigen, if vererben { 0x3 } else { 0 })?;
     // SAFETY: valid handle with WRITE_DAC and WRITE_OWNER; the SID and the ACL live for the call; the system copies them.
     let rc = unsafe {
         SetSecurityInfo(
@@ -1350,14 +1348,86 @@ fn liste_eigen_setzen(griff: &File, vererben: bool) -> Result<(), ()> {
         return Err(());
     }
     let s = sicherheit_lesen(griff).map_err(|_| ())?;
-    let genau_eigen = s.geschuetzt
-        && s.besitzer.as_deref() == Some(eigen.as_slice())
+    if genau_eigen(&s, &eigen) {
+        Ok(())
+    } else {
+        Err(())
+    }
+}
+
+/// Whether `s` is what [`liste_eigen_setzen`] sets: the owner `eigen` and a protected list with one allowed entry for `eigen`.
+fn genau_eigen(s: &Sicherheit, eigen: &[u8]) -> bool {
+    s.geschuetzt
+        && s.besitzer.as_deref() == Some(eigen)
         && s.eintraege.as_ref().is_some_and(|l| {
             l.len() == 1
                 && l[0].typ == ACCESS_ALLOWED_ACE_TYPE
-                && l[0].sid.as_deref() == Some(eigen.as_slice())
-        });
-    if genau_eigen { Ok(()) } else { Err(()) }
+                && l[0].sid.as_deref() == Some(eigen)
+        })
+}
+
+/// `SECURITY_DESCRIPTOR` in the absolute form (64 bit): the revision, a byte of 0, the control and the four pointers.
+#[repr(C)]
+struct BeschreibungAbsolut {
+    revision: u8,
+    sbz1: u8,
+    steuerung: u16,
+    besitzer: *const c_void,
+    gruppe: *const c_void,
+    sacl: *const c_void,
+    dacl: *const c_void,
+}
+
+/// `SECURITY_DESCRIPTOR_REVISION` and `SE_DACL_PRESENT`.
+const SD_REVISION: u8 = 1;
+const SE_DACL_PRESENT: u16 = 0x0004;
+
+/// What a new file gets at its making ([`l9::nt_oeffnen`] with `FILE_CREATE`): the own user as owner and a protected list with one
+/// entry, full access for the own user. So the file never has an inherited list, not even for a moment (the counterpart of the mode
+/// 0600 of `openat` with `O_CREAT`).
+struct NeuEigen {
+    sid: Vec<u8>,
+    acl: Vec<u32>,
+}
+
+impl NeuEigen {
+    fn neu() -> Result<Self, ()> {
+        let sid = eigene_sid().map_err(|_| ())?;
+        let acl = liste_eigen_bauen(&sid, 0)?;
+        Ok(Self { sid, acl })
+    }
+
+    /// The descriptor for one call: it points into `self` and lives no longer than the borrow.
+    fn beschreibung(&self) -> BeschreibungAbsolut {
+        BeschreibungAbsolut {
+            revision: SD_REVISION,
+            sbz1: 0,
+            steuerung: SE_DACL_PRESENT | SE_DACL_PROTECTED,
+            besitzer: self.sid.as_ptr().cast(),
+            gruppe: std::ptr::null(),
+            sacl: std::ptr::null(),
+            dacl: self.acl.as_ptr().cast(),
+        }
+    }
+}
+
+/// The buffer of an `ACL` with one allowed entry, full access for the SID `eigen`, with the entry flags `flags`.
+fn liste_eigen_bauen(eigen: &[u8], flags: u32) -> Result<Vec<u32>, ()> {
+    let laenge = 8 + 8 + eigen.len();
+    let mut acl = vec![0_u32; laenge.div_ceil(4) + 1];
+    let groesse = u32::try_from(acl.len() * 4).map_err(|_| ())?;
+    // SAFETY: `acl` is DWORD aligned and large enough for the head and one allowed ACE with this SID; `eigen` is a valid SID.
+    let gebaut = unsafe {
+        InitializeAcl(acl.as_mut_ptr().cast(), groesse, ACL_REVISION) != 0
+            && AddAccessAllowedAceEx(
+                acl.as_mut_ptr().cast(),
+                ACL_REVISION,
+                flags,
+                FILE_ALL_ACCESS,
+                eigen.as_ptr().cast(),
+            ) != 0
+    };
+    if gebaut { Ok(acl) } else { Err(()) }
 }
 
 /// Binds, sets the list of the entry and listens (DI2 point 5, exit code 1 on every error; the entry is removed again).
@@ -1462,16 +1532,22 @@ fn eigen_pruefen(pfad: &Path, ordner: bool, lesen: bool, liste: bool) -> Result<
     let gut = if ordner {
         liste_nur_eigen(&s, &eigen)
     } else {
-        s.geschuetzt
-            && s.eintraege.as_ref().is_some_and(|l| {
-                l.iter().all(|e| match (e.typ, e.sid.as_deref()) {
-                    (ACCESS_DENIED_ACE_TYPE, Some(_)) => true,
-                    (ACCESS_ALLOWED_ACE_TYPE, Some(sid)) => sid == eigen.as_slice(),
-                    _ => false,
-                }) && eigen_darf(l, &eigen, LESEN_SCHREIBEN)
-            })
+        datei_liste_gut(&s, &eigen)
     };
     if gut { Ok(griff) } else { Err(Eigen::Offen) }
+}
+
+/// The counterpart of the mode 0600 for a file: the list is protected, every entry that allows names the own user (an entry that
+/// denies only takes away), and the own user holds read and write. The owner is not checked here.
+fn datei_liste_gut(s: &Sicherheit, eigen: &[u8]) -> bool {
+    s.geschuetzt
+        && s.eintraege.as_ref().is_some_and(|l| {
+            l.iter().all(|e| match (e.typ, e.sid.as_deref()) {
+                (ACCESS_DENIED_ACE_TYPE, Some(_)) => true,
+                (ACCESS_ALLOWED_ACE_TYPE, Some(sid)) => sid == eigen,
+                _ => false,
+            }) && eigen_darf(l, eigen, LESEN_SCHREIBEN)
+        })
 }
 
 /// DI12 points 13 and 15 under Windows (addendum of 25.11.2026): whether the access list of the folder `ordner` lets the own user
@@ -3812,9 +3888,9 @@ pub(crate) fn mit_job(sitzung: Sitzung) -> Result<Sitzung, StartFehler> {
     Ok(sitzung)
 }
 
-/// The new session of `Starten` (section 21a point 4, fail closed). A child without a job is ended, the folder of the session
-/// removed and the start refused; then `None`. Otherwise the session itself.
-pub(crate) fn sitzung_mit_job(dienst: &mut Dienst, sitzung: Sitzung, nr: u64) -> Option<Sitzung> {
+/// The new session of `Starten` (section 21a point 4, fail closed). A child without a job is ended and the folder of the session
+/// removed; then `None`, and the caller refuses the start (`programm_nicht_startbar`). Otherwise the session itself.
+pub(crate) fn sitzung_mit_job(dienst: &mut Dienst, sitzung: Sitzung) -> Option<Sitzung> {
     if sitzung.job.is_ok() {
         return Some(sitzung);
     }
@@ -3825,7 +3901,6 @@ pub(crate) fn sitzung_mit_job(dienst: &mut Dienst, sitzung: Sitzung, nr: u64) ->
     }
     drop(sitzung);
     crate::loeschen::sitzung_entfernen(dienst.wurzel.as_fd(), &kennung);
-    dienst.start_ablehnen(nr, &Abgelehnt::fest("programm_nicht_startbar"));
     None
 }
 
@@ -5470,10 +5545,12 @@ mod dienst_tests {
         let _sperre = kinder_sperre();
         let (p, ordner) = wegwerf("lauf");
         let marke = format!("wbd-job-{}-lauf", std::process::id());
+        // the settings file as the own user alone with read and write (the counterpart of 0600): the working copy of the service
+        // refuses a file with an inherited list (`ebenen.datei_unsicher`), and after that every start
         let einst = p.join("einst.json");
-        std::fs::write(
+        datei_anlegen_eigen(
             &einst,
-            include_str!("../../tests/werkzeug/einstellungen/vorfuehrung.json"),
+            include_str!("../../tests/werkzeug/einstellungen/vorfuehrung.json").as_bytes(),
         )
         .expect("settings");
         let mut start = grundlage(&ordner);
@@ -5488,14 +5565,35 @@ mod dienst_tests {
             &optionen(),
         )
         .expect("service");
+        assert_eq!(
+            dienst.einstellungsdatei, None,
+            "the working copy of the settings worked"
+        );
         // each start carries an identifier of its own (contract `dienst`, Nachtrag "Die Start-Kennung ist Pflicht"): the second
-        // start is a new start, not a repeat of the refused first
-        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "C:\\Windows"});
+        // start is a new start, not a repeat of the refused first. A cloud start without a customer: stage 16a refuses a cloud
+        // start with the customer of the settings, which allows only the local route.
+        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "C:\\Windows"});
         let erstes = json!({"art": "Starten", "kennung": "1".repeat(32), "start": start});
         let zweites = json!({"art": "Starten", "kennung": "2".repeat(32), "start": start});
         verweigern(true);
         dienst.starten(1, erstes.as_object().expect("object"));
         verweigern(false);
+        // the first start is refused for the job and for nothing else, and its identifier keeps the refusal: a repeat gets it again
+        let abgelehnt =
+            crate::startkennung::Annahme::Antwort(crate::startkennung::Ausgang::Abgelehnt(
+                crate::starten::Abgelehnt::fest("programm_nicht_startbar"),
+            ));
+        assert_eq!(
+            dienst.starts.annehmen(&"1".repeat(32), 1, Instant::now()),
+            abgelehnt,
+            "the answer of the first start"
+        );
+        dienst.starten(1, erstes.as_object().expect("object"));
+        assert_eq!(
+            dienst.starts.annehmen(&"1".repeat(32), 1, Instant::now()),
+            abgelehnt,
+            "a repeat of the first start gets the same refusal and starts nothing"
+        );
         assert_eq!(dienst.sitzungen.len(), 1, "only the room core");
         assert_eq!(dienst.naechste, 0, "no identifier is taken");
         assert!(
@@ -5504,6 +5602,20 @@ mod dienst_tests {
         );
         assert!(warte_auf(&marke, 0), "the child has ended");
         dienst.starten(1, zweites.as_object().expect("object"));
+        // the answer of the second start, read back from the list of start identifiers: a refusal names its code
+        let antwort = dienst.starts.annehmen(&"2".repeat(32), 1, Instant::now());
+        if let crate::startkennung::Annahme::Antwort(crate::startkennung::Ausgang::Abgelehnt(a)) =
+            &antwort
+        {
+            panic!("the second start is refused: {} ({})", a.code, a.grund);
+        }
+        assert_eq!(
+            antwort,
+            crate::startkennung::Annahme::Antwort(crate::startkennung::Ausgang::Gestartet(
+                "s-1".to_owned()
+            )),
+            "the second start answers Gestartet"
+        );
         assert_eq!(dienst.sitzungen.len(), 2, "the session s-1 runs");
         assert!(p.join("s-1").exists(), "its folder is there");
         assert!(
@@ -5535,6 +5647,7 @@ mod tests {
         let anderer = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0];
         let e = |maske: u32, sid: &[u8]| Eintrag {
             typ: ACCESS_ALLOWED_ACE_TYPE,
+            flags: 0,
             maske,
             sid: Some(sid.to_vec()),
         };
@@ -5552,6 +5665,7 @@ mod tests {
         assert!(!entzug_gut(None, &dienst));
         let verboten = Eintrag {
             typ: ACCESS_DENIED_ACE_TYPE,
+            flags: 0,
             maske: 0x1101,
             sid: Some(dienst.clone()),
         };
@@ -5852,6 +5966,7 @@ mod tests {
         let dienst = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0];
         let e = |sid: &[u8], maske: u32, typ: u8| Eintrag {
             typ,
+            flags: 0,
             maske,
             sid: Some(sid.to_vec()),
         };
@@ -5915,6 +6030,7 @@ mod tests {
         let person = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0];
         let e = |sid: &[u8], maske: u32, typ: u8| Eintrag {
             typ,
+            flags: 0,
             maske,
             sid: Some(sid.to_vec()),
         };
@@ -6357,6 +6473,1335 @@ DumpCount 0 is missing; the installer sets it)\n"
     }
 }
 
+/// The working copy of the settings under Windows (contract `dienst`, Nachtrag "Arbeitskopie unter Windows"): the system part of
+/// `crate::arbeitskopie`, with the same steps and the same codes as under Unix.
+///
+/// SECURITY: fail closed, handles only. The folder of the file is opened once by its path without following a reparse point at its
+/// last member, then opened again relative to that handle without backup intent and held without `FILE_SHARE_DELETE` (nobody renames,
+/// moves or deletes it while it is held), so the list of the folder decides and never a backup privilege. The file is opened with
+/// `NtCreateFile` relative to the held folder without following a reparse point (a symbolic link, a junction, a mount point and an
+/// `AF_UNIX` entry are refused), and what is read is the handle that was checked: owner the own user, a protected list that names the
+/// own user alone with read and write (the counterpart of the mode 0600), and the name of the handle is the name asked for (a short
+/// name is refused). The side file is made new (`FILE_CREATE`) relative to the folder with no sharing and with a descriptor: the own
+/// user as owner and a protected list with one entry from its making on, so no inherited entry of the folder ever applies to it
+/// (`liste_eigen_setzen` sets the same once more and reads it back); it is written and flushed, and is renamed onto the file at its own
+/// handle with POSIX semantics, relative to the held folder: a reader sees the old file or the new one. A failed step before the
+/// rename marks the side file for deletion at its own handle, so no name is ever used to remove it. No path from text is used but the
+/// folder of the file, and nothing is written to stderr or stdout.
+mod arbeitskopie {
+    use std::ffi::OsStr;
+    use std::fs::{File, OpenOptions};
+    use std::io::{self, Read, Write};
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::{AsRawHandle, OwnedHandle};
+    use std::path::Path;
+
+    use regelebenen::Stand;
+
+    use super::l9::{
+        FILE_ATTRIBUTE_DEVICE, FILE_CREATE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE,
+        FILE_OPEN, FILE_RENAME_INFORMATION_EX, STATUS_NAME_FEHLT, STATUS_PFAD_FEHLT, TEILEN,
+        glied_gut, info_von, nt_info_setzen, nt_oeffnen,
+    };
+    use super::{
+        ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, GetFileInformationByHandleEx, NeuEigen, READ_CONTROL, SID_SYSTEM,
+        SYNCHRONIZE, SetFileInformationByHandle, Sicherheit, WRITE_DAC, WRITE_OWNER,
+        datei_liste_gut, eigene_sid, liste_eigen_setzen, sicherheit_lesen,
+    };
+    use crate::arbeitskopie::{Ablage, DATEI_SCHREIBEN, DATEI_UNSICHER, anwenden_kern};
+
+    // the layout of `FILE_RENAME_INFORMATION` below is that of 64 bit
+    const _: () = assert!(size_of::<usize>() == 8);
+
+    /// The bound of the settings file, the same as for reading it at a start (contract `dienst`, DI12 point 3, 65 536 bytes).
+    const EINST_MAX: u64 = 65_536;
+    const DELETE: u32 = 0x0001_0000;
+    const FILE_TRAVERSE: u32 = 0x0020;
+    const FILE_GENERIC_READ: u32 = 0x0012_0089;
+    const FILE_GENERIC_WRITE: u32 = 0x0012_0116;
+    /// `S-1-5-32-544` (`BUILTIN\Administrators`), in the binary form of a SID.
+    const SID_ADMINISTRATOREN: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0];
+    /// The rights that change a folder: add a file or a folder, delete a member, delete, change the list, change the owner and the
+    /// generic rights that stand for them (the counterpart of the write bits of group and others).
+    const SCHREIBEND: u32 =
+        0x2 | 0x4 | 0x40 | DELETE | WRITE_DAC | WRITE_OWNER | 0x1000_0000 | 0x4000_0000;
+    /// `INHERIT_ONLY_ACE`: the entry does not apply to the folder itself.
+    const INHERIT_ONLY_ACE: u8 = 0x08;
+    /// `FileDispositionInfo` and `FileNormalizedNameInfo` of `SetFileInformationByHandle` and `GetFileInformationByHandleEx`
+    /// (values of `FILE_INFO_BY_HANDLE_CLASS`; 48 is `FileNormalizedNameInformation` of `NtQueryInformationFile`, which
+    /// `GetFileInformationByHandleEx` refuses). The rename goes to `NtSetInformationFile` ([`nt_info_setzen`]).
+    const FILE_DISPOSITION_INFO: i32 = 4;
+    const FILE_NORMALIZED_NAME_INFO: i32 = 24;
+    /// `FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS`.
+    const RENAME_ERSETZEN_POSIX: u32 = 0x1 | 0x2;
+    /// The buffer for the normalized name: 64 KiB and a head, aligned to 8 bytes.
+    const NAME_WORTE: usize = 8200;
+
+    /// The step `rename` of the side file onto the file: the held folder, the handle of the side file and the new name (UTF-16),
+    /// relative to the folder (the seam of the tests).
+    pub(super) type Umbenennen = dyn Fn(&OwnedHandle, &File, &[u16]) -> io::Result<()>;
+
+    /// Whether `sid` is the own user, `SYSTEM` or the group of the administrators: who may change a folder under Windows, as `root`
+    /// passes every mode under Unix.
+    fn darf_aendern(sid: &[u8], eigen: &[u8]) -> bool {
+        sid == eigen || sid == SID_SYSTEM || sid == SID_ADMINISTRATOREN
+    }
+
+    /// The counterpart of "no write bit for group and others" for the folder of the file: the owner is the own user, `SYSTEM` or the
+    /// administrators, and the list is there (a null list allows everyone everything) and allows a right of [`SCHREIBEND`] only to
+    /// them. An entry that applies only to what is made below the folder does not count; an entry of another type than allowed or
+    /// denied is unsafe; an entry that denies only takes away.
+    fn ordner_liste_gut(s: &Sicherheit, eigen: &[u8]) -> bool {
+        if !s
+            .besitzer
+            .as_deref()
+            .is_some_and(|b| darf_aendern(b, eigen))
+        {
+            return false;
+        }
+        let Some(eintraege) = s.eintraege.as_ref() else {
+            return false;
+        };
+        eintraege.iter().all(|e| {
+            if e.flags & INHERIT_ONLY_ACE != 0 {
+                return true;
+            }
+            match e.typ {
+                ACCESS_DENIED_ACE_TYPE => true,
+                ACCESS_ALLOWED_ACE_TYPE => {
+                    e.maske & SCHREIBEND == 0
+                        || e.sid.as_deref().is_some_and(|sid| darf_aendern(sid, eigen))
+                }
+                _ => false,
+            }
+        })
+    }
+
+    /// The first open of the folder `ordner`: by its path, without following a reparse point at its last member; a link, a junction,
+    /// a mount point and a file are refused. `None`: a folder of the path is missing (`ERROR_FILE_NOT_FOUND` or
+    /// `ERROR_PATH_NOT_FOUND`).
+    fn ordner_erst_oeffnen(ordner: &Path) -> Result<Option<OwnedHandle>, &'static str> {
+        let erst: OwnedHandle = match OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(ordner)
+        {
+            Ok(f) => f.into(),
+            Err(e) if matches!(e.raw_os_error(), Some(2 | 3)) => return Ok(None),
+            Err(_) => return Err(DATEI_UNSICHER),
+        };
+        let info = info_von(&erst).ok_or(DATEI_UNSICHER)?;
+        if info.reparse() || !info.ordner() {
+            return Err(DATEI_UNSICHER);
+        }
+        Ok(Some(erst))
+    }
+
+    /// The folder `ordner`, opened once by its path ([`ordner_erst_oeffnen`]), then again relative to that handle without backup
+    /// intent, and held without `FILE_SHARE_DELETE`. `None`: a folder of the path is missing.
+    fn ordner_halten(ordner: &Path) -> Result<Option<OwnedHandle>, &'static str> {
+        let Some(erst) = ordner_erst_oeffnen(ordner)? else {
+            return Ok(None);
+        };
+        // the same folder as `erst`, opened again so that the list of the folder decides: no `FILE_OPEN_FOR_BACKUP_INTENT`, so no
+        // backup privilege of an elevated account opens what the list refuses
+        let zweit = nt_oeffnen(
+            &erst,
+            &[],
+            READ_CONTROL | FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE,
+            None,
+        )
+        .map_err(|_| DATEI_UNSICHER)?;
+        Ok(Some(zweit))
+    }
+
+    /// [`ordner_halten`] and the check of the folder: owner and list ([`ordner_liste_gut`]).
+    fn ordner_pruefen(ordner: &Path) -> Result<Option<OwnedHandle>, &'static str> {
+        let Some(zweit) = ordner_halten(ordner)? else {
+            return Ok(None);
+        };
+        let eigen = eigene_sid().map_err(|_| DATEI_UNSICHER)?;
+        let griff = File::from(zweit);
+        let s = sicherheit_lesen(&griff).map_err(|_| DATEI_UNSICHER)?;
+        if !ordner_liste_gut(&s, &eigen) {
+            return Err(DATEI_UNSICHER);
+        }
+        Ok(Some(griff.into()))
+    }
+
+    /// Whether the last member of the normalized name of the open file `h` is `name` (without regard to case): the system names a
+    /// file by its long name here, so a file opened by its short name (8.3) is not the file asked for. `false` on any error.
+    fn name_stimmt(h: &OwnedHandle, name: &str) -> bool {
+        let mut puffer = vec![0_u64; NAME_WORTE];
+        let Ok(groesse) = u32::try_from(puffer.len() * 8) else {
+            return false;
+        };
+        // SAFETY: `h` is a valid handle with `FILE_READ_ATTRIBUTES`; `puffer` (aligned to 8) has `groesse` bytes, which are passed, and
+        // takes a `FILE_NAME_INFO` (a length in bytes and the name in UTF-16); it lives for the call.
+        let ok = unsafe {
+            GetFileInformationByHandleEx(
+                h.as_raw_handle(),
+                FILE_NORMALIZED_NAME_INFO,
+                puffer.as_mut_ptr().cast(),
+                groesse,
+            )
+        };
+        if ok == 0 {
+            return false;
+        }
+        let bytes: Vec<u8> = puffer.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let Some(laenge) = bytes
+            .first_chunk::<4>()
+            .and_then(|k| usize::try_from(u32::from_le_bytes(*k)).ok())
+        else {
+            return false;
+        };
+        let Some(roh) = bytes.get(4..).and_then(|r| r.get(..laenge)) else {
+            return false;
+        };
+        let zeichen: Vec<u16> = roh
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| u16::from_le_bytes(*c))
+            .collect();
+        let letztes = zeichen
+            .rsplit(|&z| z == u16::from(b'\\'))
+            .next()
+            .unwrap_or(&[]);
+        String::from_utf16(letztes).is_ok_and(|t| t.to_lowercase() == name.to_lowercase())
+    }
+
+    /// The file `name` in the held folder: opened relative to it without following a reparse point; no reparse point, no folder, no
+    /// device, the name asked for, the own user as owner and a list that is the counterpart of 0600; its bytes up to one byte over
+    /// [`EINST_MAX`]. `None`: the file is missing.
+    fn datei_lesen_im(ordner: &OwnedHandle, name: &OsStr) -> Result<Option<Vec<u8>>, &'static str> {
+        let text = name.to_str().ok_or(DATEI_UNSICHER)?;
+        if !glied_gut(text) {
+            return Err(DATEI_UNSICHER);
+        }
+        let breit: Vec<u16> = text.encode_utf16().collect();
+        let h = match nt_oeffnen(
+            ordner,
+            &breit,
+            FILE_GENERIC_READ,
+            TEILEN,
+            FILE_OPEN,
+            FILE_NON_DIRECTORY_FILE,
+            None,
+        ) {
+            Ok(h) => h,
+            Err(STATUS_NAME_FEHLT | STATUS_PFAD_FEHLT) => return Ok(None),
+            Err(_) => return Err(DATEI_UNSICHER),
+        };
+        let info = info_von(&h).ok_or(DATEI_UNSICHER)?;
+        if info.reparse() || info.ordner() || info.attribute & FILE_ATTRIBUTE_DEVICE != 0 {
+            return Err(DATEI_UNSICHER);
+        }
+        if !name_stimmt(&h, text) {
+            return Err(DATEI_UNSICHER);
+        }
+        let eigen = eigene_sid().map_err(|_| DATEI_UNSICHER)?;
+        let datei = File::from(h);
+        let s = sicherheit_lesen(&datei).map_err(|_| DATEI_UNSICHER)?;
+        if s.besitzer.as_deref() != Some(eigen.as_slice()) || !datei_liste_gut(&s, &eigen) {
+            return Err(DATEI_UNSICHER);
+        }
+        let mut roh = Vec::new();
+        datei
+            .take(EINST_MAX + 1)
+            .read_to_end(&mut roh)
+            .map_err(|_| DATEI_UNSICHER)?;
+        Ok(Some(roh))
+    }
+
+    /// Marks the side file for deletion at its own handle: it goes when the last handle closes. No name, no path.
+    fn loeschen_vermerken(datei: &File) {
+        let vermerk: u32 = 1;
+        // SAFETY: `datei` is a valid handle with `DELETE`; `vermerk` is read as a `FILE_DISPOSITION_INFO` (one `BOOLEAN`, the first
+        // byte of the value, which is 1) and lives for the call.
+        let _ = unsafe {
+            SetFileInformationByHandle(
+                datei.as_raw_handle(),
+                FILE_DISPOSITION_INFO,
+                (&raw const vermerk).cast(),
+                1,
+            )
+        };
+    }
+
+    /// [`Umbenennen`] with the call of the system: `FileRenameInformationEx` of `NtSetInformationFile` at the handle of the side file,
+    /// replacing the target with POSIX semantics, the new name relative to the held folder (`RootDirectory`).
+    pub(super) fn umbenennen_echt(
+        ordner: &OwnedHandle,
+        datei: &File,
+        name: &[u16],
+    ) -> io::Result<()> {
+        let zu_lang = || io::Error::from(io::ErrorKind::InvalidInput);
+        let namenlaenge = name.len().checked_mul(2).ok_or_else(zu_lang)?;
+        // `FILE_RENAME_INFORMATION` (64 bit): the flags (4 bytes) at 0, the folder handle at 8, the length of the name in bytes (4 bytes)
+        // at 16 and the name at 20; the buffer is a multiple of 8 bytes so that the folder handle lies aligned
+        let gesamt = (24 + namenlaenge).div_ceil(8) * 8;
+        let mut roh = vec![0_u8; gesamt];
+        roh[0..4].copy_from_slice(&RENAME_ERSETZEN_POSIX.to_le_bytes());
+        let wurzel = u64::try_from(ordner.as_raw_handle().addr()).map_err(|_| zu_lang())?;
+        roh[8..16].copy_from_slice(&wurzel.to_le_bytes());
+        let laenge = u32::try_from(namenlaenge).map_err(|_| zu_lang())?;
+        roh[16..20].copy_from_slice(&laenge.to_le_bytes());
+        for (i, z) in name.iter().enumerate() {
+            roh[20 + 2 * i..22 + 2 * i].copy_from_slice(&z.to_le_bytes());
+        }
+        let puffer: Vec<u64> = roh
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| u64::from_le_bytes(*c))
+            .collect();
+        let groesse = u32::try_from(gesamt).map_err(|_| zu_lang())?;
+        // `FILE_RENAME_INFORMATION` with the flags `REPLACE_IF_EXISTS | POSIX_SEMANTICS`, the held folder and the name relative to it
+        nt_info_setzen(datei, FILE_RENAME_INFORMATION_EX, &puffer, groesse)
+            .map_err(|rc| io::Error::other(format!("NTSTATUS {:#010x}", rc.cast_unsigned())))
+    }
+
+    /// Makes the side file `neben` (UTF-16) new in the held folder: owner the own user and a protected list with one entry for the
+    /// own user from its making on ([`NeuEigen`]), never the inherited list of the folder; no sharing.
+    fn neben_anlegen(ordner: &OwnedHandle, neben: &[u16]) -> Result<File, &'static str> {
+        let eigen = NeuEigen::neu().map_err(|()| DATEI_SCHREIBEN)?;
+        let h = nt_oeffnen(
+            ordner,
+            neben,
+            FILE_GENERIC_WRITE
+                | DELETE
+                | FILE_READ_ATTRIBUTES
+                | READ_CONTROL
+                | WRITE_DAC
+                | WRITE_OWNER,
+            0,
+            FILE_CREATE,
+            FILE_NON_DIRECTORY_FILE,
+            Some(&eigen),
+        )
+        .map_err(|_| DATEI_SCHREIBEN)?;
+        Ok(File::from(h))
+    }
+
+    /// Makes the side file `neben` new in the held folder, writes `roh`, flushes and renames it onto `name`. A failed step before the
+    /// rename marks the side file for deletion at its handle. A failed flush after the rename is an error without a mark: the file is
+    /// the new file by then.
+    fn ersetzen_im(
+        ordner: &OwnedHandle,
+        name: &OsStr,
+        neben: &OsStr,
+        roh: &[u8],
+        umbenennen: &Umbenennen,
+    ) -> Result<(), &'static str> {
+        let (Some(name), Some(neben)) = (name.to_str(), neben.to_str()) else {
+            return Err(DATEI_SCHREIBEN);
+        };
+        if !glied_gut(name) || !glied_gut(neben) {
+            return Err(DATEI_SCHREIBEN);
+        }
+        let name_breit: Vec<u16> = name.encode_utf16().collect();
+        let neben_breit: Vec<u16> = neben.encode_utf16().collect();
+        let mut datei = neben_anlegen(ordner, &neben_breit)?;
+        let geschrieben = (|| -> Result<(), &'static str> {
+            liste_eigen_setzen(&datei, false).map_err(|()| DATEI_SCHREIBEN)?;
+            datei.write_all(roh).map_err(|_| DATEI_SCHREIBEN)?;
+            datei.sync_all().map_err(|_| DATEI_SCHREIBEN)?;
+            umbenennen(ordner, &datei, &name_breit).map_err(|_| DATEI_SCHREIBEN)
+        })();
+        if let Err(e) = geschrieben {
+            loeschen_vermerken(&datei);
+            return Err(e);
+        }
+        // the handle names the file now; its flush is the flush of the rename
+        datei.sync_all().map_err(|_| DATEI_SCHREIBEN)
+    }
+
+    /// The system of the working copy under Windows.
+    struct WinAblage<'a> {
+        umbenennen: &'a Umbenennen,
+    }
+
+    impl Ablage for WinAblage<'_> {
+        type Ordner = OwnedHandle;
+
+        fn ordner_oeffnen(&mut self, ordner: &Path) -> Result<Option<OwnedHandle>, &'static str> {
+            ordner_pruefen(ordner)
+        }
+
+        fn datei_lesen(
+            &mut self,
+            ordner: &OwnedHandle,
+            name: &OsStr,
+        ) -> Result<Option<Vec<u8>>, &'static str> {
+            datei_lesen_im(ordner, name)
+        }
+
+        fn ersetzen(
+            &mut self,
+            ordner: &OwnedHandle,
+            name: &OsStr,
+            neben: &OsStr,
+            roh: &[u8],
+        ) -> Result<(), &'static str> {
+            ersetzen_im(ordner, name, neben, roh, self.umbenennen)
+        }
+    }
+
+    /// [`arbeitskopie_anwenden`] without the check of the path and with the step `umbenennen` (the seam of the tests).
+    fn anwenden_mit(
+        pfad: &str,
+        stand: &Stand,
+        wer: Option<&str>,
+        umbenennen: &Umbenennen,
+    ) -> Result<bool, &'static str> {
+        anwenden_kern(&mut WinAblage { umbenennen }, pfad, stand, wer)
+    }
+
+    /// The working copy under Windows (the steps of `crate::arbeitskopie::anwenden_kern`). A path with a `:` is refused: the form of
+    /// the path in the start file is `/...` (contract `dienst`, section 21 point 10), which never has one, so no folder path opens a
+    /// data stream. A path that starts with `\` or with two separators (`//`, `/\`) is refused as well: Windows reads it as a share
+    /// (UNC, it would send the logon of the account to the server) or as a device path (`//?/GLOBALROOT/...`), never as a path on the
+    /// drive of the working folder.
+    ///
+    /// # Errors
+    /// The code of point 7 of the Nachtrag; the file stays unchanged.
+    pub(crate) fn arbeitskopie_anwenden(
+        pfad: &str,
+        stand: &Stand,
+        wer: Option<&str>,
+    ) -> Result<bool, &'static str> {
+        if pfad.contains(':') || matches!(pfad.as_bytes(), [b'\\', ..] | [b'/', b'/' | b'\\', ..]) {
+            return Err(DATEI_UNSICHER);
+        }
+        anwenden_mit(pfad, stand, wer, &umbenennen_echt)
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::many_single_char_names)]
+    mod tests {
+        use std::fs;
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        use std::path::PathBuf;
+        use std::process::Command;
+
+        use serde_json::{Value, json};
+
+        use super::super::{datei_anlegen_eigen, ordner_anlegen_eigen};
+        use super::*;
+        use crate::arbeitskopie::fall::{
+            VORFUEHRUNG, gepolstert, grenzen, kanonisch, mit_effort, stand_wie_vorfuehrung,
+        };
+
+        /// A pseudonym of a person for the cases of 15.14.
+        const PS: &str = "ps_0000000000000000000000000000a001";
+
+        /// A folder of the test below `TEMP` with the own user as owner and the list of the own user alone (the counterpart of 0700);
+        /// its rights are reset and it is removed on drop.
+        struct Probe(PathBuf);
+
+        impl Probe {
+            fn neu(name: &str) -> Self {
+                let p = std::env::temp_dir().join(format!("ak-{}-{name}", std::process::id()));
+                let _ = Command::new("icacls")
+                    .arg(&p)
+                    .args(["/reset", "/t", "/c", "/q"])
+                    .output();
+                let _ = fs::remove_dir_all(&p);
+                ordner_anlegen_eigen(&p).expect("folder of the own user");
+                Self(p)
+            }
+
+            /// The file `einst.json` with `inhalt`, as the own user alone with read and write (the counterpart of 0600).
+            fn datei(&self, inhalt: &[u8]) -> PathBuf {
+                self.datei_namens("einst.json", inhalt)
+            }
+
+            fn datei_namens(&self, name: &str, inhalt: &[u8]) -> PathBuf {
+                let d = self.0.join(name);
+                datei_anlegen_eigen(&d, inhalt).expect("file");
+                d
+            }
+
+            /// The names in the folder, sorted.
+            fn namen(&self) -> Vec<String> {
+                let mut n: Vec<String> = fs::read_dir(&self.0)
+                    .expect("list")
+                    .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                    .collect();
+                n.sort();
+                n
+            }
+        }
+
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                let _ = Command::new("icacls")
+                    .arg(&self.0)
+                    .args(["/reset", "/t", "/c", "/q"])
+                    .output();
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn text(p: &Path) -> &str {
+            p.to_str().expect("utf8")
+        }
+
+        fn anwenden(p: &Path, stand: &Stand) -> Result<bool, &'static str> {
+            anwenden_mit(text(p), stand, None, &umbenennen_echt)
+        }
+
+        fn nutzer() -> String {
+            std::env::var("USERNAME").expect("USERNAME")
+        }
+
+        fn befehl(programm: &str, a: &[&OsStr]) -> bool {
+            Command::new(programm)
+                .args(a)
+                .output()
+                .is_ok_and(|x| x.status.success())
+        }
+
+        fn icacls(p: &Path, a: &[&str]) {
+            let mut v: Vec<&OsStr> = vec![p.as_os_str()];
+            v.extend(a.iter().map(OsStr::new));
+            assert!(befehl("icacls", &v), "icacls {a:?}");
+        }
+
+        fn junction(link: &Path, ziel: &Path) {
+            assert!(
+                befehl(
+                    "cmd",
+                    &[
+                        OsStr::new("/c"),
+                        OsStr::new("mklink"),
+                        OsStr::new("/J"),
+                        link.as_os_str(),
+                        ziel.as_os_str()
+                    ]
+                ),
+                "mklink /J"
+            );
+        }
+
+        /// The short name (8.3) of the last member of `p`; one is set with `fsutil` when the volume made none.
+        fn kurzname(p: &Path, wunsch: &str) -> String {
+            #[link(name = "kernel32")]
+            unsafe extern "system" {
+                fn GetShortPathNameW(lang: *const u16, kurz: *mut u16, laenge: u32) -> u32;
+            }
+            let lang: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
+            let lesen = || {
+                let mut kurz = vec![0_u16; 1024];
+                // SAFETY: `lang` ends with NUL; `kurz` holds 1024 characters, its length is passed.
+                let n = unsafe { GetShortPathNameW(lang.as_ptr(), kurz.as_mut_ptr(), 1024) };
+                kurz.truncate(usize::try_from(n).unwrap_or(0));
+                let text = String::from_utf16(&kurz).expect("utf16");
+                text.rsplit('\\').next().unwrap_or("").to_owned()
+            };
+            let lang_name = p.file_name().and_then(|n| n.to_str()).expect("name");
+            let k = lesen();
+            if !k.is_empty() && k != lang_name {
+                return k;
+            }
+            assert!(
+                befehl(
+                    "fsutil",
+                    &[
+                        OsStr::new("file"),
+                        OsStr::new("setshortname"),
+                        p.as_os_str(),
+                        OsStr::new(wunsch)
+                    ]
+                ),
+                "fsutil file setshortname"
+            );
+            let k = lesen();
+            assert_ne!(k, lang_name, "the volume gives no short name");
+            k
+        }
+
+        /// The file id (volume, high and low index) and the time of the last write of `p`, read at an open handle.
+        fn kennung(p: &Path) -> (u32, u32, u32, u64) {
+            let f = OpenOptions::new()
+                .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | super::super::FILE_SHARE_DELETE)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(p)
+                .expect("open");
+            let i = info_von(&OwnedHandle::from(f)).expect("info");
+            let zeit =
+                std::os::windows::fs::MetadataExt::last_write_time(&fs::metadata(p).expect("meta"));
+            (i.volume, i.index_hoch, i.index_tief, zeit)
+        }
+
+        /// The owner and the list of `p`, read at an open handle.
+        fn sicherheit_von(p: &Path) -> Sicherheit {
+            let f = OpenOptions::new()
+                .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | super::super::FILE_SHARE_DELETE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(p)
+                .expect("open");
+            sicherheit_lesen(&f).expect("list")
+        }
+
+        #[test]
+        fn w_t1_the_same_bytes_write_nothing() {
+            let o = Probe::neu("t1");
+            let d = o.datei(&kanonisch());
+            let vorher = kennung(&d);
+            assert_eq!(anwenden(&d, &stand_wie_vorfuehrung()), Ok(false));
+            assert_eq!(kennung(&d), vorher);
+            assert_eq!(fs::read(&d).expect("read"), kanonisch());
+            assert_eq!(o.namen(), ["einst.json"]);
+        }
+
+        #[test]
+        fn w_t2_without_values_of_the_company_the_file_is_narrowed_and_written() {
+            let o = Probe::neu("t2");
+            let d = o.datei(&mit_effort());
+            let vorher = kennung(&d);
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(true));
+            let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+            assert!(neu.get("effort").is_none());
+            let id = |k: (u32, u32, u32, u64)| (k.0, k.1, k.2);
+            assert_ne!(id(kennung(&d)), id(vorher), "a new file");
+            let eigen = eigene_sid().expect("sid");
+            let s = sicherheit_von(&d);
+            assert_eq!(s.besitzer.as_deref(), Some(eigen.as_slice()));
+            assert!(s.geschuetzt);
+            let l = s.eintraege.expect("list");
+            assert_eq!(l.len(), 1);
+            assert_eq!(l[0].typ, ACCESS_ALLOWED_ACE_TYPE);
+            assert_eq!(l[0].sid.as_deref(), Some(eigen.as_slice()));
+            assert_eq!(o.namen(), ["einst.json"]);
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(false));
+        }
+
+        #[test]
+        fn w_t3_with_the_values_of_the_company_an_effort_stays_selectable() {
+            let o = Probe::neu("t3");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            assert_eq!(anwenden(&d, &stand_wie_vorfuehrung()), Ok(true));
+            let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+            assert_eq!(neu["effort"]["grenzen"], grenzen());
+        }
+
+        #[test]
+        fn w_t4_a_link_as_the_file_is_unsafe_and_the_target_stays() {
+            let o = Probe::neu("t4");
+            let ziel = o.datei_namens("ziel.json", VORFUEHRUNG.as_bytes());
+            let d = o.0.join("einst.json");
+            symlink_file(&ziel, &d).expect("link (needs the privilege to make links)");
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "a symbolic link"
+            );
+            assert_eq!(fs::read_to_string(&ziel).expect("read"), VORFUEHRUNG);
+            assert!(
+                fs::symlink_metadata(&d)
+                    .expect("meta")
+                    .file_type()
+                    .is_symlink()
+            );
+            assert_eq!(o.namen(), ["einst.json", "ziel.json"]);
+        }
+
+        #[test]
+        fn w_t5_to_t7_a_link_a_junction_and_a_mount_point_as_the_folder_are_unsafe() {
+            let o = Probe::neu("t5");
+            let echt = o.0.join("echt");
+            ordner_anlegen_eigen(&echt).expect("folder");
+            datei_anlegen_eigen(&echt.join("einst.json"), VORFUEHRUNG.as_bytes()).expect("file");
+            // a symbolic link
+            let verweis = o.0.join("verweis");
+            symlink_dir(&echt, &verweis).expect("link (needs the privilege to make links)");
+            assert_eq!(
+                anwenden(&verweis.join("einst.json"), &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "symbolic link"
+            );
+            // a junction
+            let knoten = o.0.join("knoten");
+            junction(&knoten, &echt);
+            assert_eq!(
+                anwenden(&knoten.join("einst.json"), &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "junction"
+            );
+            // a mount point: the volume of the test folder as the target of a junction (the tag of a mount point is that of a
+            // junction; `mountvol` and `mklink /J` write the same reparse point)
+            let punkt = o.0.join("punkt");
+            let laufwerk: PathBuf = o.0.components().take(2).collect();
+            let liste = Command::new("mountvol")
+                .arg(&laufwerk)
+                .arg("/L")
+                .output()
+                .expect("mountvol /L");
+            let volume = String::from_utf8_lossy(&liste.stdout).trim().to_owned();
+            assert!(
+                volume.starts_with("\\\\?\\Volume{"),
+                "volume name: {volume}"
+            );
+            junction(&punkt, Path::new(&volume));
+            assert_eq!(
+                anwenden(&punkt.join("einst.json"), &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "mount point"
+            );
+            fs::remove_dir(&punkt).expect("remove the mount point");
+            assert_eq!(
+                fs::read_to_string(echt.join("einst.json")).expect("read"),
+                VORFUEHRUNG
+            );
+        }
+
+        #[test]
+        fn w_t8_an_af_unix_entry_as_the_file_is_unsafe() {
+            let o = Probe::neu("t8");
+            let d = o.0.join("einst.json");
+            let hoerer = super::super::UnixListener::binden(&d).expect("bind");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_UNSICHER));
+            drop(hoerer);
+            let _ = fs::remove_file(&d);
+        }
+
+        #[test]
+        fn w_t9_another_owner_or_another_list_of_the_file_is_unsafe() {
+            let o = Probe::neu("t9");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            // another owner: the administrators (set by the elevated account)
+            icacls(&d, &["/setowner", "*S-1-5-32-544"]);
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "owner"
+            );
+            fs::remove_file(&d).expect("remove");
+            // `Users` may read
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            icacls(&d, &["/grant", "*S-1-5-32-545:(R)"]);
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "Users (R)"
+            );
+            fs::remove_file(&d).expect("remove");
+            // the list is not protected
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            icacls(&d, &["/inheritance:e"]);
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "not protected"
+            );
+            fs::remove_file(&d).expect("remove");
+            // the own user holds read alone (the counterpart of 0400)
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            icacls(
+                &d,
+                &["/inheritance:r", "/grant:r", &format!("{}:(R)", nutzer())],
+            );
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "read only"
+            );
+        }
+
+        #[test]
+        fn w_t10_a_folder_that_others_may_change_is_unsafe() {
+            for (name, grant, sicher) in [
+                ("users-w", "*S-1-5-32-545:(W)", false),
+                ("users-m", "*S-1-5-32-545:(M)", false),
+                ("jeder-f", "*S-1-1-0:(F)", false),
+                ("users-rx", "*S-1-5-32-545:(RX)", true),
+                ("users-nur-vererbend", "*S-1-5-32-545:(OI)(CI)(IO)(M)", true),
+            ] {
+                let o = Probe::neu(&format!("t10-{name}"));
+                let d = o.datei(VORFUEHRUNG.as_bytes());
+                icacls(&o.0, &["/grant", grant]);
+                let erwartet = if sicher {
+                    Ok(true)
+                } else {
+                    Err(DATEI_UNSICHER)
+                };
+                assert_eq!(anwenden(&d, &Stand::default()), erwartet, "{name}");
+            }
+            // the owner of the folder (Entscheid E2): another account may always change the list of what it owns
+            for (name, besitzer, sicher) in [
+                ("besitzer-users", "*S-1-5-32-545", false),
+                ("besitzer-administratoren", "*S-1-5-32-544", true),
+            ] {
+                let o = Probe::neu(&format!("t10-{name}"));
+                let d = o.datei(VORFUEHRUNG.as_bytes());
+                icacls(&o.0, &["/setowner", besitzer]);
+                let erwartet = if sicher {
+                    Ok(true)
+                } else {
+                    Err(DATEI_UNSICHER)
+                };
+                assert_eq!(anwenden(&d, &Stand::default()), erwartet, "{name}");
+            }
+        }
+
+        #[test]
+        #[allow(clippy::print_stdout)]
+        fn w_t11_a_folder_without_a_right_of_the_own_user_is_unsafe_also_with_backup_rights() {
+            // an elevated session over ssh holds `SeBackupPrivilege`: the first open of the folder by its path (backup intent) may
+            // succeed, the second one relative to it must not; the list decides
+            let o = Probe::neu("t11");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            icacls(
+                &o.0,
+                &["/inheritance:r", "/grant:r", "*S-1-5-18:(OI)(CI)(F)"],
+            );
+            icacls(&o.0, &["/remove:g", &nutzer()]);
+            // the case says something only when the first open succeeds: else the second open is never reached
+            let erst = ordner_erst_oeffnen(&o.0);
+            if matches!(erst, Ok(Some(_))) {
+                assert_eq!(
+                    ordner_halten(&o.0).err(),
+                    Some(DATEI_UNSICHER),
+                    "the second open without backup intent is refused"
+                );
+            } else {
+                println!(
+                    "W-T11|nicht_aussagekraeftig|the first open of the folder failed ({erst:?}): no backup right in this session"
+                );
+            }
+            drop(erst);
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_UNSICHER));
+            icacls(&o.0, &["/grant", &format!("{}:(OI)(CI)(F)", nutzer())]);
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+        }
+
+        #[test]
+        fn w_t12_a_missing_file_or_folder_writes_nothing() {
+            let o = Probe::neu("t12");
+            assert_eq!(
+                anwenden(&o.0.join("einst.json"), &Stand::default()),
+                Ok(false)
+            );
+            assert_eq!(
+                anwenden(&o.0.join("nicht-da").join("einst.json"), &Stand::default()),
+                Ok(false)
+            );
+            assert!(o.namen().is_empty(), "nothing made");
+        }
+
+        #[test]
+        fn w_t13_a_folder_for_the_file_and_a_file_for_the_folder_are_unsafe() {
+            let o = Probe::neu("t13");
+            let d = o.0.join("einst.json");
+            ordner_anlegen_eigen(&d).expect("folder in its place");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_UNSICHER));
+            fs::remove_dir(&d).expect("remove");
+            let datei = o.datei_namens("datei", b"x");
+            assert_eq!(
+                anwenden(&datei.join("einst.json"), &Stand::default()),
+                Err(DATEI_UNSICHER)
+            );
+        }
+
+        #[test]
+        fn w_t14_a_failed_rename_keeps_the_old_file_and_leaves_no_side_file() {
+            let o = Probe::neu("t14");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            let vorher = kennung(&d);
+            let scheitert =
+                |_: &OwnedHandle, _: &File, _: &[u16]| Err(io::Error::from_raw_os_error(112));
+            assert_eq!(
+                anwenden_mit(text(&d), &Stand::default(), None, &scheitert),
+                Err(DATEI_SCHREIBEN)
+            );
+            assert_eq!(kennung(&d), vorher);
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            assert_eq!(o.namen(), ["einst.json"]);
+        }
+
+        #[test]
+        fn w_t15_t16_a_target_open_without_delete_sharing_fails_and_with_it_works() {
+            let o = Probe::neu("t15");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            // open for reading and writing, sharing read and write only: the target cannot be replaced
+            let offen = OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .open(&d)
+                .expect("open");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_SCHREIBEN));
+            drop(offen);
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            assert_eq!(o.namen(), ["einst.json"]);
+            // with `FILE_SHARE_DELETE` the replacement works (POSIX semantics)
+            let offen = OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | super::super::FILE_SHARE_DELETE)
+                .open(&d)
+                .expect("open");
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(true));
+            drop(offen);
+            assert_eq!(o.namen(), ["einst.json"]);
+        }
+
+        #[test]
+        fn w_t17_a_read_only_target_fails_and_stays() {
+            let o = Probe::neu("t17");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            let mut rechte = fs::metadata(&d).expect("meta").permissions();
+            rechte.set_readonly(true);
+            fs::set_permissions(&d, rechte).expect("read only");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_SCHREIBEN));
+            let attrib = Command::new("attrib")
+                .arg("-R")
+                .arg(&d)
+                .output()
+                .expect("attrib");
+            assert!(attrib.status.success());
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            assert_eq!(o.namen(), ["einst.json"]);
+        }
+
+        #[test]
+        fn w_t18_a_swap_between_check_and_rename_replaces_the_link_and_the_target_stays() {
+            let o = Probe::neu("t18");
+            let draussen = Probe::neu("t18-draussen");
+            let ziel = draussen.datei_namens("ziel.json", b"GEHEIM");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            // the seam swaps the name for a link to a file outside, then makes the real rename
+            let (d_tausch, ziel_tausch) = (d.clone(), ziel.clone());
+            let tausch = move |ordner: &OwnedHandle, datei: &File, name: &[u16]| {
+                fs::remove_file(&d_tausch).expect("remove");
+                symlink_file(&ziel_tausch, &d_tausch).expect("link");
+                umbenennen_echt(ordner, datei, name)
+            };
+            let ergebnis = anwenden_mit(text(&d), &Stand::default(), None, &tausch);
+            assert_eq!(ergebnis, Ok(true));
+            assert_eq!(fs::read(&ziel).expect("read"), b"GEHEIM");
+            assert!(
+                !fs::symlink_metadata(&d)
+                    .expect("meta")
+                    .file_type()
+                    .is_symlink()
+            );
+            assert_eq!(o.namen(), ["einst.json"]);
+        }
+
+        #[test]
+        fn w_t19_an_existing_side_file_fails_and_stays() {
+            let o = Probe::neu("t19");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            let neben = format!(".einst.json.neu.{}", std::process::id());
+            let tot = o.0.join(&neben);
+            symlink_file(o.0.join("nicht-da"), &tot).expect("dead link");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_SCHREIBEN));
+            assert!(
+                fs::symlink_metadata(&tot)
+                    .expect("meta")
+                    .file_type()
+                    .is_symlink()
+            );
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            fs::remove_file(&tot).expect("remove");
+            fs::write(&tot, b"alt").expect("file");
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_SCHREIBEN));
+            assert_eq!(fs::read(&tot).expect("read"), b"alt");
+        }
+
+        #[test]
+        fn w_t20_a_hard_link_to_the_file_keeps_the_old_bytes() {
+            let o = Probe::neu("t20");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            let zweiter = o.0.join("zweiter.json");
+            fs::hard_link(&d, &zweiter).expect("hard link");
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(true));
+            assert_eq!(fs::read_to_string(&zweiter).expect("read"), VORFUEHRUNG);
+            assert_ne!(fs::read(&d).expect("read"), VORFUEHRUNG.as_bytes());
+        }
+
+        #[test]
+        fn w_t21_a_name_with_a_stream_a_device_or_a_dot_is_unsafe() {
+            let o = Probe::neu("t21");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            for name in [
+                "einst.json:x",
+                "CON",
+                "einst.json.",
+                "einst.json ",
+                "NUL.json",
+            ] {
+                assert_eq!(
+                    anwenden_mit(
+                        text(&o.0.join(name)),
+                        &Stand::default(),
+                        None,
+                        &umbenennen_echt
+                    ),
+                    Err(DATEI_UNSICHER),
+                    "{name}"
+                );
+            }
+            assert_eq!(
+                arbeitskopie_anwenden(&format!("{}:x", text(&d)), &Stand::default(), None),
+                Err(DATEI_UNSICHER),
+                "a path with a colon"
+            );
+            assert_eq!(
+                arbeitskopie_anwenden(text(&d), &Stand::default(), None),
+                Err(DATEI_UNSICHER),
+                "a path with a drive letter has a colon"
+            );
+            // a share (UNC) or a device path, never a path on the drive of the working folder; the path of the folder without its
+            // drive (`/Users/...`) is the form of the start file and works
+            let ohne_laufwerk = text(&d)
+                .split_once(':')
+                .map_or(String::new(), |(_, r)| r.replace('\\', "/"));
+            for pfad in [
+                format!("/{ohne_laufwerk}"),
+                format!("/\\{ohne_laufwerk}"),
+                format!("\\{ohne_laufwerk}"),
+                "//localhost/C$/einst.json".to_owned(),
+                "//?/GLOBALROOT/Device/HarddiskVolume1/einst.json".to_owned(),
+                "\\\\localhost\\C$\\einst.json".to_owned(),
+            ] {
+                assert_eq!(
+                    arbeitskopie_anwenden(&pfad, &Stand::default(), None),
+                    Err(DATEI_UNSICHER),
+                    "{pfad}"
+                );
+            }
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            assert_eq!(
+                arbeitskopie_anwenden(&ohne_laufwerk, &Stand::default(), None),
+                Ok(true),
+                "the form of the start file"
+            );
+        }
+
+        #[test]
+        fn w_t22_the_short_name_of_the_file_is_unsafe() {
+            let o = Probe::neu("t22");
+            let d = o.datei_namens(
+                "lang-genug-fuer-einen-kurznamen.json",
+                VORFUEHRUNG.as_bytes(),
+            );
+            let kurz_name = kurzname(&d, "LANGGE~1.JSO");
+            assert_ne!(
+                kurz_name.to_lowercase(),
+                "lang-genug-fuer-einen-kurznamen.json"
+            );
+            let ueber_kurz = o.0.join(&kurz_name);
+            assert_eq!(
+                anwenden(&ueber_kurz, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "{kurz_name}"
+            );
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+        }
+
+        #[test]
+        fn w_t23_a_long_folder_path_works_and_a_long_name_fails_without_a_rest() {
+            let o = Probe::neu("t23");
+            let mut tief = o.0.clone();
+            for _ in 0..10 {
+                tief.push("abcdefghijabcdefghijabcdefghij");
+            }
+            assert!(tief.as_os_str().len() > 260);
+            // `std` takes the long form of a path of more than 260 characters
+            fs::create_dir_all(&tief).expect("deep folder");
+            let d = tief.join("einst.json");
+            datei_anlegen_eigen(&d, VORFUEHRUNG.as_bytes()).expect("file");
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(true));
+            // a name of 255 characters: the side file with its extra characters has a name that is too long
+            let name = format!("{}.json", "n".repeat(250));
+            let d2 = o.datei_namens(&name, VORFUEHRUNG.as_bytes());
+            assert_eq!(anwenden(&d2, &Stand::default()), Err(DATEI_SCHREIBEN));
+            assert_eq!(
+                o.namen(),
+                ["abcdefghijabcdefghijabcdefghij".to_owned(), name]
+            );
+        }
+
+        #[test]
+        fn w_t24_the_cases_of_regelebenen_15_14_over_the_working_copy() {
+            // version 1 stays; invalid (form, null, big) stays; a loader error gives its code; version 3 without a person is off
+            let o = Probe::neu("t24");
+            let fall: Value = serde_json::from_str(include_str!(
+                "../../../../spec/einstellungen/faelle/gueltig-fassung-1.json"
+            ))
+            .expect("case");
+            let fassung_1 = fall["text"].as_str().expect("text").as_bytes().to_vec();
+            for (name, roh) in [
+                ("fassung 1", fassung_1),
+                ("form", br#"{"fassung": 1, "routen": 5}"#.to_vec()),
+                ("null", b"null".to_vec()),
+                ("gross", gepolstert(65_537, false)),
+            ] {
+                let d = o.datei(&roh);
+                let vorher = kennung(&d);
+                assert_eq!(anwenden(&d, &stand_wie_vorfuehrung()), Ok(false), "{name}");
+                assert_eq!(kennung(&d), vorher, "{name}");
+                assert_eq!(fs::read(&d).expect("read"), roh, "{name}");
+                fs::remove_file(&d).expect("remove");
+            }
+            let d = o.datei(&mit_effort());
+            let mut stand = stand_wie_vorfuehrung();
+            stand.werte.firma.insert(
+                "effort.grenzen".to_owned(),
+                json!([{"harness": "claude", "klasse": "gibt-es-nicht", "erlaubt": ["low"]}]),
+            );
+            assert_eq!(anwenden(&d, &stand), Err("ebenen.firmenwert_ungueltig"));
+            assert_eq!(fs::read(&d).expect("read"), mit_effort());
+            fs::remove_file(&d).expect("remove");
+            // version 3: without a person the field is off; with a person and the company on it is on, off when the person is off
+            let mut drei: Value = serde_json::from_str(VORFUEHRUNG).expect("JSON");
+            drei["fassung"] = json!(3);
+            let roh = serde_json::to_vec(&drei).expect("bytes");
+            let herab = regelebenen::einstellungsdatei::HERABSTUFEN;
+            let mut stand = stand_wie_vorfuehrung();
+            stand.werte.firma.insert(herab.to_owned(), json!(true));
+            for (wer, person, an) in [
+                (None, None, false),
+                (Some(PS), None, true),
+                (Some(PS), Some(true), true),
+                (Some(PS), Some(false), false),
+            ] {
+                let mut s = stand.clone();
+                if let Some(p) = person {
+                    s.werte.nutzer.insert(
+                        PS.to_owned(),
+                        serde_json::from_value(json!({ herab: p })).expect("map"),
+                    );
+                }
+                let d = o.datei(&roh);
+                assert_eq!(anwenden_mit(text(&d), &s, wer, &umbenennen_echt), Ok(true));
+                let neu: Value =
+                    serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+                assert_eq!(neu["herabstufen"], json!({"an": an}), "{wer:?} {person:?}");
+                fs::remove_file(&d).expect("remove");
+            }
+            // version 2 with a person has no field; a file at the bound of 65 536 bytes is read whole
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            assert_eq!(
+                anwenden_mit(text(&d), &stand, Some(PS), &umbenennen_echt),
+                Ok(true)
+            );
+            let neu: Value = serde_json::from_slice(&fs::read(&d).expect("read")).expect("JSON");
+            assert!(neu.get("herabstufen").is_none());
+            fs::remove_file(&d).expect("remove");
+            let d = o.datei(&gepolstert(65_536, true));
+            assert_eq!(anwenden(&d, &stand_wie_vorfuehrung()), Ok(true));
+            assert_eq!(fs::read(&d).expect("read"), kanonisch());
+        }
+
+        #[test]
+        fn w_t25_the_working_copy_writes_nothing_to_stderr_or_stdout() {
+            // the code of the module, up to its tests, has no write to stderr or stdout (a check of the source, as under Unix)
+            let quelle = include_str!("windows.rs");
+            let anfang = quelle
+                .find(concat!("mod ", "arbeitskopie {"))
+                .expect("the module");
+            let ende = quelle[anfang..]
+                .find(concat!("#[cfg(", "test)]"))
+                .expect("its tests");
+            let code = &quelle[anfang..anfang + ende];
+            for verboten in [
+                concat!("io::", "stderr"),
+                concat!("io::", "stdout"),
+                concat!("eprint", "ln!"),
+                concat!("eprint", "!("),
+                concat!("print", "ln!"),
+                concat!("dbg", "!("),
+            ] {
+                assert!(!code.contains(verboten), "{verboten}");
+            }
+        }
+
+        /// The side file has the own user as owner and the protected list of the own user alone from its making on, also in a folder
+        /// whose inherited entries let `Users` change what is made in it (`(OI)(CI)(IO)(M)`, a safe folder by Entscheid E7): no other
+        /// account can open it before its list is set.
+        #[test]
+        fn w_t26_the_side_file_never_has_the_inherited_list_of_the_folder() {
+            let o = Probe::neu("t26");
+            icacls(&o.0, &["/grant", "*S-1-5-32-545:(OI)(CI)(IO)(M)"]);
+            let ordner = ordner_pruefen(&o.0).expect("a safe folder").expect("there");
+            let neben: Vec<u16> = ".einst.json.neu.t26".encode_utf16().collect();
+            let datei = neben_anlegen(&ordner, &neben).expect("side file");
+            let s = sicherheit_lesen(&datei).expect("list");
+            let eigen = eigene_sid().expect("own SID");
+            assert!(
+                super::super::genau_eigen(&s, &eigen),
+                "owner and list of the side file at its making"
+            );
+            loeschen_vermerken(&datei);
+            drop(datei);
+            drop(ordner);
+            assert!(o.namen().is_empty(), "the side file is gone");
+        }
+
+        /// A SID of the own user for the tests of the list of the folder (`S-1-5-21`) and `Users` (`S-1-5-32-545`).
+        const EIGEN_T: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0];
+        const USERS_T: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 33, 2, 0, 0];
+        const VOLL: u32 = 0x001F_01FF;
+        const LESEN: u32 = 0x0012_00A9;
+
+        fn eintrag(typ: u8, flags: u8, maske: u32, sid: &[u8]) -> super::super::Eintrag {
+            super::super::Eintrag {
+                typ,
+                flags,
+                maske,
+                sid: Some(sid.to_vec()),
+            }
+        }
+
+        /// [`ordner_liste_gut`] for the owner `besitzer` and the list `eintraege`, with [`EIGEN_T`] as the own user.
+        fn ordner_gut(
+            besitzer: Option<&[u8]>,
+            eintraege: Option<Vec<super::super::Eintrag>>,
+        ) -> bool {
+            let s = Sicherheit {
+                besitzer: besitzer.map(<[u8]>::to_vec),
+                geschuetzt: false,
+                eintraege,
+            };
+            ordner_liste_gut(&s, &EIGEN_T)
+        }
+
+        /// The rules of the list of the folder, without the system: the owner, a missing and an empty list, writing rights for
+        /// `SYSTEM` and the administrators, an entry of another type and an entry without a SID.
+        #[test]
+        fn w_t27_the_owner_and_the_entries_of_the_list_of_the_folder() {
+            let eigen_voll = || Some(vec![eintrag(ACCESS_ALLOWED_ACE_TYPE, 0, VOLL, &EIGEN_T)]);
+            // the owner (Entscheid E2)
+            for (besitzer, gut) in [
+                (&EIGEN_T[..], true),
+                (&SID_SYSTEM[..], true),
+                (&SID_ADMINISTRATOREN[..], true),
+                (&USERS_T[..], false),
+            ] {
+                assert_eq!(
+                    ordner_gut(Some(besitzer), eigen_voll()),
+                    gut,
+                    "owner {besitzer:?}"
+                );
+            }
+            assert!(!ordner_gut(None, eigen_voll()), "no owner");
+            // no list at all allows everyone everything
+            assert!(!ordner_gut(Some(&EIGEN_T), None), "null list");
+            assert!(
+                ordner_gut(Some(&EIGEN_T), Some(Vec::new())),
+                "an empty list"
+            );
+            // writing rights for `SYSTEM` and the administrators, reading for `Users`
+            let gut = vec![
+                eintrag(ACCESS_ALLOWED_ACE_TYPE, 0, VOLL, &SID_SYSTEM),
+                eintrag(ACCESS_ALLOWED_ACE_TYPE, 0, VOLL, &SID_ADMINISTRATOREN),
+                eintrag(ACCESS_ALLOWED_ACE_TYPE, 0, LESEN, &USERS_T),
+            ];
+            assert!(ordner_gut(Some(&EIGEN_T), Some(gut)), "root and reading");
+            // an entry of another type (an allowed object entry, type 5) and a writing entry whose SID could not be read
+            let liste = vec![eintrag(5, 0, LESEN, &USERS_T)];
+            assert!(!ordner_gut(Some(&EIGEN_T), Some(liste)), "another type");
+            let ohne_sid = super::super::Eintrag {
+                typ: ACCESS_ALLOWED_ACE_TYPE,
+                flags: 0,
+                maske: WRITE_DAC,
+                sid: None,
+            };
+            assert!(!ordner_gut(Some(&EIGEN_T), Some(vec![ohne_sid])), "no SID");
+        }
+
+        /// Each writing right for `Users` is unsafe in an entry for the folder, takes nothing in a denying entry and does not count in
+        /// an entry that applies only below the folder.
+        #[test]
+        fn w_t27_every_writing_right_for_users_and_inherit_only() {
+            for recht in [
+                0x2,
+                0x4,
+                0x40,
+                DELETE,
+                WRITE_DAC,
+                WRITE_OWNER,
+                0x1000_0000,
+                0x4000_0000,
+            ] {
+                let mit = |typ: u8, flags: u8, maske: u32| {
+                    ordner_gut(
+                        Some(&EIGEN_T),
+                        Some(vec![eintrag(typ, flags, maske, &USERS_T)]),
+                    )
+                };
+                assert!(
+                    !mit(ACCESS_ALLOWED_ACE_TYPE, 0, recht | LESEN),
+                    "{recht:#x}"
+                );
+                assert!(mit(ACCESS_DENIED_ACE_TYPE, 0, recht), "denied {recht:#x}");
+                assert!(
+                    mit(ACCESS_ALLOWED_ACE_TYPE, INHERIT_ONLY_ACE | 0x3, recht),
+                    "inherit only {recht:#x}"
+                );
+                assert!(
+                    !mit(ACCESS_ALLOWED_ACE_TYPE, 0x3, recht),
+                    "inherited and for the folder {recht:#x}"
+                );
+            }
+        }
+
+        #[allow(clippy::print_stdout)]
+        /// W-O1, a measurement and no check of the code: the owner and the list of a folder made by the standard library (as the
+        /// test client makes its folder) in the account of the test, printed for the contract.
+        #[test]
+        fn w_o1_measure_the_list_of_a_folder_made_by_the_standard_library() {
+            let p = std::env::temp_dir().join(format!("ak-{}-o1", std::process::id()));
+            let _ = fs::remove_dir_all(&p);
+            fs::create_dir(&p).expect("folder");
+            let s = sicherheit_von(&p);
+            let eigen = eigene_sid().expect("sid");
+            let sid_text = |b: &[u8]| {
+                use std::fmt::Write as _;
+                b.iter().fold(String::new(), |mut text, x| {
+                    let _ = write!(text, "{x:02x}");
+                    text
+                })
+            };
+            println!(
+                "W-O1 owner={} own={} protected={} list={:?}",
+                s.besitzer.as_deref().map_or_else(String::new, sid_text),
+                sid_text(&eigen),
+                s.geschuetzt,
+                s.eintraege.as_ref().map(|l| l
+                    .iter()
+                    .map(|e| (
+                        e.typ,
+                        e.flags,
+                        format!("{:x}", e.maske),
+                        e.sid.as_deref().map(sid_text)
+                    ))
+                    .collect::<Vec<_>>())
+            );
+            assert!(
+                ordner_liste_gut(&s, &eigen),
+                "the folder of the standard library is safe by the rule"
+            );
+            let _ = fs::remove_dir_all(&p);
+        }
+    }
+}
+
+pub(crate) use arbeitskopie::arbeitskopie_anwenden;
+
 /// Reading and searching the working folder under Windows (contract `dienst`, "Nachtrag 29.11.2026: L9 unter Windows"), with the
 /// same answers, reasons and limits as `arbeitsordner_fs.rs` under Unix.
 ///
@@ -6381,7 +7826,7 @@ mod l9 {
     use super::{
         FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandleEx, SYNCHRONIZE,
+        FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandleEx, NeuEigen, SYNCHRONIZE,
     };
     use crate::arbeitsordner::{
         Art, Eintrag, Grenzen, Inhalt, NICHT_LESBAR, PFAD_AUSSERHALB, PFAD_UNGUELTIG, Suche,
@@ -6390,15 +7835,24 @@ mod l9 {
 
     const FILE_READ_DATA: u32 = 0x0001;
     const FILE_TRAVERSE: u32 = 0x0020;
-    const TEILEN: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    pub(super) const TEILEN: u32 = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
     /// `CreateDisposition` of `NtCreateFile`: open what exists, never make anything.
-    const FILE_OPEN: u32 = 1;
-    const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
+    pub(super) const FILE_OPEN: u32 = 1;
+    /// `CreateDisposition` of `NtCreateFile`: make a new file, fail when the name exists.
+    pub(super) const FILE_CREATE: u32 = 2;
+    pub(super) const FILE_DIRECTORY_FILE: u32 = 0x0000_0001;
     const FILE_SYNCHRONOUS_IO_NONALERT: u32 = 0x0000_0020;
-    const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
+    pub(super) const FILE_NON_DIRECTORY_FILE: u32 = 0x0000_0040;
     const FILE_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     const OBJ_CASE_INSENSITIVE: u32 = 0x40;
-    const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
+    pub(super) const FILE_ATTRIBUTE_DEVICE: u32 = 0x40;
+    /// `STATUS_OBJECT_NAME_NOT_FOUND` and `STATUS_OBJECT_PATH_NOT_FOUND` of `NtCreateFile` (the status as an `i32`).
+    pub(super) const STATUS_NAME_FEHLT: i32 = 0xC000_0034_u32.cast_signed();
+    pub(super) const STATUS_PFAD_FEHLT: i32 = 0xC000_003A_u32.cast_signed();
+    /// `STATUS_INVALID_PARAMETER`: a name too long for a `UNICODE_STRING`, never sent to the system.
+    const STATUS_PARAMETER: i32 = 0xC000_000D_u32.cast_signed();
+    /// `STATUS_UNSUCCESSFUL`: a success status without a handle.
+    const STATUS_FEHLGESCHLAGEN: i32 = 0xC000_0001_u32.cast_signed();
     /// `FileIdBothDirectoryInfo` and `FileIdBothDirectoryRestartInfo` of `GetFileInformationByHandleEx`.
     const VERZEICHNIS_WEITER: i32 = 10;
     const VERZEICHNIS_ANFANG: i32 = 11;
@@ -6443,23 +7897,23 @@ mod l9 {
     /// `BY_HANDLE_FILE_INFORMATION`.
     #[repr(C)]
     #[derive(Default, Clone, Copy)]
-    struct DateiInfo {
-        attribute: u32,
+    pub(super) struct DateiInfo {
+        pub(super) attribute: u32,
         zeiten: [u32; 6],
-        volume: u32,
+        pub(super) volume: u32,
         groesse_hoch: u32,
         groesse_tief: u32,
-        links: u32,
-        index_hoch: u32,
-        index_tief: u32,
+        pub(super) links: u32,
+        pub(super) index_hoch: u32,
+        pub(super) index_tief: u32,
     }
 
     impl DateiInfo {
-        fn reparse(&self) -> bool {
+        pub(super) fn reparse(&self) -> bool {
             self.attribute & FILE_ATTRIBUTE_REPARSE_POINT != 0
         }
 
-        fn ordner(&self) -> bool {
+        pub(super) fn ordner(&self) -> bool {
             self.attribute & FILE_ATTRIBUTE_DIRECTORY != 0
         }
 
@@ -6482,6 +7936,13 @@ mod l9 {
             optionen: u32,
             ea: *const c_void,
             ea_laenge: u32,
+        ) -> i32;
+        fn NtSetInformationFile(
+            griff: *mut c_void,
+            status: *mut IoStatus,
+            info: *const c_void,
+            laenge: u32,
+            klasse: i32,
         ) -> i32;
     }
 
@@ -6509,7 +7970,7 @@ mod l9 {
         info: DateiInfo,
     }
 
-    fn info_von(h: &OwnedHandle) -> Option<DateiInfo> {
+    pub(super) fn info_von(h: &OwnedHandle) -> Option<DateiInfo> {
         let mut info = DateiInfo::default();
         // SAFETY: `h` is a valid handle with FILE_READ_ATTRIBUTES; `info` has the layout of `BY_HANDLE_FILE_INFORMATION` and lives
         // for the call.
@@ -6525,18 +7986,42 @@ mod l9 {
         zugriff: u32,
         optionen: u32,
     ) -> Option<OwnedHandle> {
-        let laenge = u16::try_from(name.len().checked_mul(2)?).ok()?;
+        nt_oeffnen(wurzel, name, zugriff, TEILEN, FILE_OPEN, optionen, None).ok()
+    }
+
+    /// The call of `NtCreateFile` behind [`oeffnen`]: the member `name` (UTF-16; empty: `wurzel` itself once more) relative to the
+    /// handle `wurzel`, with the access `zugriff`, the sharing `teilen`, the disposition `anlage` ([`FILE_OPEN`] or [`FILE_CREATE`])
+    /// and the options `optionen`; a reparse point at the member is never followed, and the handle is synchronous. With `neu` a file
+    /// that is made gets the owner and the list of [`NeuEigen`] at its making, never the inherited list of the folder. The `Err` is the
+    /// status of the system, so that a missing name can be told from a refusal.
+    pub(super) fn nt_oeffnen(
+        wurzel: &OwnedHandle,
+        name: &[u16],
+        zugriff: u32,
+        teilen: u32,
+        anlage: u32,
+        optionen: u32,
+        neu: Option<&NeuEigen>,
+    ) -> Result<OwnedHandle, i32> {
+        let laenge = name
+            .len()
+            .checked_mul(2)
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or(STATUS_PARAMETER)?;
         let text = NameNt {
             laenge,
             max: laenge,
             puffer: name.as_ptr(),
         };
+        let beschreibung = neu.map(NeuEigen::beschreibung);
         let attribute = ObjektAttribute {
-            laenge: u32::try_from(size_of::<ObjektAttribute>()).ok()?,
+            laenge: u32::try_from(size_of::<ObjektAttribute>()).map_err(|_| STATUS_PARAMETER)?,
             wurzel: wurzel.as_raw_handle(),
             name: &raw const text,
             attribute: OBJ_CASE_INSENSITIVE,
-            sicherheit: std::ptr::null(),
+            sicherheit: beschreibung
+                .as_ref()
+                .map_or(std::ptr::null(), |b| std::ptr::from_ref(b).cast()),
             qos: std::ptr::null(),
         };
         let mut griff: *mut c_void = std::ptr::null_mut();
@@ -6545,7 +8030,10 @@ mod l9 {
             information: 0,
         };
         // SAFETY: `attribute` names the valid handle `wurzel` and `text`, whose buffer holds `laenge` bytes of `name`; all of them,
-        // `griff` and `status` live for the call. FILE_OPEN never makes a file; no extended attributes are passed.
+        // `griff` and `status` live for the call. Its descriptor is null or `beschreibung`, an absolute `SECURITY_DESCRIPTOR` whose
+        // owner and list point into `neu`, which outlives the call; the system copies them. `anlage` is one of the two dispositions of
+        // this file: `FILE_OPEN` makes nothing, `FILE_CREATE` makes a file only where the name does not exist; no extended attributes
+        // are passed.
         let rc = unsafe {
             NtCreateFile(
                 &raw mut griff,
@@ -6554,18 +8042,18 @@ mod l9 {
                 &raw mut status,
                 std::ptr::null(),
                 0,
-                TEILEN,
-                FILE_OPEN,
+                teilen,
+                anlage,
                 optionen | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
                 std::ptr::null(),
                 0,
             )
         };
         if !ist_griff(rc, griff) {
-            return None;
+            return Err(if rc < 0 { rc } else { STATUS_FEHLGESCHLAGEN });
         }
         // SAFETY: `NtCreateFile` succeeded and returned a new handle that nothing else owns or closes.
-        Some(unsafe { OwnedHandle::from_raw_handle(griff) })
+        Ok(unsafe { OwnedHandle::from_raw_handle(griff) })
     }
 
     /// Whether a call of `NtCreateFile` that ended with the status `rc` gave the handle `griff`: only a success (`NT_SUCCESS`, status
@@ -6575,10 +8063,46 @@ mod l9 {
         rc >= 0 && !griff.is_null()
     }
 
+    /// `FileRenameInformationEx` of `NtSetInformationFile` (a value of `FILE_INFORMATION_CLASS`).
+    pub(super) const FILE_RENAME_INFORMATION_EX: i32 = 65;
+
+    /// The call of `NtSetInformationFile` behind the rename of the working copy: the class `klasse` with the first `groesse` bytes of
+    /// `puffer` at the handle `griff`, which [`nt_oeffnen`] made synchronous. The system takes the name of a rename buffer as given,
+    /// relative to the handle in the buffer; `SetFileInformationByHandle` instead makes a full path of the current folder out of a
+    /// name before it calls the system, so a name relative to the held folder fails there. The `Err` is the status of the system.
+    pub(super) fn nt_info_setzen(
+        griff: &impl AsRawHandle,
+        klasse: i32,
+        puffer: &[u64],
+        groesse: u32,
+    ) -> Result<(), i32> {
+        let passt = usize::try_from(groesse)
+            .is_ok_and(|g| puffer.len().checked_mul(8).is_some_and(|n| g <= n));
+        if !passt {
+            return Err(STATUS_PARAMETER);
+        }
+        let mut status = IoStatus {
+            status: 0,
+            information: 0,
+        };
+        // SAFETY: `griff` is a valid handle; `puffer` holds at least `groesse` bytes (checked above), is aligned to 8 and lives for the
+        // call, as does `status`; the system only reads the buffer.
+        let rc = unsafe {
+            NtSetInformationFile(
+                griff.as_raw_handle(),
+                &raw mut status,
+                puffer.as_ptr().cast(),
+                groesse,
+                klasse,
+            )
+        };
+        if rc < 0 { Err(rc) } else { Ok(()) }
+    }
+
     /// The member check of the file part under Windows: one plain name (`loeschen::name_gut`), and no `\`, no `:`, no `.` or space
     /// at the end and no device name after the shared rule `winpfad::ist_geraet` (`CON`, `NUL`, `COM1` to `COM9`, `COM¹` to
     /// `COM³`, `CONIN$`, `CONOUT$` and the others, also with an extension).
-    fn glied_gut(glied: &str) -> bool {
+    pub(super) fn glied_gut(glied: &str) -> bool {
         if !crate::loeschen::name_gut(glied)
             || glied.contains(['\\', ':'])
             || glied.ends_with(['.', ' '])
