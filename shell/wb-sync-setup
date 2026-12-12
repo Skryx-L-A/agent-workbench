@@ -258,6 +258,9 @@ FILES=(
   # wb-konto (Z2b Zug 2, 16.11.2026): die Kontextwache ruft es auf beiden Maschinen (wechsel, budget, fortsetzen);
   # ausserhalb des Mac wechselt es nicht, sondern meldet nur und merkt die Fortsetzung nach dem Reset vor.
   ".local/bin/wb-konto"
+  # wb-gegenlesen-frei (task, 12.12.2026): werkzeugloses Gegenlesen durch ein freies opencode-Modell,
+  # auf beiden Maschinen wie die Startwege der freien Modelle.
+  ".local/bin/wb-gegenlesen-frei"
   # Die Python-Fassung des Medien-Guards. Nur die .sh-Fassung stand hier, obwohl
   # test-guard-parity2.sh die beiden GEGENEINANDER prueft: auf peer fehlte die .py-Datei,
   # und der Vergleich verglich elf von fuenfzehn Faellen gegen "Datei nicht gefunden".

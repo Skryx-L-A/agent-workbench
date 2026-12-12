@@ -1450,9 +1450,14 @@
       "command": "opencode",
       "modelSwitch": null,
       "args": [
-        "--model",
-        "{model}"
+        "--standalone"
       ],
+      "env": {
+        "OPENCODE_CONFIG_CONTENT": "{\"model\":\"{model}\"}"
+      },
+      "serverKind": true,
+      "serverKindNotiz": "gemessen 2026-12-12 mit opencode 2.3.2: mit --standalone laeuft der Server als direktes Kind der TUI ('opencode.exe serve --stdio --port 0'), und das Inbox-Plugin meldet die PID dieses Kindes an. wb-inbox nimmt diese Anmeldung nur an, weil dieser Eintrag serverKind traegt: direktes Kind, dasselbe Programm. Andere Harnesses tragen das Feld nicht (bei pi waere ein exec-tes 'pi' aus dem Bash-Werkzeug ein solches Kind).",
+      "argsNotiz": "gemessen 2026-12-12 mit opencode 2.3.2: die TUI kennt kein --model mehr ('ERROR Unrecognized flag: --model in command opencode', Pane starb vor der Zustellung). Das Modell kommt ueber OPENCODE_CONFIG_CONTENT; das wirkt nur mit --standalone (privater Server, Kind des Panes). Ohne --standalone haengt sich die TUI an den Hintergrunddienst 'opencode serve --service', der weder diese Variable noch WB_HARNESS_MODEL des Panes sieht. Statuszeile im Test: 'Build auto · DeepSeek V4.1 Flash Free OpenCode'.",
       "cwdMode": "cd",
       "effort": {
         "style": "none",
@@ -4907,6 +4912,223 @@
       "goodFor": "⚠ 2026-08-08 GEMESSEN: bleibt nur lokal, SOLANGE ~/.config/opencode/opencode.json den Provider 'ollama' mit diesem Modell deklariert. Fehlt der Eintrag, startet opencode STILL sein eigenes Cloud-Modell (gemessen: 'Big Pickle · OpenCode Zen') statt zu scheitern — vor einem DSGVO-Auftrag also die unterste Kastenzeile im Pane lesen, sie nennt Modell und Provider. Absendung eines Auftrags bleibt unbelegt (kein promptPattern moeglich, siehe harness.probe). Lokale Spur mit freier Providerwahl und Auto-Kompaktierung fuer lange Sitzungen.",
       "enabled": true,
       "notFor": "Recherche im Web; und ohne Provider-Konfiguration startet nur die TUI."
+    },
+    {
+      "id": "opencode-opencode-deepseek-v4-1-flash-free",
+      "label": "opencode/deepseek-v4.1-flash-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/deepseek-v4.1-flash-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "A",
+      "datenKlasseNotiz": "Datenbedingung der freien OpenCode-Modelle, Quelle regeln/vergabe.md 3d (12.12.2026): A trainiert nicht, B nutzt Eingaben zum Training oder protokolliert sie und bekommt bis zur freigegebenen Abschottung nichts. Fehlt das Feld oder ist es unbekannt, gilt das Modell als gesperrt (wb-gegenlesen-frei). Die Eintraege stehen sonst gleich wie die automatisch erkannten (source auto), damit der additive Nachzug nur datenKlasse ergaenzt."
+    },
+    {
+      "id": "opencode-opencode-hy4-flash-free",
+      "label": "opencode/hy4-flash-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/hy4-flash-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "A"
+    },
+    {
+      "id": "opencode-opencode-muse-ember-1-1-free",
+      "label": "opencode/muse-ember-1.1-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/muse-ember-1.1-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "A"
+    },
+    {
+      "id": "opencode-opencode-subq-savant-1-4-free",
+      "label": "opencode/subq-savant-1.4-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/subq-savant-1.4-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "A"
+    },
+    {
+      "id": "opencode-opencode-mimo-v2-6-flash-free",
+      "label": "opencode/mimo-v2.6-flash-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/mimo-v2.6-flash-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "A"
+    },
+    {
+      "id": "opencode-opencode-big-pickle",
+      "label": "opencode/big-pickle",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/big-pickle",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-tidepool-alpha-free",
+      "label": "opencode/tidepool-alpha-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/tidepool-alpha-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-seaglass-alpha-free",
+      "label": "opencode/seaglass-alpha-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/seaglass-alpha-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-iceman-free",
+      "label": "opencode/iceman-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/iceman-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-flint-v1-1-free",
+      "label": "opencode/flint-v1.1-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/flint-v1.1-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-nemotron-3-5-lightning-free",
+      "label": "opencode/nemotron-3.5-lightning-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/nemotron-3.5-lightning-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
+    },
+    {
+      "id": "opencode-opencode-nemotron-3-5-super-vl-free",
+      "label": "opencode/nemotron-3.5-super-vl-free",
+      "harness": "opencode",
+      "provider": "opencode-zen",
+      "modelRef": "opencode/nemotron-3.5-super-vl-free",
+      "roles": [
+        "worker",
+        "orchestrator"
+      ],
+      "machines": [
+        "mac",
+        "peer"
+      ],
+      "enabled": true,
+      "supportsEffort": false,
+      "datenKlasse": "B"
     },
     {
       "id": "agy-gemini-pro",

@@ -1413,6 +1413,59 @@ def harness_prozess_im_pane(pane_pid, harnesses):
     return None
 
 
+def _programm_echt(wort):
+    """Echter Pfad eines Programmworts (absolut oder ueber PATH), sonst ''."""
+    if not wort:
+        return ""
+    pfad = wort if os.sep in wort else (shutil.which(wort) or "")
+    return os.path.realpath(pfad) if pfad and os.path.isfile(pfad) else ""
+
+
+def _ps_eintrag(pid):
+    """(ppid, befehlszeile) eines Prozesses, sonst None."""
+    try:
+        r = subprocess.run([PS_BIN, "-o", "ppid=", "-o", "command=", "-p", str(pid)],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    teile = r.stdout.strip().split(None, 1)
+    if r.returncode != 0 or not teile or not teile[0].isdigit():
+        return None
+    return int(teile[0]), (teile[1] if len(teile) > 1 else "")
+
+
+def eigener_server_des_harness(kind_pid, harness_pid, harness, harnesses):
+    """True, wenn kind_pid der eigene Server des Harness-Prozesses ist: ein DIREKTES Kind
+    von harness_pid, das dasselbe Programm ausfuehrt.
+
+    Anlass (12.12.2026, opencode 2.3.2): Mit --standalone startet die TUI ihren Server als
+    Kind ('opencode.exe serve --stdio --port 0'), und das Inbox-Plugin laeuft in diesem
+    Kind. Seine Anmeldung traegt deshalb die PID des Kindes, nicht die der TUI; ohne diese
+    Ausnahme meldete wb-inbox 'Datei-Inbox-PID ... ist nicht der oberste Harness-Prozess'
+    und kein opencode-Worker bekam seinen Auftrag. Die Pruefung bleibt eng: nur das
+    direkte Kind, nur dasselbe Programm (echter Pfad), nur das Programm des erkannten
+    Harness. Ein Kind mit anderem Programm (eine verschachtelte Sitzung, ein Werkzeug)
+    bleibt unbelegbar.
+
+    Nur fuer einen Harness, dessen Registry-Eintrag ausdruecklich "serverKind": true
+    traegt (Auflage des Orchestrators, 12.12.2026). Grund: bei pi startet das
+    Bash-Werkzeug Kinder ueber bash -c, und bash ersetzt sich bei einem einzelnen
+    Befehl per exec -- ein 'pi ...' aus dem Werkzeug waere ein direktes Kind mit
+    demselben Programm, also eine verschachtelte Sitzung als Empfaenger."""
+    eintrag = harnesses.get(harness) or {}
+    if eintrag.get("serverKind") is not True:
+        return False
+    befehl = os.path.basename(str(eintrag.get("command") or ""))
+    oben, kind = _ps_eintrag(harness_pid), _ps_eintrag(kind_pid)
+    if not befehl or not oben or not kind or kind[0] != harness_pid:
+        return False
+    oben_prog = next((_programm_echt(w) for w in oben[1].split()[:2]
+                      if os.path.basename(w) == befehl), "")
+    if not oben_prog:
+        return False
+    return any(_programm_echt(w) == oben_prog for w in kind[1].split()[:2])
+
+
 # ── Datei-Inbox ─────────────────────────────────────────────────────────────
 
 
@@ -2108,7 +2161,9 @@ def empfaenger(pane):
                 "status": d.get("status", ""), "id": d.get("sessionId", ""), "harness": "claude"}
     r = datei_empfaenger(pane, pane_pid, oberste_pid)
     if r:
-        if r["pid"] != oberste_pid:
+        if r["pid"] != oberste_pid and not (
+                prozess_harness and eigener_server_des_harness(
+                    r["pid"], oberste_pid, prozess_harness, harnesses)):
             return {"weg": "", "harness": beobachtet or str(r.get("harness", "")),
                     "grund": "Datei-Inbox-PID %d ist nicht der oberste Harness-Prozess "
                              "im Pane (PID %d). Empfaenger nicht belegbar." % (

@@ -369,6 +369,25 @@ def statuszeile(d):
     return d.get("konto_quelle") == "statuszeile"
 
 
+# VORFALL 11.12. (the maintainers): Eine Sitzung (3640c2c0) meldete 90 % um 02:18Z und schwieg; zwoelf Sitzungen meldeten bis
+# 03:08Z 12 bis 20 %, gleiche Woche. stand() nahm das Maximum ueber alle Zeilen des Fensters, also die 90 %: zwei Panes
+# wechselten auf klein. Ein Wochenwert steigt innerhalb eines Fensters nicht; eine Statuszeile, die mehr als STATUS_BAND_S
+# aelter als die juengste Zeile des Fensters ist, ist ueberholt. Messungen zaehlen unveraendert.
+STATUS_BAND_S = 600
+
+
+def statusband(zeilen):
+    """Die Zeilen aus zeilen, ohne Statuszeilen, die mehr als STATUS_BAND_S aelter als die juengste Zeile mit lesbarer Zeit
+    sind. Zeilen ohne lesbare Zeit bleiben unveraendert."""
+    zeiten = [epoch_aus(d.get("ts")) for d in zeilen]
+    zeiten = [z for z in zeiten if z is not None]
+    if not zeiten:
+        return zeilen
+    untergrenze = max(zeiten) - STATUS_BAND_S
+    return [d for d in zeilen if not statuszeile(d) or epoch_aus(d.get("ts")) is None
+            or epoch_aus(d.get("ts")) >= untergrenze]
+
+
 def transkript_mtime(sid):
     """Schreibzeit (epoch) des Gespraechsprotokolls der Sitzung, None wenn es fehlt oder nicht lesbar ist.
     Gesucht wird wie bei den Transkript-Helfern: CLAUDE_CONFIG_DIR oder ~/.claude, projects/*/<sid>.jsonl. Beide Konten
@@ -612,6 +631,7 @@ def stand(k, name, t):
             if alt_nach_wechsel:
                 erg["grund"] += ", %d Statuszeile(n) ohne Antwort nach dem Wechsel zaehlen nicht" % alt_nach_wechsel
         return erg
+    im_fenster = statusband(im_fenster)   # VORFALL 11.12.: alte Statuszeilen ueber das Band hinaus zaehlen nicht
     seven = max(float(d["seven_day_pct"]) for d in im_fenster)
     juengste = max(im_fenster, key=lambda d: (epoch_aus(d.get("ts")) or float("-inf"), d["_nr"]))
     ts = epoch_aus(juengste.get("ts"))
@@ -626,6 +646,7 @@ def stand(k, name, t):
     fuenf_zeilen = [d for d in im_fenster
                     if fenster5 and isinstance(d.get("five_hour_pct"), (int, float))
                     and (epoch_aus(d.get("five_hour_resets_at")) or 0) > t]
+    fuenf_zeilen = statusband(fuenf_zeilen)   # VORFALL 11.12.: dasselbe Band fuer das 5h-Fenster
     if not fenster5:
         five = None   # Konto ohne 5h-Fenster: nichts gemessen, nichts zu pruefen (nie 0, das hiesse "Fenster offen, 0 %")
     elif fuenf_zeilen:

@@ -4599,6 +4599,28 @@ def cmd_binden(a, cfg, maschine):
     return EXIT_OK
 
 
+# ZUG-VORRANG (Zusatzauftrag 11.12.2026): vorrang stellte einen Eintrag ganz nach vorn, auch vor wartende Zuege;
+# ein Zug rutschte so hinter Spurlaeufe. Ein Zug-Eintrag traegt im Zweck die Marke "[zug wb/zug-<zweig>]", die das
+# Zugwerkzeug beim Anstellen setzt (Vorgabe des Orchestrators; keine eigene Marke der Tafel). "wb/zug-" ohne die
+# Klammerform zaehlt nicht. vorrang stellt jeden Eintrag hinter die Wartenden, die vorn schon dran sind, und hinter den
+# Block der Zuege, der vorn in der Schlange steht; ein Zug, der selbst vorrang bekommt, reiht sich am Ende dieses Blocks
+# ein und steht damit vor jedem vorgezogenen Spureintrag. Grenze: Der Zweck ist Text des Anstellenden. Ein Eintrag mit
+# der Marke wirkt aber erst, wenn er vorn steht, und dahin bringt ihn nur vorrang (Orchestratoren, Mensch).
+ZUG_MARKE = "[zug wb/zug-"
+
+
+def ist_zug_eintrag(q):
+    return ZUG_MARKE in str(q.get("zweck") or "")
+
+
+def vorrang_stelle(schlange):
+    """Index, an den vorrang einen Eintrag setzt: hinter die vorderen Eintraege, die dran sind oder Zuege sind."""
+    i = 0
+    while i < len(schlange) and (schlange[i].get("dran_bis") or ist_zug_eintrag(schlange[i])):
+        i += 1
+    return i
+
+
 def cmd_vorrang(a, cfg, maschine):
     """Einen Wartenden nach vorn holen: Orchestratoren und der Mensch jeden, ein Wartender sich
     selbst, wenn seine --art auf dem Platz unter 'selbst_vorrang_arten' steht (frage-an-person-1:
@@ -4606,7 +4628,7 @@ def cmd_vorrang(a, cfg, maschine):
     if not (a.grund or "").strip():
         fehler("--grund fehlt.")
     me = ich(0)
-    abbruch, treffer = None, []
+    abbruch, treffer, stelle = None, [], 0
     with sperre():
         z, nachrichten, _ = sitzung(cfg, maschine)
         treffer = [(n, q) for n, s in z["schlangen"].items() for q in s if q.get("id") == a.eintrag]
@@ -4623,8 +4645,9 @@ def cmd_vorrang(a, cfg, maschine):
                                              if p.get("selbst_vorrang_arten") else ""))
             else:
                 schlange = [x for x in z["schlangen"][n] if x.get("id") != q["id"]]
-                # Wer schon dran ist, behaelt seine Annahmefrist; vorgezogen wird davor nicht.
-                stelle = len([x for x in schlange if x.get("dran_bis")])
+                # Wer schon dran ist, behaelt seine Annahmefrist; vorgezogen wird davor nicht. Zuege vorn bleiben vorn
+                # (ZUG-VORRANG oben).
+                stelle = vorrang_stelle(schlange)
                 q["vorrang"] = {"grund": a.grund.strip(), "durch": halter_text(me),
                                 "zeit_iso": bausteine().iso(jetzt()), "selbst": bool(selbst)}
                 schlange.insert(stelle, q)
@@ -4639,7 +4662,7 @@ def cmd_vorrang(a, cfg, maschine):
     zustellen(nachrichten, me)
     if abbruch:
         fehler(abbruch[1], abbruch[0])
-    gib_aus("Vorrang: %s steht jetzt vorn in der Schlange von %s." % (a.eintrag, treffer[0][0]))
+    gib_aus("Vorrang: %s steht jetzt auf Platz %d in der Schlange von %s." % (a.eintrag, stelle + 1, treffer[0][0]))
     return EXIT_OK
 
 

@@ -2127,6 +2127,70 @@ def _ist_openrouter_frei_ref(ref):
     return bool(ref) and str(ref).endswith(":free")
 
 
+# ── Freie OpenCode-Modelle: eine Spur je Modell plus eine gemeinsame (12.12.2026) ──
+# OpenCode Zen bietet Modelle "for a limited time" kostenlos an (opencode.ai/docs/zen,
+# gelesen 12.12.2026). Muse Ember 1.1 und SubQ Savant 1.4 haben laut Doku "its own daily
+# request limit". Gemessen 12.12.2026: fuenf freie Modelle bekamen binnen 30 s
+# HTTP 429 provider.free-limit mit demselben Rueckfall-Ende, also gilt daneben ein
+# gemeinsames Limit. Deshalb zwei Ebenen: 'spur' nennt die Spur je Modell (die
+# Ein-Worker-Sperre der kostenlosen Spur gilt je Modell, regeln/vergabe.md 3d);
+# 'pruefen' sperrt bei einer Beobachtung auf 'opencode-frei/<modell>' ODER auf der
+# gemeinsamen Spur 'opencode-frei'. Ein 429 free-limit wird auf der gemeinsamen Spur
+# gebucht, ein modelleigenes Limit auf der Spur des Modells.
+# Woran ein freies Modell zu erkennen ist: Referenz 'opencode/<name>' und der Name endet
+# auf '-free' -- ausser 'big-pickle', das ohne Endung frei ist (Preistabelle der Doku).
+OPENCODE_FREI_OHNE_ENDUNG = ("big-pickle",)
+# Gemeinsame Spur aller freien OpenCode-Modelle (Beobachtung 'erschoepft' sperrt alle).
+OPENCODE_FREI_GEMEINSAM = "opencode-frei"
+
+
+def _ist_opencode_frei_ref(ref, provider=None):
+    ref = str(ref or "")
+    if not ref.startswith("opencode/"):
+        return False
+    if provider and provider not in ("opencode-zen", "opencode"):
+        return False
+    name = ref.split("/", 1)[1]
+    return name.endswith("-free") or name in OPENCODE_FREI_OHNE_ENDUNG
+
+
+def opencode_frei_spur(ref):
+    """'opencode/deepseek-v4.1-flash-free' -> 'opencode-frei/deepseek-v4.1-flash-free'."""
+    return "opencode-frei/" + str(ref).split("/", 1)[-1]
+
+
+def opencode_modell_gelistet(ref, frist=20):
+    """(True|False|None, grund): steht ref in `opencode models`? None heisst ungeprueft
+    (Programm fehlt, Fehler, Frist) und sperrt nie (Grundregel 1). Die Liste kommt ohne
+    Netz-Kontingent aus; gemessen 12.12.2026: zwoelf Eintraege 'opencode/...'."""
+    befehl = os.environ.get("WB_KONTINGENT_OPENCODE") or shutil.which("opencode")
+    if not befehl:
+        return None, "opencode nicht im PATH"
+    # opencode 2.3.2 gibt manchmal den eingebauten, alten Katalog aus, bevor der aktuelle
+    # nachgeladen ist (gemessen 12.12.2026). Fehlt das Modell, fragt pruefen deshalb noch
+    # zweimal nach; "fehlt" gilt erst, wenn kein Aufruf es listet.
+    ergebnis = (None, "opencode models: kein Versuch")
+    for versuch in range(3):
+        if versuch:
+            time.sleep(1)
+        try:
+            # --standalone: opencode 2.x startet sonst den Hintergrunddienst (gemessen 12.12.2026:
+            # 1,6 s, kein Dienst, kein Rest). opencode 1.x kennt die Option nicht -> Exit 1 -> None.
+            r = subprocess.run([befehl, "models", "--standalone"], capture_output=True, text=True,
+                               timeout=frist, stdin=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError) as ex:
+            return None, "opencode models: %s" % ex.__class__.__name__
+        if r.returncode != 0:
+            return None, "opencode models: Exit %d" % r.returncode
+        zeilen = {z.strip() for z in r.stdout.splitlines() if z.strip()}
+        if not any(z.startswith("opencode/") for z in zeilen):
+            return None, "opencode models lieferte keine opencode/-Zeile"
+        if ref in zeilen:
+            return True, ""
+        ergebnis = (False, "")
+    return ergebnis
+
+
 def _openrouter_frei_sperre(z):
     """None, wenn noch Luft ist oder nichts bekannt -- sonst die fertige
     Fehlermeldung fuer stderr. Zwei Faelle fuer 'nichts bekannt', beide
@@ -2690,6 +2754,8 @@ def cmd_spur(args):
         spur, klasse = "codex", "kostenlos"
     elif provider == "openrouter" and model_ref.endswith(":free"):
         spur, klasse = "openrouter-frei", "kostenlos"
+    elif _ist_opencode_frei_ref(model_ref, provider):
+        spur, klasse = opencode_frei_spur(model_ref), "kostenlos"
     elif harness == "copilot-cloud" or provider == "github-copilot":
         spur, klasse = "copilot-cloud", "kostenlos"
     elif provider_kind(provider, providers) == "local" or art == "lokal":
@@ -2799,6 +2865,37 @@ def cmd_pruefen(args):
             if sperre:
                 print(sperre, file=sys.stderr)
                 return 3
+        # Freie OpenCode-Modelle (12.12.2026, regeln/vergabe.md 3d): eine Spur je Modell,
+        # gesperrt durch eine Beobachtung ('wb-kontingent erschoepft opencode-frei/<modell>'),
+        # und vor jedem Start die Pruefung, ob das Modell noch in `opencode models` steht --
+        # freie Modelle verschwinden ueber Nacht (Stealth-Fall 27.08.2026).
+        ref_oc = ref_openrouter
+        if _ist_opencode_frei_ref(ref_oc, _provider_von_modell(args.modell, args.harness)):
+            # Gemeinsame Spur zuerst: gemessen 12.12.2026, fuenf freie Modelle bekamen
+            # binnen 30 s HTTP 429 provider.free-limit mit demselben Rueckfall-Ende -- das
+            # Limit gilt fuer alle freien Modelle dieses Zugangs zugleich.
+            spur_oc = OPENCODE_FREI_GEMEINSAM
+            beob_oc = beobachtung_wirksam(z, spur_oc)
+            if beob_oc is None:
+                spur_oc = opencode_frei_spur(ref_oc)
+                beob_oc = beobachtung_wirksam(z, spur_oc)
+            if beob_oc is not None:
+                print("wb-kontingent: Spur '%s' ist laut Beobachtung erschoepft -- kein Start. "
+                      "Wieder frei ab: %s. Quelle: %s. Naechstes Modell der Zeile nehmen "
+                      "(regeln/vergabe.md 3d)."
+                      % (spur_oc, beob_oc.get("faellt_zurueck_am") or "unbekannt",
+                         beob_oc.get("quelle") or "?"), file=sys.stderr)
+                return 3
+            steht, grund = opencode_modell_gelistet(ref_oc)
+            if steht is False:
+                print("wb-kontingent: '%s' steht nicht mehr in `opencode models` -- kein Start. "
+                      "Freie Modelle fallen ohne Vorwarnung weg; naechstes Modell der Zeile "
+                      "nehmen (regeln/vergabe.md 3d)." % ref_oc, file=sys.stderr)
+                return 4
+            if steht is None:
+                print("wb-kontingent: HINWEIS -- ob '%s' noch in `opencode models` steht, ist "
+                      "nicht geprueft (%s); kein Grund zur Sperre." % (ref_oc, grund),
+                      file=sys.stderr)
 
     e = (z.get("harnesses") or {}).get(args.harness)
     if e is None:
