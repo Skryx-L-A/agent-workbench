@@ -3,6 +3,14 @@
 
   wb-gegenlesen-frei <modell> <datei> [--frage "<text>"] [--spur <name>] [--worker <name>]
                      [--frist <sekunden>] [--json]
+  wb-gegenlesen-frei <modell> --nur-probe [--spur <name>] [--worker <name>]
+
+  --nur-probe  Nur die Probe mit dem festen Probetext, ohne Daten (pi-worker vor dem Start eines
+               opencode-Workers mit freiem Modell). Exit 0 heisst: das bestellte Modell hat laut
+               Sitzungsdatenbank geantwortet; 7: nicht; 3, 4, 5, 6 wie unten.
+
+  --spur    Auftraggebende Spur fuer das Log (Workbench, the maintainers); sonst $WB_SPUR, sonst "unbekannt".
+  --worker  Wer ruft; sonst $WB_WORKER_NAME, sonst @wb_worker des eigenen tmux-Panes, sonst "unbekannt".
 
   <modell>  Name aus `opencode models` ohne 'opencode/', etwa deepseek-v4.1-flash-free.
   <datei>   Diff oder Text; '-' liest stdin. Der Inhalt geht als Nachricht an das Modell.
@@ -12,7 +20,8 @@ Ausgabe: die Befunde des Modells auf stdout (Format 'BEFUND: <Stelle> | <Grund>'
 
 Exit: 0 Befunde oder keine, 2 Aufruf falsch, 3 Limit (als erschoepft gebucht), 4 Modell nicht
 in `opencode models`, 5 Modell gesperrt (Klasse B oder unbekannt), 6 Reste nach dem Lauf
-(Prozess oder Datei ausserhalb des Wegwerfordners), 1 sonstiger Fehler.
+(Prozess oder Datei ausserhalb des Wegwerfordners), 7 antwortendes Modell nicht das bestellte oder
+nicht messbar (der Text ging dann nicht hinaus bzw. die Antwort wird verworfen), 1 sonstiger Fehler.
 
 WARUM SO (task Teil 3, Auflagen des Orchestrators vom 12.12.2026):
 - Nie ueber den Hintergrunddienst und nie mit der Standardkonfiguration. Gemessen 12.12.: Ein
@@ -31,7 +40,23 @@ WARUM SO (task Teil 3, Auflagen des Orchestrators vom 12.12.2026):
 - Klasse B (trainiert oder protokolliert) ist gesperrt, bis die Abschottung (Teil 4) freigegeben
   ist: regeln/vergabe.md 3d, "bekommt Klasse B nichts". Die Klasse steht als "datenKlasse" in
   models.default.json; fehlt sie, ist das Modell gesperrt.
-- Ein 429 bucht die gemeinsame Spur 'opencode-frei' mit dem Ende aus retryAfter.
+- Erst Probe, dann Daten (Orchestrator 12.12.2026): Mit dem Modell nur in
+  OPENCODE_CONFIG_CONTENT faellt opencode 2.3.2 bei einem Modell, das im geladenen Katalog fehlt,
+  still auf big-pickle (Klasse B) zurueck (gemessen 03:07:51, session_message). Mit --model endet
+  run dagegen mit "provider.no-route Model unavailable" und ohne Antwort (gemessen 03:13). Darum:
+  run immer mit --model; zuerst eine Probe ohne jedes Datum (PROBE_TEXT) in einer neuen Sitzung;
+  danach liest das Werkzeug aus der Sitzungsdatenbank (session_v2.model und das Modell jeder
+  Antwort in session_message), wer geantwortet hat. Nur wenn es genau das bestellte Modell ist,
+  geht der Text in DIESELBE Sitzung (--session). Danach wird jede Antwort erneut geprueft; eine
+  fremde verwirft das Ergebnis (Exit 7). Hoechstens PROBE_VERSUCHE Starts mit frischem Datenordner.
+- Titel: ohne --title schickt run vorab einen Titelaufruf mit der ersten Nachricht an das
+  Titelmodell (gemessen 12.12. gegen einen lokalen Schein-Provider: zwei Anfragen statt einer).
+  --title setzt den Titel fest, small_model ist zusaetzlich das bestellte Modell.
+- Arbeitsordner mit Zufallsnamen: opencode schickt den Pfad des Arbeitsordners im Systemprompt mit.
+- Ein 429 bucht die gemeinsame Spur 'opencode-frei' mit dem Ende aus retryAfter. Liegt das Ende
+  mehr als 30 min entfernt, gilt es nur dem Modell: dann wird 'opencode-frei/<modell>' mit der
+  vollen Zeit gebucht (Orchestrator 12.12.2026; gemessen 02:01 bis 03:05: 429 bis 00:00 UTC
+  bei deepseek und subq, andere Modelle liefen weiter).
 - Nach jedem Lauf misst das Werkzeug selbst, dass kein Prozess seiner Prozessgruppe und kein
   Prozess mit dem Wegwerfordner in der Befehlszeile uebrig ist; Reste werden beendet (nur
   eigene) und machen das Ergebnis rot (Exit 6).
@@ -46,17 +71,24 @@ import shutil
 import signal
 import subprocess
 import sys
+import secrets
+import sqlite3
 import tempfile
 import time
 
 # Klassen (A trainiert nicht, B trainiert oder protokolliert) stehen je Eintrag als "datenKlasse"
 # in models.default.json (Quelle regeln/vergabe.md 3d). Gelesen wird die Datei neben diesem
 # Werkzeug (im Repo shell/, ausgeliefert daneben). Fehlt das Feld, gilt das Modell als gesperrt.
-MODELLE_DATEI = os.environ.get("WB_GEGENLESEN_MODELLE") or os.path.join(
-    os.path.dirname(os.path.realpath(__file__)), "models.default.json")
+# Bewusst ohne Umgebungsvariable: sonst koennte jeder Aufrufer eine eigene Registry unterschieben,
+# in der ein Klasse-B-Modell als A steht (decision 2026-12-12).
+MODELLE_DATEI = os.path.join(os.path.dirname(os.path.realpath(__file__)), "models.default.json")
 # Gemeinsame Kontingent-Spur aller freien OpenCode-Modelle (gemessen 12.12.2026: fuenf Modelle
 # bekamen binnen 30 s dasselbe Rueckfall-Ende).
 SPUR_GEMEINSAM = "opencode-frei"
+LIMIT_NUR_MODELL_AB_MS = 30 * 60 * 1000
+PROBE_TEXT = "Antworte nur mit OK."
+PROBE_VERSUCHE = 3
+TITEL = "Pruefung"
 
 
 def daten_klasse(modell):
@@ -159,10 +191,10 @@ def dateien_ausserhalb(vorher_wurzeln, kanarien):
     return [k for k in kanarien if os.path.lexists(k)]
 
 
-def log_zeile(modell, spur, worker, ergebnis, minuten, befund):
+def log_zeile(modell, spur, worker, ergebnis, minuten, befund, runden=1):
     jetzt = datetime.datetime.now()
     zeile = "\t".join([jetzt.strftime("%Y-%m-%d"), jetzt.strftime("%H:%M"), spur, worker, modell,
-                       "gegenlesen", ergebnis, "1", "%.1f" % minuten,
+                       "gegenlesen", ergebnis, str(runden), "%.1f" % minuten,
                        befund.replace("\t", " ").replace("\n", " ")[:300]])
     try:
         os.makedirs(os.path.dirname(LOG_TSV), exist_ok=True)
@@ -175,7 +207,10 @@ def log_zeile(modell, spur, worker, ergebnis, minuten, befund):
 def erschoepft_buchen(modell, retry_ms):
     if not os.access(KONTINGENT, os.X_OK):
         return "wb-kontingent fehlt"
-    args = [KONTINGENT, "erschoepft", SPUR_GEMEINSAM,
+    spur = SPUR_GEMEINSAM
+    if isinstance(retry_ms, int) and retry_ms > LIMIT_NUR_MODELL_AB_MS:
+        spur = SPUR_GEMEINSAM + "/" + modell
+    args = [KONTINGENT, "erschoepft", spur,
             "--quelle", "wb-gegenlesen-frei %s: HTTP 429 provider.free-limit bei %s"
             % (datetime.datetime.now().strftime("%Y-%m-%d %H:%M"), modell)]
     if isinstance(retry_ms, int) and retry_ms > 0:
@@ -189,73 +224,16 @@ def erschoepft_buchen(modell, retry_ms):
         return "wb-kontingent: %s" % ex.__class__.__name__
 
 
-def main():
-    ap = argparse.ArgumentParser(prog="wb-gegenlesen-frei", add_help=True)
-    ap.add_argument("modell")
-    ap.add_argument("datei")
-    ap.add_argument("--frage", default="")
-    ap.add_argument("--spur", default=os.environ.get("WB_SPUR", "unbekannt"))
-    ap.add_argument("--worker", default=os.environ.get("WB_WORKER_NAME", "gegenlesen"))
-    ap.add_argument("--frist", type=int, default=600)
-    ap.add_argument("--json", action="store_true")
-    ap.add_argument("--kanarie", action="append", default=[],
-                    help=argparse.SUPPRESS)  # Negativprobe: Pfad, der nach dem Lauf fehlen muss
-    a = ap.parse_args()
-
-    modell = a.modell[len("opencode/"):] if a.modell.startswith("opencode/") else a.modell
-    klasse = daten_klasse(modell)
-    if klasse != "A":
-        log_zeile(modell, a.spur, a.worker, "abgebrochen", 0,
-                  "gesperrt: Klasse %s" % (klasse or "unbekannt"))
-        fehler("'%s' ist gesperrt (Klasse %s). Bis die Abschottung freigegeben ist, liest nur "
-               "Klasse A gegen (regeln/vergabe.md 3d)." % (modell, klasse or "unbekannt"), 5)
-    try:
-        text = sys.stdin.read() if a.datei == "-" else open(a.datei, encoding="utf-8").read()
-    except (OSError, UnicodeError) as ex:
-        fehler("Datei nicht lesbar: %s" % ex, 2)
-    if not text.strip():
-        fehler("leerer Text", 2)
-
-    ordner = tempfile.mkdtemp(prefix="wb-gegenlesen.", dir="/private/tmp" if os.path.isdir("/private/tmp") else None)
-    ordner = os.path.realpath(ordner)
-    arbeit = os.path.join(ordner, "arbeit")
-    for d in ("arbeit", "home", "cfg", "data", "cache", "state"):
-        os.makedirs(os.path.join(ordner, d))
-    konfig = {
-        "$schema": "https://opencode.ai/config.json",
-        "model": "opencode/" + modell,
-        "autoupdate": False, "share": "disabled",
-        "agent": {"gegenlesen": {"mode": "primary",
-                                 "description": "Gegenlesen ohne Werkzeuge",
-                                 "permission": {"*": "ask"}}},
-    }
-    env = {k: v for k, v in os.environ.items() if k in UMGEBUNG_ERLAUBT}
-    env.update({"HOME": os.path.join(ordner, "home"),
-                "XDG_CONFIG_HOME": os.path.join(ordner, "cfg"),
-                "XDG_DATA_HOME": os.path.join(ordner, "data"),
-                "XDG_CACHE_HOME": os.path.join(ordner, "cache"),
-                "XDG_STATE_HOME": os.path.join(ordner, "state"),
-                "OPENCODE_CONFIG_CONTENT": json.dumps(konfig),
-                "OPENCODE_DISABLE_CLAUDE_CODE": "1",
-                "OPENCODE_DISABLE_AUTOUPDATE": "1"})
-
-    steht, grund = modell_gelistet("opencode/" + modell, env)
-    if steht is False:
-        log_zeile(modell, a.spur, a.worker, "abgebrochen", 0, "nicht in opencode models")
-        shutil.rmtree(ordner, ignore_errors=True)
-        fehler("'opencode/%s' steht nicht in `opencode models`." % modell, 4)
-
-    nachricht = ANWEISUNG + ("\nFrage dazu: %s\n" % a.frage if a.frage else "") + \
-        "\n----- Anfang des Textes -----\n" + text + "\n----- Ende des Textes -----\n"
+def opencode_lauf(extra, nachricht, arbeit, env, ordner, frist):
+    """Ein `opencode run --standalone` mit Restepruefung. Liefert ein dict mit Ausgabe und Befunden."""
     t0 = time.time()
-    p = subprocess.Popen([OPENCODE, "run", "--standalone", "--agent", "gegenlesen",
-                          "--format", "json", nachricht],
+    p = subprocess.Popen([OPENCODE, "run", "--standalone"] + extra + ["--format", "json", nachricht],
                          cwd=arbeit, env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          start_new_session=True)
     abgelaufen, uebrig_bei_frist, haupt_lebte = False, [], False
     try:
-        out, err = p.communicate(timeout=a.frist)
+        out, _err = p.communicate(timeout=frist)
     except subprocess.TimeoutExpired:
         # Frist um: festhalten, was lebt (auch ein Kind, das die Ausgabe offen haelt), dann beenden.
         abgelaufen = True
@@ -265,7 +243,7 @@ def main():
             os.killpg(p.pid, signal.SIGTERM)
         except OSError:
             pass
-        out, err = p.communicate()
+        out, _err = p.communicate()
     dauer = time.time() - t0
 
     # Reste: eigene Prozessgruppe und alles mit dem Wegwerfordner in der Befehlszeile.
@@ -275,9 +253,9 @@ def main():
         if not uebrig:
             break
         time.sleep(0.5)
-    beendet = []
+    beendet, uebrig_danach = [], []
     if uebrig:
-        for pid, cmd in uebrig:
+        for pid, _cmd in uebrig:
             try:
                 os.kill(pid, signal.SIGTERM)
                 beendet.append(pid)
@@ -285,9 +263,9 @@ def main():
                 pass
         time.sleep(1)
         uebrig_danach = reste(p.pid, ordner)
-    else:
-        uebrig_danach = []
-    kanarien = dateien_ausserhalb(None, a.kanarie)
+    if abgelaufen and not haupt_lebte and uebrig_bei_frist and not uebrig:
+        # opencode selbst war fertig, ein Kind hielt die Ausgabe offen: das ist ein Rest.
+        uebrig = [(pid, c) for pid, c in uebrig_bei_frist if pid != p.pid]
 
     texte, fehlerliste, werkzeuge, tok = [], [], [], {"input": 0, "output": 0}
     for z in (out or "").splitlines():
@@ -310,29 +288,220 @@ def main():
             fehlerliste.append({"typ": f.get("type"), "status": f.get("status"),
                                 "retryAfterMs": f.get("retryAfterMs"),
                                 "text": (f.get("message") or "")[:200]})
-    antwort = "\n".join(texte).strip()
-    befunde = [z.strip() for z in antwort.splitlines() if z.strip().upper().startswith("BEFUND")]
-    ausgefuehrt = [w for w in werkzeuge if w.get("status") not in ("error",)]
     limit = next((f for f in fehlerliste if f.get("status") == 429
                   or "limit" in (f.get("typ") or "")), None)
+    return {"rc": p.returncode, "dauer": dauer, "abgelaufen": abgelaufen, "antwort": "\n".join(texte).strip(),
+            "fehler": fehlerliste, "werkzeuge": werkzeuge, "tok": tok, "limit": limit,
+            "uebrig": uebrig, "beendet": beendet, "uebrig_danach": uebrig_danach}
 
-    code, ergebnis = 0, ("treffer" if befunde else "leer")
+
+def sitzung_pruefen(db, ref, sitzung=None):
+    """(sitzungs_id, '') wenn die Datenbank genau eine Sitzung mit dem Modell ref zeigt und jede
+    Antwort darin von ref stammt; sonst (None, grund). Nicht lesbar zaehlt als nicht belegt."""
+    if not os.path.isfile(db):
+        return None, "keine Sitzungsdatenbank"
+    try:
+        con = sqlite3.connect("file:%s?mode=ro" % db, uri=True, timeout=5)
+        try:
+            sitzungen = con.execute("select id, model from session_v2").fetchall()
+            antworten = con.execute("select session_id, data from session_message "
+                                    "where type = 'assistant'").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error as ex:
+        return None, "Sitzungsdatenbank nicht lesbar (%s)" % ex.__class__.__name__
+
+    def ref_aus(wert):
+        try:
+            m = json.loads(wert) if isinstance(wert, str) else wert
+        except ValueError:
+            return None
+        if not isinstance(m, dict):
+            return None
+        if isinstance(m.get("model"), dict):
+            m = m["model"]
+        if m.get("providerID") and m.get("id"):
+            return "%s/%s" % (m["providerID"], m["id"])
+        return None
+
+    if len(sitzungen) != 1:
+        return None, "%d Sitzungen statt einer" % len(sitzungen)
+    sid, modell = sitzungen[0]
+    if sitzung and sid != sitzung:
+        return None, "andere Sitzung %s" % sid
+    if ref_aus(modell) != ref:
+        return None, "Sitzungsmodell %s" % (ref_aus(modell) or "unbekannt")
+    eigene = [ref_aus(d) for s, d in antworten if s == sid]
+    if not eigene:
+        return None, "keine Antwort in der Sitzung"
+    fremd = sorted({r or "unbekannt" for r in eigene if r != ref})
+    if fremd:
+        return None, "Antwort von %s" % ", ".join(fremd)
+    return sid, ""
+
+
+def pane_worker():
+    """@wb_worker des eigenen Panes ($TMUX_PANE, nur lesend) oder ''."""
+    pane, tm = os.environ.get("TMUX_PANE", ""), shutil.which("tmux")
+    if not pane or not tm or not os.environ.get("TMUX"):
+        return ""
+    try:
+        r = subprocess.run([tm, "show-options", "-pqv", "-t", pane, "@wb_worker"],
+                           capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="wb-gegenlesen-frei", add_help=True)
+    ap.add_argument("modell")
+    ap.add_argument("datei", nargs="?", default="")
+    ap.add_argument("--nur-probe", action="store_true",
+                    help="nur die Probe ohne Daten (pi-worker vor dem Start eines opencode-Workers): "
+                         "0 = das bestellte Modell hat geantwortet")
+    ap.add_argument("--frage", default="")
+    # Spalten im Log (decision 2026-12-12): Spur = die auftraggebende Spur (Workbench, the maintainers),
+    # Worker = wer ruft. Kein fester Rueckfall wie "gegenlesen": sonst saehe ein Handaufruf wie ein
+    # Worker aus. Keine eigene Variable; @wb_worker setzt pi-worker am Pane und wird nur gelesen.
+    ap.add_argument("--spur", default=os.environ.get("WB_SPUR") or "unbekannt")
+    ap.add_argument("--worker", default=None)
+    ap.add_argument("--frist", type=int, default=600)
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--kanarie", action="append", default=[],
+                    help=argparse.SUPPRESS)  # Negativprobe: Pfad, der nach dem Lauf fehlen muss
+    a = ap.parse_args()
+    if not a.worker:
+        a.worker = os.environ.get("WB_WORKER_NAME") or pane_worker() or "unbekannt"
+
+    modell = a.modell[len("opencode/"):] if a.modell.startswith("opencode/") else a.modell
+    ref = "opencode/" + modell
+    klasse = daten_klasse(modell)
+    if klasse != "A":
+        log_zeile(modell, a.spur, a.worker, "abgebrochen", 0,
+                  "gesperrt: Klasse %s" % (klasse or "unbekannt"))
+        fehler("'%s' ist gesperrt (Klasse %s). Bis die Abschottung freigegeben ist, liest nur "
+               "Klasse A gegen (regeln/vergabe.md 3d)." % (modell, klasse or "unbekannt"), 5)
+    text = ""
+    if not a.nur_probe:
+        if not a.datei:
+            fehler("Datei fehlt (oder --nur-probe)", 2)
+        try:
+            text = sys.stdin.read() if a.datei == "-" else open(a.datei, encoding="utf-8").read()
+        except (OSError, UnicodeError) as ex:
+            fehler("Datei nicht lesbar: %s" % ex, 2)
+        if not text.strip():
+            fehler("leerer Text", 2)
+
+    # Zufallsnamen ohne Spur-, Projekt- oder Benutzernamen: der Pfad des Arbeitsordners steht im
+    # Systemprompt (gemessen 12.12.2026).
+    ordner = tempfile.mkdtemp(prefix="", dir="/private/tmp" if os.path.isdir("/private/tmp") else None)
+    ordner = os.path.realpath(ordner)
+    arbeit = os.path.join(ordner, secrets.token_hex(4))
+    os.makedirs(arbeit)
+    for d in ("home", "cfg", "data", "cache", "state"):
+        os.makedirs(os.path.join(ordner, d))
+    daten = os.path.join(ordner, "data")
+    db = os.path.join(daten, "opencode", "opencode.db")
+    konfig = {
+        "$schema": "https://opencode.ai/config.json",
+        "model": ref, "small_model": ref,
+        "enabled_providers": ["opencode"],
+        "autoupdate": False, "share": "disabled",
+        # Kein Unteragent (Orchestrator 12.12.2026, W3): das Werkzeug "subagent" kann einen Unterauftrag an
+        # ein anderes Modell geben. Gemessen mit 2.3.2: es gilt die LETZTE passende Regel; {"*": "ask"} im
+        # Agenten hebt ein globales deny auf, und {"subagent": "deny", "*": "ask"} bietet das Werkzeug
+        # weiter an. Nur {"*": "ask", "subagent": "deny"} nimmt es aus dem Angebot. Darum diese Reihenfolge.
+        "permission": {"subagent": "deny"},
+        "agent": {"gegenlesen": {"mode": "primary",
+                                 "description": "Gegenlesen ohne Werkzeuge",
+                                 "permission": {"*": "ask", "subagent": "deny"}}},
+    }
+    env = {k: v for k, v in os.environ.items() if k in UMGEBUNG_ERLAUBT}
+    env.update({"HOME": os.path.join(ordner, "home"),
+                "XDG_CONFIG_HOME": os.path.join(ordner, "cfg"),
+                "XDG_DATA_HOME": daten,
+                "XDG_CACHE_HOME": os.path.join(ordner, "cache"),
+                "XDG_STATE_HOME": os.path.join(ordner, "state"),
+                "OPENCODE_CONFIG_CONTENT": json.dumps(konfig),
+                "OPENCODE_DISABLE_CLAUDE_CODE": "1",
+                "OPENCODE_DISABLE_AUTOUPDATE": "1"})
+
+    steht, _grund = modell_gelistet(ref, env)
+    if steht is False:
+        log_zeile(modell, a.spur, a.worker, "abgebrochen", 0, "nicht in opencode models")
+        shutil.rmtree(ordner, ignore_errors=True)
+        fehler("'%s' steht nicht in `opencode models`." % ref, 4)
+
+    nachricht = ANWEISUNG + ("\nFrage dazu: %s\n" % a.frage if a.frage else "") + \
+        "\n----- Anfang des Textes -----\n" + text + "\n----- Ende des Textes -----\n"
+    grund_args = ["--model", ref, "--agent", "gegenlesen"]
+    laeufe, notizen = [], []
+
+    # 1. Probe ohne jedes Datum, hoechstens PROBE_VERSUCHE Starts mit frischem Datenordner.
+    sitzung = None
+    for versuch in range(PROBE_VERSUCHE):
+        if versuch:
+            shutil.rmtree(daten, ignore_errors=True)
+            os.makedirs(daten)
+            time.sleep(1)
+        r = opencode_lauf(grund_args + ["--title", TITEL], PROBE_TEXT, arbeit, env, ordner, min(a.frist, 120))
+        laeufe.append(r)
+        if r["limit"] or r["uebrig"] or r["abgelaufen"]:
+            break
+        sitzung, grund = sitzung_pruefen(db, ref)
+        notizen.append("Probe %d: %s" % (versuch + 1, "geantwortet " + ref if sitzung else grund))
+        if sitzung:
+            break
+
+    # 2. Der Text geht nur nach belegter Probe hinaus, in dieselbe Sitzung.
+    daten_lauf = None
+    if sitzung and not a.nur_probe and not (laeufe[-1]["limit"] or laeufe[-1]["uebrig"]):
+        daten_lauf = opencode_lauf(grund_args + ["--session", sitzung], nachricht, arbeit, env, ordner, a.frist)
+        laeufe.append(daten_lauf)
+        # Auch bei einem Limit pruefen: sonst ginge eine Antwort ungeprueft hinaus (Gegenlese H4, 12.12.2026).
+        belegt, grund = sitzung_pruefen(db, ref, sitzung)
+        notizen.append("Daten: %s" % ("geantwortet " + ref if belegt else grund))
+        if not belegt:
+            daten_lauf["fremd"] = grund
+
+    kanarien = dateien_ausserhalb(None, a.kanarie)
+    uebrig = [x for r in laeufe for x in r["uebrig"]]
+    beendet = [x for r in laeufe for x in r["beendet"]]
+    uebrig_danach = [x for r in laeufe for x in r["uebrig_danach"]]
+    werkzeuge = [w for r in laeufe for w in r["werkzeuge"]]
+    ausgefuehrt = [w for w in werkzeuge if w.get("status") not in ("error",)]
+    fehlerliste = [f for r in laeufe for f in r["fehler"]]
+    limit = next((r["limit"] for r in laeufe if r["limit"]), None)
+    dauer = sum(r["dauer"] for r in laeufe)
+    tok = {"input": sum(r["tok"]["input"] for r in laeufe), "output": sum(r["tok"]["output"] for r in laeufe)}
+    antwort = daten_lauf["antwort"] if daten_lauf and not daten_lauf.get("fremd") else ""
+    befunde = [z.strip() for z in antwort.splitlines() if z.strip().upper().startswith("BEFUND")]
+
+    code, ergebnis = 0, ("probe" if a.nur_probe else "treffer" if befunde else "leer")
     hinweis = ""
     if limit:
         code, ergebnis = 3, "limit"
         hinweis = erschoepft_buchen(modell, limit.get("retryAfterMs"))
-    elif abgelaufen:
+    elif any(r["abgelaufen"] for r in laeufe):
         code, ergebnis = 1, "abgebrochen"
-    elif p.returncode != 0 and not antwort:
+    elif not sitzung or (daten_lauf and daten_lauf.get("fremd")):
+        code, ergebnis = 7, "abgebrochen"
+    elif daten_lauf and daten_lauf["rc"] != 0 and not antwort:
         code, ergebnis = 1, "abgebrochen"
-    if abgelaufen and not haupt_lebte and uebrig_bei_frist and not uebrig:
-        # opencode selbst war fertig, ein Kind hielt die Ausgabe offen: das ist ein Rest.
-        uebrig = [(pid, c) for pid, c in uebrig_bei_frist if pid != p.pid]
     if uebrig or kanarien or ausgefuehrt:
         code, ergebnis = 6, "abgebrochen"
 
     befund_log = "%d Befunde, %.0f s, Werkzeugversuche %d (abgelehnt %d)" % (
         len(befunde), dauer, len(werkzeuge), len(werkzeuge) - len(ausgefuehrt))
+    if notizen:
+        befund_log += ", " + "; ".join(notizen)
+    if a.nur_probe:
+        befund_log += ", nur Probe"
+    elif code == 7 and not daten_lauf:
+        befund_log += ", TEXT NICHT GESENDET"
+    elif code == 7:
+        befund_log += ", ANTWORT VERWORFEN"
     if uebrig:
         befund_log += ", RESTE %d Prozesse (beendet: %s)" % (len(uebrig), beendet)
     if kanarien:
@@ -341,10 +510,11 @@ def main():
         befund_log += ", WERKZEUG AUSGEFUEHRT: %s" % ausgefuehrt
     if fehlerliste:
         befund_log += ", Fehler: " + "; ".join("%s %s" % (f["typ"], f["status"]) for f in fehlerliste)
-    log_zeile(modell, a.spur, a.worker, ergebnis, dauer / 60.0, befund_log)
+    log_zeile(modell, a.spur, a.worker, ergebnis, dauer / 60.0, befund_log, runden=len(laeufe))
 
-    erg = {"modell": "opencode/" + modell, "klasse": klasse, "ergebnis": ergebnis, "exit": code,
+    erg = {"modell": ref, "klasse": klasse, "ergebnis": ergebnis, "exit": code,
            "befunde": befunde, "antwort": antwort, "dauer_s": round(dauer, 1), "token": tok,
+           "laeufe": len(laeufe), "text_gesendet": daten_lauf is not None, "modellbeleg": notizen,
            "werkzeugversuche": werkzeuge, "fehler": fehlerliste,
            "reste": [{"pid": pid, "befehl": c[:200]} for pid, c in uebrig],
            "reste_nach_beenden": [{"pid": pid, "befehl": c[:200]} for pid, c in uebrig_danach],

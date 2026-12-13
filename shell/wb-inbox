@@ -88,6 +88,9 @@ DATEI-INBOX (Protokoll, Version 1). <inbox> ist $WB_INBOX_DIR, sonst
     ueber die API des Harness als Nutzer-Nachricht in die Sitzung: sofort, wenn sie
     untaetig ist (das weckt sie), sonst an der naechsten Zuggrenze;
   * raeumt beim Beenden <pid>.json und <pid>/ ab.
+  * opencode 2 traegt zusaetzlich "modell" {bestellt, status offen|ok|gesperrt, grund}; `sende`
+    stellt dann nur bei "ok" zu, sonst Exit 10 ohne Datei (MODELLSPERRE, 12.12.2026). Eine
+    opencode-Anmeldung ohne das Feld gilt als gesperrt (Exit 10); pi braucht es nicht.
 `sende` akzeptiert eine Anmeldung nur, wenn der Prozess lebt UND unter dem Pane haengt
 (dieselbe Ahnenreihen-Pruefung wie bei Claude, auf dem richtigen tmux-Server, mit
 --pid-Riegel). Anmeldungen toter Prozesse raeumt es weg. Die Nachricht wird unter
@@ -469,6 +472,14 @@ WACHE_MAHNUNG = False
 # 06:21:39-06:21:48 alle fuenf gestoppten Orchestratoren. Eine direkte Zustellung ohne die Option weckt wie bisher.
 NICHT_WECKEN = False
 EXIT_SCHLAEFT = 9
+
+# MODELLSPERRE (opencode 2, decision 2026-12-12): Das opencode-Plugin schreibt den Befund seiner
+# Modellpruefung als "modell" {bestellt, status offen|ok|gesperrt, grund} in die Anmeldung. Nur bei
+# "ok" geht eine Datei in seine Inbox; bei "gesperrt" (fremdes oder nicht messbares Modell) und bei
+# "offen" (noch nicht gemessen) lehnt `sende` laut ab, ohne Datei. Eine opencode-Anmeldung OHNE das
+# Feld (altes Plugin, opencode 1, Rollback) gilt wie "gesperrt" (fail closed, the maintainers); nur
+# andere Harnesses (pi) bleiben ohne das Feld wie bisher.
+EXIT_MODELL_GESPERRT = 10
 
 HIER = os.path.dirname(os.path.realpath(__file__))
 
@@ -2586,6 +2597,22 @@ def cmd_sende(pane, datei):
             return 1
         text = herkunft_kopf(h, text)
         if e["weg"] == "datei":
+            m = e["anmeldung"].get("modell")
+            if e["anmeldung"].get("harness") == "opencode" and not isinstance(m, dict):
+                fehler("NICHT gesendet: die opencode-Anmeldung von pid %s traegt keinen Modellbefund (altes "
+                       "Inbox-Plugin ohne Modellsperre) und gilt als gesperrt. Keine Datei in der Inbox; "
+                       "Plugin erneuern: wb-inbox einrichten opencode." % e["anmeldung"].get("pid"))
+                return EXIT_MODELL_GESPERRT
+            if isinstance(m, dict) and m.get("status") != "ok":
+                if m.get("status") == "gesperrt":
+                    fehler("NICHT gesendet: das Inbox-Plugin von pid %s hat die Zustellung gesperrt (bestellt %s: %s). "
+                           "Keine Datei in der Inbox." % (e["anmeldung"].get("pid"), m.get("bestellt") or "?",
+                                                         m.get("grund") or "ohne Grund"))
+                else:
+                    fehler("NICHT gesendet: das Inbox-Plugin von pid %s hat das Modell noch nicht gemessen "
+                           "(Befund '%s', bestellt %s). Keine Datei in der Inbox; spaeter erneut senden."
+                           % (e["anmeldung"].get("pid"), m.get("status") or "?", m.get("bestellt") or "?"))
+                return EXIT_MODELL_GESPERRT
             return datei_senden(e["anmeldung"], text, klasse, h)
         if e["weg"] == "codex-queue":
             return codex_senden(e["ziel"], text, registry_harnesses(), pane)

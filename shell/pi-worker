@@ -2083,6 +2083,54 @@ elif [ "$ENGINE" = registry ]; then
   [ -n "$RHARNESS" ] && [ -n "$READY_RE" ] || {
     echo "FEHLER: resolve lieferte kein Harness/Ready-Muster fuer '$MODEL' — kein Spawn." >&2; exit 1; }
   TITLE="$RHARNESS:$NAME"
+  # PROBE VOR DEM START (opencode mit freiem Modell, decision 2026-12-12): Faellt das Modell aus dem
+  # geladenen Katalog, antwortet opencode 2.3.2 still mit einem anderen (gemessen: big-pickle,
+  # Klasse B). Bevor ein Pane entsteht, laeuft darum `wb-gegenlesen-frei <modell> --nur-probe`:
+  # fester Probetext ohne Daten, --model und --title, Zufallsordner unter /private/tmp, leeres HOME,
+  # Klassenpruefung (Klasse B gesperrt), Beleg aus der Sitzungsdatenbank, Zeile im Freimodell-Log.
+  # Jedes andere Ergebnis als 0 verhindert den Start (fail closed). PI_WORKER_PROBE_BIN nur fuer Tests.
+  # Zen-Modell: modelRef "opencode/..." ODER eine Kennung, die nach Zen aussieht
+  # (opencode-opencode-*), auch wenn modelRef fehlt oder leer ist (dann traegt resolve die
+  # Kennung als Modell; sie steht als modelRef in keinem Eintrag, also Klasse unbekannt).
+  ZEN_MODELL=""
+  case "$(rfield model)" in opencode/*|opencode-opencode-*) ZEN_MODELL=1 ;; esac
+  case "$MODEL" in opencode-opencode-*) ZEN_MODELL=1 ;; esac
+  if [ "$RHARNESS" = opencode ]; then
+    case "$ZEN_MODELL" in
+      1)
+        # DATENKLASSE (decision 2026-12-12, regeln/vergabe.md 3d): Nur Klasse A startet.
+        # Quelle ist "datenKlasse" in models.default.json NEBEN diesem Skript (realpath), dieselbe
+        # Quelle wie wb-gegenlesen-frei; keine Umgebungsvariable lenkt sie um. Fehlt der Eintrag,
+        # das Feld oder ist es nicht "A": kein Pane, kein Probeaufruf.
+        DATENKLASSE="$(/usr/bin/python3 - "$(dirname "$(/usr/bin/python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")/models.default.json" "$(rfield model)" <<'PY'
+import json, sys
+try:
+    reg = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    print("-"); sys.exit(0)
+k = [m.get("datenKlasse") for m in reg.get("models") or [] if isinstance(m, dict) and m.get("modelRef") == sys.argv[2]]
+print(k[0] if len(k) == 1 and k[0] in ("A", "B") else "-")
+PY
+)"
+        if [ "$DATENKLASSE" != A ]; then
+          echo "FEHLER: '$(rfield model)' ist fuer Worker gesperrt: Datenklasse $([ "$DATENKLASSE" = - ] && echo "unbekannt (kein datenKlasse-Eintrag)" || echo "$DATENKLASSE"). Nur Klasse A startet (regeln/vergabe.md 3d) -- kein Spawn." >&2
+          exit 1
+        fi
+        PROBE_BIN="${PI_WORKER_PROBE_BIN:-$HOME/.local/bin/wb-gegenlesen-frei}"
+        if [ ! -x "$PROBE_BIN" ]; then
+          echo "FEHLER: opencode-Worker mit freiem Modell '$(rfield model)' ohne Probe: $PROBE_BIN fehlt -- kein Spawn." >&2
+          exit 1
+        fi
+        PROBE_AUS="$("$PROBE_BIN" "$(rfield model)" --nur-probe --worker "$NAME" 2>&1)" && PROBE_RC=0 || PROBE_RC=$?
+        if [ "$PROBE_RC" -ne 0 ]; then
+          echo "FEHLER: Probe von '$(rfield model)' nicht bestanden (Exit $PROBE_RC) -- kein Spawn. 7: anderes oder nicht messbares Modell, 5: Klasse B oder unbekannt, 4: nicht im Katalog, 3: Limit." >&2
+          printf '%s\n' "$PROBE_AUS" | tail -3 | sed 's/^/  /' >&2
+          exit 1
+        fi
+        echo "Probe bestanden: $(rfield model) hat laut Sitzungsdatenbank selbst geantwortet."
+        ;;
+    esac
+  fi
   # The pane runs the shim, not the resolved line itself: the API key must never
   # pass through argv or a tmux option, and @wb_cmd stays re-executable (SPEC-V3 A.1).
   CHAT="exec $HOME/.local/bin/wb-harness-run --model $(printf %q "$MODEL") --role worker --effort $(printf %q "$REFFORT") --dir $(printf %q "$WORKDIR") --name $(printf %q "$NAME")"
@@ -3613,6 +3661,132 @@ fi
 ZUSTELLWEG=paste
 submitted=""
 inhalt_beleg=""
+# MODELLPRUEFUNG (2026-10-07). Zweimal lief ein opencode-Worker, der Cline Pass
+# bestellt hatte, still mit dem lokalen ollama/ornith:9b (opencode.log, Sitzungen
+# ses_f084554acffeGPCLATM0WwFez6 am 01.10. und ses_ef017ee78fferYstA5hIXcF26E am
+# 06.10.2026) und lieferte ein erfundenes Ergebnis. Ursache war das Inbox-Plugin:
+# es legt die erste Sitzung ueber den eingebauten Server an, den `--model` der TUI
+# nie erreicht (behoben in shell/inbox/opencode-wb-inbox.ts). Unabhaengig von dieser
+# einen Ursache wird hier GEMESSEN, welches Modell der erste Zug wirklich benutzt:
+# opencode schreibt fuer jeden Aufruf `message=stream providerID=<p> modelID=<m>
+# session.id=<s> small=false` in sein Log, und `message=created id=<s> ...
+# directory=<d>` ordnet die Sitzung diesem Arbeitsordner zu. Weicht das Modell ab,
+# wird der Worker beendet und der Start scheitert laut -- ein falsches Modell, das
+# weiterarbeitet, ist teurer als ein Worker, der gar nicht laeuft. Ist nichts
+# messbar (kein Log, keine Zeile in der Frist), steht das als WARNUNG da; ein
+# fehlender Beleg ist kein Gegenbeleg, aber er wird auch nicht als Pruefung verkauft.
+# Andere Harnesses: bisher keine gemessene Quelle fuer das laufende Modell, daher
+# nur opencode.
+modell_pruefen_opencode() {
+  local log="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/log/opencode.log"
+  /usr/bin/python3 - "$log" "$MODELL_PRUEF_AB" "$WORKDIR" "${PI_WORKER_MODELL_FRIST:-45}" <<'PY'
+import os, re, sys, time
+log, ab, workdir, frist = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+if not os.path.isfile(log):
+    print("offen\tkein opencode-Log unter %s" % log); sys.exit(0)
+def echt(p):
+    try: return os.path.realpath(p)
+    except Exception: return p
+ziel = {workdir, echt(workdir)}
+ts_re = re.compile(r"^timestamp=(\S+)")
+created_re = re.compile(r"message=created id=(ses_\S+) .*?directory=(.*?) path=")
+stream_re = re.compile(r"message=stream providerID=(\S+) modelID=(\S+) session\.id=(ses_\S+) small=false")
+sitzungen = set(); pos = 0; rest = ""
+ende = time.time() + frist
+while True:
+    try:
+        if os.path.getsize(log) < pos: pos = 0; rest = ""
+        with open(log, "r", errors="replace") as f:
+            f.seek(pos); neu = f.read(); pos = f.tell()
+    except OSError:
+        neu = ""
+    zeilen = (rest + neu).split("\n"); rest = zeilen.pop()
+    for z in zeilen:
+        m = created_re.search(z)
+        if m and (m.group(2) in ziel or echt(m.group(2)) in ziel):
+            sitzungen.add(m.group(1)); continue
+        m = stream_re.search(z)
+        if m and m.group(3) in sitzungen:
+            t = ts_re.match(z)
+            if t and t.group(1)[:19] >= ab:
+                print("gemessen\t%s/%s\t%s\t%s" % (m.group(1), m.group(2), m.group(3), z.strip()))
+                sys.exit(0)
+    if time.time() >= ende:
+        print("offen\tin %ds keine Modellzeile einer Sitzung in %s im opencode-Log (%s)" % (frist, workdir, log))
+        sys.exit(0)
+    time.sleep(0.5)
+PY
+}
+
+# MODELLSPERRE DES PLUGINS (opencode 2, 12.12.2026). Unter 2.x schreibt opencode keine
+# message=stream-Zeilen mehr; der Log-Waechter oben ist dort blind. Das Inbox-Plugin prueft
+# Sitzungsmodell und Antworten selbst (shell/inbox/opencode-wb-inbox.ts, MODELLSPERRE) und
+# schreibt den Befund als "modell" in seine Anmeldung <inbox>/<pid>.json. Ausgabe wie oben:
+# gemessen<TAB>modell<TAB>sitzung<TAB>beleg, abweichung<TAB>grund, offen<TAB>grund, oder
+# "kein-plugin" (Anmeldung ohne Feld modell, also opencode 1: dann gilt der Log-Waechter).
+modell_pruefen_plugin() {
+  /usr/bin/python3 - "${WB_INBOX_DIR:-$HOME/.claude/workbench/inbox}" "$pane" \
+      "${PI_WORKER_MODELL_FRIST:-45}" <<'PY'
+import glob, json, os, sys, time
+basis, pane, frist = sys.argv[1], sys.argv[2], float(sys.argv[3])
+start = time.time()
+ende = start + frist
+gesehen = None
+while True:
+    for f in glob.glob(os.path.join(basis, "*.json")):
+        try:
+            d = json.load(open(f))
+        except Exception:
+            continue
+        if d.get("pane") != pane or d.get("harness") != "opencode":
+            continue
+        gesehen = d
+        m = d.get("modell")
+        if not isinstance(m, dict):
+            print("kein-plugin"); sys.exit(0)  # Anmeldung von opencode 1 ohne Modellsperre
+        st = m.get("status")
+        if st == "gesperrt":
+            print("abweichung\t%s" % (m.get("grund") or "ohne Grund")); sys.exit(0)
+        if st == "ok":
+            print("gemessen\t%s\t%s\tPlugin-Anmeldung %s: Sitzungsmodell %s, %s Antworten geprueft"
+                  % (m.get("bestellt"), d.get("sitzung") or "-", os.path.basename(f), m.get("bestellt"),
+                     m.get("antworten"))); sys.exit(0)
+    # Keine Anmeldung dieses Panes (2 s) oder eine ohne Feld modell (opencode 1): Log-Waechter.
+    if gesehen is None and time.time() - start >= 2:
+        print("kein-plugin"); sys.exit(0)
+    if time.time() >= ende:
+        print("offen\tin %ds kein Befund des Plugins fuer Pane %s (%s)" % (frist, pane, basis))
+        sys.exit(0)
+    time.sleep(0.5)
+PY
+}
+
+modell_abweichung() {
+  local bestellt="$1" gelaufen="$2" beleg="$3" fehldatei weg
+  fehldatei="$RESDIR/$TS.modell-abweichung.md"
+  weg="beendet"
+  tmux kill-pane -t "$pane" 2>/dev/null || true
+  sleep 0.3
+  if tmux display -p -t "$pane" '#{pane_id}' 2>/dev/null | grep -qx -- "$pane"; then
+    weg="NICHT beendet (Pane $pane lebt noch -- von Hand schliessen)"
+  fi
+  echo "FEHLER: Modell-Abweichung bei Worker '$NAME': bestellt $bestellt, gelaufen $gelaufen. Worker $weg." >&2
+  echo "  Beleg: $beleg" >&2
+  {
+    printf '# Worker "%s" lief mit falschem Modell -- beendet\n\n' "$NAME"
+    printf -- '- Bestellt: %s (Registry-Eintrag %s)\n' "$bestellt" "$MODEL"
+    printf -- '- Tatsaechlich: %s\n' "$gelaufen"
+    printf -- '- Pane: %s, %s\n' "$pane" "$weg"
+    printf -- '- Zeitpunkt: %s\n\n' "$(date '+%F %T')"
+    printf 'WHAT: kein Ergebnis -- das Modell des ersten Zugs war nicht das bestellte oder nicht belegt, der Worker wurde gestoppt.\n\n'
+    printf 'HOW-verified: %s\n\n' "$beleg"
+    printf 'OPEN: Ursache pruefen (Inbox-Plugin, opencode-Konfiguration, Provider-Katalog), dann neu starten.\n'
+  } > "$fehldatei" 2>/dev/null
+  ln -sf "$fehldatei" "$RESDIR/latest.md" 2>/dev/null
+  rm -f "$PLATZHALTER" 2>/dev/null
+  exit 1
+}
+
 # Ab hier zaehlt jeder Modellaufruf des Workers als Antwort auf DIESEN Auftrag
 # (MODELLPRUEFUNG weiter unten, UTC wie die Zeitstempel im opencode-Log).
 MODELL_PRUEF_AB="$(date -u +%Y-%m-%dT%H:%M:%S)"
@@ -3748,6 +3922,24 @@ if [ "$ZUSTELLWEG" = socket ]; then
   } > "$INBOX_DATEI" 2>/dev/null
   INBOX_SENDE_GRUND="$(inbox_am_pane "$WB_INBOX" sende "$pane" "$INBOX_DATEI" 2>&1)"
   INBOX_SENDE_RC=$?
+  # Exit 10 (opencode 2, MODELLSPERRE 12.12.2026): Das Plugin misst gleich nach dem Start; solange
+  # sein Befund "offen" ist, stellt wb-inbox nicht zu. Bis PI_WORKER_MODELL_FRIST erneut senden.
+  # "gesperrt" wird nicht wiederholt: die Modellpruefung unten beendet den Worker dann.
+  if [ "$INBOX_SENDE_RC" -eq 10 ]; then
+    MODELL_SENDE_ENDE=$((SECONDS + ${PI_WORKER_MODELL_FRIST:-45}))
+    while [ "$INBOX_SENDE_RC" -eq 10 ] && [[ "$INBOX_SENDE_GRUND" == *"noch nicht gemessen"* ]] \
+          && [ "$SECONDS" -lt "$MODELL_SENDE_ENDE" ]; do
+      sleep 1
+      INBOX_SENDE_GRUND="$(inbox_am_pane "$WB_INBOX" sende "$pane" "$INBOX_DATEI" 2>&1)"
+      INBOX_SENDE_RC=$?
+    done
+    if [ "$INBOX_SENDE_RC" -eq 10 ] && [ "${RHARNESS:-}" = opencode ]; then
+      MODELL_BESTELLT="$(rfield model 2>/dev/null)"
+      modell_abweichung "${MODELL_BESTELLT:-?}" \
+        "$([[ "$INBOX_SENDE_GRUND" == *gesperrt* ]] && echo "gesperrt durch das Plugin" || echo "nicht messbar")" \
+        "wb-inbox (Exit 10, nichts zugestellt): $(printf '%s' "$INBOX_SENDE_GRUND" | tail -1)"
+    fi
+  fi
   # Exit 6 (nur codex, 09.10.2026): gereiht, aber ein Zug laeuft -- aufgenommen ist
   # der Auftrag erst an der Zuggrenze. Das ist weder Erfolg noch Fehlschlag; unten
   # entscheidet der Inhaltsbeleg, und fehlt er, gilt der Zustand 'busy'.
@@ -4541,105 +4733,32 @@ elif [ -n "$inhalt_beleg" ]; then
 else
   zustellung_fehlgeschlagen "Der Auftragstext ist in Pane $pane nicht wiederzufinden (gesucht: '$MARKER_INHALT' und '$TS', ${INHALT_FRIST}s gewartet), und Harness '${RHARNESS:-?}' hat kein gemessenes promptPattern, an dem sich das Absenden ablesen liesse. Es ist also weder belegt, dass der Auftrag angekommen ist, noch dass er abgeschickt wurde. Selbst ansehen: tmux capture-pane -p -t $pane"
 fi
-# MODELLPRUEFUNG (2026-10-07). Zweimal lief ein opencode-Worker, der Cline Pass
-# bestellt hatte, still mit dem lokalen ollama/ornith:9b (opencode.log, Sitzungen
-# ses_f084554acffeGPCLATM0WwFez6 am 01.10. und ses_ef017ee78fferYstA5hIXcF26E am
-# 06.10.2026) und lieferte ein erfundenes Ergebnis. Ursache war das Inbox-Plugin:
-# es legt die erste Sitzung ueber den eingebauten Server an, den `--model` der TUI
-# nie erreicht (behoben in shell/inbox/opencode-wb-inbox.ts). Unabhaengig von dieser
-# einen Ursache wird hier GEMESSEN, welches Modell der erste Zug wirklich benutzt:
-# opencode schreibt fuer jeden Aufruf `message=stream providerID=<p> modelID=<m>
-# session.id=<s> small=false` in sein Log, und `message=created id=<s> ...
-# directory=<d>` ordnet die Sitzung diesem Arbeitsordner zu. Weicht das Modell ab,
-# wird der Worker beendet und der Start scheitert laut -- ein falsches Modell, das
-# weiterarbeitet, ist teurer als ein Worker, der gar nicht laeuft. Ist nichts
-# messbar (kein Log, keine Zeile in der Frist), steht das als WARNUNG da; ein
-# fehlender Beleg ist kein Gegenbeleg, aber er wird auch nicht als Pruefung verkauft.
-# Andere Harnesses: bisher keine gemessene Quelle fuer das laufende Modell, daher
-# nur opencode.
-modell_pruefen_opencode() {
-  local log="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/log/opencode.log"
-  /usr/bin/python3 - "$log" "$MODELL_PRUEF_AB" "$WORKDIR" "${PI_WORKER_MODELL_FRIST:-45}" <<'PY'
-import os, re, sys, time
-log, ab, workdir, frist = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
-if not os.path.isfile(log):
-    print("offen\tkein opencode-Log unter %s" % log); sys.exit(0)
-def echt(p):
-    try: return os.path.realpath(p)
-    except Exception: return p
-ziel = {workdir, echt(workdir)}
-ts_re = re.compile(r"^timestamp=(\S+)")
-created_re = re.compile(r"message=created id=(ses_\S+) .*?directory=(.*?) path=")
-stream_re = re.compile(r"message=stream providerID=(\S+) modelID=(\S+) session\.id=(ses_\S+) small=false")
-sitzungen = set(); pos = 0; rest = ""
-ende = time.time() + frist
-while True:
-    try:
-        if os.path.getsize(log) < pos: pos = 0; rest = ""
-        with open(log, "r", errors="replace") as f:
-            f.seek(pos); neu = f.read(); pos = f.tell()
-    except OSError:
-        neu = ""
-    zeilen = (rest + neu).split("\n"); rest = zeilen.pop()
-    for z in zeilen:
-        m = created_re.search(z)
-        if m and (m.group(2) in ziel or echt(m.group(2)) in ziel):
-            sitzungen.add(m.group(1)); continue
-        m = stream_re.search(z)
-        if m and m.group(3) in sitzungen:
-            t = ts_re.match(z)
-            if t and t.group(1)[:19] >= ab:
-                print("gemessen\t%s/%s\t%s\t%s" % (m.group(1), m.group(2), m.group(3), z.strip()))
-                sys.exit(0)
-    if time.time() >= ende:
-        print("offen\tin %ds keine Modellzeile einer Sitzung in %s im opencode-Log (%s)" % (frist, workdir, log))
-        sys.exit(0)
-    time.sleep(0.5)
-PY
-}
-
-modell_abweichung() {
-  local bestellt="$1" gelaufen="$2" beleg="$3" fehldatei weg
-  fehldatei="$RESDIR/$TS.modell-abweichung.md"
-  weg="beendet"
-  tmux kill-pane -t "$pane" 2>/dev/null || true
-  sleep 0.3
-  if tmux display -p -t "$pane" '#{pane_id}' 2>/dev/null | grep -qx -- "$pane"; then
-    weg="NICHT beendet (Pane $pane lebt noch -- von Hand schliessen)"
-  fi
-  echo "FEHLER: Modell-Abweichung bei Worker '$NAME': bestellt $bestellt, gelaufen $gelaufen. Worker $weg." >&2
-  echo "  Beleg (opencode-Log): $beleg" >&2
-  {
-    printf '# Worker "%s" lief mit falschem Modell -- beendet\n\n' "$NAME"
-    printf -- '- Bestellt: %s (Registry-Eintrag %s)\n' "$bestellt" "$MODEL"
-    printf -- '- Tatsaechlich: %s\n' "$gelaufen"
-    printf -- '- Pane: %s, %s\n' "$pane" "$weg"
-    printf -- '- Zeitpunkt: %s\n\n' "$(date '+%F %T')"
-    printf 'WHAT: kein Ergebnis -- der erste Zug lief nicht mit dem bestellten Modell, der Worker wurde gestoppt.\n\n'
-    printf 'HOW-verified: opencode-Log: %s\n\n' "$beleg"
-    printf 'OPEN: Ursache pruefen (Inbox-Plugin, opencode-Konfiguration, Provider-Katalog), dann neu starten.\n'
-  } > "$fehldatei" 2>/dev/null
-  ln -sf "$fehldatei" "$RESDIR/latest.md" 2>/dev/null
-  rm -f "$PLATZHALTER" 2>/dev/null
-  exit 1
-}
-
+# Fail closed (decision 2026-12-12): Ist das Modell nicht belegt, wird der Worker beendet; eine
+# blosse WARNUNG liess bisher einen ungeprueften Worker weiterlaufen.
 if [ "${RHARNESS:-}" = opencode ] && [ -n "$submitted" ]; then
   MODELL_BESTELLT="$(rfield model)"
-  if [ -n "$MODELL_BESTELLT" ]; then
-    MODELL_MESSUNG="$(modell_pruefen_opencode)"
-    case "$MODELL_MESSUNG" in
-      gemessen$'\t'*)
-        IFS=$'\t' read -r _ MODELL_GELAUFEN MODELL_SITZUNG MODELL_BELEG <<<"$MODELL_MESSUNG"
-        if [ "$MODELL_GELAUFEN" = "$MODELL_BESTELLT" ]; then
-          echo "Modell geprueft: $MODELL_GELAUFEN (opencode-Log, Sitzung $MODELL_SITZUNG)."
-        else
-          modell_abweichung "$MODELL_BESTELLT" "$MODELL_GELAUFEN" "$MODELL_BELEG"
-        fi ;;
-      *)
-        echo "WARNUNG: laufendes Modell NICHT geprueft (bestellt $MODELL_BESTELLT): ${MODELL_MESSUNG#*$'\t'}. Fusszeile des Panes ansehen: tmux capture-pane -p -t $pane | tail -3" >&2 ;;
-    esac
+  if [ -z "$MODELL_BESTELLT" ]; then
+    modell_abweichung "(keine Modellkennung aus resolve)" "nicht messbar" "resolve lieferte kein model"
   fi
+  MODELL_MESSUNG="$(modell_pruefen_plugin)"
+  MODELL_QUELLE="Plugin"
+  if [ "$MODELL_MESSUNG" = kein-plugin ]; then
+    MODELL_MESSUNG="$(modell_pruefen_opencode)"
+    MODELL_QUELLE="opencode-Log"
+  fi
+  case "$MODELL_MESSUNG" in
+    gemessen$'\t'*)
+      IFS=$'\t' read -r _ MODELL_GELAUFEN MODELL_SITZUNG MODELL_BELEG <<<"$MODELL_MESSUNG"
+      if [ "$MODELL_GELAUFEN" = "$MODELL_BESTELLT" ]; then
+        echo "Modell geprueft: $MODELL_GELAUFEN ($MODELL_QUELLE, Sitzung $MODELL_SITZUNG)."
+      else
+        modell_abweichung "$MODELL_BESTELLT" "$MODELL_GELAUFEN" "$MODELL_QUELLE: $MODELL_BELEG"
+      fi ;;
+    abweichung$'\t'*)
+      modell_abweichung "$MODELL_BESTELLT" "gesperrt durch das Plugin" "$MODELL_QUELLE: ${MODELL_MESSUNG#*$'\t'}" ;;
+    *)
+      modell_abweichung "$MODELL_BESTELLT" "nicht messbar" "$MODELL_QUELLE: ${MODELL_MESSUNG#*$'\t'}" ;;
+  esac
 fi
 
 # FEHLSTART-ERKENNUNG (task, 0b, 12.11.2026): schlaegt der erste Zug eines Claude-Workers

@@ -3249,6 +3249,10 @@ def cmd_resolve():
            "workdir": vals["dir"] or os.getcwd(),
            "name": vals["name"] or m["id"],
            "provider": provider}
+    # Provider-Teil der Modellkennung (bis zum ERSTEN Schraegstrich), fuer Harnesses, die nur den
+    # Provider des bestellten Modells zulassen sollen (opencode enabled_providers, 12.12.2026: ein
+    # Modell, das im Katalog fehlt, faellt sonst still auf das Standardmodell eines anderen Providers).
+    ctx["modelProvider"] = str(ctx["model"]).split("/", 1)[0]
     if h.get("sessionDir"):
         ctx["sessionDir"] = ex(subst(h["sessionDir"], ctx, "sessionDir"))
     # Die Fenstergroesse DIESES Modells, fuer eine CLI, die ihren Nenner selbst nicht

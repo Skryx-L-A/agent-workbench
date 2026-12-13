@@ -363,15 +363,21 @@ link_app_node_modules() {
 # merge-base: die Basis muss im Stand enthalten sein. Bei Nein steht der Grund
 # in BP_GRUND. Zwei verschiedene Zweignamen gelten nie als gleich, auch wenn sie
 # gerade auf demselben Commit stehen.
+zweigname() { # zweigname <repo> <name> — ein lokaler Zweig oder ein Remote-Zweig (refs/remotes/<name>)
+  git -C "$1" show-ref --verify --quiet "refs/heads/$2" \
+    || git -C "$1" show-ref --verify --quiet "refs/remotes/$2"
+}
+
 basis_passt() {
   local name="$1" repo="$2" base="$3" basecommit="$4" stand="$5" mbase mcommit
   BP_GRUND=""
   if [ -f "$(meta_file "$name")" ]; then
     mbase="$(meta_get "$name" base)"; mcommit="$(meta_get "$name" basecommit)"
     [ -n "$mbase" ] && [ "$mbase" = "$base" ] && return 0
+    # Zweignamen auch als Remote-Zweig (origin/main): zwei verschiedene Namen
+    # gelten nie als gleich, auch nicht ueber denselben Basiscommit (12.12.2026).
     if [ -n "$mbase" ] && [ "$mbase" != HEAD ] \
-       && git -C "$repo" show-ref --verify --quiet "refs/heads/$mbase" \
-       && git -C "$repo" show-ref --verify --quiet "refs/heads/$base"; then
+       && zweigname "$repo" "$mbase" && zweigname "$repo" "$base"; then
       BP_GRUND="Merkzettel: Basis $mbase, verlangt $base"; return 1
     fi
     [ -n "$mcommit" ] && [ "$mcommit" = "$basecommit" ] && return 0
@@ -619,11 +625,28 @@ dirty_lines() { # dirty_lines <worktree>
   git -C "$1" status --porcelain --untracked-files=all 2>/dev/null
 }
 
+# basis_ref <repo> <base> — der Ref, gegen den Uebernahme und Rueckstand gemessen
+# werden: ein lokaler Zweig wie bisher (als refs/heads/<base>), sonst jeder andere
+# Ref, der sich als Commit aufloesen laesst, etwa origin/main aus `--basis
+# origin/main` (Befund 12.12.2026: ohne lokalen Zweig fiel die Messung auf den
+# alten Basiscommit zurueck und meldete laengst uebernommene Commits als offen).
+# Rc 1 ohne Ausgabe, wenn nichts passt. HEAD zaehlt nie: der Merkzettel vermerkt
+# HEAD fuer einen losgeloesten Stand, und HEAD des Hauptbaums ist nicht die Basis.
+basis_ref() {
+  local repo="$1" base="$2"
+  [ -n "$base" ] && [ "$base" != HEAD ] || return 1
+  if git -C "$repo" show-ref --verify --quiet "refs/heads/$base"; then
+    printf '%s' "refs/heads/$base"; return 0
+  fi
+  git -C "$repo" rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || return 1
+  printf '%s' "$base"
+}
+
 unmerged_count() { # unmerged_count <repo> <branch> <base> <basecommit>
   local repo="$1" branch="$2" base="$3" basecommit="$4" ref=""
   git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" || { printf '0'; return; }
-  if [ -n "$base" ] && git -C "$repo" show-ref --verify --quiet "refs/heads/$base"; then
-    ref="$base"
+  if ref="$(basis_ref "$repo" "$base")"; then
+    :
   elif [ -n "$basecommit" ] && git -C "$repo" cat-file -e "$basecommit^{commit}" 2>/dev/null; then
     # Basiszweig ist weg (umbenannt, geloescht): dann zaehlt der Stand, aus dem
     # der Worktree entstanden ist. Konservativ — nach einer Uebernahme in einen
@@ -642,8 +665,8 @@ unmerged_count() { # unmerged_count <repo> <branch> <base> <basecommit>
 behind_count() {
   local repo="$1" branch="$2" base="$3" basecommit="$4" ref=""
   git -C "$repo" show-ref --verify --quiet "refs/heads/$branch" || { printf '0'; return; }
-  if [ -n "$base" ] && git -C "$repo" show-ref --verify --quiet "refs/heads/$base"; then
-    ref="$base"
+  if ref="$(basis_ref "$repo" "$base")"; then
+    :
   elif [ -n "$basecommit" ] && git -C "$repo" cat-file -e "$basecommit^{commit}" 2>/dev/null; then
     ref="$basecommit"
   else
