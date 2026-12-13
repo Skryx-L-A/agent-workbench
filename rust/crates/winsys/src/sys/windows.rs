@@ -3262,6 +3262,28 @@ pub(crate) fn eigen_anlegen_mit_unterordnern(pfad: &Path, leser: &Sid) -> Result
     Ok(datei)
 }
 
+pub(crate) fn eigen_anlegen_mit_schreiber(pfad: &Path, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let eigen = eigene_sid()?;
+    if *leser == eigen {
+        return Err(Fehler::Form);
+    }
+    let datei = neu_mit_beschreibung(
+        pfad,
+        Art::Ordner,
+        &leser::beschreibung_mit_schreiber(&eigen, leser),
+    )?;
+    let geprueft = art_lesen(&datei)
+        .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, Art::Ordner))
+        .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
+        .and_then(|s| leser::genau_mit_schreiber(&s, &eigen, leser));
+    if let Err(e) = geprueft {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
+}
+
 pub(crate) fn eigen_oeffnen_mit_leser(
     pfad: &Path,
     art: Art,
@@ -6569,6 +6591,41 @@ mod tests_leser {
 
     fn liste_von(griff: &File) -> Sicherheit {
         sicherheit(roh(griff), SE_FILE_OBJECT).expect("descriptor")
+    }
+
+    /// A folder made with a writer carries exactly its list, read back at the handle; a folder the own user makes in it with a
+    /// reader keeps its own list. Counter probes: the checks of the plain reader and of the reader that makes folders refuse the
+    /// list, a second creation is `Besteht`, the own SID as writer is `Form`.
+    #[test]
+    fn mit_schreiber_anlegen() {
+        let basis = ordner();
+        let leser = leser_sid();
+        let eigen = eigene_sid().expect("own SID");
+        let k = basis.join("cache-schreiber");
+        let griff = eigen_anlegen_mit_schreiber(&k, &leser).expect("folder");
+        assert_eq!(
+            leser::genau_mit_schreiber(&liste_von(&griff), &eigen, &leser),
+            Ok(())
+        );
+        assert_eq!(
+            leser::genau_mit_unterordnern(&liste_von(&griff), &eigen, &leser),
+            Err(Fehler::Zurueckgelesen)
+        );
+        drop(griff);
+        let bin = eigen_anlegen_mit_leser(&k.join("bin"), Art::Ordner, &leser).expect("bin");
+        assert_eq!(
+            leser::genau(&liste_von(&bin), &eigen, &leser, Art::Ordner),
+            Ok(())
+        );
+        drop(bin);
+        assert_eq!(
+            eigen_anlegen_mit_schreiber(&k, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        assert_eq!(
+            eigen_anlegen_mit_schreiber(&basis.join("cache-eigen"), &eigen).err(),
+            Some(Fehler::Form)
+        );
     }
 
     /// A folder made with a reader that makes folders carries exactly its list, read back at the handle. A folder made in it

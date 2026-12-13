@@ -133,6 +133,10 @@ pub(crate) fn eigen_anlegen_mit_unterordnern(_pfad: &Path, _leser: &Sid) -> Resu
     Err(Fehler::System)
 }
 
+pub(crate) fn eigen_anlegen_mit_schreiber(_pfad: &Path, _leser: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn eigen_oeffnen_mit_leser(
     _pfad: &Path,
     _art: Art,

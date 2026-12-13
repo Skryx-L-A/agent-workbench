@@ -3806,12 +3806,20 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
     Eintrag `(RA,S)` der Capability nicht schreiben (Fall `aufruf-rechte-elternordner-gesperrt`). Gemessen in der VM am
     12.12.2026: 6d endete mit `os=5`, solange auf `C:\g3` und `C:\g3\proj` nur `(RA)` stand. Den Eintrag soll der Admin-Schritt
     schreiben, der die Vorgabe mit den Wurzeln anlegt; gebaut ist das noch nicht.
-34. **`werkbank-lauf`: verzögertes `secur32.dll` ohne Auslöser-Beleg** (Nachtrag 12.12.2026 zu Punkt 8; Entscheid des
-    Orchestrators, 12.12.2026). Der Attrappen-Block belegt den Weg mit Auslöser für `werkbank-halter` (msvc) und `modellweg`
-    (gnu). `werkbank-lauf` lädt `secur32.dll` über denselben msvc-Helfer nach `haerten`, ruft es aber nur bei einer Route mit
-    https-Modellziel auf (native-tls über schannel). Nicht gemessen: dieser Aufruf unter Windows mit Attrappen im
-    Programmordner. Der Attrappen-Block misst für `werkbank-lauf` nur den Start ohne Attrappen (kein Abbruch des Helfers). Offen bleibt ein Block mit einer
-    Route mit https-Modellziel.
+34. **`werkbank-lauf`: verzögertes `secur32.dll` mit Auslöser, geschlossen** (Nachtrag 12.12.2026 zu Punkt 8; Entscheid des
+    Orchestrators, 12.12.2026). alt: „Nicht gemessen: dieser Aufruf unter Windows mit Attrappen im Programmordner. Offen bleibt
+    ein Block mit einer Route mit https-Modellziel.“ Gemessen am 13.12.2026 unter Windows 11 in einem Wegwerf-Klon mit dem
+    Lieferbau dieses Stands, Route `lokal` mit https-Modellziel:
+    - `werkbank-lauf` lädt `secur32.dll` und `sspicli.dll` erst beim ersten https-Abruf der Modellwahl (`GET /v1/models`,
+      TLS 1.2), und zwar aus `C:\Windows\System32`, auch wenn gleichnamige Attrappen im Programmordner liegen. Die Pfade
+      stammen aus der Modulliste des Prozesses, während die Gegenstelle die Verbindung hielt, und unabhängig davon aus ETW.
+    - Keine DLL aus dem Programmordner wurde geladen (0 Marken der Attrappen), es gab keinen Ladeabbruch, und beide DLLs
+      stehen nicht in der Liste `KnownDLLs` der Registrierung.
+    - Gegenprobe: Ein Programm mit statischem Import lädt eine `sspicli.dll` aus dem eigenen Ordner sonst (Abbruch
+      `0xC0000139`). Für `secur32.dll` trennt der Lauf die Härtung nicht vom Lader; belegt ist dort nur die Herkunft aus
+      `System32`.
+    - Danach endete der Lauf mit 69 `lauf.modellwahl_nicht_geprueft`, weil die Gegenstelle keine Modellliste lieferte; das
+      ist die vorgesehene Ablehnung (fail closed).
 35. **Zertifikatsspeicher: `My` aus dem Container, geschlossen** (Nachtrag 12.12.2026 „Zertifikatsspeicher der Person“;
     Entscheid des Orchestrators, 13.12.2026: so richtig, weniger Zugriff). alt: „Der Beleg „Öffnen von My aus dem Container
     verweigert“ mit tragender Kontrolle CA steht aus (Nachblock). Ebenso nicht gemessen: das Setzen und Entfernen dieses Baus in
@@ -3825,16 +3833,24 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
       `My`, `Request` und `AddressBook` blieben unverändert.
     - `Root\ProtectedRoots` erbt den Eintrag nicht; die Weitergabe als Person endete dort zweimal mit `0xC0000022`. `copilot`
       braucht ihn nicht: 8 von 9 Ketten wurden gebaut.
-    Offen bleibt nur die Lesart des Schutzes von `ProtectedRoots` (Punkt 37).
+    Die Lesart des Schutzes von `ProtectedRoots` klärt Punkt 37.
 36. **Exit 101 von `einschluss-loeschen --schluessel`** (Nachtrag 12.12.2026 „Panik und Reihenfolge des Rückbaus“). Die
     Ursache ist nicht gefunden. Die Datei der Umleitung entstand nicht, obwohl cmd.exe sie vor dem Start des Programms anlegt;
     ob das Programm überhaupt lief, ist offen. Ein Lauf mit festgehaltener stderr klärt es: Mit diesem Bau steht dann
     `loeschen.panik: ort=…` und Exit 70 `stelle=panik`, oder der Code kommt nicht vom Programm.
-37. **Zertifikatsspeicher: Lesart des Schutzes von `Root\ProtectedRoots`** (aus Punkt 35; Nachtrag 12.12.2026
-    „Zertifikatsspeicher der Person“, Punkt 4). Die Messung der Sicherheitsbeschreibung von `ProtectedRoots` las kein
-    geschütztes Bit. Das Produkt beendete 6d trotzdem mit ok. Nach `darunter_fertig` hätte ein ungeschützter Schlüssel ohne
-    Erbe aber zu `Zurueckgelesen` geführt. Eine der beiden Lesarten stimmt also nicht. Eine Messung mit roher SDDL klärt,
-    welche.
+37. **Zertifikatsspeicher: Lesart des Schutzes von `Root\ProtectedRoots`, geschlossen** (aus Punkt 35; Nachtrag 12.12.2026
+    „Zertifikatsspeicher der Person“, Punkt 4). alt: „Die Messung der Sicherheitsbeschreibung von `ProtectedRoots` las kein
+    geschütztes Bit. Das Produkt beendete 6d trotzdem mit ok. Eine der beiden Lesarten stimmt also nicht.“ Gemessen am
+    13.12.2026 in der VM mit roher SDDL vor 6d, nach 6d und nach dem Rückbau:
+    - Der Weg des Produkts (die Person, `HKCU`, `KEY_READ`, `GetSecurityInfo` mit Besitzer und DACL) liest `ProtectedRoots`
+      zu allen Zeitpunkten als geschützt: Control `0x9004`, DACL `D:P`.
+    - `RegGetKeySecurity` auf demselben Griff liest Control `0x8004` ohne das geschützte Bit. Die frühere Messung las über
+      `RegGetKeySecurity` (als Administrator mit Sicherungsrecht); daher der Widerspruch. Als Administrator endet
+      `GetSecurityInfo` dort mit Fehler 5.
+    - Damit stimmt die Lesart des Produkts: `darunter_fertig` überspringt den geschützten Schlüssel, 6d endet zu Recht mit
+      ok (18 von 19 Schlüsseln darunter mit Eintrag). Hergeleitet: `GetSecurityInfo` berechnet bei einer gespeicherten
+      Sicherheitsbeschreibung in alter Form das Schutzbit aus dem Elternschlüssel. Ein Prüfer des Schutzbits liest es nur
+      über `GetSecurityInfo`, nie über `RegGetKeySecurity`.
 38. **Exitcode des Ausgangs in der VM** (Nachtrag 12.12.2026 „Stelle in Schritt 7b“, Ergänzung). Nicht gemessen: ein Ausgang,
     der in der VM vor seiner Bereitzeile endet (etwa Schritt 3 ohne eingerichteten Halter), mit `rc=` in der Zeile von `lauf`,
     und ein Ausgang, der bis zur Frist läuft, ohne `rc=`.

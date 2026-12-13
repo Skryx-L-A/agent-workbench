@@ -236,6 +236,7 @@ fn the_protection_under_unix_names_the_places_of_the_enclosure() {
                     "{h}"
                 );
                 assert!(s.leere_ordner.is_empty() && !s.sperrordner, "{h}");
+                assert!(s.schreib_ordner.is_empty(), "{h}");
                 for (ort, _) in s.platzhalter {
                     assert!(einschluss::DATEI_ZIELE.contains(&(h, *ort)), "{h} {ort}");
                 }
@@ -287,7 +288,12 @@ fn copilot_switches_the_tool_lsp_and_the_experimental_mode_off_and_empties_its_t
         );
     }
     assert!(s.nur_lesbar.is_empty() && s.platzhalter_ordner.is_empty() && s.variablen.is_empty());
-    assert!(s.dateien.is_empty() && s.leere_ordner.is_empty() && !s.sperrordner);
+    assert!(
+        s.dateien.is_empty()
+            && s.leere_ordner.is_empty()
+            && s.schreib_ordner.is_empty()
+            && !s.sperrordner
+    );
 }
 
 #[test]

@@ -91,6 +91,15 @@ pub trait SitzungSystem {
     /// the folder, and never writes, deletes or renames an entry it did not make. `false` for every error.
     fn konfig_anlegen(&self, pfad: &Path, sid: &str) -> bool;
 
+    /// Step 8, `opencode`: makes the folder `pfad` new, never over an existing entry, with the own user as owner and the app
+    /// container `sid` as a writer (`winsys::eigen_anlegen_mit_schreiber`): the container adds files and folders and changes and
+    /// removes what it made, and never deletes or renames an entry it did not make, or changes the list. `false` for every error.
+    fn schreiber_anlegen(&self, pfad: &Path, sid: &str) -> bool;
+
+    /// Step 8, the cache of `opencode`: whether `pfad` is missing, or an empty folder that is no reparse point, read without
+    /// following a link. `false` for every other state and for every error (fail closed).
+    fn leer_oder_fehlt(&self, pfad: &Path) -> bool;
+
     /// Removes the file or the empty folder `pfad`, best effort, never recursive and never through a reparse point.
     fn entfernen(&self, pfad: &Path);
 
@@ -347,9 +356,23 @@ pub fn harnessordner_anlegen<S: SitzungSystem>(
             .map(|(name, text)| (*name, Some(text.as_bytes())))
             .chain(schutz_dateien)
             .chain(leere_ordner)
-            .chain(platzhalter_ordner)
-            .chain(platzhalter)
         {
+            let pfad = format!(r"{konfig}\{name}");
+            if !sys.leser_anlegen(Path::new(&pfad), d.sid, inhalt) {
+                return Err(Fehler::Intern);
+            }
+            h.teile.push(pfad);
+        }
+        // the folders the container writes in, before the placeholder folders that may lie in them (the empty `bin` of the
+        // cache of opencode, decision of the orchestrator, 13.12.2026)
+        for name in schutz.into_iter().flat_map(|s| s.schreib_ordner.iter()) {
+            let pfad = format!(r"{konfig}\{name}");
+            if !sys.schreiber_anlegen(Path::new(&pfad), d.sid) {
+                return Err(Fehler::Intern);
+            }
+            h.teile.push(pfad);
+        }
+        for (name, inhalt) in platzhalter_ordner.chain(platzhalter) {
             let pfad = format!(r"{konfig}\{name}");
             if !sys.leser_anlegen(Path::new(&pfad), d.sid, inhalt) {
                 return Err(Fehler::Intern);
@@ -425,6 +448,35 @@ pub fn opencode_heim_pruefen<S: SitzungSystem>(
         && sys.eintrag_da(Path::new(&opencode_heim(container)))
     {
         return Err(Fehler::EinschlussFehlt.im_schritt(Schritt::Opencode));
+    }
+    Ok(())
+}
+
+/// The folder of the programs of the cache of `opencode` in the folder of the container, where `opencode` would look for
+/// `rg.exe` without `XDG_CACHE_HOME`: `<folder of the container>\.cache\opencode\bin` (contract `start`, point 11 of
+/// "opencode unter Windows").
+#[must_use]
+pub fn opencode_cache_bin(container: &str) -> String {
+    format!(r"{container}\.cache\opencode\bin")
+}
+
+/// Step 8, the cache of `opencode` under Windows (contract `start`, point 11 of "opencode unter Windows", addendum 13.12.2026,
+/// decision of the orchestrator): the folder of the container stays from start to start of the project, and the session can
+/// write in it; an `rg.exe` in [`opencode_cache_bin`] would run in place of the one of the product if `XDG_CACHE_HOME` ever went
+/// missing. A start of `opencode` ends unless that folder is missing or empty ([`SitzungSystem::leer_oder_fehlt`]). Other
+/// harnesses are not checked.
+///
+/// # Errors
+/// 69 `lauf.einschluss_fehlt` (`schritt=8.opencode_cache`) when the folder is neither missing nor empty, or cannot be read.
+pub fn opencode_cache_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    container: &str,
+) -> Result<(), Fehler> {
+    if harness == einschluss::HARNESS_OPENCODE
+        && !sys.leer_oder_fehlt(Path::new(&opencode_cache_bin(container)))
+    {
+        return Err(Fehler::EinschlussFehlt.im_schritt(Schritt::OpencodeCache));
     }
     Ok(())
 }
@@ -722,6 +774,7 @@ where
         .plaetze(&e.projekt.sid)
         .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Plaetze))?;
     opencode_heim_pruefen(sys, harness, &plaetze.container)?;
+    opencode_cache_pruefen(sys, harness, &plaetze.container)?;
     let marke = pi_marke(harness, e.marke, &plaetze.container, start.sitzung())?;
     // the exit of a cloud route: the copy of its CA for the harness, readable by the container, and the proxy on its port; the
     // copy is made last

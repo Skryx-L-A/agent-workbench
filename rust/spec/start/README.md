@@ -1871,6 +1871,25 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    `opencode_gets_an_empty_read_only_cache_in_its_konfig`). Ob opencode mit dem nur lesbaren Cache startet und welches `rg` gewinnt,
    misst der VM-Block (Fall `v7-rg`); startet opencode damit nicht, bleibt die erste Schicht allein, und der Start prüft dann vor
    jedem Start, dass `<AC-Ordner>\.cache\opencode\bin` leer ist. Bis zur Messung ist die Wirkung hergeleitet.
+   **Nachtrag 13.12.2026 (Entscheid des Orchestrators, nach Messung).** Gemessen in der VM am 13.12.2026 mit opencode für Windows
+   (sha256 `5d52d86e…`), gestartet von „Lauf starten“ über den Starter im Container: Mit dem ganz nur lesbaren `cache` endet
+   opencode sofort mit Exit 1 und `Error: EPERM: operation not permitted, mkdir '<sitzungen>\<sitzung>\konfig\cache\opencode'`.
+   Der Fall `v7-rg` lief nie. Neue Form der zweiten Schicht: `cache` bleibt nur lesbar, darin ist `cache\opencode` ein Ordner, in
+   dem der Container schreibt (`harness::OPENCODE_KONFIGSCHUTZ`, Feld `schreib_ordner`; `winsys::eigen_anlegen_mit_schreiber`:
+   Besitzer der eigene Nutzer, geschützte Liste, Vollzugriff des eigenen Nutzers vererbt, für den Container auf dem Ordner selbst
+   lesen, durchqueren, Datei und Ordner anlegen, vererbt an Dateien und Ordner „Ändern“ ohne `FILE_DELETE_CHILD`, `WRITE_DAC` und
+   `WRITE_OWNER`), und darin `cache\opencode\bin` ein leerer, für den Container nur lesbarer Platzhalterordner mit eigener Liste
+   (Feld `platzhalter_ordner`). Der Container kann `bin` weder beschreiben noch löschen oder umbenennen: Er hat weder `DELETE` auf
+   `bin` noch `FILE_DELETE_CHILD` auf `cache\opencode` (hergeleitet aus den Rechten, in der VM noch nicht gemessen). Reihenfolge:
+   `cache`, `cache\opencode`, dann die Platzhalterordner; das Räumen geht rückwärts, was der Container in `cache\opencode` anlegt,
+   räumt das Entfernen des Sitzungsordners. Zusätzlich prüft der Start vor jedem Start von opencode, nach der Prüfung der Heimat,
+   dass `<AC-Ordner>\.cache\opencode\bin` fehlt oder ein leerer Ordner ohne Umleitung ist (`ablauf_win::sitzung::opencode_cache_pruefen`);
+   sonst endet er mit 69 `lauf.einschluss_fehlt` und `schritt=8.opencode_cache`, vor dem Starter (fail closed). Fälle:
+   `the_cache_of_opencode_is_writable_with_an_empty_read_only_bin`,
+   `a_full_bin_of_the_cache_of_opencode_in_the_container_ends_an_opencode_start`, `form_mit_schreiber` (winsys) und
+   `mit_schreiber_anlegen` (winsys, nur Windows). Ob opencode damit startet und ob ein Schreibversuch in `bin` scheitert, misst die
+   nächste Messung in der VM. Trägt opencode es nicht, fällt der Bau auf die erste Schicht allein mit dieser Prüfung
+   zurück. alt: „Zweite Schicht für opencode: … den leeren Ordner `cache`, ebenso nur lesbar“ ohne Schreibordner.
 
 Räumen (Fassung nach dem Gegenlesen, Entscheid des Orchestrators, 10.12.2026): Das Programm räumt nach jedem Fehler ab dem
 Sitzungsordner (vor dem Starter lief kein Prozess des Containers), nach einem Starter, der nicht entstand, und nach dem Ende des
@@ -2155,7 +2174,7 @@ liefert, ` (schritt=<kennung>, os=<nummer>)`. Beispiel: `lauf.einschluss_fehlt: 
 os=5)`. Die Kennung ist ein fester Wert aus dem Code (`lauf::fehler::Schritt`): die Nummer des Schritts, ein Punkt und der Teil
 des Schritts, aus `[a-z0-9._]`. Es gibt `5.ordner`, `6a.einschlussdatei`, `6b.arbeitsordner`, `6b.datenordner`, `6c.steuer`,
 `6d.projekt`, `6d.profil`, `6d.freigabe`, `6d.fenster`, `7a.suche`, `7b.schein`, `7b.modellweg`, `7b.ausgang`, `8.harness`,
-`8.plaetze`, `8.opencode` und `8.ca_kopie`. Die Nummer ist die Win32- oder Winsock-Nummer (`winsys::Fehler::Os`), dezimal; heute
+`8.plaetze`, `8.opencode`, `8.opencode_cache` (seit 13.12.2026) und `8.ca_kopie`. Die Nummer ist die Win32- oder Winsock-Nummer (`winsys::Fehler::Os`), dezimal; heute
 liefern sie nur `6d.freigabe` und `1.meldung.os`, die übrigen Aufrufe des Systems geben sie nicht bis `lauf` weiter. alt: „heute
 liefert sie nur `6d.freigabe`“.
 

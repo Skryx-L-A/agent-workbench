@@ -731,6 +731,14 @@ impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
         konfig_anlegen(pfad, sid).is_some()
     }
 
+    fn schreiber_anlegen(&self, pfad: &Path, sid: &str) -> bool {
+        schreiber_anlegen(pfad, sid).is_some()
+    }
+
+    fn leer_oder_fehlt(&self, pfad: &Path) -> bool {
+        leer_oder_fehlt(pfad)
+    }
+
     fn entfernen(&self, pfad: &Path) {
         entfernen(pfad);
     }
@@ -843,6 +851,30 @@ fn konfig_anlegen(pfad: &Path, sid: &str) -> Option<()> {
     winsys::eigen_anlegen_mit_unterordnern(pfad, &leser)
         .ok()
         .map(drop)
+}
+
+/// A folder in `konfig` in which the app container `sid` writes (`winsys::eigen_anlegen_mit_schreiber`), new. Only an app
+/// container SID is a writer here.
+fn schreiber_anlegen(pfad: &Path, sid: &str) -> Option<()> {
+    let leser = winsys::Sid::aus_text(sid)
+        .ok()
+        .filter(winsys::Sid::ist_appcontainer)?;
+    winsys::eigen_anlegen_mit_schreiber(pfad, &leser)
+        .ok()
+        .map(drop)
+}
+
+/// Whether `pfad` is missing (`NotFound`), or a folder that is no reparse point and lists no entry; every other state and
+/// every error is `false` (fail closed).
+fn leer_oder_fehlt(pfad: &Path) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    match std::fs::symlink_metadata(pfad) {
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        Ok(m) if m.is_dir() && m.file_attributes() & REPARSE == 0 => {
+            std::fs::read_dir(pfad).is_ok_and(|mut d| d.next().is_none())
+        }
+        Ok(_) => false,
+    }
 }
 
 /// Removes the file or the empty folder `pfad`, best effort: a file or a reparse point by its name (`remove_file`, which takes

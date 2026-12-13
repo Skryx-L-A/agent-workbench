@@ -29,5 +29,5 @@ erster re crates/lauf/src/uebergabe.rs:420:5: replace bwrap_halten -> Fehler wit
 # `cfg(windows)` (`Steuer::anfrage` and the nine methods of `LoeschSystem for Echt`). The gate never compiles them, so no
 # test can fail for a change in them; the order they serve is `src/loeschen_win.rs`, which stays in the run. Their mutants run
 # on the Windows test machine (VM case of einschluss-loeschen).
-# treffer: 24 the 24 mutants of the ten functions of mod windows, measured with cargo mutants --list -p lauf
+# treffer: 26 the 26 mutants of the eleven functions of mod windows, measured with cargo mutants --list -p lauf
 gleichwertig re ^crates/lauf/src/bin/einschluss_loeschen.rs:[0-9]+:[0-9]+: replace windows::

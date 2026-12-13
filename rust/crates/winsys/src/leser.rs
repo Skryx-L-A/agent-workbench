@@ -22,6 +22,8 @@ pub(crate) const NUR_VERERBEN: u8 = 0x08;
 pub(crate) const ORDNER_ERBEN: u8 = 0x02;
 /// `FILE_ADD_SUBDIRECTORY`: make a folder in the folder.
 pub(crate) const ORDNER_ANLEGEN: u32 = 0x0000_0004;
+/// "Add a file" (`FILE_ADD_FILE`) on a folder.
+pub(crate) const DATEI_ANLEGEN: u32 = 0x0000_0002;
 /// "Modify" of `icacls` (`M`): `FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE`; no
 /// `FILE_DELETE_CHILD`, no `WRITE_DAC`, no `WRITE_OWNER`.
 pub(crate) const AENDERN: u32 = 0x0013_01BF;
@@ -87,6 +89,33 @@ pub(crate) fn eintraege_mit_unterordnern(eigen: &Sid, leser: &Sid) -> Vec<Vec<u8
 /// The self-relative descriptor of [`eintraege_mit_unterordnern`]: owner `eigen`, protected, no group and no SACL.
 pub(crate) fn beschreibung_mit_unterordnern(eigen: &Sid, leser: &Sid) -> Vec<u8> {
     liste::geschuetzte_beschreibung(eigen, &eintraege_mit_unterordnern(eigen, leser))
+}
+
+/// The entries of an own folder in which the reader writes, each in its bytes, in the order they stand in the list: full access
+/// for `eigen` handed down, `(OI)(CI)`; "read and traverse", "add a file" and "make a folder" for `leser` on the folder itself;
+/// "Modify" for `leser` handed down to files and folders, `(OI)(CI)(IO)`. So `leser` adds files and folders to the folder and
+/// changes and removes what it made, and never deletes or renames an entry it did not make (it holds neither `DELETE` on such an
+/// entry nor `FILE_DELETE_CHILD` on the folder), or changes a list or an owner. An entry the own user makes in it with a list of
+/// its own keeps that list.
+pub(crate) fn eintraege_mit_schreiber(eigen: &Sid, leser: &Sid) -> Vec<Vec<u8>> {
+    vec![
+        liste::eintrag_bauen(eigen, ALLES, VERERBEN),
+        liste::eintrag_bauen(leser, LESEN_DURCHQUEREN | DATEI_ANLEGEN | ORDNER_ANLEGEN, 0),
+        liste::eintrag_bauen(leser, AENDERN, DATEIEN_ERBEN | ORDNER_ERBEN | NUR_VERERBEN),
+    ]
+}
+
+/// The self-relative descriptor of [`eintraege_mit_schreiber`]: owner `eigen`, protected, no group and no SACL.
+pub(crate) fn beschreibung_mit_schreiber(eigen: &Sid, leser: &Sid) -> Vec<u8> {
+    liste::geschuetzte_beschreibung(eigen, &eintraege_mit_schreiber(eigen, leser))
+}
+
+/// The check of [`genau`] for a folder of [`eintraege_mit_schreiber`].
+///
+/// # Errors
+/// As [`genau`].
+pub(crate) fn genau_mit_schreiber(s: &Sicherheit, eigen: &Sid, leser: &Sid) -> Result<(), Fehler> {
+    genau_gegen(s, eigen, leser, &eintraege_mit_schreiber(eigen, leser))
 }
 
 /// The check of [`genau`] for a folder of [`eintraege_mit_unterordnern`].
@@ -305,6 +334,55 @@ mod tests {
         );
         assert_eq!(genau_mit_unterordnern(&s, &d, &d), Err(Fehler::Form));
         assert_eq!(genau_mit_unterordnern(&s, &l, &d), Err(Fehler::Fremd));
+    }
+
+    /// The list of a folder in which the reader writes: owner, protection and the three entries in this order,
+    /// `(A;OICI;FA;;;D)(A;;0x1200af;;;L)(A;OICIIO;0x1301bf;;;L)`: no `FILE_DELETE_CHILD` (`0x40`) on the folder and no right on
+    /// the list or the owner for the reader. It passes the check of its maker and no other. Counter probes: the lists of
+    /// [`beschreibung`] and [`beschreibung_mit_unterordnern`] fail this check and this list fails theirs; the own SID as reader is
+    /// `Form`; another owner is `Fremd`.
+    #[test]
+    fn form_mit_schreiber() {
+        let (d, l) = (dienst(), nutzer());
+        let s = lesen(&beschreibung_mit_schreiber(&d, &l));
+        assert_eq!(s.besitzer.as_ref(), Some(&d));
+        assert!(s.geschuetzt());
+        let form: Vec<_> = s
+            .liste
+            .as_ref()
+            .expect("list")
+            .eintraege
+            .iter()
+            .map(|e| (e.typ, e.flags, e.maske, e.sid.clone()))
+            .collect();
+        assert_eq!(
+            form,
+            vec![
+                (ERLAUBT, 0x03, 0x001F_01FF, Some(d.clone())),
+                (ERLAUBT, 0x00, 0x0012_00AF, Some(l.clone())),
+                (ERLAUBT, 0x0B, 0x0013_01BF, Some(l.clone())),
+            ]
+        );
+        for (_, _, maske, sid) in &form[1..] {
+            assert_eq!(maske & 0x0004_0040, 0, "{sid:?}");
+        }
+        assert_eq!(genau_mit_schreiber(&s, &d, &l), Ok(()));
+        assert_eq!(genau(&s, &d, &l, Art::Ordner), Err(Fehler::Zurueckgelesen));
+        assert_eq!(
+            genau_mit_unterordnern(&s, &d, &l),
+            Err(Fehler::Zurueckgelesen)
+        );
+        for alt in [
+            beschreibung(&d, &l, Art::Ordner),
+            beschreibung_mit_unterordnern(&d, &l),
+        ] {
+            assert_eq!(
+                genau_mit_schreiber(&lesen(&alt), &d, &l),
+                Err(Fehler::Zurueckgelesen)
+            );
+        }
+        assert_eq!(genau_mit_schreiber(&s, &d, &d), Err(Fehler::Form));
+        assert_eq!(genau_mit_schreiber(&s, &l, &d), Err(Fehler::Fremd));
     }
 
     /// The built list passes the check of the maker and the judgement of the reader, for a folder and a file.

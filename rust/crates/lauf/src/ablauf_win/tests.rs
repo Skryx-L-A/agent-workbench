@@ -196,6 +196,8 @@ struct Attrappe {
     such_mcp: bool,
     /// Step 8: whether an entry stands at `.opencode` in the folder of the container.
     heim_eintrag: bool,
+    /// Step 8: whether the folder of the programs of the cache of `opencode` in the folder of the container is missing or empty.
+    cache_bin_leer: bool,
     /// Step 8: the checks of the program of the search tool and of the home, apart from [`Attrappe::sitzung`].
     pruefungen: Spur,
     /// Step 8, `pi`: the files other than the search tool that are not there ([`super::sitzung::SitzungSystem::programm_da`]).
@@ -282,6 +284,7 @@ impl Attrappe {
             code: Some(0),
             such_mcp: true,
             heim_eintrag: false,
+            cache_bin_leer: true,
             pruefungen: Spur::default(),
             fehlt: Vec::new(),
             summen: BTreeMap::from([
@@ -3223,6 +3226,21 @@ impl super::sitzung::SitzungSystem for Attrappe {
         self.leser_fehlt.as_deref() != Some(p.as_str())
     }
 
+    fn schreiber_anlegen(&self, pfad: &Path, sid: &str) -> bool {
+        let p = pfad.display().to_string();
+        self.dateien
+            .borrow_mut()
+            .push(format!("schreiber {p} {sid} ordner"));
+        self.leser_fehlt.as_deref() != Some(p.as_str())
+    }
+
+    fn leer_oder_fehlt(&self, pfad: &Path) -> bool {
+        self.pruefungen
+            .borrow_mut()
+            .push(format!("leer {}", pfad.display()));
+        self.cache_bin_leer
+    }
+
     /// Writes the removal with the number of entries of [`Attrappe::sitzung`] so far, so a case sees whether it came after the
     /// end of the starter.
     fn entfernen(&self, pfad: &Path) {
@@ -3890,7 +3908,8 @@ fn opencode_konfig_im_starter(s: &Attrappe) -> serde_json::Value {
     serde_json::from_str(konfig).expect("JSON")
 }
 
-/// A valid `opencode` start checks the program of the search tool, then the home, and gives opencode the search tool of the
+/// A valid `opencode` start checks the program of the search tool, then the home, then the bin of the cache in the folder of
+/// the container (since 13.12.2026), and gives opencode the search tool of the
 /// session as its only MCP server: `such-mcp.exe --socket <pipe of step 7a>`, and `OPENCODE_DISABLE_PROJECT_CONFIG=1`.
 #[test]
 fn opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server() {
@@ -3901,6 +3920,7 @@ fn opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server(
         [
             format!("programm {SUCH_MCP}"),
             format!(r"eintrag {AC_ORDNER}\.opencode"),
+            format!(r"leer {AC_ORDNER}\.cache\opencode\bin"),
         ]
     );
     let wert = opencode_konfig_im_starter(&s);
@@ -4658,8 +4678,10 @@ fn opencode_dateien_soll() -> Vec<String> {
         format!("sitzungsordner {SITZUNG_T}"),
         format!("leser {KONFIG_T} {AC_SID} ordner"),
         format!(r"leser {KONFIG_T}\cache {AC_SID} ordner"),
+        format!(r"schreiber {KONFIG_T}\cache\opencode {AC_SID} ordner"),
         format!(r"leser {KONFIG_T}\opencode {AC_SID} ordner"),
         format!(r"leser {KONFIG_T}\opencode\node_modules {AC_SID} ordner"),
+        format!(r"leser {KONFIG_T}\cache\opencode\bin {AC_SID} ordner"),
         format!(
             r"leser {KONFIG_T}\opencode\package-lock.json {AC_SID} {}",
             einschluss::OPENCODE_SPERRE_INHALT
@@ -4674,8 +4696,10 @@ fn opencode_raeumen_soll(n: usize) -> Vec<String> {
     [
         format!(r"{KONFIG_T}\opencode\.gitignore"),
         format!(r"{KONFIG_T}\opencode\package-lock.json"),
+        format!(r"{KONFIG_T}\cache\opencode\bin"),
         format!(r"{KONFIG_T}\opencode\node_modules"),
         format!(r"{KONFIG_T}\opencode"),
+        format!(r"{KONFIG_T}\cache\opencode"),
         format!(r"{KONFIG_T}\cache"),
         KONFIG_T.to_owned(),
         SITZUNG_T.to_owned(),
@@ -4710,6 +4734,7 @@ fn opencode_gets_its_folder_of_configuration_read_only_outside_the_container() {
     for n in 1..dateien.len() {
         let pfad = dateien[n]
             .strip_prefix("leser ")
+            .or_else(|| dateien[n].strip_prefix("schreiber "))
             .and_then(|z| z.split_once(&format!(" {AC_SID} ")))
             .map(|(p, _)| p.to_owned())
             .expect("an entry");
@@ -4730,6 +4755,91 @@ fn opencode_gets_its_folder_of_configuration_read_only_outside_the_container() {
     };
     assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::SitzungBelegt);
     assert_eq!(s.dateien(), [format!("sitzungsordner {SITZUNG_T}")]);
+}
+
+/// The cache of opencode under Windows (decision of the orchestrator, 13.12.2026; in the VM on 13.12.2026 opencode ended at once
+/// with `EPERM` on `mkdir <konfig>\cache\opencode` when all of `cache` was read-only): the start makes `cache` read-only, then
+/// `cache\opencode` as a folder the container writes in, then `cache\opencode\bin` as an empty read-only placeholder in that,
+/// in this order, and `XDG_CACHE_HOME` stays on `cache`. Before 13.12.2026 there was neither the writer nor `bin`.
+#[test]
+fn the_cache_of_opencode_is_writable_with_an_empty_read_only_bin() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let dateien = s.dateien();
+    let stelle = |z: &str| dateien.iter().position(|d| d == z);
+    let cache = stelle(&format!(r"leser {KONFIG_T}\cache {AC_SID} ordner")).expect("cache");
+    let schreiber = stelle(&format!(
+        r"schreiber {KONFIG_T}\cache\opencode {AC_SID} ordner"
+    ))
+    .expect("the writer folder of the cache");
+    let bin = stelle(&format!(
+        r"leser {KONFIG_T}\cache\opencode\bin {AC_SID} ordner"
+    ))
+    .expect("the empty read-only bin");
+    assert!(cache < schreiber && schreiber < bin, "{dateien:?}");
+    assert_eq!(
+        dateien
+            .iter()
+            .filter(|d| d.starts_with("schreiber "))
+            .count(),
+        1
+    );
+    let xdg = format!(r"XDG_CACHE_HOME={KONFIG_T}\cache");
+    assert!(
+        pi_starter(&s)
+            .split(" mit ")
+            .nth(1)
+            .is_some_and(|u| u.split(";;").any(|v| v == xdg)),
+        "{dateien:?}"
+    );
+    // pi makes no writer folder
+    let p = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&p, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert!(!p.dateien().iter().any(|d| d.starts_with("schreiber ")));
+}
+
+/// The cache of opencode in the folder of the container (decision of the orchestrator, 13.12.2026): unless
+/// `<folder of the container>\.cache\opencode\bin` is missing or empty, a start of `opencode` ends with 69
+/// `lauf.einschluss_fehlt` (`schritt=8.opencode_cache`) after the check of the home and before the starter. Counter probe: with
+/// the folder empty the start runs; `pi` and `copilot` are not checked. Before 13.12.2026 nothing checked it.
+#[test]
+fn a_full_bin_of_the_cache_of_opencode_in_the_container_ends_an_opencode_start() {
+    let s = Attrappe {
+        cache_bin_leer: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(
+        f.zeile(),
+        "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8.opencode_cache)\n"
+    );
+    assert!(!s.sitzung().iter().any(|z| z.starts_with("starter ")));
+    let bin = super::sitzung::opencode_cache_bin(AC_ORDNER);
+    assert_eq!(bin, format!(r"{AC_ORDNER}\.cache\opencode\bin"));
+    assert!(
+        s.pruefungen.borrow().contains(&format!("leer {bin}")),
+        "{:?}",
+        s.pruefungen.borrow()
+    );
+    let gut = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&gut, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    for (harness, gerufen) in [("opencode", true), ("pi", false), ("copilot", false)] {
+        let s = Attrappe {
+            cache_bin_leer: false,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(
+            super::sitzung::opencode_cache_pruefen(&s, harness, AC_ORDNER),
+            if gerufen {
+                Err(Fehler::EinschlussFehlt)
+            } else {
+                Ok(())
+            },
+            "{harness}"
+        );
+        assert_eq!(s.pruefungen.borrow().len(), usize::from(gerufen));
+    }
 }
 
 /// The other harnesses check no gate under Windows; `opencode` makes no file of `pi`, only its folder `konfig` with the

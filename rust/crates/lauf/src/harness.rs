@@ -270,6 +270,11 @@ pub struct Konfigschutz {
     pub variablen: &'static [&'static str],
     /// Empty folders in `konfig` and the variable that names each: `(name, variable)` gives `<variable>=<konfig>\<name>`.
     pub leere_ordner: &'static [(&'static str, &'static str)],
+    /// Windows only: folders in `konfig` in which the app container writes, made after [`Konfigschutz::leere_ordner`] and before
+    /// [`Konfigschutz::platzhalter_ordner`] (`winsys::eigen_anlegen_mit_schreiber`): the container adds files and folders there
+    /// and changes and removes what it made, and never deletes or renames an entry it did not make, so a placeholder folder in it
+    /// stays empty and read-only.
+    pub schreib_ordner: &'static [&'static str],
     /// Read-only files with a fixed content, `(place, inhalt)`, that the harness reads there by its own rule or would otherwise
     /// make itself: in `konfig` under Windows, made after [`Konfigschutz::platzhalter_ordner`]; below the home under Unix
     /// (there bound read only).
@@ -309,6 +314,7 @@ pub const PI_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
     ],
     variablen: &["XDG_CONFIG_HOME"],
     leere_ordner: &[],
+    schreib_ordner: &[],
     platzhalter: &[
         ("auth.json", "{}"),
         ("settings.json", "{}"),
@@ -342,13 +348,17 @@ pub const PI_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
 /// file and an empty `.gitignore`, so `opencode` installs nothing and writes nothing in its folder. For `grep` and `glob` it
 /// looks for `rg.exe` on `PATH`, else in `<cache>\bin\rg.exe`; without `XDG_CACHE_HOME` the cache is
 /// `<folder of the container>\.cache\opencode`, which the agent writes (read in the program 2.3.2 for Windows). The `rg.exe` of
-/// the product comes first on `PATH` (`ablauf_win::uebergabe::rg_ordner`); as a second layer `XDG_CACHE_HOME` names the empty
-/// read-only folder `cache` in `konfig`.
+/// the product comes first on `PATH` (`ablauf_win::uebergabe::rg_ordner`); as a second layer `XDG_CACHE_HOME` names the
+/// read-only folder `cache` in `konfig`. In it `cache\opencode` is a folder the container writes, since `opencode` makes it and
+/// writes there at its start (measured in the VM on 13.12.2026: with a read-only `cache` it ended at once with `EPERM` on
+/// `mkdir ...\cache\opencode`), and `cache\opencode\bin` is an empty read-only placeholder folder in that, so no `rg.exe`
+/// comes there (decision of the orchestrator, 13.12.2026).
 pub const OPENCODE_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
     optionen: &[],
     dateien: &[],
     variablen: &["XDG_CONFIG_HOME"],
     leere_ordner: &[("cache", "XDG_CACHE_HOME")],
+    schreib_ordner: &[r"cache\opencode"],
     platzhalter: &[
         (
             r"opencode\package-lock.json",
@@ -356,7 +366,7 @@ pub const OPENCODE_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
         ),
         (r"opencode\.gitignore", ""),
     ],
-    platzhalter_ordner: &["opencode", r"opencode\node_modules"],
+    platzhalter_ordner: &["opencode", r"opencode\node_modules", r"cache\opencode\bin"],
     sperrordner: false,
     nur_lesbar: &[],
 };
@@ -379,6 +389,7 @@ pub const OPENCODE_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
     dateien: &[],
     variablen: &[],
     leere_ordner: &[],
+    schreib_ordner: &[],
     platzhalter: &[],
     platzhalter_ordner: &[],
     sperrordner: false,
@@ -397,6 +408,7 @@ pub const PI_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
     dateien: &[],
     variablen: &[],
     leere_ordner: &[],
+    schreib_ordner: &[],
     platzhalter: &[
         (einschluss::PI_EINSTELLUNGEN_ZIEL, "{}\n"),
         (einschluss::PI_SCHLUESSEL_ZIEL, "{}\n"),
@@ -417,6 +429,7 @@ pub const COPILOT_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
     dateien: &[],
     variablen: &[],
     leere_ordner: &[],
+    schreib_ordner: &[],
     platzhalter: &[
         (einschluss::COPILOT_MCP_KONFIG_ZIEL, "{\"mcpServers\":{}}\n"),
         (einschluss::COPILOT_LSP_KONFIG_ZIEL, "{\"lspServers\":{}}\n"),

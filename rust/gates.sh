@@ -2700,18 +2700,54 @@ mutants_listen_ort() {
 # Entries of the kind `datei` are not counted. The count uses cargo-mutants itself, so the semantics are its own
 # (`--exclude-re`, a Rust regex searched in `<file>:<line>:<column>: <description>`): the mutants of `cargo mutants --list -p
 # <crate>` without any exclusion of the lists, less those of the same list with the one pattern as `--exclude-re`. Neither
-# a feature nor the diff limits the list; `.cargo/mutants.toml` applies, as in every run. Prints one line per pattern.
+# a feature nor the diff limits the list; `.cargo/mutants.toml` applies, as in every run, except for a pattern on a file that
+# one of its exclude_globs leaves out (mutants_muster_datei_ausgeschlossen): cargo-mutants lists no mutant of such a file, so
+# that pattern is counted against a second pair of lists, made with `--no-config` (at most once per crate, and only when a
+# pattern needs it); its line says `(counted without .cargo/mutants.toml: excluded file)`. alt: until now every pattern was
+# counted with the file, and a pattern on an excluded file matched 0 mutants and was always red. Prints one line per pattern.
 # Red (1), with file, line, pattern, count and the mutants matched: a pattern that matches another number of mutants than
 # it must. Red as well, fail closed: a list of cargo-mutants that cannot be made, and a list with the pattern that is no part
 # of the list without it. The lists are read and checked by mutants_listen_lesen first.
+# The globs of the exclude_globs of .cargo/mutants.toml, one per line (the form that mutants_listen_lesen allows: one glob per
+# line as `"<glob>",`); nothing without the file. Returns 1 when the file cannot be read.
+mutants_toml_globs() {
+  [ -e .cargo/mutants.toml ] || return 0
+  sed -n 's/^[[:space:]]*"\([^"\\]*\)",[[:space:]]*$/\1/p' .cargo/mutants.toml
+}
+
+# Whether the pattern $1 of the kind `re` stands on a file that one glob of the file $2 (one glob per line) leaves out. The
+# file part is the pattern from after a leading `^` up to the first `:`, with `\.` read as `.`. A file part that still holds a
+# regex character (`[ ( * + ? | { \`) is no file name: the pattern does not count as excluded (no guess). Else it must fit a glob
+# as cargo-mutants reads it (`*` also over `/`, no braces). Returns 0 when excluded.
+mutants_muster_datei_ausgeschlossen() {
+  local teil="${1#^}" glob
+  teil="${teil%%:*}"
+  teil="${teil//\\./.}"
+  case "$teil" in
+    *'['* | *'('* | *'*'* | *'+'* | *'?'* | *'|'* | *'{'* | *'\'*) return 1 ;;
+  esac
+  while IFS= read -r glob || [ -n "$glob" ]; do
+    [ -n "$glob" ] || continue
+    # shellcheck disable=SC2053
+    [[ "$teil" == $glob ]] && return 0
+  done < "$2"
+  return 1
+}
+
 mutants_muster_pruefen() {
-  local ort tmp crate datei nr zeile rest art muster n soll erwartet rc=0
+  local ort tmp crate datei nr zeile rest art muster n soll erwartet rc=0 nc nc_stand nc_arg hinweis ganz_sortiert
   ort="$(mutants_listen_ort)"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-muster.XXXXXX")" || return 64
   # A trap removes the folder also when the gate is stopped (as for the scratch folder of laeufer); reset at the end.
   MUSTER_TMP="$tmp"
   trap 'case "$MUSTER_TMP" in */gates-muster.??????) rm -rf -- "$MUSTER_TMP" ;; esac' EXIT
   trap 'case "$MUSTER_TMP" in */gates-muster.??????) rm -rf -- "$MUSTER_TMP" ;; esac; exit 130' INT TERM HUP
+  if ! mutants_toml_globs > "$tmp/globs"; then
+    echo "gates.sh: mutants: .cargo/mutants.toml cannot be read; its patterns cannot be counted (fail closed)" >&2
+    case "$tmp" in */gates-muster.??????) rm -rf -- "$tmp" ;; esac
+    trap - EXIT INT TERM HUP
+    return 1
+  fi
   for crate in "$@"; do
     datei="$ort/$crate.liste"
     [ -f "$datei" ] || continue
@@ -2727,7 +2763,9 @@ mutants_muster_pruefen() {
       esac
       rest="${zeile#* }"; art="${rest%% *}"; muster="${rest#* }"
       if [ "$art" = re ]; then
-        printf '%s\t%s\t%s\n' "$nr" "$erwartet" "$muster" >> "$tmp/muster" \
+        nc=0
+        if mutants_muster_datei_ausgeschlossen "$muster" "$tmp/globs"; then nc=1; fi
+        printf '%s\t%s\t%s\t%s\n' "$nr" "$erwartet" "$nc" "$muster" >> "$tmp/muster" \
           || { echo "gates.sh: mutants: $datei:$nr: the pattern cannot be written under $tmp; the count fails closed" >&2; rc=1; continue 2; }
       fi
       erwartet=1
@@ -2741,7 +2779,8 @@ mutants_muster_pruefen() {
     fi
     LC_ALL=C sort "$tmp/alle" > "$tmp/alle.sortiert" \
       || { echo "gates.sh: mutants: $datei: the list of cargo-mutants cannot be sorted; the count fails closed" >&2; rc=1; continue; }
-    while IFS=$'\t' read -r nr soll muster; do
+    nc_stand=""
+    while IFS=$'\t' read -r nr soll nc muster; do
       # A second guard behind mutants_listen_lesen, which checks the line treffer first: the number is from 1 to 999999.
       case "$soll" in
         '' | *[!0-9]* | 0* | ???????*)
@@ -2749,12 +2788,35 @@ mutants_muster_pruefen() {
           rc=1
           continue ;;
       esac
-      if ! mutants_cargo "$crate" --list -p "$crate" --no-shuffle --exclude-re "$muster" > "$tmp/ohne" 2> "$tmp/fehler" < /dev/null; then
+      ganz_sortiert="$tmp/alle.sortiert"
+      hinweis=""
+      nc_arg=()
+      if [ "$nc" = 1 ]; then
+        hinweis=" (counted without .cargo/mutants.toml: excluded file)"
+        nc_arg=(--no-config)
+        ganz_sortiert="$tmp/alle-nc.sortiert"
+        # The list without the file, made at most once per crate, when the first pattern on an excluded file needs it.
+        if [ -z "$nc_stand" ]; then
+          if mutants_cargo "$crate" --list -p "$crate" --no-shuffle --no-config > "$tmp/alle-nc" 2> "$tmp/fehler" < /dev/null \
+            && LC_ALL=C sort "$tmp/alle-nc" > "$tmp/alle-nc.sortiert"; then
+            nc_stand=ok
+          else
+            nc_stand=fehler
+            echo "gates.sh: mutants: $datei: cargo mutants --list -p $crate --no-config failed ($(tail -n 1 "$tmp/fehler")); its patterns on an excluded file cannot be counted (fail closed)" >&2
+          fi
+        fi
+        if [ "$nc_stand" != ok ]; then
+          echo "gates.sh: mutants: $datei:$nr: no list without .cargo/mutants.toml; the pattern on an excluded file cannot be counted (fail closed): $muster" >&2
+          rc=1
+          continue
+        fi
+      fi
+      if ! mutants_cargo "$crate" --list -p "$crate" --no-shuffle ${nc_arg[@]+"${nc_arg[@]}"} --exclude-re "$muster" > "$tmp/ohne" 2> "$tmp/fehler" < /dev/null; then
         echo "gates.sh: mutants: $datei:$nr: cargo mutants --list -p $crate with the pattern failed ($(tail -n 1 "$tmp/fehler")); the pattern cannot be counted (fail closed): $muster" >&2
         rc=1
         continue
       fi
-      if ! LC_ALL=C sort "$tmp/ohne" > "$tmp/ohne.sortiert" || ! LC_ALL=C comm -13 "$tmp/alle.sortiert" "$tmp/ohne.sortiert" > "$tmp/mehr"; then
+      if ! LC_ALL=C sort "$tmp/ohne" > "$tmp/ohne.sortiert" || ! LC_ALL=C comm -13 "$ganz_sortiert" "$tmp/ohne.sortiert" > "$tmp/mehr"; then
         echo "gates.sh: mutants: $datei:$nr: the lists cannot be sorted or compared; the count fails closed: $muster" >&2
         rc=1
         continue
@@ -2764,19 +2826,19 @@ mutants_muster_pruefen() {
         rc=1
         continue
       fi
-      LC_ALL=C comm -23 "$tmp/alle.sortiert" "$tmp/ohne.sortiert" > "$tmp/treffer" \
+      LC_ALL=C comm -23 "$ganz_sortiert" "$tmp/ohne.sortiert" > "$tmp/treffer" \
         || { echo "gates.sh: mutants: $datei:$nr: the lists cannot be compared; the count fails closed: $muster" >&2; rc=1; continue; }
       n="$(grep -c . "$tmp/treffer")"
       if [ "$n" -eq "$soll" ] && [ "$soll" -eq 1 ]; then
-        echo "gates.sh: mutants: $datei:$nr: the pattern matches 1 mutant: $(cat "$tmp/treffer")"
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches 1 mutant$hinweis: $(cat "$tmp/treffer")"
       elif [ "$n" -eq "$soll" ]; then
-        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, as its line treffer says: $muster"
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants$hinweis, as its line treffer says: $muster"
       elif [ "$soll" -eq 1 ]; then
-        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, not exactly one; anchor it by line and column, correct its line, or name the number in a line treffer (mutants/README.md): $muster" >&2
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants$hinweis, not exactly one; anchor it by line and column, correct its line, or name the number in a line treffer (mutants/README.md): $muster" >&2
         sed 's/^/gates.sh: mutants:   matched: /' "$tmp/treffer" >&2
         rc=1
       else
-        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants, not the $soll of its line treffer: $muster" >&2
+        echo "gates.sh: mutants: $datei:$nr: the pattern matches $n mutants$hinweis, not the $soll of its line treffer: $muster" >&2
         sed 's/^/gates.sh: mutants:   matched: /' "$tmp/treffer" >&2
         rc=1
       fi

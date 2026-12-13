@@ -494,6 +494,9 @@ pub enum Schritt {
     Plaetze,
     /// Step 8: the home of `opencode` holds an entry.
     Opencode,
+    /// Step 8: the folder of the programs of the cache of `opencode` in the folder of the container is neither missing nor an
+    /// empty folder.
+    OpencodeCache,
     /// Step 8: the copy of the CA for the harness.
     CaKopie,
 }
@@ -527,6 +530,7 @@ impl Schritt {
             Schritt::Harness => "8.harness",
             Schritt::Plaetze => "8.plaetze",
             Schritt::Opencode => "8.opencode",
+            Schritt::OpencodeCache => "8.opencode_cache",
             Schritt::CaKopie => "8.ca_kopie",
         }
     }
@@ -859,6 +863,7 @@ mod tests {
             (Schritt::Harness, "8.harness"),
             (Schritt::Plaetze, "8.plaetze"),
             (Schritt::Opencode, "8.opencode"),
+            (Schritt::OpencodeCache, "8.opencode_cache"),
             (Schritt::CaKopie, "8.ca_kopie"),
         ];
         for (schritt, kennung) in alle {

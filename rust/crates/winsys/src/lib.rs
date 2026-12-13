@@ -1062,6 +1062,24 @@ pub fn eigen_anlegen_mit_unterordnern(pfad: &Path, leser: &Sid) -> Result<File, 
     sys::eigen_anlegen_mit_unterordnern(pfad, leser)
 }
 
+/// Makes the folder `pfad` new like [`eigen_anlegen_mit_leser`], with one reader `leser` that also writes in it (contract
+/// `start`, point 11 of "opencode unter Windows", addendum 13.12.2026: the cache of `opencode`): owner the own user, a protected
+/// list that takes nothing from above, with exactly these entries in this order. Full access for the own user handed down,
+/// `(OI)(CI)`; "read and traverse", "add a file" and "make a folder" (`0x1200af`) for `leser` on the folder itself; "Modify"
+/// (`0x1301bf`, without `FILE_DELETE_CHILD`, `WRITE_DAC` and `WRITE_OWNER`) for `leser` handed down to files and folders,
+/// `(OI)(CI)(IO)`. So `leser` adds files and folders, changes and removes what it made, and never deletes or renames an entry it
+/// did not make, or changes a list or an owner: an entry the own user makes in it with a list of its own (an empty read-only
+/// folder of [`eigen_anlegen_mit_leser`]) stays as it is. The descriptor is given to the creation itself; then the list is read
+/// back from the open handle, and unless it is exactly that list, the new folder is removed again over the handle and the call
+/// fails. Handles as in [`eigen_anlegen`].
+///
+/// # Errors
+/// As [`eigen_anlegen_mit_leser`].
+pub fn eigen_anlegen_mit_schreiber(pfad: &Path, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::eigen_anlegen_mit_schreiber(pfad, leser)
+}
+
 /// Opens an entry made by [`eigen_anlegen_mit_leser`] with the same `leser` and checks it on the open handle, so that a new start
 /// of a service takes the entries it made before: no reparse point is followed and the entry is none, it has the art `art`, its
 /// owner is the own user, and its list is protected and holds exactly the entries of [`eigen_anlegen_mit_leser`], byte for byte

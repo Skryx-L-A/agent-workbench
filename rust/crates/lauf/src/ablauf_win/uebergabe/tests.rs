@@ -337,8 +337,9 @@ fn opencode_reads_its_configuration_only_from_konfig() {
     assert_eq!(OPENCODE_KONFIGSCHUTZ.variablen, ["XDG_CONFIG_HOME"]);
     assert_eq!(
         OPENCODE_KONFIGSCHUTZ.platzhalter_ordner,
-        ["opencode", r"opencode\node_modules"]
+        ["opencode", r"opencode\node_modules", r"cache\opencode\bin"]
     );
+    assert_eq!(OPENCODE_KONFIGSCHUTZ.schreib_ordner, [r"cache\opencode"]);
     assert_eq!(
         OPENCODE_KONFIGSCHUTZ.platzhalter,
         [

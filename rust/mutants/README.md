@@ -36,6 +36,21 @@ Every pattern of the kind `re`, anchored by line and column or by function, must
 mutant has gone stale and leaves out nothing; one that matches more leaves out a second mutant without a word. Entries
 of the kind `datei` are not counted.
 
+A pattern on a file that one of the `exclude_globs` of `.cargo/mutants.toml` leaves out (a file only another platform
+compiles, such as `crates/dienst/src/sys/windows.rs`) is counted against a second pair of lists, made with `--no-config`
+(`--list` and `--list --exclude-re <pattern>`): with the file, cargo-mutants lists no mutant of that file, and such a pattern
+would always match 0 mutants. The gate tells which patterns these are by the file part alone. That is the pattern from after
+a leading `^` up to the first `:`, with `\.` read as `.`. If the file part still holds a regex character (`[`, `(`, `*`, `+`,
+`?`, `|`, `{` or `\`), the gate does not guess: the pattern is counted with the file, as before. Otherwise the file part must
+fit one glob of `exclude_globs` (`*` also across `/`; braces are not read). The list without the file is made at most once per
+crate, and only when a pattern needs it. The line of such a pattern says `(counted without .cargo/mutants.toml: excluded
+file)`. Everything else stays: the count must be exactly one (or the number of the line `# treffer:`), and a list that cannot
+be made is red (fail closed). The pattern still leaves out nothing in a run on Linux, where the file is not compiled; the entry
+is a record for the run on the Windows test machine.
+
+alt: Until 13.12.2026 every pattern was counted with `.cargo/mutants.toml`, so an entry on an excluded file matched 0 mutants
+and the gate was always red for it.
+
 An exception names its number. A comment line directly above the entry, with nothing between them, says how many
 mutants the pattern matches and why:
 
