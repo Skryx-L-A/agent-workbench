@@ -249,6 +249,138 @@ fn descriptor_3_holds_nothing_in_the_harness() {
     assert_eq!((status, aus.as_str(), fehler.as_str()), (Some(0), "", ""));
 }
 
+/// What stands on descriptor 8, the channel of the mark ([`einschluss::MARKE_FD`]).
+enum Fd8 {
+    /// Nothing.
+    Keine,
+    /// `/dev/null`, no pipe.
+    Datei,
+    /// A copy of the standard error of the starter (`8>&2`): a pipe, but its write end.
+    Fehlerausgabe,
+    /// A pipe that carries these 32 bytes and ends.
+    Rohr(&'static str),
+}
+
+/// Runs the starter with `start` and `text` on descriptor 3, the lifeline on 5 and descriptor 8 as given; the shell
+/// puts them in place. The exit code, standard output and standard error.
+fn start_mit_marke(welt: &Welt, text: &str, fd8: &Fd8) -> (Option<i32>, String, String) {
+    let leine = gemeinsam::leine(&welt.wurzel);
+    let _halter = gemeinsam::fifo_offen(&leine);
+    let kanal = gemeinsam::fifo(&welt.wurzel.join("marke"));
+    let umleitung = match fd8 {
+        Fd8::Keine => "8<&-",
+        Fd8::Datei => "8</dev/null",
+        Fd8::Fehlerausgabe => "8>&2",
+        Fd8::Rohr(_) => "8<\"$m\"",
+    };
+    let schreiber = match fd8 {
+        Fd8::Rohr(marke) => {
+            let kanal = kanal.clone();
+            let bytes = marke.as_bytes().to_vec();
+            // opening the named pipe for writing waits for the shell, which opens it for reading
+            Some(std::thread::spawn(move || {
+                let mut s = fs::OpenOptions::new()
+                    .write(true)
+                    .open(&kanal)
+                    .expect("channel");
+                s.write_all(&bytes).expect("value");
+            }))
+        }
+        Fd8::Keine | Fd8::Datei | Fd8::Fehlerausgabe => None,
+    };
+    let mut kind = Command::new("/bin/sh")
+        .args([
+            "-c",
+            &format!("l=$1; m=$2; shift 2; exec \"$@\" 3<&0 5<\"$l\" {umleitung}"),
+            "sh",
+        ])
+        .arg(&leine)
+        .arg(&kanal)
+        .arg(STARTER)
+        .args(START)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("starts");
+    let mut eingang = kind.stdin.take().expect("stdin");
+    eingang.write_all(text.as_bytes()).expect("input");
+    drop(eingang);
+    let ende = Instant::now() + FRIST;
+    let status = loop {
+        if let Some(s) = kind.try_wait().expect("wait") {
+            break s.code();
+        }
+        if Instant::now() > ende {
+            let _ = kind.kill();
+            let _ = kind.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    if let Some(s) = schreiber {
+        s.join().expect("writer");
+    }
+    let (mut aus, mut fehler) = (String::new(), String::new());
+    if let Some(mut s) = kind.stdout.take() {
+        let _ = s.read_to_string(&mut aus);
+    }
+    if let Some(mut s) = kind.stderr.take() {
+        let _ = s.read_to_string(&mut fehler);
+    }
+    (status, aus, fehler)
+}
+
+/// The channel of the mark (contract 1, addendum "Kanal der Marke", case K4): with `marke_vorlader` in the description
+/// the starter takes only the read end of a pipe on descriptor 8 and refuses anything else, also a copy of its own
+/// standard error, with 3 `marke-kein-rohr`; with a pipe the
+/// harness gets the descriptor, `WB_GATE_KANAL=8` and the preloader in `NODE_OPTIONS`, and reads the 32 bytes. Without
+/// the key the harness gets neither variable.
+#[test]
+fn the_channel_of_the_mark_must_be_a_pipe_on_descriptor_8() {
+    let welt = Welt::neu();
+    let mut b = welt.beschreibung();
+    b.harness = "pi".to_owned();
+    b.programmordner.clear();
+    b.argv = vec![
+        "/usr/bin/sh".to_owned(),
+        "-c".to_owned(),
+        // reads the inherited descriptor itself: here the channel is a named pipe, and a new open of /proc/self/fd/8
+        // would wait for a writer, but its only writer is closed
+        "printf '%s|%s|' \"${WB_GATE_KANAL--}\" \"${NODE_OPTIONS--}\"; { /usr/bin/head -c 64 <&8; } 2>/dev/null; exit 0"
+            .to_owned(),
+    ];
+    let ohne = beschreibung_schreiben(&b);
+    b.marke_vorlader = Some("/usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs".into());
+    let mit = beschreibung_schreiben(&b);
+    let marke = "0123456789abcdef0123456789abcdef";
+    for (fd8, was) in [
+        (Fd8::Keine, "no descriptor 8"),
+        (Fd8::Datei, "a file"),
+        (Fd8::Fehlerausgabe, "the standard error of the starter"),
+    ] {
+        let (status, aus, fehler) = start_mit_marke(&welt, &mit, &fd8);
+        assert_eq!(
+            (status, aus.as_str(), fehler.as_str()),
+            (Some(3), "", mit_teil(3, "marke-kein-rohr").as_str()),
+            "{was}"
+        );
+    }
+    let (status, aus, fehler) = start_mit_marke(&welt, &mit, &Fd8::Rohr(marke));
+    assert_eq!(status, Some(0), "stderr {fehler:?}");
+    assert_eq!(
+        aus,
+        format!("8|--require /usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs|{marke}")
+    );
+    let (status, aus, fehler) = start_mit_marke(&welt, &ohne, &Fd8::Keine);
+    assert_eq!(
+        (status, aus.as_str()),
+        (Some(0), "-|-|"),
+        "stderr {fehler:?}"
+    );
+}
+
 /// Runs the starter with `start` and `text` on descriptor 3, and with the lifeline set up by the shell text `leine`
 /// (its argument `$1` is the named pipe of the lifeline; this process holds no writer of it). Standard output and the
 /// exit code.
@@ -801,10 +933,11 @@ fn a_setting_left_by_the_predecessor_has_no_effect_when_the_session_continues() 
         lauf(2, &["schreiben", &models]).starts_with("schreiben: ERR"),
         "the file of the installation is read-only"
     );
-    // nothing of the predecessor but the conversation: no settings file at the places the harness reads
+    // nothing of the predecessor but the conversation: no settings file at the places the harness reads; `bin` is the
+    // read-only mask of the programs of pi
     assert_eq!(
         lauf(3, &["liste", &format!("{heim}/.pi/agent")]),
-        "liste: OK models.json,sessions"
+        "liste: OK bin,models.json,sessions"
     );
     assert_eq!(
         lauf(4, &["liste", &format!("{heim}/.pi")]),
@@ -868,6 +1001,37 @@ fn the_agent_cannot_rename_the_folders_above_the_files_of_pi() {
             &Fd3::Text(&fortsetzen_text(&welt, n, &["umbenennen", &von, &nach])),
             &[],
         );
+        assert_eq!(status, Some(0), "stderr {fehler:?}");
+        assert_eq!(aus.trim(), "umbenennen: ERR EBUSY", "{von}");
+    }
+}
+
+/// A tool folder of the person below the home (option (b) of the chain): the folder above it is a tmpfs of its own and the
+/// folder itself a read-only mount, so the agent can rename neither of them and put its own programs at the place.
+#[test]
+fn the_agent_cannot_rename_the_folders_above_a_tool_folder_below_the_home() {
+    let welt = Welt::neu();
+    let werkzeug = welt.heim.join(".local/bin");
+    fs::create_dir_all(&werkzeug).expect("tool folder");
+    let heim = welt.heim_text();
+    for (n, von) in [(1, ".local"), (2, ".local/bin")] {
+        let mut b = welt.beschreibung();
+        b.programmordner.push(werkzeug.clone());
+        let zustand = welt.wurzel.join(format!("zustand-{n}"));
+        fs::create_dir(&zustand).expect("state folder");
+        fs::set_permissions(&zustand, fs::Permissions::from_mode(0o700)).expect("mode");
+        b.zustand.host = zustand;
+        let von = format!("{heim}/{von}");
+        let nach = format!("{von}-alt");
+        b.argv = vec![
+            welt.attrappe_gast(),
+            "harness".to_owned(),
+            "umbenennen".to_owned(),
+            von.clone(),
+            nach,
+        ];
+        let (status, aus, fehler) =
+            starter(&welt, &START, &Fd3::Text(&beschreibung_schreiben(&b)), &[]);
         assert_eq!(status, Some(0), "stderr {fehler:?}");
         assert_eq!(aus.trim(), "umbenennen: ERR EBUSY", "{von}");
     }
@@ -981,6 +1145,62 @@ fn copilot_runs_as_uid_0_without_any_capability_and_its_policy_comes_from_a_desc
     );
 }
 
+// --- the managed settings of copilot as its second data file (contract 1, "Konfigurationsorte von copilot") ---
+
+#[test]
+fn copilot_gets_its_managed_settings_read_only_beside_its_policy() {
+    let welt = Welt::neu();
+    let policy = installation(&welt, "copilot.json", "{\"version\": 1}\n");
+    let verwaltet = installation(
+        &welt,
+        "verwaltet.json",
+        "{\"allowManagedHooksOnly\": true}\n",
+    );
+    let ziel = einschluss::COPILOT_VERWALTET_ZIEL;
+    let skript = format!(
+        "stat -c 'datei %n %u:%g %a' {POLICY} {ziel}; cat {ziel}; \
+         [ -e /proc/self/fd/7 ] && echo 'fd7 ja' || echo 'fd7 nein'; \
+         (: > {ziel}) 2>/dev/null && echo 'schreibt ja' || echo 'schreibt nein'; \
+         chmod 0666 {ziel} 2>/dev/null && echo 'chmod ja' || echo 'chmod nein'; \
+         rm -f {ziel} 2>/dev/null && echo 'rm ja' || echo 'rm nein'; \
+         mv {ziel} {ziel}.alt 2>/dev/null && echo 'mv ja' || echo 'mv nein'"
+    );
+    let daten = vec![
+        einschluss::Daten {
+            quelle: policy,
+            ziel: std::path::PathBuf::from(POLICY),
+        },
+        einschluss::Daten {
+            quelle: verwaltet.clone(),
+            ziel: std::path::PathBuf::from(ziel),
+        },
+    ];
+    let (status, aus, fehler) = sh_start(&welt, "copilot", daten, &skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(
+        zeile(&aus, "datei "),
+        [
+            format!("datei {POLICY} 0:0 644"),
+            format!("datei {ziel} 0:0 644")
+        ],
+        "{aus}"
+    );
+    assert!(aus.contains("{\"allowManagedHooksOnly\": true}\n"), "{aus}");
+    for (name, soll) in [
+        ("fd7 ", "fd7 nein"),
+        ("schreibt ", "schreibt nein"),
+        ("chmod ", "chmod nein"),
+        ("rm ", "rm nein"),
+        ("mv ", "mv nein"),
+    ] {
+        assert_eq!(zeile(&aus, name), [soll], "{aus}");
+    }
+    assert_eq!(
+        fs::read_to_string(&verwaltet).expect("source"),
+        "{\"allowManagedHooksOnly\": true}\n"
+    );
+}
+
 #[test]
 fn a_file_of_the_host_root_stays_read_only_for_uid_0_inside() {
     let welt = Welt::neu();
@@ -1016,6 +1236,9 @@ fn a_setuid_file_raises_nothing_inside() {
     };
     // the working folder is mounted `nosuid` and `no_new_privs` is set: the bit raises nothing, not even to uid 0
     for (harness, uid) in [("copilot", "0".to_owned()), ("attrappe", eigen)] {
+        // the run of copilot leaves the mount point of its folder of versions in the state folder; the precheck of the
+        // next start wants it empty
+        let _ = fs::remove_dir(welt.zustand.join("pkg"));
         let (status, aus, fehler) = sh_start(&welt, harness, Vec::new(), &skript);
         assert_eq!((status, fehler.as_str()), (Some(0), ""), "{harness}: {aus}");
         assert_eq!(
@@ -1063,6 +1286,25 @@ fn only_the_home_tmp_the_working_and_the_state_folder_are_writable() {
     assert_eq!(aus, soll);
 }
 
+/// The cache of opencode and its folder `opencode` are binds of the same folders of the state folder (contract 1, "Kette über
+/// den Programmen von opencode"): the starter makes them in the empty state folder, the agent cannot rename either of them,
+/// and what opencode writes there lies on the disk in the state folder.
+#[test]
+fn the_agent_cannot_rename_the_folders_above_the_programs_of_opencode() {
+    let welt = Welt::neu();
+    let skript = "c=\"$HOME/.opencode-sitzung/cache\"; \
+         for o in \"$c/opencode\" \"$c\"; do mv \"$o\" \"$o-alt\" 2>&1 | grep -c 'Device or resource busy'; done; \
+         echo da > \"$c/opencode/marke\" && echo geschrieben";
+    let (status, aus, fehler) = sh_start(&welt, "opencode", Vec::new(), skript);
+    assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
+    assert_eq!(aus, "1\n1\ngeschrieben\n");
+    assert_eq!(
+        fs::read_to_string(welt.zustand.join("cache/opencode/marke"))
+            .expect("the mark in the state folder"),
+        "da\n"
+    );
+}
+
 #[test]
 fn opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_working_folder() {
     let welt = Welt::neu();
@@ -1087,7 +1329,8 @@ fn opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_
             einschluss::OPENCODE_SPERRE_INHALT
         )
     );
-    // without the shell of the gate: no configuration of the installation, and `OPENCODE_PURE` stays. A world of its own:
+    // without the shell of the gate: no configuration of the installation and `OPENCODE_PURE` stays, and the folder of the
+    // configuration is read-only all the same, so opencode writes no lock file there either. A world of its own:
     // the start above leaves the mount points of node_modules and of the lock file in its state folder, and the starter
     // takes only an empty one for a new session
     let welt = Welt::neu();
@@ -1095,7 +1338,7 @@ fn opencode_with_its_configuration_runs_without_pure_and_with_the_switch_of_the_
     assert_eq!((status, fehler.as_str()), (Some(0), ""), "{aus}");
     assert_eq!(
         aus,
-        "konfig keine\nOPENCODE_DISABLE_PROJECT_CONFIG=1\nOPENCODE_PURE=1\nmodule keine\nsperre keine\nsperre schreibbar\n"
+        "konfig keine\nOPENCODE_DISABLE_PROJECT_CONFIG=1\nOPENCODE_PURE=1\nmodule keine\nsperre keine\nsperre fest\n"
     );
 }
 

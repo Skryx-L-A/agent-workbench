@@ -1340,6 +1340,16 @@ LAUF_ZIEL, KIND_ZIEL, OM_ZIEL = "usr/lib/werkbank/werkbank-lauf", "usr/lib/werkb
 fall_statisch("laeufer-dynamisch-ist-erlaubt", "der Läufer ist dynamisch gelinkt (libssl3t64 der Distribution): die Statik-Prüfung gilt für ihn nicht", [elf(STARTER_ZIEL), elf(LAUF_ZIEL, True, ["libc.so.6", "libssl.so.3"])])
 fall_statisch("trampolin-dynamisch-ist-erlaubt", "das Trampolin ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(KIND_ZIEL, True, ["libc.so.6"])])
 fall_statisch("ordnermarke-dynamisch-ist-erlaubt", "`werkbank-ordnermarke` ist dynamisch gelinkt: erlaubt", [elf(STARTER_ZIEL), elf(OM_ZIEL, True, ["libc.so.6"])])
+# Entscheid des Orchestrators, 10.12.2026 (R1 (a)): such-mcp ist statisch; dynamisch läse es im Einschluss LD_PRELOAD des Agenten.
+SUCH_ZIEL = "usr/lib/werkbank/such-mcp"
+fall_statisch("gueltig-mit-such-mcp", "Starter, Weiterreicher und such-mcp sind statisch", [elf(STARTER_ZIEL), elf(WEITER_ZIEL), elf(SUCH_ZIEL)])
+fall_statisch("such-mcp-dynamisch", "such-mcp ist dynamisch gelinkt: im Einschluss läse es LD_PRELOAD des Agenten", [elf(STARTER_ZIEL), elf(SUCH_ZIEL, True, ["libc.so.6"])], "programm_nicht_statisch")
+fall_statisch("such-mcp-mit-needed", "such-mcp listet eine Bibliothek (DT_NEEDED)", [elf(SUCH_ZIEL, False, ["libgcc_s.so.1"])], "programm_nicht_statisch")
+# Entscheid des Orchestrators, 10.12.2026: werkbank-gate ist statisch; dynamisch läse es als Hook LD_PRELOAD aus der Umgebung des Agenten.
+GATE_ZIEL = "usr/lib/werkbank/werkbank-gate"
+fall_statisch("gueltig-mit-gate", "Starter, Weiterreicher, such-mcp und werkbank-gate sind statisch", [elf(STARTER_ZIEL), elf(WEITER_ZIEL), elf(SUCH_ZIEL), elf(GATE_ZIEL)])
+fall_statisch("gate-dynamisch", "werkbank-gate ist dynamisch gelinkt: als Hook läse es LD_PRELOAD des Agenten", [elf(STARTER_ZIEL), elf(GATE_ZIEL, True, ["libc.so.6"])], "programm_nicht_statisch")
+fall_statisch("gate-mit-needed", "werkbank-gate listet eine Bibliothek (DT_NEEDED)", [elf(GATE_ZIEL, False, ["libgcc_s.so.1"])], "programm_nicht_statisch")
 
 
 # ------------------------------------------------------------------------------------------ Tor nach dpkg-deb (Schritt 7b, setgid)
@@ -2394,6 +2404,90 @@ fall_sammeln("kette-invocation-form", "InvocationID nicht 32 Hexziffern: nicht_p
 fall_sammeln("kette-journal-scheitert", "journalctl scheitert: nicht_pruefbar", "nicht_pruefbar", teil="kette", invocation=ID_NEU, journal={},
              journal_rc=1)
 
+
+# ------------------------------------------------------------------------------------------ Mindestfassung von Node (postinst, Nachtrag 10.12.2026)
+# Die erwarteten Zeilen stehen hier ausgeschrieben, nicht aus der Referenz berechnet: pruefen.py hält die Referenz gegen sie, test_bau.py den
+# Block `node-mindest` von postinst. Jeder Fall endet mit Exit 0 (Warnung, nie Abbruch).
+NM_DATEI = open(HIER.parent.parent / "paket" / "ubuntu-26.04-x64" / "node-mindest.txt", encoding="utf-8").read()
+NM_UNTER = "werkbank: Warnung: Node {f} von pi liegt unter der Mindestfassung {m} der Linie {l}; bitte Node aktualisieren"
+NM_UNBEKANNT = "werkbank: Node {f} von pi: Linie {l} unbekannt, keine Mindestfassung"
+NM_KAPUTT = "werkbank: Warnung: Mindestfassungen von Node nicht lesbar, Node von pi nicht geprueft"
+NM_OHNE = "werkbank: Fassung der Node von pi nicht ermittelt"
+NVM = "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v{}/bin/node"
+MISE = "/srv/beispiel/heim/nutzer1/.local/share/mise/installs/node/{}/bin/node"
+
+
+def kopf(a, b, c, release=1, **art):
+    """Die Kopfdatei node_version.h in der Form der Node-Quellen (nur die gelesenen Zeilen und Umfeld)."""
+    return dict({"text": ("#ifndef SRC_NODE_VERSION_H_\n#define SRC_NODE_VERSION_H_\n\n"
+                          f"#define NODE_MAJOR_VERSION {a}\n#define NODE_MINOR_VERSION {b}\n#define NODE_PATCH_VERSION {c}\n\n"
+                          "#define NODE_VERSION_IS_LTS 1\n#define NODE_VERSION_LTS_CODENAME \"Krypton\"\n\n"
+                          f"#define NODE_VERSION_IS_RELEASE {release}\n\n#endif  // SRC_NODE_VERSION_H_\n")}, **art)
+
+
+def fall_nm(name, beschreibung, pfad, zeilen, datei=NM_DATEI, kopf_=None, dpkg=None, node=True):
+    lage = {"pfad": pfad, "kopf": kopf_, "dpkg": dpkg} if node else None
+    fall("nodemindest-" + name, {"beschreibung": beschreibung, "form": "nodemindest", "datei": datei, "node": lage}, {"zeilen": zeilen, "rc": 0})
+
+
+# Vergleich (Fassung aus dem Versionsordner von nvm)
+fall_nm("darunter", "Node 22.23.5 liegt unter 22.24.0: eine Warnung", NVM.format("22.23.5"), [NM_UNTER.format(f="22.23.5", m="22.24.0", l=22)])
+fall_nm("darunter-patch", "Node 24.23.9 liegt unter 24.24.0 (Minor kleiner, Patch größer)", NVM.format("24.23.9"),
+        [NM_UNTER.format(f="24.23.9", m="24.24.0", l=24)])
+fall_nm("darunter-zahl-nicht-text", "Node 26.9.0 liegt unter 26.15.0 (als Text wäre 9 größer als 15)", NVM.format("26.9.0"),
+        [NM_UNTER.format(f="26.9.0", m="26.15.0", l=26)])
+fall_nm("gleich", "Gegenprobe: Node 22.24.0 ist die Mindestfassung: keine Zeile", NVM.format("22.24.0"), [])
+fall_nm("darueber", "Gegenprobe: Node 24.24.1 liegt über 24.24.0: keine Zeile", NVM.format("24.24.1"), [])
+fall_nm("darueber-minor", "Gegenprobe: Node 26.16.0 liegt über 26.15.0: keine Zeile", NVM.format("26.16.0"), [])
+fall_nm("linie-unbekannt", "Node 25.1.0: die Linie 25 hat keinen Eintrag: keine Warnung, eine Zeile Linie unbekannt", NVM.format("25.1.0"),
+        [NM_UNBEKANNT.format(f="25.1.0", l=25)])
+fall_nm("linie-alt", "Node 20.19.0: die Linie 20 hat keinen Eintrag: Linie unbekannt (das Paket rät keine Mindestfassung)", NVM.format("20.19.0"),
+        [NM_UNBEKANNT.format(f="20.19.0", l=20)])
+# Datei der Mindestfassungen
+fall_nm("datei-fehlt", "die Datei fehlt: eine Warnung, kein Abbruch", NVM.format("22.23.5"), [NM_KAPUTT], datei=None)
+fall_nm("datei-leer", "eine Datei ohne Eintrag ist gültig: jede Linie ist unbekannt", NVM.format("22.23.5"), [NM_UNBEKANNT.format(f="22.23.5", l=22)], datei="")
+fall_nm("datei-zeile-kaputt", "eine Zeile ohne Patchnummer: die ganze Datei gilt als kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="22 22.24\n24 24.24.0\n")
+fall_nm("datei-linie-passt-nicht", "die Linie 22 nennt 24.24.0: kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="22 24.24.0\n")
+fall_nm("datei-linie-doppelt", "die Linie 22 steht zweimal: kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="22 22.24.0\n22 22.25.0\n")
+fall_nm("datei-fuehrende-null", "eine führende Null: kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="22 22.024.0\n")
+fall_nm("datei-cr", "ein Zeilenende CR LF: kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="22 22.24.0\r\n")
+fall_nm("datei-text", "Text statt Zahlen: kaputt", NVM.format("22.23.5"), [NM_KAPUTT], datei="zweiundzwanzig 22.24.0\n")
+fall_nm("datei-kommentar-mitte", "ein Kommentar nach dem Wert: kaputt (nur ganze Kommentarzeilen)", NVM.format("22.23.5"), [NM_KAPUTT],
+        datei="22 22.24.0 # neu\n")
+fall_nm("datei-kaputt-gute-node", "Gegenprobe zur kaputten Datei: auch eine gute Node bekommt die Warnung, weil nichts geprüft ist", NVM.format("26.15.0"),
+        [NM_KAPUTT], datei="kaputt\n")
+fall_nm("ohne-pi", "kein pi gefunden: keine Zeile, die Datei wird nicht gelesen (auch kaputt nicht)", None, [], datei="kaputt\n", node=False)
+# Herkunft der Fassung, ohne Ausführen: (1) Kopfdatei, (2) Versionsordner von nvm oder mise, (3) dpkg für /usr/bin/node
+fall_nm("kopf", "Node unter /opt/node ohne Versionsordner: die Kopfdatei nennt 24.23.0: Warnung", "/opt/node/bin/node",
+        [NM_UNTER.format(f="24.23.0", m="24.24.0", l=24)], kopf_=kopf(24, 23, 0))
+fall_nm("kopf-vor-ordner", "die Kopfdatei geht vor dem Versionsordner: Ordner v24.24.0, Kopf 24.23.0: Warnung", NVM.format("24.24.0"),
+        [NM_UNTER.format(f="24.23.0", m="24.24.0", l=24)], kopf_=kopf(24, 23, 0))
+fall_nm("kopf-gut", "Gegenprobe: die Kopfdatei nennt 26.15.0: keine Zeile", "/opt/node/bin/node", [], kopf_=kopf(26, 15, 0))
+fall_nm("kopf-verweis", "die Kopfdatei ist ein Verweis nach außen: nicht gelesen, Fassung nicht ermittelt", "/opt/node/bin/node", [NM_OHNE],
+        kopf_=kopf(24, 23, 0, verweis=True))
+fall_nm("kopf-verweis-ordner", "Gegenprobe zum Verweis: der Versionsordner bleibt als Quelle", NVM.format("22.23.5"),
+        [NM_UNTER.format(f="22.23.5", m="22.24.0", l=22)], kopf_=kopf(26, 15, 0, verweis=True))
+fall_nm("kopf-zu-gross", "die Kopfdatei ist größer als 65536 Byte: nicht gelesen", "/opt/node/bin/node", [NM_OHNE], kopf_=kopf(24, 23, 0, gross=True))
+fall_nm("kopf-vorabfassung", "NODE_VERSION_IS_RELEASE 0 (Vorabfassung): nicht ermittelt", "/opt/node/bin/node", [NM_OHNE], kopf_=kopf(27, 0, 0, release=0))
+fall_nm("kopf-nutzer", "die Kopfdatei gehört nicht root (Prefix eines Nutzers): nicht gelesen, Fassung nicht ermittelt", "/opt/node/bin/node", [NM_OHNE],
+        kopf_=kopf(24, 23, 0, eigner="nutzer"))
+fall_nm("kopf-nutzer-ordner", "nvm im Heim: die Kopfdatei gehört dem Nutzer und zählt nicht, der Versionsordner 22.23.5 gibt die Warnung",
+        NVM.format("22.23.5"), [NM_UNTER.format(f="22.23.5", m="22.24.0", l=22)], kopf_=kopf(26, 15, 0, eigner="nutzer"))
+fall_nm("kopf-schreibbar-andere", "der Ordner der Kopfdatei ist für andere schreibbar: nicht gelesen", "/opt/node/bin/node", [NM_OHNE],
+        kopf_=kopf(24, 23, 0, schreibbar="andere"))
+fall_nm("kopf-schreibbar-gruppe", "der Prefix zwei Ebenen über der Kopfdatei ist für die Gruppe schreibbar: nicht gelesen", "/opt/node/bin/node",
+        [NM_OHNE], kopf_=kopf(24, 23, 0, schreibbar="gruppe"))
+fall_nm("kopf-fifo", "an der Stelle der Kopfdatei liegt eine FIFO: nicht geöffnet, Fassung nicht ermittelt", "/opt/node/bin/node", [NM_OHNE],
+        kopf_=kopf(24, 23, 0, fifo=True))
+fall_nm("mise", "Node unter mise, Ordner ohne v: 26.9.0 liegt unter 26.15.0", MISE.format("26.9.0"), [NM_UNTER.format(f="26.9.0", m="26.15.0", l=26)])
+fall_nm("ordner-vorabfassung", "der Versionsordner v27.0.0-rc.1 hat keine Form a.b.c: nicht ermittelt", NVM.format("27.0.0-rc.1"), [NM_OHNE])
+fall_nm("apt", "/usr/bin/node aus apt: nodejs 22.22.1+dfsg-1ubuntu2 liegt unter 22.24.0", "/usr/bin/node",
+        [NM_UNTER.format(f="22.22.1", m="22.24.0", l=22)], dpkg="22.22.1+dfsg-1ubuntu2")
+fall_nm("apt-epoche", "Gegenprobe: nodejs 1:24.24.0-1nodesource1 (Epoche, Zusatz) ist die Mindestfassung: keine Zeile", "/usr/bin/node", [],
+        dpkg="1:24.24.0-1nodesource1")
+fall_nm("apt-ohne-paket", "/usr/bin/node ohne Paket nodejs (dpkg-query scheitert): nicht ermittelt, keine Warnung", "/usr/bin/node", [NM_OHNE])
+fall_nm("dpkg-nur-usr-bin", "/usr/local/bin/node ohne Kopfdatei: dpkg zählt nur für /usr/bin/node: nicht ermittelt", "/usr/local/bin/node", [NM_OHNE],
+        dpkg="22.22.1+dfsg-1ubuntu2")
 
 # Ausstehende Fälle: keine mehr. Die Fälle des Nachtrags Halter, die erst der Code der Crates bestand, stehen seit dessen Zug in
 # `faelle/` und `erwartet/`; die Ordner `faelle-ausstehend/` und `erwartet-ausstehend/` sind entfernt. Ein Name hier hieße wieder ein

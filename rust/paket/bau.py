@@ -430,11 +430,13 @@ def befehl_stufen(a):
     fest = [f for f in FEST if f not in {d.split("(")[0].split("|")[0].strip() for d in gemessen.split(",")}]
     abhaengig = ", ".join(fest + ([gemessen] if gemessen else []))
     groesse = (sum(m["groesse"] for m in manifest["dateien"]) + len(roh) + 1023) // 1024
+    # The field Maintainer carries the neutral entry of the contract cases (steuerdatei-*.json), not a personal account: the
+    # export gate for personal traces in file contents stops on an account handle outside a repository address
     control = (
         "Package: werkbank\n"
         f"Version: {deb_ver}\n"
         "Architecture: amd64\n"
-        "Maintainer: Skryx-L-A <Skryx-L-A@users.noreply.github.com>\n"
+        "Maintainer: werkbank-paket <paket@example.invalid>\n"
         "Section: utils\n"
         "Priority: optional\n"
         f"Installed-Size: {groesse}\n"
@@ -1241,6 +1243,9 @@ EIGEN_ZIELE = {
         "usr/lib/werkbank/brain/pi/wb-recall.js",
         "usr/lib/werkbank/gate/opencode/wb-gate.js",
         "usr/lib/werkbank/gate/pi/wb-gate.js",
+        # the preloader of the pre-run of pi (`--require <path>`, crate einschluss, profil.rs); Ubuntu only: the Windows package does not
+        # ship it yet
+        "usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs",
     }),
 }
 
@@ -1413,7 +1418,7 @@ def lieferliste_pruefen(rust, plattform="windows-x64"):
         else:
             probleme += merge_modul_pruefen(m_text)
             probleme += drittkomponenten_pruefen(rust, positiv)
-    return probleme + policy_vorlage_pruefen(rust, plattform, positiv)
+    return probleme + policy_vorlage_pruefen(rust, plattform, positiv) + laufvorlage_pruefen(rust, plattform, positiv)
 
 
 # The list of third-party components (contract rust/spec/paket, OPEN 34, legal question Microsoft 1; decision of the operator, 03.12.2026):
@@ -1448,12 +1453,20 @@ def drittkomponenten_pruefen(rust, positiv):
 # installed"): delivered as `daten`, never in a policy folder. When the positive list delivers the program wb-gate or the template, it holds
 # exactly one line of each, and the template is valid JSON with exactly the keys `version` (1) and `hooks`, exactly the three events of the
 # contract, each with one entry of type `command` whose `exec` is the path of the program from the positive list below the root of the
-# installation, whose `args` are those of the event and whose `timeoutSec` is 30. Codes: vorlage_programm, vorlage_fehlt, vorlage_form.
+# installation, whose `args` are those of the event and whose `timeoutSec` is 30; under Linux it also carries exactly the block `env` of
+# VORLAGE_ENV. Codes: vorlage_programm, vorlage_fehlt, vorlage_form.
 VORLAGE = {
     "ubuntu-26.04-x64": ("usr/share/werkbank/vorlage/copilot-policy-wb-gate.json", "/"),
     "windows-x64": ("vorlage/copilot-policy-wb-gate.json", "C:\\Program Files\\agent-workbench\\"),
 }
 VORLAGE_PROGRAMM = "bin:gate:wb-gate"
+# The own block `env` of each hook (Linux only; decision of the orchestrator, 10.12.2026): it applies before `env` of the settings of the
+# agent, so neither a shell start file nor a search path nor a library of the dynamic loader of the agent reaches the program of the hook.
+# None: the entry has no block `env` (Windows; copilot has no start form there yet).
+VORLAGE_ENV = {
+    "ubuntu-26.04-x64": {"BASH_ENV": "", "ENV": "", "PATH": "/usr/bin:/bin", "LD_PRELOAD": "", "LD_LIBRARY_PATH": "", "LD_AUDIT": ""},
+    "windows-x64": None,
+}
 VORLAGE_EREIGNISSE = (("sessionStart", "start"), ("preToolUse", "vor"), ("postToolUse", "nach"))
 VORLAGE_FRIST = 30
 
@@ -1501,16 +1514,88 @@ def policy_vorlage_pruefen(rust, plattform, positiv):
     for ereignis, wort in VORLAGE_EREIGNISSE:
         eintraege = hooks[ereignis]
         soll = {"type": "command", "exec": programm, "args": ["pruefe", "--format", "copilot", "--ereignis", wort], "timeoutSec": VORLAGE_FRIST}
+        if VORLAGE_ENV[plattform] is not None:
+            soll["env"] = VORLAGE_ENV[plattform]
         if not isinstance(eintraege, list) or len(eintraege) != 1:
             probleme.append(("vorlage_form", "Ereignis hat nicht genau einen Eintrag", ereignis))
             continue
         e = eintraege[0]
         if not isinstance(e, dict) or sorted(e) != sorted(soll):
-            probleme.append(("vorlage_form", "Eintrag hat nicht genau die Schluessel type, exec, args und timeoutSec", ereignis))
+            probleme.append(("vorlage_form", f"Eintrag hat nicht genau die Schluessel {', '.join(soll)}", ereignis))
             continue
-        for k in ("type", "exec", "args", "timeoutSec"):
-            if e[k] != soll[k] or type(e[k]) is not type(soll[k]):
+        for k in soll:
+            if e[k] != soll[k] or type(e[k]) is not type(soll[k]) or (k == "env" and any(type(w) is not str for w in e[k].values())):
                 probleme.append(("vorlage_form", f"`{k}` weicht vom Vertrag ab", f"{ereignis}: soll {json.dumps(soll[k])}"))
+    return probleme
+
+
+# The templates of the run files of a person under Windows (contract rust/spec/paket, section "Laufordner einer Person", step 6; OPEN 40;
+# decision of the orchestrator, 11.12.2026): `wb laufordner anlegen` reads them below the product folder. The positive list holds exactly one
+# line `daten <target> datei:<path>` for each, once it names one of them (a list without both is not checked, like the template of the
+# policy hook; a missing source file is `paket.quelle_fehlt` of the build). The template of lauf.json is a JSON object without a key twice, with `fassung` 1 and
+# `ca_zulassung` "offen" (the template never allows the CA), without `programme.weiter` (the package delivers no forwarder), without
+# `harness` and `programmordner` (they come from admin\harness.json, so the template stays equal to the manifest), and every
+# text that starts with `@installation@\` names a target of the positive list or a folder above one, so no template points to a missing
+# file. The template of vorgabe.json is a JSON object without a key twice. Codes: laufvorlage_fehlt, laufvorlage_form, laufvorlage_ziel.
+LAUFVORLAGEN = {"windows-x64": ("vorlage/lauf/lauf.json", "vorlage/lauf/vorgabe.json")}
+LAUFVORLAGE_WURZEL = "@installation@\\"
+
+
+def laufvorlage_pruefen(rust, plattform, positiv):
+    """Problems of the templates of the run files against the positive list `positiv` (see above); empty: green."""
+    if plattform not in LAUFVORLAGEN:
+        return []
+    # like the template of the policy hook: a list that names none of the templates is not checked (the synthetic lists of the other
+    # checks); one template without the other is red, and the real list must name both (test LaufVorlage)
+    if not any(z in LAUFVORLAGEN[plattform] for _, z, _ in positiv):
+        return []
+    probleme, texte = [], {}
+    for ziel in LAUFVORLAGEN[plattform]:
+        zeilen = [(art, quelle) for art, z, quelle in positiv if z == ziel]
+        if len(zeilen) != 1 or zeilen[0][0] != "daten" or not zeilen[0][1].startswith("datei:"):
+            probleme.append(("laufvorlage_fehlt", f"Positivliste hat nicht genau eine Zeile `daten {ziel} datei:<pfad>`", f"{len(zeilen)} Zeilen"))
+            continue
+        pfad = zeilen[0][1][len("datei:"):]
+        text = fremd_lesen_datei(os.path.join(rust, pfad))
+        if text is None:
+            continue  # a missing source is `paket.quelle_fehlt` of the build (every `datei:` line); not reported twice
+        try:
+            texte[ziel] = (pfad, vorlage_json(text))
+        except ValueError as e:
+            probleme.append(("laufvorlage_form", "Vorlage ist kein gueltiges JSON", f"{pfad}: {e}"))
+    for ziel, (pfad, wert) in texte.items():
+        if not isinstance(wert, dict):
+            probleme.append(("laufvorlage_form", "Vorlage ist kein Objekt", pfad))
+    lauf = texte.get(LAUFVORLAGEN[plattform][0])
+    if lauf is None or not isinstance(lauf[1], dict):
+        return probleme
+    pfad, wert = lauf
+    if type(wert.get("fassung")) is not int or wert.get("fassung") != 1:
+        probleme.append(("laufvorlage_form", "`fassung` ist nicht 1", pfad))
+    if wert.get("ca_zulassung") != "offen":
+        probleme.append(("laufvorlage_form", "`ca_zulassung` ist nicht \"offen\"", pfad))
+    if not isinstance(wert.get("programme"), dict) or "weiter" in wert["programme"]:
+        probleme.append(("laufvorlage_form", "`programme` fehlt oder nennt `weiter`", pfad))
+    for schluessel in ("harness", "programmordner"):
+        if schluessel in wert:
+            probleme.append(("laufvorlage_form", f"Vorlage nennt `{schluessel}` (kommt aus admin\\harness.json)", pfad))
+    ziele = {z.lower() for _, z, _ in positiv}
+    ordner = {"/".join(z.split("/")[:i]) for z in ziele for i in range(1, z.count("/") + 1)}
+
+    def texte_von(x):
+        if isinstance(x, str):
+            yield x
+        elif isinstance(x, list):
+            for y in x:
+                yield from texte_von(y)
+        elif isinstance(x, dict):
+            for y in x.values():
+                yield from texte_von(y)
+    for t in texte_von(wert):
+        if t.startswith(LAUFVORLAGE_WURZEL):
+            rest = t[len(LAUFVORLAGE_WURZEL):].replace("\\", "/").lower()
+            if rest not in ziele and rest not in ordner:
+                probleme.append(("laufvorlage_ziel", "Vorlage nennt einen Pfad, den die Positivliste nicht liefert", t))
     return probleme
 
 
@@ -1547,9 +1632,19 @@ CRT_MSM_DLL = frozenset((
 # wb-plattform.exe with firewallapi.dll, the only finding).
 # user32.dll: modellweg.exe for x86_64-pc-windows-gnu imports it through OpenSSL built from source (measured on a Linux build host on 05.12.2026 with
 # llvm-objdump -p, gnu build of modellweg with the crate openssl-src 300.6.1+3.6.3; its only DLL outside this list).
+# dwmapi.dll, gdi32.dll, imm32.dll, ole32.dll, oleaut32.dll, opengl32.dll, propsys.dll, rpcrt4.dll, uiautomationcore.dll and uxtheme.dll:
+# werkbank-fenster.exe imports them through eframe, winit, glutin and accesskit (OpenGL, the window, input methods, the accessibility
+# of UI Automation). Measured on a Linux build host on 05.12.2026 with objdump -p on the gnu build of werkbank-fenster; these ten were
+# its only DLLs outside this list and outside the API sets. The DLLs of the window come from the same crates for the msvc build.
+# authz.dll is the authorization framework of Windows in System32; the access check of step 6d in winsys (AuthzAccessCheck and the other
+# Authz functions, the program folders judged as the app container sees them) links it (measured in the MSI build of the VM on 12.12.2026:
+# crt_fremd_dll for einschluss-loeschen.exe and werkbank-lauf.exe with authz.dll, their only finding). The programs carry
+# DependentLoadFlags 0x800 and so load it only from System32.
 SYSTEM_DLL = frozenset((
-    "advapi32.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "firewallapi.dll", "fwpuclnt.dll", "iphlpapi.dll", "kernel32.dll",
-    "kernelbase.dll", "ntdll.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "user32.dll", "userenv.dll", "ws2_32.dll",
+    "advapi32.dll", "authz.dll", "bcrypt.dll", "bcryptprimitives.dll", "combase.dll", "crypt32.dll", "dwmapi.dll", "firewallapi.dll", "fwpuclnt.dll",
+    "gdi32.dll", "imm32.dll", "iphlpapi.dll", "kernel32.dll", "kernelbase.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll", "opengl32.dll",
+    "propsys.dll", "rpcrt4.dll", "secur32.dll", "shell32.dll", "ucrtbase.dll", "uiautomationcore.dll", "user32.dll", "userenv.dll",
+    "uxtheme.dll", "ws2_32.dll",
 ))
 API_SET = re.compile(r"^(api|ext)-ms-win-[a-z0-9-]+\.dll$")
 # Contract rust/spec/paket, part B, "Regeln für die gnu-Datei" (decision of the orchestrator, 05.12.2026): the target of a program comes
@@ -1821,6 +1916,59 @@ def befehl_crt(a):
     return 0
 
 
+# ---------------------------------------------------------------------------------------------------- static imports of the stage (Windows)
+# Part (b) of rust/crates/dllsuche/tests/statische_importe.rs as a step of the delivery build, right after `stufen-windows` (decision of
+# the orchestrator, 12.12.2026): the import tables (normal and delayed) of every `.exe` of the Windows list in the stage, `bin\` and `lib\`,
+# against the closed list of the crate dllsuche. The test reads the stage from WB_WINDOWS_BIN and writes exactly one line
+# `statische_importe|programme=<n>` to stdout. A red test, a missing or a doubled line, or `n` other than the number of `.exe` lines of
+# the list stops the delivery: an empty or a partial stage is never green.
+IMPORTE_ZEILE = re.compile(r"^statische_importe\|programme=(\d+)$")
+
+
+def windows_programme(text):
+    """The targets of the `.exe` lines of a Windows list (`<kind> <target> <source>`), in the way of `programme()` of the test."""
+    aus = []
+    for z in text.split("\n"):
+        f = z.split()
+        if z.startswith("#") or len(f) < 3:
+            continue
+        if f[1].lower().endswith(".exe"):
+            aus.append(f[1])
+    return aus
+
+
+def importe_urteil(rc, ausgabe, soll):
+    """(code, n) of a run of the test: code 0 green, else the reason. `n` the number of the fixed line, or None."""
+    zahlen = [int(m.group(1)) for m in (IMPORTE_ZEILE.match(z.strip()) for z in ausgabe.split("\n")) if m]
+    n = zahlen[0] if len(zahlen) == 1 else None
+    if rc != 0:
+        return "importe_rot", n
+    if len(zahlen) != 1:
+        return ("importe_zeile_fehlt" if not zahlen else "importe_zeile_doppelt"), n
+    if soll <= 0 or n != soll:
+        return "importe_zahl", n
+    return 0, n
+
+
+def befehl_statische_importe(a):
+    soll = len(windows_programme(lesen(os.path.join(a.rust, "paket", WINDOWS, "lieferumfang.txt"))))
+    stufe = os.path.abspath(a.stufe)
+    if not os.path.isdir(stufe):
+        print(f"statische_importe_rc=66 programme=- soll={soll}")
+        sys.stderr.write(f"paket.importe_stufe_fehlt: Stufe fehlt: {stufe}\n")
+        return 66
+    umgebung = dict(os.environ, WB_WINDOWS_BIN=stufe)
+    befehl = [a.cargo, "test", "--locked", "-p", "dllsuche", "--test", "statische_importe", "--", "--ignored", "--nocapture"]
+    r = subprocess.run(befehl, cwd=a.rust, env=umgebung, capture_output=True, text=True, check=False)
+    code, n = importe_urteil(r.returncode, r.stdout, soll)
+    rc = 0 if code == 0 else 65
+    print(f"statische_importe_rc={rc} programme={'-' if n is None else n} soll={soll}")
+    if rc:
+        sys.stderr.write(f"paket.{code}: statische Importe der Stufe nicht gruen (Test rc={r.returncode})\n")
+        sys.stderr.write(r.stderr[-4000:])
+    return rc
+
+
 # ---------------------------------------------------------------------------------------------------- MSI of Windows x64
 # Contract rust/spec/paket, part B, "MSI-Bau mit WiX 5.0.2 (Teil B1b)": steps 4 to 7 of the Windows package build. `stufen-windows` stages
 # the tree and writes manifest.json, `wxs` writes the source of the MSI from that tree, `msi` is step 7 (merge module checked, fixed WiX,
@@ -1848,7 +1996,11 @@ INSTALLORDNER = "agent-workbench"
 # OWNER RIGHTS (OW) only read and execute: the owner of the folder loses its implicit READ_CONTROL and WRITE_DAC (decision of the
 # orchestrator, 05.12.2026, OPEN 05.12.b point 3); owner the administrators and group SYSTEM, as the level below %ProgramData%
 # (decision of the orchestrator, 05.12.2026). alt: "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)".
-ORDNER_RECHTE = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"
+# ALL APPLICATION PACKAGES (AC) and ALL RESTRICTED APPLICATION PACKAGES (S-1-15-2-2) read and execute, the two entries Windows gives
+# C:\Program Files: an enclosed run executes the programs without a grant per project, and einschluss-loeschen takes none out there
+# (decision of the orchestrator, 11.12.2026). The same text is ORDNER_RECHTE of rust/crates/plattform/src/ordnerpruefung.rs.
+# alt: "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)".
+ORDNER_RECHTE = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"
 ORDNER_RECHTE_SCHLUESSEL = "ordnerrechte:installfolder"
 
 # A first installation stops if the level %ProgramData%\agent-workbench exists in any form (folder, junction); an upgrade and every
@@ -2428,7 +2580,10 @@ def befehl_stufen_windows(a):
     (`<program>.exe`), or from --bindir-gnu for a program whose target is x86_64-pc-windows-gnu (PROGRAMM_ZIELE), `datei:` from the
     work tree, `erzeugt:sbom` from the SBOMs of `./gates.sh licenses`, `fremd:` from --fremd (the file at its target path, its sha256 as
     in the line). Exit 65 without --bindir-gnu while a program has the target gnu (bindir_gnu_fehlt), and also with --geruest for a
-    missing service of DIENSTE (dienst_fehlt) or a missing own program (programm_fehlt): a scaffold leaves out only the lines fremd:."""
+    missing service of DIENSTE (dienst_fehlt) or a missing own program (programm_fehlt): a scaffold leaves out only the lines fremd:.
+    After the copy, `crt_pruefen` runs over the staged programs as in the MSI build (befehl_msi, same function, same program names;
+    Entscheid des Orchestrators, 12.12.2026), before the manifest. A problem gives exit 65 with paket.<code> and removes the stage, so
+    no green stage stays behind (the authz.dll of the VM showed up only in the MSI build)."""
     ref = referenz_laden(a.rust)
     merkmale = []
     if a.geruest:
@@ -2505,6 +2660,13 @@ def befehl_stufen_windows(a):
                 fehler("paket.fremd_sha", "sha256 der Fremddatei weicht von der Zeile ab", [ziel])
             if q.startswith("eigen:") and sha256_datei(ziel_pfad) != eigen_teile(q)[1]:
                 fehler("paket.eigen_sha", "sha256 der eigenen Datei weicht von der Zeile ab", [ziel])
+    # the C runtime of the staged programs, the same check as befehl_msi before WiX (same function, same program names); a red file
+    # leaves no stage behind, not even without manifest (Entscheid des Orchestrators, 12.12.2026)
+    paare = lieferprogramme_mit_namen(a.rust, a.stufe, [(ziel, art) for art, ziel, _, _ in behalten])
+    probleme = crt_pruefen([p for p, _ in paare], [n for _, n in paare])
+    if probleme:
+        shutil.rmtree(a.stufe, ignore_errors=True)
+        fehler(f"paket.{probleme[0][0]}", probleme[0][1], [f"{c}: {d}" for c, _, d in probleme])
     arten = {ziel: art for art, ziel, _, _ in behalten}
     baum = baum_dateien(a.stufe)
     manifest = {
@@ -3090,6 +3252,10 @@ def main():
     ll.add_argument("--plattform", default="windows-x64")
     cr = s.add_parser("crt")
     cr.add_argument("datei", nargs="+")
+    si = s.add_parser("statische-importe")
+    si.add_argument("--rust", required=True)
+    si.add_argument("--stufe", required=True)
+    si.add_argument("--cargo", default="cargo")
     c = s.add_parser("crates")
     c.add_argument("--rust", required=True)
     sc = s.add_parser("statisch")
@@ -3165,6 +3331,8 @@ def main():
         return befehl_lieferliste(a)
     if a.cmd == "crt":
         return befehl_crt(a)
+    if a.cmd == "statische-importe":
+        return befehl_statische_importe(a)
     if a.cmd == "statisch":
         return befehl_statisch(a)
     if a.cmd == "deb-setgid":

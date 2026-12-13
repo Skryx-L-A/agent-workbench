@@ -8,7 +8,10 @@ pub mod weg;
 
 #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
 use std::collections::BTreeMap;
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
+use std::io::Read;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use super::zielliste::{METHODEN, Ziel};
 #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
@@ -18,6 +21,17 @@ use crate::http::name_ok;
 
 /// The options of this mode.
 pub const OPTIONEN: [&str; 3] = ["--zielliste", "--ca-schluessel", "--ca-zertifikat"];
+/// The value of `--ca-schluessel` for the key from the standard input (section 13.5): "Lauf starten" writes the key into the
+/// standard input of the exit and closes it, so no key lies on the disk. Only under Windows ([`EINGABE_ERLAUBT`]).
+pub const SCHLUESSEL_EINGABE: &str = "-";
+/// Whether `--ca-schluessel` takes [`SCHLUESSEL_EINGABE`] on this system: under Windows only; under Linux the key stays a
+/// session file (section 13.5).
+pub const EINGABE_ERLAUBT: bool = cfg!(windows);
+/// The most bytes of a key from the standard input (section 13.5); one more byte is `mw.ca_ungueltig`.
+pub const SCHLUESSEL_EINGABE_MAX: usize = 16_384;
+/// How long the exit waits for the end of its standard input (section 13.5); without the end in time it is
+/// `mw.ca_ungueltig`, so a writer that keeps the pipe open never holds the start.
+pub const SCHLUESSEL_FRIST: Duration = Duration::from_secs(5);
 /// Largest `Content-Length` (and largest chunked body) of a request to an **unbound** target.
 pub const KOERPER_MAX: u64 = 33_554_432;
 /// The value of the field `kopf` of the line for a **bound** target (contract 8, section 13.4). The register of a
@@ -89,17 +103,55 @@ impl Optionen {
     /// `winsys::windows_pfad` (`pfad_ok` of the system, section 17a.10, point 1).
     #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
     pub(crate) fn lies(werte: &mut BTreeMap<String, String>) -> Option<Self> {
+        Self::lies_mit(werte, EINGABE_ERLAUBT)
+    }
+
+    /// [`Optionen::lies`] with `eingabe`: whether `--ca-schluessel` takes [`SCHLUESSEL_EINGABE`] (the key from the standard
+    /// input). The other two options are always paths.
+    #[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
+    pub(crate) fn lies_mit(werte: &mut BTreeMap<String, String>, eingabe: bool) -> Option<Self> {
         let [zielliste, schluessel, zertifikat] = OPTIONEN.map(|name| werte.remove(name));
         let (zielliste, schluessel, zertifikat) = (zielliste?, schluessel?, zertifikat?);
-        let gut = [&zielliste, &schluessel, &zertifikat]
-            .iter()
-            .all(|p| pfad_ok(p, PFAD_MAX));
+        let gut = pfad_ok(&zielliste, PFAD_MAX)
+            && pfad_ok(&zertifikat, PFAD_MAX)
+            && (pfad_ok(&schluessel, PFAD_MAX) || (eingabe && schluessel == SCHLUESSEL_EINGABE));
         gut.then(|| Self {
             zielliste: PathBuf::from(zielliste),
             ca_schluessel: PathBuf::from(schluessel),
             ca_zertifikat: PathBuf::from(zertifikat),
         })
     }
+}
+
+/// Reads `quelle` up to its end, at most `max` bytes, within `frist` (the key of the CA from the standard input, section 13.5).
+/// `None` when the source is empty, gives more than `max` bytes or an error, or does not end within `frist`; the bytes read are
+/// then overwritten with zeros. The reading runs in a thread of its own: without the end in time the call returns and leaves
+/// that thread blocked on the source, which nothing else reads (the exit ends on the refusal). An end before a complete key
+/// (the writer ended early) gives the bytes up to there; the check of the CA refuses them.
+#[cfg(any(target_os = "linux", all(windows, target_env = "gnu")))]
+#[must_use]
+pub fn lies_bis_ende<R: Read + Send + 'static>(
+    quelle: R,
+    max: usize,
+    frist: Duration,
+) -> Option<Vec<u8>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut puffer = Vec::new();
+        let grenze = u64::try_from(max).map_or(u64::MAX, |m| m.saturating_add(1));
+        let gelesen = quelle.take(grenze).read_to_end(&mut puffer);
+        let ergebnis = if gelesen.is_ok() && !puffer.is_empty() && puffer.len() <= max {
+            Some(puffer)
+        } else {
+            puffer.fill(0);
+            None
+        };
+        // a reader that came too late finds no receiver: its bytes go to zeros here
+        if let Err(std::sync::mpsc::SendError(Some(mut spaet))) = tx.send(ergebnis) {
+            spaet.fill(0);
+        }
+    });
+    rx.recv_timeout(frist).ok().flatten()
 }
 
 /// Status and fixed text of an own answer of this mode.
@@ -812,5 +864,216 @@ mod tests {
         assert_eq!(dezimal("01"), None);
         assert_eq!(dezimal("9999999999999999"), Some(9_999_999_999_999_999));
         assert_eq!(dezimal("10000000000000000"), None);
+    }
+}
+
+/// The key of the CA from the standard input (section 13.5): the option `-`, the reading up to the end with its limit and its
+/// time, and the check of the CA on what was read. Under Linux with a pipe of the system in place of the standard input.
+#[cfg(all(test, target_os = "linux"))]
+mod eingabe_tests {
+    use std::collections::BTreeMap;
+    use std::io::Write;
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    use openssl::asn1::Asn1Time;
+    use openssl::bn::BigNum;
+    use openssl::ec::{EcGroup, EcKey};
+    use openssl::hash::MessageDigest;
+    use openssl::nid::Nid;
+    use openssl::pkey::PKey;
+    use openssl::x509::extension::{BasicConstraints, SubjectKeyIdentifier};
+    use openssl::x509::{X509, X509Extension, X509NameBuilder};
+
+    use super::{
+        Optionen, SCHLUESSEL_EINGABE, SCHLUESSEL_EINGABE_MAX, SCHLUESSEL_FRIST, lies_bis_ende,
+    };
+    use crate::anlauf::Startfehler;
+
+    const HOST: &str = "telemetry.individual.githubcopilot.com";
+
+    fn werte(schluessel: &str, zielliste: &str) -> BTreeMap<String, String> {
+        [
+            ("--zielliste", zielliste),
+            ("--ca-schluessel", schluessel),
+            ("--ca-zertifikat", "/run/user/1000/wb/s-1/ca.crt"),
+        ]
+        .into_iter()
+        .map(|(n, w)| (n.to_owned(), w.to_owned()))
+        .collect()
+    }
+
+    /// Reads what `schreiben` writes into a new pipe; the writer ends with `schreiben` unless it hands it back to be held.
+    fn lesen(
+        frist: Duration,
+        schreiben: impl FnOnce(std::io::PipeWriter) -> Option<std::io::PipeWriter> + Send + 'static,
+    ) -> (Option<Vec<u8>>, Duration) {
+        let (leser, ende) = std::io::pipe().expect("pipe");
+        let gehalten = std::thread::spawn(move || schreiben(ende));
+        let beginn = Instant::now();
+        let gelesen = lies_bis_ende(leser, SCHLUESSEL_EINGABE_MAX, frist);
+        let dauer = beginn.elapsed();
+        drop(gehalten.join().expect("writer"));
+        (gelesen, dauer)
+    }
+
+    #[test]
+    fn the_key_from_standard_input_is_an_option_under_windows_only() {
+        assert_eq!(SCHLUESSEL_EINGABE, "-");
+        let liste = "/run/user/1000/wb/s-1/zielliste.json";
+        let o = Optionen::lies_mit(&mut werte("-", liste), true).expect("options");
+        assert_eq!(o.ca_schluessel, Path::new("-"));
+        assert_eq!(Optionen::lies_mit(&mut werte("-", liste), false), None);
+        assert_eq!(Optionen::lies(&mut werte("-", liste)), None);
+        // only the key may come from the standard input
+        assert_eq!(
+            Optionen::lies_mit(&mut werte("/run/user/1000/wb/s-1/ca.key", "-"), true),
+            None
+        );
+        assert_eq!(Optionen::lies_mit(&mut werte("--", liste), true), None);
+    }
+
+    #[test]
+    fn the_standard_input_gives_a_key_up_to_its_end_and_at_most_16_kib() {
+        assert_eq!(SCHLUESSEL_EINGABE_MAX, 16_384);
+        assert_eq!(SCHLUESSEL_FRIST, Duration::from_secs(5));
+        let (gelesen, _) = lesen(SCHLUESSEL_FRIST, |mut w| {
+            w.write_all(b"schluessel").expect("write");
+            None
+        });
+        assert_eq!(gelesen.as_deref(), Some(&b"schluessel"[..]));
+        // empty: the writer closes without a byte
+        assert_eq!(lesen(SCHLUESSEL_FRIST, |_| None).0, None);
+        // exactly the limit, and one byte over it
+        let (gelesen, _) = lesen(SCHLUESSEL_FRIST, |mut w| {
+            w.write_all(&vec![b'k'; SCHLUESSEL_EINGABE_MAX])
+                .expect("write");
+            None
+        });
+        assert_eq!(gelesen.map(|g| g.len()), Some(SCHLUESSEL_EINGABE_MAX));
+        let (gelesen, _) = lesen(SCHLUESSEL_FRIST, |mut w| {
+            let _ = w.write_all(&vec![b'k'; SCHLUESSEL_EINGABE_MAX + 1]);
+            None
+        });
+        assert_eq!(gelesen, None);
+    }
+
+    /// A writer that keeps the pipe open (with bytes and without) does not hold the reading past its time.
+    #[test]
+    fn a_standard_input_without_its_end_is_refused_after_the_time() {
+        let frist = Duration::from_millis(300);
+        for bytes in [&b""[..], &b"ohne ende"[..]] {
+            let (gelesen, dauer) = lesen(frist, move |mut w| {
+                w.write_all(bytes).expect("write");
+                std::thread::sleep(Duration::from_millis(900));
+                Some(w)
+            });
+            assert_eq!(gelesen, None);
+            assert!(
+                dauer >= frist && dauer < Duration::from_millis(850),
+                "{dauer:?}"
+            );
+        }
+    }
+
+    #[allow(
+        deprecated,
+        reason = "X509Extension::new_nid is the way the openssl crate writes name constraints"
+    )]
+    fn ca_pem(hosts: &[&str]) -> (Vec<u8>, Vec<u8>) {
+        let gruppe = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("curve");
+        let k = PKey::from_ec_key(EcKey::generate(&gruppe).expect("key")).expect("pkey");
+        let mut n = X509NameBuilder::new().expect("name");
+        n.append_entry_by_text("CN", "mw-test-ca").expect("cn");
+        let n = n.build();
+        let mut b = X509::builder().expect("builder");
+        b.set_version(2).expect("version");
+        let seriennummer = BigNum::from_u32(1)
+            .expect("bn")
+            .to_asn1_integer()
+            .expect("serial");
+        b.set_serial_number(&seriennummer).expect("serial");
+        b.set_subject_name(&n).expect("subject");
+        b.set_issuer_name(&n).expect("issuer");
+        b.set_pubkey(&k).expect("pubkey");
+        let jetzt = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_secs();
+        let beginn = i64::try_from(jetzt).expect("secs") - 60;
+        b.set_not_before(&Asn1Time::from_unix(beginn).expect("time"))
+            .expect("before");
+        b.set_not_after(&Asn1Time::from_unix(beginn + 23 * 3600).expect("time"))
+            .expect("after");
+        let bc = BasicConstraints::new()
+            .critical()
+            .ca()
+            .pathlen(0)
+            .build()
+            .expect("bc");
+        b.append_extension(bc).expect("ext");
+        // the start check wants a subjectKeyIdentifier of the CA: the leaf names its CA with it (contract modellweg)
+        let ski = SubjectKeyIdentifier::new()
+            .build(&b.x509v3_context(None, None))
+            .expect("ski");
+        b.append_extension(ski).expect("ext");
+        let mut wert = String::from("critical");
+        for h in hosts {
+            wert.push_str(",permitted;DNS:");
+            wert.push_str(h);
+        }
+        wert.push_str(",excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/::");
+        let ext = X509Extension::new_nid(
+            None,
+            Some(&b.x509v3_context(None, None)),
+            Nid::NAME_CONSTRAINTS,
+            &wert,
+        )
+        .expect("nc");
+        b.append_extension(ext).expect("ext");
+        b.sign(&k, MessageDigest::sha256()).expect("sign");
+        (
+            k.private_key_to_pem_pkcs8().expect("pem"),
+            b.build().to_pem().expect("pem"),
+        )
+    }
+
+    /// Step 2 with the key as it came through the pipe: the whole key passes; a key cut short because the writer ended early
+    /// (the system closes the pipe of a writer that dies) is `mw.ca_ungueltig`.
+    #[test]
+    fn a_key_cut_short_by_an_ended_writer_is_refused_by_the_check_of_the_ca() {
+        let liste = format!(
+            r#"{{"fassung":1,"ca_zulassung":"zugelassen","ziele":[{{"name":"t","host":"{HOST}","port":443,"halter_ziel":null,"regeln":[{{"methode":"POST","pfad":"/telemetry"}}],"upgrade":"ablehnen"}}]}}"#
+        );
+        let (schluessel, zertifikat) = ca_pem(&[HOST]);
+        let schritt_2 = |gelesen: Vec<u8>| {
+            super::ausgang::liste_und_ca(
+                |p: &Path| match p.to_str() {
+                    Some("ziele") => Some(liste.clone().into_bytes()),
+                    Some("-") => Some(gelesen.clone()),
+                    Some("zertifikat") => Some(zertifikat.clone()),
+                    _ => None,
+                },
+                Path::new("ziele"),
+                Path::new("-"),
+                Path::new("zertifikat"),
+            )
+            .map(|_| ())
+        };
+        let ganz = schluessel.clone();
+        let (gelesen, _) = lesen(SCHLUESSEL_FRIST, move |mut w| {
+            w.write_all(&ganz).expect("write");
+            None
+        });
+        assert_eq!(schritt_2(gelesen.expect("whole key")), Ok(()));
+        let halb = schluessel[..schluessel.len() / 2].to_vec();
+        let (gelesen, _) = lesen(SCHLUESSEL_FRIST, move |mut w| {
+            w.write_all(&halb).expect("write");
+            None
+        });
+        assert_eq!(
+            schritt_2(gelesen.expect("half a key")),
+            Err(Startfehler::CaUngueltig)
+        );
     }
 }

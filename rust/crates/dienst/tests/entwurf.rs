@@ -3,6 +3,11 @@
 //! after the end of the child; without `lauf.pflichten` nothing is marked. `Abnahme` on the local way goes to a stand-in of the
 //! point with the proof of the service; only after `abgenommen` the marking goes, and only while the file has the sha256 the human
 //! saw. Over `dienst.sock` every acceptance is refused like a release.
+//!
+//! Fail closed at the end (Nachtrag 08.12.2026, completed on 10.12.2026): for every way around the marking (a second hard link,
+//! a file or a folder with the mode 000, a name or a content that is not UTF-8, a file above 1 MiB, each limit of the walk with a
+//! filler folder `aaa`, the end of the service while the child runs) one counter test shows that afterwards the file carries the
+//! marking or the working folder is open (`"entwurf": "offen"` in the list) until a human accepts the whole folder.
 #![cfg(unix)]
 // Unix only; under Windows the service has no marking yet (contract `dienst`, OPEN of the Nachtrag)
 #![cfg(feature = "pruefbau")] // the fixed child programs `--kind` exist in the test build only
@@ -115,14 +120,16 @@ fn attrappe_auf(ordner: &Path, kanal: &str, gesehen: &Gesehen, nein: Arc<AtomicB
     });
 }
 
-/// A run with `lauf.stelle`, the local way and the stand-in; `pflichten` is the duty file of `lauf.pflichten`, if any. The
-/// working folder `arbeit` holds `alt.md` before the start.
+/// A run with `lauf.stelle`, the local way and the stand-in; `pflichten` is the duty file of `lauf.pflichten`, if any, and with
+/// it `lauf.entwurf` is the folder `zustand`. The working folder `arbeit` holds `alt.md` before the start.
 struct Aufbau {
     prozess: Prozess,
     probe: Probe,
     gesehen: Gesehen,
     nein: Arc<AtomicBool>,
     arbeit: PathBuf,
+    zustand: PathBuf,
+    gestartet: bool,
 }
 
 /// The duty file with the marking `an`, in its canonical form.
@@ -133,6 +140,13 @@ fn pflichten(an: bool) -> String {
 }
 
 fn aufbau(w: &Wegwerf, pflichten: Option<String>) -> Aufbau {
+    let a = aufbau_mit(w, pflichten, Some(0o711));
+    assert!(a.gestartet, "s-1 starts: {:?}", a.probe.ablehnungen);
+    a
+}
+
+/// [`aufbau`] with the mode of the folder of `lauf.entwurf` (`None`: no key); `gestartet` says whether `s-1` started.
+fn aufbau_mit(w: &Wegwerf, pflichten: Option<String>, zustand_modus: Option<u32>) -> Aufbau {
     let ordner = w.0.join("st");
     std::fs::create_dir(&ordner).expect("folder");
     std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
@@ -165,30 +179,41 @@ fn aufbau(w: &Wegwerf, pflichten: Option<String>) -> Aufbau {
         "stelle": {"ordner": ordner.to_string_lossy(), "erwartet": {"uid": uid},
                    "nachweis": {"schluessel": schluessel.to_string_lossy(), "konten": {format!("uid-{uid}"): PS}}},
     });
+    let zustand = w.0.join("zustand");
     if let Some(text) = pflichten {
         let datei = w.0.join("pflichten.json");
         std::fs::write(&datei, text).expect("duty file");
+        std::fs::set_permissions(&datei, std::fs::Permissions::from_mode(0o644)).expect("mode");
         start["lauf"]["pflichten"] = json!(datei.to_string_lossy());
+    }
+    if let Some(m) = zustand_modus {
+        std::fs::create_dir(&zustand).expect("folder");
+        std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(m)).expect("mode");
+        start["lauf"]["entwurf"] = json!(zustand.to_string_lossy());
     }
     start["lokal"] = json!({"kanal": "fenster"});
     let prozess = Prozess::starten(w, &start);
     let mut p = Probe::neu(&w.socket(), false);
-    let n = p.nachrichten.len();
+    let vorher = p.nachrichten.len();
+    let m = p.ablehnungen.len();
     p.ereignis(&json!({"art": "Starten", "kennung": gemeinsam::start_kennung(), "start": {"fassung": 1, "harness": "claude",
         "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": arbeit.to_string_lossy()}}));
-    assert!(
-        p.warte(Duration::from_secs(10), |p| p.nachrichten[n..]
+    let gestartet = |p: &Probe| {
+        p.nachrichten[vorher..]
             .iter()
-            .any(|m| m["art"] == "Gestartet" && m["sitzung"] == "s-1")),
-        "s-1 starts: {:?}",
-        p.ablehnungen
-    );
+            .any(|m| m["art"] == "Gestartet" && m["sitzung"] == "s-1")
+    };
+    p.warte(Duration::from_secs(10), |p| {
+        gestartet(p) || p.ablehnungen.len() > m
+    });
     Aufbau {
+        gestartet: gestartet(&p),
         prozess,
         probe: p,
         gesehen,
         nein,
         arbeit,
+        zustand,
     }
 }
 
@@ -343,7 +368,7 @@ fn eine_ungueltige_pflichtendatei_schaltet_die_marke_ein() {
     assert!(
         zeilen
             .iter()
-            .any(|z| z == "wb-dienst: entwurf pflichten ungueltig"),
+            .any(|z| z == "wb-dienst: entwurf pflichten ungueltig form"),
         "{zeilen:?}"
     );
 }
@@ -477,4 +502,336 @@ fn eine_abnahme_ohne_passenden_inhalt_ohne_sitzung_oder_mit_ablehnung_der_stelle
     );
     assert_eq!(a.gesehen.lock().expect("lock").len(), 1);
     assert_eq!(lies(&a.arbeit.join("neu.md")), markiert);
+}
+
+/// The entry of `s-1` in the newest list (`null` without one).
+fn eintrag(v: &mut Probe) -> Value {
+    v.zustand();
+    v.lesen(Duration::from_millis(100));
+    v.nachrichten
+        .iter()
+        .rev()
+        .find(|m| m["art"] == "Sitzungsliste")
+        .and_then(|m| {
+            m["sitzungen"]
+                .as_array()?
+                .iter()
+                .find(|s| s["id"] == "s-1")
+                .cloned()
+        })
+        .unwrap_or(Value::Null)
+}
+
+/// A run with the marking on in which the agent leaves something behind through `vorbereiten` (with the working folder and
+/// the throw-away folder); then `Beenden`.
+fn umgehung(w: &Wegwerf, vorbereiten: impl FnOnce(&Path, &Path)) -> Aufbau {
+    let mut a = aufbau(w, Some(pflichten(true)));
+    vorbereiten(&a.arbeit, &w.0);
+    a.probe
+        .ereignis(&json!({"art": "Beenden", "sitzung": "s-1"}));
+    warte_zustand(&mut a.probe, "s-1", "beendet");
+    a
+}
+
+/// The counter test of every way around the marking (H1): after the end the file carries the marking, or the working folder is
+/// open. `offen` is what the list says.
+fn gesperrt(a: &mut Aufbau, datei: impl AsRef<Path>) -> bool {
+    let datei = a.arbeit.join(datei);
+    let markiert = std::fs::read(&datei).is_ok_and(|b| b.starts_with(MARKE.as_bytes()));
+    let offen = eintrag(&mut a.probe)["entwurf"] == "offen";
+    assert!(
+        markiert || offen,
+        "{} is neither marked nor is the folder open",
+        datei.display()
+    );
+    offen
+}
+
+#[test]
+fn eine_datei_mit_zweitem_harten_link_traegt_die_marke() {
+    let w = Wegwerf::neu("entwurf-hart");
+    let mut a = umgehung(&w, |arbeit, draussen| {
+        std::fs::write(arbeit.join("neu.md"), "Hart.\n").expect("write");
+        std::fs::hard_link(arbeit.join("neu.md"), draussen.join("hart.md")).expect("hard link");
+    });
+    assert!(!gesperrt(&mut a, "neu.md"), "nothing stays open");
+    assert_eq!(lies(&a.arbeit.join("neu.md")), format!("{MARKE}\nHart.\n"));
+    assert_eq!(
+        lies(&w.0.join("hart.md")),
+        "Hart.\n",
+        "the other name keeps its content"
+    );
+    assert!(!a.zustand.join("s-1.json").exists());
+}
+
+#[test]
+fn eine_datei_mit_modus_000_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-datei-000");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::write(arbeit.join("neu.md"), "Zu.\n").expect("write");
+        std::fs::set_permissions(
+            arbeit.join("neu.md"),
+            std::fs::Permissions::from_mode(0o000),
+        )
+        .expect("mode");
+    });
+    assert!(gesperrt(&mut a, "neu.md"));
+    let akte: Value =
+        serde_json::from_slice(&std::fs::read(a.zustand.join("s-1.json")).expect("state"))
+            .expect("json");
+    assert_eq!(
+        akte,
+        json!({"fassung": 1, "sitzung": "s-1", "zustand": "offen", "gruende": ["nicht_lesbar"]})
+    );
+}
+
+#[test]
+fn ein_ordner_mit_modus_000_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-ordner-000");
+    let unten = std::fs::canonicalize(&w.0)
+        .expect("path")
+        .join("arbeit/unten");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::create_dir(arbeit.join("unten")).expect("folder");
+        std::fs::write(arbeit.join("unten/neu.md"), "Unten.\n").expect("write");
+        std::fs::set_permissions(arbeit.join("unten"), std::fs::Permissions::from_mode(0o000))
+            .expect("mode");
+    });
+    let offen = eintrag(&mut a.probe)["entwurf"] == "offen";
+    std::fs::set_permissions(&unten, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    assert!(offen || lies(&unten.join("neu.md")).starts_with(MARKE));
+    assert!(offen, "the folder could not be read");
+    assert_eq!(lies(&unten.join("neu.md")), "Unten.\n");
+}
+
+// macOS (APFS) refuses a file name that is not UTF-8 (EILSEQ), so the case cannot arise there
+#[cfg(target_os = "linux")]
+#[test]
+fn ein_name_der_kein_utf8_ist_laesst_den_ordner_offen() {
+    use std::os::unix::ffi::OsStrExt;
+    let w = Wegwerf::neu("entwurf-name");
+    let name = std::ffi::OsStr::from_bytes(b"neu\xff.md");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::write(arbeit.join(name), "Versteckt.\n").expect("write");
+    });
+    assert!(gesperrt(&mut a, name));
+}
+
+#[test]
+fn ein_inhalt_der_kein_utf8_ist_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-inhalt");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::write(arbeit.join("neu.md"), [b'A', 0xff, b'\n']).expect("write");
+    });
+    assert!(gesperrt(&mut a, "neu.md"));
+}
+
+#[test]
+fn eine_datei_ueber_1_mib_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-gross");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::write(arbeit.join("neu.md"), "a".repeat(1_048_577)).expect("write");
+    });
+    assert!(gesperrt(&mut a, "neu.md"));
+}
+
+#[test]
+fn ein_fuellordner_ueber_der_grenze_der_eintraege_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-eintraege");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::create_dir(arbeit.join("aaa")).expect("folder");
+        for n in 0..=1000 {
+            std::fs::write(arbeit.join(format!("aaa/{n}.bin")), "").expect("write");
+        }
+        std::fs::write(arbeit.join("aaa/neu.md"), "Neu.\n").expect("write");
+    });
+    assert!(gesperrt(&mut a, "aaa/neu.md"));
+}
+
+#[test]
+fn ein_fuellordner_ueber_der_tiefe_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-tiefe");
+    let mut tief = PathBuf::from("aaa");
+    for _ in 0..16 {
+        tief.push("d");
+    }
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::create_dir_all(arbeit.join(&tief)).expect("folders");
+        std::fs::write(arbeit.join(&tief).join("neu.md"), "Unten.\n").expect("write");
+    });
+    assert!(gesperrt(&mut a, tief.join("neu.md")));
+}
+
+#[test]
+fn ein_fuellordner_ueber_der_zahl_der_dateien_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-dateien");
+    let markiert = format!("{MARKE}\n");
+    let mut a = umgehung(&w, |arbeit, _| {
+        for n in 0..5000 {
+            let d = arbeit.join(format!("aaa{}", n / 999));
+            if n % 999 == 0 {
+                std::fs::create_dir(&d).expect("folder");
+            }
+            std::fs::write(d.join(format!("{n}.md")), &markiert).expect("write");
+        }
+        std::fs::write(arbeit.join("zzz.md"), "Z.\n").expect("write");
+    });
+    assert!(gesperrt(&mut a, "zzz.md"));
+}
+
+#[test]
+fn ein_fuellordner_ueber_der_zahl_der_bytes_laesst_den_ordner_offen() {
+    let w = Wegwerf::neu("entwurf-bytes");
+    let voll = format!("{MARKE}\n{}", "a".repeat(1_048_576 - MARKE.len() - 1));
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::create_dir(arbeit.join("aaa")).expect("folder");
+        for i in 0..32 {
+            std::fs::write(arbeit.join(format!("aaa/{i:03}.md")), &voll).expect("write");
+        }
+        std::fs::write(arbeit.join("zzz.md"), "Z.\n").expect("write");
+    });
+    assert!(gesperrt(&mut a, "zzz.md"));
+}
+
+/// M1: the end of the service while the child runs marks like every other end.
+#[test]
+fn das_ende_des_dienstes_mit_laufendem_kind_markiert() {
+    let w = Wegwerf::neu("entwurf-dienstende");
+    let mut a = aufbau(&w, Some(pflichten(true)));
+    std::fs::write(a.arbeit.join("neu.md"), "Ergebnis des Laufs.\n").expect("write");
+    a.prozess.signal("TERM");
+    assert_eq!(a.prozess.warte_ende(Duration::from_secs(15)), Some(0));
+    let neu = lies(&a.arbeit.join("neu.md"));
+    let offen = a.zustand.join("s-1.json").exists();
+    assert!(neu.starts_with(MARKE) || offen, "neither marked nor open");
+    assert_eq!(neu, format!("{MARKE}\nErgebnis des Laufs.\n"));
+    assert!(!offen, "every file carries the marking");
+}
+
+/// Point 1a: with the marking on and without `lauf.entwurf`, or with a folder of another mode, the session does not start.
+#[test]
+fn ohne_zustandsordner_startet_keine_sitzung_mit_marke() {
+    for (name, modus) in [
+        ("entwurf-ohne-zustand", None),
+        ("entwurf-zustand-0700", Some(0o700)),
+    ] {
+        let w = Wegwerf::neu(name);
+        let a = aufbau_mit(&w, Some(pflichten(true)), modus);
+        assert!(!a.gestartet, "{name}");
+        assert_eq!(
+            a.probe.ablehnungen_voll.last().map(|v| v["code"].clone()),
+            Some(json!("entwurf.zustand_fehlt")),
+            "{name}"
+        );
+    }
+    // without the marking no state folder is needed
+    let w = Wegwerf::neu("entwurf-aus-ohne-zustand");
+    assert!(aufbau_mit(&w, Some(pflichten(false)), None).gestartet);
+}
+
+/// Points 4 to 6: an open folder refuses the acceptance of a single file; the human accepts the whole folder with the sha256 of
+/// the state file, and the list no longer shows it.
+#[test]
+fn der_offene_ordner_wird_als_ganzes_abgenommen() {
+    let w = Wegwerf::neu("entwurf-ganz");
+    let mut a = umgehung(&w, |arbeit, _| {
+        std::fs::write(arbeit.join("neu.md"), "Ergebnis des Laufs.\n").expect("write");
+        std::fs::write(arbeit.join("binaer.md"), [0xffu8]).expect("write");
+    });
+    assert!(gesperrt(&mut a, "binaer.md"));
+    let (mut l, _) = Lokal::verbinden(&w);
+    let markiert = format!("{MARKE}\nErgebnis des Laufs.\n");
+    let eine = l
+        .abnahme(&abnahme("neu.md", &sha256_hex(markiert.as_bytes())))
+        .expect_err("refused");
+    assert_eq!(eine["grund"], "entwurf_offen");
+    let roh = std::fs::read(a.zustand.join("s-1.json")).expect("state");
+    let falsch = l
+        .abnahme(&abnahme(".", &sha256_hex(b"x")))
+        .expect_err("refused");
+    assert_eq!(falsch["grund"], "inhalt_geaendert");
+    assert!(
+        a.gesehen.lock().expect("lock").is_empty(),
+        "no question to the point"
+    );
+    let inhalt = sha256_hex(&roh);
+    let antwort = l.abnahme(&abnahme(".", &inhalt)).expect("accepted");
+    assert_eq!(
+        (&antwort["pfad"], &antwort["inhalt"]),
+        (&json!("."), &json!(inhalt))
+    );
+    assert_eq!(a.gesehen.lock().expect("lock")[0]["inhalt"], inhalt);
+    assert!(!a.zustand.join("s-1.json").exists());
+    let e = eintrag(&mut a.probe);
+    assert_eq!((&e["id"], e.get("entwurf")), (&json!("s-1"), None));
+    // now the single file
+    let antwort = l
+        .abnahme(&abnahme("neu.md", &sha256_hex(markiert.as_bytes())))
+        .expect("accepted");
+    assert_eq!(antwort["pfad"], "neu.md");
+    // every state file of this session was written: no line of a failed write
+    let zeilen = a.prozess.stderr_zeilen();
+    assert!(
+        !zeilen
+            .iter()
+            .any(|z| z == "wb-dienst: entwurf zustand nicht schreibbar"),
+        "{zeilen:?}"
+    );
+}
+
+/// Point 5 (N1): a field that would name or prove who decides is an error of the connection, as for `Freigabe` (the check of
+/// every event in the loop, before the switch).
+#[test]
+fn ein_feld_des_entscheiders_ist_ein_fehler() {
+    let w = Wegwerf::neu("entwurf-feld");
+    let _a = umgehung(&w, |_, _| {});
+    let (mut l, _) = Lokal::verbinden(&w);
+    let mut e = abnahme("alt.md", &sha256_hex(b"Alt.\n"));
+    e["nachweis"] = json!("h1:x");
+    l.ereignis(&e);
+    let (_, fehler) = l.warte(|a, _| a == 0x08).expect("error frame");
+    assert_eq!(fehler["fehler"], json!("feld_verboten"));
+}
+
+/// Point 3 (N4): a file accepted while the child runs stays without the marking with exactly that content.
+#[test]
+fn eine_abnahme_waehrend_des_laufs_gilt_fuer_genau_diesen_inhalt() {
+    let w = Wegwerf::neu("entwurf-n4");
+    let mut a = aufbau(&w, Some(pflichten(true)));
+    std::fs::write(a.arbeit.join("neu.md"), "Gesehen.\n").expect("write");
+    let (mut l, _) = Lokal::verbinden(&w);
+    l.abnahme(&abnahme("neu.md", &sha256_hex(b"Gesehen.\n")))
+        .expect("accepted");
+    std::fs::write(a.arbeit.join("anders.md"), "Danach.\n").expect("write");
+    a.probe
+        .ereignis(&json!({"art": "Beenden", "sitzung": "s-1"}));
+    warte_zustand(&mut a.probe, "s-1", "beendet");
+    assert_eq!(lies(&a.arbeit.join("neu.md")), "Gesehen.\n");
+    assert_eq!(
+        lies(&a.arbeit.join("anders.md")),
+        format!("{MARKE}\nDanach.\n")
+    );
+    let e = eintrag(&mut a.probe);
+    assert_eq!((&e["id"], e.get("entwurf")), (&json!("s-1"), None));
+}
+
+/// Point 1a: a state file that cannot be written leaves the folder open, with the fixed line on stderr.
+#[test]
+fn ein_zustand_der_sich_nicht_schreiben_laesst_bleibt_offen() {
+    let w = Wegwerf::neu("entwurf-nicht-schreibbar");
+    let mut a = aufbau(&w, Some(pflichten(true)));
+    std::fs::remove_file(a.zustand.join("s-1.json")).expect("remove");
+    std::fs::create_dir(a.zustand.join("s-1.json")).expect("folder");
+    std::fs::write(a.arbeit.join("neu.md"), [0xffu8]).expect("write");
+    a.probe
+        .ereignis(&json!({"art": "Beenden", "sitzung": "s-1"}));
+    warte_zustand(&mut a.probe, "s-1", "beendet");
+    assert_eq!(eintrag(&mut a.probe)["entwurf"], "offen");
+    let zeilen = a.prozess.stderr_zeilen();
+    assert!(
+        zeilen
+            .iter()
+            .any(|z| z == "wb-dienst: entwurf zustand nicht schreibbar"),
+        "{zeilen:?}"
+    );
 }

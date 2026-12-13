@@ -30,14 +30,18 @@ use modellweg::ca::Ca;
 use modellweg::dienstteil::client::{self, Lage};
 use modellweg::tunnel::{Sitzungsdaten, Tunnel};
 use openssl::asn1::Asn1Time;
-use openssl::bn::BigNum;
-use openssl::ec::{EcGroup, EcKey};
+use openssl::bn::{BigNum, BigNumContext};
+use openssl::ec::{EcGroup, EcKey, PointConversionForm};
+use openssl::ecdsa::EcdsaSig;
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
-use openssl::ssl::{SslConnector, SslMethod, SslStream};
-use openssl::x509::extension::BasicConstraints;
-use openssl::x509::{X509, X509Extension, X509NameBuilder};
+use openssl::ssl::{ShutdownState, SslConnector, SslMethod, SslStream};
+use openssl::stack::Stack;
+use openssl::x509::extension::{BasicConstraints, KeyUsage, SubjectKeyIdentifier};
+use openssl::x509::store::X509StoreBuilder;
+use openssl::x509::verify::X509VerifyFlags;
+use openssl::x509::{X509, X509Extension, X509NameBuilder, X509StoreContext};
 use peerkanal::{
     Annahme, ClientVorgabe, Erlaubnis, Erwartet, Kennung, Server as PkServer, ServerVorgabe,
     SocketModus, UnixOrt,
@@ -50,11 +54,18 @@ const OK_SITZUNG: &str = r#"{"art":"antwort","fassung":1,"id":0,"ok":true}"#;
 
 // --- the throw-away CA -----------------------------------------------------------------------------------------------------
 
+/// The throw-away CA for `hosts` with every extension of the CA of the run under Linux.
+fn ca_bauen(hosts: &[&str]) -> (PKey<Private>, X509) {
+    ca_bauen_mit(hosts, true)
+}
+
+/// The throw-away CA with the extensions of the CA of the run under Linux: `basicConstraints`, `keyUsage`, with `ski` the
+/// `subjectKeyIdentifier`, and the name constraints for `hosts`.
 #[allow(
     deprecated,
     reason = "X509Extension::new_nid is the way the openssl crate writes name constraints"
 )]
-fn ca_bauen(hosts: &[&str]) -> (PKey<Private>, X509) {
+fn ca_bauen_mit(hosts: &[&str], ski: bool) -> (PKey<Private>, X509) {
     let gruppe = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("curve");
     let k = PKey::from_ec_key(EcKey::generate(&gruppe).expect("key")).expect("pkey");
     let mut n = X509NameBuilder::new().expect("name");
@@ -93,6 +104,21 @@ fn ca_bauen(hosts: &[&str]) -> (PKey<Private>, X509) {
             .expect("bc"),
     )
     .expect("ext");
+    b.append_extension(
+        KeyUsage::new()
+            .critical()
+            .key_cert_sign()
+            .crl_sign()
+            .build()
+            .expect("ku"),
+    )
+    .expect("ext");
+    if ski {
+        let ski = SubjectKeyIdentifier::new()
+            .build(&b.x509v3_context(None, None))
+            .expect("ski");
+        b.append_extension(ski).expect("ext");
+    }
     let mut wert = String::from("critical");
     for h in hosts {
         wert.push_str(",permitted;DNS:");
@@ -109,6 +135,52 @@ fn ca_bauen(hosts: &[&str]) -> (PKey<Private>, X509) {
     b.append_extension(ext).expect("ext");
     b.sign(&k, MessageDigest::sha256()).expect("sign");
     (k, b.build())
+}
+
+/// The throw-away CA of the run under Windows for `hosts`: the DER of `winsys::ca` (signed by CNG there), here with a key pair
+/// and a signature of OpenSSL. Key and certificate as PEM.
+fn windows_ca(hosts: &[&str]) -> (Vec<u8>, Vec<u8>) {
+    let gruppe = EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("curve");
+    let paar = EcKey::generate(&gruppe).expect("key");
+    let mut ctx = BigNumContext::new().expect("context");
+    let punkt: [u8; 65] = paar
+        .public_key()
+        .to_bytes(&gruppe, PointConversionForm::UNCOMPRESSED, &mut ctx)
+        .expect("point")
+        .try_into()
+        .expect("65 bytes");
+    let mut geheim: [u8; 32] = paar
+        .private_key()
+        .to_vec_padded(32)
+        .expect("scalar")
+        .try_into()
+        .expect("32 bytes");
+    let jetzt = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("time")
+            .as_secs(),
+    )
+    .expect("secs");
+    let nicht_vor = jetzt - winsys::ca::VORLAUF;
+    let teile = winsys::ca::Teile {
+        hosts,
+        sitzung: "s-1",
+        nicht_vor,
+        nicht_nach: nicht_vor + winsys::ca::LAUFZEIT,
+        grenzen: true,
+    };
+    let ca = winsys::ca::bauen(&teile, &punkt, &geheim, |d| {
+        let sig = EcdsaSig::sign(d, &paar).map_err(|_| winsys::Fehler::Form)?;
+        let mut rs = [0u8; 64];
+        for (teil, zahl) in rs.chunks_mut(32).zip([sig.r(), sig.s()]) {
+            teil.copy_from_slice(&zahl.to_vec_padded(32).map_err(|_| winsys::Fehler::Form)?);
+        }
+        Ok(rs)
+    });
+    geheim.fill(0);
+    let ca = ca.unwrap_or_else(|_| panic!("the Windows CA of the test"));
+    (ca.schluessel.clone(), ca.zertifikat.clone())
 }
 
 // --- the stand-in of the service part --------------------------------------------------------------------------------------
@@ -284,16 +356,20 @@ struct Ausgangsaufbau {
 }
 
 fn ausgang(name: &str, verbinden: Verbinden) -> Ausgangsaufbau {
+    ausgang_mit(name, verbinden, ca_pem)
+}
+
+/// Builds a CA for the hosts of a list: key and certificate as PEM.
+type CaBau = fn(&[&str]) -> (Vec<u8>, Vec<u8>);
+
+/// The exit with the CA that `ca` makes for the hosts of the list (key and certificate as PEM).
+fn ausgang_mit(name: &str, verbinden: Verbinden, ca: CaBau) -> Ausgangsaufbau {
     let w = Wegwerf::neu(name);
     let liste = zielliste::lies(vorfuehrung().as_bytes()).expect("list");
     let hosts: Vec<&str> = liste.ziele.iter().map(|z| z.host.as_str()).collect();
-    let (k, z) = ca_bauen(&hosts);
-    let ca = Ca::aus_inhalt(
-        &k.private_key_to_pem_pkcs8().expect("pem"),
-        &z.to_pem().expect("pem"),
-        &hosts,
-    )
-    .expect("the CA passes the check");
+    let (k, z_pem) = ca(&hosts);
+    let z = X509::from_pem(&z_pem).expect("pem");
+    let ca = Ca::aus_inhalt(&k, &z_pem, &hosts).expect("the CA passes the check");
     let weg = Pipeweg::neu(verbinden, &angaben(&w, &liste)).expect("way");
     let ohne_direkt = liste.ziele.iter().map(|_| None).collect();
     let tunnel = Tunnel::mit_weg(
@@ -374,11 +450,16 @@ impl Ausgangsaufbau {
         antwort
     }
 
+    /// TLS as the harness, a strict client: it trusts only the CA and checks with `X509_V_FLAG_X509_STRICT`, as Python `ssl`
+    /// does by default with `VERIFY_X509_STRICT`.
     fn tls(&self, h: UnixStream, host: &str) -> SslStream<UnixStream> {
         let mut b = SslConnector::builder(SslMethod::tls_client()).expect("connector");
         b.cert_store_mut()
             .add_cert(self.ca.clone())
             .expect("trust the CA");
+        b.verify_param_mut()
+            .set_flags(X509VerifyFlags::X509_STRICT)
+            .expect("strict");
         b.set_alpn_protos(b"\x08http/1.1").expect("alpn");
         b.build().connect(host, h).expect("handshake")
     }
@@ -1227,4 +1308,279 @@ fn the_direct_way_counts_its_requests() {
     };
     let mut l = weg.oeffnen().expect("way");
     assert_eq!((l.naechste_id(), l.naechste_id()), (1, 2));
+}
+
+// --- the leaf for a strict client ------------------------------------------------------------------------------------------
+
+/// The check of `blatt` against the root `ca`, with `strikt` as a strict client does it (`X509_V_FLAG_X509_STRICT`, the flag
+/// behind `VERIFY_X509_STRICT` of Python `ssl`); `Err` with the text of OpenSSL.
+fn pruefen(ca: &X509, blatt: &X509, strikt: bool) -> Result<(), String> {
+    let mut s = X509StoreBuilder::new().expect("store");
+    s.add_cert(ca.clone()).expect("root");
+    if strikt {
+        s.set_flags(X509VerifyFlags::X509_STRICT).expect("strict");
+    }
+    let s = s.build();
+    let kette = Stack::new().expect("chain");
+    let mut ctx = X509StoreContext::new().expect("context");
+    ctx.init(&s, blatt, &kette, |c| {
+        Ok(if c.verify_cert()? {
+            Ok(())
+        } else {
+            Err(c.error().error_string().to_owned())
+        })
+    })
+    .expect("verify")
+}
+
+/// Whether the extension `name` stands in the text form of OpenSSL marked critical, and its first line of value.
+fn erweiterung_text(text: &str, name: &str) -> Option<(bool, String)> {
+    let mut zeilen = text.lines();
+    while let Some(z) = zeilen.next() {
+        if let Some(rest) = z.trim().strip_prefix(name) {
+            let kritisch = rest.trim_start_matches(':').trim() == "critical";
+            return Some((kritisch, zeilen.next()?.trim().to_owned()));
+        }
+    }
+    None
+}
+
+/// The leaf of both throw-away CAs, of the run under Linux and of the run under Windows (the DER of `winsys::ca`), passes a
+/// strict check, and each field a strict checker asks for stands in it as RFC 5280 wants it: version 3, a positive serial of
+/// at most 20 bytes, a lifetime inside the one of the CA, `authorityKeyIdentifier` equal to the `subjectKeyIdentifier` of
+/// the CA, `basicConstraints` critical without `cA`, `keyUsage` critical with `digitalSignature`, `extendedKeyUsage`
+/// `serverAuth` and `subjectAltName` with the host, not critical.
+#[test]
+fn the_leaf_of_either_ca_passes_a_strict_check_with_every_field() {
+    let host = "api.github.com";
+    for (art, (k, z)) in [("linux", ca_pem(&[host])), ("windows", windows_ca(&[host]))] {
+        let ca = Ca::aus_inhalt(&k, &z, &[host])
+            .unwrap_or_else(|| panic!("{art}: the CA passes the check"));
+        let wurzel = ca.zertifikat();
+        let blatt = ca.blatt(host).expect("leaf");
+        let b = &blatt.0;
+        assert_eq!(pruefen(wurzel, b, true), Ok(()), "{art}");
+        assert_eq!(b.version(), 2, "{art}: version 3");
+        let serial = b.serial_number().to_bn().expect("serial");
+        assert!(!serial.is_negative(), "{art}: serial positive");
+        assert_eq!(
+            (serial.num_bits(), serial.num_bytes()),
+            (127, 16),
+            "{art}: serial"
+        );
+        assert_ne!(
+            wurzel.not_before().compare(b.not_before()).expect("time"),
+            std::cmp::Ordering::Greater,
+            "{art}: begins inside the CA"
+        );
+        assert_eq!(
+            b.not_after().compare(wurzel.not_after()).expect("time"),
+            std::cmp::Ordering::Equal,
+            "{art}: ends with the CA"
+        );
+        let kennung = wurzel.subject_key_id().expect("SKI of the CA").as_slice();
+        assert!(!kennung.is_empty(), "{art}");
+        assert_eq!(
+            b.authority_key_id()
+                .map(openssl::asn1::Asn1OctetStringRef::as_slice),
+            Some(kennung),
+            "{art}: AKI is the SKI of the CA"
+        );
+        let text = String::from_utf8(b.to_text().expect("text")).expect("utf-8");
+        for (name, kritisch, wert) in [
+            ("X509v3 Basic Constraints", true, "CA:FALSE".to_owned()),
+            ("X509v3 Key Usage", true, "Digital Signature".to_owned()),
+            (
+                "X509v3 Extended Key Usage",
+                false,
+                "TLS Web Server Authentication".to_owned(),
+            ),
+            (
+                "X509v3 Subject Alternative Name",
+                false,
+                format!("DNS:{host}"),
+            ),
+            ("X509v3 Authority Key Identifier", false, String::new()),
+        ] {
+            let (k, w) = erweiterung_text(&text, name)
+                .unwrap_or_else(|| panic!("{art}: {name} missing\n{text}"));
+            assert_eq!(k, kritisch, "{art}: {name} critical");
+            assert!(w.contains(&wert), "{art}: {name}: {w}");
+        }
+    }
+}
+
+/// The counter probe of the strict check: the same leaf without `authorityKeyIdentifier`, signed by the same CA, passes a
+/// plain check and fails a strict one at the missing identifier (Python 3.13 and later: "Missing Authority Key Identifier").
+#[test]
+fn a_leaf_without_the_authority_key_identifier_fails_a_strict_check() {
+    let host = "api.github.com";
+    let (k, z) = ca_bauen(&[host]);
+    let mit = Ca::aus_inhalt(
+        &k.private_key_to_pem_pkcs8().expect("pem"),
+        &z.to_pem().expect("pem"),
+        &[host],
+    )
+    .expect("CA")
+    .blatt(host)
+    .expect("leaf");
+    let mut b = X509::builder().expect("builder");
+    b.set_version(2).expect("version");
+    b.set_serial_number(mit.0.serial_number()).expect("serial");
+    b.set_subject_name(mit.0.subject_name()).expect("subject");
+    b.set_issuer_name(z.subject_name()).expect("issuer");
+    b.set_pubkey(&mit.1).expect("pubkey");
+    b.set_not_before(mit.0.not_before()).expect("before");
+    b.set_not_after(mit.0.not_after()).expect("after");
+    b.append_extension(BasicConstraints::new().critical().build().expect("bc"))
+        .expect("ext");
+    b.append_extension(
+        KeyUsage::new()
+            .critical()
+            .digital_signature()
+            .build()
+            .expect("ku"),
+    )
+    .expect("ext");
+    b.append_extension(
+        openssl::x509::extension::ExtendedKeyUsage::new()
+            .server_auth()
+            .build()
+            .expect("eku"),
+    )
+    .expect("ext");
+    let san = openssl::x509::extension::SubjectAlternativeName::new()
+        .dns(host)
+        .build(&b.x509v3_context(Some(&z), None))
+        .expect("san");
+    b.append_extension(san).expect("ext");
+    b.sign(&k, MessageDigest::sha256()).expect("sign");
+    let ohne = b.build();
+    assert!(ohne.authority_key_id().is_none());
+    assert_eq!(pruefen(&z, &mit.0, true), Ok(()));
+    assert_eq!(pruefen(&z, &ohne, false), Ok(()));
+    let fehler = pruefen(&z, &ohne, true).expect_err("strict refuses");
+    assert!(
+        fehler
+            .to_ascii_lowercase()
+            .contains("authority key identifier"),
+        "{fehler}"
+    );
+}
+
+/// A CA without `subjectKeyIdentifier` fails the start check (`mw.ca_ungueltig`, section 13.5): the leaf could not name its
+/// issuer, and a strict client would refuse it. The same CA with the identifier passes.
+#[test]
+fn a_ca_without_a_subject_key_identifier_is_ca_ungueltig() {
+    let t = vorfuehrung();
+    let liste = zielliste::lies(t.as_bytes()).expect("list");
+    let hosts: Vec<&str> = liste.ziele.iter().map(|z| z.host.as_str()).collect();
+    let pem = |ski: bool| {
+        let (schluessel, zertifikat) = ca_bauen_mit(&hosts, ski);
+        (
+            schluessel.private_key_to_pem_pkcs8().expect("pem"),
+            zertifikat.to_pem().expect("pem"),
+        )
+    };
+    let lauf = |(schluessel, zertifikat): (Vec<u8>, Vec<u8>)| {
+        assert_eq!(
+            Ca::aus_inhalt(&schluessel, &zertifikat, &hosts).is_some(),
+            X509::from_pem(&zertifikat)
+                .expect("pem")
+                .subject_key_id()
+                .is_some()
+        );
+        kopf_einsetzen::ausgang::liste_und_ca(
+            dateien(Some(&t), Some(schluessel), Some(zertifikat)),
+            Path::new("ziele"),
+            Path::new("schluessel"),
+            Path::new("zertifikat"),
+        )
+        .map(|(l, _)| l)
+    };
+    let soll = zielliste::lies(t.as_bytes()).expect("list");
+    assert_eq!(lauf(pem(true)), Ok(soll));
+    assert_eq!(lauf(pem(false)), Err(Startfehler::CaUngueltig));
+}
+
+/// One request the exit refuses in the tunnel (`GET` on a path outside the list) through a strict client; returns the
+/// answer and whether the exit ended TLS with `close_notify`.
+fn verweigert(a: &Ausgangsaufbau) -> (Vec<u8>, bool) {
+    let (mut h, faden) = a.verbinden();
+    let antwort = Ausgangsaufbau::connect(&mut h, &connect_mit("api.github.com", Some(SCHEIN)));
+    assert!(
+        antwort.starts_with(b"HTTP/1.1 200 "),
+        "{}",
+        String::from_utf8_lossy(&antwort)
+    );
+    let mut tls = a.tls(h, "api.github.com");
+    tls.write_all(
+        b"GET /nicht-in-der-liste HTTP/1.1\r\nHost: api.github.com\r\nUser-Agent: t\r\n\r\n",
+    )
+    .expect("request");
+    let mut aus = Vec::new();
+    let mut puffer = [0_u8; 4096];
+    loop {
+        match tls.read(&mut puffer) {
+            Ok(0) | Err(_) => break,
+            Ok(n) => aus.extend_from_slice(&puffer[..n]),
+        }
+    }
+    let sauber = tls.get_shutdown().contains(ShutdownState::RECEIVED);
+    drop(tls);
+    faden.join().expect("service");
+    (aus, sauber)
+}
+
+/// A strict client (the harness of these tests, `X509_V_FLAG_X509_STRICT`) takes the leaf of the exit in the handshake, with
+/// the CA of the run under Linux and with the one of the run under Windows.
+#[test]
+fn a_strict_client_takes_the_leaf_of_the_exit() {
+    for (art, ca) in [
+        ("linux", ca_pem as fn(&[&str]) -> (Vec<u8>, Vec<u8>)),
+        ("windows", windows_ca),
+    ] {
+        let d = Dienstteil::neu(&format!("streng-{art}"), Vec::new());
+        let a = ausgang_mit(&format!("streng-{art}"), d.verbinden(), ca);
+        let (antwort, _) = verweigert(&a);
+        assert_eq!(antwort, feste_antwort("mw.pfad_nicht_erlaubt"), "{art}");
+        assert_eq!(d.empfangen(), Vec::<String>::new(), "{art}");
+    }
+}
+
+/// After a fixed answer in the tunnel (here 403 `mw.pfad_nicht_erlaubt`) the exit ends TLS with `close_notify`: the client
+/// reads a clean end, not a cut connection (Python `ssl` read on after the answer and got `BrokenPipeError`).
+#[test]
+fn a_refusal_in_the_tunnel_ends_tls_with_close_notify() {
+    let d = Dienstteil::neu("schluss", Vec::new());
+    let a = ausgang("schluss", d.verbinden());
+    let (antwort, sauber) = verweigert(&a);
+    assert_eq!(status(&antwort), 403);
+    assert_eq!(antwort, feste_antwort("mw.pfad_nicht_erlaubt"));
+    assert!(sauber, "close_notify");
+    let z = a.zeilen();
+    assert_eq!(z.len(), 1);
+    assert_eq!(z[0]["grund"], json!("mw.pfad_nicht_erlaubt"));
+}
+
+/// The serials of many leaves: each positive, 127 bits with the top one set (16 bytes in DER, at most 20 by RFC 5280), and no
+/// two alike. One CA for 16 hosts (the most of a list) and a second CA for the same hosts.
+#[test]
+fn every_serial_is_positive_16_bytes_and_unique() {
+    let namen: Vec<String> = (0..16).map(|i| format!("h{i}.example")).collect();
+    let hosts: Vec<&str> = namen.iter().map(String::as_str).collect();
+    let mut gesehen = std::collections::BTreeSet::new();
+    for _ in 0..2 {
+        let (k, z) = ca_pem(&hosts);
+        let ca = Ca::aus_inhalt(&k, &z, &hosts).expect("CA");
+        for h in &hosts {
+            let blatt = ca.blatt(h).expect("leaf");
+            let serial = blatt.0.serial_number().to_bn().expect("serial");
+            assert!(!serial.is_negative(), "{h}");
+            assert_eq!((serial.num_bits(), serial.num_bytes()), (127, 16), "{h}");
+            let der = blatt.0.serial_number().to_bn().expect("serial").to_vec();
+            assert!(gesehen.insert(der), "{h}: serial twice");
+        }
+    }
+    assert_eq!(gesehen.len(), 32);
 }

@@ -21,6 +21,11 @@ path = "src/bin/wb_helfer.rs"
 [dependencies]
 dienstrahmen = { path = "../dienstrahmen" }
 
+# dllsuche (path, crate of the workspace without dependencies): the first step of `main` under Windows, libraries named without
+# a path come from System32 only.
+[target.'cfg(windows)'.dependencies]
+dllsuche = { path = "../dllsuche" }
+
 # serde_json (in the graph already, no new package), for the tests only: they read the cases of the contract. The delivered
 # helper holds no serde.
 [dev-dependencies]

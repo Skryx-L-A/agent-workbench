@@ -162,7 +162,8 @@ fn vorbereiten_eins(
 }
 
 /// Steps 2 to 7 of mode 2, the exit (section 17a.10, point 2): the target list and both files of the CA with the two checks of
-/// `winsys`, the approval and the check of the CA as under Linux; per bound target the service part over `verbinden` (5 s for
+/// `winsys` (the key with `--ca-schluessel -` from the standard input instead, [`schluessel_lesen`]), the approval and the check
+/// of the CA as under Linux; per bound target the service part over `verbinden` (5 s for
 /// all together); the protocol folder; the trial run (its count file is not built under Windows: `mw.zaehlung_fehler`); no
 /// resolution at the start; the session port. The service checks the certificate of the run at every `CONNECT`.
 ///
@@ -179,7 +180,7 @@ pub fn vorbereiten_zwei(
     uhr: Uhr,
 ) -> Result<Bereit, Abbruch> {
     let (liste, ca) = ausgang::liste_und_ca(
-        lies_datei,
+        |p: &Path| schluessel_lesen(p, &optionen.ca_schluessel),
         &optionen.zielliste,
         &optionen.ca_schluessel,
         &optionen.ca_zertifikat,
@@ -258,6 +259,23 @@ pub fn lies_datei(pfad: &Path) -> Option<Vec<u8>> {
         |p| winsys::eigen_oeffnen(p, winsys::Art::Datei, true),
         winsys::nicht_umgelenkt,
     )
+}
+
+/// The files of step 2 of the exit: the key `schluessel` of the call, when it is `-` ([`kopf_einsetzen::SCHLUESSEL_EINGABE`]), from
+/// the standard input up to its end, at most [`kopf_einsetzen::SCHLUESSEL_EINGABE_MAX`] bytes within
+/// [`kopf_einsetzen::SCHLUESSEL_FRIST`] (section 13.5); every other path with [`lies_datei`]. The standard input is read here
+/// once and for nothing else, and the exit starts no process that could inherit it.
+#[cfg(target_env = "gnu")]
+fn schluessel_lesen(pfad: &Path, schluessel: &Path) -> Option<Vec<u8>> {
+    if pfad == schluessel && pfad == Path::new(kopf_einsetzen::SCHLUESSEL_EINGABE) {
+        kopf_einsetzen::lies_bis_ende(
+            std::io::stdin(),
+            kopf_einsetzen::SCHLUESSEL_EINGABE_MAX,
+            kopf_einsetzen::SCHLUESSEL_FRIST,
+        )
+    } else {
+        lies_datei(pfad)
+    }
 }
 
 /// The program under Windows: stage 0 (with the certificate of the run), step 1 (the core image step of `winsys`), the steps,

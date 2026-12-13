@@ -77,6 +77,8 @@ pub(crate) fn text_zu(grund: &str) -> &'static str {
         "start_ordner" => "Ordner der Sitzung nicht anlegbar",
         "programm_nicht_startbar" => "Programm nicht startbar",
         "meldung_kanal" => "Meldekanal der Sitzung nicht anlegbar",
+        // Nachtrag 21g (12.12.2026): under Windows `lauf.env` without the `SystemRoot` of the system
+        "dienst.systemroot" => "SystemRoot fehlt oder weicht ab",
         // Nachtrag 29.11.2026 (start identifier, `startkennung.rs`)
         "starts_voll" => "Zu viele Starts in kurzer Zeit",
         // Nachtrag 29.11.2026 "Die Start-Kennung ist Pflicht"
@@ -1052,6 +1054,7 @@ mod tests {
             ("start_ordner", "Ordner der Sitzung nicht anlegbar"),
             ("programm_nicht_startbar", "Programm nicht startbar"),
             ("meldung_kanal", "Meldekanal der Sitzung nicht anlegbar"),
+            ("dienst.systemroot", "SystemRoot fehlt oder weicht ab"),
         ] {
             assert_eq!(text_zu(g), t);
         }
@@ -1281,8 +1284,10 @@ mod tests {
             start_frist_ms: None,
             modellwahl_heim: None,
             pflichten: None,
+            entwurf: None,
             start_kennungen_max: crate::startkennung::MAX,
             start_kennungen_frist_ms: 300_000,
+            laufkonfig: None,
         }
     }
 

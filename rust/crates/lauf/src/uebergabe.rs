@@ -27,14 +27,23 @@ pub const BESCHREIBUNG_FD: i32 = 3;
 /// [`einschluss::LEINE_FD`] as a count: the reservation opens at most this many fillers below it.
 const LEINE_FD_ZAHL: usize = einschluss::LEINE_FD.unsigned_abs() as usize;
 
-/// The reserved descriptor 3, if it was the lowest free number at the start, the reserved descriptor 5 of the
-/// lifeline ([`Platz::leine_reservieren`]) and, in the test build only, the reserved descriptors of the data files
-/// ([`Platz::daten_reservieren`]).
-#[derive(Debug)]
-pub struct Platz(Option<OwnedFd>, Option<OwnedFd>, Vec<OwnedFd>);
+/// [`einschluss::MARKE_FD`] as a count: the reservation opens at most this many fillers below it.
+const MARKE_FD_ZAHL: usize = einschluss::MARKE_FD.unsigned_abs() as usize;
 
-/// How many data files a description holds at most: one per place of [`einschluss::DATEN_ZIELE`].
-const DATEN_ZAHL: usize = einschluss::DATEN_ZIELE.len();
+/// The reserved descriptor 3, if it was the lowest free number at the start, the reserved descriptor 5 of the
+/// lifeline ([`Platz::leine_reservieren`]), in the test build only the reserved descriptors of the data files
+/// ([`Platz::daten_reservieren`]), and the reserved descriptor of the channel of the mark ([`Platz::marke_reservieren`]).
+#[derive(Debug)]
+pub struct Platz(
+    Option<OwnedFd>,
+    Option<OwnedFd>,
+    Vec<OwnedFd>,
+    Option<OwnedFd>,
+);
+
+/// How many data files a description holds at most: [`einschluss::DATEN_JE_BESCHREIBUNG`], the most places of
+/// [`einschluss::DATEN_ZIELE`] of one harness. Their descriptors stay below [`einschluss::MARKE_FD`].
+const DATEN_ZAHL: usize = einschluss::DATEN_JE_BESCHREIBUNG;
 
 impl Platz {
     /// Opens `/dev/null` (close-on-exec) and keeps it only when it got the number 3, then reserves descriptor 5 of the
@@ -51,11 +60,13 @@ impl Platz {
             fd.filter(|f| f.as_raw_fd() == BESCHREIBUNG_FD),
             None,
             Vec::new(),
+            None,
         );
         platz.leine_reservieren();
         if cfg!(feature = "pruefbau") {
             platz.daten_reservieren();
         }
+        platz.marke_reservieren();
         platz
     }
 
@@ -84,10 +95,10 @@ impl Platz {
         }
     }
 
-    /// The test build only: reserves the descriptors of the data files, [`einschluss::DATEN_FD`] and up, one per place of
-    /// [`einschluss::DATEN_ZIELE`] (`/dev/null`, close-on-exec), the lower numbers on the way are closed again. The
-    /// test build lays the data files in this process, which by then holds the pipes of its children; the starter of the
-    /// delivered build is a new process and needs no reservation. Part of [`Platz::reservieren`].
+    /// The test build only: reserves the descriptors of the data files, [`einschluss::DATEN_FD`] and up, as many as one
+    /// description holds at most ([`DATEN_ZAHL`]; `/dev/null`, close-on-exec), the lower numbers on the way are closed
+    /// again. The test build lays the data files in this process, which by then holds the pipes of its children; the
+    /// starter of the delivered build is a new process and needs no reservation. Part of [`Platz::reservieren`].
     fn daten_reservieren(&mut self) {
         let mut fueller = Vec::new();
         while self.2.len() < DATEN_ZAHL && fueller.len() <= LEINE_FD_ZAHL {
@@ -107,6 +118,63 @@ impl Platz {
                 break;
             }
         }
+    }
+
+    /// Reserves descriptor [`einschluss::MARKE_FD`] for the channel of the mark: opens `/dev/null` (close-on-exec) until
+    /// it gets that number and keeps it; the lower numbers it got on the way are closed again. Part of
+    /// [`Platz::reservieren`], after the lifeline and the data files.
+    fn marke_reservieren(&mut self) {
+        let mut fueller = Vec::new();
+        while fueller.len() <= MARKE_FD_ZAHL {
+            let Ok(fd) = rustix::fs::open(
+                "/dev/null",
+                rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            ) else {
+                break;
+            };
+            match fd.as_raw_fd().cmp(&einschluss::MARKE_FD) {
+                std::cmp::Ordering::Less => fueller.push(fd),
+                std::cmp::Ordering::Equal => {
+                    self.3 = Some(fd);
+                    break;
+                }
+                std::cmp::Ordering::Greater => break,
+            }
+        }
+    }
+
+    /// Lays the channel of the mark for the pre-run: a new pipe (both ends close-on-exec), the one-time value `wert`
+    /// written into it and its write end closed at once, its read end laid over [`einschluss::MARKE_FD`] without
+    /// close-on-exec. A read after the 32 bytes gives 0 bytes and never blocks.
+    ///
+    /// # Errors
+    /// `lauf.einschluss_fehlt` when the descriptor is not held, `wert` is not 32 lower-case hex characters, the pipe
+    /// cannot be made or written, or the descriptor is not the read end without close-on-exec afterwards.
+    #[cfg(target_os = "linux")]
+    pub fn marke_legen(&mut self, wert: &str) -> Result<(), Fehler> {
+        use std::io::Write;
+        if !crate::gate::marke_wert_gut(wert) {
+            return Err(Fehler::EinschlussFehlt);
+        }
+        let ziel = self.3.as_mut().ok_or(Fehler::EinschlussFehlt)?;
+        let (lesen, schreiben) = rustix::pipe::pipe_with(rustix::pipe::PipeFlags::CLOEXEC)
+            .map_err(|_| Fehler::EinschlussFehlt)?;
+        // 32 bytes fit into the buffer of a pipe: the write does not block
+        let mut s = std::fs::File::from(schreiben);
+        s.write_all(wert.as_bytes())
+            .map_err(|_| Fehler::EinschlussFehlt)?;
+        drop(s);
+        rustix::io::dup2(&lesen, ziel).map_err(|_| Fehler::EinschlussFehlt)?;
+        drop(lesen);
+        if ziel.as_raw_fd() != einschluss::MARKE_FD {
+            return Err(Fehler::EinschlussFehlt);
+        }
+        let flags = rustix::io::fcntl_getfd(&*ziel).map_err(|_| Fehler::EinschlussFehlt)?;
+        if flags.contains(rustix::io::FdFlags::CLOEXEC) {
+            return Err(Fehler::EinschlussFehlt);
+        }
+        Ok(())
     }
 
     /// The test build only: gives the reserved descriptors of the data files free, right before the check of the host
@@ -129,6 +197,7 @@ impl Platz {
         self.1
             .iter()
             .chain(self.2.iter())
+            .chain(self.3.iter())
             .map(AsRawFd::as_raw_fd)
             .collect()
     }
@@ -158,7 +227,7 @@ impl Platz {
         Ok(schreiben)
     }
 
-    /// Puts close-on-exec back on descriptors 3 and 5 after the pre-run ([`vorlauf`]): until the next
+    /// Puts close-on-exec back on descriptors 3, 5 and [`einschluss::MARKE_FD`] after the pre-run ([`vorlauf`]): until the next
     /// [`auf_drei_legen`] and [`Platz::leine_legen`] no child (the probe run of the test build, the holding process)
     /// inherits the read ends of the pre-run, as before the pre-run no child inherited the reservations.
     ///
@@ -166,7 +235,7 @@ impl Platz {
     /// `lauf.einschluss_fehlt` when a flag cannot be set.
     #[cfg(target_os = "linux")]
     pub fn nach_vorlauf(&mut self) -> Result<(), Fehler> {
-        for fd in self.0.iter().chain(self.1.iter()) {
+        for fd in self.0.iter().chain(self.1.iter()).chain(self.3.iter()) {
             rustix::io::fcntl_setfd(fd, rustix::io::FdFlags::CLOEXEC)
                 .map_err(|_| Fehler::EinschlussFehlt)?;
         }
@@ -268,26 +337,28 @@ fn auf_drei_legen_linux(platz: &mut Platz, text: &[u8]) -> Result<(), Fehler> {
     Ok(())
 }
 
-/// The pre-run of `pi` ([`crate::gate`]): puts `text` on descriptor 3 when there is one (the delivered build), makes a
-/// lifeline of its own ([`Platz::leine_legen`]), runs `befehl` as a plain child with closed standard input and output,
-/// reads its standard error and waits at most `frist` ([`crate::paket::lauf_lesen`]), then closes the lifeline and puts
-/// close-on-exec back on descriptors 3 and 5 ([`Platz::nach_vorlauf`]). The code (`None` for a signal) and the end of
+/// The pre-run of `pi` ([`crate::gate`]): puts `text` on descriptor 3 when there is one (the delivered build), lays the
+/// channel of the mark with the one-time value `marke` ([`Platz::marke_legen`]), makes a lifeline of its own
+/// ([`Platz::leine_legen`]), runs `befehl` as a plain child with closed standard input and output, reads its standard
+/// error and waits at most `frist` ([`crate::paket::lauf_lesen`]), then closes the lifeline and puts close-on-exec back
+/// on descriptors 3, 5 and the channel ([`Platz::nach_vorlauf`]). The code (`None` for a signal) and the end of
 /// standard error; `None` for every fault, and outside Linux always. The start afterwards lays descriptor 3 and the
 /// lifeline anew.
 #[must_use]
 pub fn vorlauf(
     platz: &mut Platz,
     text: Option<&[u8]>,
+    marke: &str,
     befehl: std::process::Command,
     frist: std::time::Duration,
 ) -> Option<(Option<i32>, Vec<u8>)> {
     #[cfg(not(target_os = "linux"))]
     let ende = {
-        let _ = (platz, text, befehl, frist);
+        let _ = (platz, text, marke, befehl, frist);
         None
     };
     #[cfg(target_os = "linux")]
-    let ende = vorlauf_linux(platz, text, befehl, frist);
+    let ende = vorlauf_linux(platz, text, marke, befehl, frist);
     ende
 }
 
@@ -295,12 +366,14 @@ pub fn vorlauf(
 fn vorlauf_linux(
     platz: &mut Platz,
     text: Option<&[u8]>,
+    marke: &str,
     befehl: std::process::Command,
     frist: std::time::Duration,
 ) -> Option<(Option<i32>, Vec<u8>)> {
     if let Some(t) = text {
         auf_drei_legen(platz, t).ok()?;
     }
+    platz.marke_legen(marke).ok()?;
     let leine = platz.leine_legen().ok()?;
     let ende = crate::paket::lauf_lesen(befehl, frist).ok();
     drop(leine);

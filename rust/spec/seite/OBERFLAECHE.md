@@ -208,6 +208,23 @@ Dieser Teil legt fest, **wie die Oberfläche aussieht, welche Bedienwege sie hat
 6. **Vorleser:** Der Barrierebaum der Plattform (AccessKit) trägt dieselben Rollen und Namen wie SE3 Punkt 1 und dieselben Ansagen wie SE3 Punkt 3.
 7. **Gleicher Text:** SE4 gilt. Der Text jeder Zeile ist im App-Fenster und im Browser gleich.
 8. Das Fenster merkt sich Größe, Lage, Breiten von Leiste und Inspektor, den Zustand des Inspektors und die Reihenfolge der Sitzungen je Gerät (L8).
+9. **Start unter Windows:** Der erste Schritt ist die Härtung der Bibliothekssuche (`dllsuche::haerten`, Code 5, wenn sie nicht gesetzt
+   werden kann). Der zweite Schritt prüft die Umgebungsvariable `GLUTIN_WGL_OPENGL_DLL`: Ist sie gesetzt, auch leer, endet
+   das Fenster mit Code 78 und dem Satz „werkbank-fenster: Die Umgebungsvariable GLUTIN_WGL_OPENGL_DLL ist gesetzt. Sie wuerde die
+   OpenGL-Bibliothek des Fensters ersetzen. Darum startet das Fenster nicht. Abhilfe: die Variable entfernen.“ auf stderr, mit
+   demselben Meldungsfenster wie bei Code 69. Grund: glutin 0.32 lädt den dort genannten Namen statt `opengl32.dll`, auch mit Pfad aus
+   einem beliebigen Ordner, und dagegen hilft die Härtung nicht. Das Fenster liest die Variable nur und entfernt sie nicht (Entscheid des
+   Vertragsinhabers, 12.12.2026). Bietet das System kein nutzbares OpenGL 2.0, endet das Fenster mit Code 69 und dem Satz „werkbank-fenster: Dieses System
+   bietet kein nutzbares OpenGL 2.0. Darum startet das Fenster nicht. Abhilfe: einen Grafiktreiber mit OpenGL 2.0 installieren.“ auf
+   stderr; jeder andere Fehler von eframe bleibt Code 1. Den Satz zeigt zusätzlich ein Meldungsfenster, wenn alles gilt: Code 69 oder 78, stderr
+   ist eine Konsole, und diese Konsole gehört nur diesem Prozess (so beim Start aus dem Explorer, dort schließt sie mit dem Prozess). Mit
+   umgeleitetem stderr (Datei, Pipe) oder geteilter Konsole kommt kein Fenster, damit kein Skript auf einen Klick wartet (Entscheid des
+   Orchestrators, 12.12.2026). Grenzfall, hergeleitet, nicht gemessen: Unter mintty oder msys meldet `is_terminal` eine Pipe als
+   Terminal; hat der Prozess dort eine eigene versteckte Konsole, erscheint das Fenster. Im Bau `x86_64-pc-windows-msvc` lädt das
+   Fenster `opengl32.dll`, `dwmapi.dll`, `uxtheme.dll` und `uiautomationcore.dll` verzögert, erst beim ersten Aufruf nach der
+   Härtung, damit auch ihre eigenen Importe nur aus System32 kommen (`dllsuche::bau`, `rust/crates/fenster/build.rs`;
+   Nachtrag „DLL-Suche im Dienstweg“ des Vertrags `windows-einschluss`, Punkt 8). Lädt ein verzögerter Import nicht, endet das
+   Fenster mit einer SEH-Ausnahme des Delay-Helfers, fail closed, ohne festen Exitcode.
 - Prüfmittel: ein Läufer für das Fenster, der die Fälle des Vertrags `seite` sinngemäß über den Barrierebaum der Plattform und künstliche Tasten fährt.
   Er ist noch zu bauen. Dazu Bilder wie OF13 und die Prüfliste `rust/spec/VERTRAEGE.md` Abschnitt 7.
 

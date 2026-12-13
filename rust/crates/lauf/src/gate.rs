@@ -23,8 +23,9 @@
 //! environment as the start: the start follows only on code 0 and exactly one line [`PI_MARKE`] on standard error
 //! ([`vorlauf_gut`]); otherwise `lauf.harness_fehlt`.
 //!
-//! Only Linux sets the gate up. The paths come from the optional key `gate` of the own configuration, without it they
-//! are those of the installation ([`Gate::installation`]).
+//! Under Linux the paths come from the optional key `gate` of the own configuration, without it they are those of the
+//! installation ([`Gate::installation`]). Under Windows only `pi` gets the gate, with the options of [`pi_optionen`] and the
+//! shells of its product folder (`ablauf_win::uebergabe`); there is no pre-run there.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -43,7 +44,13 @@ pub const OPENCODE_HUELLE: &str = "/usr/lib/werkbank/gate/opencode/wb-gate.js";
 /// The sha256 of the shell of `pi` in the installation, in lower-case hex: the one of its line in the positive list of
 /// the package (contract `paket`; a test compares both).
 pub const PI_HUELLE_SHA256: &str =
-    "e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832";
+    "08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989";
+/// The file name of the preloader of the shell of `pi`: it stands next to the shell ([`Gate::pi_vorlader`]).
+pub use einschluss::VORLADER_NAME;
+/// The sha256 of the preloader of the shell of `pi` in lower-case hex: the one of its line in the positive list of the
+/// package (contract `paket`; a test compares both). The pre-run starts only with a preloader of this sha256.
+pub const PI_VORLADER_SHA256: &str =
+    "adb991758d64086736808c0cb04f497d94bebf776972a78940861b09e447954e";
 /// The recall shell of `pi` in the installation (contract `brain-hooks`, section 4.7). It is no file of the gate: a
 /// start without it goes on without recall.
 pub const PI_RECALL: &str = "/usr/lib/werkbank/brain/pi/wb-recall.js";
@@ -101,6 +108,13 @@ impl Gate {
         }
     }
 
+    /// The preloader of the shell of `pi`: [`VORLADER_NAME`] in the folder of the shell (contract 1, addendum "Kanal der
+    /// Marke"). Only the pre-run loads it.
+    #[must_use]
+    pub fn pi_vorlader(&self) -> PathBuf {
+        self.pi_huelle.with_file_name(VORLADER_NAME)
+    }
+
     /// The argv of the pre-run of `pi`: the program, the options of the gate without the recall shell and
     /// [`VORLAUF_OPTIONEN`].
     #[must_use]
@@ -129,17 +143,12 @@ impl Gate {
     /// first, so its handler of `tool_call` sees every call, also those of MCP tools.
     #[must_use]
     pub fn pi_optionen(&self, recall: bool) -> Vec<String> {
-        let mut o = vec![
-            "--no-extensions".to_owned(),
-            "-e".to_owned(),
-            self.pi_huelle.to_string_lossy().into_owned(),
-        ];
-        if let Some(r) = self.pi_recall.as_ref().filter(|_| recall) {
-            o.push("-e".to_owned());
-            o.push(r.to_string_lossy().into_owned());
-        }
-        o.extend(["-e", PI_MCP, PI_OHNE_VERTRAUEN].map(str::to_owned));
-        o
+        let r = self
+            .pi_recall
+            .as_ref()
+            .filter(|_| recall)
+            .map(|r| r.to_string_lossy().into_owned());
+        pi_optionen(&self.pi_huelle.to_string_lossy(), r.as_deref())
     }
 
     /// The system configuration of `opencode` (`/etc/opencode/opencode.json` inside): only the shell as plugin.
@@ -150,18 +159,54 @@ impl Gate {
     }
 }
 
+/// The options of `pi` with the shell `huelle` and the recall shell `recall`, in the order of [`Gate::pi_optionen`]:
+/// `--no-extensions -e <huelle> [-e <recall>] -e builtin:mcp --no-approve`. The Windows start takes the same list with the
+/// paths of its product folder.
+#[must_use]
+pub fn pi_optionen(huelle: &str, recall: Option<&str>) -> Vec<String> {
+    let mut o = vec![
+        "--no-extensions".to_owned(),
+        "-e".to_owned(),
+        huelle.to_owned(),
+    ];
+    if let Some(r) = recall {
+        o.push("-e".to_owned());
+        o.push(r.to_owned());
+    }
+    o.extend(["-e", PI_MCP, PI_OHNE_VERTRAUEN].map(str::to_owned));
+    o
+}
+
+/// The block `env` of each hook of the policy of `copilot` for Linux (contract `gate`, section 10, "Block `env`"): the hook
+/// sets these variables itself, before `env` of `settings.json` of the agent, so `BASH_ENV`, `PATH` and `LD_*` of the agent
+/// reach no program of the hook.
+macro_rules! copilot_hook_env {
+    () => {
+        concat!(
+            "\"env\": {\"BASH_ENV\": \"\", \"ENV\": \"\", \"PATH\": \"/usr/bin:/bin\", ",
+            "\"LD_PRELOAD\": \"\", \"LD_LIBRARY_PATH\": \"\", \"LD_AUDIT\": \"\"}, ",
+        )
+    };
+}
+
 /// The text of the policy of `copilot` for Linux (contract `gate`, section 10), byte for byte the file
 /// `rust/paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json` (a test compares both). Only the policy with the report
 /// channel is made from it ([`copilot_policy_mit_kanal`]); without the channel the start binds the file of the
-/// installation.
+/// installation. Each hook carries the block `env` (macro `copilot_hook_env`) before `exec`.
 pub const COPILOT_POLICY_VORLAGE: &str = concat!(
     "{\"version\": 1,\n",
     " \"hooks\": {\n",
-    "  \"sessionStart\": [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "  \"sessionStart\": [{\"type\": \"command\", ",
+    copilot_hook_env!(),
+    "\"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
     "\"--format\", \"copilot\", \"--ereignis\", \"start\"], \"timeoutSec\": 30}],\n",
-    "  \"preToolUse\":   [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "  \"preToolUse\":   [{\"type\": \"command\", ",
+    copilot_hook_env!(),
+    "\"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
     "\"--format\", \"copilot\", \"--ereignis\", \"vor\"], \"timeoutSec\": 30}],\n",
-    "  \"postToolUse\":  [{\"type\": \"command\", \"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
+    "  \"postToolUse\":  [{\"type\": \"command\", ",
+    copilot_hook_env!(),
+    "\"exec\": \"/usr/lib/werkbank/werkbank-gate\", \"args\": [\"pruefe\", ",
     "\"--format\", \"copilot\", \"--ereignis\", \"nach\"], \"timeoutSec\": 30}]}}\n",
 );
 
@@ -211,15 +256,25 @@ pub fn sha_form_gut(text: &str) -> bool {
     text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The rule for the end of the pre-run: code 0 and exactly one line [`PI_MARKE`] on standard error.
+/// The rule for the end of the pre-run: code 0 and exactly one line `<`[`PI_MARKE`]` <wert>` on standard error, with
+/// the one-time value `wert` of this pre-run (contract 1, addendum "Kanal der Marke"). A line of the mark with another
+/// value, or without one, does not count; a second line of the mark with the value makes the end bad.
 #[must_use]
-pub fn vorlauf_gut(rc: Option<i32>, fehler: &[u8]) -> bool {
-    rc == Some(0)
+pub fn vorlauf_gut(rc: Option<i32>, fehler: &[u8], wert: &str) -> bool {
+    let soll = format!("{PI_MARKE} {wert}");
+    marke_wert_gut(wert)
+        && rc == Some(0)
         && fehler
             .split(|b| *b == b'\n')
-            .filter(|z| *z == PI_MARKE.as_bytes())
+            .filter(|z| *z == soll.as_bytes())
             .count()
             == 1
+}
+
+/// The form of the one-time value of the mark: exactly 32 lower-case hex characters.
+#[must_use]
+pub fn marke_wert_gut(wert: &str) -> bool {
+    wert.len() == 32 && wert.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 #[cfg(test)]

@@ -26,6 +26,34 @@ fn fuehrt_auto(modell: &str) -> bool {
         .any(|t| t.eq_ignore_ascii_case("auto"))
 }
 
+/// The switches of the protection of the configuration of `copilot` under Unix, which "Lauf starten" puts at the end of the
+/// argv (contract 1, "Konfigurationsorte von copilot"); `copilot_argv` does not build them.
+const SCHUTZ: [&str; 3] = ["--excluded-tools", "lsp", "--no-experimental"];
+
+/// Checks that `argv` ends with exactly [`SCHUTZ`], in this order and whole, and that neither switch stands before it;
+/// removes them. Otherwise the reason.
+fn schutz_abtrennen(argv: &mut Vec<&str>) -> Result<(), String> {
+    let Some(rest) = argv.len().checked_sub(SCHUTZ.len()) else {
+        return Err(format!(
+            "too short for the switches of the protection: {argv:?}"
+        ));
+    };
+    if argv[rest..] != SCHUTZ {
+        return Err(format!(
+            "the argv does not end with exactly {SCHUTZ:?}: {:?}",
+            &argv[rest..]
+        ));
+    }
+    if let Some(s) = argv[..rest]
+        .iter()
+        .find(|a| **a == SCHUTZ[0] || **a == SCHUTZ[2])
+    {
+        return Err(format!("{s} stands before the end: {argv:?}"));
+    }
+    argv.truncate(rest);
+    Ok(())
+}
+
 fn faelle() -> Vec<(String, Value, Value)> {
     let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../spec/start");
     let mut namen: Vec<PathBuf> = fs::read_dir(base.join("faelle"))
@@ -102,6 +130,8 @@ fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
             .iter()
             .map(|a| a.as_str().expect("text"))
             .collect();
+        // "Lauf starten" puts the switches of the protection of the configuration at the end; the rest is `copilot_argv`
+        schutz_abtrennen(&mut erwartet_argv).unwrap_or_else(|f| panic!("{name}: {f}"));
         // "Lauf starten" adds the effort it passes on right after the model (contract 1, "Effort immer ausdruecklich"):
         // for copilot always, here the fallback of a start of version 1
         let datei = posix_datei(
@@ -133,6 +163,45 @@ fn the_argument_list_of_copilot_matches_every_program_case_that_states_it() {
         mit_werkzeugen >= 4,
         "only {mit_werkzeugen} cases with tools"
     );
+}
+
+/// The check of the switches above refuses an argv without them, with them in another order, with something between them,
+/// with one of them missing, and with one of them a second time before the end; it accepts exactly the end.
+#[test]
+fn the_switches_of_the_protection_are_exactly_the_end() {
+    let grund = ["copilot", "--model", "m", "--disable-builtin-mcps"];
+    let mit = |ende: &[&'static str]| -> Vec<&'static str> {
+        grund.iter().chain(ende).copied().collect()
+    };
+    let mut gut = mit(&SCHUTZ);
+    assert_eq!(schutz_abtrennen(&mut gut), Ok(()));
+    assert_eq!(gut, grund);
+    for falsch in [
+        mit(&[]),
+        mit(&["--no-experimental", "--excluded-tools", "lsp"]),
+        mit(&[
+            "--excluded-tools",
+            "lsp",
+            "--allow-tool",
+            "shell",
+            "--no-experimental",
+        ]),
+        mit(&["--excluded-tools", "lsp"]),
+        mit(&["--no-experimental"]),
+        mit(&["--excluded-tools", "bash", "--no-experimental"]),
+        mit(&[
+            "--no-experimental",
+            "--excluded-tools",
+            "lsp",
+            "--no-experimental",
+        ]),
+        vec!["lsp", "--no-experimental"],
+    ] {
+        let mut a = falsch.clone();
+        let f = schutz_abtrennen(&mut a);
+        assert!(f.is_err(), "{falsch:?}");
+        assert_eq!(a, falsch, "unchanged on a refusal");
+    }
 }
 
 /// The rule of the count above: `auto` as a part in any case, `autopilot` and `gpt-auton` not.

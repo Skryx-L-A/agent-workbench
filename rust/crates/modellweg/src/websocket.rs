@@ -25,6 +25,10 @@ pub(crate) enum Abriss {
     Unlesbar,
     /// Trial run: the count file cannot be written (section 9, Z3): `mw.zaehlung_fehler`.
     Zaehlung,
+    /// A read error of the target after the switch: `mw.ziel_nicht_erreichbar`.
+    Ziel,
+    /// A read error of the harness after the switch: `mw.harness_abriss`.
+    Harness,
 }
 
 impl Abriss {
@@ -32,10 +36,11 @@ impl Abriss {
     pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Komprimiert => "mw.antwort_komprimiert",
-            Self::Regelwidrig => "mw.ziel_nicht_erreichbar",
+            Self::Regelwidrig | Self::Ziel => "mw.ziel_nicht_erreichbar",
             Self::Leck => "mw.leck_gesperrt",
             Self::Unlesbar => "mw.anfrage_unlesbar",
             Self::Zaehlung => "mw.zaehlung_fehler",
+            Self::Harness => "mw.harness_abriss",
         }
     }
 }
@@ -341,6 +346,8 @@ mod tests {
         assert_eq!(Abriss::Leck.code(), "mw.leck_gesperrt");
         assert_eq!(Abriss::Unlesbar.code(), "mw.anfrage_unlesbar");
         assert_eq!(Abriss::Zaehlung.code(), "mw.zaehlung_fehler");
+        assert_eq!(Abriss::Ziel.code(), "mw.ziel_nicht_erreichbar");
+        assert_eq!(Abriss::Harness.code(), "mw.harness_abriss");
     }
 
     #[test]

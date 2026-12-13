@@ -22,11 +22,15 @@ path = "src/main.rs"
 # serde_json: the messages of the stream and the file of the user (L8).
 # unicode-width 0.2.3 (MIT OR Apache-2.0, already in the graph through alacritty_terminal of traeger): the columns of a
 # character, with the same table as the grid, so that wide characters, marks and emoji stand in their raster cells.
+# dllsuche (path, crate of the workspace; no new package): under Windows the first step of `main`, libraries named without a path
+# come from System32 only. The flag of the linker /DEPENDENTLOADFLAG:0x800 covers the static imports only; opengl32 loads the
+# driver at run time (decision of the orchestrator, 12.12.2026). Elsewhere the crate is empty.
 # winsys (path, crate of the workspace; no new package): the folder `%LOCALAPPDATA%` as the system names it (`SHGetKnownFolderPath`),
 # never from the environment, for the file of the user under Windows (`src/merken.rs`, decision of the orchestrator, 01.12.2026).
 # The bold cut (Ubuntu, Ubuntu-font-1.0) is a file of this crate, `schriften/`, with its notice in `NOTICE`.
 [dependencies]
 ansicht = { path = "../ansicht" }
+dllsuche = { path = "../dllsuche" }
 eframe = { version = "=0.37.0", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "wayland", "x11"] }
 egui = "=0.37.0"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
@@ -42,9 +46,18 @@ winsys = { path = "../winsys" }
 # The feature `snapshot` brings colored 2.2.0 (MPL-2.0) through dify 0.8.0. It is code of the tests and is never delivered; the
 # licence gate does not check dev-dependencies (gates.sh), so deny.toml has no exception for it. Accepted for test code only and
 # only as long as egui_kittest/dify stay dev-dependencies; MPL-2.0 applies per file, and nothing of it is delivered.
+# glutin 0.32.3 (MIT OR Apache-2.0, already in the graph through eframe, the same version and no feature of its own): the tests of
+# `src/main.rs` build the errors of eframe without OpenGL (`Glutin`, `NoGlutinConfigs`), which take types of glutin.
+# dllsuche again for `build.rs` (`dllsuche::bau`, only std): under Windows (msvc) the window loads opengl32, dwmapi, uxtheme and
+# uiautomationcore delayed, after the first step of `main`, so that their own imports come from System32 only (contract
+# `seite`, OF14 point 9).
+[build-dependencies]
+dllsuche = { path = "../dllsuche" }
+
 [dev-dependencies]
 egui_kittest = { version = "=0.37.0", default-features = false, features = ["snapshot", "wgpu"] }
 egui-wgpu = { version = "=0.37.0", default-features = false }
+glutin = { version = "=0.32.3", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 [lints]

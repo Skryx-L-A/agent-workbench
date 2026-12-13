@@ -417,6 +417,7 @@ pub fn lauf(args: &[String], aus: &mut dyn Write) -> Result<(), String> {
             |()| String::new(),
         ),
         "umbenennen" => ergebnis(fs::rename(a(1)?, a(2)?), |()| String::new()),
+        "ordner" => ergebnis(fs::create_dir_all(a(1)?), |()| String::new()),
         "liste" => ergebnis(fs::read_dir(a(1)?), |d| {
             let mut namen: Vec<String> = d
                 .flatten()
@@ -1010,6 +1011,12 @@ mod pruefungen_unix {
         assert_eq!(probe("a", "b"), "umbenennen: OK \n");
         assert!(ordner.join("b").is_dir() && !ordner.join("a").exists());
         assert_eq!(probe("a", "c"), "umbenennen: ERR ENOENT\n");
+        let mut aus = Vec::new();
+        let neu = ordner.join("n/m").to_string_lossy().into_owned();
+        lauf(&["ordner".to_owned(), neu], &mut aus).expect("probe");
+        assert_eq!(String::from_utf8_lossy(&aus), "ordner: OK \n");
+        assert!(ordner.join("n/m").is_dir());
+        assert!(lauf(&["ordner".to_owned()], &mut Vec::new()).is_err());
         assert!(lauf(&["umbenennen".to_owned(), "x".to_owned()], &mut Vec::new()).is_err());
         let _ = fs::remove_dir_all(&ordner);
     }

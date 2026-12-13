@@ -258,11 +258,13 @@ impl Welt {
         self.cloud.as_ref().expect("a world with the cloud exit")
     }
 
-    /// The description of the cloud harness. The distribution is the one of the host.
+    /// The description of the cloud harness, with its state folder at `<home>/.copilot` (the empty read-only folder of
+    /// versions lies below it). The distribution is the one of the host.
     pub fn beschreibung_cloud(&self) -> Beschreibung {
         let c = self.cloud_teile();
         let mut b = self.beschreibung();
         b.harness = String::from(einschluss::HARNESS_COPILOT);
+        ".copilot".clone_into(&mut b.zustand.name);
         b.cloud = Some(Cloud {
             weiterreicher: c.relay.socket.clone(),
             weiter_programm: PathBuf::from(WEITER),
@@ -327,6 +329,7 @@ impl Welt {
                 "harness".to_owned(),
                 "kennung".to_owned(),
             ],
+            marke_vorlader: None,
             system: System::vom_host().expect("host system"),
         }
     }
@@ -434,12 +437,13 @@ impl Such {
     }
 }
 
-/// Inserts `neu` in front of the read-only end of the mounts (`--remount-ro`), or in front of the first `--` of a list
-/// without it (a mutant of the profile): a mount after that end would fail on the read-only root.
+/// Inserts `neu` in front of the read-only end of the mounts (`--remount-ro /dev`), or in front of the first `--` of a
+/// list without it (a mutant of the profile): a mount after that end would fail on the read-only root. The remount of
+/// the empty folder of versions of copilot comes earlier and is not that end.
 pub fn davor(args: &[String], neu: &[&str]) -> Vec<String> {
     let naht = args
-        .iter()
-        .position(|a| a == "--remount-ro")
+        .windows(2)
+        .position(|w| w[0] == "--remount-ro" && w[1] == "/dev")
         .or_else(|| args.iter().position(|a| a == "--"))
         .expect("--");
     let mut r: Vec<String> = args[..naht].to_vec();

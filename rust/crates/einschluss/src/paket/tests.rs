@@ -468,6 +468,7 @@ fn sitzung_muster() -> Beschreibung {
         },
         geschuetzt: vec![PathBuf::from("/var/lib/wb")],
         argv: vec!["/srv/beispiel/heim/.npm-global/bin/copilot".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(1000),
     }
 }
@@ -692,5 +693,86 @@ fn the_host_check_of_the_small_enclosure_is_not_available_outside_linux() {
     assert_eq!(
         vorentpacken_pruefen(&v, &o.0.join("bwrap")),
         Err(Fehler::NichtVerfuegbar)
+    );
+}
+
+/// The four folders above the package are mount points: `.cache`, `.cache/copilot`, `pkg` and the platform each become a
+/// tmpfs of their own, parents first, after the state folder and before the bind of the package. Without them the agent
+/// renames `.cache` in a running session, puts a copy of the package with its own `rg` at the place, and copilot starts
+/// that `rg` at the next call of its tool `grep` (measured with copilot 1.0.116). Copilot writes its locks into the platform
+/// folder, which stays writable. The check of the text refuses the profile without any one of them.
+#[test]
+fn the_four_folders_above_the_package_are_mount_points() {
+    let muster = sitzung_muster();
+    let heim = Path::new("/srv/beispiel/heim");
+    let glieder = [
+        ".cache",
+        ".cache/copilot",
+        ".cache/copilot/pkg",
+        ".cache/copilot/pkg/linux-x64",
+    ]
+    .map(|glied| heim.join(glied));
+    assert_eq!(crate::profil::kettenorte(&muster), glieder);
+    assert_eq!(
+        crate::profil::kette(heim, &paket_ziel(heim, "linux-x64", "0.0.88")),
+        glieder
+    );
+    let profil = Profil::bauen(&muster).expect("builds");
+    let args = profil.argumente();
+    let stelle = |w: &[&str]| {
+        args.windows(w.len())
+            .position(|x| x == w)
+            .unwrap_or_else(|| panic!("{w:?} in {args:?}"))
+    };
+    let zustand = stelle(&["--bind", "/var/tmp/z/s-1", "/srv/beispiel/heim/.copilot"]);
+    let paket = stelle(&[
+        "--ro-bind",
+        "/srv/beispiel/heim/.cache/werkbank/harness/copilot/pkg/linux-x64/0.0.88",
+    ]);
+    let mut vorher = zustand;
+    for glied in &glieder {
+        let glied = glied.to_string_lossy();
+        let ort = stelle(&["--size", "67108864", "--perms", "0700", "--tmpfs", &glied]);
+        assert!(vorher < ort && ort < paket, "{glied}: {args:?}");
+        vorher = ort;
+    }
+    // the check of the text: each link missing is refused
+    let kopf = Profil::bauen(&muster).expect("builds").kopf;
+    for glied in &glieder {
+        let teil = [
+            "--size",
+            "67108864",
+            "--perms",
+            "0700",
+            "--tmpfs",
+            &glied.to_string_lossy(),
+        ]
+        .map(str::to_owned);
+        let ort = kopf
+            .windows(6)
+            .position(|w| w == teil.as_slice())
+            .expect("link");
+        let mut ohne = kopf.clone();
+        ohne.drain(ort..ort + 6);
+        assert_eq!(
+            kopf_pruefen(&ohne, heim, HARNESS_COPILOT, 1000, &glieder),
+            Err(Fehler::Verboten(
+                "a folder above a protected place is no mount point"
+            )),
+            "{}",
+            glied.display()
+        );
+    }
+    // without a package there is no link
+    let mut ohne = sitzung_muster();
+    ohne.paket = None;
+    assert_eq!(crate::profil::kettenorte(&ohne), Vec::<PathBuf>::new());
+    assert_eq!(
+        crate::profil::kette(heim, Path::new("/srv/anders/x")),
+        Vec::<PathBuf>::new()
+    );
+    assert_eq!(
+        crate::profil::kette(heim, &heim.join("x")),
+        Vec::<PathBuf>::new()
     );
 }

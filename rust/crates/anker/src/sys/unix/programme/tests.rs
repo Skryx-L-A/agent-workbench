@@ -641,28 +641,68 @@ fn the_endpoint_serves_and_measures() {
     c.strom = Some(UnixStream::connect(&pfad).expect("connect"));
     let a = c.senden(r#"{"op":"kern.stand"}"#).expect("answer");
     assert_eq!(wert(&String::from_utf8_lossy(&a))["kern_fassung"], 41);
-    // at most JE_KONTO of one account at once: the next one is closed without an answer
-    let offen: Vec<UnixStream> = (0..super::JE_KONTO)
-        .map(|_| UnixStream::connect(&pfad).expect("connect"))
-        .collect();
-    std::thread::sleep(Duration::from_millis(300));
+    // at most JE_KONTO of one account at once: the next one is closed without an answer. The places of the earlier
+    // connections (`c` and the dropped one) are given back by their threads, a moment after the close; so the places are
+    // filled until JE_KONTO connections each got an answer, which proves that they are the ones that hold them
+    c.strom = None;
+    let offen = konto_fuellen(&pfad);
     let mut zu_viel = UnixStream::connect(&pfad).expect("connect");
+    // below LESEFRIST: a connection that was held and ended by the time limit of the line would end later than this
     zu_viel
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(8)))
         .expect("timeout");
     let start = Instant::now();
     let mut b = [0u8; 1];
     assert_eq!(zu_viel.read(&mut b).expect("end"), 0);
-    assert!(start.elapsed() < Duration::from_secs(4));
+    assert!(start.elapsed() < Duration::from_secs(8));
     drop(offen);
-    // once they are gone, a new one is served again
-    std::thread::sleep(Duration::from_millis(300));
-    let (s, _) = endpunkt::verbinden(&pfad).expect("connect");
-    endpunkt::schreiben(&s, br#"{"op":"kern.stand"}"#, Duration::from_secs(5)).expect("write");
-    assert!(matches!(
-        Leser::default().zeile(&s, Duration::from_secs(10)),
-        Gelesen::Zeile(_)
-    ));
+    // once they are gone, a new one is served again: their places come back as their threads end, so the client
+    // tries again until it is served, at most 20 s
+    let ende = Instant::now() + Duration::from_secs(20);
+    loop {
+        let (s, _) = endpunkt::verbinden(&pfad).expect("connect");
+        let geschrieben =
+            endpunkt::schreiben(&s, br#"{"op":"kern.stand"}"#, Duration::from_secs(5)).is_ok();
+        if geschrieben
+            && matches!(
+                Leser::default().zeile(&s, Duration::from_secs(10)),
+                Gelesen::Zeile(_)
+            )
+        {
+            break;
+        }
+        assert!(Instant::now() < ende, "not served again");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// `JE_KONTO` connections of this account that each got an answer, so the account holds all its places. A connection
+/// without a place is closed by the endpoint; then the round starts again, because the places of earlier connections
+/// are given back a moment after they closed. At most 30 s.
+fn konto_fuellen(pfad: &Path) -> Vec<UnixStream> {
+    let ende = Instant::now() + Duration::from_secs(30);
+    loop {
+        let mut offen = Vec::new();
+        while offen.len() < super::JE_KONTO {
+            let (s, _) = endpunkt::verbinden(pfad).expect("connect");
+            let bedient =
+                endpunkt::schreiben(&s, br#"{"op":"kern.stand"}"#, Duration::from_secs(5)).is_ok()
+                    && matches!(
+                        Leser::default().zeile(&s, Duration::from_secs(10)),
+                        Gelesen::Zeile(_)
+                    );
+            if !bedient {
+                break;
+            }
+            offen.push(s);
+        }
+        if offen.len() == super::JE_KONTO {
+            return offen;
+        }
+        drop(offen);
+        assert!(Instant::now() < ende, "the places were not given back");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// The places of the endpoint: at most `JE_KONTO` per account; all other accounts together hold at most

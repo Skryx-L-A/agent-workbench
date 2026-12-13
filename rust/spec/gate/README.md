@@ -100,16 +100,26 @@ OPEN 51) und `frist` (`rust/crates/frist/README.md`).
 | `wb-gate --version` | Fassung: rc 0, stdout genau eine Zeile `wb-gate <a.b.c>` mit der Fassung des Crates `gate` |
 | `wb-gate pruefe --format <copilot\|wb> --ereignis <vor\|nach\|start> [--regeln <pfad>] [--melden <ort>]` | Entscheidung über ein Ereignis |
 | `wb-gate pruefen --harness copilot --ordner <pfad> [--melden <ort>]` | Prüfbefehl nach A66 (Abschnitt 7) |
+| `wb-gate pruefen --harness pi --huelle <pfad>` | Prüfbefehl nach A165 für pi (Abschnitt 7a) |
+| `wb-gate pruefen --harness opencode --konfig <pfad>` | Prüfbefehl nach A165 für opencode (Abschnitt 7a) |
 
 - Die Optionen von `pruefe` und `pruefen` stehen in beliebiger Reihenfolge, jede höchstens einmal, jede mit genau einem Wert.
   `--format` und `--ereignis` sind Pflicht; `--regeln` und `--melden` sind frei. Im Format `wb` gibt es nur `--ereignis vor`.
+- Bei `pruefen` ist `--harness` Pflicht, dazu genau die zweite Option seines Harness: `--ordner` für copilot, `--huelle` für pi,
+  `--konfig` für opencode. Der Wert von `--huelle` ist ein absoluter Pfad ohne einen Teil `..` (Abschnitt 7a). `--melden` gibt es
+  bei `pruefen` nur für copilot: Die Hüllen von pi und opencode rufen `wb-gate` ohne `--melden` und melden bis nach dem Pilot nicht
+  (OPEN 14, entschieden: (c); Abschnitt 8). Mit pi oder opencode ist `--melden` darum `gate.aufruf` (Fall G-1; Entscheid des
+  Vertragsinhabers, 11.12.2026). Wird OPEN 14 neu entschieden, zieht der Prüfbefehl mit.
 - **`--melden <ort>` (V, Abschnitt 15.3).** Der Wert ist ein Text von 2 bis 100 Byte, der mit `/` beginnt. Jeder andere Wert ist
   `gate.aufruf` (Fall G-51). Bei `pruefe` sendet das Programm mit der Option je Aufruf eine Zeile an den Ort; bei `pruefen` nennt sie
   den Ort, den die Hook-Einträge tragen müssen (Abschnitt 7). alt: beide Aufrufe ohne `--melden`, und „`--regeln` ist frei“.
 - Jeder andere Aufruf endet mit rc 64, leerem stdout und der Zeile `wb-gate: gate.aufruf` auf stderr. Das Programm liest dann
   weder stdin noch eine Datei. Dazu zählen ein unbekannter Unterbefehl, eine unbekannte Option, ein fehlender Wert,
-  `--version` mit weiterem Argument, `--format wb --ereignis nach` und `pruefen --harness pi` oder `--harness opencode` (Fall G-1).
-  Den Prüfbefehl für pi und opencode legt G6 fest (OPEN 5).
+  `--version` mit weiterem Argument, `--format wb --ereignis nach`, ein Harness ohne Prüfbefehl (`claude`), die zweite Option
+  eines anderen Harness (`--harness pi --ordner`, `--harness opencode --huelle`, `--harness copilot --konfig`), `pruefen
+  --harness pi` ohne `--huelle`, ein relativer Wert von `--huelle` oder einer mit `..` und `--melden` mit pi oder opencode (Fall
+  G-1). alt: „und `pruefen
+  --harness pi` oder `--harness opencode` (Fall G-1). Den Prüfbefehl für pi und opencode legt G6 fest (OPEN 5).“
 - **`--ereignis start` und `--ereignis nach` (Pilot, V):** Das Programm liest stdin bis zum Ende, höchstens bis zur Grenze und zur Frist,
   und verwirft es. Es endet immer mit rc 0 und leerem stdout und stderr, auch bei ungültiger Eingabe. Diese Hooks verlangt A65. Im Pilot
   haben sie keine Wirkung; ein Zähler folgt mit dem Meldekanal nach E4. Mit `--melden` senden sie danach die Zeile `gate.start` oder
@@ -441,7 +451,7 @@ Die vier Codes `gate.push_…` kommen aus Stufe 9a (Annahme G2 des Vertrags `exp
 Befehl oder ein Argument (Abschnitt 6.1, G-16). alt: ohne diese vier Zeilen.
 
 `gate.frist` hat im Format `wb` rc 1, weil die Hülle nur zwischen „erlaubt“ und allem anderen unterscheidet. Codes des Prüfbefehls
-stehen in Abschnitt 7.
+stehen in den Abschnitten 7 und 7a (alt: „in Abschnitt 7“).
 
 ### 6.3 Frist (V)
 
@@ -501,6 +511,120 @@ alt: ohne diesen Absatz.
 
 Wo die Einrichtung im Einschluss liegt und wie der Start den Befehl nutzt (A165), legen G4 und G6 fest.
 
+## 7a. Prüfbefehl `pruefen --harness pi` und `--harness opencode` (A165; G6, Stand 10.12.2026)
+
+`wb-gate pruefen --harness pi --huelle <pfad>` prüft die Hülle von pi. `wb-gate pruefen --harness opencode --konfig <pfad>` prüft
+die Systemkonfiguration von opencode (`/etc/opencode/opencode.json`, Abschnitt 8) und die Hülle, die sie nennt. Beide Befehle lesen
+keine Eingabe von stdin, lesen keine Umgebung und starten keinen Harness. Sie prüfen die Dateien der Einrichtung und starten das Gate,
+das die Hülle starten würde, mit festen Proben. Ob ein Harness die Hülle lädt, prüfen sie nicht (Grenzen unten). Entscheid des
+Vertragsinhabers, 10.12.2026: Aufrufe angenommen; der Ort des Gate kommt nur aus dem Pfad der Hülle; ein Verweis ist ein Befund. Die
+Option `--melden` gibt es bei diesen Befehlen nicht: Sie ist `gate.aufruf`, solange die Hüllen nach OPEN 14 (c) nicht melden
+(Abschnitt 2, Abschnitt 8; Entscheid des Vertragsinhabers, 11.12.2026).
+
+**Grundlage.** Gemessen ist, was in den Dateien steht und was M3 und M4 gezeigt haben:
+
+- **Ort und Aufruf des Gate.** Beide Hüllen starten `pruefe --format wb --ereignis vor` (Konstante `ARGUMENTE`) an einem Ort relativ
+  zu ihrer eigenen Datei (Funktion `gatePfad`): unter Linux `<ordner der hülle>/../../werkbank-gate`, unter Windows
+  `<ordner der hülle>\..\..\..\bin\wb-gate.exe` (gelesen im Kern der Hüllen in Fassung 2 für pi und Fassung 1 für opencode; Abschnitt 9).
+- **Frist.** Der Kern hat die Zeile `const FRIST_MS = 3000;` (Pflicht 2, Abschnitt 9).
+- **Pflicht-Hook.** pi ruft den Handler von `tool_call` aus dem Standardexport der Erweiterung (Doku von pi; M3). Die Hülle von pi
+  meldet ihn mit `pi.on("tool_call", …)` in `export default function (pi)`. opencode 1.19.5 ruft jeden Export als Plugin und darin
+  `tool.execute.before` (Migrationsseite; gemessen mit M4). Die Hülle von opencode hat genau den Export `WbGate`.
+- **Fassung (A166).** Die erste Zeile jeder Hülle endet mit `Version <n>.`.
+- **Konfiguration von opencode.** „Lauf starten“ schreibt genau `{"plugin":["file://<hülle>"]}` mit LF (Vertrag `start`, Abschnitt
+  „Einrichtung des Gate“). M4 hat gemessen, dass opencode 1.19.5 die Hülle aus dieser Datei unter `/etc/opencode/opencode.json` lädt.
+
+**Ablauf für pi (V).** Der Wert von `--huelle` ist absolut und hat keinen Teil `..`; sonst gilt `gate.aufruf` (Abschnitt 2).
+
+1. **Datei.** Gibt es an `<pfad>` keinen Eintrag, ist er weder eine reguläre Datei noch ein Verweis, ist er nicht lesbar oder größer
+   als 1 MiB: rc 66, stdout leer, stderr `wb-gate: gate.datei`.
+2. **Verweis.** Ist `<pfad>` selbst ein Verweis (`lstat`), folgt der Befehl ihm nicht: Zeile `gate.verweis`, rc 1, keine weitere
+   Prüfung. Grund: Der Ort des Gate hängt am Ort der Hülle, und ein Verweis könnte auf eine andere Datei zeigen.
+3. **Form.** Die erste Zeile beginnt mit `// wb-gate.js: the shell of pi ` und endet mit `. Version <n>.`; `<n>` ist eine Dezimalzahl
+   von 1 bis 9999 ohne führende Null. Die Datei hat genau eine Zeile, die mit `// ---- core: ` beginnt, und genau eine Zeile
+   `// ---- end of the core ----`, die erste vor der zweiten. Den Text dazwischen nennt dieser Abschnitt den Kern. Sonst Zeile
+   `gate.huelle_ungueltig`.
+4. **Pflicht-Hook.** Nach der Zeile `// ---- end of the core ----` steht eine Zeile, die mit `export default function (pi) {` beginnt,
+   und nach ihr eine Zeile, die mit `pi.on("tool_call", ` beginnt. Sonst, auch ohne Kern nach Schritt 3, Zeile
+   `gate.hook_fehlt: tool_call`.
+5. **Frist.** Der Kern hat genau eine Zeile `const FRIST_MS = 3000;`. Sonst, auch ohne Kern, Zeile `gate.hook_frist: tool_call`.
+6. **Wirkprobe.** Sie gelingt nur mit allen drei Teilen:
+   - (a) Ziel im Kern: Der Kern hat je genau einmal die Zeilen `const ARGUMENTE = ["pruefe", "--format", "wb", "--ereignis", "vor"];`,
+     `? join(hier, "..", "..", "..", "bin", "wb-gate.exe")` und `: join(hier, "..", "..", "werkbank-gate");`. Zeigt die Hülle auf ein
+     anderes Programm oder auf andere Argumente, oder fehlt der Kern, misslingt die Probe, ohne dass etwas startet.
+   - (b) Ort des Gate: Der Befehl bildet den Ort rein lexikalisch aus `<pfad>`, wie die Hülle selbst (`join` in Node): unter Linux und
+     macOS zwei Teile über dem Ordner der Hülle `werkbank-gate`, unter Windows drei Teile darüber `bin\wb-gate.exe`. Nie aus der
+     Umgebung, nie über `PATH`. Der Eintrag dort ist eine reguläre Datei (`lstat`); ein Verweis, ein Ordner oder ein fehlender Eintrag
+     lässt die Probe misslingen, ohne dass etwas startet.
+   - (c) Zwei Proben wie in Abschnitt 7, Punkt 5: Der Befehl startet das Programm an diesem Ort ohne Shell mit
+     `pruefe --format wb --ereignis vor` und schreibt je eine Zeile des Formats `wb` auf stdin. `cwd` ist der Ordner der Hülle. Probe 1:
+     `read` mit `{"path":"<cwd>/a.txt"}`, erwartet rc 0 und stdout genau `{"entscheidung":"erlaubt"}\n`. Probe 2: `write` mit
+     `{"content":"x","path":<außerhalb>}`, `<außerhalb>` wie in Abschnitt 7, Punkt 5; erwartet rc 1 und stdout genau eine Zeile, die
+     `"entscheidung":"abgelehnt"` enthält. Jede Probe hat 3000 ms, die Frist der Hülle.
+
+   Misslingt ein Teil: Zeile `gate.hook_wirkt_nicht: tool_call`.
+7. **Zeilen.** Die Schritte 3 bis 6 laufen unabhängig voneinander. Die Zeilen erscheinen in der Reihenfolge `gate.huelle_ungueltig`,
+   `gate.hook_fehlt`, `gate.hook_frist`, `gate.hook_wirkt_nicht`. Ohne Befund: rc 0 und die Zeile `vollstaendig: tool_call`. Mit
+   Befund: rc 1. stderr bleibt außer in Schritt 1 leer.
+
+**Ablauf für opencode (V).** Der Wert von `--konfig` darf relativ sein, wie `--ordner` bei copilot.
+
+1. **Datei.** Wie Schritt 1 bei pi, für `<pfad>`: rc 66, `wb-gate: gate.datei`.
+2. **Verweis.** Wie Schritt 2 bei pi, für `<pfad>`: Zeile `gate.verweis`, rc 1, keine weitere Prüfung.
+3. **Konfiguration.** Die Datei ist genau die Form der Messung: strenges JSON nach Abschnitt 3, ein Objekt mit genau dem Schlüssel
+   `plugin`, darin eine Liste mit genau einem Text, und die Bytes der Datei gleichen genau `{"plugin":[<text>]}` mit LF, ohne
+   Leerraum, in der Schreibung von JSON ohne unnötige Maskierung. Der Text ist `file://` und ein POSIX-absoluter Pfad (Abschnitt 5.3)
+   ohne leeren Teil, ohne Teil `.` oder `..` und ohne `%`, `?`, `#` oder NUL. Sonst Zeile `gate.konfig_ungueltig`, rc 1, keine
+   weitere Prüfung. Dazu zählen ein weiteres Plugin vor oder nach der Hülle, ein relativer Pfad, ein anderes Schema als `file://`,
+   ein weiterer Schlüssel, Leerraum, ein fehlendes LF und ein Windows-Pfad (`file://C:/…`). Ein Pfad `/C:/…` ist POSIX-absolut.
+4. **Hülle.** Gibt es am Pfad aus Schritt 3 keinen Eintrag, ist er ein Verweis, keine reguläre Datei, nicht lesbar oder größer als
+   1 MiB: Zeile `gate.huelle_fehlt` (beim Verweis `gate.verweis`), rc 1, keine weitere Prüfung.
+5. bis 8. Wie die Schritte 3 bis 6 bei pi, für die Hülle aus Schritt 3, mit `opencode` statt `pi` in der ersten Zeile und dem Hook
+   `tool.execute.before`. Der Pflicht-Hook (Schritt 6) sind eine Zeile, die mit `export const WbGate = ` beginnt, und nach ihr eine
+   Zeile, die mit `"tool.execute.before": ` beginnt. Die Wirkprobe nimmt `filePath` statt `path`.
+9. **Zeilen.** Wie Schritt 7 bei pi. Ohne Befund: rc 0 und die Zeile `vollstaendig: tool.execute.before`.
+
+**Für beide Harnesses (V).**
+
+- Zeilen der Schritte 3 bis 6: Führender Leerraum (Leerzeichen und Tab) einer Zeile zählt nicht. Zeilen enden mit LF; ein CR am Ende
+  gehört zur Zeile, und die Zeile passt dann nicht. Die Hüllen haben LF, ihre sha256 steht in der Positivliste (Abschnitt 9).
+- Keine Zeile nennt einen Pfad oder einen Wert einer Datei (A12, A104). Jede Zeile ist ASCII und endet mit LF.
+- rc: 0 vollständig, 1 Befund, 66 `gate.datei`, 64 `gate.aufruf`; eine Panik ergibt rc 70 wie in Abschnitt 5.1 ohne Format.
+
+| Zeile | Bedeutung |
+|---|---|
+| `wb-gate: gate.datei` (stderr, rc 66) | die Hülle (pi) oder die Konfiguration (opencode) fehlt oder ist nicht lesbar |
+| `gate.verweis` | eine geprüfte Datei ist ein Verweis |
+| `gate.konfig_ungueltig` | die Konfiguration von opencode hat nicht die Form der Messung |
+| `gate.huelle_fehlt` | die Hülle, die die Konfiguration nennt, fehlt |
+| `gate.huelle_ungueltig` | Kopfzeile mit Harness und Fassung oder Kern fehlt |
+| `gate.hook_fehlt: <hook>` | Export oder Pflicht-Hook fehlt |
+| `gate.hook_frist: <hook>` | die Frist der Hülle ist nicht 3000 ms |
+| `gate.hook_wirkt_nicht: <hook>` | Ziel, Ort oder Antwort des Gate weicht ab |
+
+**Grenzen (was der Befehl nicht prüft).**
+
+- **Laden der Hülle.** Der Befehl liest die Hülle als Text und lädt sie nicht; das Produkt hat keine Laufzeit für JavaScript (A60).
+  Bei pi belegt der Vorlauf des Starts das Laden (Vertrag `start`, „Ladebeleg der Hülle von `pi`“). Bei opencode hat der Start keinen
+  Ladebeleg; gemessen ist das Laden nur in M4 und M6 (OPEN 5 (a)).
+- **Fälschung.** Die Textprüfung erkennt eine falsche, veraltete oder unvollständige Datei, keine gezielte Fälschung. Dagegen stehen die
+  nur lesende Installation und bei pi die sha256 im Start (`pi_sha256`). Das Gate rechnet keine sha256, weil es dafür ein neues Paket
+  bräuchte (hergeleitet).
+- **Verweise in Ordnern.** Nur der letzte Teil eines Pfads wird auf einen Verweis geprüft. Node löst den Ort eines Moduls über
+  Verweise der Ordner auf, der Befehl rechnet lexikalisch (hergeleitet; in der Installation sind es echte Ordner).
+- **Startoptionen und Umgebung.** `--no-extensions -e <hülle> … --no-approve` bei pi und `OPENCODE_DISABLE_PROJECT_CONFIG=1` ohne
+  `OPENCODE_PURE` bei opencode sieht der Befehl nicht, denn er sieht keinen Prozess. Sie stehen in der Ausgabe von `einrichtung`
+  (Abschnitt 13a.3) und sind mit G-50 an den Start gebunden.
+- **Sperrdatei und `node_modules` von opencode, Besitzer und Modus der Dateien.** Sie legt und prüft der Start (Vertrag `start`,
+  Abschnitte „Einrichtung des Gate“ und „Datendateien, Wurzel von copilot und nur lesende Wurzel“).
+- **opencode unter Windows.** Abschnitt 8 nennt dafür keine Einrichtung. Ein Windows-Pfad in `file://` ist darum `gate.konfig_ungueltig`
+  (OPEN 5 (c)).
+- **Aufruf durch Start und Paket.** Wann der Start oder `werkbank-pruefen` den Befehl ruft, legt dieser Vertrag nicht fest (OPEN 5 (b)).
+
+**Fälle.** G-55 (pi) und G-56 (opencode) in `faelle/`, Feld `einrichtung` (Abschnitt 11); die Fälle nehmen die echten Hüllen aus
+`rust/huellen/` und ändern sie nur über `ersetze`. Ändert sich eine Hülle so, dass der Befehl sie nicht mehr erkennt, wird G-55 oder
+G-56 rot. Dazu Proben in G-1 für den Aufruf und `tests/pruefen.rs` mit Attrappen des Gate (nur Unix): andere Antworten, Hängen, rc.
+
 ## 8. Einrichtung je Harness und was der Agent nicht ändern kann
 
 Die Einrichtung macht der Starter beim Start, nie ein Agent. Diese Tabelle ist der Rahmen für G4. Pfade, Prüfung und Fälle unter
@@ -537,15 +661,40 @@ keine JS-Datei ins Paket, die nicht in `EIGEN_ZIELE` steht (Paketvertrag, Abschn
 Recall-Hülle des Vertrags `brain-hooks` (Abschnitt 4.7, E2); sie ist eine eigene Hülle mit eigener Regel und entscheidet nie über einen
 Werkzeugaufruf. alt: „keine weitere JS-Datei
 ins Paket. Pfade, Zeilen der Positivliste, sha256 und Herkunft der beiden Dateien folgen mit G5.“
+Unter Ubuntu kommt der Vorlader von pi dazu: `usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs` aus `huellen/pi/wb-gate-vorlader.cjs`,
+mit seiner Zeile `eigen:` und sha256. Der Vorlauf von pi lädt ihn mit `--require <pfad>` (Einschluss, `profil.rs`); ohne die Datei im
+Paket fehlt er dem Vorlauf. Die Ausschlussliste von Ubuntu sperrt `*.cjs` und nimmt nur dieses Ziel mit `!<ziel>` aus. Das Paket für
+Windows liefert den Vorlader noch nicht; dort steht er nicht in `EIGEN_ZIELE`.
 
-**Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, pi in Fassung 2, opencode in Fassung 1 (Kopf der Datei).
+**Dateien (G5, 04.12.2026).** Herkunft: eigene Dateien des Projekts, pi in Fassung 4, opencode in Fassung 1 (Kopf der Datei).
+alt: „pi in Fassung 3“.
 Fassung 2 der Hülle von pi schreibt die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“).
 alt: „Fassung 1 (Kopf der Datei)“, sha256 von pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`.
+Fassung 3 (Entscheid des Orchestrators, 10.12.2026) legt unter Windows die Marke des Ladens: Mit einem Wert aus genau 32 kleinen
+Hex-Zeichen in `WB_GATE_MARKE` legt die Hülle, nachdem pi ihren Handler `tool_call` angenommen hat, die Datei `wb-gate-<wert>` mit
+dem Wert als Inhalt im Ordner für Zwischendateien des Prozesses an (`os.tmpdir()`, exklusiv, nie über einen stehenden Eintrag). Ohne
+Wert, mit anderer Form oder bei einem Fehler entsteht keine Datei. Der Wert entscheidet nur die Marke, nie einen Aufruf. Der Kern und
+die Zeile des Vorlaufs bleiben gleich. Wofür der Start die Marke braucht: Vertrag `start`, Absatz „pi unter Windows: Anbieterdatei und
+Suchwerkzeug“. Fälle: `rust/huellen/test/marke.mjs` unter Node (`rust/paket/test_bau.py`, Klasse `Huellen`: Marke erst nach dem
+Handler, keine Marke bei einem Fehler beim Einhängen, ohne Wert, bei falscher Form und bei einem stehenden Eintrag; Gegenprobe mit der
+Marke vor dem Handler). alt: „pi in Fassung 2“, sha256 von pi `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832`.
+Fassung 4 (Entscheid des Orchestrators, 10.12.2026) prüft vor jedem Aufruf von `bash` die Einstellungen, die pi hält
+(`pi.getSettings()`: die Einstellungen des Agentenordners und des Arbeitsordners zusammengeführt; gelesen in `settings-manager.js` von
+pi 1.6.1 und 1.7.0). Nennen sie `shellCommandPrefix` oder `shellPath`, auch mit leerem Text, sperrt die Hülle den Aufruf mit
+`gate.einstellung`, ohne das Gate zu fragen. Mit einem solchen Feld führte pi den Befehl über ein Programm der Einstellungen aus, nicht
+über die Shell, die das Gate prüft. Wirft `getSettings`, fehlt es oder gibt es kein Objekt, sperrt die Hülle ebenso. Andere Werkzeuge
+fragen weiter das Gate. pi liest die Einstellungen nach `/reload`, `/new`, `/resume` und `/fork` neu (gelesen); die Hülle liest sie bei
+jedem Aufruf. Die erste Schicht dagegen bindet der Einschluss: `<heim>/.pi/agent/settings.json` ist eine leere, nur lesbare Datei
+(Vertrag `start`, Abschnitt „Konfigurationsorte“). Fälle: `rust/huellen/test/einstellung.mjs` unter Node (`rust/paket/test_bau.py`,
+Klasse `Huellen`: zwölf Proben, darunter `shellPath` gesetzt, leer, `getSettings` wirft, kein Objekt, anderes Werkzeug, Wechsel zwischen
+zwei Aufrufen; Gegenprobe mit einer Kopie ohne die Prüfung: zehn Proben rot). Gemessen am 10.12.2026 unter Node 26.13: rc 0, alle zwölf
+Proben grün; Gegenprobe rc 1 mit den zehn sperrenden Proben rot. alt: sha256 von pi in Fassung 3
+`87b52e19a20fc60233a99fc053586f34f26ba1df703dae286b752e36d614d201`.
 Die sha256 ist gemessen (`shasum -a 256`); maßgeblich ist die Zeile der Positivliste, die der Bau mit der Datei vergleicht (`paket.eigen_sha`).
 
 | Harness | Datei unter `rust/` | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|---|
-| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832` |
+| pi | `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989` |
 | opencode | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
 Die Zeilen der Positivliste lauten `daten <ziel> eigen:huellen/<harness>/wb-gate.js:<sha256>`; die Ausschlussliste hat je Ziel die
@@ -655,7 +804,7 @@ lag danach in `<heim>/.bun/` nur `install/cache/@t@/*.pile`, kein Paket (hergele
   Bau des deb). Liefert eine Liste `bin:gate:wb-gate` oder die Vorlage, braucht sie genau eine Zeile von beiden. Die Vorlage ist
   gültiges JSON ohne doppelten Schlüssel, mit genau den Schlüsseln `version` (1) und `hooks` und genau den drei Ereignissen
   `sessionStart`, `preToolUse` und `postToolUse`. Jedes Ereignis hat genau einen Eintrag mit genau `type` `command`, `exec`, `args`
-  und `timeoutSec` 30. `exec` ist das Ziel der Zeile `bin:gate:wb-gate` unter der Wurzel der Installation: unter Ubuntu `/`, unter
+  und `timeoutSec` 30, unter Linux dazu genau den Block `env` von unten (`bau.py`, `VORLAGE_ENV`). `exec` ist das Ziel der Zeile `bin:gate:wb-gate` unter der Wurzel der Installation: unter Ubuntu `/`, unter
   Windows `C:\Program Files\agent-workbench\`. Codes `paket.vorlage_programm`, `paket.vorlage_fehlt`, `paket.vorlage_form`; Fälle in
   `paket/test_bau.py`, Klasse `PolicyVorlage`.
 - **Inhalt (Linux):**
@@ -663,13 +812,29 @@ lag danach in `<heim>/.bun/` nur `install/cache/@t@/*.pile`, kein Paket (hergele
   ```json
   {"version": 1,
    "hooks": {
-    "sessionStart": [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "start"], "timeoutSec": 30}],
-    "preToolUse":   [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "vor"], "timeoutSec": 30}],
-    "postToolUse":  [{"type": "command", "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "nach"], "timeoutSec": 30}]}}
+    "sessionStart": [{"type": "command", "env": {"BASH_ENV": "", "ENV": "", "PATH": "/usr/bin:/bin", "LD_PRELOAD": "", "LD_LIBRARY_PATH": "", "LD_AUDIT": ""}, "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "start"], "timeoutSec": 30}],
+    "preToolUse":   [{"type": "command", "env": {"BASH_ENV": "", "ENV": "", "PATH": "/usr/bin:/bin", "LD_PRELOAD": "", "LD_LIBRARY_PATH": "", "LD_AUDIT": ""}, "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "vor"], "timeoutSec": 30}],
+    "postToolUse":  [{"type": "command", "env": {"BASH_ENV": "", "ENV": "", "PATH": "/usr/bin:/bin", "LD_PRELOAD": "", "LD_LIBRARY_PATH": "", "LD_AUDIT": ""}, "exec": "/usr/lib/werkbank/werkbank-gate", "args": ["pruefe", "--format", "copilot", "--ereignis", "nach"], "timeoutSec": 30}]}}
   ```
 
   Die Windows-Fassung nennt `C:\Program Files\agent-workbench\bin\wb-gate.exe`. Sie ist eine eigene Datei, weil die Doku für `exec`
   keine Unterscheidung nach Betriebssystem nennt.
+- **Block `env` (Linux; Entscheid des Orchestrators, 10.12.2026).** Jeder Hook trägt einen eigenen Block `env`: `BASH_ENV`, `ENV`,
+  `LD_PRELOAD`, `LD_LIBRARY_PATH` und `LD_AUDIT` leer, `PATH` `/usr/bin:/bin`. Grund: Auch in der Form ohne Shell (`exec` mit
+  `args`) erreicht `env` aus `settings.json` des Agenten das Programm des Hooks, und ein `LD_PRELOAD` von dort lädt eine Bibliothek
+  darin. Der eigene Block des Hooks gilt vor `env` aus `settings.json`. Gemessen am 10.12.2026 auf dem Linux-Bauhost mit copilot
+  1.0.116 (Messprogramm des Vertrags `start`, `rust/spec/start/konfigorte-copilot.py`; das Programm kommt erst mit dem Zweig der
+  Konfigorte von copilot in diesen Baum, bis dahin ist die Messung hier nicht nachvollziehbar (Vertrag `paket`, OPEN 60); Läufe „ohne“ mit schreibbarer
+  `settings.json`): `heim-env-exec` zeigt `pol-env` (die Umgebung erreicht den Hook; keine Shell); `heim-env-exec-preload` lädt die
+  Marken-Bibliothek im Hook; `heim-env-exec-schicht` mit Block zeigt weder `pol-env` noch die Bibliothek. In der Form des Produkts
+  („mit“) erscheint nur `pol`. Wiederholt am 11.12.2026 auf einem Linux-Rechner (x86_64) mit copilot 1.0.123 und der Vorlage dieses
+  Baums (sha256 `035b87c86f6b983a316e8d5d84059a01dcc07121f9a40c762208552dc9f56156`), Messprogramm aus demselben Programm abgeleitet
+  (ebenfalls OPEN 60): 14 von 14 Läufen wie erwartet. Ohne Block zeigt der Hook die gesetzte Variable als `pol-var` (`heim-env-exec`:
+  `BASH_ENV` und `PATH`; `heim-env-exec-preload` und `wb-preload`: `LD_PRELOAD`; `wb-audit`: `LD_AUDIT`; `wb-llp`: `LD_LIBRARY_PATH`),
+  bei `LD_PRELOAD` und `LD_AUDIT` dazu die Marken-Bibliothek; die Fälle mit `schicht` zeigen auch ohne Block nur `pol`. Mit Block zeigen
+  alle sieben Fälle nur `pol`. Hergeleitet: Leer heißt für den Lader von glibc „nicht gesetzt“. werkbank-gate ist zudem statisch gebunden
+  (Vertrag `paket`, „Statischer Bau“); dann lädt `LD_*` ohnehin nichts. Die Windows-Fassung hat keinen Block: copilot hat unter
+  Windows noch keine Startform (OPEN, Vertrag `paket`).
 - Die Vorlage wirkt für jede Nutzung von copilot auf dem Rechner. Dann gilt die feste Vorgabe, und Arbeitsordner ist `cwd` des
   Ereignisses. Das deckt A67: Der Policy-Hook begrenzt nur Werkzeugaufrufe von Agenten.
 - **G-19 ist Pflichtfall:** Nach einer frischen Installation ist der Policy-Ordner leer.
@@ -689,6 +854,7 @@ Jede Datei `faelle/g-NN.json` hat die Felder `fall`, `titel`, `anforderungen`, `
 | `erwartet` | `rc`, `stdout`, `stderr` byte-genau; oder `stdout_muster` (regulärer Ausdruck); oder `rc_eins_von` |
 | `hoechstens_ms` | Wanduhrzeit vom Start bis zum Ende des Programms |
 | `zusatz` | Prüfung außerhalb des Programms (nur G-19) |
+| `einrichtung` | nur bei `pruefen --harness pi` und `opencode` (Abschnitt 7a): `harness` (`pi` oder `opencode`), `huelle`, `gate` und `konfig`. Der Test legt die Hülle an den Ort der Installation unter dem Testordner (Linux und macOS `usr/lib/werkbank/gate/<harness>/wb-gate.js`, Windows `lib\gate\<harness>\wb-gate.js`) und mit `gate` `true` eine Kopie des gebauten Programms an den Ort aus Abschnitt 7a (`usr/lib/werkbank/werkbank-gate`, `bin\wb-gate.exe`). `huelle`: `null` (keine Datei), `{"aus": <harness>}` (die echte Hülle aus `rust/huellen/<harness>/wb-gate.js`, wahlweise mit `ersetze`, einer Liste von Paaren `[alt, neu]`; jedes `alt` muss genau einmal vorkommen), `{"art": "ordner"}` oder `{"art": "verweis"}` (ein Verweis auf die echte Hülle, nur `posix`). `konfig`: `null` oder `{"text": …}` an `etc/opencode/opencode.json`; darin ersetzt der Test `{huelle_url}` durch `file://` und den Pfad der Hülle, als JSON-Text maskiert. Im `aufruf` ersetzt er `{huelle}` und `{konfig}` durch die Pfade. Neu mit G6, alt: ohne dieses Feld |
 
 Die Hüllenfälle G-21 und G-22 haben eine eigene Form: `ereignis` (was der Harness der Hülle gibt), `cwd`, `erwartete_eingabe_des_gate`
 (die Zeile, die das Gate auf stdin bekommen muss) und je Probe `gate` (Verhalten einer Attrappe des Gate: `rc` und `stdout`,
@@ -699,7 +865,7 @@ den Firmenlaptop (A66).
 
 | Fall | Inhalt | Proben | Soll in Kürze | Lauf |
 |---|---|---|---|---|
-| G-1 | Fassung und Aufruf | 11 | `--version` rc 0 mit `wb-gate <a.b.c>`; falscher Aufruf rc 64 `gate.aufruf`; `nach` und `start` rc 0 ohne Ausgabe | ohne Konto |
+| G-1 | Fassung und Aufruf | 18 (alt: 16, davor 11) | `--version` rc 0 mit `wb-gate <a.b.c>`; falscher Aufruf rc 64 `gate.aufruf`, auch die zweite Option eines anderen Harness bei `pruefen`, `--huelle` relativ oder mit `..`, `--melden` mit pi oder opencode; `nach` und `start` rc 0 ohne Ausgabe | ohne Konto |
 | G-2 | copilot erlaubt | 10 | rc 0, stdout leer; auch Lesen außerhalb, relative Pfade, `@` am Anfang, Windows mit anderer Schreibung | ohne Konto |
 | G-3 | copilot Pfad außerhalb | 12 | rc 0 und `deny` mit `gate.pfad_ausserhalb`, auch Nachbarordner mit gleichem Anfang, `~`, UNC, `\\?\`, `C:x`, Punkt am Ende, Form gemischt; ohne Pfad `gate.argumente` | ohne Konto |
 | G-4 | `..` und `.` | 8 | lexikalisch normalisiert; hinaus `deny`, zurück und wieder hinein erlaubt; `..` über der Wurzel ohne Wirkung | ohne Konto |
@@ -724,10 +890,14 @@ den Firmenlaptop (A66).
 | G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
 | G-48 | Push-Stufe 9a | 22 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`; `sudo git push --no-verify` ergibt `gate.push_no_verify` | ohne Konto |
 | G-49 | eigener Server `such-mcp` in der festen Vorgabe | 24 | ohne Regeln erlaubt: pi `mcp__such_mcp__brain_suche`, opencode `such-mcp_brain_suche`, rc 0 mit Werkzeugklasse `mcp`, auch neben einer Regeldatei mit anderem Server. Ebenso erlaubt, weil am Namen nicht unterscheidbar: pi `mcp__such_mcp__x__y`, opencode `such-mcp_x_y` (Server mit Namen am Präfix weiter, Abschnitt 5.2, „Grenze“). `gate.werkzeug_unbekannt`: fremder Server, Server mit Zusatz, Server der Regeldatei bei pi, fehlender Werkzeugteil, falscher Trenner, Groß- und Kleinvarianten, Name des anderen Harness; copilot bis zur Messung (OPEN 13) | ohne Konto |
+| G-55 (alt: G-51) | Prüfbefehl pi (Abschnitt 7a) | 17 | echte Hülle mit Gate am Ort: rc 0 `vollstaendig: tool_call`; Hülle fehlt rc 66 `gate.datei`; Hülle als Ordner rc 66; Hülle als Verweis `gate.verweis`; Gate fehlt, als Ordner oder als Verweis, Hülle zeigt unter Linux oder Windows auf ein anderes Programm oder gibt andere Argumente: `gate.hook_wirkt_nicht`; Fassung fehlt oder ist 0: `gate.huelle_ungueltig`; Pflicht-Hook fehlt: `gate.hook_fehlt`; Kern ohne Ende: alle vier Befunde; Hülle von opencode: `gate.huelle_ungueltig` und `gate.hook_fehlt`; Frist 30000: `gate.hook_frist`; alle Befunde zugleich in fester Reihenfolge | ohne Konto |
+| G-56 (alt: G-52) | Prüfbefehl opencode (Abschnitt 7a) | 25 | echte Konfiguration und Hülle: rc 0 `vollstaendig: tool.execute.before`; Konfiguration fehlt rc 66; je ein Fall `gate.konfig_ungueltig` für weiteres Plugin vor und nach der Hülle, relativen Pfad, anderes Schema, Pfad ohne Schema, Paketname statt Datei, `..`, `%`, Windows-Pfad, weiteren Schlüssel, doppelten Schlüssel, Leerraum, fehlendes LF, leere Liste und kein JSON; Hülle fehlt `gate.huelle_fehlt`; Export oder Hook fehlt `gate.hook_fehlt`; Frist 30000 `gate.hook_frist`; Gate fehlt oder Hülle zeigt auf ein anderes Programm `gate.hook_wirkt_nicht`; Hülle von pi `gate.huelle_ungueltig` und `gate.hook_fehlt`; Konfiguration als Verweis `gate.verweis` | ohne Konto |
 
 Die Nummern G-41 bis G-47 sind in Abschnitt 13a vergeben, G-48 hat die Push-Stufe 9a; G-49 ist darum die nächste freie Nummer.
 alt: „G-48 ist darum die nächste freie Nummer.“ und der Fall unter G-48. G-50 (Bindung der Einrichtung an den Start) steht in
-Abschnitt 13a.4; die nächste freie Nummer ist G-51.
+Abschnitt 13a.4. G-51 bis G-54 hat der Meldekanal (Abschnitt 15.5), G-55 und G-56 haben den Prüfbefehl für pi und opencode
+(Abschnitt 7a); die nächste freie Nummer ist G-57. alt: „die nächste freie Nummer ist G-51.“ Nummern: G-55 und G-56 hießen auf ihrem
+Zweig G-51 und G-52; development vergab diese Nummern zuerst (Meldekanal).
 
 Zu G-49: Die Proben `pi-praefix-server-nicht-unterscheidbar` und `opencode-praefix-server-nicht-unterscheidbar` verlangen „erlaubt“.
 Sie belegen die Grenze aus Abschnitt 5.2: Ein Server, dessen Name am Präfix weitergeht, ergibt einen erlaubten Namen. Am Namen ist er
@@ -924,8 +1094,10 @@ pub fn einrichtung(harness: &str, stufe: &str) -> Result<Einrichtung, Code>;
   - pi:
     `{"argv":["--no-extensions","-e","@huelle_pi","-e","builtin:mcp","--no-approve"],"argv_mit_recall":["--no-extensions","-e","@huelle_pi","-e","@recall_pi","-e","builtin:mcp","--no-approve"],"daten":[],"fassung":1,"harness":"pi","stufe":"sandbox","uid0":false,"umgebung":{},"umgebung_verboten":[]}`
   - opencode:
-    `{"argv":[],"argv_mit_recall":[],"daten":[{"quelle":"@opencode_json","ziel":"/etc/opencode/opencode.json"}],"fassung":1,"harness":"opencode","stufe":"sandbox","uid0":false,"umgebung":{"OPENCODE_DISABLE_PROJECT_CONFIG":"1"},"umgebung_verboten":["OPENCODE_PURE"]}`
+    `{"argv":[],"argv_mit_recall":[],"daten":[{"quelle":"@opencode_json","ziel":"/etc/opencode/opencode.json"}],"fassung":1,"harness":"opencode","stufe":"sandbox","uid0":false,"umgebung":{"OPENCODE_DISABLE_PROJECT_CONFIG":"1"},"umgebung_verboten":["OPENCODE_PURE","OPENCODE_TEST_MANAGED_CONFIG_DIR","OPENCODE_CONFIG_DIR","OPENCODE_CONFIG"]}`
   - alt (Entscheid des Vertragsinhabers, 10.12.2026): alle drei Zeilen ohne `argv_mit_recall`, pi mit `"argv":["--no-extensions","-e","@huelle_pi"]`.
+  - alt: opencode mit `"umgebung_verboten":["OPENCODE_PURE"]`. Die drei weiteren Namen verlegen die Konfiguration von opencode weg
+    von den nur lesenden Orten des Einschlusses (Vertrag `start`, „Konfigurationsorte“).
 
 **Neue Codes** (Nachtrag zu Abschnitt 6.2). Sie gelten nur für `einrichtung`; `pruefe` erzeugt sie nie.
 
@@ -1063,7 +1235,14 @@ alt: Die Überschrift „## 14. Gemessen und hergeleitet“ fehlte seit dem Nach
   Werkzeugs `create` entsteht nicht. sessionStart scheitert ebenso mit `fail-closed` und `spawn … ENOENT`; die Sitzung läuft ohne
   Werkzeuge weiter und endet mit rc 0. Unter Windows ist das nicht gemessen; es folgt mit der Messung E2 in der Windows-VM.
 
+- Für Abschnitt 7a, gelesen in `rust/huellen/pi/wb-gate.js` (Fassung 2) und `rust/huellen/opencode/wb-gate.js` (Fassung 1): Ort und
+  Argumente des Gate (`gatePfad`, `ARGUMENTE`), `const FRIST_MS = 3000;`, die Kopfzeilen mit `Version <n>.`, die Kernzeilen, `export
+  default function (pi)` mit `pi.on("tool_call", …)` und `export const WbGate` mit `"tool.execute.before"`.
+
 **Hergeleitet** (nicht gemessen):
+
+- Abschnitt 7a: dass die Textprüfung der Hülle genügt, um eine falsche oder veraltete Datei zu erkennen, und dass Node den Ort eines
+  Moduls in der Installation ohne Verweise der Ordner auflöst.
 
 - Pfadfelder `path` (copilot `create`, `edit`, `str_replace_editor`; pi `write`, `edit`) und `filePath` (opencode `write`, `edit`).
 - Dass `tool_input` der snake_case-Form dieselben Felder trägt wie `toolArgs`.
@@ -1352,7 +1531,16 @@ und G8e. G8a hieß „im Pilot, nach G2“.
    die Regeldatei der Fassung 1 aus Abschnitt 5.4.
 4. **Werkzeugtabellen gegen die Pilotfassungen.** copilot 1.0.116 und die Felder von `tool_input` am Firmenlaptop (A66); pi 1.7.0 mit
    G5. Schließen G5 und die Abnahme am Firmenlaptop.
-5. **Prüfbefehl für pi und opencode** (A165): was `pruefen --harness pi` und `--harness opencode` prüfen. Schließt G6.
+5. **Prüfbefehl für pi und opencode** (A165). **Geschlossen mit G6 (10.12.2026):** Abschnitt 7a legt Aufruf, Prüfungen, Zeilen,
+   Reihenfolge und rc fest; Fälle G-55 und G-56 (alt: „G-51 und G-52“), Proben in G-1. Beleg: die Fälle laufen in `tests/faelle.rs` gegen das gebaute
+   Programm und die echten Hüllen. alt: „was `pruefen --harness pi` und `--harness opencode` prüfen. Schließt G6.“ Offen bleiben:
+   - (a) **Ladebeleg für opencode.** Der Start belegt das Laden der Hülle nur bei pi (Vorlauf). Bei opencode ist es nur in M4 und M6
+     gemessen. Empfänger: Vertrag `start`. Vorschlag: ein Vorlauf wie bei pi, falls opencode 1.19.5 einen Weg ohne Modellaufruf hat;
+     das ist nicht gemessen.
+   - (b) **Aufruf durch Start und Paket.** Ob „Lauf starten“ oder `werkbank-pruefen` den Befehl ruft, und mit welchem Code ein Befund
+     den Start sperrt (A165). Empfänger: Verträge `start` und `paket`. Heute deckt der Start A165 mit `lauf.harness_fehlt`.
+   - (c) **opencode unter Windows.** Abschnitt 8 nennt keine Einrichtung; die Form von `file://` mit einem Windows-Pfad ist nicht
+     gemessen. Empfänger: Paket Windows.
 6. **Erster Start unter Windows** (A126): Reicht der Vorstart der MSI, damit `wb-gate.exe` beim ersten Werkzeugaufruf vor
    `timeoutSec` 30 antwortet? (alt: 10) Schließt G2 mit der Messung in der VM. Den Vorstart `WbVorstartGate` (`wb-gate.exe --version` nach
    `InstallFiles`) baut G2 in die MSI; gemessen ist er nicht. alt: ohne diesen Satz.
@@ -1412,6 +1600,9 @@ und G8e. G8a hieß „im Pilot, nach G2“.
     Empfehlung: (a). […] Bis zum Entscheid gilt (c).“
     Nummer: Dieser Punkt hieß auf seinem Zweig OPEN 13; development vergab OPEN 13 zuerst (Name von `such-mcp` bei copilot).
     alt: „13. **Meldekanal für die Hüllen von pi und opencode (G8b).“
+    Prüfbefehl: Mit (c) ist `--melden` bei `pruefen --harness pi` und `--harness opencode` `gate.aufruf` (Abschnitt 2, Fall G-1;
+    Entscheid des Vertragsinhabers, 11.12.2026). Wird dieser Punkt neu entschieden, zieht der Prüfbefehl mit: Abschnitt 7a, die
+    Wirkprobe (Ziel und Argumente im Kern) und die Fälle G-1, G-55 und G-56.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.

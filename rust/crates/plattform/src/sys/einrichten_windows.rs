@@ -1793,13 +1793,11 @@ fn ereignis_schreiben(id: u32, art: u16, daten: &[u8]) -> Result<(), u32> {
     if ok == 0 { Err(code) } else { Ok(()) }
 }
 
-/// The setup under Windows: first the search for libraries (`dllsuche`, 5 when it cannot be set), then the course of
-/// [`einrichten::ausfuehren`]; its line on stderr and its event; the exit code is the code of the run.
+/// The setup under Windows: the course of [`einrichten::ausfuehren`]; its line on stderr and its event; the exit code is the code
+/// of the run. The search for libraries (`dllsuche`, 5 when it cannot be set) is the first step of `main` (`src/main.rs`), for the
+/// setup and the service alike; alt: it was the first step here and the service ran without it.
 #[must_use]
 pub fn programm(modus: Modus) -> ExitCode {
-    if let Some(code) = dllsuche::haerten("wb-plattform") {
-        return ExitCode::from(code);
-    }
     let ende = {
         let mut sys = WinEinrichtung::default();
         einrichten::ausfuehren(&mut sys, modus)

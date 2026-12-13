@@ -1,0 +1,10 @@
+{
+ "beschreibung": "eine führende Null: kaputt",
+ "form": "nodemindest",
+ "datei": "22 22.024.0\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

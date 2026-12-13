@@ -111,6 +111,8 @@ fn gruende(ergebnis: &str) -> Option<&'static [Option<&'static str>]> {
             Some("mw.peer_frist"),
             Some("mw.peer_fehler"),
             Some("mw.schein_falsch"),
+            // A write error towards the harness (section 11): the line is no longer `weitergereicht`.
+            Some("mw.harness_abriss"),
         ]),
         "ziel_fehler" => Some(&[Some("mw.ziel_nicht_erreichbar"), Some("mw.ziel_frist")]),
         "leck_gesperrt" => Some(&[Some("mw.leck_gesperrt")]),
@@ -266,6 +268,8 @@ fn gruende_kopf(ergebnis: &str) -> Option<&'static [Option<&'static str>]> {
             Some("mw.anfrage_unlesbar"),
             Some("mw.ausgelastet"),
             Some("mw.nur_connect"),
+            // A read error of the harness after a switch (section 13.4): the line is no longer `weitergereicht`.
+            Some("mw.harness_abriss"),
             Some("mw.ziel_nicht_erlaubt"),
             Some("mw.sni_falsch"),
             Some("mw.host_falsch"),

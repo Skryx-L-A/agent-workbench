@@ -94,6 +94,7 @@ fn profil_in(o: &Ordner) -> Profil {
         },
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     Profil::bauen(&b).expect("profile builds")
@@ -330,7 +331,7 @@ fn cloud_profil(
         programmordner: vec![o.0.join("programm")],
         zustand: Zustand {
             host: o.0.join("zustand"),
-            name: ".zustand".to_owned(),
+            name: ".copilot".to_owned(),
             fortsetzen: false,
             gespraech: None,
         },
@@ -358,6 +359,7 @@ fn cloud_profil(
         },
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     (
@@ -451,6 +453,7 @@ fn lokal_profil(
         },
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     (
@@ -548,4 +551,32 @@ fn only_the_conversation_of_a_continued_session_need_not_be_empty() {
     fs::create_dir(o.0.join("echt")).expect("folder");
     std::os::unix::fs::symlink(o.0.join("echt"), &g).expect("link");
     assert!(profil.quellen_pruefen().is_err());
+}
+
+/// A version of copilot from a former run cannot reach a start: a state folder in which `pkg/` already lies is refused by
+/// the precheck (exit 5, `quelle-unbrauchbar`), for a new start and for a continued one. The counter probe of the chain
+/// runs this case without the check of the empty state folder and must turn red.
+#[test]
+fn a_state_folder_with_a_folder_of_versions_of_copilot_is_refused() {
+    let leer = Err(Fehler::QuelleUnbrauchbar(
+        "state folder is not an empty own folder",
+    ));
+    let o = Ordner::neu();
+    let (mut profil, _l) = lokal_profil(&o, 0o755, 0o600, false);
+    assert_eq!(profil.quellen_pruefen(), Ok(()), "empty");
+    let fassung =
+        o.0.join("zustand")
+            .join("pkg")
+            .join("linux-x64")
+            .join("1.0.999");
+    fs::create_dir_all(&fassung).expect("version");
+    fs::write(fassung.join("index.js"), "x").expect("file");
+    let abweisung = profil.quellen_pruefen().expect_err("refused");
+    assert_eq!(Err(abweisung.clone()), leer);
+    assert_eq!(crate::starter::Abbruch::Fehler(abweisung).exitcode(), 5);
+    profil.beschreibung.zustand.fortsetzen = true;
+    assert_eq!(profil.quellen_pruefen(), leer, "continued");
+    // an empty `pkg/` is an entry as well
+    fs::remove_dir_all(o.0.join("zustand").join("pkg").join("linux-x64")).expect("remove");
+    assert_eq!(profil.quellen_pruefen(), leer, "empty pkg");
 }

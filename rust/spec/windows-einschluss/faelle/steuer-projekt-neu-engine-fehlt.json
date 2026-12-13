@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Die Filter-Engine ist nicht erreichbar (BFE gestoppt)",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "engine": "nicht erreichbar (VM: Dienst BFE gestoppt)",
+  "danach": "kein Projekt, kein Filter, keine Zeile an den Helfer, keine Ausnahme"
+ }
+}

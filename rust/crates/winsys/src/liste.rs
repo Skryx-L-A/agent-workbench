@@ -245,6 +245,36 @@ pub(crate) fn eigen_pruefen(s: &Sicherheit, eigen: &Sid, art: Art) -> Result<(),
     }
 }
 
+/// The check of a folder of the own user before its tree is deleted ([`crate::besessen_loeschen`]): the owner is `eigen`; the list
+/// exists and is protected; no entry is inherited; and one allowing entry of `eigen` that counts for the folder itself holds full
+/// access. Unlike [`eigen_pruefen`], other allowing entries may stand, such as those of an app container and of its capability on
+/// the session folder of a start and on its `konfig`: they decide nothing for the delete, which the own user makes with its own
+/// entry.
+///
+/// # Errors
+/// [`Fehler::Fremd`] for another owner (also none), [`Fehler::Offen`] for every other breach.
+pub(crate) fn besessen_pruefen(s: &Sicherheit, eigen: &Sid) -> Result<(), Fehler> {
+    if s.besitzer.as_ref() != Some(eigen) {
+        return Err(Fehler::Fremd);
+    }
+    let liste = s.liste.as_ref().ok_or(Fehler::Offen)?;
+    if !s.geschuetzt() {
+        return Err(Fehler::Offen);
+    }
+    let ohne_erbe = liste.eintraege.iter().all(|e| e.flags & GEERBT == 0);
+    let eigen_darf = liste.eintraege.iter().any(|e| {
+        e.typ == ERLAUBT
+            && e.flags & NUR_VERERBEN == 0
+            && e.sid.as_ref() == Some(eigen)
+            && e.maske & ALLES == ALLES
+    });
+    if ohne_erbe && eigen_darf {
+        Ok(())
+    } else {
+        Err(Fehler::Offen)
+    }
+}
+
 /// The check after an exclusive creation: [`eigen_pruefen`], and the list holds exactly the one entry this crate wrote.
 pub(crate) fn genau_eigen(s: &Sicherheit, eigen: &Sid, art: Art) -> Result<(), Fehler> {
     eigen_pruefen(s, eigen, art).map_err(|_| Fehler::Zurueckgelesen)?;
@@ -839,6 +869,67 @@ pub(crate) mod tests {
         assert_eq!(n.bytes().len(), 28);
         assert_eq!(u32_bei(&b, 16), Some(20 + 28));
         assert_eq!(b.len(), 20 + 28 + 8 + 8 + 28);
+    }
+
+    /// The check before the delete of a tree of the own user: the own entry with full access on a protected list of the own user
+    /// passes, also beside the entries of an app container and of anyone else; another owner, no list, an open list, an inherited
+    /// entry, an own entry that is only handed down, one without full access or a denying one fail.
+    #[test]
+    fn besessen_pruefen_faelle() {
+        let n = nutzer();
+        let ac = Sid::aus_text("S-1-15-2-1-2-3-4-5-6-7").expect("form");
+        let pruefe = |besitzer: Option<&Sid>, steuerung: u16, eintraege: Option<&[Vec<u8>]>| {
+            let a = eintraege.map(acl);
+            besessen_pruefen(
+                &beschreibung_lesen(&sd(besitzer, steuerung, a.as_deref())).expect("form"),
+                &n,
+            )
+        };
+        let gut = [
+            eintrag(ERLAUBT, VERERBEN, ALLES, &n),
+            eintrag(ERLAUBT, 0, 0x0012_00ad, &ac),
+            eintrag(ERLAUBT, 0x09, 0x0012_0089, &ac),
+            eintrag(ERLAUBT, 0, 0x0010_0080, &fremd()),
+        ];
+        assert_eq!(pruefe(Some(&n), SE_DACL_PROTECTED, Some(&gut[..])), Ok(()));
+        assert_eq!(
+            pruefe(
+                Some(&n),
+                SE_DACL_PROTECTED,
+                Some(&[eintrag(ERLAUBT, 0, ALLES, &n)][..])
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            pruefe(Some(&fremd()), SE_DACL_PROTECTED, Some(&gut[..])),
+            Err(Fehler::Fremd)
+        );
+        assert_eq!(
+            pruefe(None, SE_DACL_PROTECTED, Some(&gut[..])),
+            Err(Fehler::Fremd)
+        );
+        assert_eq!(
+            pruefe(Some(&n), SE_DACL_PROTECTED, None),
+            Err(Fehler::Offen)
+        );
+        assert_eq!(pruefe(Some(&n), 0, Some(&gut[..])), Err(Fehler::Offen));
+        for schlecht in [
+            vec![
+                eintrag(ERLAUBT, VERERBEN, ALLES, &n),
+                eintrag(ERLAUBT, GEERBT, 0x0012_00a9, &ac),
+            ],
+            vec![eintrag(ERLAUBT, VERERBEN | GEERBT, ALLES, &n)],
+            vec![eintrag(ERLAUBT, VERERBEN | NUR_VERERBEN, ALLES, &n)],
+            vec![eintrag(ERLAUBT, VERERBEN, ALLES & !0x0001_0000, &n)],
+            vec![eintrag(VERBOTEN, 0, ALLES, &n)],
+            vec![eintrag(ERLAUBT, VERERBEN, ALLES, &fremd())],
+        ] {
+            assert_eq!(
+                pruefe(Some(&n), SE_DACL_PROTECTED, Some(&schlecht[..])),
+                Err(Fehler::Offen),
+                "{schlecht:?}"
+            );
+        }
     }
 
     /// After a creation a second entry, the other flags, another mask or a failed check give `Zurueckgelesen`.

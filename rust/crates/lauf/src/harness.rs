@@ -192,7 +192,11 @@ pub fn pi_anbieter(modell: &str, denkt: bool) -> String {
 /// only MCP server (contract 4): the entry `mcp` names `such-mcp` as a local program without arguments, as for copilot
 /// ([`copilot_mcp`]); opencode calls its tool `such-mcp_brain_suche` and asks no question before a call (measured with
 /// 1.19.5). The entry holds neither the base address nor `baseURL`, so the form of Windows still finds each exactly once.
-/// `None` gives no entry `mcp`. No plugin, no sharing, no update.
+/// `None` gives no entry `mcp`. No plugin, no sharing, no update. `lsp` and `formatter` are `false`: opencode starts no
+/// language server and no formatter, which would run a program of the project outside the shell of the agent; the file stands
+/// before the configuration of the project and `OPENCODE_CONFIG_CONTENT` after it (measured with 1.19.5 and 2.3.2).
+/// `snapshot` and `snapshots` are `false`: opencode keeps no snapshot, which runs git over the working folder (1.19.5 reads the
+/// first name, 2.3.2 the second; each takes both, measured with `debug config`).
 #[must_use]
 pub fn opencode_konfig(modell: &str, effort: Option<&str>, such_mcp: Option<&Path>) -> String {
     let befehl = such_mcp.map(|p| [p.to_string_lossy().into_owned()]);
@@ -219,8 +223,22 @@ pub fn opencode_konfig_befehl(
         )
     });
     format!(
-        "{{\"autoupdate\":false,\"share\":\"disabled\",\"model\":{},\"provider\":{{\"{PI_ANBIETER}\":{{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"{PI_ANBIETER}\",\"options\":{{\"baseURL\":\"{LOKAL_BASIS}\"}},\"models\":{{{m}:{{\"name\":{m},\"tool_call\":true{optionen}}}}}}}}}{mcp}}}\n",
+        "{{\"autoupdate\":false,\"share\":\"disabled\",\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false,\"model\":{},\"provider\":{{\"{PI_ANBIETER}\":{{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"{PI_ANBIETER}\",\"options\":{{\"baseURL\":\"{LOKAL_BASIS}\"}},\"models\":{{{m}:{{\"name\":{m},\"tool_call\":true{optionen}}}}}}}}}{mcp}}}\n",
         text_schreiben(&format!("{PI_ANBIETER}/{modell}"))
+    )
+}
+
+/// The managed settings of copilot, its second data file beside the policy of the gate (bound read-only at
+/// `einschluss::COPILOT_VERWALTET_ZIEL`): copilot loads hooks, agents and extensions of the home, the working folder and
+/// the plugins no more, admits only a server whose command is exactly `such_mcp` without arguments (the server of
+/// [`copilot_mcp`]), and blocks every plugin install. The hooks of the policy keep running. `"mcp"` stays out of the
+/// locked surfaces, because that lock blocks the server of `--additional-mcp-config` too (measured with 1.0.116, contract
+/// 1, "Konfigurationsorte von copilot").
+#[must_use]
+pub fn copilot_verwaltet(such_mcp: &Path) -> String {
+    format!(
+        "{{\"strictPluginOnlyCustomization\":[\"hooks\",\"agents\",\"extensions\"],\"allowManagedHooksOnly\":true,\"allowedMcpServers\":[{{\"serverCommand\":[{}]}}],\"strictKnownMarketplaces\":[]}}\n",
+        text_schreiben(&such_mcp.to_string_lossy())
     )
 }
 
@@ -231,6 +249,219 @@ pub fn copilot_mcp(such_mcp: &Path) -> String {
         "{{\"mcpServers\":{{\"such-mcp\":{{\"type\":\"local\",\"command\":{},\"args\":[],\"tools\":[\"*\"]}}}}}}\n",
         text_schreiben(&such_mcp.to_string_lossy())
     )
+}
+
+/// The places from which the runtime of a harness would load executable configuration that the agent can write, and how the
+/// start closes them; under Windows the working folder and the folder of the container stay from start to start (contract 1,
+/// "pi unter Windows", "Bun liest nichts aus Arbeitsordner und Heim"): options of the runtime that switch a place off, empty
+/// files in the read-only folder `konfig` of the session that an option names instead of the place, and variables that the
+/// start points at `konfig`, and empty read-only folders in `konfig` that a variable names in place of a place in the folder
+/// of the container; besides, read-only placeholders for the files and folders the harness reads in `konfig` itself or would
+/// otherwise make itself in a place it loads from, so that neither the harness nor the agent makes them. Under Unix the same
+/// structure names the places below the home that the enclosure makes read only ([`konfigschutz_unix`]). One entry per
+/// harness ([`konfigschutz`]); a harness without an entry has no such protection yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Konfigschutz {
+    /// Options of the runtime, each switching a place off.
+    pub optionen: &'static [&'static str],
+    /// Files in `konfig`, the option that names each and its content: `(name, option, inhalt)` gives `<option><konfig>\<name>`.
+    pub dateien: &'static [(&'static str, &'static str, &'static str)],
+    /// Variables whose value is `konfig`.
+    pub variablen: &'static [&'static str],
+    /// Empty folders in `konfig` and the variable that names each: `(name, variable)` gives `<variable>=<konfig>\<name>`.
+    pub leere_ordner: &'static [(&'static str, &'static str)],
+    /// Read-only files with a fixed content, `(place, inhalt)`, that the harness reads there by its own rule or would otherwise
+    /// make itself: in `konfig` under Windows, made after [`Konfigschutz::platzhalter_ordner`]; below the home under Unix
+    /// (there bound read only).
+    pub platzhalter: &'static [(&'static str, &'static str)],
+    /// Empty read-only folders that the harness reads there by its own rule or would otherwise make itself, in this order, each
+    /// below its parent: in `konfig` under Windows, below the home under Unix.
+    pub platzhalter_ordner: &'static [&'static str],
+    /// Whether the harness makes lock folders `<name>.lock` beside its files in `konfig`: then `konfig` lets the app container
+    /// make folders in it and remove them again, and nothing else (`winsys::eigen_anlegen_mit_unterordnern`).
+    pub sperrordner: bool,
+    /// Unix only: the places below the home that the enclosure makes as empty read-only folders
+    /// ([`einschluss::KONFIG_MASKEN`]); under Windows the whole of `konfig` is read only.
+    pub nur_lesbar: &'static [&'static str],
+}
+
+/// Bun for `pi`: Bun reads `bunfig.toml` (with `preload`) from the working folder and from the home, and `.env*` from the
+/// working folder. `--config=<konfig>\bunfig.toml` names an empty file instead, `--no-env-file` switches the `.env` files off,
+/// and `--tsconfig-override=<konfig>\tsconfig.json` names `{}` in place of the `tsconfig.json` Bun would look for, as a second
+/// layer (measured with Bun 1.4.4 under Windows: a `tsconfig.json` with `paths` in the working folder redirects an import of a
+/// file there, and none of `pi` or of the shell). `XDG_CONFIG_HOME` points the global `bunfig.toml` at `konfig` as a second
+/// layer (Bun 1.4.4 under Windows read no global `bunfig.toml`, measured). `pi` itself does not read `XDG_CONFIG_HOME`; its
+/// own folder comes from `PI_CODING_AGENT_DIR`. In that folder `pi` reads and writes `auth.json` (a value `!<befehl>` runs a
+/// command, a provider may name an endpoint), `settings.json` and `trust.json` under lock folders `<name>.lock`, and reads the
+/// folders `bin` (first on the `PATH` of its shell), `extensions`, `git`, `npm`, `prompts`, `sessions`, `skills` and `themes`
+/// (read in the program 1.7.0). They stand as read-only placeholders; the files hold `{}`, as `pi` writes into a missing
+/// `auth.json` itself. So do the other names `pi` reads there: `mcp-auth.json` (OAuth of MCP servers), `models-store.json`
+/// (catalogs of providers) and `keybindings.json`, each `{}`; the context files `AGENTS.override.md`, `AGENTS.md` and
+/// `CLAUDE.md` (the first one that is a file counts, also in capitals, which the same entry covers under Windows) and
+/// `SYSTEM.md` and `APPEND_SYSTEM.md`, each empty (an empty file changes nothing: `pi` keeps its own prompt and adds nothing).
+/// Without them the container could make a folder, a junction or a symbolic link to a folder with such a name, since `konfig`
+/// lets it make folders (read in the program 1.7.0).
+pub const PI_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
+    optionen: &["--no-env-file"],
+    dateien: &[
+        ("bunfig.toml", "--config=", ""),
+        ("tsconfig.json", "--tsconfig-override=", "{}"),
+    ],
+    variablen: &["XDG_CONFIG_HOME"],
+    leere_ordner: &[],
+    platzhalter: &[
+        ("auth.json", "{}"),
+        ("settings.json", "{}"),
+        ("trust.json", "{}"),
+        ("mcp-auth.json", "{}"),
+        ("models-store.json", "{}"),
+        ("keybindings.json", "{}"),
+        ("AGENTS.override.md", ""),
+        ("AGENTS.md", ""),
+        ("CLAUDE.md", ""),
+        ("SYSTEM.md", ""),
+        ("APPEND_SYSTEM.md", ""),
+    ],
+    platzhalter_ordner: &[
+        "bin",
+        "extensions",
+        "git",
+        "npm",
+        "prompts",
+        "sessions",
+        "skills",
+        "themes",
+    ],
+    sperrordner: true,
+    nur_lesbar: &[],
+};
+
+/// `opencode` under Windows: without `XDG_CONFIG_HOME` it loads plugins and configuration from
+/// `<folder of the container>\.config\opencode`, which the session can write and which stays from start to start.
+/// `XDG_CONFIG_HOME` points it at `konfig` instead. There the start makes `opencode\` with an empty `node_modules\`, the lock
+/// file and an empty `.gitignore`, so `opencode` installs nothing and writes nothing in its folder. For `grep` and `glob` it
+/// looks for `rg.exe` on `PATH`, else in `<cache>\bin\rg.exe`; without `XDG_CACHE_HOME` the cache is
+/// `<folder of the container>\.cache\opencode`, which the agent writes (read in the program 2.3.2 for Windows). The `rg.exe` of
+/// the product comes first on `PATH` (`ablauf_win::uebergabe::rg_ordner`); as a second layer `XDG_CACHE_HOME` names the empty
+/// read-only folder `cache` in `konfig`.
+pub const OPENCODE_KONFIGSCHUTZ: Konfigschutz = Konfigschutz {
+    optionen: &[],
+    dateien: &[],
+    variablen: &["XDG_CONFIG_HOME"],
+    leere_ordner: &[("cache", "XDG_CACHE_HOME")],
+    platzhalter: &[
+        (
+            r"opencode\package-lock.json",
+            einschluss::OPENCODE_SPERRE_INHALT,
+        ),
+        (r"opencode\.gitignore", ""),
+    ],
+    platzhalter_ordner: &["opencode", r"opencode\node_modules"],
+    sperrordner: false,
+    nur_lesbar: &[],
+};
+
+/// The protection of the configuration of `harness` under Windows ([`Konfigschutz`]).
+#[must_use]
+pub fn konfigschutz(harness: &str) -> Option<&'static Konfigschutz> {
+    match harness {
+        "pi" => Some(&PI_KONFIGSCHUTZ),
+        "opencode" => Some(&OPENCODE_KONFIGSCHUTZ),
+        _ => None,
+    }
+}
+
+/// `opencode` under Unix: the enclosure makes `<heim>/.opencode-sitzung/config` an empty read-only folder
+/// ([`einschluss::KONFIG_MASKEN`]). Its lock file and its `node_modules` come with the shell of the gate
+/// (`ablauf::gate_einrichten`).
+pub const OPENCODE_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
+    optionen: &[],
+    dateien: &[],
+    variablen: &[],
+    leere_ordner: &[],
+    platzhalter: &[],
+    platzhalter_ordner: &[],
+    sperrordner: false,
+    nur_lesbar: &[
+        ".opencode-sitzung/config",
+        einschluss::OPENCODE_PROGRAMMORDNER,
+    ],
+};
+
+/// `pi` under Unix: an empty `settings.json` bound read only ([`einschluss::PI_EINSTELLUNGEN_ZIEL`]), so neither the agent
+/// nor `pi` itself sets `shellCommandPrefix` or `shellPath` there, an empty `auth.json` bound read only
+/// ([`einschluss::PI_SCHLUESSEL_ZIEL`]), so no key of the agent runs as a command, and an empty read-only folder `bin`
+/// ([`einschluss::PI_PROGRAMMORDNER`]), from which `pi` would take `rg` and `fd` before `PATH`.
+pub const PI_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
+    optionen: &[],
+    dateien: &[],
+    variablen: &[],
+    leere_ordner: &[],
+    platzhalter: &[
+        (einschluss::PI_EINSTELLUNGEN_ZIEL, "{}\n"),
+        (einschluss::PI_SCHLUESSEL_ZIEL, "{}\n"),
+    ],
+    platzhalter_ordner: &[],
+    sperrordner: false,
+    nur_lesbar: &[einschluss::PI_PROGRAMMORDNER],
+};
+
+/// `copilot` under Unix, beside its managed settings (`ablauf::copilot_verwaltung_anfuegen`): `--excluded-tools lsp`
+/// removes the tool through which the agent starts a language server, `--no-experimental` keeps extensions off even if a
+/// settings file of the agent switches the experimental mode on, and its MCP file, its file of language servers and its
+/// settings file are empty and bound read only: `copilot mcp add` of the agent fails, no server of the agent stands there,
+/// and no status line command, `bashEnv` or hook of the agent stands in the user settings. The options stand at the end
+/// of the argv (measured with 1.0.116, contract 1, "Konfigurationsorte von copilot").
+pub const COPILOT_KONFIGSCHUTZ_UNIX: Konfigschutz = Konfigschutz {
+    optionen: &["--excluded-tools", "lsp", "--no-experimental"],
+    dateien: &[],
+    variablen: &[],
+    leere_ordner: &[],
+    platzhalter: &[
+        (einschluss::COPILOT_MCP_KONFIG_ZIEL, "{\"mcpServers\":{}}\n"),
+        (einschluss::COPILOT_LSP_KONFIG_ZIEL, "{\"lspServers\":{}}\n"),
+        (einschluss::COPILOT_EINSTELLUNGEN_ZIEL, "{}\n"),
+    ],
+    platzhalter_ordner: &[],
+    sperrordner: false,
+    nur_lesbar: &[],
+};
+
+/// The protection of the configuration of `harness` under Unix ([`Konfigschutz`]).
+#[must_use]
+pub fn konfigschutz_unix(harness: &str) -> Option<&'static Konfigschutz> {
+    match harness {
+        "pi" => Some(&PI_KONFIGSCHUTZ_UNIX),
+        "opencode" => Some(&OPENCODE_KONFIGSCHUTZ_UNIX),
+        "copilot" => Some(&COPILOT_KONFIGSCHUTZ_UNIX),
+        _ => None,
+    }
+}
+
+/// The options of the runtime of [`Konfigschutz`] for the folder `konfig`: first the options that name the files, then the
+/// switches.
+#[must_use]
+pub fn schutz_optionen(s: &Konfigschutz, konfig: &str) -> Vec<String> {
+    s.dateien
+        .iter()
+        .map(|(name, option, _)| format!(r"{option}{konfig}\{name}"))
+        .chain(s.optionen.iter().map(|o| (*o).to_owned()))
+        .collect()
+}
+
+/// The variables of [`Konfigschutz`] for the folder `konfig`: those with `konfig` itself, then those that name an empty
+/// folder in it.
+#[must_use]
+pub fn schutz_variablen(s: &Konfigschutz, konfig: &str) -> Vec<(String, String)> {
+    s.variablen
+        .iter()
+        .map(|v| ((*v).to_owned(), konfig.to_owned()))
+        .chain(
+            s.leere_ordner
+                .iter()
+                .map(|(name, v)| ((*v).to_owned(), format!(r"{konfig}\{name}"))),
+        )
+        .collect()
 }
 
 /// The place of the MCP file of `pi` below the home, its second configuration file beside [`datei_ziel`]: bound

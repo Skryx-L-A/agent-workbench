@@ -33,7 +33,7 @@ use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::PKey;
-use openssl::x509::extension::BasicConstraints;
+use openssl::x509::extension::{BasicConstraints, SubjectKeyIdentifier};
 use openssl::x509::{X509, X509Extension, X509NameBuilder};
 
 /// The host of the bound target of these tests.
@@ -177,6 +177,11 @@ fn ca(w: &Wegwerf, hosts: &[&str]) -> (PathBuf, PathBuf) {
             .expect("bc"),
     )
     .expect("ext");
+    // the subject key identifier the leaves name as their authority key identifier (section 13.5)
+    let ski = SubjectKeyIdentifier::new()
+        .build(&bau.x509v3_context(None, None))
+        .expect("ski");
+    bau.append_extension(ski).expect("ext");
     let mut wert = String::from("critical");
     for h in hosts {
         wert.push_str(",permitted;DNS:");

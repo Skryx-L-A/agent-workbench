@@ -11,7 +11,12 @@
 //! lines but not change the list. Each of the two folders is made on its own and never written over. The call ends with
 //! [`Ende::Besteht`] only when both exist already; a folder that exists is left as it is, and the other one is still made, so a
 //! person whose run folder is older than the log folder gets it with the next call.
+//!
+//! The call of the program is `wb laufordner anlegen <konto> --projektwurzel <pfad> … [--ca-zulassung <wert>]`
+//! ([`anlegen_mit_dateien`]; decisions of the orchestrator, 11.12.2026, OPEN 40): after the two folders it writes the three run
+//! files from the templates of the installation ([`super::laufdateien`]). Without `--projektwurzel` nothing is made.
 
+use super::laufdateien::{self, Werte};
 use super::{Ende, System};
 use winsys::Sid;
 
@@ -109,6 +114,14 @@ pub fn person(konto: &str, system: &impl System) -> Result<Sid, Ende> {
 /// fail closed); the errors of [`System::laufordner_anlegen`]; then the errors of [`System::protokollordner_anlegen`], also
 /// [`Ende::Baustein`] while `winsys` has no call for it (the run folder is made by then).
 pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
+    match ordner(konto, system)? {
+        (_, _, true) => Err(Ende::Besteht),
+        _ => Ok(()),
+    }
+}
+
+/// The steps of [`anlegen`]: the SID of the person, the folder `%ProgramData%`, and whether both folders existed already.
+fn ordner(konto: &str, system: &impl System) -> Result<(Sid, String, bool), Ende> {
     if !ist_sid_text(konto) && !konto_form(konto) {
         return Err(Ende::Aufruf);
     }
@@ -131,10 +144,105 @@ pub fn anlegen(konto: &str, system: &impl System) -> Result<(), Ende> {
         lauf_besteht,
     ) {
         // both exist already: the call ends with 73
-        (Err(Ende::Besteht), true) => Err(Ende::Besteht),
+        (Err(Ende::Besteht), true) => Ok((sid, basis, true)),
         // one of the two is new: made, the call ends with 0
-        (Ok(()) | Err(Ende::Besteht), _) => Ok(()),
+        (Ok(()) | Err(Ende::Besteht), _) => Ok((sid, basis, false)),
         (Err(e), _) => Err(e),
+    }
+}
+
+/// The whole subcommand with the three run files (package contract, section "Laufordner einer Person", step 6; OPEN 40). The
+/// arguments `argumente` are those after `laufordner anlegen` ([`laufdateien::aufruf`]). Order, each step ends the call with its
+/// code:
+///
+/// 1. The form of the call, before anything else ([`laufdateien::aufruf`]).
+/// 2. The two folders as [`anlegen`] makes them.
+/// 3. The profile of the person ([`System::profil`]), the folder of Windows and the folder of the installation (canonical).
+/// 4. The two templates, each with its list judged ([`laufdateien::verwaltung_urteil`], else [`Ende::VorlageUnsicher`]), and the
+///    form of the template of `lauf.json`.
+/// 5. The file of the harnesses `admin\harness.json` ([`System::harness_datei`], [`laufdateien::harness_datei`]) and each folder
+///    it names ([`laufdateien::harness_urteil`], else [`Ende::HarnessOrdner`]).
+/// 6. The bytes of the three files; only then `lauf.json`, `vorgabe.json` and `einschluss.json` are made, in this order. A file that
+///    exists is left as it is; the others are still made.
+///
+/// 7. The entry `(RA,S)` of the capability on every parent of each project root outside `C:\`, `C:\Users` and the profile of
+///    the person, only where it is missing ([`System::wurzel_eltern`]; contract windows-einschluss, addendum "Elternordner einer
+///    Projektwurzel"; decision of the orchestrator, 12.12.2026). The person cannot write it there, and step 6d of `lauf` needs
+///    it. A missing right ends the call with [`Ende::ElternGesperrt`] before any entry is changed; the files of step 6 stay, and
+///    the next call writes the entries.
+///
+/// So every end before step 6 leaves no file. The call ends with [`Ende::Besteht`] only when both folders and all three files
+/// existed already and every entry of step 7 stood already. On success it returns one line per parent of step 7
+/// ([`eltern_zeile`]).
+///
+/// # Errors
+/// The ends of each step.
+pub fn anlegen_mit_dateien(argumente: &[&str], system: &impl System) -> Result<Vec<String>, Ende> {
+    let aufruf = laufdateien::aufruf(argumente)?;
+    let (sid, basis, ordner_bestehen) = ordner(&aufruf.konto, system)?;
+    let profil = system.profil(&sid)?;
+    let werte = Werte {
+        daten: laufdateien::daten(&profil).ok_or(Ende::OrtFremd)?,
+        protokoll: protokoll_pfad(&basis, &sid).ok_or(Ende::OrtFremd)?,
+        windows: system.windows_ordner()?,
+        installation: system.installation()?,
+    };
+    let mut vorlagen = Vec::new();
+    for name in ["lauf.json", "vorgabe.json"] {
+        let (bytes, liste) =
+            system.vorlage_lesen(&laufdateien::vorlage_pfad(&werte.installation, name))?;
+        if !laufdateien::verwaltung_urteil(&liste) {
+            return Err(Ende::VorlageUnsicher);
+        }
+        vorlagen.push(bytes);
+    }
+    let vorlage = laufdateien::lauf_vorlage(&vorlagen[0], &werte)?;
+    let oben = ebene(&basis).ok_or(Ende::OrtFremd)?;
+    let harness = laufdateien::harness_datei(
+        &system.harness_datei(&format!("{oben}\\{}", laufdateien::HARNESS_DATEI), &sid)?,
+        &werte.installation,
+    )?;
+    let mut programmordner = laufdateien::programmordner(&werte.installation);
+    for h in &harness.ordner {
+        let (kanonisch, liste) = system.harness_ordner(h)?;
+        if !laufdateien::harness_urteil(&liste) {
+            return Err(Ende::HarnessOrdner);
+        }
+        programmordner.push(kanonisch);
+    }
+    let bytes = [
+        laufdateien::lauf_json(&vorlage, aufruf.ca, &harness, &programmordner)?,
+        laufdateien::vorgabe_json(&vorlagen[1])?,
+        laufdateien::einschluss_json(&aufruf.projektwurzeln, &programmordner)?,
+    ];
+    let ziel = pfad(&basis, &sid).ok_or(Ende::OrtFremd)?;
+    let mut alles_bestand = ordner_bestehen;
+    for (name, inhalt) in laufdateien::DATEIEN.iter().zip(&bytes) {
+        match system.datei_anlegen(&format!("{ziel}\\{name}"), &sid, inhalt) {
+            Ok(()) => alles_bestand = false,
+            Err(Ende::Besteht) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let eltern = system.wurzel_eltern(&aufruf.projektwurzeln, &profil)?;
+    if alles_bestand && eltern.iter().all(|(_, neu)| !neu) {
+        Err(Ende::Besteht)
+    } else {
+        Ok(eltern
+            .iter()
+            .map(|(p, neu)| eltern_zeile(p, *neu))
+            .collect())
+    }
+}
+
+/// The line of one parent of step 7 of [`anlegen_mit_dateien`] on stdout: `wb.elternordner_gesetzt: <pfad>` when its entry was
+/// written now, `wb.elternordner_bestand: <pfad>` when it stood already.
+#[must_use]
+pub fn eltern_zeile(pfad: &str, neu: bool) -> String {
+    if neu {
+        format!("wb.elternordner_gesetzt: {pfad}")
+    } else {
+        format!("wb.elternordner_bestand: {pfad}")
     }
 }
 
@@ -497,6 +605,417 @@ mod tests {
         assert!(p.starts_with(&format!("{}\\", ebene("C:\\ProgramData").expect("level"))));
         for basis in ["", "ProgramData", "\\\\server\\freigabe", "/heim/beispiel"] {
             assert_eq!(ebene(basis), None, "{basis}");
+        }
+    }
+
+    // ---- the three run files (OPEN 40; decisions of the orchestrator, 11.12.2026) ----------------------------------------------
+
+    use super::super::laufdateien::{Ace, Liste};
+    use super::super::probe::{HARNESS, INSTALLATION, programme_liste, verwaltet};
+
+    const LAUF: &str = "C:\\ProgramData\\agent-workbench\\lauf\\S-1-5-21-1-2-3-1001";
+    const WURZEL: [&str; 3] = ["beispiel", "--projektwurzel", "C:\\Projekte\\a"];
+
+    fn json(b: &[u8]) -> serde_json::Value {
+        serde_json::from_slice(b).expect("json")
+    }
+
+    fn vorlage(name: &str) -> String {
+        format!("{INSTALLATION}\\vorlage\\lauf\\{name}")
+    }
+
+    #[test]
+    fn the_three_files_are_made_after_the_folders_for_the_person() {
+        let s = Probe::gut();
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
+        assert_eq!(
+            s.ablauf.borrow().as_slice(),
+            &[
+                format!("lauf {LAUF}"),
+                "protokoll C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001"
+                    .to_owned(),
+                format!("datei {LAUF}\\lauf.json"),
+                format!("datei {LAUF}\\vorgabe.json"),
+                format!("datei {LAUF}\\einschluss.json"),
+            ]
+        );
+        assert_eq!(
+            s.gelesen.borrow().as_slice(),
+            &[
+                format!("vorlage {}", vorlage("lauf.json")),
+                format!("vorlage {}", vorlage("vorgabe.json")),
+                "harness.json C:\\ProgramData\\agent-workbench\\admin\\harness.json S-1-5-21-1-2-3-1001".to_owned(),
+                format!("harness {HARNESS}"),
+            ]
+        );
+        let d = s.dateien.borrow();
+        assert!(d.iter().all(|(_, sid, _)| sid == "S-1-5-21-1-2-3-1001"));
+        let lauf = json(&d[0].2);
+        let mut ordner = laufdateien::programmordner(INSTALLATION);
+        ordner.push(HARNESS.to_owned());
+        assert_eq!(lauf["programmordner"], serde_json::json!(ordner));
+        assert_eq!(lauf["ca_zulassung"], "offen");
+        assert_eq!(
+            lauf["protokoll"],
+            "C:\\ProgramData\\agent-workbench\\protokoll\\S-1-5-21-1-2-3-1001"
+        );
+        assert_eq!(
+            lauf["vault"],
+            "C:\\Users\\beispiel\\AppData\\Local\\agent-workbench\\vault"
+        );
+        assert_eq!(d[1].2, super::super::probe::VORGABE_VORLAGE.as_bytes());
+        let einschluss = json(&d[2].2);
+        assert_eq!(einschluss["programmordner"], serde_json::json!(ordner));
+        assert_eq!(
+            einschluss["projektwurzeln"],
+            serde_json::json!(["C:\\Projekte\\a"])
+        );
+        assert_eq!(einschluss["shell"], "powershell");
+        assert_eq!(
+            lauf["harness"]["copilot"],
+            "C:\\Program Files\\nodejs\\node_modules\\@github\\copilot\\index.js"
+        );
+    }
+
+    /// The file of the harnesses: missing, unsafe or of another form ends the call with its own code, and no file is made.
+    #[test]
+    fn without_a_valid_file_of_the_harnesses_no_file_is_made() {
+        for (antwort, e) in [
+            (Err(Ende::HarnessFehlt), Ende::HarnessFehlt),
+            (Err(Ende::HarnessUnsicher), Ende::HarnessUnsicher),
+            (Err(Ende::OrtFremd), Ende::OrtFremd),
+            (Ok(b"{}".to_vec()), Ende::HarnessForm),
+        ] {
+            let mut s = Probe::gut();
+            s.harness_datei = antwort;
+            assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
+            assert!(s.dateien.borrow().is_empty(), "{e:?}");
+            assert!(
+                !s.gelesen
+                    .borrow()
+                    .iter()
+                    .any(|g| g.starts_with("harness C:")),
+                "{e:?}: no folder checked"
+            );
+        }
+    }
+
+    #[test]
+    fn only_the_option_allows_the_ca() {
+        let s = Probe::gut();
+        let mut a = WURZEL.to_vec();
+        a.extend(["--ca-zulassung", "zugelassen"]);
+        assert_eq!(anlegen_mit_dateien(&a, &s), Ok(Vec::new()));
+        assert_eq!(json(&s.dateien.borrow()[0].2)["ca_zulassung"], "zugelassen");
+    }
+
+    /// The folder of the harness is written in the spelling of its final path, in both files.
+    #[test]
+    fn the_harness_folder_is_written_canonical() {
+        let mut s = Probe::gut();
+        let kanonisch = "C:\\Program Files\\NodeJS\\node_modules\\@github\\copilot".to_owned();
+        s.harness = vec![(
+            HARNESS.to_owned(),
+            Ok((kanonisch.clone(), programme_liste())),
+        )];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
+        let d = s.dateien.borrow();
+        assert_eq!(json(&d[0].2)["programmordner"][5], kanonisch.as_str());
+        assert_eq!(json(&d[2].2)["programmordner"][5], kanonisch.as_str());
+    }
+
+    /// Every end before the files leaves no file; the ends of the call itself leave nothing at all.
+    #[test]
+    fn every_end_before_the_files_makes_no_file() {
+        let s = Probe::gut();
+        assert_eq!(
+            anlegen_mit_dateien(&["beispiel"], &s),
+            Err(Ende::ProjektwurzelFehlt)
+        );
+        assert!(s.ablauf.borrow().is_empty() && s.gefragt.borrow().is_empty());
+        let mut s = Probe::gut();
+        s.erhoeht = Ok(false);
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::NichtErhoeht));
+        assert!(s.ablauf.borrow().is_empty());
+        for (s, e) in fruehe_enden() {
+            assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
+            assert!(s.dateien.borrow().is_empty(), "{e:?}");
+            // the folders were made before
+            assert_eq!(s.angelegt.borrow().len(), 1, "{e:?}");
+        }
+    }
+
+    /// The machines of the ends after the folders and before the files, each with its end.
+    fn fruehe_enden() -> Vec<(Probe, Ende)> {
+        let profil_weg = |e: Ende| {
+            let mut s = Probe::gut();
+            s.profil = Err(e);
+            s
+        };
+        vec![
+            (profil_weg(Ende::ProfilFehlt), Ende::ProfilFehlt),
+            (
+                profil_weg(Ende::Baustein(super::super::Baustein::Profil)),
+                Ende::Baustein(super::super::Baustein::Profil),
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.profil = Ok("\\\\server\\profil".to_owned());
+                    s
+                },
+                Ende::OrtFremd,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.windows = Err(Ende::OrtFremd);
+                    s
+                },
+                Ende::OrtFremd,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.installation = Err(Ende::PaketordnerUnsicher);
+                    s
+                },
+                Ende::PaketordnerUnsicher,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    drop(s.vorlagen.remove(1));
+                    s
+                },
+                Ende::VorlageUnsicher,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    let mut l = verwaltet();
+                    l.eintraege.push(Ace {
+                        erlaubt: true,
+                        flags: 0x10,
+                        maske: 0x0013_01bf,
+                        sid: sid("S-1-5-11"),
+                    });
+                    s.vorlagen[0].1 =
+                        Ok((super::super::probe::LAUF_VORLAGE.as_bytes().to_vec(), l));
+                    s
+                },
+                Ende::VorlageUnsicher,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    let mut l = verwaltet();
+                    l.besitzer = sid("S-1-5-21-1-2-3-1001");
+                    s.vorlagen[1].1 = Ok((b"{}".to_vec(), l));
+                    s
+                },
+                Ende::VorlageUnsicher,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.vorlagen[0].1 = Ok((b"{\"fassung\":1}".to_vec(), verwaltet()));
+                    s
+                },
+                Ende::VorlageForm,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.vorlagen[1].1 = Ok((b"[]".to_vec(), verwaltet()));
+                    s
+                },
+                Ende::VorlageForm,
+            ),
+            (
+                {
+                    let mut s = Probe::gut();
+                    s.vorlagen[0].1 = Err(Ende::Baustein(super::super::Baustein::Deskriptor));
+                    s
+                },
+                Ende::Baustein(super::super::Baustein::Deskriptor),
+            ),
+        ]
+    }
+
+    /// Case "Harness im Profil": owner and full control of the person; no file.
+    #[test]
+    fn a_harness_in_the_profile_makes_no_file() {
+        let mut s = Probe::gut();
+        let person = sid("S-1-5-21-1-2-3-1001");
+        let mut l = programme_liste();
+        l.besitzer = person.clone();
+        l.eintraege.push(Ace {
+            erlaubt: true,
+            flags: 0x03,
+            maske: 0x1f_01ff,
+            sid: person,
+        });
+        s.harness = vec![(HARNESS.to_owned(), Ok((HARNESS.to_owned(), l)))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::HarnessOrdner));
+        assert!(s.dateien.borrow().is_empty());
+        // counter-check: the same call with the list of Program Files makes the files
+        let s = Probe::gut();
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Ok(Vec::new()));
+        assert_eq!(s.dateien.borrow().len(), 3);
+    }
+
+    /// Case "Harness ueber Junction": the folder is redirected, so `System::harness_ordner` refuses it; no file.
+    #[test]
+    fn a_harness_behind_a_junction_makes_no_file() {
+        let mut s = Probe::gut();
+        s.harness = vec![(HARNESS.to_owned(), Err(Ende::HarnessOrdner))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::HarnessOrdner));
+        assert!(s.dateien.borrow().is_empty());
+        let mut s = Probe::gut();
+        s.harness = vec![(
+            HARNESS.to_owned(),
+            Err(Ende::Baustein(super::super::Baustein::Deskriptor)),
+        )];
+        assert_eq!(
+            anlegen_mit_dateien(&WURZEL, &s),
+            Err(Ende::Baustein(super::super::Baustein::Deskriptor))
+        );
+        assert!(s.dateien.borrow().is_empty());
+    }
+
+    /// Case "Harness ohne AC-Recht".
+    #[test]
+    fn a_harness_without_the_right_of_the_appcontainers_makes_no_file() {
+        let mut s = Probe::gut();
+        let mut l: Liste = programme_liste();
+        l.eintraege
+            .retain(|e| !e.sid.text().starts_with("S-1-15-2-"));
+        s.harness = vec![(HARNESS.to_owned(), Ok((HARNESS.to_owned(), l)))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::HarnessOrdner));
+        assert!(s.dateien.borrow().is_empty());
+    }
+
+    /// A file that exists is never written over; the others are still made. 73 only when everything existed.
+    #[test]
+    fn an_existing_file_does_not_stop_the_others() {
+        let besteht = |namen: &[&str], ordner: bool| {
+            let mut s = Probe::gut();
+            s.datei = namen
+                .iter()
+                .map(|n| ((*n).to_owned(), Err(Ende::Besteht)))
+                .collect();
+            if ordner {
+                s.anlegen = Err(Ende::Besteht);
+                s.protokoll = Err(Ende::Besteht);
+            }
+            let e = anlegen_mit_dateien(&WURZEL, &s);
+            assert_eq!(s.dateien.borrow().len(), 3);
+            e
+        };
+        let alle = ["lauf.json", "vorgabe.json", "einschluss.json"];
+        assert_eq!(besteht(&alle, true), Err(Ende::Besteht));
+        assert_eq!(besteht(&alle, false), Ok(Vec::new()));
+        assert_eq!(besteht(&alle[..2], true), Ok(Vec::new()));
+        assert_eq!(besteht(&alle[1..], true), Ok(Vec::new()));
+        assert_eq!(besteht(&[], true), Ok(Vec::new()));
+        // the old call with the account alone ends with 73 for both folders, as before
+        let mut s = Probe::gut();
+        s.anlegen = Err(Ende::Besteht);
+        s.protokoll = Err(Ende::Besteht);
+        assert_eq!(anlegen("beispiel", &s), Err(Ende::Besteht));
+    }
+
+    /// Step 7: after the three files, the parents of the roots outside the profile, with the roots and the profile of the
+    /// person; one line per parent on stdout, written or standing.
+    #[test]
+    fn the_parents_of_the_roots_come_after_the_files_with_one_line_each() {
+        let mut s = Probe::gut();
+        s.eltern = Ok(vec![
+            ("C:\\g3\\proj".to_owned(), true),
+            ("C:\\g3".to_owned(), false),
+        ]);
+        let a = [
+            "beispiel",
+            "--projektwurzel",
+            "C:\\g3\\proj\\a",
+            "--projektwurzel",
+            "C:\\Projekte\\b",
+        ];
+        assert_eq!(
+            anlegen_mit_dateien(&a, &s),
+            Ok(vec![
+                "wb.elternordner_gesetzt: C:\\g3\\proj".to_owned(),
+                "wb.elternordner_bestand: C:\\g3".to_owned(),
+            ])
+        );
+        assert_eq!(
+            s.eltern_gefragt.borrow().as_slice(),
+            &[(
+                vec!["C:\\g3\\proj\\a".to_owned(), "C:\\Projekte\\b".to_owned()],
+                "C:\\Users\\beispiel".to_owned(),
+                5,
+            )]
+        );
+        assert_eq!(s.dateien.borrow().len(), 3);
+    }
+
+    /// A missing right on a parent, a parent of another form or any other error ends the call with its own code after the
+    /// files; an end before the files asks for no parent.
+    #[test]
+    fn an_end_of_the_parents_keeps_its_code_and_the_files() {
+        for e in [Ende::ElternGesperrt, Ende::ElternOrdner, Ende::System] {
+            let mut s = Probe::gut();
+            s.eltern = Err(e);
+            assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
+            assert_eq!(e.rc(), if e == Ende::System { 70 } else { 69 });
+            assert_eq!(s.dateien.borrow().len(), 3, "{e:?}");
+            assert_eq!(s.eltern_gefragt.borrow().len(), 1, "{e:?}");
+        }
+        let mut s = Probe::gut();
+        s.datei = vec![("einschluss.json".to_owned(), Err(Ende::Laufdatei))];
+        assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(Ende::Laufdatei));
+        assert!(s.eltern_gefragt.borrow().is_empty());
+    }
+
+    /// 73 only when the folders, the three files and every entry of a parent stood already; one entry written now is success.
+    #[test]
+    fn a_new_entry_on_a_parent_is_no_repeat() {
+        let alles_da = |eltern: Vec<(String, bool)>| {
+            let mut s = Probe::gut();
+            s.anlegen = Err(Ende::Besteht);
+            s.protokoll = Err(Ende::Besteht);
+            s.datei = ["lauf.json", "vorgabe.json", "einschluss.json"]
+                .iter()
+                .map(|n| ((*n).to_owned(), Err(Ende::Besteht)))
+                .collect();
+            s.eltern = Ok(eltern);
+            anlegen_mit_dateien(&WURZEL, &s)
+        };
+        assert_eq!(alles_da(Vec::new()), Err(Ende::Besteht));
+        assert_eq!(
+            alles_da(vec![("C:\\g3".to_owned(), false)]),
+            Err(Ende::Besteht)
+        );
+        assert_eq!(
+            alles_da(vec![("C:\\g3".to_owned(), true)]),
+            Ok(vec!["wb.elternordner_gesetzt: C:\\g3".to_owned()])
+        );
+    }
+
+    /// Every other end of a file ends the call; the files after it are not tried.
+    #[test]
+    fn an_end_of_a_file_ends_the_call() {
+        for e in [
+            Ende::Laufdatei,
+            Ende::System,
+            Ende::PaketordnerUnsicher,
+            Ende::OrtFremd,
+        ] {
+            let mut s = Probe::gut();
+            s.datei = vec![("vorgabe.json".to_owned(), Err(e))];
+            assert_eq!(anlegen_mit_dateien(&WURZEL, &s), Err(e), "{e:?}");
+            assert_eq!(s.dateien.borrow().len(), 2, "{e:?}");
         }
     }
 }

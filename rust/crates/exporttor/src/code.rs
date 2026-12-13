@@ -40,6 +40,8 @@ pub enum Code {
     KennzeichnungFehlt,
     /// A draft that no human has accepted.
     Entwurf,
+    /// The hook, stage 17: the working folder of the session is open; no human has accepted it as a whole.
+    EntwurfOffen,
     /// A commit identity that the company list does not allow.
     Identitaet,
     /// A forbidden trailer in a commit message.
@@ -63,7 +65,7 @@ pub enum Code {
 }
 
 /// Every code, in the order of the table of the contract (section 6.4).
-pub const ALLE_CODES: [Code; 28] = [
+pub const ALLE_CODES: [Code; 29] = [
     Code::Aufruf,
     Code::Eingabe,
     Code::EingabeGross,
@@ -82,6 +84,7 @@ pub const ALLE_CODES: [Code; 28] = [
     Code::FrageAnPerson,
     Code::KennzeichnungFehlt,
     Code::Entwurf,
+    Code::EntwurfOffen,
     Code::Identitaet,
     Code::Trailer,
     Code::HookFehlt,
@@ -117,6 +120,7 @@ impl Code {
             Self::FrageAnPerson => "et.frage_an_person",
             Self::KennzeichnungFehlt => "et.kennzeichnung_fehlt",
             Self::Entwurf => "et.entwurf",
+            Self::EntwurfOffen => "et.entwurf_offen",
             Self::Identitaet => "et.identitaet",
             Self::Trailer => "et.trailer",
             Self::HookFehlt => "et.hook_fehlt",
@@ -152,6 +156,7 @@ impl Code {
             Self::FrageAnPerson => "Frage oder Anmerkung an eine Person",
             Self::KennzeichnungFehlt => "KI-Kennzeichnung fehlt",
             Self::Entwurf => "Entwurf nicht abgenommen",
+            Self::EntwurfOffen => "Entwurf offen, Arbeitsordner nicht abgenommen",
             Self::Identitaet => "Commit-Identitaet nicht erlaubt",
             Self::Trailer => "Trailer verboten",
             Self::HookFehlt => "Hook fehlt",
@@ -182,7 +187,7 @@ impl Code {
 mod tests {
     use super::*;
 
-    const ALLE: [(Code, &str, &str, u8); 28] = [
+    const ALLE: [(Code, &str, &str, u8); 29] = [
         (Code::Aufruf, "et.aufruf", "", 64),
         (Code::Eingabe, "et.eingabe", "Eingabe ungueltig", 65),
         (
@@ -271,6 +276,12 @@ mod tests {
             1,
         ),
         (Code::Entwurf, "et.entwurf", "Entwurf nicht abgenommen", 1),
+        (
+            Code::EntwurfOffen,
+            "et.entwurf_offen",
+            "Entwurf offen, Arbeitsordner nicht abgenommen",
+            1,
+        ),
         (
             Code::Identitaet,
             "et.identitaet",

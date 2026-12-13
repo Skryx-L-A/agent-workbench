@@ -182,7 +182,7 @@ impl Hoerer {
 fn harness_schreiben(w: &Welt, gate: &Path, dienst: &Path, meldung: &Path) {
     let skript = format!(
         "#!/bin/sh\n\
-         case \" $* \" in *' --list-models '*) echo 'wb-gate: geladen' >&2; exit 0;; esac\n\
+         case \" $* \" in *' --list-models '*) echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0;; esac\n\
          if [ -S /run/brain/gate.sock ]; then echo 'gast gate.sock da'; else echo 'gast gate.sock fehlt'; fi\n\
          for p in /run/brain/meldung.sock '{m}' '{d}'; do if [ -e \"$p\" ]; then echo \"sichtbar $p\"; fi; done\n\
          ls -A /run/brain | sed 's/^/eintrag /'\n\
@@ -465,7 +465,7 @@ fn harness_mit_warten(w: &Welt, gate: &Path) -> PathBuf {
     std::fs::create_dir_all(&arbeit).expect("folder");
     let skript = format!(
         "#!/bin/sh\n\
-         case \" $* \" in *' --list-models '*) echo 'wb-gate: geladen' >&2; exit 0;; esac\n\
+         case \" $* \" in *' --list-models '*) echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0;; esac\n\
          a='{a}'\n\
          {{\n\
            if [ -S /run/brain/gate.sock ]; then echo 'gast gate.sock da'; else echo 'gast gate.sock fehlt'; fi\n\

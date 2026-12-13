@@ -77,7 +77,7 @@ Bibliothek, Gegenproben über Mutanten, keine Sicherheitsentscheidung aus der Um
 | K1 | `ssh-ordner` prüft auch den Pfad; `id_ecdsa_sk`, `id_ed25519_sk`, `.jks` und `.p8` sind Schlüsseldateien. | 9.5 |
 | G2 | Eine Datei in UTF-16 mit BOM wird dekodiert und wie Text geprüft. Base64 und zerteilte Kopfzeilen bleiben offen (OPEN 11). | 9.4 bis 9.6 |
 
-Offen mit Grund bleiben E1 (Entwurfsmarkierung, OPEN 28), Z2 (A77 ohne Kunde, OPEN 22 und 29), L1 (Laufzeit der Sperrliste, OPEN 30)
+Offen mit Grund bleiben E1 (Entwurfsmarkierung, OPEN 28), Z2 (A77 ohne Kunde, OPEN 22 und 29)
 und der Rest von G2 (OPEN 11).
 
 **Entscheide des Vertragsinhabers, 08.12.2026, nach dem zweiten Review:**
@@ -327,6 +327,7 @@ bei jeder Ablehnung und jedem Fehler.
 | `et.frage_an_person` | Ablehnung | `Frage oder Anmerkung an eine Person` | 1 |
 | `et.kennzeichnung_fehlt` | Ablehnung | `KI-Kennzeichnung fehlt` | 1 |
 | `et.entwurf` | Ablehnung | `Entwurf nicht abgenommen` | 1 |
+| `et.entwurf_offen` | Ablehnung (nur Hook, Stufe 17) | `Entwurf offen, Arbeitsordner nicht abgenommen` | 1 |
 | `et.identitaet` | Ablehnung | `Commit-Identitaet nicht erlaubt` | 1 |
 | `et.trailer` | Ablehnung | `Trailer verboten` | 1 |
 | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` | Startfehler | `Hook fehlt`, `Hookordner schreibbar`, `core.hooksPath falsch` | 1 |
@@ -383,7 +384,7 @@ ist der der ersten Stufe mit einem Fund, die Funde aller Stufen stehen in `funde
 | 14 | Schlüsselpfad im Pfad oder im Inhalt | `et.schluesselpfad` | beide |
 | 15 | Frage oder Anmerkung an eine Person, im Inhalt oder in der Commit-Nachricht | `et.frage_an_person` | beide |
 | 16 | Kennzeichnung des Kunden fehlt (nur mit `an` für den Kunden der Sitzung) | `et.kennzeichnung_fehlt` | beide |
-| 17 | Entwurfsmarkierung steht (nur mit `entwurfsmarkierung` true und `entwurf_sperrt` true) | `et.entwurf` | beide |
+| 17 | Entwurfsmarkierung steht (nur mit `entwurfsmarkierung` true und `entwurf_sperrt` true); im Hook zuerst der Zustand des Entwurfs der Sitzung (Abschnitt 10.3, Zustand `offen`) | `et.entwurf_offen`, dann `et.entwurf` | beide; `et.entwurf_offen` nur push |
 | 18 | Identität und Trailer: Autor oder Committer eines neuen Commits steht nicht in `identitaeten` (nur mit nicht leerer Liste); ein Trailer-Name aus `trailer_verboten` steht im Trailer-Block (nur mit nicht leerer Liste). Erst `et.identitaet`, dann `et.trailer` | `et.identitaet`, `et.trailer` | push |
 | 19 | sonst | `erlaubt`, rc 0 | beide |
 
@@ -491,6 +492,11 @@ sichtbar wie eine Nachricht. alt: Pfad, Inhalt und Commit-Nachrichten. Eine Date
 dekodiert und wie Text geprüft (G2, Fall `a82-utf16`); ein Zeichen, das sich nicht dekodieren lässt, wird U+FFFD. In jeder anderen
 Datei, die kein UTF-8 ist, wird der Wert als Bytes ohne ASCII-Groß- und Kleinschreibung gesucht; die Zeile ist dann `null`.
 Ein Host trifft auch als Teil eines längeren Hosts, wenn davor ein Punkt steht. Eine leere Liste trifft nie.
+**Suche (L1, OPEN 30).** Je Form (Vergleichsform, Skelettform, Bytes in ASCII-Kleinschreibung) läuft ein Aho-Corasick-Automat über alle
+Werte der Liste, die in dieser Form nicht leer sind; jeder Text wird je Form einmal gelesen. Die Suche meldet jedes Vorkommen, auch
+überlappende und solche eines Werts, der Präfix oder Teil eines anderen ist; Wortgrenze, Zeile und Reihenfolge der Funde gelten wie
+oben. Ein Wert, dessen Form leer ist, trifft in dieser Form nie. Die Suche wird je Entscheidung einmal gebaut. alt: je Eintrag und Form
+ein eigener Durchlauf über den Text, O(Inhalt × Einträge × Wertlänge).
 
 ### 9.5 Geheimnisse und Schlüsselpfade (A82)
 
@@ -612,6 +618,34 @@ dort liegt. Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).
     oder quelltext im Arbeitsordner nach dem Ende des Kindes die Marke (`markiere`, `ort_von`). Die Ansicht nimmt mit dem Ereignis
     `Abnahme` auf dem lokalen Weg ab; der Dienst fragt die Stelle und nimmt die Marke erst nach `abgenommen` heraus (Vertrag `dienst`,
     „Nachtrag 08.12.2026: Entwurfsmarkierung (A78)“).
+- **Zustand `offen` (10.12.2026, Entscheid des Vertragsinhabers nach dem Sicherheitsreview, Befund H1).** Die Marke allein schließt
+  nicht sicher: Eine Datei, die der Dienst am Ende nicht markieren kann (zweiter Link, Modus 000, kein UTF-8, über einer Grenze),
+  trüge keine Marke, und Stufe 17 ließe sie durch. Darum hält der Dienst je Sitzung eine Zustandsdatei außerhalb des Arbeitsordners
+  (Vertrag `dienst`, Nachtrag 08.12.2026, Punkt 1a): `{"fassung": 1, "sitzung": <kennung>, "zustand": "laeuft" | "offen",
+  "gruende": [...]}`. Sie fehlt, wenn jede neue oder geänderte Datei die Marke trägt.
+  - Der Hook nimmt den Pfad nur aus dem optionalen Schlüssel `entwurf` in `hook.json` (Abschnitt 13.3), nie aus der Umgebung, mit
+    denselben Regeln wie die anderen Pfade dort (absolut, nicht unter dem Arbeitsbaum). Er liest die Datei nie; er prüft nur ihr
+    Vorhandensein (Entscheid des Vertragsinhabers, 10.12.2026):
+    1. Den Ordner der Datei per `lstat`: ein Ordner (kein Verweis), Modus genau 0711, Besitzer nicht das Konto aus `hook.json`
+       (root ist immer erlaubt). Das Konto des Dienstes kennt der Hook nicht; darum gilt der Besitzer als richtig, wenn er nicht das
+       Konto des Agenten ist. Sonst gilt der Zustand als offen.
+    2. Die Datei per `lstat` (`AT_SYMLINK_NOFOLLOW`): Nur `ENOENT` heißt kein Zustand. Jede andere Antwort, jede vorhandene Datei
+       und jede andere Art (auch ein Verweis, der ins Leere zeigt) heißt offen.
+    Mit `entwurfsmarkierung` true und `entwurf_sperrt` true lehnt Stufe 17 den ganzen Push dann mit `et.entwurf_offen` ab (fail
+    closed); eine Pflichtendatei, die sich nicht lesen lässt, gilt dafür als an (der Kern lehnt sie auf seiner Stufe vorher ab). Eine
+    frühere Stufe behält ihre Ablehnung; `et.entwurf` je Datei und Stufe 18 treten dahinter zurück. Ohne offenen Zustand prüft
+    Stufe 17 wie bisher die Marke je Datei. Unter anderen Systemen als Unix gilt der Zustand immer als offen.
+  - Bewusste Grenze: Ein fremdes Konto kann für eine bekannte oder geratene Kennung erfahren, ob der Arbeitsordner offen ist; den
+    Inhalt der Datei und die Liste des Ordners sieht es nicht.
+  - Bau: `nachstufe_17`, `entwurf_offen` und `entwurf_sperrt` in `rust/crates/exporttor/src/hook.rs`, mit den Tests
+    `nachstufe_17_vor_der_marke_und_stufe_18`, `entwurf_sperrt_nur_mit_markierung_und_sperre` und
+    `entwurf_offen_nur_ohne_datei_im_richtigen_ordner` (auch der Ordner mit falschem Modus oder Besitzer).
+  - `laeuft` sperrt ebenfalls: Solange das Kind läuft, ist nichts markiert. Grund: Ein Push vor dem Ende der Sitzung war bisher eine
+    benannte Lücke (Vertrag `dienst`, OPEN 5 des Nachtrags).
+  - Fehlt der Schlüssel `entwurf` in `hook.json`, prüft Stufe 17 nur die Marke je Datei. Das ist eine Lücke, bis der Vertrag des Pakets
+    `hook.json` festlegt (OPEN 23, OPEN 35).
+  - Aufheben kann nur ein Mensch mit der Abnahme des ganzen Ordners (Vertrag `dienst`, Punkt 4, `pfad` `"."`); die Stelle schreibt
+    dafür `entwurf.abgenommen` über den sha256 der Zustandsdatei.
 
 ## 11. Protokollzeilen (Vorschlag für den Vertrag protokollzeile)
 
@@ -701,7 +735,8 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   Sitzung (Annahme T2). Lehnt eine Zeile ab oder scheitert etwas, endet der Hook mit rc ungleich 0; git bricht dann den ganzen Push ab.
 - **Bau-Vermerk: Datei `hook.json` im Hookordner (Entscheid des Orchestrators, 08.12.2026).** Der Hook findet die Dateien der
   Sitzung über `hook.json` neben `pre-push`: `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"}`, dazu
-  wahlweise `"sitzung"`, `"freigabe"` und `"verbraucht"` (je ein Pfad oder `null`). Die Sitzungsdatei hat die Form
+  wahlweise `"sitzung"`, `"freigabe"`, `"verbraucht"` und `"entwurf"` (je ein Pfad oder `null`; `entwurf` seit dem 10.12.2026, die
+  Zustandsdatei des Entwurfs der Sitzung nach Abschnitt 10.3). Die Sitzungsdatei hat die Form
   `{"projekt": "<projekt>", "kunde": "<kunde>" | null}`. Grund: Eine Umgebungsvariable oder ein Aufrufargument wäre eine
   Sicherheitsentscheidung aus der Umgebung (Grundsatz 8); Rang 2 des Gate sperrt nur `core.hooksPath` und `include`, nicht andere
   Schlüssel der git-Konfiguration, und git reicht der Hook-Datei keine eigenen Argumente durch. Regeln, bei jedem Lauf des Hooks
@@ -1307,9 +1342,14 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 29. **A77 ohne Kunde (Z2 des Reviews vom 08.12.2026).** Im Hook ohne Sitzung ist `kunde` immer `null`; die Kennzeichnungspflicht greift
     dort nie (OPEN 22 a). Grund für den Aufschub: Die Zuordnung Projekt zu Kunde fehlt in Vertrag 1. Empfehlung: bis dahin im Hook ohne
     Sitzung `et.projekt_unbekannt`, wenn `ki_kennzeichnung` einen Eintrag mit `an` true hat; Entscheidung beim Vertragsinhaber.
-30. **Laufzeit der Sperrliste (L1 des Reviews vom 08.12.2026).** Die Suche ist O(Inhalt × Einträge × Wertlänge); das Review hat 256 KiB
-    gegnerischen Inhalt mit 1024 Einträgen in 1,49 s gemessen (Release). Der Hook hat keine Frist, ein Push wartet also nur (kein
-    fail open). Empfehlung: Aho-Corasick über die Vergleichsformen der Werte (`aho-corasick` steht im Graph) mit eigener Messung.
+30. **Erledigt: Laufzeit der Sperrliste (L1 des Reviews vom 08.12.2026).** Die Suche läuft mit Aho-Corasick (Abschnitt 9.4, Absatz
+    „Suche“; `aho-corasick` stand schon im Graph). Ein Vergleichstest hält die alte Suche als Referenz und vergleicht beide auf 2000
+    erzeugten Listen samt gegnerischen Eingaben; die Funde sind gleich. Gemessen über `entscheide` (Release, Linux, 1024 Einträge,
+    je Stand 5 Läufe im Wechsel neben fremder Last, Median und Spanne, alt → neu): 256 KiB gegnerischer Inhalt (Werte aus 250 `a` und
+    vier Ziffern) 2,79 s (2,69 bis 3,04 s) → 22,5 ms (22,3 bis 33,4 ms); 4 MiB gewöhnlicher Text 26,0 s (25,9 bis 27,9 s) → 270 ms
+    (266 bis 424 ms); Präfixkette `a{3}` bis `a{256}` über 256 KiB 397 ms (389 bis 405 ms) → 29,0 ms (28,6 bis 44,1 ms). Der Bau
+    der Suche für 1024 Werte zu 256 Byte kostet rund 4,6 ms (Inhalt 1 Byte: 0,57 ms → 5,16 ms). alt: Die Suche war O(Inhalt ×
+    Einträge × Wertlänge); das Review hat 256 KiB gegnerischen Inhalt mit 1024 Einträgen in 1,49 s gemessen (Release).
 31. **G1 nicht verdrahtet; Inhaber: Vertragsinhaber export-tor; Bau nach dem Merge des Push-Wegs in einem eigenen Zweig.**
 32. **Form der Muster mit `refs/` (Z1).** Das Branchmodell nimmt Muster mit `refs/` an (Abschnitt 5 und 9.2); das ist ein Vorschlag an
     den Katalog wie die übrige Form von `….branchmodell.muster`. Empfehlung: Der Eigentümer des Katalogs übernimmt die Form in den
@@ -1326,6 +1366,9 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     Nutzerkonfiguration (Abschnitt 13.3); ein privates https-Ziel antwortet ihr nicht, und jeder Push dorthin braucht eine Freigabe.
     Empfehlung: Das Produkt liefert der Abfrage einen eigenen Zugang (Anmeldung, Proxy, CA) aus seiner Konfiguration, nie aus der des
     Agenten, mit eigenem Fall.
+35. **Zustand des Entwurfs ohne `hook.json` (10.12.2026).** Der Betrieb `export` und ein Hook ohne den Schlüssel `entwurf` kennen die
+    Zustandsdatei nicht (Abschnitt 10.3); dort sperrt nur die Marke je Datei. Empfehlung: Der Vertrag des Pakets nimmt `entwurf` in
+    `hook.json` auf (mit OPEN 23), und `export` bekommt einen Schalter `--entwurf <pfad>` mit derselben Regel.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi`.

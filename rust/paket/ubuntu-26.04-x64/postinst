@@ -574,8 +574,134 @@ lauf_schreiben() {
     return 1
 }
 # --- lauf.json end
+
+# Step 2a (end, addendum 10.12.2026, decision of the orchestrator; contract "Mindestfassung von Node"): the package ships no node under
+# Linux (Z3). When the node of pi (LK_PI_NODE of step 2a) is below the minimum version of its line in NODE_MINDEST, one warning line goes
+# to the journal and to stderr; a line without an entry gives one line "Linie unbekannt"; a missing or broken file gives one warning line;
+# a version that cannot be read gives one line "nicht ermittelt" (no warning). Never a stop: every path returns 0.
+# postinst NEVER RUNS a node (not as root, not as the user): a maintainer script as root would start a program from a place the user can
+# write. The version is read from files only, in this order: (1) <prefix>/include/node/node_version.h (prefix = the folder above `bin`),
+# only when its real path is exactly that path (no link at any level) and it has at most NM_GROESSE bytes, with NODE_VERSION_IS_RELEASE 1;
+# (2) the version folder of nvm (`.../versions/node/v<a>.<b>.<c>/bin/node`) or mise (`.../installs/node/<a>.<b>.<c>/bin/node`);
+# (3) for /usr/bin/node only, the version of the package `nodejs` (dpkg-query; epoch and Debian suffix cut off). copilot is not checked:
+# it runs on the runtime of its maker (contract, "Grenzen", PG-2). The reliable check is the start of pi, which runs as the user anyway.
+# --- node-mindest begin
+NODE_MINDEST=/usr/share/werkbank/node-mindest.txt
+NM_WURZEL=""
+NM_DPKG=dpkg-query
+NM_GROESSE=65536
+NM_EIGNER=0
+NM_ZAHL='(0|[1-9][0-9]?[0-9]?[0-9]?)'
+
+nm_zeile() {
+    log "$1"
+    echo "$1" >&2
+    return 0
+}
+
+# nm_liste: prints the entries "<line> <minor> <patch>" of NODE_MINDEST; ends with 1 when the file is missing or broken (a line that is
+# neither a comment, nor empty, nor exactly "<line> <line>.<minor>.<patch>"; a line twice).
+nm_liste() {
+    [ -f "$NODE_MINDEST" ] && [ -r "$NODE_MINDEST" ] || return 1
+    LC_ALL=C grep -E -v -x "(#.*)?|$NM_ZAHL $NM_ZAHL\\.$NM_ZAHL\\.$NM_ZAHL" "$NODE_MINDEST" >/dev/null 2>&1 && return 1
+    nm_daten=$(LC_ALL=C grep -E -x "$NM_ZAHL $NM_ZAHL\\.$NM_ZAHL\\.$NM_ZAHL" "$NODE_MINDEST" 2>/dev/null)
+    [ -z "$(printf '%s\n' "$nm_daten" | cut -d' ' -f1 | sort | uniq -d)" ] || return 1
+    printf '%s\n' "$nm_daten" | while IFS=' .' read -r nl na nb nc; do
+        [ -n "$nl" ] || continue
+        [ "$nl" = "$na" ] || { echo kaputt; continue; }
+        printf '%s %s %s\n' "$nl" "$nb" "$nc"
+    done
+}
+
+# nm_form <text>: succeeds when the text is exactly <a>.<b>.<c> with the numbers of NM_ZAHL.
+nm_form() {
+    printf '%s\n' "$1" | LC_ALL=C grep -E -x -q "$NM_ZAHL\\.$NM_ZAHL\\.$NM_ZAHL"
+}
+
+# nm_sicher <path>: succeeds when the path and every folder above it (up to / or NM_WURZEL) belong to NM_EIGNER (root) and are not
+# writable for group or others. Only then can no user swap the file between the checks and the reading (for instance for a FIFO, on
+# which the reading would block postinst as root). A prefix of a user (nvm, mise) fails; there only the folder name counts.
+nm_sicher() {
+    ns=$1
+    while :; do
+        ns_a=$(LC_ALL=C ls -ldn "$ns" 2>/dev/null | awk 'NR == 1 { print $3 " " $1 }')
+        [ -n "$ns_a" ] && [ "${ns_a%% *}" = "$NM_EIGNER" ] || return 1
+        case "${ns_a#* }" in ?????w*|????????w*) return 1 ;; esac
+        [ "$ns" = "${NM_WURZEL:-/}" ] && return 0
+        [ "$ns" != / ] || return 1
+        ns=$(dirname "$ns")
+    done
+}
+
+# nm_kopf <prefix>: prints <a>.<b>.<c> from <prefix>/include/node/node_version.h, or nothing.
+nm_kopf() {
+    nk=$NM_WURZEL$1/include/node/node_version.h
+    [ -f "$nk" ] && [ "$(readlink -f "$nk" 2>/dev/null)" = "$nk" ] || return 0
+    nm_sicher "$nk" || return 0
+    [ "$(wc -c <"$nk" 2>/dev/null | tr -d ' ')" -le "$NM_GROESSE" ] 2>/dev/null || return 0
+    nk_text=$(head -c "$NM_GROESSE" "$nk" 2>/dev/null) || return 0
+    nk_wert() { printf '%s\n' "$nk_text" | LC_ALL=C sed -n "s/^#define NODE_$1 \\([0-9][0-9]*\\)\$/\\1/p" | head -n 1; }
+    [ "$(nk_wert VERSION_IS_RELEASE)" = 1 ] || return 0
+    nk_f=$(nk_wert MAJOR_VERSION).$(nk_wert MINOR_VERSION).$(nk_wert PATCH_VERSION)
+    nm_form "$nk_f" && printf '%s\n' "$nk_f"
+    return 0
+}
+
+# nm_ordner <node>: prints <a>.<b>.<c> from the version folder of nvm or mise, or nothing.
+nm_ordner() {
+    case "$1" in
+        */versions/node/v*/bin/node) no=${1%/bin/node}; no=${no##*/}; no=${no#v} ;;
+        */installs/node/*/bin/node) no=${1%/bin/node}; no=${no##*/} ;;
+        *) return 0 ;;
+    esac
+    nm_form "$no" && printf '%s\n' "$no"
+    return 0
+}
+
+# nm_dpkg <node>: for /usr/bin/node only, the version of the package nodejs without epoch and Debian suffix, or nothing.
+nm_dpkg() {
+    [ "$1" = /usr/bin/node ] || return 0
+    nd=$("$NM_DPKG" -W -f='${Version}' nodejs 2>/dev/null) || return 0
+    nd=${nd#*:}
+    nd=$(printf '%s\n' "$nd" | LC_ALL=C sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\)\([^0-9.].*\)\{0,1\}$/\1/p' | head -n 1)
+    nm_form "$nd" && printf '%s\n' "$nd"
+    return 0
+}
+
+node_mindest_pruefen() {
+    [ -n "${LK_PI_NODE:-}" ] || return 0
+    if ! nm_eintraege=$(nm_liste) || printf '%s\n' "$nm_eintraege" | grep -q -x kaputt; then
+        nm_zeile "werkbank: Warnung: Mindestfassungen von Node nicht lesbar, Node von pi nicht geprueft"
+        return 0
+    fi
+    nm_fassung=$(nm_kopf "$(dirname "$(dirname "$LK_PI_NODE")")")
+    [ -n "$nm_fassung" ] || nm_fassung=$(nm_ordner "$LK_PI_NODE")
+    [ -n "$nm_fassung" ] || nm_fassung=$(nm_dpkg "$LK_PI_NODE")
+    if [ -z "$nm_fassung" ]; then
+        nm_zeile "werkbank: Fassung der Node von pi nicht ermittelt"
+        return 0
+    fi
+    na=${nm_fassung%%.*}
+    nm_rest=${nm_fassung#*.}
+    nb=${nm_rest%%.*}
+    nc=${nm_rest#*.}
+    nm_eintrag=$(printf '%s\n' "$nm_eintraege" | grep -E "^$na " | head -n 1)
+    if [ -z "$nm_eintrag" ]; then
+        nm_zeile "werkbank: Node $na.$nb.$nc von pi: Linie $na unbekannt, keine Mindestfassung"
+        return 0
+    fi
+    mb=$(printf '%s\n' "$nm_eintrag" | cut -d' ' -f2)
+    mc=$(printf '%s\n' "$nm_eintrag" | cut -d' ' -f3)
+    if [ "$nb" -lt "$mb" ] || { [ "$nb" -eq "$mb" ] && [ "$nc" -lt "$mc" ]; }; then
+        nm_zeile "werkbank: Warnung: Node $na.$nb.$nc von pi liegt unter der Mindestfassung $na.$mb.$mc der Linie $na; bitte Node aktualisieren"
+    fi
+    return 0
+}
+# --- node-mindest end
+
 if [ -n "$nutzer" ]; then
     lauf_json || log "werkbank: lauf.json nicht geschrieben"
+    node_mindest_pruefen || true
 fi
 
 # Step 2h (home levels of the store of the holder; decision of the orchestrator, 05.12.2026; contract "Skripte des Pakets", postinst, "Heimordner"):

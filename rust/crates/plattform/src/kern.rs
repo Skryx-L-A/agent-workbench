@@ -296,10 +296,6 @@ pub struct Kern<S: System> {
     stand: Mutex<Stand<S::Job>>,
     /// The project operations one after the other ([`Kern::projektsperre`]).
     projekte: Mutex<()>,
-    /// Decision EP3: the delivered build refuses `projekt_neu` and `projekt_loeschen` with `dienst.intern` until the network
-    /// limit is measured in the Windows VM; only the test build (feature `ohne_filter`) runs them, with the filter engine and the
-    /// helper.
-    ohne_filter: bool,
 }
 
 /// The one owner of a connection ([`System::verbindung`]): `None` without an owner or with two different ones.
@@ -423,8 +419,9 @@ pub fn schluessel(aufrufer: &Aufrufer, sitzung: &Sitzung) -> Schluessel {
 }
 
 impl<S: System> Kern<S> {
-    /// A core with the system `system` and the decision EP3 (`ohne_filter`: the test build).
-    pub fn neu(system: S, ohne_filter: bool) -> Self {
+    /// A core with the system `system`. Every build runs `projekt_neu` and `projekt_loeschen` with the filter engine and the
+    /// helper (decision of the orchestrator, 11.12.2026, EP3 lifted); where the block is missing they refuse (fail closed).
+    pub fn neu(system: S) -> Self {
         Self {
             system,
             stand: Mutex::new(Stand {
@@ -436,7 +433,6 @@ impl<S: System> Kern<S> {
                 start_gruen: false,
             }),
             projekte: Mutex::new(()),
-            ohne_filter,
         }
     }
 
@@ -525,11 +521,12 @@ impl<S: System> Kern<S> {
     /// helper with `SETZE`; only then the project enters the table. A block that stands already is no error (a second call, or a
     /// project from the time before a restart of the service). Without an answer of the helper the block stands and the
     /// exception not: stage 16. Neither call holds the lock of the state.
+    ///
+    /// Fail closed (decision of the orchestrator, 11.12.2026, in place of the switch EP3): success only when the pair V4 and V6
+    /// stands, read back in its transaction, and the helper confirms `SETZE`. A filter engine that cannot be opened or does not
+    /// run, a half pair, a failed read back, a helper without answer or with another word: each is a refusal, the helper is
+    /// asked only after the block stands, and the project never enters the table.
     fn projekt_neu(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
-        if !self.ohne_filter {
-            // EP3: the delivered build makes no project until the network limit is measured (fail closed)
-            return Err(intern(Quelle::Ep3));
-        }
         let sid = self
             .system
             .projekt_sid(&aufrufer.sid, ordner)
@@ -568,9 +565,6 @@ impl<S: System> Kern<S> {
     /// fails leaves the project in the table: stage 17 when the exception stays, `dienst.intern` for the engine; the block
     /// stands in both. Repeatable: a SID without exception and block is success.
     fn projekt_loeschen(&self, ordner: &Ordner, aufrufer: &Aufrufer) -> Result<Antwort, Code> {
-        if !self.ohne_filter {
-            return Err(intern(Quelle::Ep3));
-        }
         let sid = self
             .system
             .projekt_sid(&aufrufer.sid, ordner)
@@ -1187,7 +1181,7 @@ mod vergiftung {
     #[test]
     fn vergifteter_mutex_fuehrt_zu_intern_nie_zu_zulassen() {
         // without the panic the lock is whole and a dummy call reaches the system part
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         assert!(!k.stand.is_poisoned());
         assert!(!k.vergiftet());
 
@@ -1226,7 +1220,7 @@ mod vergiftung {
     /// `dienst.intern`, also when the core reached it after other steps (`projekt_neu` forms the SID first).
     #[test]
     fn intern_aus_dem_vergifteten_lock_nennt_die_quelle() {
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         let haken = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);
@@ -1250,7 +1244,7 @@ mod vergiftung {
     /// once (decision of the orchestrator, 02.12.2026).
     #[test]
     fn nach_panik_endet_nur_bei_vergiftetem_lock() {
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         k.nach_panik();
         assert_eq!(k.system().vergiftet.load(Ordering::SeqCst), 0, "whole lock");
         let haken = std::panic::take_hook();
@@ -1282,7 +1276,7 @@ mod vergiftung {
     #[cfg(not(feature = "vergiftung_test"))]
     #[test]
     fn ohne_merkmal_vergiftet_die_testsitzung_nichts() {
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         let sitzung = Sitzung::aus_text("vergiftung-test").expect("session");
         let antwort = k.antworten(&Anfrage::LaufZustand { sitzung }, &wer());
         assert!(matches!(antwort, Antwort::Fehler(_)), "{antwort:?}");
@@ -1295,7 +1289,7 @@ mod vergiftung {
     #[cfg(feature = "vergiftung_test")]
     #[test]
     fn mit_merkmal_vergiftet_die_testsitzung_den_lock() {
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         let sitzung = Sitzung::aus_text(VERGIFTUNG_SITZUNG).expect("session");
         let haken = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
@@ -1312,7 +1306,7 @@ mod vergiftung {
     /// The cleanup callbacks reach the poisoned lock and return without a grant and without a touch of the system part.
     #[test]
     fn vergifteter_mutex_haelt_die_aufraeumer_an() {
-        let k = Kern::neu(NieGefragt::default(), true);
+        let k = Kern::neu(NieGefragt::default());
         let haken = std::panic::take_hook();
         std::panic::set_hook(Box::new(|_| {}));
         vergiften(&k);

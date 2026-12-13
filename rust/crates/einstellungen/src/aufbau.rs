@@ -75,7 +75,7 @@ const ROUTE_2: [&str; 7] = [
     "netzziele",
     "eingeschraenktes_token",
 ];
-const ROUTE_3: [&str; 8] = [
+const ROUTE_3: [&str; 9] = [
     "schluessel",
     "art",
     "klasse",
@@ -84,6 +84,7 @@ const ROUTE_3: [&str; 8] = [
     "netzziele",
     "eingeschraenktes_token",
     "ziel_oeffentlich",
+    "protokoll_pfad_voll",
 ];
 const KUNDE: [&str; 3] = ["schluessel", "erlaubt", "verboten"];
 const KUNDENDATEN: [&str; 2] = ["vorgabe", "freigaben"];
@@ -458,12 +459,14 @@ fn route(felder: &[(String, Wert)], bezug: u8, befund: &mut Befund) -> Route {
         netzziele: Vec::new(),
         eingeschraenktes_token: false,
         ziel_oeffentlich: false,
+        protokoll_pfad_voll: false,
     };
     if bezug >= 2 {
         ziel_und_netz(felder, &mut route, befund);
     }
     if bezug == 3 {
         fassung3::ziel_oeffentlich(felder, &mut route, befund);
+        route.protokoll_pfad_voll = fassung3::protokoll_pfad_voll(felder, befund);
     }
     route
 }

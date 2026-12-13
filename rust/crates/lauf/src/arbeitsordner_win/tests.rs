@@ -278,7 +278,7 @@ fn kette(w: &Welt, e: &Eingabe<'_>) -> Result<Bis6b<Griff, String>, Fehler> {
     let orte = Orte::nehmen(w);
     assert_eq!(w.spur(), ["datenordner"], "the places are read once");
     w.spur.borrow_mut().clear();
-    schritte_5_bis_6b(w, e, FRIST, &orte)
+    schritte_5_bis_6b(w, e, FRIST, &orte, || Ok(None))
 }
 
 #[test]
@@ -504,9 +504,15 @@ fn every_reason_is_69_einschluss_fehlt_outside() {
         let f = g.fehler();
         assert_eq!(f, Fehler::EinschlussFehlt, "{g:?}");
         assert_eq!(f.exitcode(), 69);
+        // the line of contract 1, then the step: the lock of the data folders or the rest of 6b
+        let schritt = if matches!(g, Grund::Datenordner(_)) {
+            "6b.datenordner"
+        } else {
+            "6b.arbeitsordner"
+        };
         assert_eq!(
             f.zeile(),
-            "lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n"
+            format!("lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt={schritt})\n")
         );
         let soll =
             matches!(g, Grund::Datenordner(DatenordnerFehler::Geschuetzt(_))).then_some(GRUND);
@@ -586,7 +592,20 @@ fn the_twelve_cases_of_the_contract_through_step_6b() {
                 "{name}: {g:?}"
             );
             assert_eq!(soll["exit"], 69, "{name}");
-            assert_eq!(soll["stderr"], g.fehler().zeile().trim_end(), "{name}");
+            // the line of the case is the line of contract 1; the start writes the cause after it
+            assert_eq!(
+                soll["stderr"],
+                g.fehler().kern().zeile().trim_end(),
+                "{name}"
+            );
+            assert_eq!(
+                format!(
+                    "{} (schritt=6b.datenordner)",
+                    soll["stderr"].as_str().unwrap_or_default()
+                ),
+                g.fehler().zeile().trim_end(),
+                "{name}"
+            );
             assert_eq!(g.code(), Some(GRUND), "{name}");
         } else {
             bestanden += 1;
@@ -655,7 +674,6 @@ fn eingabe<'a>(zustand: &'a Path, start: &'a Path, klassen: &'a [String]) -> Ein
         klassen,
         zustand,
         startordner: start,
-        fortsetzung: false,
     }
 }
 

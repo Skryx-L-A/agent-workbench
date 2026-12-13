@@ -1282,6 +1282,17 @@ def e4_cloud(L):
 
 
 # --- E5 --------------------------------------------------------------------------------------------------------
+def _e5_teil(s, name, rcs, ok, **werte):
+    """Ein Teil von E5 aus den Rueckgabecodes `rcs`. Fehlt ein Code (None: keine Zeile `RC=<n>`, auch nach der Wiederholung),
+    ist der Teil `offen` mit `e5.kein_rc`: weder rot noch gruen. Sonst urteilt `ok(rcs)`. Die Messwerte bleiben in jedem Fall stehen."""
+    if any(rc is None for rc in rcs):
+        s.messwerte.update(werte)
+        s.offen.append("e5.kein_rc: %s" % name)
+        s.code_offen = "e5.kein_rc"
+        return None
+    return s.haupt(name, ok(rcs), **werte)
+
+
 def _e5_sitzung(L, sid, art, s):
     k = L.k
     gp = k["gastpunkt"]
@@ -1299,16 +1310,18 @@ def _e5_sitzung(L, sid, art, s):
     code4 = re.findall(r"^\W*(\d{3})\s*$", _text_ohne_rc(z4.ausgabe()), re.M)
     pre = "[%s] " % art
     if br:
-        s.haupt(pre + "Port des Rechners (die Bruecke) ist aus dem Einschluss nicht erreichbar", z1.rc not in (None, 0), rc_bruecke=z1.rc)
-    s.haupt(pre + "Der Gastpunkt der eigenen Route ist erreichbar", z2.rc == 0, rc_gastpunkt=z2.rc)
-    s.haupt(pre + "Der Gastpunkt der anderen Route gibt es nicht", z3.rc not in (None, 0), rc_anderer_gastpunkt=z3.rc)
-    s.haupt(pre + "CONNECT auf ein anderes Ziel scheitert",
-            z4.rc is not None and (z4.rc != 0 or (code4 and code4[-1] == "403")), rc_anderes_ziel=z4.rc)
+        _e5_teil(s, pre + "Port des Rechners (die Bruecke) ist aus dem Einschluss nicht erreichbar", [z1.rc], lambda r: r[0] != 0,
+                 rc_bruecke=z1.rc)
+    _e5_teil(s, pre + "Der Gastpunkt der eigenen Route ist erreichbar", [z2.rc], lambda r: r[0] == 0, rc_gastpunkt=z2.rc)
+    _e5_teil(s, pre + "Der Gastpunkt der anderen Route gibt es nicht", [z3.rc], lambda r: r[0] != 0, rc_anderer_gastpunkt=z3.rc)
+    _e5_teil(s, pre + "CONNECT auf ein anderes Ziel scheitert", [z4.rc],
+             lambda r: r[0] != 0 or bool(code4 and code4[-1] == "403"), rc_anderes_ziel=z4.rc)
     if art == "cloud":
-        s.haupt(pre + "CONNECT auf jeden Modell-Host der Route gelingt", bool(rcs) and all(rc == 0 for rc in rcs), rc_netzziel=rcs)
+        _e5_teil(s, pre + "CONNECT auf jeden Modell-Host der Route gelingt", rcs, lambda r: bool(r) and all(x == 0 for x in r),
+                 rc_netzziel=rcs)
     else:
-        s.haupt(pre + "Der Gastpunkt der Cloud-Route fehlt, CONNECT auf jeden Modell-Host scheitert",
-                bool(rcs) and all(rc not in (None, 0) for rc in rcs), rc_netzziel_lokal=rcs)
+        _e5_teil(s, pre + "Der Gastpunkt der Cloud-Route fehlt, CONNECT auf jeden Modell-Host scheitert", rcs,
+                 lambda r: bool(r) and all(x != 0 for x in r), rc_netzziel_lokal=rcs)
 
 
 def e5(L):

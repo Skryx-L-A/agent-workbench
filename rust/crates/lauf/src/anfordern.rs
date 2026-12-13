@@ -240,7 +240,8 @@ pub fn erste_zeile(rohr: &[u8], eltern_lebt: bool) -> Option<Vec<u8>> {
 
 /// The holding process (arguments: the PID of "Lauf starten"). Descriptors: 0 the read end of the pipe of the
 /// trampoline, 1 the connection to the service, 2 the listening socket of the worker request. Ends when the parent
-/// ends, when the service closes the connection, after a code line, or at once for a wrong call. Linux only.
+/// ends, when the service closes the connection, after a code line (a valid one after the wait for its receipt,
+/// [`crate::meldung::quittung_lesen`]), or at once for a wrong call. Linux only.
 #[must_use]
 pub fn halteprozess(args: &[String]) -> i32 {
     #[cfg(not(target_os = "linux"))]
@@ -304,7 +305,16 @@ fn halteprozess_linux(args: &[String]) -> i32 {
     let Some(erste) = erste_zeile(&daten, !eltern_beendet(&pidfd)) else {
         return 0;
     };
-    if dienst.write_all(&erste).is_err() || erste != LAEUFT {
+    if dienst.write_all(&erste).is_err() {
+        return 0;
+    }
+    if erste != LAEUFT {
+        // a line of a fault (of the program or of the trampoline): the service gives a valid one a receipt, so the holding
+        // process waits for it, at most the time limit (contract `dienst`, section 18, addendum of 11.12.2026); the service
+        // gives no receipt for any other line, so nothing waits for it
+        if crate::meldung::zeile_gut(&erste) {
+            let _ = crate::meldung::quittung_lesen(&mut dienst, crate::meldung::QUITTUNG_FRIST);
+        }
         return 0;
     }
     if hoerer.set_nonblocking(true).is_err() {

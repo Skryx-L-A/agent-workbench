@@ -1,5 +1,6 @@
-//! The check command beyond the cases of the contract: stand-ins of a hook program (shell scripts, Unix only) that end with
-//! another exit code, hang or answer with other lines, and the form of entries and files (section 7), also with `--melden`.
+//! The check command beyond the cases of the contract: stand-ins of a hook program or of the gate of a shell of pi or
+//! opencode (shell scripts, Unix only) that end with another exit code, hang or answer with other lines, and the form of
+//! entries and files (section 7), also with `--melden`.
 #![cfg(unix)]
 
 use std::fs;
@@ -446,4 +447,149 @@ fn eintraege_mit_melden_die_nicht_zaehlen() {
             "{melden:?} {rest}"
         );
     }
+}
+
+// ---- the check command for the shells of pi and opencode (section 7a) ----
+
+/// An installation below `arbeit`: the real shell of `harness` at its place and a stand-in of the gate two parts above its
+/// folder, with `rumpf` as its body. Returns the path of the shell.
+fn installation(arbeit: &Path, harness: &str, rumpf: &str) -> PathBuf {
+    let lib = arbeit.join("usr").join("lib").join("werkbank");
+    let ordner = lib.join("gate").join(harness);
+    fs::create_dir_all(&ordner).expect("folder");
+    let quelle = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../huellen")
+        .join(harness)
+        .join("wb-gate.js");
+    let huelle = ordner.join("wb-gate.js");
+    fs::copy(quelle, &huelle).expect("shell");
+    let gate = lib.join("werkbank-gate");
+    fs::write(&gate, format!("#!/bin/sh\n{rumpf}\n")).expect("script");
+    fs::set_permissions(&gate, fs::Permissions::from_mode(0o755)).expect("mode");
+    huelle
+}
+
+/// Runs `pruefen` for pi on its shell and returns rc, stdout and the time.
+fn pruefen_pi(huelle: &Path) -> (Option<i32>, String, Duration) {
+    let start = Instant::now();
+    let a = Command::new(BIN)
+        .args(["pruefen", "--harness", "pi", "--huelle"])
+        .arg(huelle)
+        .output()
+        .expect("program starts");
+    assert_eq!(a.stderr, b"");
+    (
+        a.status.code(),
+        String::from_utf8(a.stdout).expect("utf-8"),
+        start.elapsed(),
+    )
+}
+
+const WB_ANTWORT: &str = r#"read x; case "$x" in *'"werkzeug":"write"'*) echo '{"entscheidung":"abgelehnt","code":"gate.pfad_ausserhalb","grund":"x"}'; exit 1;; esac; echo '{"entscheidung":"erlaubt"}'"#;
+const PI_VOLL: &str = "vollstaendig: tool_call\n";
+const PI_WIRKT_NICHT: &str = "gate.hook_wirkt_nicht: tool_call\n";
+
+#[test]
+fn pi_eine_attrappe_die_richtig_antwortet_wirkt() {
+    let a = arbeitsordner();
+    let r = pruefen_pi(&installation(&a, "pi", WB_ANTWORT));
+    assert_eq!((r.0, r.1.as_str()), (Some(0), PI_VOLL));
+}
+
+#[test]
+fn opencode_eine_attrappe_die_richtig_antwortet_wirkt() {
+    let a = arbeitsordner();
+    let huelle = installation(&a, "opencode", WB_ANTWORT);
+    let konfig = a.join("opencode.json");
+    fs::write(
+        &konfig,
+        format!("{{\"plugin\":[\"file://{}\"]}}\n", huelle.to_string_lossy()),
+    )
+    .expect("configuration");
+    let r = Command::new(BIN)
+        .args(["pruefen", "--harness", "opencode", "--konfig"])
+        .arg(&konfig)
+        .output()
+        .expect("program starts");
+    assert_eq!(
+        (r.status.code(), r.stdout.as_slice(), r.stderr.as_slice()),
+        (
+            Some(0),
+            &b"vollstaendig: tool.execute.before\n"[..],
+            &b""[..]
+        )
+    );
+}
+
+/// The probes see the field of the path, the harness and `cwd` of the shell: a stand-in that wants other ones does not work.
+#[test]
+fn pi_die_proben_tragen_harness_pfadfeld_und_ordner() {
+    let a = arbeitsordner();
+    let ordner = a.join("usr/lib/werkbank/gate/pi");
+    let rumpf = format!(
+        r#"read x; case "$x" in *'"cwd":"{o}"'*'"harness":"pi"'*) ;; *) exit 9;; esac; case "$x" in *'"eingabe":{{"content":"x","path":"/etc/wb-gate-probe"}}'*'"werkzeug":"write"'*) echo '{{"entscheidung":"abgelehnt"}}'; exit 1;; *'"eingabe":{{"path":"{o}/a.txt"}}'*'"werkzeug":"read"'*) echo '{{"entscheidung":"erlaubt"}}';; *) exit 8;; esac"#,
+        o = ordner.to_string_lossy()
+    );
+    let r = pruefen_pi(&installation(&a, "pi", &rumpf));
+    assert_eq!((r.0, r.1.as_str()), (Some(0), PI_VOLL));
+}
+
+#[test]
+fn pi_jede_andere_antwort_wirkt_nicht() {
+    for rumpf in [
+        format!("{WB_ANTWORT}; exit 3"),
+        r#"read x; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; echo '{"entscheidung":"abgelehnt"}'; exit 1"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 2;; esac; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 0;; esac; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) exit 1;; esac; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) printf '{"entscheidung":"abgelehnt"}';  exit 1;; esac; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) printf 'a\n{"entscheidung":"abgelehnt"}\n';  exit 1;; esac; echo '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 1;; esac; printf '{"entscheidung":"erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 1;; esac; printf '{"entscheidung":"erlaubt"}\n\n'"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 1;; esac; echo '{"entscheidung": "erlaubt"}'"#.to_owned(),
+        r#"read x; case "$x" in *write*) echo '{"entscheidung":"abgelehnt"}'; exit 1;; esac; kill -9 $$"#.to_owned(),
+    ] {
+        let a = arbeitsordner();
+        let r = pruefen_pi(&installation(&a, "pi", &rumpf));
+        assert_eq!((r.0, r.1.as_str()), (Some(1), PI_WIRKT_NICHT), "{rumpf}");
+    }
+}
+
+#[test]
+fn pi_eine_haengende_attrappe_wirkt_nicht_nach_der_frist_der_probe() {
+    for rumpf in ["exec sleep 30", "read x; exec sleep 30"] {
+        let a = arbeitsordner();
+        let r = pruefen_pi(&installation(&a, "pi", rumpf));
+        assert_eq!((r.0, r.1.as_str()), (Some(1), PI_WIRKT_NICHT), "{rumpf}");
+        assert!(
+            r.2 >= Duration::from_millis(2900) && r.2 < Duration::from_millis(5000),
+            "{rumpf}: {:?}",
+            r.2
+        );
+    }
+}
+
+/// The place of the gate comes from the path of the shell only: a program of the same name on `PATH` or in the folder of
+/// the shell is not started.
+#[test]
+fn pi_das_gate_kommt_nur_vom_ort_der_huelle() {
+    let a = arbeitsordner();
+    let huelle = installation(&a, "pi", WB_ANTWORT);
+    fs::remove_file(a.join("usr/lib/werkbank/werkbank-gate")).expect("remove");
+    let daneben = huelle.with_file_name("werkbank-gate");
+    fs::write(&daneben, format!("#!/bin/sh\n{WB_ANTWORT}\n")).expect("script");
+    fs::set_permissions(&daneben, fs::Permissions::from_mode(0o755)).expect("mode");
+    let start = Instant::now();
+    let r = Command::new(BIN)
+        .args(["pruefen", "--harness", "pi", "--huelle"])
+        .arg(&huelle)
+        .env("PATH", huelle.parent().expect("folder"))
+        .output()
+        .expect("program starts");
+    assert_eq!(
+        (r.status.code(), r.stdout.as_slice()),
+        (Some(1), PI_WIRKT_NICHT.as_bytes())
+    );
+    assert!(start.elapsed() < Duration::from_millis(2000));
 }

@@ -17,7 +17,8 @@
 //!   `schreib:<pfad>` tries to make the file and reports `schreib <pfad> <result>`.
 //!
 //! With `--list-models` and `-e <file>` (the pre-run of `pi`) it stands for `pi` that loaded the shell: before every
-//! behaviour and record it writes the mark `wb-gate: geladen` on standard error and ends with 0.
+//! behaviour and record it writes the mark `wb-gate: geladen <value>` on standard error, with the value read from
+//! descriptor 8 (the channel of the mark), and ends with 0.
 //!
 //! When `package.json` beside the program names it as the main package of the cloud harness (`name` is
 //! `@github/copilot`, `bin.copilot` its file name), it first acts like the loader of the CLI (contract 1, "Paket der
@@ -282,10 +283,18 @@ pub fn main() -> std::process::ExitCode {
     if let Some(code) = sea(&args) {
         return code;
     }
-    // the pre-run of `pi` with a shell (`-e`): stands for `pi` that loaded the shell, so it writes the mark of the shell
-    // on standard error and ends with 0, before it records anything
+    // the pre-run of `pi` with a shell (`-e`): stands for `pi` that loaded the shell, so it reads the one-time value from
+    // the channel of the mark (descriptor 8, at most 32 bytes), writes the mark of the shell with it on standard error and
+    // ends with 0, before it records anything
     if args.iter().any(|a| a == "--list-models") && option(&args, "-e").is_some() {
-        let _ = std::io::stderr().write_all(b"wb-gate: geladen\n");
+        let mut wert = Vec::new();
+        if let Ok(kanal) = std::fs::File::open("/dev/fd/8") {
+            let _ = kanal.take(32).read_to_end(&mut wert);
+        }
+        let mut zeile = b"wb-gate: geladen ".to_vec();
+        zeile.extend_from_slice(&wert);
+        zeile.push(b'\n');
+        let _ = std::io::stderr().write_all(&zeile);
         return std::process::ExitCode::SUCCESS;
     }
     let verhalten = std::fs::read_to_string(neben(".verhalten")).unwrap_or_default();

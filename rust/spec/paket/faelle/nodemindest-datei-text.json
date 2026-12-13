@@ -1,0 +1,10 @@
+{
+ "beschreibung": "Text statt Zahlen: kaputt",
+ "form": "nodemindest",
+ "datei": "zweiundzwanzig 22.24.0\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

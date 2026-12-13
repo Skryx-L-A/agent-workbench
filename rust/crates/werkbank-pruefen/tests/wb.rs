@@ -27,6 +27,29 @@ fn rufe(a: &[&str]) -> (Option<i32>, String, String) {
     )
 }
 
+/// The project root of the calls of `wb laufordner anlegen` (decision of the orchestrator, 11.12.2026: the option is required).
+#[cfg(windows)]
+const WURZEL: &str = "C:\\Projekte\\wb-test";
+
+/// Without `--projektwurzel` the call ends with 64 `wb.projektwurzel_fehlt` before every other step and makes nothing, elevated or
+/// not (decision of the orchestrator, 11.12.2026).
+#[cfg(windows)]
+#[test]
+fn laufordner_ohne_projektwurzel_endet_mit_64() {
+    let ich = winsys::eigene_sid().expect("own SID");
+    let ziel = winsys::programmdaten()
+        .expect("ProgramData")
+        .join("agent-workbench")
+        .join("lauf")
+        .join(ich.text());
+    let vorher = ziel.exists();
+    let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+    assert_eq!(rc, Some(64));
+    assert_eq!(aus, "");
+    assert!(fehler.starts_with("wb.projektwurzel_fehlt: "), "{fehler}");
+    assert_eq!(ziel.exists(), vorher, "nothing is made");
+}
+
 #[cfg(windows)]
 #[test]
 fn version_endet_mit_0() {
@@ -71,7 +94,8 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
     let name = std::env::var("USERNAME").expect("USERNAME");
     if !hoch {
         for konto in [ich.text(), name, "S-1-5-21-1-2-3-1001".to_owned()] {
-            let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &konto]);
+            let (rc, aus, fehler) =
+                rufe(&["laufordner", "anlegen", &konto, "--projektwurzel", WURZEL]);
             assert_eq!(rc, Some(77));
             assert_eq!(aus, "");
             assert_eq!(
@@ -87,7 +111,7 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
         .join("lauf");
     let ziel = lauf.join(ich.text());
     let fremd = "S-1-5-21-1-2-3-1001";
-    let (rc, _, fehler) = rufe(&["laufordner", "anlegen", fremd]);
+    let (rc, _, fehler) = rufe(&["laufordner", "anlegen", fremd, "--projektwurzel", WURZEL]);
     assert_eq!(rc, Some(69));
     assert_eq!(
         fehler,
@@ -96,7 +120,13 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
     assert!(!lauf.join(fremd).exists(), "nothing is made");
     if !lauf.is_dir() {
         eprintln!("wb: GEMESSEN ohne Paketordner");
-        let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+        let (rc, _, fehler) = rufe(&[
+            "laufordner",
+            "anlegen",
+            &ich.text(),
+            "--projektwurzel",
+            WURZEL,
+        ]);
         assert_eq!(rc, Some(69));
         assert_eq!(
             fehler,
@@ -117,8 +147,8 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
         !protokoll.exists(),
         "the log folder of the own account must not exist before the test"
     );
-    let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &name]);
     if !eltern.is_dir() {
+        let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &name, "--projektwurzel", WURZEL]);
         eprintln!("wb: GEMESSEN ohne protokoll\\ des Pakets");
         let zeile = "wb.protokollordner: Der Protokollordner der Person fehlt im Paket oder seine Liste weicht ab; nichts ist ueberschrieben.\n";
         assert_eq!(rc, Some(69), "{fehler}");
@@ -127,32 +157,71 @@ fn laufordner_ganzfall_erhoeht_und_als_standardnutzer() {
         let griff = winsys::verwaltet_oeffnen(&ziel, winsys::Art::Ordner, &ich);
         assert!(griff.is_ok(), "{:?}", griff.err());
         drop(griff);
-        let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+        let (rc, _, fehler) = rufe(&[
+            "laufordner",
+            "anlegen",
+            &ich.text(),
+            "--projektwurzel",
+            WURZEL,
+        ]);
         assert_eq!(rc, Some(69));
         assert_eq!(fehler, zeile);
         assert!(!protokoll.exists(), "no log folder in a weaker form");
         std::fs::remove_dir(&ziel).expect("remove the run folder");
         return;
     }
-    assert_eq!(rc, Some(0), "{fehler}");
-    assert_eq!(
-        aus,
-        "wb.laufordner_angelegt: Der Laufordner der Person ist angelegt.\n"
-    );
-    let griff = winsys::verwaltet_oeffnen(&ziel, winsys::Art::Ordner, &ich);
+    ordnerstufe_mit_paket(&ich, &name, &ziel, &protokoll);
+}
+
+/// The branch "package installed" of [`laufordner_ganzfall_erhoeht_und_als_standardnutzer`]: elevated, both folders are missing.
+#[cfg(windows)]
+#[allow(clippy::print_stderr)]
+fn ordnerstufe_mit_paket(
+    ich: &winsys::Sid,
+    name: &str,
+    ziel: &std::path::Path,
+    protokoll: &std::path::Path,
+) {
+    use werkbank_pruefen::wb::{Baustein, Echt, Ende, laufordner};
+    // The stage of the folders through the library (decision of the orchestrator, 11.12.2026, B): the program goes on to the run
+    // files after the folders, which this test process cannot reach (it is no `<Installation>\bin\wb.exe` and ends with 69
+    // `wb.ort_fremd`); the whole flow of the files is measured by the VM case. alt: through the program, rc 0 and 73.
+    assert_eq!(laufordner::anlegen(name, &Echt), Ok(()));
+    let griff = winsys::verwaltet_oeffnen(ziel, winsys::Art::Ordner, ich);
     assert!(griff.is_ok(), "{:?}", griff.err());
     drop(griff);
-    let griff = winsys::protokoll_oeffnen(&protokoll, &ich);
+    let griff = winsys::protokoll_oeffnen(protokoll, ich);
     assert!(griff.is_ok(), "{:?}", griff.err());
     drop(griff);
-    let (rc, _, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
-    assert_eq!(rc, Some(73));
-    assert_eq!(
-        fehler,
-        "wb.laufordner_besteht: Der Laufordner der Person besteht schon.\n"
+    // through the program the call with a project root ends with 69 after the folders and writes none of the three files
+    let (rc, aus, fehler) = rufe(&[
+        "laufordner",
+        "anlegen",
+        &ich.text(),
+        "--projektwurzel",
+        WURZEL,
+    ]);
+    eprintln!(
+        "wb: GEMESSEN mit Projektwurzel rc={rc:?} {}",
+        fehler.trim_end()
     );
-    std::fs::remove_dir(&protokoll).expect("remove the log folder");
-    std::fs::remove_dir(&ziel).expect("remove the run folder");
+    assert_eq!(rc, Some(69), "{fehler}");
+    assert_eq!(aus, "");
+    assert!(
+        [
+            Ende::Baustein(Baustein::Profil).zeile(),
+            Ende::OrtFremd.zeile()
+        ]
+        .iter()
+        .any(|z| fehler == format!("{z}\n")),
+        "{fehler}"
+    );
+    for datei in ["lauf.json", "vorgabe.json", "einschluss.json"] {
+        assert!(!ziel.join(datei).exists(), "{datei} is not written");
+    }
+    assert_eq!(laufordner::anlegen(&ich.text(), &Echt), Err(Ende::Besteht));
+    std::fs::remove_dir(protokoll).expect("remove the log folder");
+    std::fs::remove_dir(ziel).expect("remove the run folder");
 }
 
 /// A folder of the package above the run folder is missing: the real machine ends with 69 `wb.paketordner_fehlt` and makes
@@ -203,7 +272,13 @@ fn laufordner_bei_ebene_als_junction_endet_mit_69() {
         .expect("mklink");
     assert!(st.success(), "mklink /J");
     let ich = winsys::eigene_sid().expect("own SID");
-    let (rc, aus, fehler) = rufe(&["laufordner", "anlegen", &ich.text()]);
+    let (rc, aus, fehler) = rufe(&[
+        "laufordner",
+        "anlegen",
+        &ich.text(),
+        "--projektwurzel",
+        WURZEL,
+    ]);
     let gemacht = ziel.join("lauf").join(ich.text()).exists();
     // the link goes first, its target after it
     std::fs::remove_dir(&ebene).expect("remove the junction");

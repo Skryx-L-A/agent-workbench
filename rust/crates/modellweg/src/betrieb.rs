@@ -62,6 +62,11 @@ impl Abbruch {
         }
     }
 
+    /// Whether the own end (or another tear-down of this process) tore this connection down.
+    pub(crate) fn gerissen(&self) -> bool {
+        self.gerissen.load(Ordering::SeqCst)
+    }
+
     /// The stream of the harness in the sheath that this tear-down locks.
     pub(crate) fn huelle(&self, strom: Harness) -> Huelle {
         let lesefrist = Arc::new(Mutex::new(strom.read_timeout().ok().flatten()));

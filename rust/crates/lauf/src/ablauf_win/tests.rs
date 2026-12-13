@@ -9,7 +9,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use super::uebergabe::Ende;
-use super::{Meldeweg, Oeffnen, WinSystem, startdatei_lesen};
+use super::{Meldeweg, Oeffnen, Verbindung, WinSystem, startdatei_lesen};
 use crate::fehler::Fehler;
 
 /// The program of [`super::lauf`] for every case that ends with a fault before the starter.
@@ -67,13 +67,64 @@ impl Meldeweg for Klient {
             .borrow_mut()
             .push(format!("zeile {}", String::from_utf8_lossy(zeile)));
     }
+
+    /// The service of the test gives its receipt at once; each read is counted in [`QUITTUNG_GELESEN`] of the thread of the
+    /// test, not in the trace, so the traces of the cases stay as they are.
+    fn lesen(
+        &mut self,
+        puffer: &mut [u8],
+        _frist: std::time::Duration,
+    ) -> crate::meldezeile::Gelesen {
+        QUITTUNG_GELESEN.with(|z| z.set(z.get() + 1));
+        let q = crate::meldezeile::QUITTUNG;
+        let n = q.len().min(puffer.len());
+        puffer[..n].copy_from_slice(&q[..n]);
+        crate::meldezeile::Gelesen::Daten(n)
+    }
+}
+
+thread_local! {
+    /// The reads of the receipt in the thread of the test ([`Klient`]).
+    static QUITTUNG_GELESEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// A fault before the starter writes its line and then waits for the receipt (contract `dienst`, section 18, addendum of
+/// 11.12.2026); a start that reaches the starter writes `laeuft` and waits for no receipt.
+#[test]
+fn a_fault_waits_for_the_receipt_after_its_line_and_laeuft_does_not() {
+    QUITTUNG_GELESEN.with(|z| z.set(0));
+    let mut k = Klient {
+        spur: Spur::default(),
+    };
+    assert_eq!(
+        super::fehler_melden(&mut k, &Fehler::FortsetzungFehlt),
+        crate::meldezeile::Quittung::Da
+    );
+    assert_eq!(*k.spur.borrow(), ["zeile 66 lauf.fortsetzung_fehlt\n"]);
+    assert_eq!(QUITTUNG_GELESEN.with(std::cell::Cell::get), 1);
+    // the whole order: a fault of step 2 ends with its line and one wait for the receipt
+    QUITTUNG_GELESEN.with(|z| z.set(0));
+    let s = Attrappe {
+        datei: Err(Oeffnen::Fehlt),
+        ..Attrappe::neu(b"{}")
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Oeffnen::Fehlt.fehler());
+    assert_eq!(QUITTUNG_GELESEN.with(std::cell::Cell::get), 1);
+    // without the report nothing waits
+    QUITTUNG_GELESEN.with(|z| z.set(0));
+    let _ = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(QUITTUNG_GELESEN.with(std::cell::Cell::get), 0);
 }
 
 /// The stand-in: with or without a listener at the socket, what opening the start file gives, and the world of step 3.
 /// Each switch of the world is a field of its own, so a case names the one it changes.
 #[allow(clippy::struct_excessive_bools)]
 struct Attrappe {
-    hoerer: bool,
+    /// Step 1: a listener at the socket (`Ok`), or the refusal of the connection.
+    hoerer: Result<(), Verbindung>,
+    /// Steps 5d and 8: the folder `gespraeche` in memory.
+    gespraeche: crate::gespraech_win::tests::Welt,
     datei: Result<Option<Vec<u8>>, Oeffnen>,
     spur: Spur,
     /// `%ProgramData%` of the system, `None`: the call fails.
@@ -124,9 +175,9 @@ struct Attrappe {
     /// Steps 6d (the grants) to 8: the calls of the grants, the helpers, the places and the starter, apart from
     /// [`Attrappe::spur`].
     sitzung: Spur,
-    /// Step 6d: whether the folder grants succeed. `false` by default, so a valid start of the cases of steps 2 to 6d ends at
-    /// the grants with 69, as before they were built.
-    freigaben: bool,
+    /// Step 6d: what the folder grants give. A refusal by default, so a valid start of the cases of steps 2 to 6d ends at the
+    /// grants with 69, as before they were built.
+    freigaben: Result<(), Fehler>,
     /// Step 6d: whether the grant of window station and desktop succeeds.
     fenster: bool,
     /// Steps 7a and 7b: what starting a helper gives, by its program; a program missing here is [`super::hilfe::Ausfall::Fehlt`].
@@ -135,6 +186,8 @@ struct Attrappe {
     schein: Option<[u8; crate::schein::ZUFALL_BYTES]>,
     /// Step 8: whether the places of the system can be read.
     plaetze: bool,
+    /// Step 8: the path of the own program among the places ([`LAUF`] by default).
+    programm: &'static str,
     /// Step 8: whether the process of the starter comes into being.
     starter: bool,
     /// Step 8: the exit code of the starter, `None`: it has none.
@@ -145,6 +198,27 @@ struct Attrappe {
     heim_eintrag: bool,
     /// Step 8: the checks of the program of the search tool and of the home, apart from [`Attrappe::sitzung`].
     pruefungen: Spur,
+    /// Step 8, `pi`: the files other than the search tool that are not there ([`super::sitzung::SitzungSystem::programm_da`]).
+    fehlt: Vec<String>,
+    /// Step 8, `pi`: the sha256 of each file by its path; a path missing here has none.
+    summen: BTreeMap<String, String>,
+    /// Step 8, `pi`: what making the session folder gives.
+    anlage: super::sitzung::Anlage,
+    /// Step 8, `pi`: the entry whose making fails ([`super::sitzung::SitzungSystem::leser_anlegen`]).
+    leser_fehlt: Option<String>,
+    /// Step 8, `pi`: whether the grants with the folder of its files succeed (the first grants follow [`Attrappe::freigaben`]).
+    konfig_freigabe: bool,
+    /// Step 8, `pi`: the entries made, written and removed, apart from [`Attrappe::sitzung`]; also the wait for the mark and
+    /// the end of the starter.
+    dateien: Spur,
+    /// Step 8, `pi`: whether the mark of loading comes within its deadline.
+    marke_da: bool,
+    /// Step 8, `pi`: whether the removal of the session folder succeeds.
+    baum_weg: bool,
+    /// Steps 7b and 8 of a cloud route: the call of [`super::modellweg::AusgangSystem`] that fails, by the word of its line in
+    /// [`Attrappe::sitzung`] (`ordner`, `marke`, `ca`, `loeschen`) or by the name of its file (`zielliste.json`, `ca.crt`,
+    /// `.pem`); `None`: every call succeeds.
+    ausgang: Option<&'static str>,
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -164,7 +238,8 @@ impl Attrappe {
     /// A listener, an own start file with `text`, and a valid world of step 3.
     fn neu(text: &[u8]) -> Self {
         Attrappe {
-            hoerer: true,
+            hoerer: Ok(()),
+            gespraeche: crate::gespraech_win::tests::Welt::leer(),
             datei: Ok(Some(text.to_vec())),
             spur: Spur::default(),
             programmdaten: Some(PROGRAMMDATEN.to_owned()),
@@ -191,7 +266,7 @@ impl Attrappe {
             steuer: Spur::default(),
             dienst: true,
             sitzung: Spur::default(),
-            freigaben: false,
+            freigaben: Err(Fehler::EinschlussFehlt),
             fenster: true,
             hilfen: BTreeMap::from([
                 (RANGKERN.to_owned(), Ok(br#"{"bereit":true}"#.to_vec())),
@@ -202,18 +277,35 @@ impl Attrappe {
             ]),
             schein: Some(ZUFALL),
             plaetze: true,
+            programm: LAUF,
             starter: true,
             code: Some(0),
             such_mcp: true,
             heim_eintrag: false,
             pruefungen: Spur::default(),
+            fehlt: Vec::new(),
+            summen: BTreeMap::from([
+                (HUELLE.to_owned(), crate::gate::PI_HUELLE_SHA256.to_owned()),
+                (RECALL.to_owned(), crate::gate::PI_RECALL_SHA256.to_owned()),
+            ]),
+            anlage: super::sitzung::Anlage::Neu,
+            leser_fehlt: None,
+            konfig_freigabe: true,
+            dateien: Spur::default(),
+            marke_da: true,
+            baum_weg: true,
+            ausgang: None,
         }
+    }
+
+    fn dateien(&self) -> Vec<String> {
+        self.dateien.borrow().clone()
     }
 
     /// The world of a start that reaches the starter: the grants succeed.
     fn bis_zum_starter(text: &[u8]) -> Self {
         Attrappe {
-            freigaben: true,
+            freigaben: Ok(()),
             ..Attrappe::neu(text)
         }
     }
@@ -258,11 +350,11 @@ impl WinSystem for Attrappe {
     type Datei = Datei;
     type LaufOrdner = Halt;
 
-    fn verbinden(&self, pfad: &Path) -> Option<Klient> {
+    fn verbinden(&self, pfad: &Path) -> Result<Klient, Verbindung> {
         self.spur
             .borrow_mut()
             .push(format!("verbinden {}", pfad.display()));
-        self.hoerer.then(|| Klient {
+        self.hoerer.map(|()| Klient {
             spur: Rc::clone(&self.spur),
         })
     }
@@ -441,7 +533,7 @@ fn the_report_without_a_listener_ends_with_69_on_standard_error_only() {
         &["--meldung", sockel(), "--worker", START][..],
     ] {
         let s = Attrappe {
-            hoerer: false,
+            hoerer: Err(Verbindung::Os(10061)),
             ..Attrappe::neu(b"{}")
         };
         let f = lauf(&s, &os(args), ["PATH"]);
@@ -449,11 +541,100 @@ fn the_report_without_a_listener_ends_with_69_on_standard_error_only() {
         assert_eq!(f.exitcode(), 69);
         assert_eq!(
             f.zeile(),
-            "lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich\n"
+            "lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich (schritt=1.meldung.os, os=10061)\n"
         );
         // no line anywhere but standard error, and the start file is never opened
         assert_eq!(s.spur(), [format!("verbinden {}", sockel())], "{args:?}");
     }
+}
+
+/// Every refusal of the connection of step 1 with its fixed line: the code and the reason stay, the word of the cause follows,
+/// with the number only for an error number of the system. The line holds no path, no SID and no name.
+const VERBINDUNG_ZEILEN: [(Verbindung, &str); 9] = [
+    (Verbindung::Form, " (schritt=1.meldung.form)"),
+    (
+        Verbindung::ElternordnerFremd,
+        " (schritt=1.meldung.elternordner_fremd)",
+    ),
+    (
+        Verbindung::ElternordnerOffen,
+        " (schritt=1.meldung.elternordner_offen)",
+    ),
+    (
+        Verbindung::ElternordnerUmgelenkt,
+        " (schritt=1.meldung.elternordner_umgelenkt)",
+    ),
+    (
+        Verbindung::ElternordnerFehlt,
+        " (schritt=1.meldung.elternordner_fehlt)",
+    ),
+    (
+        Verbindung::ElternordnerArt,
+        " (schritt=1.meldung.elternordner_art)",
+    ),
+    // Winsock without its provider (no `SystemRoot` in the environment): WSAEPROVIDERFAILEDINIT
+    (Verbindung::Os(10106), " (schritt=1.meldung.os, os=10106)"),
+    (Verbindung::Os(10013), " (schritt=1.meldung.os, os=10013)"),
+    (Verbindung::Sonst, " (schritt=1.meldung.sonst)"),
+];
+
+#[test]
+fn every_refusal_of_the_report_names_its_word_and_ends_with_69() {
+    for (art, anhang) in VERBINDUNG_ZEILEN {
+        let s = Attrappe {
+            hoerer: Err(art),
+            ..Attrappe::neu(b"{}")
+        };
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, Fehler::MeldungFehlt, "{art:?}");
+        assert_eq!(f.exitcode(), 69, "{art:?}");
+        let zeile = format!("lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich{anhang}\n");
+        assert_eq!(f.zeile(), zeile, "{art:?}");
+        assert!(zeile.is_ascii() && zeile.len() <= 200, "{art:?}");
+        assert!(!zeile.contains('\\') && !zeile.contains("S-1-"), "{art:?}");
+        // the start file is never opened after a refused connection
+        assert_eq!(s.spur(), [format!("verbinden {}", sockel())], "{art:?}");
+    }
+    // counter probe: with a listener step 1 passes and the start goes on to the start file
+    let s = Attrappe::neu(b"{}");
+    let _ = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(
+        s.spur().get(..2),
+        Some(
+            &[
+                format!("verbinden {}", sockel()),
+                format!("oeffnen {START}")
+            ][..]
+        )
+    );
+}
+
+#[test]
+fn every_error_of_winsys_maps_to_one_word_and_a_number_only_from_the_system() {
+    use winsys::Fehler as W;
+    let soll = [
+        (W::Form, Verbindung::Form),
+        (W::Fremd, Verbindung::ElternordnerFremd),
+        (W::Offen, Verbindung::ElternordnerOffen),
+        (W::Umgelenkt, Verbindung::ElternordnerUmgelenkt),
+        (W::Fehlt, Verbindung::ElternordnerFehlt),
+        (W::Art, Verbindung::ElternordnerArt),
+        (W::Os(10106), Verbindung::Os(10106)),
+        (W::Os(10061), Verbindung::Os(10061)),
+        (W::Os(5), Verbindung::Os(5)),
+        (W::Os(-1), Verbindung::Sonst),
+        (W::System, Verbindung::Sonst),
+        (W::Volume, Verbindung::Sonst),
+        (W::Frist, Verbindung::Sonst),
+    ];
+    for (w, v) in soll {
+        assert_eq!(Verbindung::von(w), v, "{w:?}");
+    }
+    // counter probe: the number 10106 reaches the line unchanged
+    assert_eq!(
+        Verbindung::von(W::Os(10106)).fehler().zeile(),
+        "lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich (schritt=1.meldung.os, os=10106)\n"
+    );
 }
 
 #[test]
@@ -1002,9 +1183,10 @@ fn without_worker_a_valid_start_passes_steps_4_to_4b_and_reads_no_list() {
         let f = lauf(&s, &os(&[START]), ["PATH"]);
         assert_eq!(f, Fehler::EinschlussFehlt);
         assert_eq!(f.exitcode(), 69);
+        // the grants of 6d refuse (the default of the stand-in); the cause follows the line of contract 1
         assert_eq!(
             f.zeile(),
-            "lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n"
+            "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe)\n"
         );
         assert_eq!(
             s.spur(),
@@ -1839,9 +2021,10 @@ mod schritt_6a {
             let f = g.fehler();
             assert_eq!(f, Fehler::EinschlussFehlt, "{g:?}");
             assert_eq!(f.exitcode(), 69);
+            // the line of contract 1, then the cause (decision of the orchestrator, 11.12.2026)
             assert_eq!(
                 f.zeile(),
-                "lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n"
+                "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6a.einschlussdatei)\n"
             );
         }
         let mut s = System6a::mit(&[r"C:\Users"], &[PROGRAMM]);
@@ -2071,6 +2254,209 @@ impl crate::arbeitsordner_win::ArbeitsordnerSystem for Attrappe {
     fn schluessel(&self, griff: &String) -> Option<String> {
         self.spur.borrow_mut().push("schluessel".to_owned());
         crate::datenordner::endpfad(griff).and_then(|p| winsys::ordner_schluessel(p).ok())
+    }
+}
+
+// ---- Steps 5d and 8: the conversation ---------------------------------------------------------------------------------------
+
+impl crate::gespraech_win::GespraechSystem for Attrappe {
+    type GespraechOrdner = String;
+
+    fn gespraech_ordner(&self, pfad: &Path) -> Result<String, Oeffnen> {
+        self.gespraeche.gespraech_ordner(pfad)
+    }
+
+    fn gespraech_datei(&self, pfad: &Path) -> Option<Vec<u8>> {
+        self.gespraeche.gespraech_datei(pfad)
+    }
+
+    fn gespraech_frei(&self, pfad: &Path) -> bool {
+        self.gespraeche.gespraech_frei(pfad)
+    }
+
+    fn gespraech_ordner_neu(&self, pfad: &Path) -> Result<(), crate::gespraech_win::Anlegen> {
+        self.gespraeche.gespraech_ordner_neu(pfad)
+    }
+
+    fn gespraech_datei_neu(
+        &self,
+        pfad: &Path,
+        inhalt: &[u8],
+    ) -> Result<(), crate::gespraech_win::Anlegen> {
+        self.gespraeche.gespraech_datei_neu(pfad, inhalt)
+    }
+
+    fn gespraech_umbenennen(
+        &self,
+        ordner: &String,
+        alt: &Path,
+        neu: &str,
+    ) -> Result<(), crate::gespraech_win::Umbenennen> {
+        self.gespraeche.gespraech_umbenennen(ordner, alt, neu)
+    }
+}
+
+/// `gespraeche` of the own configuration of the tests.
+const GESPRAECHE: &str = crate::gespraech_win::tests::GESPRAECHE;
+
+/// A start of version 2 of `harness` (session `s-1`), `fortsetzung_von` as JSON text.
+fn start_f2(harness: &str, fortsetzung_von: &str) -> Vec<u8> {
+    format!(
+        r#"{{"fassung":2,"sitzung":"s-1","fortsetzung_von":{fortsetzung_von},"harness":"{harness}","modell":"qwen3:8b","route":"lokal-beispiel","kunde":"k-beispiel","arbeitsordner":"C:\\heim\\beispiel\\arbeit","effort":null,"name":null}}"#
+    )
+    .into_bytes()
+}
+
+/// The bytes of `gespraech.json` of the stand-in at `pfad`.
+fn gespraech_text(s: &Attrappe, pfad: &str) -> String {
+    match s.gespraeche.eintrag(pfad) {
+        Some(crate::gespraech_win::tests::Eintrag::Datei(Some(b))) => {
+            String::from_utf8(b).expect("text")
+        }
+        x => panic!("no file at {pfad}: {x:?}"),
+    }
+}
+
+/// A valid start makes its conversation in step 8 after the places and before the starter: `gespraeche` (missing before),
+/// `gespraeche\s-1` with `gespraech.json` without a key, and for version 2 the empty folder `zustand`. A second run of the same
+/// session then ends in step 5d.6 with 73, before any helper; the line of the fault goes to the service.
+#[test]
+fn a_valid_start_makes_its_conversation_and_a_second_run_ends_in_step_5d_6() {
+    for (text, zustand) in [(opencode(), false), (start_f2("opencode", "null"), true)] {
+        let s = Attrappe::bis_zum_starter(&text);
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        let ordner = format!(r"{GESPRAECHE}\s-1");
+        let inhalt = gespraech_text(&s, &format!(r"{ordner}\gespraech.json"));
+        assert!(inhalt.contains(r#""harness":"opencode","#), "{inhalt}");
+        assert!(inhalt.ends_with("\"kennung\":null}\n"), "{inhalt}");
+        assert_eq!(
+            s.gespraeche
+                .eintrag(&format!(r"{ordner}\zustand"))
+                .is_some(),
+            zustand
+        );
+        let anzahl = s.sitzung().len();
+        let fehler = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(
+            (fehler.exitcode(), fehler.code()),
+            (73, "lauf.sitzung_belegt")
+        );
+        assert_eq!(
+            s.sitzung().len(),
+            anzahl,
+            "no helper and no grant in the second run"
+        );
+        assert!(
+            s.spur()
+                .contains(&"zeile 73 lauf.sitzung_belegt\n".to_owned())
+        );
+    }
+}
+
+/// A start that ends before step 8 makes no conversation: a refused grant (69) leaves `gespraeche` as it was.
+#[test]
+fn a_start_that_ends_before_step_8_makes_no_conversation() {
+    let s = Attrappe::neu(&opencode());
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(s.gespraeche.eintrag(GESPRAECHE), None);
+    assert_eq!(s.gespraeche.spur(), [format!("ordner {GESPRAECHE}")]);
+}
+
+/// Under Windows a continuation ends in step 5d.1 with 69 `lauf.fortsetzung_unmoeglich` for every harness with a form: after
+/// the mark of step 5b, before step 6a and before any helper, without a look at `gespraeche`, also when a conversation of the
+/// predecessor lies there. Nothing is renamed.
+#[test]
+fn a_continuation_ends_in_step_5d_1_after_the_mark_and_before_6a() {
+    for harness in ["opencode", "pi"] {
+        let s = Attrappe::bis_zum_starter(&start_f2(harness, r#""s-0""#));
+        s.gespraeche.setzen(
+            GESPRAECHE,
+            crate::gespraech_win::tests::Eintrag::Ordner(Ok(())),
+        );
+        s.gespraeche.vorgaenger(
+            "s-0",
+            br#"{"fassung":1,"harness":"pi","arbeitsordner":"C:\\heim\\beispiel\\arbeit","route":"lokal-beispiel","kunde":"k-beispiel","kennung":"6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"}"#,
+        );
+        let f = lauf(&s, &os(&[START]), ["PATH"]);
+        assert_eq!(
+            (f.exitcode(), f.code()),
+            (69, "lauf.fortsetzung_unmoeglich"),
+            "{harness}"
+        );
+        let spur = s.spur();
+        assert!(spur.contains(&"marke".to_owned()), "{harness} {spur:?}");
+        assert!(
+            !spur.contains(&"einschluss".to_owned()),
+            "{harness} {spur:?}"
+        );
+        assert_eq!(s.sitzung(), Vec::<String>::new(), "{harness}");
+        assert_eq!(s.gespraeche.spur(), Vec::<String>::new(), "{harness}");
+    }
+}
+
+/// When the process of the starter does not come into being, a conversation that step 8 renamed goes back to the predecessor;
+/// after a starter that ran (with or without a code) it stays with the new session.
+#[test]
+fn a_renamed_conversation_goes_back_only_when_the_starter_does_not_start() {
+    use crate::gespraech_win::tests::Eintrag;
+    for (starter, code, zurueck) in [
+        (false, Some(0), true),
+        (true, Some(3), false),
+        (true, None, false),
+    ] {
+        let s = Attrappe {
+            starter,
+            code,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        s.gespraeche.setzen(GESPRAECHE, Eintrag::Ordner(Ok(())));
+        s.gespraeche
+            .setzen(&format!(r"{GESPRAECHE}\s-1"), Eintrag::Ordner(Ok(())));
+        let z = super::Zurueck {
+            gespraeche: std::path::PathBuf::from(GESPRAECHE),
+            neu: "s-1".to_owned(),
+            alt: "s-0".to_owned(),
+        };
+        let (ende, _) = super::uebergeben_oder_zurueck(
+            &s,
+            &["kind.exe".to_owned()],
+            Path::new(ARBEIT),
+            &[],
+            None::<Klient>,
+            None::<super::uebergabe::Ladeprobe<'_, SteuerWeg>>,
+            Some(&z),
+        );
+        assert_eq!(matches!(ende, Ende::Fehler(Fehler::HarnessFehlt)), !starter);
+        assert_eq!(
+            s.gespraeche
+                .eintrag(&format!(r"{GESPRAECHE}\s-0"))
+                .is_some(),
+            zurueck,
+            "{starter} {code:?}"
+        );
+        assert_eq!(
+            s.gespraeche
+                .eintrag(&format!(r"{GESPRAECHE}\s-1"))
+                .is_some(),
+            !zurueck
+        );
+        // without a renamed conversation nothing is touched
+        let s = Attrappe {
+            starter,
+            code,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        let _ = super::uebergeben_oder_zurueck(
+            &s,
+            &["kind.exe".to_owned()],
+            Path::new(ARBEIT),
+            &[],
+            None::<Klient>,
+            None::<super::uebergabe::Ladeprobe<'_, SteuerWeg>>,
+            None,
+        );
+        assert_eq!(s.gespraeche.spur(), Vec::<String>::new());
     }
 }
 
@@ -2600,6 +2986,9 @@ const SYSTEM: &str = r"C:\Windows";
 const AC_ORDNER: &str =
     r"C:\Users\beispiel\AppData\Local\Packages\wb.0123456789abcdef0123456789abcdef\AC";
 const LOKAL: &str = r"C:\Users\beispiel\AppData\Local";
+/// The own program of the stand-in and the folder of the delivered rg of its product folder.
+const LAUF: &str = r"C:\Programme\Werkbank\bin\werkbank-lauf.exe";
+const RG: &str = r"C:\Programme\Werkbank\lib\rg";
 
 /// A helper of the stand-in that runs: when it is dropped, it writes `<program> zu` into [`Attrappe::sitzung`].
 struct Hilfe(Spur, String);
@@ -2629,6 +3018,7 @@ impl super::hilfe::HilfeSystem for Attrappe {
         programm: &Path,
         args: &[String],
         umgebung: &[(String, String)],
+        eingabe: Option<&[u8]>,
         _frist: std::time::Duration,
     ) -> Result<(Hilfe, Vec<u8>), super::hilfe::Ausfall> {
         let programm = programm.display().to_string();
@@ -2639,8 +3029,14 @@ impl super::hilfe::HilfeSystem for Attrappe {
             t.push_str(w);
             t
         });
+        // the standard input names the bytes of the CA only by what they are, never by their content
+        let eingabe = match eingabe {
+            None => String::new(),
+            Some(CA_SCHLUESSEL) => " eingabe=schluessel".to_owned(),
+            Some(b) => format!(" eingabe={} bytes", b.len()),
+        };
         self.sitzung.borrow_mut().push(format!(
-            "hilfe {programm} {} {}{umgebung}",
+            "hilfe {programm} {} {}{umgebung}{eingabe}",
             args.join(" "),
             self.ordner()
         ));
@@ -2657,19 +3053,105 @@ impl super::hilfe::HilfeSystem for Attrappe {
     }
 }
 
+/// The bytes of the CA of the stand-in: no key material, and never written into a line of [`Attrappe::sitzung`].
+const CA_SCHLUESSEL: &[u8] = b"schluessel der attrappe";
+const CA_ZERTIFIKAT: &[u8] = b"zertifikat der attrappe";
+
+impl super::modellweg::AusgangSystem for Attrappe {
+    fn ca_erzeugen(&self, hosts: &[&str], sitzung: &str) -> Option<super::modellweg::Ca> {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("ca {} {sitzung}", hosts.join(",")));
+        (self.ausgang != Some("ca")).then(|| super::modellweg::Ca {
+            schluessel: CA_SCHLUESSEL.to_vec(),
+            zertifikat: CA_ZERTIFIKAT.to_vec(),
+        })
+    }
+
+    fn ordner_anlegen(&self, pfad: &Path) -> bool {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("ordner {}", pfad.display()));
+        self.ausgang != Some("ordner")
+    }
+
+    fn datei_anlegen(&self, pfad: &Path, inhalt: &[u8], leser: Option<&str>) -> bool {
+        let pfad = pfad.display().to_string();
+        // the line names the bytes of the CA only by what they are, never by their content
+        let art = match inhalt {
+            CA_SCHLUESSEL => "schluessel".to_owned(),
+            CA_ZERTIFIKAT => "zertifikat".to_owned(),
+            _ => format!("{} bytes", inhalt.len()),
+        };
+        self.sitzung
+            .borrow_mut()
+            .push(format!("datei {pfad} {} {art}", leser.unwrap_or("-")));
+        !self.ausgang.is_some_and(|f| pfad.ends_with(f))
+    }
+
+    fn datei_loeschen(&self, pfad: &Path) -> bool {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("loeschen {}", pfad.display()));
+        self.ausgang != Some("loeschen")
+    }
+
+    type Marke = ();
+
+    fn marke_anlegen(&self, pfad: &Path) -> Option<()> {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("marke {}", pfad.display()));
+        (self.ausgang != Some("marke")).then_some(())
+    }
+
+    fn ordner_loeschen(&self, pfad: &Path) -> bool {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("ordner-weg {}", pfad.display()));
+        true
+    }
+
+    /// The folder of the sessions is empty: no session of an earlier start is left.
+    fn eintraege(&self, pfad: &Path) -> Option<Vec<String>> {
+        self.sitzung
+            .borrow_mut()
+            .push(format!("eintraege {}", pfad.display()));
+        Some(Vec::new())
+    }
+}
+
 impl super::sitzung::SitzungSystem for Attrappe {
-    fn ordner_freigeben(&self, sid: &str, arbeitsordner: &Path, programmordner: &[&Path]) -> bool {
-        let programme: Vec<String> = programmordner
-            .iter()
-            .map(|p| p.display().to_string())
-            .collect();
+    fn ordner_freigeben(
+        &self,
+        sid: &str,
+        arbeitsordner: &Path,
+        programmordner: &[&Path],
+        leseordner: &[&Path],
+    ) -> Result<(), Fehler> {
+        let liste = |o: &[&Path]| {
+            o.iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join("|")
+        };
+        // the reading folders only when there are some (step 8 of `pi` and `opencode`), so the line of step 6d stays
+        let lesen = if leseordner.is_empty() {
+            String::new()
+        } else {
+            format!(" lesen={}", liste(leseordner))
+        };
         self.sitzung.borrow_mut().push(format!(
-            "freigaben {sid} {} {} {}",
+            "freigaben {sid} {} {}{lesen} {}",
             arbeitsordner.display(),
-            programme.join("|"),
+            liste(programmordner),
             self.ordner()
         ));
-        self.freigaben
+        // `konfig` as a reading folder: written like the work folder; `konfig_freigabe` makes that write fail
+        if !self.konfig_freigabe && leseordner.iter().any(|p| *p == Path::new(KONFIG_T)) {
+            return Err(Fehler::EinschlussFehlt);
+        }
+        self.freigaben.clone()
     }
 
     fn fenster_freigeben(&self, sid: &str) -> bool {
@@ -2683,14 +3165,18 @@ impl super::sitzung::SitzungSystem for Attrappe {
             system: SYSTEM.to_owned(),
             container: AC_ORDNER.to_owned(),
             lokal: LOKAL.to_owned(),
+            programm: self.programm.to_owned(),
         })
     }
 
     fn programm_da(&self, pfad: &Path) -> bool {
-        self.pruefungen
-            .borrow_mut()
-            .push(format!("programm {}", pfad.display()));
-        self.such_mcp
+        let p = pfad.display().to_string();
+        self.pruefungen.borrow_mut().push(format!("programm {p}"));
+        if p == SUCH_MCP {
+            self.such_mcp
+        } else {
+            !self.fehlt.contains(&p)
+        }
     }
 
     fn eintrag_da(&self, pfad: &Path) -> bool {
@@ -2699,7 +3185,78 @@ impl super::sitzung::SitzungSystem for Attrappe {
             .push(format!("eintrag {}", pfad.display()));
         self.heim_eintrag
     }
+
+    fn summe(&self, pfad: &Path) -> Option<String> {
+        let p = pfad.display().to_string();
+        self.pruefungen.borrow_mut().push(format!("summe {p}"));
+        self.summen.get(&p).cloned()
+    }
+
+    /// A folder that the exit of step 7b made at the same path ([`super::modellweg::AusgangSystem::ordner_anlegen`]) stands
+    /// already, as on the disk.
+    fn sitzungsordner_anlegen(&self, pfad: &Path) -> super::sitzung::Anlage {
+        let p = pfad.display().to_string();
+        self.dateien
+            .borrow_mut()
+            .push(format!("sitzungsordner {p}"));
+        if self.sitzung.borrow().contains(&format!("ordner {p}")) {
+            return super::sitzung::Anlage::Besteht;
+        }
+        self.anlage
+    }
+
+    fn leser_anlegen(&self, pfad: &Path, sid: &str, inhalt: Option<&[u8]>) -> bool {
+        let p = pfad.display().to_string();
+        let was = inhalt.map_or_else(
+            || "ordner".to_owned(),
+            |b| String::from_utf8_lossy(b).into_owned(),
+        );
+        self.dateien
+            .borrow_mut()
+            .push(format!("leser {p} {sid} {was}"));
+        self.leser_fehlt.as_deref() != Some(p.as_str())
+    }
+
+    fn konfig_anlegen(&self, pfad: &Path, sid: &str) -> bool {
+        let p = pfad.display().to_string();
+        self.dateien.borrow_mut().push(format!("konfig {p} {sid}"));
+        self.leser_fehlt.as_deref() != Some(p.as_str())
+    }
+
+    /// Writes the removal with the number of entries of [`Attrappe::sitzung`] so far, so a case sees whether it came after the
+    /// end of the starter.
+    fn entfernen(&self, pfad: &Path) {
+        let n = self.sitzung.borrow().len();
+        self.dateien
+            .borrow_mut()
+            .push(format!("entfernen {} nach {n}", pfad.display()));
+    }
+
+    /// Writes the removal of the tree like [`Self::entfernen`].
+    fn sitzung_entfernen(&self, pfad: &Path) -> bool {
+        let n = self.sitzung.borrow().len();
+        self.dateien
+            .borrow_mut()
+            .push(format!("baum {} nach {n}", pfad.display()));
+        self.baum_weg
+    }
+
+    /// Writes the line of a session folder that stays like [`Self::entfernen`].
+    fn rest_melden(&self, pfad: &Path) {
+        let n = self.sitzung.borrow().len();
+        self.dateien
+            .borrow_mut()
+            .push(format!("rest {} nach {n}", pfad.display()));
+    }
 }
+
+/// The product folder of the test: two parents above `programme.kind` of [`konfig_text`].
+const HUELLE: &str = r"C:\Programme\lib\gate\pi\wb-gate.js";
+const RECALL: &str = r"C:\Programme\lib\brain\pi\wb-recall.js";
+const GATE: &str = r"C:\Programme\bin\wb-gate.exe";
+/// The session folder of `pi` of the test and the folder of its files.
+const SITZUNG_T: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen\s-1";
+const KONFIG_T: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen\s-1\konfig";
 
 impl super::uebergabe::StarterSystem for Attrappe {
     type Starter = ();
@@ -2725,6 +3282,28 @@ impl super::uebergabe::StarterSystem for Attrappe {
         self.sitzung.borrow_mut().push("warten".to_owned());
         self.code
     }
+
+    fn marke_abwarten(&self, pfad: &Path, wert: &str, frist: std::time::Duration) -> bool {
+        self.dateien.borrow_mut().push(format!(
+            "marke {} {wert} {}s",
+            pfad.display(),
+            frist.as_secs()
+        ));
+        self.marke_da
+    }
+
+    fn starter_beenden(&self, (): &mut ()) {
+        self.dateien.borrow_mut().push("starter beenden".to_owned());
+    }
+}
+
+/// The wait for the mark of loading of `pi` in the temp folder of the container, with the randomness of the stand-in.
+/// A case of the checks of step 8: its name and how it changes the test double.
+type Fall<'a> = (&'a str, &'a dyn Fn(&mut Attrappe));
+
+fn marke_soll() -> String {
+    let wert = "a".repeat(32);
+    format!(r"marke {AC_ORDNER}\Temp\wb-gate-{wert} {wert} 10s")
 }
 
 fn opencode() -> Vec<u8> {
@@ -2739,6 +3318,39 @@ fn such_ruf() -> String {
     )
 }
 
+/// The session folder of a start of the test below `sitzungen` of the own configuration.
+/// The folder of the exit of a cloud route, next to the session folder [`SITZUNG_T`] of the harness.
+const SITZUNGSORDNER: &str =
+    r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen\s-1+ausgang";
+/// The folder of the sessions of the own configuration.
+const SITZUNGEN: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen";
+
+/// The removal of the folder of the exit [`SITZUNGSORDNER`]: its files, the mark last, then the folder.
+fn raeumen_ruf() -> Vec<String> {
+    [
+        format!(r"loeschen {SITZUNGSORDNER}\ca.crt"),
+        format!(r"loeschen {SITZUNGSORDNER}\zielliste.json"),
+        format!(r"loeschen {SITZUNGSORDNER}\lauf.marke"),
+        format!("ordner-weg {SITZUNGSORDNER}"),
+    ]
+    .to_vec()
+}
+
+/// The target list of the cloud route of the test (`ca_zulassung` of the own configuration of the test is `offen`).
+fn zielliste_soll() -> String {
+    let einst = einstellungen::lesen(EINST.as_bytes()).expect("settings of the test");
+    let route = einst.route("cloud-beispiel").expect("route of the test");
+    crate::ziele::text(&crate::ziele::ziele(route), "offen")
+}
+
+/// The call of the exit of a cloud start of the test, with the ticket of the run in its environment and never in its argv.
+fn ausgang_ruf() -> String {
+    format!(
+        r"hilfe {MODELLWEG} --betriebsart kopf-einsetzen --sitzung s-1 --route cloud-beispiel --protokoll C:\heim\beispiel\AppData\Local\agent-workbench\protokoll --zielliste {SITZUNGSORDNER}\zielliste.json --ca-schluessel - --ca-zertifikat {SITZUNGSORDNER}\ca.crt ordner=zu mit WB_MODELLWEG_SCHEIN={} eingabe=schluessel",
+        schein()
+    )
+}
+
 /// The call of the model path of a local start of the test, with the ticket of the run in its environment.
 fn modellweg_ruf() -> String {
     format!(
@@ -2749,6 +3361,12 @@ fn modellweg_ruf() -> String {
 
 fn freigaben_ruf(programme: &str) -> String {
     format!("freigaben {AC_SID} {ARBEIT} {programme} ordner=offen")
+}
+
+/// The second grants of `pi` and `opencode` in step 8, with `konfig` as a reading folder, written like the work folder and never
+/// checked like a program folder: after the end of the grants of step 6d, so the folder of the person of step 3 is already closed.
+fn freigaben_ruf_konfig() -> String {
+    format!("freigaben {AC_SID} {ARBEIT} {ARBEIT_PROGRAMM} lesen={KONFIG_T} ordner=zu")
 }
 
 /// The argv of the starter of an `opencode` start of the test: the form `geerbt` with the name of 6d, the working folder, the
@@ -2772,7 +3390,9 @@ fn such_soll() -> Vec<String> {
     vec![SUCH_MCP.to_owned(), "--socket".to_owned(), pipe_soll()]
 }
 
-/// The environment of the starter of an `opencode` start of the test, sorted as the stand-in writes it.
+/// The environment of the starter of an `opencode` start of the test, sorted as the stand-in writes it: the environment of
+/// [`super::uebergabe::umgebung`], whose `PATH` begins with the folder [`RG`] of the delivered rg of the own installation
+/// (contract 1, "Suchprogramm rg unter Windows").
 fn umgebung_soll(programme: &[String]) -> String {
     let mut v: Vec<String> = super::uebergabe::umgebung(
         "opencode",
@@ -2781,13 +3401,15 @@ fn umgebung_soll(programme: &[String]) -> String {
             container: AC_ORDNER,
             lokal: LOKAL,
             programmordner: programme,
+            rg: RG,
         },
         40001,
         "qwen3:8b",
         None,
-        None,
+        Some(KONFIG_T),
         Some(&such_soll()),
         &schein(),
+        None,
     )
     .expect("value of the test")
     .into_iter()
@@ -2819,6 +3441,7 @@ fn a_valid_start_runs_6d_7a_7b_and_8_in_order_and_ends_with_the_code_of_the_agen
             such_ruf(),
             modellweg_ruf(),
             format!("plaetze {AC_SID}"),
+            freigaben_ruf_konfig(),
             format!(
                 "starter {} in {ARBEIT} mit {}",
                 starter_argv_soll(),
@@ -2840,7 +3463,12 @@ fn a_valid_start_runs_6d_7a_7b_and_8_in_order_and_ends_with_the_code_of_the_agen
     // one ticket of the run, drawn once: the same value for the model path and the harness, never in an argv
     let sitzung = s.sitzung();
     assert!(sitzung[3].ends_with(&format!(" mit WB_MODELLWEG_SCHEIN={}", schein())));
-    assert!(sitzung[5].contains(&format!("OPENAI_API_KEY={};;", schein())));
+    assert!(sitzung[6].contains(&format!("OPENAI_API_KEY={};;", schein())));
+    // the folder of configuration of opencode in `konfig`, removed after the end of the starter
+    assert_eq!(
+        s.dateien(),
+        mit(opencode_dateien_soll(), &opencode_raeumen_soll(8))
+    );
     assert!(!starter_argv_soll().contains(&schein()));
 }
 
@@ -2868,7 +3496,7 @@ fn the_exit_code_of_the_starter_is_the_end_of_the_program() {
 #[test]
 fn a_refused_grant_ends_with_69_before_any_helper() {
     let s = Attrappe {
-        freigaben: false,
+        freigaben: Err(Fehler::EinschlussFehlt),
         ..Attrappe::bis_zum_starter(&opencode())
     };
     let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
@@ -2877,6 +3505,18 @@ fn a_refused_grant_ends_with_69_before_any_helper() {
     assert_eq!(
         s.spur().last().map(String::as_str),
         Some("zeile 69 lauf.einschluss_fehlt\n")
+    );
+    // a program folder the container may not use: its own code, before the window grant
+    let s = Attrappe {
+        freigaben: Err(Fehler::ProgrammordnerGesperrt),
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::ProgrammordnerGesperrt);
+    assert_eq!(s.sitzung(), [freigaben_ruf(ARBEIT_PROGRAMM)]);
+    assert_eq!(
+        s.spur().last().map(String::as_str),
+        Some("zeile 69 lauf.programmordner_gesperrt\n")
     );
     let s = Attrappe {
         fenster: false,
@@ -2898,6 +3538,7 @@ fn a_refused_grant_ends_with_69_before_any_helper() {
 
 /// Every refusal of steps 7a to 8 ends with its code; a helper started before it ends with it, and no starter starts.
 #[test]
+#[allow(clippy::too_many_lines)] // one table of every refusal of 7a to 8, in the order of the steps
 fn every_refusal_of_steps_7a_to_8_has_its_code_and_ends_the_helpers() {
     use super::hilfe::Ausfall;
     let rangkern_zu = format!("{RANGKERN} zu");
@@ -2972,16 +3613,94 @@ fn every_refusal_of_steps_7a_to_8_has_its_code_and_ends_the_helpers() {
         Fehler::EinschlussFehlt,
         &[such_ruf(), rangkern_zu.clone()],
     );
-    // 7b: a cloud route has no model path under Windows (the exit is not built); no model path starts
+    // 7b of a cloud route: every fault of the exit is 69; the exit ends with its job, the session folder goes, and no model path
+    // of another mode starts (no fallback); the key is in no file
+    let such_cloud = such_ruf().replace("lokal-beispiel", "cloud-beispiel");
+    let vor_dem_zertifikat = [
+        such_cloud.clone(),
+        format!("eintraege {SITZUNGEN}"),
+        format!(r"ordner {SITZUNGSORDNER}"),
+        format!(r"marke {SITZUNGSORDNER}\lauf.marke"),
+        format!(
+            r"datei {SITZUNGSORDNER}\zielliste.json - {} bytes",
+            zielliste_soll().len()
+        ),
+        "ca api.cloud.example,telemetry.cloud.example s-1".to_owned(),
+    ];
+    let zertifikat = format!(r"datei {SITZUNGSORDNER}\ca.crt - zertifikat");
+    for (fehlt, rest) in [
+        ("ordner", vor_dem_zertifikat[..3].to_vec()),
+        (
+            "marke",
+            mit(
+                vor_dem_zertifikat[..4].to_vec(),
+                &[format!("ordner-weg {SITZUNGSORDNER}")],
+            ),
+        ),
+        (
+            "zielliste.json",
+            mit(vor_dem_zertifikat[..5].to_vec(), &raeumen_ruf()),
+        ),
+        ("ca", mit(vor_dem_zertifikat.to_vec(), &raeumen_ruf())),
+        (
+            "ca.crt",
+            mit(
+                mit(
+                    vor_dem_zertifikat.to_vec(),
+                    std::slice::from_ref(&zertifikat),
+                ),
+                &raeumen_ruf(),
+            ),
+        ),
+    ] {
+        let mut rest = rest;
+        rest.push(rangkern_zu.clone());
+        fall(
+            &|s: &mut Attrappe| s.ausgang = Some(fehlt),
+            copilot(),
+            Fehler::EinschlussFehlt,
+            &rest,
+        );
+    }
+    // 7b of a cloud route without a fault: the exit runs with its port and its key; step 8 then ends for a harness without a
+    // program in the configuration, the exit ends, its session folder goes, and the search process ends last
+    let mut rest = mit(
+        vor_dem_zertifikat.to_vec(),
+        &[zertifikat.clone(), ausgang_ruf(), modellweg_zu.clone()],
+    );
+    rest.extend(raeumen_ruf());
+    rest.push(rangkern_zu.clone());
     fall(
         &|_: &mut Attrappe| {},
         copilot(),
-        Fehler::EinschlussFehlt,
-        &[
-            such_ruf().replace("lokal-beispiel", "cloud-beispiel"),
-            rangkern_zu.clone(),
-        ],
+        Fehler::HarnessFehlt,
+        &rest,
     );
+    // 7b of a cloud route: the exit does not become ready; the session folder goes all the same
+    for weg in [
+        Err(Ausfall::Fehlt),
+        Err(Ausfall::NichtBereit),
+        Ok(br#"{"bereit":true}"#.to_vec()),
+    ] {
+        let mut rest = mit(
+            vor_dem_zertifikat.to_vec(),
+            &[zertifikat.clone(), ausgang_ruf()],
+        );
+        // a ready line without a port: the exit ends with the fault inside 7b
+        if weg.is_ok() {
+            rest.push(modellweg_zu.clone());
+        }
+        rest.extend(raeumen_ruf());
+        rest.push(rangkern_zu.clone());
+        fall(
+            &|s: &mut Attrappe| {
+                s.hilfen.insert(MODELLWEG.to_owned(), weg.clone());
+            },
+            copilot(),
+            Fehler::EinschlussFehlt,
+            &rest,
+        );
+    }
     let bis_8 = [such_ruf(), modellweg_ruf(), format!("plaetze {AC_SID}")];
     // 8: the places cannot be read
     fall(
@@ -2990,12 +3709,12 @@ fn every_refusal_of_steps_7a_to_8_has_its_code_and_ends_the_helpers() {
         Fehler::EinschlussFehlt,
         &mit(bis_8.to_vec(), &[modellweg_zu.clone(), rangkern_zu.clone()]),
     );
-    // 8: pi has no place for its provider file under Windows yet
+    // 8: pi without the gate program of the product ends before the places
     fall(
-        &|_: &mut Attrappe| {},
+        &|s: &mut Attrappe| s.fehlt.push(GATE.to_owned()),
         pi(),
         Fehler::HarnessFehlt,
-        &mit(bis_8.to_vec(), &[modellweg_zu, rangkern_zu]),
+        &[such_ruf(), modellweg_ruf(), modellweg_zu, rangkern_zu],
     );
 }
 
@@ -3041,15 +3760,89 @@ fn the_grants_name_the_sid_the_working_folder_and_every_program_folder() {
     );
     let programme = [ARBEIT_PROGRAMM.to_owned(), zweiter.to_owned()];
     assert!(
-        sitzung[5].ends_with(&format!(" mit {}", umgebung_soll(&programme))),
+        sitzung[6].ends_with(&format!(" mit {}", umgebung_soll(&programme))),
         "{sitzung:?}"
     );
     assert!(
-        sitzung[5].contains(&format!(
-            r"PATH={ARBEIT_PROGRAMM};{zweiter};C:\Windows\System32;"
+        sitzung[6].contains(&format!(
+            r"PATH={RG};{ARBEIT_PROGRAMM};{zweiter};C:\Windows\System32;"
         )),
         "{sitzung:?}"
     );
+}
+
+/// OPEN 59 of contract `paket` (contract 1, "Suchprogramm rg unter Windows"): `PATH` of the agent starts with the folder
+/// `lib\rg` of the product folder of the own program, before every program folder of the enclosure file, so a harness that
+/// calls `rg` by its bare name finds the delivered `rg.exe`. The product folder follows the own program path of the system,
+/// never the environment: the call names `PATH` in the own environment, and the folder still comes from the program path.
+/// Counter-check: without the folder in the field `rg` of the places `PATH` starts with the program folder and the case is red.
+#[test]
+fn the_path_of_the_agent_starts_with_the_rg_folder_of_the_own_installation() {
+    for (programm, soll) in [
+        (
+            r"C:\Programme\Werkbank\bin\werkbank-lauf.exe",
+            r"PATH=C:\Programme\Werkbank\lib\rg;C:\Programme\Werkbank;C:\Windows\System32;",
+        ),
+        (
+            r"D:\Andere Stelle\Werkbank\bin\werkbank-lauf.exe",
+            r"PATH=D:\Andere Stelle\Werkbank\lib\rg;C:\Programme\Werkbank;C:\Windows\System32;",
+        ),
+    ] {
+        let s = Attrappe {
+            programm,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(
+            super::lauf(&s, &os(&[START]), ["PATH", "Path"]),
+            Ende::Agent(0)
+        );
+        let sitzung = s.sitzung();
+        let starter = sitzung
+            .iter()
+            .find(|z| z.starts_with("starter "))
+            .expect("the starter starts");
+        assert!(starter.contains(soll), "{programm}: {starter}");
+        // exactly one variable `PATH` (`HOMEPATH` is another variable)
+        let umgebung = starter.split_once(" mit ").map_or("", |(_, u)| u);
+        assert_eq!(
+            umgebung
+                .split(";;")
+                .filter(|v| v.starts_with("PATH="))
+                .count(),
+            1,
+            "{starter}"
+        );
+    }
+}
+
+/// An own program path without a product folder (no two parent folders) gives no folder of rg: the start ends with 69
+/// `lauf.einschluss_fehlt` after the places, before the starter, and both helpers end. It never starts without the folder.
+#[test]
+fn an_own_program_without_a_product_folder_ends_with_69_before_the_starter() {
+    for programm in [r"C:\werkbank-lauf.exe", "werkbank-lauf.exe", ""] {
+        let s = Attrappe {
+            programm,
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(
+            lauf(&s, &os(&[START]), ["PATH"]),
+            Fehler::EinschlussFehlt,
+            "{programm}"
+        );
+        assert_eq!(
+            s.sitzung(),
+            [
+                freigaben_ruf(ARBEIT_PROGRAMM),
+                format!("fenster {AC_SID}"),
+                such_ruf(),
+                modellweg_ruf(),
+                format!("plaetze {AC_SID}"),
+                format!("{MODELLWEG} zu"),
+                format!("{RANGKERN} zu"),
+            ],
+            "{programm}"
+        );
+    }
 }
 
 // ---- Step 8: the search tool of the session and the home of opencode ------------------------------------------------------------
@@ -3095,6 +3888,55 @@ fn opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server(
                 && z.contains(";;OPENCODE_DISABLE_PROJECT_CONFIG=1;;")),
         "{sitzung:?}"
     );
+}
+
+/// (b) A valid `opencode` start makes the session folder, `konfig` and the empty folder `cache` in it, each with the app
+/// container as its only reader, names `cache` in `XDG_CACHE_HOME`, and removes them backwards with the rest of `konfig` after
+/// the starter.
+#[test]
+fn opencode_gets_an_empty_read_only_cache_in_its_konfig() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let cache = format!(r"{KONFIG_T}\cache");
+    let dateien = s.dateien();
+    assert_eq!(
+        dateien[..3],
+        [
+            format!("sitzungsordner {SITZUNG_T}"),
+            format!("leser {KONFIG_T} {AC_SID} ordner"),
+            format!("leser {cache} {AC_SID} ordner"),
+        ]
+    );
+    assert_eq!(
+        dateien.last().and_then(|d| d.split(" nach ").next()),
+        Some(format!("baum {SITZUNG_T}").as_str())
+    );
+    // the removals backwards, with the folder of configuration of opencode before `cache`
+    let weg: Vec<String> = dateien
+        .iter()
+        .filter_map(|d| d.strip_prefix("entfernen "))
+        .map(|r| r.split(" nach ").next().expect("a removal").to_owned())
+        .collect();
+    let soll: Vec<String> = opencode_raeumen_soll(0)
+        .iter()
+        .filter_map(|d| d.strip_prefix("entfernen "))
+        .map(|r| r.split(" nach ").next().expect("a removal").to_owned())
+        .collect();
+    assert_eq!(
+        soll[soll.len() - 3..],
+        [cache.clone(), KONFIG_T.to_owned(), SITZUNG_T.to_owned()]
+    );
+    assert_eq!(weg, soll);
+    let starter = pi_starter(&s);
+    let xdg = format!("XDG_CACHE_HOME={cache}");
+    assert!(
+        starter
+            .split(" mit ")
+            .nth(1)
+            .is_some_and(|u| u.split(";;").any(|v| v == xdg)),
+        "{starter}"
+    );
+    assert!(starter.contains(&format!("PATH={RG};")), "{starter}");
 }
 
 /// B under Windows: without its search tool a start of `opencode` or `pi` ends in step 8 with 69 `lauf.harness_fehlt`
@@ -3211,4 +4053,1021 @@ fn an_entry_at_dot_opencode_in_the_folder_of_the_container_ends_an_opencode_star
         super::sitzung::opencode_heim(AC_ORDNER),
         format!(r"{AC_ORDNER}\.opencode")
     );
+}
+
+// ---- Step 8: pi, its files outside the folder of the container and its gate ----------------------------------------------
+
+fn anbieter_soll() -> String {
+    super::uebergabe::pi_anbieter("qwen3:8b", false, 40001).expect("value of the test")
+}
+
+fn mcp_soll() -> String {
+    super::uebergabe::pi_mcp(&such_soll()).expect("value of the test")
+}
+
+/// The placeholder files of `pi` in `konfig` and their content, in the order they are made.
+const PI_PLATZHALTER: [(&str, &str); 11] = [
+    ("auth.json", "{}"),
+    ("settings.json", "{}"),
+    ("trust.json", "{}"),
+    ("mcp-auth.json", "{}"),
+    ("models-store.json", "{}"),
+    ("keybindings.json", "{}"),
+    ("AGENTS.override.md", ""),
+    ("AGENTS.md", ""),
+    ("CLAUDE.md", ""),
+    ("SYSTEM.md", ""),
+    ("APPEND_SYSTEM.md", ""),
+];
+
+/// The placeholder folders of `pi` in `konfig`, in the order they are made.
+const PI_PLATZHALTER_ORDNER: [&str; 8] = [
+    "bin",
+    "extensions",
+    "git",
+    "npm",
+    "prompts",
+    "sessions",
+    "skills",
+    "themes",
+];
+
+/// The entries a valid `pi` start makes, in order: `konfig` with lock folders, its two files, the files of the protection of
+/// Bun, the placeholder folders and the placeholder files.
+fn pi_dateien_soll() -> Vec<String> {
+    let mut v = vec![
+        format!("sitzungsordner {SITZUNG_T}"),
+        format!("konfig {KONFIG_T} {AC_SID}"),
+        format!(r"leser {KONFIG_T}\models.json {AC_SID} {}", anbieter_soll()),
+        format!(r"leser {KONFIG_T}\mcp.json {AC_SID} {}", mcp_soll()),
+        format!(r"leser {KONFIG_T}\bunfig.toml {AC_SID} "),
+        format!(r"leser {KONFIG_T}\tsconfig.json {AC_SID} {{}}"),
+    ];
+    v.extend(PI_PLATZHALTER_ORDNER.map(|o| format!(r"leser {KONFIG_T}\{o} {AC_SID} ordner")));
+    v.extend(PI_PLATZHALTER.map(|(n, inhalt)| format!(r"leser {KONFIG_T}\{n} {AC_SID} {inhalt}")));
+    v
+}
+
+/// The paths a valid `pi` start makes, in order, the session folder first.
+fn pi_teile_soll() -> Vec<String> {
+    let mut v = vec![SITZUNG_T.to_owned(), KONFIG_T.to_owned()];
+    v.extend(
+        ["models.json", "mcp.json", "bunfig.toml", "tsconfig.json"]
+            .iter()
+            .chain(PI_PLATZHALTER_ORDNER.iter())
+            .chain(PI_PLATZHALTER.iter().map(|(n, _)| n))
+            .map(|n| format!(r"{KONFIG_T}\{n}")),
+    );
+    v
+}
+
+/// The removals after a `pi` start that made its first `gemacht` paths ([`pi_teile_soll`]): those backwards, then the tree of
+/// the session folder, each after `n` entries of [`Attrappe::sitzung`].
+fn pi_raeumen_nach(gemacht: usize, n: usize) -> Vec<String> {
+    let mut v: Vec<String> = pi_teile_soll()[..gemacht]
+        .iter()
+        .rev()
+        .map(|p| format!("entfernen {p} nach {n}"))
+        .collect();
+    v.push(format!("baum {SITZUNG_T} nach {n}"));
+    v
+}
+
+/// The removals of everything a `pi` start made, backwards, then the tree, each after `n` entries of [`Attrappe::sitzung`].
+fn pi_raeumen_soll(n: usize) -> Vec<String> {
+    pi_raeumen_nach(pi_teile_soll().len(), n)
+}
+
+/// The checks of a valid `pi` start in step 8: the search tool, the gate program, the shell and the recall shell.
+fn pi_pruefungen_soll() -> Vec<String> {
+    vec![
+        format!("programm {SUCH_MCP}"),
+        format!("programm {GATE}"),
+        format!("programm {HUELLE}"),
+        format!("summe {HUELLE}"),
+        format!("programm {RECALL}"),
+        format!("summe {RECALL}"),
+    ]
+}
+
+/// The line of the starter of a `pi` start.
+fn pi_starter(s: &Attrappe) -> String {
+    s.sitzung()
+        .into_iter()
+        .find(|z| z.starts_with("starter "))
+        .expect("a starter")
+}
+
+/// A valid `pi` start under Windows: after the gate checks, its provider file and its MCP file in
+/// `<sitzungen>\<sitzung>\konfig`, each with the app container as its only reader; the grants once more with that folder; the
+/// argv with the options of the gate, the recall shell, `--no-skills` and `--no-session`; `PI_CODING_AGENT_DIR` on the folder;
+/// after the end of the starter everything made is removed, backwards.
+/// B6: pi looks for `rg.exe` and `fd.exe` in `<agent-dir>\bin` before `PATH`, and reads `shellPath` from
+/// `<agent-dir>\settings.json`. Under Windows the agent folder is `konfig`, which the start makes with the container as a reader
+/// that may make folders in it (the lock folders of `pi`, `konfig_anlegen`). The start makes `bin` as an empty folder and
+/// `settings.json` as `{}` first, each with the container as its only reader, so neither the agent nor `pi` can make or change
+/// them. Counter probe: `opencode` makes its `konfig` read-only, without lock folders.
+#[test]
+fn the_bin_folder_of_pi_lies_in_its_read_only_konfig() {
+    let s = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let starter = pi_starter(&s);
+    let agent = format!("PI_CODING_AGENT_DIR={KONFIG_T}");
+    assert!(
+        starter
+            .split(" mit ")
+            .nth(1)
+            .is_some_and(|u| u.split(";;").any(|v| v == agent)),
+        "{starter}"
+    );
+    let dateien = s.dateien();
+    assert!(
+        dateien.contains(&format!("konfig {KONFIG_T} {AC_SID}")),
+        "{dateien:?}"
+    );
+    for soll in [
+        format!(r"leser {KONFIG_T}\bin {AC_SID} ordner"),
+        format!(r"leser {KONFIG_T}\settings.json {AC_SID} {{}}"),
+    ] {
+        assert!(dateien.contains(&soll), "{soll}: {dateien:?}");
+    }
+    let in_konfig: Vec<&String> = dateien
+        .iter()
+        .filter(|d| d.starts_with(&format!(r"leser {KONFIG_T}\")))
+        .collect();
+    assert_eq!(in_konfig.len(), 23, "{in_konfig:?}");
+    let o = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&o, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let d = o.dateien();
+    assert!(
+        d.contains(&format!("leser {KONFIG_T} {AC_SID} ordner"))
+            && !d.iter().any(|z| z.starts_with("konfig ")),
+        "{d:?}"
+    );
+}
+
+/// A command in `auth.json` (`"!befehl"`) runs at the start of `pi`. The agent finds no file there to write it into: `auth.json`
+/// exists before the starter as `{}`, read only for the container, in the folder whose list lets the container make subfolders
+/// and nothing else; the grants of step 8 name that folder only as a program folder (read and run, before the starter), and
+/// `pi` runs with `--no-session`. Counter probe: when the read-only `auth.json` cannot be made, no starter follows.
+#[test]
+fn an_agent_finds_no_writable_auth_json_for_a_command() {
+    let s = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let dateien = s.dateien();
+    let auth = format!(r"leser {KONFIG_T}\auth.json {AC_SID} {{}}");
+    let konfig = format!("konfig {KONFIG_T} {AC_SID}");
+    let i = dateien.iter().position(|d| *d == auth).expect("auth.json");
+    let k = dateien.iter().position(|d| *d == konfig).expect("konfig");
+    assert!(k < i, "{dateien:?}");
+    assert!(
+        !dateien
+            .iter()
+            .any(|d| d.contains(r"\auth.json") && *d != auth && !d.starts_with("entfernen ")),
+        "{dateien:?}"
+    );
+    let sitzung = s.sitzung();
+    let freigaben = sitzung
+        .iter()
+        .position(|z| *z == freigaben_ruf_konfig())
+        .expect("grants of pi");
+    let starter = sitzung
+        .iter()
+        .position(|z| z.starts_with("starter "))
+        .expect("a starter");
+    assert!(freigaben < starter, "{sitzung:?}");
+    assert!(pi_starter(&s).contains(" --no-session "), "{sitzung:?}");
+    let ohne = Attrappe {
+        leser_fehlt: Some(format!(r"{KONFIG_T}\auth.json")),
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    assert_eq!(lauf(&ohne, &os(&[START]), ["PATH"]), Fehler::Intern);
+    assert!(
+        !ohne.sitzung().iter().any(|z| z.starts_with("starter ")),
+        "{:?}",
+        ohne.sitzung()
+    );
+}
+
+/// `konfig` is a folder of the person in its own profile, not of the installation: the second grants of step 8 pass it as a
+/// reading folder, written like the work folder, and never among the program folders, which step 6d only checks; checked
+/// there, the start of `pi` under Windows would end with 69, since nothing writes RX on `konfig` or `(RA,S)` on its parents.
+/// Decision of the orchestrator, 11.12.2026.
+#[test]
+fn the_second_grants_pass_konfig_as_a_reading_folder_and_never_as_a_program_folder() {
+    let s = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let freigaben: Vec<String> = s
+        .sitzung()
+        .into_iter()
+        .filter(|z| z.starts_with("freigaben "))
+        .collect();
+    assert_eq!(
+        freigaben,
+        [
+            format!("freigaben {AC_SID} {ARBEIT} {ARBEIT_PROGRAMM} ordner=offen"),
+            format!("freigaben {AC_SID} {ARBEIT} {ARBEIT_PROGRAMM} lesen={KONFIG_T} ordner=zu"),
+        ]
+    );
+    assert!(
+        !freigaben
+            .iter()
+            .any(|z| z.contains(&format!("|{KONFIG_T}"))),
+        "{freigaben:?}"
+    );
+}
+
+#[test]
+fn pi_gets_its_files_read_only_outside_the_container_and_the_options_of_the_gate() {
+    let s = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert_eq!(s.pruefungen.borrow().clone(), pi_pruefungen_soll());
+    let sitzung = s.sitzung();
+    assert_eq!(
+        sitzung[..6],
+        [
+            freigaben_ruf(ARBEIT_PROGRAMM),
+            format!("fenster {AC_SID}"),
+            such_ruf(),
+            modellweg_ruf(),
+            format!("plaetze {AC_SID}"),
+            freigaben_ruf_konfig(),
+        ],
+        "{sitzung:?}"
+    );
+    assert!(sitzung[6].starts_with("starter "), "{sitzung:?}");
+    assert_eq!(sitzung[7], "warten");
+    let mut soll = pi_dateien_soll();
+    soll.push(marke_soll());
+    soll.extend(pi_raeumen_soll(8));
+    assert_eq!(s.dateien(), soll);
+    // the one-time value of the mark goes to the shell, and no request goes to the service after step 6d
+    let mit_marke = pi_starter(&s);
+    assert!(
+        mit_marke.contains(&format!(";;WB_GATE_MARKE={}", "a".repeat(32))),
+        "{mit_marke}"
+    );
+    assert!(
+        !s.steuer.borrow().iter().any(|z| z.contains("lauf_ende")),
+        "{:?}",
+        s.steuer.borrow()
+    );
+    let starter = pi_starter(&s);
+    assert!(
+        starter.contains(&format!(
+            r" -- C:\Programme\lib\bun\bun.exe --no-install --config={KONFIG_T}\bunfig.toml --tsconfig-override={KONFIG_T}\tsconfig.json --no-env-file C:\Programme\Werkbank\pi\cli.js --no-extensions -e {HUELLE} -e {RECALL} -e builtin:mcp --no-approve --no-skills --no-session --provider wb-lokal --model qwen3:8b in "
+        )),
+        "{starter}"
+    );
+    assert!(
+        starter.contains(&format!(";;PI_CODING_AGENT_DIR={KONFIG_T};;")),
+        "{starter}"
+    );
+    assert!(starter.contains(";;PI_OFFLINE=1;;"), "{starter}");
+    assert!(starter.contains(";;PI_TELEMETRY=0;;"), "{starter}");
+    // the last variable of the list has no `;;` after it: compare the entry itself
+    let xdg = format!("XDG_CONFIG_HOME={KONFIG_T}");
+    assert!(
+        starter
+            .split(" mit ")
+            .nth(1)
+            .is_some_and(|u| u.split(";;").any(|v| v == xdg)),
+        "{starter}"
+    );
+    // B10: the ticket stands in the environment, never in a file
+    assert!(
+        starter.contains(&format!("OPENAI_API_KEY={}", schein())),
+        "{starter}"
+    );
+    for d in s.dateien() {
+        assert!(!d.contains("wbs_"), "{d}");
+    }
+    let mcp: serde_json::Value = serde_json::from_str(&mcp_soll()).expect("JSON");
+    assert_eq!(
+        mcp,
+        serde_json::json!({"mcpServers": {"such-mcp": {"command": SUCH_MCP, "args": ["--socket", pipe_soll()], "exposure": "direct"}}})
+    );
+}
+
+/// The gate of `pi`: without the gate program, without the shell, or with a shell of another sha256 the start ends in step 8
+/// with 69 `lauf.harness_fehlt` before the places and before any file; both helpers end.
+#[test]
+fn pi_without_its_gate_ends_as_harness_missing_before_any_file() {
+    let faelle: [Fall<'_>; 4] = [
+        ("gate", &|s| s.fehlt.push(GATE.to_owned())),
+        ("huelle", &|s| s.fehlt.push(HUELLE.to_owned())),
+        ("summe fehlt", &|s| {
+            s.summen.remove(HUELLE);
+        }),
+        ("summe anders", &|s| {
+            s.summen.insert(HUELLE.to_owned(), "0".repeat(64));
+        }),
+    ];
+    for (name, anpassen) in faelle {
+        let mut s = Attrappe::bis_zum_starter(&pi());
+        anpassen(&mut s);
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, Fehler::HarnessFehlt, "{name}");
+        assert_eq!(
+            s.sitzung(),
+            [
+                freigaben_ruf(ARBEIT_PROGRAMM),
+                format!("fenster {AC_SID}"),
+                such_ruf(),
+                modellweg_ruf(),
+                format!("{MODELLWEG} zu"),
+                format!("{RANGKERN} zu"),
+            ],
+            "{name}"
+        );
+        assert_eq!(s.dateien(), Vec::<String>::new(), "{name}");
+    }
+}
+
+/// The recall shell is fail-safe: missing, without a sum or with another sha256, the start runs without `-e <recall>`.
+#[test]
+fn pi_without_a_good_recall_shell_runs_without_it() {
+    let faelle: [Fall<'_>; 3] = [
+        ("fehlt", &|s| s.fehlt.push(RECALL.to_owned())),
+        ("summe fehlt", &|s| {
+            s.summen.remove(RECALL);
+        }),
+        ("summe anders", &|s| {
+            s.summen
+                .insert(RECALL.to_owned(), crate::gate::PI_HUELLE_SHA256.to_owned());
+        }),
+    ];
+    for (name, anpassen) in faelle {
+        let mut s = Attrappe::bis_zum_starter(&pi());
+        anpassen(&mut s);
+        assert_eq!(
+            super::lauf(&s, &os(&[START]), ["PATH"]),
+            Ende::Agent(0),
+            "{name}"
+        );
+        let starter = pi_starter(&s);
+        assert!(!starter.contains(RECALL), "{name}: {starter}");
+        assert!(
+            starter.contains(&format!(" -e {HUELLE} -e builtin:mcp --no-approve ")),
+            "{name}: {starter}"
+        );
+    }
+}
+
+/// The session folder: an entry there ends with 73 `lauf.sitzung_belegt` and removes nothing (the entry is not of this
+/// start); a redirected folder ends with 69 `lauf.einschluss_fehlt`, every other fault with 70 `lauf.intern`. No starter
+/// starts, both helpers end.
+#[test]
+fn pi_refuses_a_session_folder_that_stands_or_is_redirected() {
+    use super::sitzung::Anlage;
+    for (anlage, soll) in [
+        (Anlage::Besteht, Fehler::SitzungBelegt),
+        (Anlage::Umgelenkt, Fehler::EinschlussFehlt),
+        (Anlage::Fehler, Fehler::Intern),
+    ] {
+        let s = Attrappe {
+            anlage,
+            ..Attrappe::bis_zum_starter(&pi())
+        };
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(f, soll, "{anlage:?}");
+        assert_eq!(
+            s.dateien(),
+            [format!("sitzungsordner {SITZUNG_T}")],
+            "{anlage:?}"
+        );
+        let sitzung = s.sitzung();
+        assert!(
+            !sitzung.iter().any(|z| z.starts_with("starter ")),
+            "{sitzung:?}"
+        );
+        assert_eq!(
+            sitzung[sitzung.len() - 2..],
+            [format!("{MODELLWEG} zu"), format!("{RANGKERN} zu")]
+        );
+        assert_eq!(
+            s.spur().last().cloned(),
+            Some(format!("zeile {}", crate::meldezeile::zeile(&soll)))
+        );
+    }
+}
+
+/// A fault after the session folder exists removes what this start made, backwards, before the helpers end: a file or folder
+/// that cannot be made (70 `lauf.intern`) and the grants with the folder of the files (69 `lauf.einschluss_fehlt`).
+#[test]
+fn a_fault_after_the_session_folder_removes_what_the_start_made() {
+    let dateien = pi_dateien_soll();
+    let raeumen = pi_raeumen_soll(6);
+    // every path of a `pi` start, each the one that fails: the ones before it are removed, then the tree
+    for (n, pfad) in pi_teile_soll().into_iter().enumerate().skip(1) {
+        let s = Attrappe {
+            leser_fehlt: Some(pfad.clone()),
+            ..Attrappe::bis_zum_starter(&pi())
+        };
+        let f = lauf(&s, &os(&[START]), ["PATH"]);
+        assert_eq!(f, Fehler::Intern, "{pfad}");
+        let soll = mit(dateien[..=n].to_vec(), &pi_raeumen_nach(n, 5));
+        assert_eq!(s.dateien(), soll, "{pfad}");
+    }
+    let s = Attrappe {
+        konfig_freigabe: false,
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::EinschlussFehlt);
+    assert_eq!(s.dateien(), mit(dateien, &raeumen));
+    let sitzung = s.sitzung();
+    assert_eq!(
+        sitzung[sitzung.len() - 3..],
+        [
+            freigaben_ruf_konfig(),
+            format!("{MODELLWEG} zu"),
+            format!("{RANGKERN} zu"),
+        ]
+    );
+}
+
+/// Without the mark of loading of its shell within 10 s, the start asks the platform service to end the run, ends the starter,
+/// waits for it and ends with 69 `lauf.harness_fehlt`; the service gets this line and never `laeuft`. The files of `pi` stay with
+/// a line on standard error: no answer of the service says that the job of the run is empty.
+#[test]
+fn pi_without_its_mark_ends_the_run_at_the_service_and_the_start_with_69() {
+    let s = Attrappe {
+        marke_da: false,
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+    assert_eq!(f, Fehler::HarnessFehlt);
+    let mut soll = pi_dateien_soll();
+    soll.push(marke_soll());
+    soll.push("starter beenden".to_owned());
+    soll.push(format!("rest {SITZUNG_T} nach 8"));
+    assert_eq!(s.dateien(), soll);
+    let sitzung = s.sitzung();
+    assert!(sitzung[6].starts_with("starter "), "{sitzung:?}");
+    assert_eq!(sitzung[7], "warten");
+    assert_eq!(
+        s.steuer.borrow().last().map(String::as_str),
+        Some(r#"anfrage {"op":"lauf_ende","sitzung":"s-1"}"#)
+    );
+    let zeilen: Vec<String> = s
+        .spur()
+        .into_iter()
+        .filter(|z| z.starts_with("zeile "))
+        .collect();
+    assert_eq!(zeilen, ["zeile 69 lauf.harness_fehlt\n"]);
+}
+
+/// The mark needs randomness of its own form: without it the start of `pi` ends with 69 `lauf.einschluss_fehlt` before any
+/// file; the other harnesses have no mark.
+#[test]
+fn the_mark_of_pi_needs_its_randomness_and_lies_in_the_temp_folder_of_the_container() {
+    use super::sitzung::pi_marke;
+    let wert = "0123456789abcdef0123456789abcdef";
+    assert_eq!(
+        pi_marke("pi", Some(wert), AC_ORDNER, "s-1"),
+        Ok(Some(super::uebergabe::Marke {
+            pfad: format!(r"{AC_ORDNER}\Temp\wb-gate-{wert}"),
+            wert: wert.to_owned(),
+            sitzung: "s-1".to_owned(),
+        }))
+    );
+    for w in [
+        None,
+        Some(""),
+        Some("0123456789ABCDEF0123456789abcdef"),
+        Some(&wert[1..]),
+        Some(r"..\0123456789abcdef0123456789ab"),
+    ] {
+        assert_eq!(
+            pi_marke("pi", w, AC_ORDNER, "s-1"),
+            Err(Fehler::EinschlussFehlt),
+            "{w:?}"
+        );
+    }
+    for h in ["opencode", "copilot", "claude"] {
+        assert_eq!(pi_marke(h, None, AC_ORDNER, "s-1"), Ok(None), "{h}");
+    }
+}
+
+/// After the end of the starter the files of `pi` go only when no process of the job of the run can live any more: after a code
+/// other than 125, which the starter gives only after the answer `leer` of the platform service (no process left). After 125 (a
+/// process of the container may still live) and for a starter without a code, nothing is removed and one line names the session
+/// folder that stays; the end of the start is that of the starter. Counter probe: the same start with the codes 0, 1, 124 and
+/// 126 removes everything.
+#[test]
+fn the_files_of_pi_stay_while_a_process_of_the_job_may_live() {
+    for (code, soll_ende) in [
+        (Some(125), Ende::Agent(125)),
+        (None, Ende::Fehler(Fehler::Intern)),
+    ] {
+        let s = Attrappe {
+            code,
+            ..Attrappe::bis_zum_starter(&pi())
+        };
+        assert_eq!(
+            super::lauf(&s, &os(&[START]), ["PATH"]),
+            soll_ende,
+            "{code:?}"
+        );
+        let mut soll = pi_dateien_soll();
+        soll.push(marke_soll());
+        soll.push(format!("rest {SITZUNG_T} nach 8"));
+        assert_eq!(s.dateien(), soll, "{code:?}");
+    }
+    for code in [0, 1, 124, 126] {
+        let s = Attrappe {
+            code: Some(code),
+            ..Attrappe::bis_zum_starter(&pi())
+        };
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(code));
+        let mut soll = pi_dateien_soll();
+        soll.push(marke_soll());
+        soll.extend(pi_raeumen_soll(8));
+        assert_eq!(s.dateien(), soll, "{code}");
+    }
+    assert_eq!(super::uebergabe::STARTER_EINSCHLUSS, 125);
+}
+
+/// A removal of the session folder that fails (the container gave a folder of its own a list without the person) changes no
+/// code, and one line names the session folder that stays.
+#[test]
+fn a_failed_removal_of_the_session_folder_is_reported() {
+    let s = Attrappe {
+        baum_weg: false,
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let mut soll = pi_dateien_soll();
+    soll.push(marke_soll());
+    soll.extend(pi_raeumen_soll(8));
+    soll.push(format!("rest {SITZUNG_T} nach 8"));
+    assert_eq!(s.dateien(), soll);
+    assert_eq!(
+        super::sitzung::rest_zeile(Path::new(SITZUNG_T)),
+        format!("lauf: session folder stays: {SITZUNG_T}\n")
+    );
+}
+
+/// A starter that does not come into being: 69 `lauf.harness_fehlt`, and the files of `pi` go after it.
+#[test]
+fn the_files_of_pi_go_also_when_the_starter_does_not_come_into_being() {
+    let s = Attrappe {
+        starter: false,
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::HarnessFehlt);
+    assert_eq!(s.dateien(), mit(pi_dateien_soll(), &pi_raeumen_soll(7)));
+}
+
+/// The entries a valid `opencode` start makes, in order: the session folder, `konfig`, and in it the empty `cache`, the folder
+/// of configuration of opencode with an empty `node_modules`, the lock file and an empty `.gitignore`, each read-only for the
+/// container.
+fn opencode_dateien_soll() -> Vec<String> {
+    vec![
+        format!("sitzungsordner {SITZUNG_T}"),
+        format!("leser {KONFIG_T} {AC_SID} ordner"),
+        format!(r"leser {KONFIG_T}\cache {AC_SID} ordner"),
+        format!(r"leser {KONFIG_T}\opencode {AC_SID} ordner"),
+        format!(r"leser {KONFIG_T}\opencode\node_modules {AC_SID} ordner"),
+        format!(
+            r"leser {KONFIG_T}\opencode\package-lock.json {AC_SID} {}",
+            einschluss::OPENCODE_SPERRE_INHALT
+        ),
+        format!(r"leser {KONFIG_T}\opencode\.gitignore {AC_SID} "),
+    ]
+}
+
+/// The removals of everything an `opencode` start made, backwards, then the tree of the session folder, each after `n` entries
+/// of [`Attrappe::sitzung`].
+fn opencode_raeumen_soll(n: usize) -> Vec<String> {
+    [
+        format!(r"{KONFIG_T}\opencode\.gitignore"),
+        format!(r"{KONFIG_T}\opencode\package-lock.json"),
+        format!(r"{KONFIG_T}\opencode\node_modules"),
+        format!(r"{KONFIG_T}\opencode"),
+        format!(r"{KONFIG_T}\cache"),
+        KONFIG_T.to_owned(),
+        SITZUNG_T.to_owned(),
+    ]
+    .map(|p| format!("entfernen {p} nach {n}"))
+    .into_iter()
+    .chain([format!("baum {SITZUNG_T} nach {n}")])
+    .collect()
+}
+
+/// opencode under Windows: its folder of configuration in `konfig`, with `XDG_CONFIG_HOME` on it. A fault while making an
+/// entry ends with 70 `lauf.intern` before the starter and removes what was made; a session folder that stands ends with 73.
+#[test]
+fn opencode_gets_its_folder_of_configuration_read_only_outside_the_container() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let starter = s
+        .sitzung()
+        .into_iter()
+        .find(|z| z.starts_with("starter "))
+        .expect("a starter");
+    // the last variable of the list has no `;;` after it: compare the entry itself
+    let xdg = format!("XDG_CONFIG_HOME={KONFIG_T}");
+    assert!(
+        starter
+            .split(" mit ")
+            .nth(1)
+            .is_some_and(|u| u.split(";;").any(|v| v == xdg)),
+        "{starter}"
+    );
+    let dateien = opencode_dateien_soll();
+    for n in 1..dateien.len() {
+        let pfad = dateien[n]
+            .strip_prefix("leser ")
+            .and_then(|z| z.split_once(&format!(" {AC_SID} ")))
+            .map(|(p, _)| p.to_owned())
+            .expect("an entry");
+        let s = Attrappe {
+            leser_fehlt: Some(pfad.clone()),
+            ..Attrappe::bis_zum_starter(&opencode())
+        };
+        assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::Intern, "{pfad}");
+        // the last `n` removals of the entries, then the tree
+        let raeumen = opencode_raeumen_soll(5);
+        let soll = mit(dateien[..=n].to_vec(), &raeumen[raeumen.len() - 1 - n..]);
+        assert_eq!(s.dateien(), soll, "{pfad}");
+        assert!(!s.sitzung().iter().any(|z| z.starts_with("starter ")));
+    }
+    let s = Attrappe {
+        anlage: super::sitzung::Anlage::Besteht,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::SitzungBelegt);
+    assert_eq!(s.dateien(), [format!("sitzungsordner {SITZUNG_T}")]);
+}
+
+/// The other harnesses check no gate under Windows; `opencode` makes no file of `pi`, only its folder `konfig` with the
+/// empty `cache` (`opencode_gets_an_empty_read_only_cache_in_its_konfig`).
+#[test]
+fn opencode_makes_no_files_of_pi_and_checks_no_gate() {
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    for d in s.dateien() {
+        assert!(
+            !d.contains("models.json") && !d.contains("mcp.json") && !d.contains("bunfig.toml"),
+            "{d}"
+        );
+    }
+    for h in ["opencode", "copilot", "claude"] {
+        let s = Attrappe::bis_zum_starter(&opencode());
+        assert_eq!(
+            super::sitzung::pi_gate_pruefen(&s, h, Path::new(KIND)),
+            Ok(false),
+            "{h}"
+        );
+        assert_eq!(s.pruefungen.borrow().len(), 0, "{h}");
+    }
+}
+
+// ---- The cause of exit 69 on standard error (decision of the orchestrator, 11.12.2026) ----------------------------------------
+
+/// Every fault of exit 69 of steps 6a to 8 names its step on standard error after the unchanged text, and the error number of
+/// the system where the grants give one; the line holds no path of the start. The line of the report keeps its form.
+#[test]
+#[allow(clippy::too_many_lines)] // one table of every step, in the order of the steps
+fn every_fault_of_exit_69_names_its_step_and_no_path() {
+    use super::hilfe::Ausfall;
+    use crate::fehler::Schritt;
+    type Ausfallzeile = (&'static str, Box<dyn Fn() -> Attrappe>, String);
+    let einschluss = "lauf.einschluss_fehlt: Einschluss nicht verfuegbar";
+    let faelle: Vec<Ausfallzeile> = vec![
+        (
+            "6a",
+            Box::new(|| Attrappe {
+                einschluss: None,
+                ..Attrappe::neu(&pi())
+            }),
+            format!("{einschluss} (schritt=6a.einschlussdatei)\n"),
+        ),
+        (
+            "6b (a)",
+            Box::new(|| Attrappe {
+                einschluss: Some(einschluss_text(&[r"C:\heim\anders"])),
+                ..Attrappe::neu(&pi())
+            }),
+            format!("{einschluss} (schritt=6b.arbeitsordner)\n"),
+        ),
+        (
+            "6b (b)",
+            Box::new(|| Attrappe {
+                daten: Err(crate::datenordner::DatenordnerFehler::Wurzel),
+                ..Attrappe::neu(&pi())
+            }),
+            format!("{einschluss} (schritt=6b.datenordner)\n"),
+        ),
+        (
+            "6c",
+            Box::new(|| Attrappe {
+                dienst: false,
+                ..Attrappe::neu(&pi())
+            }),
+            format!("{einschluss} (schritt=6c.steuer)\n"),
+        ),
+        (
+            "6d grants",
+            Box::new(|| Attrappe::neu(&opencode())),
+            format!("{einschluss} (schritt=6d.freigabe)\n"),
+        ),
+        (
+            "6d grants, Os(5)",
+            Box::new(|| Attrappe {
+                freigaben: Err(Fehler::EinschlussFehlt.mit_ursache(Schritt::Freigabe, Some(5))),
+                ..Attrappe::neu(&opencode())
+            }),
+            format!("{einschluss} (schritt=6d.freigabe, os=5)\n"),
+        ),
+        (
+            "6d program folder",
+            Box::new(|| Attrappe {
+                freigaben: Err(Fehler::ProgrammordnerGesperrt),
+                ..Attrappe::neu(&opencode())
+            }),
+            "lauf.programmordner_gesperrt: Programmordner fuer den Einschluss nicht freigegeben (schritt=6d.freigabe)\n"
+                .to_owned(),
+        ),
+        (
+            "6d window",
+            Box::new(|| Attrappe {
+                fenster: false,
+                ..Attrappe::bis_zum_starter(&opencode())
+            }),
+            format!("{einschluss} (schritt=6d.fenster)\n"),
+        ),
+        (
+            "7a",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&opencode());
+                s.hilfen.remove(RANGKERN);
+                s
+            }),
+            "lauf.suche_fehlt: Suche nicht startbar (schritt=7a.suche)\n".to_owned(),
+        ),
+        (
+            "7a ready",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&opencode());
+                s.hilfen
+                    .insert(RANGKERN.to_owned(), Err(Ausfall::NichtBereit));
+                s
+            }),
+            "lauf.suche_nicht_bereit: Suche nicht bereit (schritt=7a.suche)\n".to_owned(),
+        ),
+        (
+            "7b ticket",
+            Box::new(|| Attrappe {
+                schein: None,
+                ..Attrappe::bis_zum_starter(&opencode())
+            }),
+            format!("{einschluss} (schritt=7b.schein)\n"),
+        ),
+        (
+            "7b model path",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&opencode());
+                s.hilfen.insert(MODELLWEG.to_owned(), Err(Ausfall::Fehlt));
+                s
+            }),
+            format!("{einschluss} (schritt=7b.modellweg)\n"),
+        ),
+        (
+            "7b exit",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&copilot());
+                mit_copilot(&mut s);
+                s.ausgang = Some("ordner");
+                s
+            }),
+            // the place of step 7b (contract windows-einschluss, addendum "Stelle in Schritt 7b")
+            format!("{einschluss} (schritt=7b.ausgang, stelle=ordner)\n"),
+        ),
+        (
+            "8 copy of the CA",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&copilot());
+                mit_copilot(&mut s);
+                s.ausgang = Some("wb-ca-s-1.pem");
+                s
+            }),
+            format!("{einschluss} (schritt=8.ca_kopie)\n"),
+        ),
+        (
+            "8 places",
+            Box::new(|| Attrappe {
+                plaetze: false,
+                ..Attrappe::bis_zum_starter(&opencode())
+            }),
+            format!("{einschluss} (schritt=8.plaetze)\n"),
+        ),
+        (
+            "8 search tool",
+            Box::new(|| Attrappe {
+                such_mcp: false,
+                ..Attrappe::bis_zum_starter(&opencode())
+            }),
+            "lauf.harness_fehlt: Harness nicht startbar (schritt=8.harness)\n".to_owned(),
+        ),
+        (
+            "8 home of opencode",
+            Box::new(|| Attrappe {
+                heim_eintrag: true,
+                ..Attrappe::bis_zum_starter(&opencode())
+            }),
+            format!("{einschluss} (schritt=8.opencode)\n"),
+        ),
+    ];
+    for (name, attrappe, soll) in faelle {
+        let s = attrappe();
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        let zeile = f.zeile();
+        assert_eq!(
+            (f.exitcode(), zeile.as_str()),
+            (69, soll.as_str()),
+            "{name}"
+        );
+        // no path of the start: neither a drive nor a separator of Windows, nor the start file, the working folder or the
+        // folder of the container
+        for pfad in [START, ARBEIT, ARBEIT_PROGRAMM, AC_ORDNER, ":\\", "\\"] {
+            assert!(!zeile.contains(pfad), "{name}: {pfad} in {zeile:?}");
+        }
+        // the report keeps its form: exit code and code only
+        assert_eq!(
+            s.spur().last().cloned(),
+            Some(format!("zeile 69 {}\n", f.code())),
+            "{name}"
+        );
+    }
+}
+
+// ---- Step 8: copilot on a cloud route ---------------------------------------------------------------------------------------------
+
+/// The program of copilot of the configuration of [`mit_copilot`].
+const COPILOT_PROGRAMM: &str = r"C:\Programme\Werkbank\copilot.exe";
+
+/// A stand-in whose configuration names a program for `copilot` as well.
+fn mit_copilot(s: &mut Attrappe) {
+    let text = konfig_text().replacen(
+        r#""opencode":"C:\\Programme\\Werkbank\\opencode.exe"}"#,
+        r#""opencode":"C:\\Programme\\Werkbank\\opencode.exe","copilot":"C:\\Programme\\Werkbank\\copilot.exe"}"#,
+        1,
+    );
+    assert_ne!(text, konfig_text());
+    s.verwaltet
+        .insert(KONFIG.to_owned(), Ok(Some(text.into_bytes())));
+}
+
+/// A valid `copilot` start on a cloud route runs to the starter: 7b starts the exit with its list and its CA and removes the
+/// key; step 8 writes the copy of the certificate into the folder of the container, readable by its SID, and gives copilot the
+/// proxy of the exit with the ticket and that copy, and the starter the port of the exit. copilot has no MCP file and no tool
+/// option; the ticket is in no argv.
+#[test]
+fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
+    let mut s = Attrappe::bis_zum_starter(&copilot());
+    mit_copilot(&mut s);
+    assert_eq!(
+        super::lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]),
+        Ende::Agent(0)
+    );
+    let sitzung = s.sitzung();
+    let kopie = format!(r"{AC_ORDNER}\wb-ca-s-1.pem");
+    assert!(sitzung.contains(&ausgang_ruf()), "{sitzung:?}");
+    // the exit in its own folder `<sitzung>+ausgang`, never at the place of the session folder; copilot has no session folder
+    // of step 8, so nothing else comes into being below `sitzungen`
+    assert_ne!(SITZUNGSORDNER, SITZUNG_T);
+    assert!(
+        sitzung.contains(&format!("ordner {SITZUNGSORDNER}")),
+        "{sitzung:?}"
+    );
+    assert!(
+        !sitzung.contains(&format!("ordner {SITZUNG_T}")),
+        "{sitzung:?}"
+    );
+    let dateien = s.dateien();
+    assert!(
+        !dateien
+            .iter()
+            .any(|z| z.starts_with("sitzungsordner ")
+                || z.starts_with(&format!("baum {SITZUNG_T} "))),
+        "{dateien:?}"
+    );
+    // the key only in the standard input of the exit, never as a file
+    assert!(!sitzung.iter().any(|z| z.contains("ca.key")), "{sitzung:?}");
+    assert!(
+        sitzung.contains(&format!("datei {kopie} {AC_SID} zertifikat")),
+        "{sitzung:?}"
+    );
+    let starter = sitzung
+        .iter()
+        .find(|z| z.starts_with("starter "))
+        .expect("a starter");
+    let port = 40001;
+    assert!(
+        starter.starts_with(&format!(
+            "starter {KIND} --starter geerbt --einschluss {AC_NAME} {ARBEIT} s-1 {port} -- {COPILOT_PROGRAMM} --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps in "
+        )),
+        "{starter}"
+    );
+    let (argv, umgebung) = starter.split_once(" mit ").expect("environment");
+    assert!(
+        !argv.contains("wbs_") && !argv.contains('@') && !argv.contains("--allow"),
+        "{argv}"
+    );
+    let variablen: Vec<&str> = umgebung.split(";;").collect();
+    assert!(
+        variablen
+            .contains(&format!("HTTPS_PROXY=http://wb:{}@127.0.0.1:{port}", schein()).as_str()),
+        "{umgebung}"
+    );
+    assert!(
+        variablen.contains(&format!("NODE_EXTRA_CA_CERTS={kopie}").as_str()),
+        "{umgebung}"
+    );
+    for v in &variablen {
+        let name = v.split_once('=').map_or(*v, |(n, _)| n);
+        assert!(
+            ![
+                "HTTP_PROXY",
+                "ALL_PROXY",
+                "WB_MODELLWEG_SCHEIN",
+                "COPILOT_GITHUB_TOKEN",
+                "GH_TOKEN",
+                "GITHUB_TOKEN"
+            ]
+            .contains(&name),
+            "{v}"
+        );
+        assert_eq!(v.contains("wbs_"), name == "HTTPS_PROXY", "{v}");
+    }
+    // the end of the session: the helpers end, then the session folder and the copy of the CA go, and nothing comes after
+    let mut ende = vec![format!("{MODELLWEG} zu"), format!("{RANGKERN} zu")];
+    ende.extend(raeumen_ruf());
+    ende.push(format!("loeschen {kopie}"));
+    assert_eq!(sitzung[sitzung.len() - ende.len()..], ende, "{sitzung:?}");
+}
+
+/// `pi` on a cloud route never reaches the exit (contract start, table of harnesses: `pi` and `opencode` only on local routes;
+/// case `anfrage-pi-cloud-route`): step 4 ends the start with 65 `start.harness_route_unvertraeglich`, in a world that would
+/// reach the starter. Before it only steps 2 and 3 ran; the exit does not start, and neither its folder `<sitzung>+ausgang`,
+/// nor the session folder of `pi`, nor a copy of the CA comes into being, and no helper and no starter runs. Counter probe: the
+/// same start on the local route of `pi` passes step 4 in the same world and reaches the starter.
+#[test]
+fn pi_on_a_cloud_route_ends_in_step_4_with_65_before_the_exit_and_without_a_folder() {
+    let s = Attrappe::bis_zum_starter(&start_win("pi", "qwen3:8b", "cloud-beispiel"));
+    let f = lauf(&s, &os(&[START]), ["PATH"]);
+    assert_eq!(f, Fehler::Start(start::Fehler::HarnessRouteUnvertraeglich));
+    assert_eq!(f.exitcode(), 65);
+    assert_eq!(f.code(), "start.harness_route_unvertraeglich");
+    assert_eq!(s.spur(), bis_3());
+    // no exit, no folder of it, no session folder of `pi`, no copy of the CA, no helper and no starter
+    let sitzung = s.sitzung();
+    assert!(sitzung.is_empty(), "{sitzung:?}");
+    assert!(!sitzung.contains(&ausgang_ruf()), "{sitzung:?}");
+    assert!(
+        !sitzung
+            .iter()
+            .any(|z| z.contains(SITZUNGSORDNER) || z.contains(SITZUNG_T) || z.contains("wb-ca-")),
+        "{sitzung:?}"
+    );
+    let dateien = s.dateien();
+    assert!(dateien.is_empty(), "{dateien:?}");
+    assert!(
+        !dateien
+            .iter()
+            .any(|z| z.contains(SITZUNG_T) || z.contains(SITZUNGSORDNER)),
+        "{dateien:?}"
+    );
+    // the counter probe: the local route of `pi` in the same world passes step 4 and reaches the starter
+    let lokal = Attrappe::bis_zum_starter(&pi());
+    assert_eq!(super::lauf(&lokal, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert!(
+        lokal.sitzung().iter().any(|z| z.starts_with("starter ")),
+        "{:?}",
+        lokal.sitzung()
+    );
+}
+
+/// When the copy of the CA cannot be written, a `copilot` start ends with 69 `lauf.einschluss_fehlt` before the starter; the
+/// exit and the core end.
+#[test]
+fn copilot_without_its_copy_of_the_ca_ends_with_69_before_the_starter() {
+    let mut s = Attrappe::bis_zum_starter(&copilot());
+    mit_copilot(&mut s);
+    s.ausgang = Some("wb-ca-s-1.pem");
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::EinschlussFehlt);
+    let sitzung = s.sitzung();
+    assert!(
+        !sitzung.iter().any(|z| z.starts_with("starter ")),
+        "{sitzung:?}"
+    );
+    // the exit ends, its session folder goes, then the core ends
+    let mut ende = vec![format!("{MODELLWEG} zu")];
+    ende.extend(raeumen_ruf());
+    ende.push(format!("{RANGKERN} zu"));
+    assert_eq!(sitzung[sitzung.len() - ende.len()..], ende, "{sitzung:?}");
 }

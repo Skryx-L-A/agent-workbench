@@ -1,0 +1,9 @@
+{
+ "beschreibung": "Die Rückleseprobe in der Transaktion findet kein ganzes Sperrpaar",
+ "form": "steuer",
+ "text": "{\"op\": \"projekt_neu\", \"ordner\": \"3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f\"}\n",
+ "lage": {
+  "transaktion": "Rückleseprobe findet das Sperrpaar nicht",
+  "danach": "Transaktion abgebrochen, kein Projekt, kein Filter, keine Zeile an den Helfer, keine Ausnahme"
+ }
+}

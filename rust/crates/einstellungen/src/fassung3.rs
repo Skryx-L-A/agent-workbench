@@ -1,5 +1,5 @@
-//! Version 3 of contract 2 (addendum of 3 and 4 December 2026): the field `leseklassen`, the switch `ziel_oeffentlich` of a
-//! route and the field `herabstufen`.
+//! Version 3 of contract 2 (addendum of 3 and 4 December 2026): the field `leseklassen`, the switches `ziel_oeffentlich` and
+//! `protokoll_pfad_voll` of a route and the field `herabstufen`.
 //!
 //! Every rule of version 2 holds unchanged. Each check records the violation it finds in the [`Befund`]; the lowest stage
 //! wins at the end. Missing or wrong parts keep a placeholder, and the recorded violation decides.
@@ -100,6 +100,20 @@ pub(crate) fn ziel_oeffentlich(felder: &[(String, Wert)], route: &mut Route, bef
     }
 }
 
+/// The optional switch `protokoll_pfad_voll` of a route: absent means off. A value that is no boolean is stage 6 and keeps
+/// off. The switch is valid at every route and has no stage of its own: a route without a model path never starts (contract 1,
+/// step 7a0), so the switch cannot reach the void at a route that runs.
+pub(crate) fn protokoll_pfad_voll(felder: &[(String, Wert)], befund: &mut Befund) -> bool {
+    match feld(felder, "protokoll_pfad_voll") {
+        None => false,
+        Some(Wert::Bool(an)) => *an,
+        Some(_) => {
+            befund.melde(Fehler::TypFalsch);
+            false
+        }
+    }
+}
+
 /// The optional field `herabstufen`: an object with exactly the key `an`, a boolean. Absent means `false`. A file that
 /// violates the form keeps `false`.
 pub(crate) fn herabstufen(felder: &[(String, Wert)], befund: &mut Befund) -> bool {
@@ -123,7 +137,35 @@ pub(crate) fn herabstufen(felder: &[(String, Wert)], befund: &mut Befund) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::ist_pseudonym;
+    use super::{ist_pseudonym, protokoll_pfad_voll};
+    use crate::aufbau::Befund;
+    use crate::json::Wert;
+
+    fn schalter(wert: Option<Wert>) -> bool {
+        let mut felder = vec![("schluessel".to_owned(), Wert::Text("l".to_owned()))];
+        if let Some(wert) = wert {
+            felder.push(("protokoll_pfad_voll".to_owned(), wert));
+        }
+        protokoll_pfad_voll(&felder, &mut Befund::default())
+    }
+
+    #[test]
+    fn the_switch_protokoll_pfad_voll_is_on_only_for_true() {
+        assert!(schalter(Some(Wert::Bool(true))));
+        assert!(!schalter(Some(Wert::Bool(false))));
+        assert!(!schalter(None));
+        // a value of the wrong type keeps off; the error is stage 6 (outside tests)
+        for wert in [
+            Wert::Null,
+            Wert::Text("true".to_owned()),
+            Wert::Ganzzahl("1".to_owned()),
+            Wert::Kommazahl("1.0".to_owned()),
+            Wert::Liste(vec![Wert::Bool(true)]),
+            Wert::Objekt(Vec::new()),
+        ] {
+            assert!(!schalter(Some(wert)));
+        }
+    }
 
     #[test]
     fn the_pseudonym_has_the_form_of_the_contract() {

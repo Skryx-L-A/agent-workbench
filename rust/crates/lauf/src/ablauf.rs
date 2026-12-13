@@ -474,6 +474,17 @@ fn starten(
     if let Some(satz) = plattform::hinweis(plattform::aktuell(), lage.start.harness()) {
         let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{satz}\n").as_bytes());
     }
+    // the minimum version of the Node of pi under Linux (contract 1, "Mindestfassung der Node von pi"): at most one warning line
+    // on standard error, after the line `lauf.harness`; a warning and no gate, so a failed write does not end the start
+    if cfg!(target_os = "linux")
+        && let Some(z) = crate::node_mindest::hinweis(
+            lage.start.harness(),
+            &lage.konfig.path,
+            &crate::node_mindest::Orte::dieses_baus(),
+        )
+    {
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{z}\n").as_bytes());
+    }
     // the holding process takes the connection and the listener; from here on every line goes through its pipe
     if let Some((_, hoerer)) = anfordern {
         match meldung.halter_starten(&lage.konfig.programme.kind, hoerer) {
@@ -1086,16 +1097,17 @@ fn harness_dateien(lage: &Lage, konfig_ordner: &Path) -> Result<Vec<einschluss::
             ziel: k.heim.join(harness::PI_MCP_ZIEL),
         });
     }
-    // the file with a fixed content of pi (`auth.json`): empty and read-only like the rest, so no key of the agent runs as
-    // a command
-    if harness_name == einschluss::HARNESS_PI {
-        let ziel = einschluss::PI_SCHLUESSEL_ZIEL;
+    // the files with a fixed content of the protection of the configuration (`settings.json` and `auth.json` of pi), read-only like
+    // the rest
+    for (ziel, inhalt) in
+        harness::konfigschutz_unix(harness_name).map_or(&[][..], |s| s.platzhalter)
+    {
         let name = Path::new(ziel)
             .file_name()
             .ok_or(Fehler::Intern)?
             .to_owned();
         let quelle = konfig_ordner.join(name);
-        dateien::datei_neu(&quelle, b"{}\n").map_err(intern)?;
+        dateien::datei_neu(&quelle, inhalt.as_bytes()).map_err(intern)?;
         dateien_liste.push(einschluss::Datei {
             quelle,
             ziel: k.heim.join(ziel),
@@ -1134,6 +1146,9 @@ fn beschreibung_bauen(
     let mut dateien_liste = harness_dateien(lage, &konfig_ordner)?;
     let daten = gate_einrichten(lage, &konfig_ordner, &mut dateien_liste)?;
     let modell_socket = sockel.join("modell.sock");
+    // the second data file of copilot after the policy of the gate (contract 1, "Konfigurationsorte von copilot")
+    let daten =
+        copilot_verwaltung_anfuegen(daten, harness_name, &konfig_ordner, &k.programme.such_mcp)?;
     let lokal = lage.route()?.art() == Routenart::Lokal;
     let cloud_teil = match (cloud, verteilung) {
         (Some(c), Some(v)) => Some(einschluss::Cloud {
@@ -1185,6 +1200,7 @@ fn beschreibung_bauen(
         },
         geschuetzt,
         argv,
+        marke_vorlader: None,
         system,
     })
 }
@@ -1204,8 +1220,37 @@ fn harness_argv(lage: &Lage, programm: &Path, sitzungsoption: &[String]) -> Vec<
     // only `pi` takes the options of the gate; the check reads the recall shell for it alone
     let recall = harness_name == einschluss::HARNESS_PI && pi_recall_bereit(&lage.konfig.gate);
     crate::gate::argv_ergaenzen(&mut argv, harness_name, &lage.konfig.gate, recall);
+    // the options of the protection of the configuration close places of the runtime; they stand at the end
+    if let Some(s) = harness::konfigschutz_unix(harness_name) {
+        argv.extend(s.optionen.iter().map(|o| (*o).to_owned()));
+    }
     argv
 }
+
+/// Step 8, after the data files of the gate: for `copilot` its managed settings ([`harness::copilot_verwaltet`]), written
+/// into the folder of the configuration files of the session (0600, [`COPILOT_VERWALTET_NAME`]) and appended as its second
+/// data file at [`einschluss::COPILOT_VERWALTET_ZIEL`]. They hold the path of `such_mcp`, so they come from no fixed file
+/// of the installation (contract 1, "Konfigurationsorte von copilot"). Any other harness keeps `daten` as it is.
+fn copilot_verwaltung_anfuegen(
+    mut daten: Vec<einschluss::Daten>,
+    harness_name: &str,
+    konfig_ordner: &Path,
+    such_mcp: &Path,
+) -> Result<Vec<einschluss::Daten>, Fehler> {
+    if harness_name == einschluss::HARNESS_COPILOT {
+        let quelle = konfig_ordner.join(COPILOT_VERWALTET_NAME);
+        dateien::datei_neu(&quelle, harness::copilot_verwaltet(such_mcp).as_bytes())
+            .map_err(|_| Fehler::Intern)?;
+        daten.push(einschluss::Daten {
+            quelle,
+            ziel: PathBuf::from(einschluss::COPILOT_VERWALTET_ZIEL),
+        });
+    }
+    Ok(daten)
+}
+
+/// The name of the managed settings of `copilot` in the folder of the configuration files of the session.
+pub const COPILOT_VERWALTET_NAME: &str = "copilot-managed-settings.json";
 
 /// Step 8, the recall shell of `pi` (contract `brain-hooks`, section 4.7; contract 1, "Einrichtung des Gate"): `true`
 /// when the configuration names one, it is a file after [`crate::gate::datei_gut`] (checked with `lstat`, no link) and
@@ -1219,13 +1264,17 @@ fn pi_recall_bereit(gate: &crate::gate::Gate) -> bool {
 
 /// Step 8, the gate (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): `true` when the harness needs no
 /// gate (`claude`), or when the gate program and the file of the harness are files after [`crate::gate::datei_gut`]
-/// (checked with `lstat`, no link); for `pi` also the sha256 of its shell is [`crate::gate::Gate::pi_sha256`]. A missing
+/// (checked with `lstat`, no link); for `pi` also the sha256 of its shell is [`crate::gate::Gate::pi_sha256`], and its
+/// preloader ([`crate::gate::Gate::pi_vorlader`]) is such a file with [`crate::gate::PI_VORLADER_SHA256`]. A missing
 /// gate ends the start as `lauf.harness_fehlt` (A165).
 fn gate_bereit(gate: &crate::gate::Gate, harness: &str) -> bool {
     gate.datei(harness).is_none_or(|datei| {
         datei_ohne_verweis_gut(&gate.programm, true) && datei_ohne_verweis_gut(datei, false)
     }) && (harness != einschluss::HARNESS_PI
-        || huelle_summe(&gate.pi_huelle).is_some_and(|s| s == gate.pi_sha256))
+        || (huelle_summe(&gate.pi_huelle).is_some_and(|s| s == gate.pi_sha256)
+            && datei_ohne_verweis_gut(&gate.pi_vorlader(), false)
+            && huelle_summe(&gate.pi_vorlader())
+                .is_some_and(|s| s == crate::gate::PI_VORLADER_SHA256)))
 }
 
 /// A file of step 8 read with `lstat` (no link followed) after [`crate::gate::datei_gut`]; `programm` also asks for the
@@ -1286,6 +1335,9 @@ fn pi_vorlauf(lage: &Lage, platz: &mut Platz, b: &einschluss::Beschreibung) -> R
         .gate
         .vorlauf_argv(b.argv.first().ok_or(Fehler::HarnessFehlt)?);
     v.anfordern_socket = None;
+    // the channel of the mark (contract 1, addendum "Kanal der Marke"): a new one-time value, its preloader next to the shell
+    v.marke_vorlader = Some(lage.konfig.gate.pi_vorlader());
+    let wert = marke::zufall_kennung().ok_or(Fehler::Intern)?;
     let zustand = lage
         .konfig
         .sitzungen
@@ -1295,7 +1347,7 @@ fn pi_vorlauf(lage: &Lage, platz: &mut Platz, b: &einschluss::Beschreibung) -> R
     v.zustand.host.clone_from(&zustand);
     v.zustand.gespraech = None;
     v.zustand.fortsetzen = false;
-    let ergebnis = vorlauf_fahren(lage, platz, &v);
+    let ergebnis = vorlauf_fahren(lage, platz, &v, &wert);
     // by name and through descriptors, never through a link, like the session folder
     let _ = dateien::ordner_entfernen(&zustand);
     ergebnis
@@ -1310,6 +1362,7 @@ fn vorlauf_fahren(
     lage: &Lage,
     platz: &mut Platz,
     v: &einschluss::Beschreibung,
+    wert: &str,
 ) -> Result<(), Fehler> {
     #[cfg(not(feature = "pruefbau"))]
     let ende = {
@@ -1317,6 +1370,7 @@ fn vorlauf_fahren(
         uebergabe::vorlauf(
             platz,
             Some(einschluss::beschreibung_schreiben(v).as_bytes()),
+            wert,
             einschluss::starter::start_befehl(Path::new(einschluss::starter::STARTER_PFAD)),
             crate::gate::VORLAUF_FRIST,
         )
@@ -1338,16 +1392,22 @@ fn vorlauf_fahren(
         }
         // the data files on their descriptors, as the starter lays them, until the pre-run has ended
         let _daten = profil.daten_legen().map_err(|_| Fehler::EinschlussFehlt)?;
-        uebergabe::vorlauf(platz, None, profil.befehl(), crate::gate::VORLAUF_FRIST)
+        uebergabe::vorlauf(
+            platz,
+            None,
+            wert,
+            profil.befehl(),
+            crate::gate::VORLAUF_FRIST,
+        )
     };
-    vorlauf_ende(ende)
+    vorlauf_ende(ende, wert)
 }
 
 /// The fault of the end of the pre-run of `pi`: none after [`crate::gate::vorlauf_gut`]; `lauf.einschluss_fehlt` when
 /// the starter refused with its own line, as the start itself would end; `lauf.harness_fehlt` for every other end.
-fn vorlauf_ende(ende: Option<(Option<i32>, Vec<u8>)>) -> Result<(), Fehler> {
+fn vorlauf_ende(ende: Option<(Option<i32>, Vec<u8>)>, wert: &str) -> Result<(), Fehler> {
     match ende {
-        Some((rc, fehler)) if crate::gate::vorlauf_gut(rc, &fehler) => Ok(()),
+        Some((rc, fehler)) if crate::gate::vorlauf_gut(rc, &fehler, wert) => Ok(()),
         Some((_, fehler)) if fehler.starts_with(STARTER_ABBRUCH) => Err(Fehler::EinschlussFehlt),
         _ => Err(Fehler::HarnessFehlt),
     }

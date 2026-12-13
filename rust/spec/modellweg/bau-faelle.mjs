@@ -1700,6 +1700,7 @@ function baueKopf() {
     ['alte_option_ca', '--ca statt der zwei CA-Optionen', [...g2.slice(0, -4), '--ca', '/run/user/1000/wb/s-1/ca.pem'], 'mw.aufruf'],
     ['ohne_betriebsart', 'ohne --betriebsart gilt openai-lokal, dann fehlen dessen Optionen', g2.slice(2), 'mw.aufruf'],
     ['ca_relativ', '--ca-zertifikat relativ', [...g2.slice(0, -1), 'ca.crt'], 'mw.aufruf'],
+    ['ca_schluessel_eingabe', '--ca-schluessel - ist unter Linux kein Pfad; unter Windows liest der Ausgang den Schluessel von der Standardeingabe (13.5)', [...g2.slice(0, -3), '-', ...g2.slice(-2)], 'mw.aufruf'],
   ];
   const aufruf = [];
   for (const [name, beschreibung, argv, code] of AUF2) {

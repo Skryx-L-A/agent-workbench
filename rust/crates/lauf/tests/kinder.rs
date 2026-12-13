@@ -32,7 +32,7 @@ fn schlafender_bwrap(w: &Welt) {
 /// [`schlafender_bwrap`] whose final call waits `sekunden` before the ready signal.
 fn verzoegerter_bwrap(w: &Welt, sekunden: u32) {
     let skript = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nsleep {sekunden}\necho $$ > {pid}.neu\nmv {pid}.neu {pid}\nexec sleep 60\n",
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nsleep {sekunden}\necho $$ > {pid}.neu\nmv {pid}.neu {pid}\nexec sleep 60\n",
         pid = harness_datei(w).display()
     );
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
@@ -455,7 +455,7 @@ fn an_inherited_descriptor_4_ends_the_start_at_step_6() {
 /// A `bwrap` that is refused like the real starter refuses (contract 1, "Lebensdauer"): its final call ends at once with
 /// the code 5, as the child of the program.
 fn ablehnender_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 5\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 5\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
@@ -716,7 +716,7 @@ fn g1b_the_watcher_kills_a_child_that_ignores_sigterm_after_the_grace() {
 
 /// A `bwrap` whose final call becomes a harness that ends by itself after a short while (a normal end).
 fn kurzer_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 2\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 2\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
@@ -724,7 +724,7 @@ fn kurzer_bwrap(w: &Welt) {
 /// for the file `frei` in the root of the world (a normal end at a moment the test chooses, not after a fixed time).
 fn gehaltener_bwrap(w: &Welt) {
     let skript = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nwhile [ ! -e '{frei}' ]; do sleep 0.05; done\nexit 0\n",
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nwhile [ ! -e '{frei}' ]; do sleep 0.05; done\nexit 0\n",
         frei = w.wurzel.join("frei").display()
     );
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
@@ -1036,7 +1036,7 @@ fn fangender_bwrap(w: &Welt) {
     let f = w.wurzel.join("signal.txt");
     let r = w.wurzel.join("bereit.txt");
     let skript = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec /bin/sh -c 'trap \"echo hup > {f}; exit 3\" HUP; trap \"echo term > {f}; exit 4\" TERM; : > {r}; while :; do sleep 1 & wait $!; done'\n",
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec /bin/sh -c 'trap \"echo hup > {f}; exit 3\" HUP; trap \"echo term > {f}; exit 4\" TERM; : > {r}; while :; do sleep 1 & wait $!; done'\n",
         f = f.display(),
         r = r.display()
     );
@@ -1167,7 +1167,7 @@ fn the_program_takes_sigint_and_sigquit_and_does_not_pass_them_on() {
 
 /// A `bwrap` whose final call ends at once with the code 42.
 fn bwrap_mit_code(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 

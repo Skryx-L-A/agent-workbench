@@ -10,7 +10,10 @@
   "--additional-mcp-config",
   "@<heim>/.copilot/wb-mcp.json",
   "--session-id",
-  "<harness-kennung>"
+  "<harness-kennung>",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "stderr": "",
  "suche_gestartet": true,
@@ -27,7 +30,7 @@
  "zustandsordner_beim_start": "leer",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "copilot --model claude-sonnet-5.5 --reasoning-effort low --disable-builtin-mcps --additional-mcp-config --session-id",
+  "argv": "copilot --model claude-sonnet-5.5 --reasoning-effort low --disable-builtin-mcps --additional-mcp-config --session-id --excluded-tools --no-experimental",
   "effort": "low",
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

@@ -496,6 +496,16 @@ fn gate_schreiben(w: &Path) {
     for h in ["pi", "opencode"] {
         schreiben(&w.join(format!("gate/{h}/wb-gate.js")), "// probe\n", 0o644);
     }
+    vorlader_schreiben(w);
+}
+
+/// The preloader of the shell of pi of the world `w` as the source file of the package, mode 0644: its sha256 is
+/// [`crate::gate::PI_VORLADER_SHA256`], which the start of pi asks for.
+fn vorlader_schreiben(w: &Path) {
+    let quelle =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../huellen/pi/wb-gate-vorlader.cjs");
+    let inhalt = std::fs::read_to_string(&quelle).expect("the preloader of the package");
+    schreiben(&w.join("gate/pi/wb-gate-vorlader.cjs"), &inhalt, 0o644);
 }
 
 fn welt(w: &Path) -> PathBuf {
@@ -1105,19 +1115,71 @@ fn beschreibung_mit_kanal(
     (o, b)
 }
 
+/// The protection of the configuration of copilot (contract 1, "Konfigurationsorte von copilot"): the two switches at the
+/// end of the argv, its MCP file, its file of language servers and its settings file empty, written beside its managed
+/// settings and bound read-only.
+fn copilot_schutz_pruefen(b: &einschluss::Beschreibung, verwaltet: &Path) {
+    assert_eq!(
+        b.argv[b.argv.len() - 3..],
+        ["--excluded-tools", "lsp", "--no-experimental"]
+    );
+    for (ort, inhalt) in [
+        (".copilot/mcp-config.json", "{\"mcpServers\":{}}\n"),
+        (".copilot/lsp-config.json", "{\"lspServers\":{}}\n"),
+        (".copilot/settings.json", "{}\n"),
+    ] {
+        let d = b
+            .dateien
+            .iter()
+            .find(|d| d.ziel == b.heim.join(ort))
+            .unwrap_or_else(|| panic!("{ort}: {:?}", b.dateien));
+        assert_eq!(d.quelle.parent(), verwaltet.parent(), "{ort}");
+        assert_eq!(std::fs::read_to_string(&d.quelle).expect("file"), inhalt);
+    }
+}
+
 #[test]
 fn the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration() {
-    // copilot: the policy as a data file at its fixed place; the argv stays
+    // copilot: the policy as a data file at its fixed place, then its managed settings written for this session; the
+    // argv stays
     let (o, b) = beschreibung_von("gate-copilot", "copilot", |_| {});
     let b = b.expect("description");
+    let verwaltet = b.daten.get(1).map(|d| d.quelle.clone()).expect("second");
     assert_eq!(
         b.daten,
-        [einschluss::Daten {
-            quelle: o.0.join("gate/policy.json"),
-            ziel: PathBuf::from("/etc/github-copilot/policy.d/wb-gate.json"),
-        }]
+        [
+            einschluss::Daten {
+                quelle: o.0.join("gate/policy.json"),
+                ziel: PathBuf::from("/etc/github-copilot/policy.d/wb-gate.json"),
+            },
+            einschluss::Daten {
+                quelle: verwaltet.clone(),
+                ziel: PathBuf::from("/etc/github-copilot/managed-settings.json"),
+            },
+        ]
     );
+    assert!(
+        verwaltet.starts_with(o.0.join("sitzungen")),
+        "{verwaltet:?}"
+    );
+    assert!(
+        verwaltet.ends_with("konfig/copilot-managed-settings.json"),
+        "{verwaltet:?}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&verwaltet).expect("file"),
+        harness::copilot_verwaltet(&o.0.join("bin/such-mcp"))
+    );
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let modus = std::fs::metadata(&verwaltet)
+            .expect("mode")
+            .permissions()
+            .mode();
+        assert_eq!(modus & 0o777, 0o600);
+    }
     assert!(!b.argv.iter().any(|a| a == "-e" || a == "--no-extensions"));
+    copilot_schutz_pruefen(&b, &verwaltet);
     // pi: the shell right after the program, no data file
     let (o, b) = beschreibung_von("gate-pi", "pi", |_| {});
     let b = b.expect("description");
@@ -1217,13 +1279,25 @@ fn with_the_channel_only_the_field_and_the_policy_of_copilot_change() {
         if harness == "copilot" {
             // the session of the world of copilot (`lage`): `s-1`
             let quelle = m.0.join("sitzungen/s-1/konfig/gate-copilot.json");
+            // the policy of its own takes the first data file; the managed settings of copilot stay its second
+            // (contract 1, "Konfigurationsorte von copilot"), the same with the channel as without it
             assert_eq!(
                 mit.daten,
-                [einschluss::Daten {
-                    quelle: quelle.clone(),
-                    ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),
-                }]
+                [
+                    einschluss::Daten {
+                        quelle: quelle.clone(),
+                        ziel: PathBuf::from(einschluss::COPILOT_POLICY_ZIEL),
+                    },
+                    einschluss::Daten {
+                        quelle: m
+                            .0
+                            .join("sitzungen/s-1/konfig")
+                            .join(COPILOT_VERWALTET_NAME),
+                        ziel: PathBuf::from(einschluss::COPILOT_VERWALTET_ZIEL),
+                    },
+                ]
             );
+            assert_eq!(ohne.daten.len(), 2, "{:?}", ohne.daten);
             assert_eq!(
                 std::fs::read_to_string(&quelle).expect("policy"),
                 crate::gate::copilot_policy_mit_kanal()
@@ -1238,7 +1312,8 @@ fn with_the_channel_only_the_field_and_the_policy_of_copilot_change() {
                 std::fs::read(m.0.join("gate/policy.json")).expect("installation"),
                 std::fs::read(o.0.join("gate/policy.json")).expect("installation")
             );
-            zurueck.daten.clone_from(&ohne.daten);
+            // back without the channel: the policy of the installation, and the managed settings as they are (their
+            // source lies in the world of this run; the text compares it without the world)
             zurueck.daten[0].quelle = m.0.join("gate/policy.json");
         }
         let text_zurueck = text_ohne_welt(&zurueck, &m.0);
@@ -1342,6 +1417,33 @@ fn a_start_without_its_gate_ends_as_harness_missing_and_makes_no_session() {
     std::fs::remove_dir_all(w.join("gate")).expect("remove");
     assert!(gate_bereit(&l.konfig.gate, "claude"));
     assert!(!gate_bereit(&l.konfig.gate, "pi"));
+}
+
+/// Condition 6 of the channel of the mark: pi starts only with its preloader next to the shell, a regular file of the
+/// sha256 [`crate::gate::PI_VORLADER_SHA256`]. A changed, missing or linked preloader ends the start like a missing gate.
+#[test]
+fn pi_starts_only_with_the_preloader_of_the_package() {
+    let o = crate::testhilfe::Ordner::neu("gate-vorlader");
+    let w = &o.0;
+    let l = lage(w, "pi", "lokal-beispiel", None);
+    let vorlader = w.join("gate/pi/wb-gate-vorlader.cjs");
+    assert!(
+        gate_bereit(&l.konfig.gate, "pi"),
+        "the preloader of the package"
+    );
+    let inhalt = std::fs::read_to_string(&vorlader).expect("preloader");
+    schreiben(&vorlader, &format!("{inhalt}// x\n"), 0o644);
+    assert!(!gate_bereit(&l.konfig.gate, "pi"), "another sha256");
+    assert!(gate_bereit(&l.konfig.gate, "claude"));
+    std::fs::remove_file(&vorlader).expect("remove");
+    assert!(!gate_bereit(&l.konfig.gate, "pi"), "missing");
+    let echt = w.join("vorlader-echt.cjs");
+    schreiben(&echt, &inhalt, 0o644);
+    std::os::unix::fs::symlink(&echt, &vorlader).expect("link");
+    assert!(
+        !gate_bereit(&l.konfig.gate, "pi"),
+        "a link to the right content"
+    );
 }
 
 /// The recall shell of pi of the world `w` as the source file of the package, mode 0644.
@@ -1451,16 +1553,23 @@ fn pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file() {
                 ziel: o.0.join("heim/.pi/agent/mcp.json"),
             },
             einschluss::Datei {
+                quelle: o.0.join("sitzungen/s-1/konfig/settings.json"),
+                ziel: o.0.join("heim/.pi/agent/settings.json"),
+            },
+            einschluss::Datei {
                 quelle: o.0.join("sitzungen/s-1/konfig/auth.json"),
                 ziel: o.0.join("heim/.pi/agent/auth.json"),
             },
         ]
     );
-    // its file of keys is empty, so it holds no key that runs as a command
-    assert_eq!(
-        std::fs::read_to_string(o.0.join("sitzungen/s-1/konfig/auth.json")).expect("file"),
-        "{}\n"
-    );
+    // the settings of pi are empty, so they name neither `shellCommandPrefix` nor `shellPath`; its file of keys is empty,
+    // so it holds no key that runs as a command
+    for name in ["settings.json", "auth.json"] {
+        assert_eq!(
+            std::fs::read_to_string(o.0.join("sitzungen/s-1/konfig").join(name)).expect("file"),
+            "{}\n"
+        );
+    }
     assert_eq!(
         std::fs::read_to_string(&quelle).expect("file"),
         harness::pi_mcp(&o.0.join("bin/such-mcp"))
@@ -1569,7 +1678,7 @@ fn the_pre_run_of_the_delivered_build_fails_without_a_starter_that_runs_it() {
     let b = b.expect("description");
     let l = lage(&o.0, "pi", "lokal-beispiel", None);
     let mut platz = Platz::reservieren();
-    let ergebnis = vorlauf_fahren(&l, &mut platz, &b);
+    let ergebnis = vorlauf_fahren(&l, &mut platz, &b, "0123456789abcdef0123456789abcdef");
     assert!(
         matches!(
             ergebnis,
@@ -1799,6 +1908,7 @@ fn continuing_binds_only_the_conversation_and_never_the_settings_of_the_predeces
         [
             w.join("sitzungen/s-4/konfig/models.json"),
             w.join("sitzungen/s-4/konfig/mcp.json"),
+            w.join("sitzungen/s-4/konfig/settings.json"),
             w.join("sitzungen/s-4/konfig/auth.json")
         ]
     );
@@ -2106,16 +2216,18 @@ fn fall_einschluss() {
     let o = crate::testhilfe::Ordner::neu("einschluss");
     let platz = Platz::reservieren();
     assert!(platz.da());
-    // descriptor 5 of the lifeline is the place's own, and in the test build the reserved places of the data files
+    // descriptor 5 of the lifeline is the place's own, in the test build the reserved places of the data files, and the
+    // reserved descriptor of the channel of the mark
     let leine = platz.eigene();
     let mut erwartet = vec![einschluss::LEINE_FD];
     if cfg!(feature = "pruefbau") {
         erwartet.extend(
             (0..)
-                .take(einschluss::DATEN_ZIELE.len())
+                .take(einschluss::DATEN_JE_BESCHREIBUNG)
                 .map(|k| einschluss::DATEN_FD + k),
         );
     }
+    erwartet.push(einschluss::MARKE_FD);
     assert_eq!(leine, erwartet);
     let sh = Path::new("/bin/sh");
     let lokal = lage(&o.0, "pi", "lokal-beispiel", None);
@@ -3337,11 +3449,23 @@ fn step_4b_checks_the_model_of_the_start_at_a_route_without_a_model() {
 
 #[test]
 fn the_end_of_the_pre_run_of_pi_names_the_fault_of_the_start() {
-    let ende = |rc: Option<i32>, fehler: &[u8]| vorlauf_ende(Some((rc, fehler.to_vec())));
-    assert_eq!(ende(Some(0), b"wb-gate: geladen\n"), Ok(()));
+    let w = "0123456789abcdef0123456789abcdef";
+    let ende = |rc: Option<i32>, fehler: &[u8]| vorlauf_ende(Some((rc, fehler.to_vec())), w);
+    assert_eq!(
+        ende(Some(0), format!("wb-gate: geladen {w}\n").as_bytes()),
+        Ok(())
+    );
     assert_eq!(ende(Some(0), b""), Err(Fehler::HarnessFehlt), "no mark");
     assert_eq!(
-        ende(Some(0), b"wb-gate: geladen\nwb-gate: geladen\n"),
+        ende(Some(0), b"wb-gate: geladen\n"),
+        Err(Fehler::HarnessFehlt),
+        "the mark without the value"
+    );
+    assert_eq!(
+        ende(
+            Some(0),
+            format!("wb-gate: geladen {w}\nwb-gate: geladen {w}\n").as_bytes()
+        ),
         Err(Fehler::HarnessFehlt),
         "the mark twice"
     );
@@ -3361,5 +3485,9 @@ fn the_end_of_the_pre_run_of_pi_names_the_fault_of_the_start() {
         Err(Fehler::HarnessFehlt),
         "the line of the starter only at the start"
     );
-    assert_eq!(vorlauf_ende(None), Err(Fehler::HarnessFehlt), "no end");
+    assert_eq!(
+        vorlauf_ende(None, "0123456789abcdef0123456789abcdef"),
+        Err(Fehler::HarnessFehlt),
+        "no end"
+    );
 }

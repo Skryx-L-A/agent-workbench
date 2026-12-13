@@ -1,0 +1,10 @@
+{
+ "beschreibung": "ein Kommentar nach dem Wert: kaputt (nur ganze Kommentarzeilen)",
+ "form": "nodemindest",
+ "datei": "22 22.24.0 # neu\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

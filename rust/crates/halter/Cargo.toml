@@ -55,6 +55,12 @@ kernabbild = { path = "../kernabbild" }
 rustix = { version = "1", features = ["fs", "process", "net", "event", "time", "std"] }
 signal-hook = "0.4"
 
+# dllsuche for `build.rs` (`dllsuche::bau`, only std, crate of the workspace; no new package): under Windows the program loads
+# secur32.dll delayed, after the first step of `main`, so that sspicli.dll, to which secur32 forwards its functions, comes from
+# System32 only (contract windows-einschluss, addendum "DLL-Suche im Dienstweg", point 8).
+[build-dependencies]
+dllsuche = { path = "../dllsuche" }
+
 # frist with its test help (feature `testhilfe`, never in the delivered build): the reproductions of `EINTR` in
 # `tests/eintr.rs` stop the own process and let it go on (Linux only).
 [dev-dependencies]

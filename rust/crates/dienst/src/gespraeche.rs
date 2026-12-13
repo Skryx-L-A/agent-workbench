@@ -1,26 +1,28 @@
 //! The conversations of the harnesses under `lauf.gespraeche` (contract, Nachtrag 27.11.2026, DI-E4): `Loeschen` removes
-//! `<lauf.gespraeche>/<kennung>` of the deleted session and of its ended workers. Under Windows there is no such folder yet: a start
-//! file that names one makes every `Loeschen` with a conversation end with `gespraech_nicht_geloescht` (fail closed).
+//! `<lauf.gespraeche>/<kennung>` of the deleted session and of its ended workers. Under Windows the same rule holds through one held
+//! handle of the folder (`crate::sys::gespraeche_entfernen`, Nachtrag "Gespräche unter Windows").
 //!
 //! SECURITY: no path put together from strings reaches a call except `lauf.gespraeche` itself. The folder is opened once with
 //! `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, `fstat` must show the effective user as owner and mode 0700, and every entry
 //! below it is removed relative to that descriptor by [`crate::loeschen::sitzung_entfernen`] (no link is followed, a folder only when
 //! `openat` finds what `statat` saw). Afterwards `statat` without following a link must find no entry.
+//! Under Windows the folder must be no reparse point, its owner the own SID, and its list `liste_nur_eigen` (protected, only the
+//! own SID and `SYSTEM`, the own SID with full access; Nachtrag 10.12.2026 point 2) instead of the owner and mode 0700.
 
 /// Removes `<wurzel>/<name>` for every name, all through one descriptor of `wurzel`. A missing folder or entry is no error.
 ///
 /// # Errors
-/// The reason of the line on stderr: `gespraeche_unsicher` (no folder, a link, another owner, not mode 0700), `oeffnen` (another error
-/// at opening; under Windows always) or `rest` (an entry is still there afterwards).
+/// The reason of the line on stderr: `gespraeche_unsicher` (no folder, a link, another owner, not mode 0700; under Windows a reparse
+/// point, another owner or a list other than `liste_nur_eigen`), `oeffnen` (another error at opening) or `rest` (an entry is still
+/// there afterwards).
 pub(crate) fn entfernen(wurzel: &str, namen: &[String]) -> Result<(), &'static str> {
     #[cfg(unix)]
     {
         unix::entfernen(wurzel, namen)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        let _ = (wurzel, namen);
-        Err("oeffnen")
+        crate::sys::gespraeche_entfernen(wurzel, namen)
     }
 }
 
@@ -145,5 +147,45 @@ mod tests {
         assert_eq!(entfernen("/x\0y", &namen(&["s-1"])), Err("oeffnen"));
         assert_eq!(entfernen("", &namen(&["s-1"])), Ok(()));
         let _ = fs::remove_dir_all(&o);
+    }
+}
+
+/// `lauf.laufkonfig` (Nachtrag 10.12.2026, point 4) is a test aid of the test mode only; in both builds and on every system.
+#[cfg(test)]
+mod pruefhilfe_tests {
+    use serde_json::{Value, json};
+
+    fn start(pruefmodus: bool) -> Value {
+        json!({
+            "socket": {"ordner": "/tmp/x"},
+            "betrachter": {"person": "a", "raum": "r", "ansicht": "fenster"},
+            "anfang": {"personen": {"a": {}}},
+            "lauf": {"programm": "/p", "einstellungen": "/e", "groesse": [80, 24], "laufkonfig": "/l/lauf.json",
+                "env": {"LC_ALL": "C.UTF-8", "PATH": "/usr/bin:/bin", "TERM": "xterm-256color"}},
+            "pruefmodus": pruefmodus
+        })
+    }
+
+    #[test]
+    fn die_pruefhilfe_gilt_nur_im_pruefmodus() {
+        let ohne = crate::startdatei::pruefen(&start(false));
+        assert_eq!(
+            ohne.err().map(|f| (f.code, f.text)),
+            Some((
+                2,
+                "Startdatei ungueltig: lauf.laufkonfig nur im Pruefmodus".to_owned()
+            ))
+        );
+        let mit = crate::startdatei::pruefen(&start(true)).expect("test mode");
+        assert_eq!(
+            mit.lauf.and_then(|l| l.laufkonfig).as_deref(),
+            Some("/l/lauf.json")
+        );
+        let mut falsch = start(true);
+        falsch["lauf"]["laufkonfig"] = json!("relativ.json");
+        assert_eq!(
+            crate::startdatei::pruefen(&falsch).err().map(|f| f.code),
+            Some(2)
+        );
     }
 }

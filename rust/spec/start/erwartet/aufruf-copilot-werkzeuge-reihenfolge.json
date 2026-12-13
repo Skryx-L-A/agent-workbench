@@ -12,7 +12,10 @@
   "--allow-tool",
   "such-mcp",
   "--allow-tool",
-  "shell"
+  "shell",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "eltern_ist_programm": true,
  "suche_gestartet": true

@@ -234,6 +234,7 @@ pub struct Route {
     pub(crate) netzziele: Vec<Netzziel>,
     pub(crate) eingeschraenktes_token: bool,
     pub(crate) ziel_oeffentlich: bool,
+    pub(crate) protokoll_pfad_voll: bool,
 }
 
 impl Route {
@@ -294,6 +295,14 @@ impl Route {
     #[must_use]
     pub fn ziel_oeffentlich(&self) -> bool {
         self.ziel_oeffentlich
+    }
+
+    /// The admin switch `protokoll_pfad_voll` (contract 2, version 3): `true` means the start hands the model path of a session
+    /// on this route the option `--protokoll-pfad-voll`, so the field `pfad` of its log line carries the whole path within the
+    /// limits of contract 8. `false` when the field is absent and in versions 1 and 2. Valid at every route.
+    #[must_use]
+    pub fn protokoll_pfad_voll(&self) -> bool {
+        self.protokoll_pfad_voll
     }
 }
 

@@ -33,7 +33,7 @@ SCHEMA_BLIND = {
     "manifest-pfad-form-punkt-punkt", "manifest-pfad-form-punkt-ende", "manifest-pfad-form-reserviert",
     "manifest-pfad-form-manifest", "manifest-pfad-form-manifest-linux", "manifest-pfad-form-manifest-macos", "manifest-pfad-form-gross",
 }
-FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "deb", "rollenprogramm", "pruefung", "neustart", "sammeln"}
+FORMEN = {"manifest", "liste", "stueckliste", "steuerdatei", "entfernen", "remove", "einrichten", "profil", "bauwerkzeuge", "statisch", "laufkonfig", "dienstkonfig", "kerneinheit", "systemnutzer", "umzug", "deb", "rollenprogramm", "pruefung", "neustart", "sammeln", "nodemindest"}
 
 
 def manifest_bytes(fall):
@@ -95,6 +95,13 @@ def main():
             if ref != erw:
                 fehler.append(f"{name}: erwartet {erw}, Referenz {ref}")
             if any(not z.isascii() or len(z.encode()) > 200 for z in erw["ausgabe"]):
+                fehler.append(f"{name}: Zeile über 200 Byte oder nicht ASCII")
+            continue
+        if form == "nodemindest":
+            # Nachtrag 10.12.2026, Mindestfassung von Node: die Zeilen der Referenz gleich den ausgeschriebenen, Exit 0 immer, nur ASCII
+            if referenz.node_mindest_zeilen(fall) != erw["zeilen"] or erw["rc"] != 0:
+                fehler.append(f"{name}: erwartet {erw}, Referenz {referenz.node_mindest_zeilen(fall)}")
+            if any(not z.isascii() or len(z.encode()) > 200 for z in erw["zeilen"]):
                 fehler.append(f"{name}: Zeile über 200 Byte oder nicht ASCII")
             continue
         if form == "sammeln":
@@ -215,6 +222,8 @@ def main():
         e = json.loads(p.read_text(encoding="utf-8"))
         if "code" in e:
             gesehen.add(e["code"])
+        if p.name.startswith("nodemindest-"):
+            continue  # Zeilen der Mindestfassung sind Text von postinst ("werkbank: ..."), keine Codes der Tabellen
         for z in e.get("zeilen", []):
             gesehen.add(z.split(":", 1)[0])
     tabelle = set(codes_der_readme())

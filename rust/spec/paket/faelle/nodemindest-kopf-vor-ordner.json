@@ -1,0 +1,12 @@
+{
+ "beschreibung": "die Kopfdatei geht vor dem Versionsordner: Ordner v24.24.0, Kopf 24.23.0: Warnung",
+ "form": "nodemindest",
+ "datei": "# Mindestfassungen von Node je Linie (Vertrag rust/spec/paket, \"Mindestfassung von Node\"). Das Paket liefert unter Linux keine Node;\n# postinst warnt, wenn die bei der Suche der Harness gefundene Node unter der Mindestfassung ihrer Linie liegt (keine Sperre).\n# Form: je Zeile \"<linie> <mindestfassung>\"; <linie> ist die Hauptversion, <mindestfassung> ist <linie>.<minor>.<patch>, nur Ziffern.\n# Zeilen mit \"#\" vorn und Leerzeilen zaehlen nicht. Jede Linie hoechstens einmal.\n# Quelle: Sicherheitsreleases von Node.js; https://nodejs.org/dist/index.json, gelesen am 10.12.2026: 22.24.0, 24.24.0 und 26.15.0,\n# je mit \"security\": true und dem Datum 2026-12-07. Stand 10.12.2026.\n22 22.24.0\n24 24.24.0\n26 26.15.0\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v24.24.0/bin/node",
+  "kopf": {
+   "text": "#ifndef SRC_NODE_VERSION_H_\n#define SRC_NODE_VERSION_H_\n\n#define NODE_MAJOR_VERSION 24\n#define NODE_MINOR_VERSION 23\n#define NODE_PATCH_VERSION 0\n\n#define NODE_VERSION_IS_LTS 1\n#define NODE_VERSION_LTS_CODENAME \"Krypton\"\n\n#define NODE_VERSION_IS_RELEASE 1\n\n#endif  // SRC_NODE_VERSION_H_\n"
+  },
+  "dpkg": null
+ }
+}

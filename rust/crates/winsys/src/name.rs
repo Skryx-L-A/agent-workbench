@@ -113,6 +113,12 @@ mod tests {
         assert_eq!(name, "wb.2848f80b8ea863257932467d5265ec3b");
         assert_eq!(name.len(), 35);
         assert!(name_gut(&name));
+        let projekt_b = ordner_schluessel(r"C:\Users\beispiel\Projekte\B").expect("form");
+        assert_ne!(
+            appcontainer_name(&nutzer, &projekt_b),
+            Ok(name.clone()),
+            "another project, another name"
+        );
         let anderer = Sid::aus_text("S-1-5-21-1-2-3-1002").expect("form");
         assert_ne!(
             appcontainer_name(&anderer, &k),

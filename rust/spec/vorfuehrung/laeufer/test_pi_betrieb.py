@@ -551,7 +551,9 @@ class BefehlOhneRc(unittest.TestCase):
     def test_ohne_rc_nur_zahlen(self):
         self.befehl("geheim-text 000RC=7\nFERTIG T4\n")
         zeilen = list(self.messen._diagnose_zeilen)
-        self.assertEqual(zeilen, ["lauf.befehl: Zug 4: kein RC, Quelle verlauf, 30 Zeichen, RC= 1 mal, RC= nicht am Zeilenanfang 1 mal"])
+        # Auftrag vom 12.12.2026: der Zug ohne RC wird einmal wiederholt; die Diagnose zaehlt die Wiederholung
+        self.assertEqual(zeilen, ["lauf.befehl: Zug 4: kein RC, Quelle verlauf, 30 Zeichen, RC= 1 mal, RC= nicht am Zeilenanfang 1 mal",
+                                  "lauf.befehl: Zug 4: Wiederholung nach fehlendem RC, RC weiter fehlend"])
         self.assertNotIn("geheim", zeilen[0])
 
     def test_mit_rc_keine_zeile(self):

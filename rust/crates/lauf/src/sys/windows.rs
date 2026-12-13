@@ -10,7 +10,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
-use crate::ablauf_win::{Meldeweg, Oeffnen, WinSystem};
+use crate::ablauf_win::{Meldeweg, Oeffnen, Verbindung, WinSystem};
 
 /// The whole program under Windows. `args` are the arguments without the program name, `namen` the names of the own
 /// environment. Returns the end: the fault before the starter, or the exit code of the starter.
@@ -31,7 +31,7 @@ impl WinSystem for Echt {
     type Datei = std::fs::File;
     type LaufOrdner = std::fs::File;
 
-    fn verbinden(&self, pfad: &Path) -> Option<Klient> {
+    fn verbinden(&self, pfad: &Path) -> Result<Klient, Verbindung> {
         meldung_verbinden(pfad)
     }
 
@@ -102,11 +102,29 @@ impl Meldeweg for Klient {
         // best effort: a service that is gone changes nothing about the code
         let _ = self.0.schreiben(zeile, crate::ablauf_win::MELDEN_FRIST);
     }
+
+    fn lesen(
+        &mut self,
+        puffer: &mut [u8],
+        frist: std::time::Duration,
+    ) -> crate::meldezeile::Gelesen {
+        use crate::meldezeile::Gelesen;
+        match self.0.lesen(puffer, frist) {
+            Ok(0) => Gelesen::Ende,
+            Ok(n) => Gelesen::Daten(n),
+            Err(winsys::Fehler::Frist) => Gelesen::Frist,
+            Err(_) => Gelesen::Ende,
+        }
+    }
 }
 
-/// Step 1: connects to the socket of the service; `winsys` checks its parent folder first (own like 0700, not redirected).
-fn meldung_verbinden(pfad: &Path) -> Option<Klient> {
-    winsys::UnixKlient::verbinden(pfad).ok().map(Klient)
+/// Step 1: connects to the socket of the service; `winsys` checks its parent folder first (own like 0700, not redirected). The
+/// error of `winsys` stays as the word of the cause ([`Verbindung::von`]); before, `ok()` dropped it and every refusal was the same
+/// line.
+fn meldung_verbinden(pfad: &Path) -> Result<Klient, Verbindung> {
+    winsys::UnixKlient::verbinden(pfad)
+        .map(Klient)
+        .map_err(Verbindung::von)
 }
 
 /// Step 2: the start file as an own file (`winsys::eigen_oeffnen` with `Art::Datei`, open for reading).
@@ -300,6 +318,71 @@ impl crate::marke_win::Ablage for Ablage {
     }
 }
 
+// ---- Steps 5d and 8: the conversation (`crate::gespraech_win`) -----------------------------------------------------------
+
+impl crate::gespraech_win::GespraechSystem for Echt {
+    type GespraechOrdner = std::fs::File;
+
+    fn gespraech_ordner(&self, pfad: &Path) -> Result<std::fs::File, Oeffnen> {
+        winsys::eigen_oeffnen(pfad, winsys::Art::Ordner, true).map_err(oeffnen_von)
+    }
+
+    fn gespraech_datei(&self, pfad: &Path) -> Option<Vec<u8>> {
+        use std::io::Read;
+        let datei = winsys::eigen_oeffnen(pfad, winsys::Art::Datei, true).ok()?;
+        let mut bytes = Vec::new();
+        datei
+            .take(crate::gespraech_form::DATEI_MAX + 1)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        Some(bytes)
+    }
+
+    fn gespraech_frei(&self, pfad: &Path) -> bool {
+        matches!(std::fs::symlink_metadata(pfad), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+    }
+
+    fn gespraech_ordner_neu(&self, pfad: &Path) -> Result<(), crate::gespraech_win::Anlegen> {
+        winsys::eigen_anlegen(pfad, winsys::Art::Ordner)
+            .map(drop)
+            .map_err(anlegen_von)
+    }
+
+    fn gespraech_datei_neu(
+        &self,
+        pfad: &Path,
+        inhalt: &[u8],
+    ) -> Result<(), crate::gespraech_win::Anlegen> {
+        use std::io::Write;
+        let mut datei = winsys::eigen_anlegen(pfad, winsys::Art::Datei).map_err(anlegen_von)?;
+        datei
+            .write_all(inhalt)
+            .map_err(|_| crate::gespraech_win::Anlegen::Sonst)
+    }
+
+    fn gespraech_umbenennen(
+        &self,
+        ordner: &std::fs::File,
+        alt: &Path,
+        neu: &str,
+    ) -> Result<(), crate::gespraech_win::Umbenennen> {
+        use crate::gespraech_win::Umbenennen;
+        winsys::eigen_umbenennen(ordner, alt, neu).map_err(|f| match f {
+            winsys::Fehler::Besteht => Umbenennen::Besteht,
+            winsys::Fehler::Fehlt => Umbenennen::Fehlt,
+            _ => Umbenennen::Sonst,
+        })
+    }
+}
+
+/// The refusal of an exclusive creation: an entry at the name is [`crate::gespraech_win::Anlegen::Besteht`].
+fn anlegen_von(f: winsys::Fehler) -> crate::gespraech_win::Anlegen {
+    match f {
+        winsys::Fehler::Besteht => crate::gespraech_win::Anlegen::Besteht,
+        _ => crate::gespraech_win::Anlegen::Sonst,
+    }
+}
+
 // ---- Step 6a: the enclosure file -------------------------------------------------------------------------------------------
 
 impl einschluss::konfig_windows::Ordner for Echt {
@@ -452,9 +535,10 @@ impl crate::ablauf_win::hilfe::HilfeSystem for Echt {
         programm: &Path,
         args: &[String],
         umgebung: &[(String, String)],
+        eingabe: Option<&[u8]>,
         frist: std::time::Duration,
     ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
-        hilfe_starten(programm, args, umgebung, frist)
+        hilfe_starten(programm, args, umgebung, eingabe, frist)
     }
 
     fn schein_zufall(&self) -> Option<[u8; crate::schein::ZUFALL_BYTES]> {
@@ -466,16 +550,19 @@ impl crate::ablauf_win::hilfe::HilfeSystem for Echt {
 
 /// The start of a helper (`winsys::im_job_starten`): an empty environment except `SystemRoot`, taken from the system and never
 /// from the own environment (Winsock needs it; derived, measured in the VM set), and `umgebung` (the ticket of the run for the
-/// model path), standard input empty, standard error discarded, standard output a pipe whose first line a thread reads within
-/// `frist`. When the limit passes, the job is dropped and ends the helper; the thread then reads the end of the pipe and ends
-/// too.
+/// model path), standard input empty or, with `eingabe`, a pipe that gets these bytes and is closed right after them (the key
+/// of the CA for the exit; the pipe holds them, so the write does not wait for the helper), standard error discarded,
+/// standard output a pipe whose first line a thread reads within `frist`. When the limit passes, the job is dropped and ends
+/// the helper; the thread then reads the end of the pipe and ends too. A failed write ends the helper with its job.
 fn hilfe_starten(
     programm: &Path,
     args: &[String],
     umgebung: &[(String, String)],
+    eingabe: Option<&[u8]>,
     frist: std::time::Duration,
 ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
     use crate::ablauf_win::hilfe::{Ausfall, erste_zeile};
+    use std::io::Write;
     use std::process::Stdio;
     let system = winsys::windows_ordner().map_err(|_| Ausfall::NichtBereit)?;
     let mut befehl = std::process::Command::new(programm);
@@ -484,13 +571,24 @@ fn hilfe_starten(
         .env_clear()
         .env("SystemRoot", system)
         .envs(umgebung.iter().map(|(n, w)| (n, w)))
-        .stdin(Stdio::null())
+        .stdin(if eingabe.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     let mut job = winsys::im_job_starten(&mut befehl).map_err(|e| match e {
         winsys::Fehler::Fehlt => Ausfall::Fehlt,
         _ => Ausfall::NichtBereit,
     })?;
+    if let Some(bytes) = eingabe {
+        // the bytes, then the end: dropping the writing end closes the pipe, so the helper reads its end
+        let mut ein = job.kind().stdin.take().ok_or(Ausfall::NichtBereit)?;
+        ein.write_all(bytes)
+            .and_then(|()| ein.flush())
+            .map_err(|_| Ausfall::NichtBereit)?;
+    }
     let aus = job.kind().stdout.take().ok_or(Ausfall::NichtBereit)?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -511,12 +609,7 @@ impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
         ordner: &Path,
         umgebung: &[(String, String)],
     ) -> Option<std::process::Child> {
-        let (programm, rest) = argv.split_first()?;
-        std::process::Command::new(programm)
-            .args(rest)
-            .current_dir(ordner)
-            .env_clear()
-            .envs(umgebung.iter().map(|(n, w)| (n, w)))
+        crate::ablauf_win::uebergabe::starter_befehl(argv, ordner, umgebung)?
             .spawn()
             .ok()
     }
@@ -524,15 +617,45 @@ impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
     fn starter_warten(&self, mut starter: std::process::Child) -> Option<i32> {
         starter.wait().ok()?.code()
     }
+
+    fn marke_abwarten(&self, pfad: &Path, wert: &str, frist: std::time::Duration) -> bool {
+        marke_abwarten(pfad, wert, frist)
+    }
+
+    fn starter_beenden(&self, starter: &mut std::process::Child) {
+        let _ = starter.kill();
+    }
 }
 
 // ---- Step 6d, the grants, and the places of step 8 ----------------------------------------------------------------------------
 
+/// The fault of step 6d for an error of the grants (decision of the orchestrator, 11.12.2026): 69 `lauf.programmordner_gesperrt` for
+/// a program folder the container may not use, 69 `lauf.einschluss_fehlt` for every other error; both with the step
+/// `6d.freigabe` and, for `winsys::Fehler::Os`, its number.
+fn freigabe_fehler_von(f: winsys::Fehler) -> crate::fehler::Fehler {
+    use crate::fehler::{Fehler, Schritt};
+    match f {
+        winsys::Fehler::NichtFreigegeben => {
+            Fehler::ProgrammordnerGesperrt.im_schritt(Schritt::Freigabe)
+        }
+        winsys::Fehler::Os(n) => {
+            Fehler::EinschlussFehlt.mit_ursache(Schritt::Freigabe, Some(n.cast_unsigned()))
+        }
+        _ => Fehler::EinschlussFehlt.im_schritt(Schritt::Freigabe),
+    }
+}
+
 impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
-    fn ordner_freigeben(&self, sid: &str, arbeitsordner: &Path, programmordner: &[&Path]) -> bool {
+    fn ordner_freigeben(
+        &self,
+        sid: &str,
+        arbeitsordner: &Path,
+        programmordner: &[&Path],
+        leseordner: &[&Path],
+    ) -> Result<(), crate::fehler::Fehler> {
         winsys::Sid::aus_text(sid)
-            .and_then(|s| winsys::freigaben_setzen(&s, arbeitsordner, programmordner))
-            .is_ok()
+            .and_then(|s| winsys::freigaben_setzen(&s, arbeitsordner, programmordner, leseordner))
+            .map_err(freigabe_fehler_von)
     }
 
     fn fenster_freigeben(&self, sid: &str) -> bool {
@@ -551,6 +674,143 @@ impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
 
     fn eintrag_da(&self, pfad: &Path) -> bool {
         eintrag_da(pfad)
+    }
+
+    fn summe(&self, pfad: &Path) -> Option<String> {
+        summe(pfad)
+    }
+
+    fn sitzungsordner_anlegen(&self, pfad: &Path) -> crate::ablauf_win::sitzung::Anlage {
+        sitzungsordner_anlegen(pfad)
+    }
+
+    fn leser_anlegen(&self, pfad: &Path, sid: &str, inhalt: Option<&[u8]>) -> bool {
+        leser_anlegen(pfad, sid, inhalt).is_some()
+    }
+
+    fn konfig_anlegen(&self, pfad: &Path, sid: &str) -> bool {
+        konfig_anlegen(pfad, sid).is_some()
+    }
+
+    fn entfernen(&self, pfad: &Path) {
+        entfernen(pfad);
+    }
+
+    fn sitzung_entfernen(&self, pfad: &Path) -> bool {
+        winsys::besessen_loeschen(pfad).is_ok()
+    }
+
+    fn rest_melden(&self, pfad: &Path) {
+        let zeile = crate::ablauf_win::sitzung::rest_zeile(pfad);
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), zeile.as_bytes());
+    }
+}
+
+/// `FILE_FLAG_OPEN_REPARSE_POINT`: open a reparse point itself instead of following it.
+const OHNE_UMLENKUNG: u32 = 0x0020_0000;
+
+/// The sha256 of the file `pfad` in lower-case hex: opened without following a reparse point (std only), and on the open handle
+/// a regular file that is no reparse point; at most [`crate::gate::HUELLE_MAX`] bytes.
+fn summe(pfad: &Path) -> Option<String> {
+    regulaer_lesen(pfad, crate::gate::HUELLE_MAX).map(|inhalt| formate::kette::sha256_hex(&inhalt))
+}
+
+/// The content of the file `pfad`, at most `max` bytes: opened without following a reparse point (std only), and on the open
+/// handle a regular file that is no reparse point. `None` otherwise.
+fn regulaer_lesen(pfad: &Path, max: u64) -> Option<Vec<u8>> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let datei = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(OHNE_UMLENKUNG)
+        .open(pfad)
+        .ok()?;
+    let m = datei.metadata().ok()?;
+    if !m.is_file() || m.file_attributes() & REPARSE != 0 {
+        return None;
+    }
+    crate::konfig_form::begrenzt_lesen(datei, max)
+}
+
+/// The most bytes the start reads of a mark of loading; the value has 32.
+const MARKE_MAX: u64 = 64;
+
+/// How often the start looks for the mark of loading.
+const MARKE_TAKT: std::time::Duration = std::time::Duration::from_millis(50);
+
+/// Waits at most `frist` for the mark of loading at `pfad` with exactly the content `wert` ([`regulaer_lesen`]); removes it
+/// once it is there (the file alone, never a folder).
+fn marke_abwarten(pfad: &Path, wert: &str, frist: std::time::Duration) -> bool {
+    let ende = std::time::Instant::now() + frist;
+    loop {
+        if regulaer_lesen(pfad, MARKE_MAX).is_some_and(|inhalt| inhalt == wert.as_bytes()) {
+            let _ = std::fs::remove_file(pfad);
+            return true;
+        }
+        if std::time::Instant::now() >= ende {
+            return false;
+        }
+        std::thread::sleep(MARKE_TAKT);
+    }
+}
+
+/// The session folder of `pi`: new for the own user alone (`winsys::eigen_anlegen`), then checked on the open handle
+/// (`winsys::nicht_umgelenkt`). A redirected folder is removed again.
+fn sitzungsordner_anlegen(pfad: &Path) -> crate::ablauf_win::sitzung::Anlage {
+    use crate::ablauf_win::sitzung::Anlage;
+    let griff = match winsys::eigen_anlegen(pfad, winsys::Art::Ordner) {
+        Ok(g) => g,
+        Err(winsys::Fehler::Besteht) => return Anlage::Besteht,
+        Err(winsys::Fehler::Umgelenkt) => return Anlage::Umgelenkt,
+        Err(_) => return Anlage::Fehler,
+    };
+    if winsys::nicht_umgelenkt(pfad, &griff).is_err() {
+        drop(griff);
+        let _ = std::fs::remove_dir(pfad);
+        return Anlage::Umgelenkt;
+    }
+    Anlage::Neu
+}
+
+/// A folder (`inhalt` `None`) or a file with `inhalt`, new, with the app container `sid` as its only reader
+/// (`winsys::eigen_anlegen_mit_leser`). Only an app container SID is a reader here. A file whose bytes cannot be written whole
+/// is removed again.
+fn leser_anlegen(pfad: &Path, sid: &str, inhalt: Option<&[u8]>) -> Option<()> {
+    use std::io::Write;
+    let leser = winsys::Sid::aus_text(sid)
+        .ok()
+        .filter(winsys::Sid::ist_appcontainer)?;
+    let art = if inhalt.is_some() {
+        winsys::Art::Datei
+    } else {
+        winsys::Art::Ordner
+    };
+    let mut griff = winsys::eigen_anlegen_mit_leser(pfad, art, &leser).ok()?;
+    let geschrieben =
+        inhalt.is_none_or(|b| griff.write_all(b).and_then(|()| griff.flush()).is_ok());
+    drop(griff);
+    if !geschrieben {
+        let _ = std::fs::remove_file(pfad);
+        return None;
+    }
+    Some(())
+}
+
+/// The folder `konfig` of `pi`, new, with the app container `sid` as its only reader that may also make folders in it
+/// (`winsys::eigen_anlegen_mit_unterordnern`). Only an app container SID is a reader here.
+fn konfig_anlegen(pfad: &Path, sid: &str) -> Option<()> {
+    let leser = winsys::Sid::aus_text(sid)
+        .ok()
+        .filter(winsys::Sid::ist_appcontainer)?;
+    winsys::eigen_anlegen_mit_unterordnern(pfad, &leser)
+        .ok()
+        .map(drop)
+}
+
+/// Removes the file or the empty folder `pfad`, best effort: a file or a reparse point by its name (`remove_file`, which takes
+/// the link itself), a folder without contents (`remove_dir`); nothing recursive.
+fn entfernen(pfad: &Path) {
+    if std::fs::remove_file(pfad).is_err() {
+        let _ = std::fs::remove_dir(pfad);
     }
 }
 
@@ -572,7 +832,8 @@ fn eintrag_da(pfad: &Path) -> bool {
 }
 
 /// The places of the environment of the agent: the folder of Windows, the folder of the app container `sid` and
-/// `%LOCALAPPDATA%` of the person, each from `winsys` and never from the own environment.
+/// `%LOCALAPPDATA%` of the person, each from `winsys`, and the path of the own program (`std::env::current_exe`, under
+/// Windows `GetModuleFileNameW`), each never from the own environment.
 fn plaetze(sid: &str) -> Option<crate::ablauf_win::sitzung::Plaetze> {
     let text = |p: std::path::PathBuf| p.into_os_string().into_string().ok();
     let sid = winsys::Sid::aus_text(sid).ok()?;
@@ -580,11 +841,126 @@ fn plaetze(sid: &str) -> Option<crate::ablauf_win::sitzung::Plaetze> {
         system: text(winsys::windows_ordner().ok()?)?,
         container: text(winsys::containerordner(&sid).ok()?)?,
         lokal: text(winsys::lokale_appdaten().ok()?)?,
+        programm: text(std::env::current_exe().ok()?)?,
     })
+}
+
+// ---- Step 7b of a cloud route: the session files of the exit and the copy of its CA ----------------------------------------
+
+impl crate::ablauf_win::modellweg::AusgangSystem for Echt {
+    fn ca_erzeugen(
+        &self,
+        hosts: &[&str],
+        sitzung: &str,
+    ) -> Option<crate::ablauf_win::modellweg::Ca> {
+        ca_erzeugen(hosts, sitzung)
+    }
+
+    fn ordner_anlegen(&self, pfad: &Path) -> bool {
+        winsys::eigen_anlegen(pfad, winsys::Art::Ordner).is_ok()
+    }
+
+    fn datei_anlegen(&self, pfad: &Path, inhalt: &[u8], leser: Option<&str>) -> bool {
+        datei_anlegen(pfad, inhalt, leser)
+    }
+
+    fn datei_loeschen(&self, pfad: &Path) -> bool {
+        match std::fs::remove_file(pfad) {
+            Ok(()) => true,
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    /// The handle of `winsys::eigen_anlegen`, which shares no deletion.
+    type Marke = std::fs::File;
+
+    fn marke_anlegen(&self, pfad: &Path) -> Option<std::fs::File> {
+        winsys::eigen_anlegen(pfad, winsys::Art::Datei).ok()
+    }
+
+    fn ordner_loeschen(&self, pfad: &Path) -> bool {
+        match std::fs::remove_dir(pfad) {
+            Ok(()) => true,
+            Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+        }
+    }
+
+    fn eintraege(&self, pfad: &Path) -> Option<Vec<String>> {
+        let mut namen = Vec::new();
+        for eintrag in std::fs::read_dir(pfad).ok()? {
+            if let Some(name) = eintrag.ok()?.file_name().to_str() {
+                namen.push(name.to_owned());
+            }
+        }
+        Some(namen)
+    }
+}
+
+/// The throw-away CA under Windows (`winsys::wegwerf_ca`: an ephemeral P-256 key pair of CNG, the certificate with the properties of
+/// the CA under Linux; decision of the orchestrator, 11.12.2026), valid from one minute before the clock of the system. `None`
+/// for every error, so a cloud route ends in step 7b with 69 (fail closed).
+fn ca_erzeugen(hosts: &[&str], sitzung: &str) -> Option<crate::ablauf_win::modellweg::Ca> {
+    let jetzt = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    let ca = winsys::wegwerf_ca(hosts, sitzung, i64::try_from(jetzt).ok()?).ok()?;
+    Some(crate::ablauf_win::modellweg::Ca {
+        schluessel: ca.schluessel.clone(),
+        zertifikat: ca.zertifikat.clone(),
+    })
+}
+
+/// A new file of the person with `inhalt` (`winsys::eigen_anlegen`, with `leser` `winsys::eigen_anlegen_mit_leser`): never over
+/// an existing entry, the list set at the creation and read back. A file whose bytes cannot be written is removed again.
+fn datei_anlegen(pfad: &Path, inhalt: &[u8], leser: Option<&str>) -> bool {
+    use std::io::Write;
+    let datei = match leser {
+        None => winsys::eigen_anlegen(pfad, winsys::Art::Datei),
+        Some(sid) => winsys::Sid::aus_text(sid)
+            .and_then(|s| winsys::eigen_anlegen_mit_leser(pfad, winsys::Art::Datei, &s)),
+    };
+    let Ok(mut datei) = datei else {
+        return false;
+    };
+    if datei.write_all(inhalt).and_then(|()| datei.flush()).is_ok() {
+        return true;
+    }
+    drop(datei);
+    let _ = std::fs::remove_file(pfad);
+    false
 }
 
 #[cfg(test)]
 mod tests_vm;
+
+#[cfg(test)]
+mod tests_6d {
+    use super::freigabe_fehler_von;
+
+    /// The line of a refused grant names the step and, for an error of the system, its number, never a path.
+    #[test]
+    fn every_error_of_the_grants_names_step_6d() {
+        use winsys::Fehler as W;
+        for (w, zeile) in [
+            (
+                W::Os(5),
+                "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe, os=5)\n",
+            ),
+            (
+                W::Zurueckgelesen,
+                "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe)\n",
+            ),
+            (
+                W::NichtFreigegeben,
+                "lauf.programmordner_gesperrt: Programmordner fuer den Einschluss nicht freigegeben (schritt=6d.freigabe)\n",
+            ),
+        ] {
+            let f = freigabe_fehler_von(w);
+            assert_eq!((f.exitcode(), f.zeile().as_str()), (69, zeile), "{w:?}");
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests_6a {
@@ -679,7 +1055,7 @@ mod tests {
     }
 
     /// The socket of the example does not exist (its folder is missing), so the report cannot connect: 69, and the start file
-    /// is never opened.
+    /// is never opened. `winsys` refuses the missing parent folder before any socket, so the cause is `elternordner_fehlt`.
     #[test]
     fn with_the_report_and_no_listener_step_1_ends_with_69() {
         for args in [
@@ -691,7 +1067,7 @@ mod tests {
             assert_eq!(f.exitcode(), 69);
             assert_eq!(
                 f.zeile(),
-                "lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich\n"
+                "lauf.meldung_fehlt: Meldung an den Dienst nicht moeglich (schritt=1.meldung.elternordner_fehlt)\n"
             );
         }
     }
@@ -726,3 +1102,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod tests_gespraech;

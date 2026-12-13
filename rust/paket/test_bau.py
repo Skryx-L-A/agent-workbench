@@ -293,6 +293,51 @@ class Bau(unittest.TestCase):
         r = self.stufen("--geruest")
         self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.programm_nicht_statisch"))
 
+    def test_such_mcp_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht(self):
+        # contract paket, "Statischer Bau" (decision of the orchestrator, 10.12.2026, R1 (a)): such-mcp runs in the enclosure with the
+        # environment of the agent; a dynamic build would read LD_PRELOAD there, so step 4 refuses it
+        with open(os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write("programm usr/lib/werkbank/such-mcp bin:such-mcp:such-mcp\n")
+        with open(os.path.join(self.rust, "sbom", "such-mcp.cdx.json"), "w", encoding="ascii") as f:
+            json.dump(SBOM, f)
+        with open(os.path.join(self.bindir, "such-mcp"), "wb") as f:
+            f.write(elf(interp=True, needed=1))
+        r = self.stufen("--geruest")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.programm_nicht_statisch"), r.stderr)
+        self.assertIn("usr/lib/werkbank/such-mcp", r.stderr)
+        statisch = os.path.join(self.wurzel, "statisch")
+        os.makedirs(statisch)
+        for name in ("werkbank-einschluss", "such-mcp"):
+            with open(os.path.join(statisch, name), "wb") as f:
+                f.write(elf())
+        shutil.rmtree(self.stufe, ignore_errors=True)
+        r = self.stufen("--geruest", "--bindir-statisch", statisch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_gate_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht(self):
+        # contract paket, "Statischer Bau" (decision of the orchestrator, 10.12.2026): werkbank-gate runs as a hook of the agent; a dynamic
+        # build would read LD_PRELOAD from the environment of the agent, so step 4 refuses it
+        # wb-gate needs its policy template in the same list (contract gate, section 10; bau.py policy_vorlage_pruefen)
+        with open(os.path.join(self.rust, "paket", PLATTFORM, "lieferumfang.txt"), "a", encoding="utf-8") as f:
+            f.write("programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate\n"
+                    f"daten usr/share/werkbank/vorlage/copilot-policy-wb-gate.json datei:paket/{PLATTFORM}/copilot-policy-wb-gate.json\n")
+        shutil.copy(os.path.join(HIER, PLATTFORM, "copilot-policy-wb-gate.json"), os.path.join(self.rust, "paket", PLATTFORM))
+        with open(os.path.join(self.rust, "sbom", "gate.cdx.json"), "w", encoding="ascii") as f:
+            json.dump(SBOM, f)
+        with open(os.path.join(self.bindir, "wb-gate"), "wb") as f:
+            f.write(elf(interp=True, needed=1))
+        r = self.stufen("--geruest")
+        self.assertEqual((r.returncode, r.stderr.split(":")[0]), (65, "paket.programm_nicht_statisch"), r.stderr)
+        self.assertIn("usr/lib/werkbank/werkbank-gate", r.stderr)
+        statisch = os.path.join(self.wurzel, "statisch")
+        os.makedirs(statisch)
+        for name in ("werkbank-einschluss", "wb-gate"):
+            with open(os.path.join(statisch, name), "wb") as f:
+                f.write(elf())
+        shutil.rmtree(self.stufe, ignore_errors=True)
+        r = self.stufen("--geruest", "--bindir-statisch", statisch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def kern_einheit_stufen(self, text):
         """Stages the tree with the unit of the core service as the second entry of the list; `text` is the content of the unit (None: the real file)."""
         ordner = os.path.join(self.rust, "paket", PLATTFORM)
@@ -485,7 +530,10 @@ class Bau(unittest.TestCase):
         self.assertIn(("programm", "usr/lib/werkbank/einschluss-weiter", "bin:einschluss:einschluss-weiter"), positiv)
         self.assertIn(("programm", "usr/lib/werkbank/werkbank-lauf", "bin:lauf:werkbank-lauf"), positiv)
         self.assertEqual(sorted(referenz.STATISCH),
-                         ["usr/lib/werkbank/einschluss-weiter", "usr/lib/werkbank/werkbank-einschluss"])
+                         ["usr/lib/werkbank/einschluss-weiter", "usr/lib/werkbank/such-mcp", "usr/lib/werkbank/werkbank-einschluss",
+                          "usr/lib/werkbank/werkbank-gate"])
+        self.assertIn(("programm", "usr/lib/werkbank/such-mcp", "bin:such-mcp:such-mcp"), positiv)
+        self.assertIn(("programm", "usr/lib/werkbank/werkbank-gate", "bin:gate:wb-gate"), positiv)
         self.assertIn("etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss", ziele)
         self.assertFalse([z for z in ziele if z.endswith("werkbank-lauf") and z.startswith("etc/")])
         self.assertFalse([z for z in ziele if "test_werkbank_probelauf" in z])
@@ -1314,6 +1362,142 @@ class LaufJson(unittest.TestCase):
             zeile = self.journal_zeilen()[0]
             self.assertNotIn("/", zeile.replace("-t werkbank-installation ", ""))
             self.assertNotIn("schluessel", zeile)
+
+
+class NodeMindest(unittest.TestCase):
+    """The block `node-mindest` of postinst (addendum 10.12.2026, contract paket, "Mindestfassung von Node") against the cases `nodemindest-*`:
+    the same lines in the journal and on stderr, exit 0 always. The block runs in a fake tree (NM_WURZEL) with the header file of the case and a
+    stand-in of dpkg-query (NM_DPKG); postinst never runs a node, so the test needs none."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = open(os.path.join(HIER, PLATTFORM, "postinst"), encoding="utf-8").read()
+        cls.text = text
+        cls.block = text[text.index("# --- node-mindest begin"):text.index("# --- node-mindest end")]
+        cls.log = text[text.index("log() {"):text.index("fail() {")]
+        cls.faelle = sorted(n for n in os.listdir(os.path.join(RUST, "spec", "paket", "faelle")) if n.startswith("nodemindest-"))
+
+    @staticmethod
+    def fall_lesen(name):
+        return (json.loads(lesen(os.path.join(RUST, "spec", "paket", "faelle", f"nodemindest-{name}.json"))),
+                json.loads(lesen(os.path.join(RUST, "spec", "paket", "erwartet", f"nodemindest-{name}.json")))["zeilen"])
+
+    def lauf(self, fall, block=None):
+        with tempfile.TemporaryDirectory() as t0:
+            t = os.path.realpath(t0)
+            q = shlex.quote
+            journal, datei, dpkg = os.path.join(t, "journal"), os.path.join(t, "node-mindest.txt"), os.path.join(t, "dpkg-query")
+            if fall["datei"] is not None:
+                with open(datei, "w", encoding="utf-8", newline="") as d:
+                    d.write(fall["datei"])
+            node = fall["node"]
+            antwort = None
+            eigner = os.getuid()  # stands for root (NM_EIGNER=0) in the fake tree
+            if node is not None:
+                voll = t + node["pfad"]
+                os.makedirs(os.path.dirname(voll), exist_ok=True)
+                with open(voll, "w", encoding="utf-8") as d:
+                    d.write("#!/bin/sh\necho v99.0.0\n")  # never run: a run would give the line 99
+                os.chmod(voll, 0o755)
+                kopf = node.get("kopf")
+                if kopf is not None:
+                    ziel = t + os.path.dirname(os.path.dirname(node["pfad"])) + "/include/node/node_version.h"
+                    os.makedirs(os.path.dirname(ziel), exist_ok=True)
+                    inhalt = kopf["text"] + ("// " + "x" * 65536 + "\n" if kopf.get("gross") else "")
+                    if kopf.get("verweis"):
+                        os.makedirs(os.path.join(t, "aussen"))
+                        with open(os.path.join(t, "aussen", "node_version.h"), "w", encoding="utf-8") as d:
+                            d.write(inhalt)
+                        os.symlink(os.path.join(t, "aussen", "node_version.h"), ziel)
+                    elif kopf.get("fifo"):
+                        os.mkfifo(ziel)  # a read would block the test as it would block postinst
+                    else:
+                        with open(ziel, "w", encoding="utf-8") as d:
+                            d.write(inhalt)
+                        os.chmod(ziel, 0o644)
+                    # the tree below NM_WURZEL stands for root: own folders 0755 whatever the umask; the case may open one of them
+                    o = os.path.dirname(ziel)
+                    while o != t:
+                        os.chmod(o, 0o755)
+                        o = os.path.dirname(o)
+                    prefix = t + os.path.dirname(os.path.dirname(node["pfad"]))
+                    for wo, bit in (("andere", 0o002), ("gruppe", 0o020)):
+                        if kopf.get("schreibbar") == wo:
+                            # others: the folder of the file; group: the prefix two levels higher (the walk must reach it)
+                            ort = os.path.dirname(ziel) if wo == "andere" else prefix
+                            os.chmod(ort, os.stat(ort).st_mode & 0o777 | bit)
+                    if kopf.get("eigner") == "nutzer":
+                        eigner = os.getuid() + 1  # every file of the tree belongs to someone else than the required owner
+                antwort = node.get("dpkg")
+            with open(dpkg, "w", encoding="utf-8") as d:
+                d.write("#!/bin/sh\n" + f"printf '%s\\n' \"$*\" >> {q(os.path.join(t, 'dpkg-aufrufe'))}\n"
+                        + ("exit 1\n" if antwort is None else f"[ \"$*\" = '-W -f=${{Version}} nodejs' ] || exit 2\nprintf '%s' {q(antwort)}\n"))
+            os.chmod(dpkg, 0o755)
+            b = (block or self.block)
+            for alt, neu in (("NODE_MINDEST=/usr/share/werkbank/node-mindest.txt", f"NODE_MINDEST={q(datei)}"), ('NM_WURZEL=""', f"NM_WURZEL={q(t)}"),
+                             ("NM_DPKG=dpkg-query", f"NM_DPKG={q(dpkg)}"), ("NM_EIGNER=0", f"NM_EIGNER={eigner}")):
+                self.assertEqual(b.count(alt), 1, alt)
+                b = b.replace(alt, neu)
+            skript = (f"logger() {{ shift 2; printf '%s\\n' \"$*\" >> {q(journal)}; }}\n" + self.log + b
+                      + f"LK_PI_NODE={q(node['pfad']) if node is not None else ''}\n" + "node_mindest_pruefen; echo \"rc=$?\"\n")
+            r = subprocess.run(["sh", "-c", skript], capture_output=True, text=True, check=False)
+            zeilen = open(journal, encoding="utf-8").read().splitlines() if os.path.exists(journal) else []
+            self.dpkg_aufrufe = open(os.path.join(t, "dpkg-aufrufe")).read() if os.path.exists(os.path.join(t, "dpkg-aufrufe")) else ""
+            return r, zeilen
+
+    def test_every_case_gives_its_lines_in_the_journal_and_on_stderr_and_exit_0(self):
+        self.assertGreaterEqual(len(self.faelle), 30)
+        for name in self.faelle:
+            fall, zeilen_soll = self.fall_lesen(name[len("nodemindest-"):-len(".json")])
+            with self.subTest(fall=name):
+                r, zeilen = self.lauf(fall)
+                self.assertEqual((r.returncode, r.stdout), (0, "rc=0\n"), r.stderr)
+                self.assertEqual(zeilen, zeilen_soll)
+                self.assertEqual(r.stderr.splitlines(), zeilen_soll)
+                if fall["node"] is None or fall["node"]["pfad"] != "/usr/bin/node":
+                    self.assertEqual(self.dpkg_aufrufe, "", "dpkg-query only for /usr/bin/node")
+
+    def test_the_real_file_of_the_package_is_valid_and_names_the_three_lines(self):
+        fall = {"datei": lesen(os.path.join(HIER, PLATTFORM, "node-mindest.txt")), "node": {"pfad": "/srv/x/.nvm/versions/node/v24.24.0/bin/node"}}
+        self.assertEqual(self.lauf(fall)[1], [])
+        bau = modul_laden("bau_node_mindest", BAU)
+        positiv = bau.positiv_zeilen(lesen(os.path.join(HIER, PLATTFORM, "lieferumfang.txt")))
+        self.assertIn(("daten", "usr/share/werkbank/node-mindest.txt", "datei:paket/ubuntu-26.04-x64/node-mindest.txt"), positiv)
+        daten = [z for z in lesen(os.path.join(HIER, PLATTFORM, "node-mindest.txt")).split("\n") if z and not z.startswith("#")]
+        self.assertEqual(daten, ["22 22.24.0", "24 24.24.0", "26 26.15.0"])
+
+    def test_counter_cases_a_broken_block_is_red(self):
+        def rot(name, alt, neu, wie="zeilen"):
+            fall, soll = self.fall_lesen(name)
+            self.assertEqual(self.block.count(alt), 1, alt)
+            r, zeilen = self.lauf(fall, self.block.replace(alt, neu))
+            self.assertNotEqual(r.returncode if wie == "rc" else zeilen, 0 if wie == "rc" else soll, name)
+        rot("darunter-zahl-nicht-text", 'if [ "$nb" -lt "$mb" ] || { [ "$nb" -eq "$mb" ] && [ "$nc" -lt "$mc" ]; }; then',
+            'if expr "$nb.$nc" \\< "$mb.$mc" >/dev/null; then')
+        rot("linie-unbekannt", '"werkbank: Node $na.$nb.$nc von pi: Linie $na unbekannt, keine Mindestfassung"',
+            '"werkbank: Warnung: Node $na.$nb.$nc von pi: Linie $na unbekannt"')
+        rot("datei-zeile-kaputt", 'nicht geprueft"\n        return 0', 'nicht geprueft"\n        exit 1', wie="rc")
+        # Under Linux `ls -ldn` shows a link as lrwxrwxrwx, so nm_sicher refuses the link too; the counter-case takes both guards away.
+        rot("kopf-verweis", '[ -f "$nk" ] && [ "$(readlink -f "$nk" 2>/dev/null)" = "$nk" ] || return 0\n    nm_sicher "$nk" || return 0',
+            '[ -f "$nk" ] || return 0')
+        rot("kopf-zu-gross", '[ "$(wc -c <"$nk" 2>/dev/null | tr -d \' \')" -le "$NM_GROESSE" ] 2>/dev/null || return 0', ":")
+        rot("kopf-vor-ordner", '    [ -n "$nm_fassung" ] || nm_fassung=$(nm_ordner "$LK_PI_NODE")\n',
+            '    nm_fassung=$(nm_ordner "$LK_PI_NODE")\n')
+        rot("dpkg-nur-usr-bin", '    [ "$1" = /usr/bin/node ] || return 0\n', "")
+        rot("kopf-vorabfassung", '[ "$(nk_wert VERSION_IS_RELEASE)" = 1 ] || return 0', ":")
+        rot("kopf-nutzer", '    nm_sicher "$nk" || return 0\n', "")
+        rot("kopf-schreibbar-andere", "        case \"${ns_a#* }\" in ?????w*|????????w*) return 1 ;; esac\n", "")
+        rot("kopf-schreibbar-gruppe", '        ns=$(dirname "$ns")\n', "        return 0\n")
+
+    def test_postinst_runs_no_node_and_calls_the_check_after_lauf_json(self):
+        # decision of the orchestrator, 10.12.2026: no node of the customer runs in postinst, not even as the user through setpriv
+        for wort in ("--version", "setpriv", "timeout", '"$LK_PI_NODE" ', "exec", "exit"):
+            self.assertNotIn(wort, self.block, wort)
+        self.assertEqual(len(re.findall(r"\$\{?LK_PI_NODE", self.block)), 4, "read in four places only: test, prefix, folder, dpkg")
+        self.assertNotIn("LK_COPILOT_NODE", self.block, "copilot runs on the runtime of its maker; its node is not checked")
+        aufruf = self.text[self.text.index("# --- node-mindest end"):]
+        self.assertTrue(aufruf.startswith('# --- node-mindest end\n\nif [ -n "$nutzer" ]; then\n    lauf_json || log "werkbank: lauf.json nicht geschrieben"\n'
+                                          '    node_mindest_pruefen || true\nfi\n'), aufruf[:300])
 
 
 class DienstJson(unittest.TestCase):
@@ -5576,13 +5760,37 @@ class FremdEchteListe(unittest.TestCase):
             self.assertEqual({p[0] for p in probleme}, {"quelle_fehlt"}, probleme)
             self.assertEqual(len(probleme), 4, probleme)
 
+    def test_rg_is_red_without_the_pcre2_exception_and_without_a_licence_text(self):
+        # contract paket, "Geliefertes Suchprogramm ripgrep (Windows)": the line of PCRE2 in the licence list carries the part PCRE2 of rg.exe
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            liste = os.path.join(rust, "paket", "fremd-lizenzen.txt")
+            zeilen = lesen(liste).split("\n")
+            self.assertTrue(any(z.startswith("BSD-3-Clause WITH PCRE2-exception | frei |") for z in zeilen))
+            with open(liste, "w", encoding="utf-8") as f:
+                f.write("\n".join(z for z in zeilen if not z.startswith("BSD-3-Clause WITH PCRE2-exception")))
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertEqual([(p[0], p[2].split(":")[0]) for p in probleme], [("lizenz_unbekannt", "ripgrep")], probleme)
+        # without the line of the MIT text of the Rust standard library its part has no text
+        with tempfile.TemporaryDirectory(prefix="wb-fremd-echt-") as wurzel:
+            rust = self.kopie(wurzel)
+            positiv = os.path.join(rust, "paket", "windows-x64", "lieferumfang.txt")
+            zeilen = lesen(positiv).split("\n")
+            self.assertEqual(sum("fremd:rust-mit-lizenz:" in z for z in zeilen), 1)
+            with open(positiv, "w", encoding="utf-8") as f:
+                f.write("\n".join(z for z in zeilen if "fremd:rust-mit-lizenz:" not in z))
+            probleme = self.bau.fremd_pruefen(rust)
+            self.assertEqual([p[0] for p in probleme], ["text_fehlt"], probleme)
+            self.assertIn("rust-mit-lizenz", probleme[0][2])
+
     def kopie(self, wurzel):
         rust = os.path.join(wurzel, "rust")
         os.makedirs(os.path.join(rust, "paket", "windows-x64"))
         os.makedirs(os.path.join(rust, "paket", "spdx"))
         for rel in ("fremd-lizenzen.txt", os.path.join("windows-x64", "lieferumfang.txt"), os.path.join("windows-x64", "fremd-verzeichnis.txt"),
                     os.path.join("windows-x64", "fremd-crates.txt"), os.path.join("windows-x64", "fremd-quellen.txt"),
-                    os.path.join("windows-x64", "bun-crates-ohne-lizenzdatei.txt"), os.path.join("spdx", "MIT.txt"), os.path.join("spdx", "MPL-2.0.txt")):
+                    os.path.join("windows-x64", "bun-crates-ohne-lizenzdatei.txt"), os.path.join("windows-x64", "rg-crates-ohne-lizenzdatei.txt"),
+                    os.path.join("spdx", "MIT.txt"), os.path.join("spdx", "MPL-2.0.txt")):
             shutil.copy(os.path.join(HIER, rel), os.path.join(rust, "paket", rel))
         return rust
 
@@ -5592,7 +5800,8 @@ class FremdEchteListe(unittest.TestCase):
     def test_the_twelve_crates_without_licence_file_are_marked_and_carry_their_text(self):
         # legal question Bun 3 (contract OPEN 34; decision of the operator, 03.12.2026): the twelve crates of the contract carry a record N,
         # and the supplement holds a section with the standard text and a copyright line for each of them
-        zeilen = [[f.strip() for f in z.split("|")] for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("N |")]
+        # the records N of bun only; rg.exe has its own (r-efi 6.0.0, rg-crates-ohne-lizenzdatei.txt)
+        zeilen = [[f.strip() for f in z.split("|")] for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("N | bun |")]
         self.assertEqual(sorted(z[2] for z in zeilen), self.ZWOELF)
         abschnitte = self.bau.crate_nachtrag_abschnitte(lesen(os.path.join(self.WINDOWS, "bun-crates-ohne-lizenzdatei.txt")))
         self.assertEqual(sorted(k[0] for k in abschnitte), self.ZWOELF)
@@ -5682,7 +5891,8 @@ class FremdEchteListe(unittest.TestCase):
         self.assertEqual(len({v[1] for v in fremd.values()}), len(fremd), "no target twice")
         for name, (art, ziel, _, sha) in fremd.items():
             if art == "lizenz":
-                self.assertTrue(ziel.startswith("lizenzen/bun/"), ziel)
+                # the texts of rg.exe stand below lizenzen/rg/ (contract, "Geliefertes Suchprogramm ripgrep (Windows)"), all others of Bun
+                self.assertTrue(ziel.startswith("lizenzen/rg/" if name in self.RG_TEXTE else "lizenzen/bun/"), ziel)
             self.assertRegex(sha, r"^[0-9a-f]{64}$")
         # the three texts that exist since the first line keep their name, version and sha256
         self.assertEqual(fremd["bun-lizenz"][3], "362fe32c954ec829240bd7429c53d705eef08c6bfa45ffc2d02005f857cba4dd")
@@ -5711,13 +5921,37 @@ class FremdEchteListe(unittest.TestCase):
         self.assertIn("datei:paket/windows-x64/bun-ersetzen.txt", liefer)
 
     def test_the_crate_register_holds_the_180_crates_of_the_lock_with_their_checksums(self):
-        zeilen = [z.split("|") for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("C |")]
+        # the records of bun only; rg.exe has its own (test_rg_is_delivered_unchanged_with_its_texts_and_crates)
+        zeilen = [z.split("|") for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n") if z.startswith("C | bun |")]
         self.assertEqual(len(zeilen), 180)
         self.assertEqual(len({(z[2].strip(), z[3].strip()) for z in zeilen}), 180)
         for z in zeilen:
             self.assertRegex(z[5].strip(), r"^[0-9a-f]{64}$")
         mpl = sorted(z[2].strip() for z in zeilen if "MPL-2.0" in z[4])
         self.assertEqual(mpl, ["cssparser", "cssparser-macros", "dtoa-short", "selectors"])
+
+    RG_TEXTE = ("ripgrep-copying", "ripgrep-mit-lizenz", "ripgrep-unlicense", "pcre2-lizenz", "rust-mit-lizenz", "rust-apache-lizenz",
+                "ripgrep-crates-lizenzen")
+
+    def test_rg_is_delivered_unchanged_with_its_texts_and_crates(self):
+        # contract paket, "Geliefertes Suchprogramm ripgrep (Windows)": rg.exe of the release 16.0.0 in its own folder lib/rg/, the
+        # texts below lizenzen/rg/, the 54 crates of the lock of the tag with one record N (r-efi), no source archive (every licence frei)
+        liefer = [z.split() for z in lesen(os.path.join(self.WINDOWS, "lieferumfang.txt")).split("\n") if z and not z.startswith("#")]
+        self.assertIn(["programm", "lib/rg/rg.exe", "fremd:ripgrep:16.0.0:a140ac0ec5346e6aa59e13bdb09f001237632bafcede54c13b885e08efcecf64"], liefer)
+        self.assertEqual([z[1] for z in liefer if len(z) == 3 and z[1].startswith("lib/rg/")], ["lib/rg/rg.exe"], "lib/rg/ holds rg.exe only")
+        namen = {z[2].split(":")[1] for z in liefer if len(z) == 3 and z[0] == "lizenz" and z[1].startswith("lizenzen/rg/") and z[2].startswith("fremd:")}
+        self.assertEqual(namen, set(self.RG_TEXTE))
+        zeilen = [[f.strip() for f in z.split("|")] for z in lesen(os.path.join(self.WINDOWS, "fremd-crates.txt")).split("\n")
+                  if z.startswith(("C | ripgrep |", "N | ripgrep |"))]
+        c = [z for z in zeilen if z[0] == "C"]
+        self.assertEqual(len(c), 54)
+        self.assertEqual(len({(z[2], z[3]) for z in c}), 54)
+        self.assertEqual([(z[2], z[3]) for z in zeilen if z[0] == "N"], [("r-efi", "6.0.0")])
+        self.assertFalse([z for z in c if "MPL" in z[4] or "GPL-" in z[4].replace("LGPL-2.1-or-later", "")], "no weak copyleft among them")
+        verzeichnis = lesen(os.path.join(self.WINDOWS, "fremd-verzeichnis.txt"))
+        self.assertIn("P | ripgrep | 16.0.0 | unveraendert=ja | getrennt=ja | crates=ripgrep-crates-lizenzen | "
+                      "crates-nachtrag=lizenzen/rg/crates-ohne-lizenzdatei.txt", verzeichnis)
+        self.assertNotIn("ripgrep", lesen(os.path.join(self.WINDOWS, "fremd-quellen.txt")))
 
     LISTE_PI = os.path.join(HIER, "windows-x64", "fremd-ordner-pi-buendel.txt")
 
@@ -6246,6 +6480,7 @@ class PolicyVorlage(unittest.TestCase):
                 vorlage = json.loads(lesen(os.path.join(HIER, plattform, "copilot-policy-wb-gate.json")))
                 self.assertEqual({e["exec"] for h in vorlage["hooks"].values() for e in h}, {programm})
                 self.assertEqual({e["timeoutSec"] for h in vorlage["hooks"].values() for e in h}, {30}, "contract gate 6.3: 30, alt: 10")
+                self.assertEqual([e.get("env") for h in vorlage["hooks"].values() for e in h], [self.bau.VORLAGE_ENV[plattform]] * 3)
 
     def test_no_line_of_either_list_puts_the_template_into_a_policy_folder(self):
         # G-19 and A67: the default is "not installed"; the package never writes into a policy folder of copilot
@@ -6293,6 +6528,52 @@ class PolicyVorlage(unittest.TestCase):
         )
         for text, fall in faelle:
             with self.subTest(fall=fall):
+                self.vorlage(text)
+                self.assertEqual({p[0] for p in self.pruefe()}, {"vorlage_form"})
+                self.gruen()
+
+    # The second layer, measured on 10.12.2026 on the Linux build host with copilot 1.0.116 (cases of the contract start,
+    # `rust/spec/start/konfigorte-copilot.py`, which reaches this tree only with the branch of the config places of copilot; open until
+    # then): with a hook in the form of the template (`exec`, no shell) `env` of `settings.json` of
+    # the agent reaches the program of the hook, and its `LD_PRELOAD` loads a library there (heim-env-exec-preload, red without the
+    # block); the own block `env` of the hook holds (heim-env-exec-schicht, with this block); `env.PATH` steers no shell of a hook
+    # (heim-env-pfad). LD_LIBRARY_PATH and LD_AUDIT are derived: the dynamic loader reads both like LD_PRELOAD.
+    SCHICHT_GEMESSEN = {"BASH_ENV": "", "ENV": "", "PATH": "/usr/bin:/bin", "LD_PRELOAD": ""}
+
+    def test_the_linux_template_pins_the_environment_of_each_hook_and_the_windows_template_has_no_block(self):
+        vorlage = json.loads(self.echt)
+        for ereignis, eintraege in vorlage["hooks"].items():
+            with self.subTest(ereignis=ereignis):
+                env = eintraege[0]["env"]
+                self.assertEqual(env, dict(self.SCHICHT_GEMESSEN, LD_LIBRARY_PATH="", LD_AUDIT=""))
+                self.assertLessEqual(self.SCHICHT_GEMESSEN.items(), env.items(), "the measured block is part of the template")
+        self.assertEqual(self.bau.VORLAGE_ENV[PLATTFORM], json.loads(self.echt)["hooks"]["sessionStart"][0]["env"])
+        windows = json.loads(lesen(os.path.join(HIER, "windows-x64", "copilot-policy-wb-gate.json")))
+        self.assertEqual([e for h in windows["hooks"].values() for e in h if "env" in e], [], "Windows: no start form of copilot yet")
+        self.assertIsNone(self.bau.VORLAGE_ENV["windows-x64"])
+
+    def test_each_variable_of_the_block_is_needed_and_must_stay_empty_or_the_fixed_path(self):
+        def hooks(ereignis, f):
+            v = json.loads(self.echt)
+            f(v["hooks"][ereignis][0]["env"])
+            return json.dumps(v)
+        agent = {"BASH_ENV": "/home/a/env.sh", "ENV": "/home/a/env.sh", "PATH": "/home/a/eigen/bin:/usr/bin:/bin",
+                 "LD_PRELOAD": "/home/a/marke.so", "LD_LIBRARY_PATH": "/home/a/lib", "LD_AUDIT": "/home/a/audit.so"}
+        for name in self.bau.VORLAGE_ENV[PLATTFORM]:
+            for ereignis in ("sessionStart", "preToolUse", "postToolUse"):
+                for fall, f in (("fehlt", lambda e, n=name: e.pop(n)), ("vom Agenten", lambda e, n=name: e.update({n: agent[n]})),
+                                ("als Zahl", lambda e, n=name: e.update({n: 0}))):
+                    with self.subTest(variable=name, ereignis=ereignis, fall=fall):
+                        self.vorlage(hooks(ereignis, f))
+                        self.assertEqual({p[0] for p in self.pruefe()}, {"vorlage_form"})
+                        self.gruen()
+        for fall, text in (("ohne Block", self.echt.replace(json.dumps(self.bau.VORLAGE_ENV[PLATTFORM]) + ", ", "", 1)),
+                           ("fuenfte Variable", hooks("preToolUse", lambda e: e.update(HOME="/root"))),
+                           ("Block als Liste", hooks("preToolUse", lambda e: None).replace(
+                               json.dumps(self.bau.VORLAGE_ENV[PLATTFORM]), "[]", 1)),
+                           ("Block doppelt", self.echt.replace('"env": ', '"env": {}, "env": ', 1))):
+            with self.subTest(fall=fall):
+                self.assertNotEqual(text, self.echt)
                 self.vorlage(text)
                 self.assertEqual({p[0] for p in self.pruefe()}, {"vorlage_form"})
                 self.gruen()
@@ -6445,6 +6726,34 @@ class CrtMergeModule(unittest.TestCase):
         self.assertIn("firewallapi.dll", self.bau.SYSTEM_DLL)
         self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("FirewallAPI.dll",)))]), [])
         self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("FirewallAPIx.dll",)))])], ["crt_fremd_dll"])
+
+    # the imports of werkbank-fenster.exe outside the API sets (objdump -p on its gnu build, measured on 05.12.2026), in their case
+    FENSTER_GEMESSEN = ("GDI32.dll", "KERNEL32.dll", "OPENGL32.dll", "SHELL32.dll", "USER32.dll", "advapi32.dll", "bcryptprimitives.dll",
+                        "combase.dll", "dwmapi.dll", "imm32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll", "propsys.dll", "rpcrt4.dll",
+                        "uiautomationcore.dll", "userenv.dll", "uxtheme.dll", "ws2_32.dll", "api-ms-win-core-winrt-error-l1-1-0.dll")
+
+    def test_the_measured_imports_of_the_window_are_dlls_of_windows(self):
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.FENSTER_GEMESSEN + ("VCRUNTIME140.dll",)))]), [])
+        for dll in ("dwmapi.dll", "gdi32.dll", "imm32.dll", "ole32.dll", "oleaut32.dll", "opengl32.dll", "propsys.dll", "rpcrt4.dll",
+                    "uiautomationcore.dll", "uxtheme.dll"):
+            with self.subTest(dll=dll):
+                self.assertIn(dll, self.bau.SYSTEM_DLL)
+                self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH, [dll.upper()]))]), [], "delay import")
+
+    def test_a_near_name_of_a_dll_of_the_window_stays_foreign(self):
+        # counter-case: only the measured names, no pattern; the software rasterizer of Mesa is not part of Windows
+        for dll in ("opengl32x.dll", "opengl64.dll", "uiautomation.dll", "libEGL.dll", "libgallium_wgl.dll"):
+            with self.subTest(dll=dll):
+                self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + (dll,)))])], ["crt_fremd_dll"])
+
+    def test_the_authorization_framework_of_windows_is_a_dll_of_windows(self):
+        # einschluss-loeschen.exe and werkbank-lauf.exe import authz.dll for the access check of step 6d in winsys (measured in the MSI
+        # build of the VM on 12.12.2026); a DLL that is in no list stays foreign
+        self.assertIn("authz.dll", self.bau.SYSTEM_DLL)
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("AUTHZ.dll",)))]), [])
+        self.assertEqual(self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH, ["authz.dll"]))]), [], "delay import")
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("authzx.dll",)))])], ["crt_fremd_dll"])
+        self.assertEqual([p[0] for p in self.bau.crt_pruefen([self.datei(pe(self.DYNAMISCH + ("authz.dll", "msvcr120.dll")))])], ["crt_fremd_dll"])
 
     def test_a_file_that_is_no_pe32_plus_is_red(self):
         for roh in (b"\x7fELF" + bytes(200), pe(["KERNEL32.dll"], magie=0x10B), pe(["KERNEL32.dll"])[:0x210], b"MZ"):
@@ -6810,6 +7119,124 @@ class CrtKontrollmutanten(unittest.TestCase):
                     self.genau_rot(name, roh, mutant, "crt_ladeflag_falsch")
 
 
+class CrtVerdraengteZeile(unittest.TestCase):
+    """A set RUSTFLAGS drops the line /DEPENDENTLOADFLAG:0x800 of rust/.cargo/config.toml under plain cargo (comment there, lines 9 and
+    10; measured on 10.12.2026: cargo-xwin keeps 0x800 with RUSTFLAGS, plain cargo with RUSTFLAGS gives 0x0). The gate
+    crt of step 7 stops such a build. Like CrtKontrollmutanten the files are real builds when WB_CRT_ECHT_MSVC (a build with the line)
+    and WB_CRT_ECHT_MSVC_OHNE_SCHALTER (a build whose RUSTFLAGS dropped the line) name one; otherwise synthetic PE32+ files with the
+    measured imports. The real file is checked under the name of its program, such-mcp.exe (target msvc)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_crt_verdraengt", BAU)
+        cls.ordner = tempfile.mkdtemp(prefix="wb-crt-verdraengt-")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.ordner, ignore_errors=True)
+
+    def basis(self, variable, synthetisch):
+        echt = os.environ.get(variable)
+        if echt:
+            with open(echt, "rb") as f:
+                return f.read(), echt
+        return synthetisch, "synthetisch"
+
+    def codes(self, roh):
+        unter = tempfile.mkdtemp(dir=self.ordner)
+        pfad = os.path.join(unter, "such-mcp.exe")
+        with open(pfad, "wb") as f:
+            f.write(roh)
+        return [p[0] for p in self.bau.crt_pruefen([pfad])]
+
+    def test_a_build_whose_rustflags_dropped_the_line_is_red_with_the_load_flag_only(self):
+        roh, herkunft = self.basis("WB_CRT_ECHT_MSVC_OHNE_SCHALTER", pe(CrtMergeModule.GEMESSEN, ladeflag=0))
+        self.assertEqual(self.bau.pe_ladeflag(roh), ("ok", 0), herkunft)
+        self.assertEqual(self.codes(roh), ["crt_ladeflag_falsch"], herkunft)
+        sys.stderr.write(f"\n  ohne Schalter ({herkunft}): crt_ladeflag_falsch")
+
+    def test_the_build_with_the_line_is_green(self):
+        roh, herkunft = self.basis("WB_CRT_ECHT_MSVC", pe(CrtMergeModule.GEMESSEN))
+        self.assertEqual(self.bau.pe_ladeflag(roh), ("ok", 0x800), herkunft)
+        self.assertEqual(self.codes(roh), [], herkunft)
+        sys.stderr.write(f"\n  mit Schalter ({herkunft}): gruen")
+
+
+class StatischeImporte(unittest.TestCase):
+    """bau.py statische-importe (decision of the orchestrator, 12.12.2026): part (b) of the test statische_importe as a step of the delivery
+    build. A stand-in `cargo` prints the lines and the code a real run would give; the real run is in the cross build."""
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp()
+        self.stufe = os.path.join(self.wurzel, "stufe")
+        os.makedirs(self.stufe)
+        self.soll = len(bau_modul().windows_programme(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt"))))
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def cargo(self, ausgabe, rc):
+        pfad = os.path.join(self.wurzel, "cargo")
+        with open(pfad, "w", encoding="utf-8") as f:
+            # the stand-in ends with 7 when the stage does not reach it as WB_WINDOWS_BIN
+            f.write("#!/bin/sh\n" + f'[ "$WB_WINDOWS_BIN" = {shlex.quote(os.path.abspath(self.stufe))} ] || exit 7\n' + "".join(f"echo {shlex.quote(z)}\n" for z in ausgabe)
+                    + f"exit {rc}\n")
+        os.chmod(pfad, 0o755)
+        return pfad
+
+    def lauf(self, ausgabe, rc, stufe=None):
+        return subprocess.run([sys.executable, "-I", BAU, "statische-importe", "--rust", RUST, "--stufe", stufe or self.stufe,
+                               "--cargo", self.cargo(ausgabe, rc)], capture_output=True, text=True, check=False)
+
+    def test_die_liste_hat_die_programme_aus_bin_und_lib(self):
+        ziele = bau_modul().windows_programme(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")))
+        self.assertEqual(len(ziele), self.soll)
+        self.assertGreater(self.soll, 0)
+        self.assertIn("lib/wb-helfer.exe", ziele)
+        self.assertIn("bin/wb-plattform.exe", ziele)
+        self.assertEqual(bau_modul().windows_programme("# a b.exe c\nprogramm bin/x.exe bin:a:x\ndaten bin/y.dll d\nkurz z.exe\n"),
+                         ["bin/x.exe"])
+
+    def test_gruen_mit_der_festen_zeile_und_der_zahl_der_liste(self):
+        r = self.lauf([f"statische_importe|programme={self.soll}"], 0)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.strip(), f"statische_importe_rc=0 programme={self.soll} soll={self.soll}")
+
+    def test_rot_wenn_der_test_rot_ist(self):
+        r = self.lauf([f"statische_importe|programme={self.soll}"], 101)
+        self.assertEqual(r.returncode, 65)
+        self.assertEqual(r.stdout.strip(), f"statische_importe_rc=65 programme={self.soll} soll={self.soll}")
+        self.assertIn("paket.importe_rot", r.stderr)
+
+    def test_rot_ohne_oder_mit_doppelter_zeile(self):
+        for ausgabe, code in (([], "importe_zeile_fehlt"), (["Teil (b): 18 Programme"], "importe_zeile_fehlt"),
+                              ([f"statische_importe|programme={self.soll}"] * 2, "importe_zeile_doppelt")):
+            r = self.lauf(ausgabe, 0)
+            self.assertEqual(r.returncode, 65, ausgabe)
+            self.assertIn(f"paket.{code}", r.stderr, ausgabe)
+            self.assertTrue(r.stdout.startswith("statische_importe_rc=65 programme="), r.stdout)
+
+    def test_rot_wenn_die_zahl_nicht_die_der_liste_ist(self):
+        for n in (0, self.soll - 1, self.soll + 1):
+            r = self.lauf([f"statische_importe|programme={n}"], 0)
+            self.assertEqual(r.returncode, 65, n)
+            self.assertEqual(r.stdout.strip(), f"statische_importe_rc=65 programme={n} soll={self.soll}")
+            self.assertIn("paket.importe_zahl", r.stderr)
+
+    def test_rot_ohne_stufe(self):
+        r = self.lauf([f"statische_importe|programme={self.soll}"], 0, stufe=os.path.join(self.wurzel, "fehlt"))
+        self.assertEqual(r.returncode, 66)
+        self.assertIn("paket.importe_stufe_fehlt", r.stderr)
+
+    def test_urteil(self):
+        u = bau_modul().importe_urteil
+        self.assertEqual(u(0, "x\nstatische_importe|programme=3\n", 3), (0, 3))
+        self.assertEqual(u(0, "statische_importe|programme=3", 0), ("importe_zahl", 3))
+        self.assertEqual(u(0, "statische_importe|programme=3 ", 3), (0, 3))
+        self.assertEqual(u(0, "statische_importe|programme=3x", 3), ("importe_zeile_fehlt", None))
+        self.assertEqual(u(1, "", 3), ("importe_rot", None))
+
+
 class PaketTor(unittest.TestCase):
     """The gate `./gates.sh paket` (contract paket, "Tor und Bau"): a copy of gates.sh and bau.py in a synthetic tree, run for the platforms
     below paket/. Case and counter-case: green with a good list, red with GPL, green with a note without any foreign line, red with an
@@ -7022,6 +7449,36 @@ class BunVorrat(unittest.TestCase):
         self.assertEqual(self.v.main(["bun-vorrat.py", "a", "b", "c"]), 64)
 
 
+class RgVorrat(unittest.TestCase):
+    """The recipe of the collected crate licences of rg.exe, rust/paket/windows-x64/rg-vorrat.py (contract paket, "Geliefertes
+    Suchprogramm ripgrep (Windows)"): records and text from crates in memory (no network)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.v = modul_laden("rg_vorrat", os.path.join(HIER, "windows-x64", "rg-vorrat.py"))
+        cls.bun = cls.v.bun_vorrat()
+
+    def test_records_and_text_name_the_program_ripgrep_and_mark_a_crate_without_licence_file(self):
+        mit = BunVorrat.crate({"a-1.0/Cargo.toml": b'[package]\nname = "a"\nlicense = "Unlicense/MIT"\n', "a-1.0/LICENSE-MIT": b"mit text\n"})
+        ohne = BunVorrat.crate({"b-2.0/Cargo.toml": b'[package]\nname = "b"\nlicense = "MIT OR Apache-2.0"\n'})
+        roh = {("a", "1.0"): mit, ("b", "2.0"): ohne}
+        crates = [(n, v, hashlib.sha256(r).hexdigest()) for (n, v), r in sorted(roh.items())]
+        text, zeilen = self.v.sammeln(crates, lambda n, v: roh[(n, v)], self.bun.crate_lesen)
+        self.assertEqual(zeilen, f"C | ripgrep | a | 1.0 | Unlicense OR MIT | {crates[0][2]}\n"
+                                 f"C | ripgrep | b | 2.0 | MIT OR Apache-2.0 | {crates[1][2]}\nN | ripgrep | b | 2.0\n")
+        self.assertEqual(text, "=== a 1.0 (Unlicense OR MIT) ===\n--- LICENSE-MIT ---\nmit text\n"
+                               "=== b 2.0 (MIT OR Apache-2.0) ===\n(no licence file in the crate archive; the licence is the expression above)\n")
+
+    def test_a_checksum_other_than_the_lock_stops_the_recipe(self):
+        roh = BunVorrat.crate({"a-1.0/Cargo.toml": b'[package]\nname = "a"\nlicense = "MIT"\n'})
+        with self.assertRaises(ValueError):
+            self.v.sammeln([("a", "1.0", SHA_A)], lambda n, v: roh, self.bun.crate_lesen)
+
+    def test_the_call_needs_two_arguments(self):
+        self.assertEqual(self.v.main(["rg-vorrat.py"]), 64)
+        self.assertEqual(self.v.main(["rg-vorrat.py", "a", "b", "c"]), 64)
+
+
 # The merge module as its own tables show it (measured from Microsoft_VC143_CRT_x64.msm 14.44.35211 without Windows): the GUID of the
 # module, the signature with the version 14.44 and ten amd64 and ten arm64 files of the file version 14.44.35211.0.
 MSM_GUID = "DFEFC2FE_EEE6_424C_841B_D4E66F0C84A3"
@@ -7132,7 +7589,7 @@ def msi_tabellen(bau, ziele=MSI_ZIELE, version="0.1.0", localdumps=MSI_LOCALDUMP
                            "Directory_": "INSTALLFOLDER", "Attributes": "256", "Condition": "", "KeyPath": ""})
     t["CreateFolder"].append({"Directory_": "INSTALLFOLDER", "Component_": k})
     t["MsiLockPermissionsEx"].append({"MsiLockPermissionsEx": "pexOrdnerRechte", "LockObject": "INSTALLFOLDER", "Table": "CreateFolder",
-                                      "SDDLText": "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)", "Condition": ""})
+                                      "SDDLText": "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)", "Condition": ""})
     t["InstallExecuteSequence"] += [{"Action": a, "Condition": "", "Sequence": s} for a, s in MSI_FOLGE]
     # the program of the product folder (decision of the orchestrator, 05.12.2026): one row of Binary, written by hand here, and its
     # three type-2 actions as SYSTEM at a first installation, --anlegen (3074) and its rollback (3394) before CreateFolders, --pruefen
@@ -7319,6 +7776,20 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(text.count("CommonAppDataFolder"), 1)
         self.assertIn(f"Path=\"[CommonAppDataFolder]{self.bau.INSTALLORDNER}\"", text)
 
+    def test_the_entries_of_the_app_containers_act_on_the_product_folder_and_are_inherited(self):
+        # decision of the orchestrator, 11.12.2026: AC and S-1-15-2-2 read and execute on INSTALLFOLDER itself (no IO, so not only on
+        # what lies below) and inherited by folders and files (OI and CI); the protected list (P) stands only on INSTALLFOLDER, the
+        # one PermissionEx of the build, so no folder below cuts the inheritance
+        kopf, _, aces = self.bau.ORDNER_RECHTE.partition("(")
+        self.assertTrue(kopf.endswith("D:P"), kopf)
+        eintraege = [e.split(";") for e in ("(" + aces).strip("()").split(")(")]
+        for sid in ("AC", "S-1-15-2-2"):
+            treffer = [e for e in eintraege if e[5] == sid]
+            self.assertEqual(treffer, [["A", "OICI", "0x1200a9", "", "", sid]], sid)
+        _, wurzel = self.wxs()
+        ns = "{http://wixtoolset.org/schemas/v4/wxs}"
+        self.assertEqual([r.get("Sddl") for r in wurzel.iter(ns + "PermissionEx")], [self.bau.ORDNER_RECHTE])
+
     def test_wxs_product_folder_gets_its_protected_list(self):
         # in the standard place and in a folder the admin chose alike: a component directly in INSTALLFOLDER with CreateFolder and one
         # PermissionEx with exactly the list of the decision of 05.12.2026, in the feature, without a condition
@@ -7334,8 +7805,8 @@ class MsiBau(unittest.TestCase):
         self.assertEqual([c.tag for c in direkt[0]], [ns + "CreateFolder"])
         rechte = list(direkt[0].iter(ns + "PermissionEx"))
         self.assertEqual([(r.get("Sddl"), r.get("Condition")) for r in rechte],
-                         [("O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)", None)])
-        self.assertEqual(self.bau.ORDNER_RECHTE, "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)")
+                         [("O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)", None)])
+        self.assertEqual(self.bau.ORDNER_RECHTE, "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)")
         self.assertIn(cid, [r.get("Id") for r in wurzel.iter(ns + "ComponentRef")])
         # no launch condition on ProgramFiles64Folder: an admin may choose an own path
         self.assertEqual([b.get("Condition") for b in wurzel.iter(ns + "Launch") if "ProgramFiles64Folder" in (b.get("Condition") or "")], [])
@@ -8807,13 +9278,20 @@ class MsiBau(unittest.TestCase):
             "msi_ordnerrechte   ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
                 "SDDLText", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;AU)"),
             "msi_ordnerrechte    ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
-                "SDDLText", "O:BAG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"),
+                "SDDLText", "O:BAG:SYD:(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"),
             # the list of 05.12.2026 before point 3 (without OW) and without the owner
             "msi_ordnerrechte         ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__("SDDLText", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"),
             "msi_ordnerrechte          ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
-                "SDDLText", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"),
+                "SDDLText", "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"),
             "msi_ordnerrechte           ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
-                "SDDLText", "O:BUG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"),
+                "SDDLText", "O:BUG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"),
+            # the list of 05.12.2026 (without the entries of the app containers), and the list without one of them (decision of the
+            # orchestrator, 11.12.2026)
+            "msi_ordnerrechte            ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__("SDDLText", "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"),
+            "msi_ordnerrechte             ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
+                "SDDLText", self.bau.ORDNER_RECHTE.replace("(A;OICI;0x1200a9;;;AC)", "")),
+            "msi_ordnerrechte              ": lambda t: t["MsiLockPermissionsEx"][0].__setitem__(
+                "SDDLText", self.bau.ORDNER_RECHTE.replace("(A;OICI;0x1200a9;;;S-1-15-2-2)", "")),
             # the existing product folder (OPEN 05.12.b point 1): a search missing, at another path, deeper, or the condition missing
             "msi_ordner_vorhanden": lambda t: t.__setitem__("DrLocator", [d for d in t["DrLocator"]
                                                                            if d["Signature_"] != self.bau.ORDNER_EIGEN_SUCHE]),
@@ -8900,7 +9378,10 @@ class MsiBau(unittest.TestCase):
         self.assertEqual(r.returncode, 65)
         self.assertTrue(r.stderr.startswith("paket.msi_datei_fehlt:"), r.stderr)
 
-    def test_stufen_windows_stages_the_positive_list_and_feeds_wxs(self):
+    def stufen_quellen(self):
+        """A work tree and the folders of the programs for stufen-windows. Every program of the positive list is a PE32+ file: the msvc
+        programs with the imports of the merge module (DYNAMISCH, as stufe_schreiben), the gnu program with the imports of its target
+        (GNU_GEMESSEN). Returns (rust, bindir, bindir_gnu, positiv, gnu) with gnu {target: bytes of the gnu program}."""
         rust = os.path.join(self.ordner, "rust")
         shutil.copytree(os.path.join(RUST, "paket"), os.path.join(rust, "paket"))
         shutil.copytree(os.path.join(RUST, "spec", "paket"), os.path.join(rust, "spec", "paket"))
@@ -8913,17 +9394,26 @@ class MsiBau(unittest.TestCase):
         positiv = self.bau.positiv_zeilen(lesen(os.path.join(RUST, "paket", "windows-x64", "lieferumfang.txt")))
         gnu = {}
         for _, z, q in positiv:
+            if q.startswith("datei:") and not q.startswith(("datei:paket/", "datei:spec/paket/")):
+                # a file of the work tree outside the copied folders (the notice of the fonts of the window), copied unchanged
+                quelle = q[len("datei:"):]
+                os.makedirs(os.path.dirname(os.path.join(rust, *quelle.split("/"))), exist_ok=True)
+                shutil.copy(os.path.join(RUST, *quelle.split("/")), os.path.join(rust, *quelle.split("/")))
             if q.startswith("bin:"):
                 programm = q.split(":")[2]
                 with open(os.path.join(bindir, programm + ".exe"), "wb") as f:
-                    f.write(q.encode())
+                    f.write(pe(CrtMergeModule.DYNAMISCH))
                 if self.bau.programm_ziel(programm) == "x86_64-pc-windows-gnu":
                     # the gnu build lies in its own folder; the file of the msvc folder with the same name must not be staged
-                    gnu[z] = ("gnu " + q).encode()
+                    gnu[z] = pe(CrtZielJeProgramm.GNU_GEMESSEN)
                     with open(os.path.join(bindir_gnu, programm + ".exe"), "wb") as f:
                         f.write(gnu[z])
                 with open(os.path.join(rust, "sbom", q.split(":")[1] + ".cdx.json"), "w", encoding="utf-8") as f:
                     json.dump(SBOM, f)
+        return rust, bindir, bindir_gnu, positiv, gnu
+
+    def test_stufen_windows_stages_the_positive_list_and_feeds_wxs(self):
+        rust, bindir, bindir_gnu, positiv, gnu = self.stufen_quellen()
         self.assertEqual(list(gnu), ["bin/modellweg.exe"], "the one program of the table PROGRAMM_ZIELE")
         stufe = os.path.join(self.ordner, "stufe-w")
         r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe, "--version", "0.1.0")
@@ -8988,6 +9478,40 @@ class MsiBau(unittest.TestCase):
                       "--geruest")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["manifest_code"], "gueltig")
+
+    def test_stufen_windows_runs_the_crt_check_and_leaves_no_red_stage(self):
+        # the check of befehl_msi (crt_pruefen over the staged programs) runs in stufen-windows too, before the manifest (decision of
+        # the orchestrator, 12.12.2026): a red program gives 65 with paket.<code> and no stage; a clean tree stays green
+        rust, bindir, bindir_gnu, positiv, gnu = self.stufen_quellen()
+        quelle = {z: q for _, z, q in positiv}
+        stufe = os.path.join(self.ordner, "stufe-crt")
+        msvc = os.path.join(bindir, quelle["bin/wb.exe"].split(":")[2] + ".exe")
+        ziel_gnu = os.path.join(bindir_gnu, quelle["bin/modellweg.exe"].split(":")[2] + ".exe")
+        gruen_msvc, gruen_gnu = pe(CrtMergeModule.DYNAMISCH), pe(CrtZielJeProgramm.GNU_GEMESSEN)
+        roter_fall = (
+            (msvc, pe(CrtMergeModule.DYNAMISCH + ("fremd.dll",)), "paket.crt_fremd_dll: ", "fremd.dll"),
+            (ziel_gnu, pe(CrtZielJeProgramm.GNU_GEMESSEN + ("libgcc_s_seh-1.dll",)), "paket.crt_gnu_laufzeit: ", "libgcc_s_seh-1.dll"),
+        )
+        for pfad, roh, code, dll in roter_fall:
+            with self.subTest(dll=dll):
+                with open(pfad, "wb") as f:
+                    f.write(roh)
+                r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe,
+                              "--version", "0.1.0", "--geruest")
+                self.assertEqual(r.returncode, 65, r.stderr)
+                self.assertTrue(r.stderr.startswith(code), r.stderr)
+                self.assertIn(dll, r.stderr)
+                self.assertEqual(r.stdout, "")
+                self.assertFalse(os.path.exists(stufe), "a red stage is removed, also its manifest")
+        # counter-case: the same tree with the clean programs is green and writes the manifest
+        with open(msvc, "wb") as f:
+            f.write(gruen_msvc)
+        with open(ziel_gnu, "wb") as f:
+            f.write(gruen_gnu)
+        r = self.lauf("stufen-windows", "--rust", rust, "--bindir", bindir, "--bindir-gnu", bindir_gnu, "--stufe", stufe,
+                      "--version", "0.1.0", "--geruest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(stufe, "manifest.json")))
 
     def test_powershell_script_writes_the_form_of_the_gate(self):
         text = lesen(os.path.join(HIER, "windows-x64", "msi-tabellen.ps1"))
@@ -9088,6 +9612,90 @@ class Huellen(unittest.TestCase):
                                capture_output=True, text=True, check=False, timeout=120)
         self.assertEqual(r.returncode, 1, r.stdout)
 
+    MARKE = os.path.join(RUST, "huellen", "test", "marke.mjs")
+    MARKE_PROBEN = ["gelegt", "einhaengen-scheitert", "ohne-wert", "form-gross", "form-kurz", "form-lang", "form-pfad", "form-zeile",
+                    "besteht-datei", "besteht-ordner"]
+
+    def marke(self, huelle):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is missing: the mark of the shell of pi needs the JavaScript runtime of the build")
+        with tempfile.TemporaryDirectory(prefix="wb-huellen-marke-") as kratz:
+            r = subprocess.run([node, self.MARKE, huelle, kratz], capture_output=True, text=True, check=False, timeout=60)
+        return r, [json.loads(z) for z in r.stdout.splitlines() if z.startswith("{")]
+
+    def test_the_shell_of_pi_lays_its_mark_only_after_pi_took_the_handler(self):
+        # contract start, step 8 under Windows: the mark of loading, and nothing without a good value or over an entry that stands
+        r, zeilen = self.marke(os.path.join(RUST, "huellen", "pi", "wb-gate.js"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        proben = {z["name"]: z for z in zeilen if z["art"] == "probe"}
+        self.assertEqual(sorted(proben), sorted(self.MARKE_PROBEN))
+        self.assertTrue(all(p["gut"] for p in proben.values()), proben)
+        self.assertEqual(zeilen[-1], {"art": "ende", "laufzeit": zeilen[-1]["laufzeit"], "rot": 0})
+
+    def test_a_mark_before_the_handler_is_caught(self):
+        # counter-probe on a copy: a shell that lays its mark before pi took the handler makes the mark red
+        text = lesen(os.path.join(RUST, "huellen", "pi", "wb-gate.js"))
+        kopf = "export default function (pi) {\n"
+        falsch = text.replace("  markeLegen();\n}", "}").replace(kopf, kopf + "  markeLegen();\n")
+        self.assertNotEqual(falsch, text)
+        with tempfile.TemporaryDirectory(prefix="wb-huellen-marke-gegen-") as d:
+            pfad = os.path.join(d, "wb-gate.js")
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(falsch)
+            r, zeilen = self.marke(pfad)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        rot = sorted(z["name"] for z in zeilen if z["art"] == "probe" and not z["gut"])
+        self.assertEqual(rot, ["einhaengen-scheitert", "gelegt"])
+
+    def test_the_shell_of_pi_keeps_the_line_of_the_pre_run(self):
+        # Unix keeps its pre-run: the line wb-gate: geladen with --list-models stays (contract start, "Vorlauf"); since version 5
+        # it carries the one-time value of the pre-run from the preloader (contract start, marke-kanal.md), and only a value of
+        # 32 lower hex characters writes it
+        text = lesen(os.path.join(RUST, "huellen", "pi", "wb-gate.js"))
+        zeile = ('if (process.argv.includes("--list-models") && typeof marke === "string" && MARKE.test(marke)) {\n'
+                 '  process.stderr.write(`wb-gate: geladen ${marke}\\n`);\n'
+                 '}\n')
+        self.assertEqual(text.count(zeile), 1)
+        self.assertIn('const MARKE = /^[0-9a-f]{32}$/;\n', text)
+        self.assertEqual(text.count("process.stderr.write("), 1, "the line is the only output of the shell on stderr")
+
+    EINSTELLUNG = os.path.join(RUST, "huellen", "test", "einstellung.mjs")
+    EINSTELLUNG_PROBEN = ["leer", "prefix", "pfad", "pfad-leer", "beide", "wirft", "kein-objekt-null", "kein-objekt-text",
+                          "kein-objekt-nichts", "ohne-funktion", "anderes-werkzeug", "jeder-aufruf"]
+    EINSTELLUNG_SPERREN = ["beide", "jeder-aufruf", "kein-objekt-nichts", "kein-objekt-null", "kein-objekt-text", "ohne-funktion",
+                           "pfad", "pfad-leer", "prefix", "wirft"]
+
+    def einstellung(self, huelle):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "node is missing: the check of the settings of pi needs the JavaScript runtime of the build")
+        with tempfile.TemporaryDirectory(prefix="wb-huellen-einstellung-") as kratz:
+            r = subprocess.run([node, self.EINSTELLUNG, huelle, kratz], capture_output=True, text=True, check=False, timeout=60)
+        return r, [json.loads(z) for z in r.stdout.splitlines() if z.startswith("{")]
+
+    def test_the_shell_of_pi_blocks_bash_while_the_settings_name_a_shell(self):
+        # contract gate, section 9, version 4: shellCommandPrefix or shellPath in the settings pi holds (agent folder and working
+        # folder merged) blocks every call of bash with gate.einstellung before the gate; any other tool still asks the gate
+        r, zeilen = self.einstellung(os.path.join(RUST, "huellen", "pi", "wb-gate.js"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        proben = {z["name"]: z for z in zeilen if z["art"] == "probe"}
+        self.assertEqual(sorted(proben), sorted(self.EINSTELLUNG_PROBEN))
+        self.assertTrue(all(p["gut"] for p in proben.values()), proben)
+        self.assertEqual(zeilen[-1], {"art": "ende", "laufzeit": zeilen[-1]["laufzeit"], "rot": 0})
+
+    def test_a_shell_without_the_check_of_the_settings_is_caught(self):
+        # counter-probe on a copy: the shell of version 3, which never reads the settings, lets bash run with shellPath set
+        text = lesen(os.path.join(RUST, "huellen", "pi", "wb-gate.js"))
+        pruefung = '    if (event.toolName === "bash" && !einstellungGut(pi)) return { block: true, reason: "gate.einstellung" };\n'
+        self.assertEqual(text.count(pruefung), 1)
+        with tempfile.TemporaryDirectory(prefix="wb-huellen-einstellung-gegen-") as d:
+            pfad = os.path.join(d, "wb-gate.js")
+            with open(pfad, "w", encoding="utf-8") as f:
+                f.write(text.replace(pruefung, ""))
+            r, zeilen = self.einstellung(pfad)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        rot = sorted(z["name"] for z in zeilen if z["art"] == "probe" and not z["gut"])
+        self.assertEqual(rot, self.EINSTELLUNG_SPERREN)
+
 
 class HuellenRecall(unittest.TestCase):
     """The recall shells rust/huellen/pi/wb-recall.js and rust/huellen/opencode/wb-recall.js (contract rust/spec/brain-hooks, section 4.7),
@@ -9168,6 +9776,124 @@ class HuellenRecall(unittest.TestCase):
                         f.write(falsch)
                     r, _ = self.lauf("pi", pfad)
                 self.assertEqual(r.returncode, 1, r.stdout)
+
+
+
+class LaufVorlage(unittest.TestCase):
+    """The templates of the run files of a person under Windows (contract paket, "Laufordner einer Person", step 6; OPEN 40): the real
+    list and templates are green; on a synthetic tree every break is red with its code, and every red case returns to green."""
+
+    LISTE = ("programm bin/rangkern.exe bin:rangkern:rangkern\n"
+             "programm bin/wb-dienst.exe bin:dienst:wb-dienst\n"
+             "daten vorlage/lauf/lauf.json datei:paket/windows-x64/lauf-vorlage.json\n"
+             "daten vorlage/lauf/vorgabe.json datei:paket/windows-x64/vorgabe-vorlage.json\n")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bau = modul_laden("bau_lauf_vorlage", BAU)
+
+    def setUp(self):
+        self.wurzel = tempfile.mkdtemp(prefix="wb-laufvorlage-test-")
+        self.rust = os.path.join(self.wurzel, "rust")
+        os.makedirs(os.path.join(self.rust, "paket", "windows-x64"))
+        self.lauf = {"fassung": 1, "protokoll": "@protokoll@",
+                     "programme": {"rangkern": "@installation@\\bin\\rangkern.exe", "kind": "@installation@\\bin\\wb-dienst.exe"},
+                     "ca_zulassung": "offen"}
+        self.schreiben("paket/windows-x64/lauf-vorlage.json", json.dumps(self.lauf))
+        self.schreiben("paket/windows-x64/vorgabe-vorlage.json", '{"fassung": 2}')
+
+    def tearDown(self):
+        shutil.rmtree(self.wurzel, ignore_errors=True)
+
+    def schreiben(self, rel, text):
+        with open(os.path.join(self.rust, rel), "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def pruefe(self, liste=None):
+        return self.bau.laufvorlage_pruefen(self.rust, "windows-x64", self.bau.positiv_zeilen(self.LISTE if liste is None else liste))
+
+    def gruen(self):
+        self.schreiben("paket/windows-x64/lauf-vorlage.json", json.dumps(self.lauf))
+        self.schreiben("paket/windows-x64/vorgabe-vorlage.json", '{"fassung": 2}')
+        self.assertEqual(self.pruefe(), [], "counter-case: the start state")
+
+    def test_the_real_list_and_templates_are_green(self):
+        positiv = self.bau.positiv_zeilen(lesen(os.path.join(HIER, "windows-x64", "lieferumfang.txt")))
+        self.assertEqual(self.bau.laufvorlage_pruefen(RUST, "windows-x64", positiv), [])
+        for ziel in self.bau.LAUFVORLAGEN["windows-x64"]:
+            self.assertEqual([a for a, z, _ in positiv if z == ziel], ["daten"], ziel)
+        vorlage = json.loads(lesen(os.path.join(HIER, "windows-x64", "lauf-vorlage.json")))
+        self.assertEqual(vorlage["ca_zulassung"], "offen")
+        self.assertNotIn("weiter", vorlage["programme"])
+        self.assertNotIn("harness", vorlage)
+        self.assertNotIn("programmordner", vorlage)
+        self.assertEqual(self.bau.laufvorlage_pruefen(RUST, "ubuntu-26.04-x64", []), [], "only the Windows package has them")
+        self.assertEqual(self.bau.laufvorlage_pruefen(RUST, "windows-x64", []), [], "a list without any template is not checked")
+
+    def test_the_template_of_vorgabe_json_is_the_first_start_profile(self):
+        # the package keeps its own copy (the MSI test stages only paket/), byte equal to the first-start profile of contract 2
+        with open(os.path.join(HIER, "windows-x64", "vorgabe-vorlage.json"), "rb") as a, \
+                open(os.path.join(RUST, "spec", "einstellungen", "erststart.json"), "rb") as b:
+            self.assertEqual(a.read(), b.read())
+
+    def test_each_template_needs_exactly_one_line_of_data(self):
+        lauf = "daten vorlage/lauf/lauf.json datei:paket/windows-x64/lauf-vorlage.json\n"
+        for liste in (self.LISTE.replace(lauf, ""), self.LISTE + lauf, self.LISTE.replace("daten vorlage/lauf/lauf", "programm vorlage/lauf/lauf"),
+                      self.LISTE.replace("vorgabe.json datei:", "vorgabe.json eigen:")):
+            with self.subTest(liste=liste):
+                self.assertEqual({p[0] for p in self.pruefe(liste)}, {"laufvorlage_fehlt"})
+                self.gruen()
+        # a missing source file is the code paket.quelle_fehlt of the build, not reported twice here
+        self.assertEqual(self.pruefe(self.LISTE.replace("datei:paket/windows-x64/vorgabe-vorlage.json", "datei:paket/windows-x64/fehlt.json")), [])
+        self.gruen()
+
+    def test_every_break_of_the_form_is_red(self):
+        def mit(f):
+            v = json.loads(json.dumps(self.lauf))
+            f(v)
+            return json.dumps(v)
+        faelle = (
+            ("{", "kein JSON", "lauf"),
+            (json.dumps(self.lauf).replace('{"fassung": 1,', '{"fassung": 1, "fassung": 1,'), "Schluessel doppelt", "lauf"),
+            ("[]", "kein Objekt", "lauf"),
+            (mit(lambda v: v.update(fassung=2)), "fassung 2", "lauf"),
+            (mit(lambda v: v.update(fassung=True)), "fassung als Wahrheitswert", "lauf"),
+            (mit(lambda v: v.update(ca_zulassung="zugelassen")), "CA zugelassen", "lauf"),
+            (mit(lambda v: v.pop("ca_zulassung")), "CA fehlt", "lauf"),
+            (mit(lambda v: v["programme"].update(weiter="@installation@\\bin\\rangkern.exe")), "weiter, auch auf eine gelieferte Datei", "lauf"),
+            (mit(lambda v: v.pop("programme")), "programme fehlt", "lauf"),
+            (mit(lambda v: v.update(programmordner=[])), "programmordner in der Vorlage", "lauf"),
+            (mit(lambda v: v.update(harness={})), "harness in der Vorlage", "lauf"),
+            ("[]", "Vorgabe kein Objekt", "vorgabe"),
+            ('{"a": 1, "a": 2}', "Vorgabe Schluessel doppelt", "vorgabe"),
+        )
+        for text, fall, welche in faelle:
+            with self.subTest(fall=fall):
+                self.schreiben("paket/windows-x64/lauf-vorlage.json" if welche == "lauf" else "paket/windows-x64/vorgabe-vorlage.json", text)
+                self.assertTrue(self.pruefe(), fall)
+                self.assertEqual({p[0] for p in self.pruefe()}, {"laufvorlage_form"}, fall)
+                self.gruen()
+
+    def test_no_template_points_to_a_file_the_list_does_not_deliver(self):
+        for pfad in ("@installation@\\bin\\weiter.exe", "@installation@\\bin\\such-mcp.exe", "@installation@\\lib", "@installation@\\bin\\"):
+            with self.subTest(pfad=pfad):
+                v = json.loads(json.dumps(self.lauf))
+                v["programme"]["such_mcp"] = pfad
+                self.schreiben("paket/windows-x64/lauf-vorlage.json", json.dumps(v))
+                self.assertEqual({p[0] for p in self.pruefe()}, {"laufvorlage_ziel"}, pfad)
+                self.gruen()
+        # counter-cases: a target of the list in another case, and a folder above a target
+        for pfad in ("@installation@\\BIN\\Rangkern.exe", "@installation@\\bin", "@installation@\\vorlage\\lauf", "@daten@\\x", "C:\\x"):
+            with self.subTest(pfad=pfad):
+                v = json.loads(json.dumps(self.lauf))
+                v["path"] = pfad
+                self.schreiben("paket/windows-x64/lauf-vorlage.json", json.dumps(v))
+                self.assertEqual(self.pruefe(), [], pfad)
+
+    def test_the_line_of_the_check_command_counts_the_templates(self):
+        self.schreiben("paket/windows-x64/lauf-vorlage.json", "{")
+        positiv = self.bau.positiv_zeilen(self.LISTE)
+        self.assertIn("laufvorlage_form", [p[0] for p in self.bau.laufvorlage_pruefen(self.rust, "windows-x64", positiv)])
 
 
 if __name__ == "__main__":

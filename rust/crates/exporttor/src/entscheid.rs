@@ -262,12 +262,9 @@ pub fn entscheide_mit(
     if push {
         funde.extend(agenten::funde(&dateien));
     }
-    let sperre = sperrliste::pruefe(
-        &optionen.sperrliste,
-        &dateien,
-        &eingabe.commits,
-        eingabe.ziel.zweig.as_deref(),
-    );
+    // The search of the block list is built once and serves stage 12 and the paths of the excluded agent files.
+    let suche = sperrliste::Suche::neu(&optionen.sperrliste);
+    let sperre = suche.pruefe(&dateien, &eingabe.commits, eingabe.ziel.zweig.as_deref());
     funde.extend(sperre.funde);
     funde.extend(geheimnis::geheimnisse(&dateien, &eingabe.commits));
     funde.extend(geheimnis::schluesselpfade(&dateien));
@@ -306,8 +303,7 @@ pub fn entscheide_mit(
                 .filter_map(|(i, d)| {
                     agenten::art_von(&d.pfad).map(|art| Ausgeschlossen {
                         aenderung: i,
-                        datei: (!sperrliste::pfad_trifft(&optionen.sperrliste, &d.pfad))
-                            .then(|| d.pfad.clone()),
+                        datei: (!suche.pfad_trifft(&d.pfad)).then(|| d.pfad.clone()),
                         art,
                     })
                 })

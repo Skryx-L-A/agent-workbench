@@ -1,5 +1,6 @@
 //! The order of the stages and the steps of the replacement with injected errors (contract 15.12.3), beyond the cases.
 
+#![cfg(unix)]
 #![allow(
     clippy::many_single_char_names,
     clippy::case_sensitive_file_extension_comparisons

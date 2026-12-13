@@ -1,0 +1,26 @@
+{
+ "beschreibung": "Starter, Weiterreicher, such-mcp und werkbank-gate sind statisch",
+ "form": "statisch",
+ "programme": [
+  {
+   "ziel": "usr/lib/werkbank/werkbank-einschluss",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/einschluss-weiter",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/such-mcp",
+   "interp": false,
+   "needed": []
+  },
+  {
+   "ziel": "usr/lib/werkbank/werkbank-gate",
+   "interp": false,
+   "needed": []
+  }
+ ]
+}

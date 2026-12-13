@@ -13,3 +13,17 @@ pub(crate) fn stdout_ohne_leser() -> bool {
 /// The report channel under Windows: the option is taken and nothing is sent until the channel is built there (section 15.3,
 /// point 3; contract `dienst`, section 22, point 12).
 pub(crate) fn melden(_ort: &str, _zeile: &[u8]) {}
+
+/// The place of the gate that a shell at `<ordner>\wb-gate.js` starts (contract, section 7a): three parts above the folder
+/// of the shell, `bin\wb-gate.exe`; purely lexical, like `join` of the shell. `None` when the folder has no three parts
+/// above it.
+pub(crate) fn gate_der_huelle(ordner: &std::path::Path) -> Option<std::path::PathBuf> {
+    Some(
+        ordner
+            .parent()?
+            .parent()?
+            .parent()?
+            .join("bin")
+            .join("wb-gate.exe"),
+    )
+}

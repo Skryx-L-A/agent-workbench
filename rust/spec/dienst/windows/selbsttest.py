@@ -312,6 +312,105 @@ def stelle_pruefen(text: str) -> list[str]:
     return rot
 
 
+# ---------- `lauf.gespraeche` at F1 (contract `dienst`, addendum 10.12.2026 point 7): the branch of `start_fuer_windows` and the rule of the mark
+# the mutants of `win_anpassung.py` for F1: (name, text, replacement); each must turn `gespraeche_pruefen` red
+GESPRAECHE_MUTANTEN = [
+    ("gespraeche geht nie nach F1", '        lauf["gespraeche"], lauf["laufkonfig"] = gespraeche_nach_f1(gs)', "        pass"),
+    ("auch mit laufkonfig nach F1", 'and "laufkonfig" not in lauf:', ":"),
+    ("auch ein relativer Text nach F1", 'and gs.startswith("/") and', "and"),
+    ("F1 ohne Marke wird entfernt", "    if not os.path.isfile(marke):\n        raise", "    if False:\n        raise"),
+    ("die Marke bleibt nach dem Entfernen", "        raise OSError(\"F1 der Gespraeche: der Rest %s bleibt\" % pfad)\n    os.unlink(marke)",
+     "        raise OSError(\"F1 der Gespraeche: der Rest %s bleibt\" % pfad)"),
+    ("ein fremder Eintrag gilt als eigen", "return sorted(set(os.listdir(ebene)) - GS_EIGEN)", "return []"),
+]
+
+
+def gespraeche_pruefen(text: str) -> list[str]:
+    """The checks of F1 on the text of `win_anpassung.py`; returns the failed checks (empty: green). `gespraeche_nach_f1` is replaced by
+    a stand-in for the branch of `start_fuer_windows`; `_gs_weg` and `_gs_fremd` run on a throw-away folder (no Windows call on the way)."""
+    import copy
+    rot = []
+    w, _ = win_anpassung_laden(text)
+    gerufen = []
+    w.gespraeche_nach_f1 = lambda wert: (gerufen.append(wert), ("/F1", "/b/lauf.json"))[1]
+    start = {"lauf": {"gespraeche": "/b/gespraeche", "x": 1}, "pruefmodus": True}
+    neu = w.start_fuer_windows(copy.deepcopy(start))
+    if gerufen != ["/b/gespraeche"] or neu != {"lauf": {"gespraeche": "/F1", "laufkonfig": "/b/lauf.json", "x": 1}, "pruefmodus": True}:
+        rot.append("gespraeche als Text mit / geht nicht nach F1: %r, gerufen %r" % (neu, gerufen))
+    # with `laufkonfig`, as a relative text, as no text, or without the key: unchanged, and F1 stays untouched
+    for fremd in ({"lauf": {"gespraeche": "/b/g", "laufkonfig": "/l.json"}}, {"lauf": {"gespraeche": "b/g"}}, {"lauf": {"gespraeche": 3}},
+                  {"lauf": {"gespraeche": None}}, {"lauf": {}}, {}):
+        gerufen.clear()
+        if w.start_fuer_windows(copy.deepcopy(fremd)) != fremd or gerufen:
+            rot.append("eine andere Form von gespraeche wurde veraendert: %r" % (fremd,))
+    w._icacls = lambda *a: None
+    with tempfile.TemporaryDirectory() as t:
+        ebene = Path(t) / "agent-workbench"
+        f1, marke = ebene / "gespraeche", ebene / w.GS_MARKE
+        if w._gs_fremd(str(ebene)) != []:
+            rot.append("ein fehlender Ordner agent-workbench hat fremde Eintraege")
+        (f1 / "s-1").mkdir(parents=True)
+        (ebene / w.GS_SPERRE).write_text("")
+        if w._gs_fremd(str(ebene)) != []:
+            rot.append("F1 und die Sperre gelten als fremd")
+        # F1 without the mark: nothing goes
+        try:
+            w._gs_weg(str(f1), str(marke))
+            rot.append("F1 ohne Marke wird ohne Fehler behandelt")
+        except OSError as e:
+            if "gehoert nicht dem Pruefclient" not in str(e):
+                rot.append("F1 ohne Marke: falsche Meldung %r" % (str(e),))
+        if not (f1 / "s-1").is_dir():
+            rot.append("F1 ohne Marke wurde entfernt")
+        # F1 with the mark: F1 and the mark go
+        marke.write_text("x")
+        w._gs_weg(str(f1), str(marke))
+        if f1.exists() or marke.exists():
+            rot.append("F1 mit Marke bleibt (F1 %s, Marke %s)" % (f1.exists(), marke.exists()))
+        # a mark without F1 goes too
+        marke.write_text("x")
+        w._gs_weg(str(f1), str(marke))
+        if marke.exists():
+            rot.append("eine Marke ohne F1 bleibt")
+        # anything of the product next to F1 is foreign
+        (ebene / "lauf").mkdir()
+        if w._gs_fremd(str(ebene)) != ["lauf"]:
+            rot.append("ein Eintrag des Produkts gilt nicht als fremd: %r" % (w._gs_fremd(str(ebene)),))
+    return rot
+
+
+# ---------- `SystemRoot` in `lauf.env` and `kind.env` (contract `dienst` section 21g)
+def systemroot_pruefen(text: str) -> list[str]:
+    """The checks of `systemroot_setzen` and its call in `start_fuer_windows`; returns the failed checks (empty: green)."""
+    import copy
+    rot = []
+    w, _ = win_anpassung_laden(text)
+    start = {"lauf": {"env": {"A": "1", "systemroot": "D:\\x", "SYSTEMROOT": "y"}, "programm": "/p"},
+             "kind": {"env": {}, "argv": ["/a"]}, "x": 1}
+    soll = {"lauf": {"env": {"A": "1", "SystemRoot": "C:\\Windows"}, "programm": "/p"},
+            "kind": {"env": {"SystemRoot": "C:\\Windows"}, "argv": ["/a"]}, "x": 1}
+    if w.systemroot_setzen(copy.deepcopy(start), "C:\\Windows") != soll:
+        rot.append("lauf.env und kind.env bekommen nicht genau ein SystemRoot: %r" % (w.systemroot_setzen(copy.deepcopy(start), "C:\\Windows"),))
+    with mock.patch.dict(os.environ, {"SystemRoot": "C:\\Windows"}):
+        if w.start_fuer_windows(copy.deepcopy(start)) != soll:
+            rot.append("start_fuer_windows setzt SystemRoot nicht aus der Umgebung")
+    # an `env` that is no object, a missing `env` and any other form stay as the case wrote them, so an invalid case stays invalid
+    for fremd in ({"lauf": {"env": []}}, {"kind": {"env": "x"}}, {"lauf": {}}, {"kind": 3}, {"x": {"env": {}}}, {}, [], None):
+        if w.systemroot_setzen(copy.deepcopy(fremd), "C:\\Windows") != fremd:
+            rot.append("eine fremde Form wurde veraendert: %r" % (fremd,))
+    return rot
+
+
+SYSTEMROOT_MUTANTEN = [
+    ("kind.env fehlt", 'for teil in ("lauf", "kind"):', 'for teil in ("lauf",):'),
+    ("lauf.env fehlt", 'for teil in ("lauf", "kind"):', 'for teil in ("kind",):'),
+    ("der alte Name bleibt", "                del env[name]\n", "                pass\n"),
+    ("Gross/Klein des Namens zaehlt", 'if n.lower() == "systemroot"', 'if n == "SystemRoot"'),
+    ("der Wert kommt nicht aus der Umgebung", 'os.environ["SystemRoot"] if wert is None else wert', "wert"),
+    ("start_fuer_windows ruft nicht", "    systemroot_setzen(start)\n", ""),
+]
+
+
 # ---------- `UnixSocket.bind`
 BIND_MUTANTEN = [
     ("bind ruft connect", "if ws.bind(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:", "if ws.connect(self.s, ctypes.byref(a), ctypes.sizeof(a)) != 0:"),
@@ -749,6 +848,10 @@ def main() -> int:
         else:
             print("lauf.stelle, Mutant %r: UEBERLEBT" % name)
             fehler += 1
+    befund = systemroot_pruefen(quelle)
+    print("SystemRoot unter Windows: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("SystemRoot", quelle, SYSTEMROOT_MUTANTEN, systemroot_pruefen)
     befund = bind_pruefen(quelle)
     print("UnixSocket.bind: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
     fehler += bool(befund)
@@ -757,6 +860,10 @@ def main() -> int:
     print("Konto aus dem Token: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
     fehler += bool(befund)
     fehler += mutanten("Konto aus dem Token", quelle, KONTO_MUTANTEN, konto_pruefen)
+    befund = gespraeche_pruefen(quelle)
+    print("lauf.gespraeche an F1: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))
+    fehler += bool(befund)
+    fehler += mutanten("lauf.gespraeche an F1", quelle, GESPRAECHE_MUTANTEN, gespraeche_pruefen)
     wf = WERFORM.read_text(encoding="utf-8")
     befund = werform_pruefen(wf)
     print("Wer-Form der Erwartungen: %s" % ("gruen" if not befund else "ROT " + "; ".join(befund)))

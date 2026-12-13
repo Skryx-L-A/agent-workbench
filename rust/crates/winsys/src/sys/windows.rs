@@ -19,13 +19,14 @@ use std::ptr;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
+use windows_sys::Win32::Foundation::LUID;
 use windows_sys::Win32::Foundation::{
     CompareObjectHandles, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE,
     ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_HANDLE,
-    ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NOT_FOUND, ERROR_PATH_NOT_FOUND,
-    ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT, FreeLibrary,
-    GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE, LocalFree,
-    WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    ERROR_IO_PENDING, ERROR_MORE_DATA, ERROR_NO_DATA, ERROR_NO_MORE_ITEMS, ERROR_NOT_FOUND,
+    ERROR_PATH_NOT_FOUND, ERROR_PIPE_BUSY, ERROR_PIPE_NOT_CONNECTED, ERROR_UNTRUSTED_MOUNT_POINT,
+    FreeLibrary, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, INVALID_HANDLE_VALUE,
+    LocalFree, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
 use windows_sys::Win32::Networking::WinSock::{
@@ -36,11 +37,20 @@ use windows_sys::Win32::Networking::WinSock::{
     WSASocketW, WSAStartup, bind, connect, getsockopt, listen, recv, send, setsockopt, shutdown,
 };
 use windows_sys::Win32::Security::Authorization::{
-    GetSecurityInfo, SE_FILE_OBJECT, SE_KERNEL_OBJECT, SE_WINDOW_OBJECT, SetSecurityInfo,
+    AUTHZ_ACCESS_REPLY, AUTHZ_ACCESS_REQUEST, AUTHZ_CLIENT_CONTEXT_HANDLE,
+    AUTHZ_RESOURCE_MANAGER_HANDLE, AUTHZ_RM_FLAG_NO_AUDIT, AuthzAccessCheck, AuthzFreeContext,
+    AuthzFreeResourceManager, AuthzInitializeContextFromToken, AuthzInitializeResourceManager,
+    AuthzSetAppContainerInformation, GetSecurityInfo, SE_FILE_OBJECT, SE_KERNEL_OBJECT,
+    SE_REGISTRY_KEY, SE_WINDOW_OBJECT, SetSecurityInfo,
 };
 use windows_sys::Win32::Security::Isolation::{
     CreateAppContainerProfile, DeleteAppContainerProfile,
     DeriveAppContainerSidFromAppContainerName, GetAppContainerFolderPath,
+};
+use windows_sys::Win32::Security::{
+    CreatePrivateObjectSecurityEx, DestroyPrivateObjectSecurity, GENERIC_MAPPING,
+    GROUP_SECURITY_INFORMATION, SEF_AVOID_OWNER_CHECK, SEF_AVOID_PRIVILEGE_CHECK,
+    SEF_DACL_AUTO_INHERIT, SID_AND_ATTRIBUTES,
 };
 use windows_sys::Win32::Security::{
     DACL_SECURITY_INFORMATION, DeriveCapabilitySidsFromName, FreeSid, GetLengthSid,
@@ -60,6 +70,9 @@ use windows_sys::Win32::Storage::FileSystem::{
     READ_CONTROL, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE,
     SetFileInformationByHandle, VOLUME_NAME_DOS, WRITE_DAC, WriteFile,
 };
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_ALL_ACCESS, FILE_GENERIC_EXECUTE, FILE_GENERIC_WRITE,
+};
 use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
@@ -75,7 +88,8 @@ use windows_sys::Win32::System::LibraryLoader::{
 };
 use windows_sys::Win32::System::Pipes::WaitNamedPipeW;
 use windows_sys::Win32::System::Registry::{
-    HKEY_LOCAL_MACHINE, REG_DWORD, RRF_RT_ANY, RegGetValueW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, RRF_RT_ANY, RegCloseKey,
+    RegEnumKeyExW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::StationsAndDesktops::{
@@ -113,7 +127,7 @@ use crate::freigabe::{self, Freigabe};
 use crate::kernabbild::{self, Kernabbildfehler};
 use crate::liste::{self, Art, Sicherheit};
 use crate::{Fehler, Sid};
-use crate::{fremd, job, leser, name, pfad, sperre, verwaltet, zeile, zeit};
+use crate::{fremd, job, leser, name, pfad, sperre, verwaltet, zeile, zeit, zertspeicher};
 
 // ---- Handles, errors, text ----------------------------------------------------------------------------------------------
 
@@ -476,6 +490,14 @@ fn verwaltet_mit(
     art: Art,
     urteil: impl FnOnce(&Sicherheit) -> Result<(), Fehler>,
 ) -> Result<File, Fehler> {
+    let datei = ungefolgt_oeffnen(pfad, art)?;
+    urteil(&sicherheit(roh(&datei), SE_FILE_OBJECT)?)?;
+    Ok(datei)
+}
+
+/// The way of [`verwaltet_mit`] without its judgement of owner and list: form, no reparse point followed and the entry none,
+/// art, volume of the folder of Windows, not redirected.
+pub(crate) fn ungefolgt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     let lesen = if art == Art::Datei {
         FILE_GENERIC_READ
@@ -493,7 +515,6 @@ fn verwaltet_mit(
     liste::art_pruefen(attribute, platte, art)?;
     auf_windows_volume(&datei)?;
     nicht_umgelenkt(pfad, &datei)?;
-    urteil(&sicherheit(roh(&datei), SE_FILE_OBJECT)?)?;
     Ok(datei)
 }
 
@@ -840,6 +861,113 @@ pub(crate) fn profile_wurzel() -> Result<PathBuf, Fehler> {
 
 pub(crate) fn profilordner() -> Result<PathBuf, Fehler> {
     bekannter_ordner(FOLDERID_Profile, KF_FLAG_DEFAULT, None)
+}
+
+// The one type of `ProfileImagePath` is the one of the system.
+const _: () = assert!(crate::profil::REG_EXPAND_SZ == REG_EXPAND_SZ);
+
+/// The longest value [`registry_roh`] reads, in bytes: a path of the system has at most 32767 UTF-16 units and the NUL.
+const REGISTRY_MAX: u32 = 32_768 * 2;
+
+/// The raw value `name` of the key `schluessel` below `HKEY_LOCAL_MACHINE`, of any type, without expansion (`RRF_NOEXPAND`): its
+/// type and its text up to the first NUL. `RegGetValueW` runs twice, first without a buffer for the length in bytes, then with a
+/// buffer of that length. `Ok(None)` when the key or the value is missing (`ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`).
+///
+/// # Errors
+/// [`Fehler::Form`] for a value longer than [`REGISTRY_MAX`] or a text that is no UTF-16; [`Fehler::Os`] for every other failure,
+/// also `ERROR_MORE_DATA` when the value grew between both calls.
+fn registry_roh(schluessel: &str, name: &str) -> Result<Option<(u32, String)>, Fehler> {
+    let schluessel = breit(schluessel)?;
+    let name = breit(name)?;
+    let mut typ: u32 = 0;
+    let mut laenge: u32 = 0;
+    // SAFETY: the predefined key `HKEY_LOCAL_MACHINE`; both names end with NUL and live for the call; no buffer is passed (null),
+    // so the system writes nothing but the type and the length in bytes into the two out values, which live for the call. The
+    // return value is checked below before `laenge` is used.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            schluessel.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_ANY | RRF_NOEXPAND,
+            &raw mut typ,
+            ptr::null_mut(),
+            &raw mut laenge,
+        )
+    };
+    if rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND {
+        return Ok(None);
+    }
+    if rc != 0 {
+        return Err(os(rc));
+    }
+    if laenge > REGISTRY_MAX {
+        return Err(Fehler::Form);
+    }
+    // whole UTF-16 units for the length in bytes, one more for a closing NUL the value may lack
+    let mut daten = vec![
+        0_u16;
+        usize::try_from(laenge)
+            .map_err(|_| Fehler::Form)?
+            .div_ceil(2)
+            + 1
+    ];
+    let mut laenge = u32::try_from(daten.len() * 2).map_err(|_| Fehler::Form)?;
+    // SAFETY: as above; `daten` holds `laenge` bytes and lives for the call, and the system writes at most `laenge` bytes into it
+    // and the count it wrote into `laenge`. The return value is checked before `daten` is read; the read stays inside `daten`.
+    let rc = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            schluessel.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_ANY | RRF_NOEXPAND,
+            &raw mut typ,
+            daten.as_mut_ptr().cast(),
+            &raw mut laenge,
+        )
+    };
+    if rc == ERROR_FILE_NOT_FOUND || rc == ERROR_PATH_NOT_FOUND {
+        return Ok(None);
+    }
+    if rc != 0 {
+        return Err(os(rc));
+    }
+    let n = (usize::try_from(laenge).unwrap_or(0) / 2).min(daten.len());
+    let text = &daten[..n];
+    let ende = text.iter().position(|&z| z == 0).unwrap_or(text.len());
+    let text = String::from_utf16(&text[..ende]).map_err(|_| Fehler::Form)?;
+    Ok(Some((typ, text)))
+}
+
+/// The seam of [`crate::profil`] on this system.
+struct Registrierung;
+
+impl crate::profil::Naht for Registrierung {
+    fn wert(&self, schluessel: &str, name: &str) -> Result<Option<(u32, String)>, Fehler> {
+        registry_roh(schluessel, name)
+    }
+
+    fn laufwerk(&self) -> Result<String, Fehler> {
+        crate::ort::laufwerk(windows_ordner()?.to_str().ok_or(Fehler::Form)?)
+    }
+
+    fn umgelenkt(&self, ebene: &str) -> Result<bool, Fehler> {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        pfad::form(Path::new(ebene))?;
+        let a = std::fs::symlink_metadata(ebene)
+            .map_err(|e| io(&e))?
+            .file_attributes();
+        Ok(a & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    }
+
+    fn kanonisch(&self, pfad: &str) -> Result<(), Fehler> {
+        nicht_umgelenkt_oeffnen(Path::new(pfad), Art::Ordner).map(drop)
+    }
+}
+
+pub(crate) fn profil_von(sid: &Sid) -> Result<PathBuf, Fehler> {
+    crate::profil::profil_von(&Registrierung, sid)
 }
 
 /// `GetSystemWindowsDirectoryW`: the folder of Windows of the system, the same for every user, never from the environment. At most
@@ -1835,30 +1963,36 @@ pub(crate) fn profil_loeschen(name: &str) -> Result<(), Fehler> {
 
 // ---- Grants per SID -----------------------------------------------------------------------------------------------------------
 
+/// Writes the list `acl` of the object `griff` of the type `art` (a folder, a registry key) through `SetSecurityInfo`, which
+/// hands its entries down to the objects below it that take entries; the protection of the old control word `alt` stays.
+fn liste_weitergeben(griff: HANDLE, art: i32, acl: &[u8], alt: u16) -> Result<(), Fehler> {
+    let a = ausgerichtet(acl);
+    let schutz = if alt & liste::SE_DACL_PROTECTED != 0 {
+        PROTECTED_DACL_SECURITY_INFORMATION
+    } else {
+        UNPROTECTED_DACL_SECURITY_INFORMATION
+    };
+    // SAFETY: valid handle with WRITE_DAC; the list lies in DWORD-aligned memory that lives for the call; the system copies it.
+    let rc = unsafe {
+        SetSecurityInfo(
+            griff,
+            art,
+            DACL_SECURITY_INFORMATION | schutz,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            a.as_ptr().cast(),
+            ptr::null(),
+        )
+    };
+    if rc == 0 { Ok(()) } else { Err(os(rc)) }
+}
+
 /// Writes the list `acl` of the folder `griff`. With inheritance (`vererben`) through `SetSecurityInfo`, which hands the entries
 /// down to what lies inside already; without, through `SetKernelObjectSecurity`, which changes the folder alone (a parent such
 /// as `C:\` is never walked through). Protection and automatic inheritance of the old control word `alt` stay.
 fn liste_schreiben(griff: &File, acl: &[u8], alt: u16, vererben: bool) -> Result<(), Fehler> {
     if vererben {
-        let a = ausgerichtet(acl);
-        let schutz = if alt & liste::SE_DACL_PROTECTED != 0 {
-            PROTECTED_DACL_SECURITY_INFORMATION
-        } else {
-            UNPROTECTED_DACL_SECURITY_INFORMATION
-        };
-        // SAFETY: valid handle with WRITE_DAC; the list lies in DWORD-aligned memory that lives for the call; the system copies it.
-        let rc = unsafe {
-            SetSecurityInfo(
-                roh(griff),
-                SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION | schutz,
-                ptr::null_mut(),
-                ptr::null_mut(),
-                a.as_ptr().cast(),
-                ptr::null(),
-            )
-        };
-        if rc == 0 { Ok(()) } else { Err(os(rc)) }
+        liste_weitergeben(roh(griff), SE_FILE_OBJECT, acl, alt)
     } else {
         let mut sd = ausgerichtet(&liste::listen_beschreibung(acl, alt));
         // SAFETY: valid handle with WRITE_DAC; a whole self-relative descriptor in DWORD-aligned memory that lives for the call.
@@ -2007,10 +2141,37 @@ fn installer_ordner() -> Result<Vec<String>, Fehler> {
     freigabe::installer_ordner(wurzel.to_str().ok_or(Fehler::Form)?)
 }
 
+/// The grants of a project ([`crate::freigaben_setzen`], [`crate::freigaben_entfernen`]): the folders ([`ordner_freigaben`]),
+/// then the certificate stores of the person ([`zertspeicher::ausfuehren`]). Setting ends at the first error. Removing takes the
+/// entries out of the stores also when the folders fail, and gives the first error: more taken out is the safe side.
 pub(crate) fn freigaben(
     sid: &Sid,
     arbeitsordner: &Path,
     programmordner: &[&Path],
+    leseordner: &[&Path],
+    setzen: bool,
+) -> Result<(), Fehler> {
+    if setzen {
+        ordner_freigaben(sid, arbeitsordner, programmordner, leseordner, true)?;
+        zertifikatspeicher(sid, true)
+    } else {
+        let ordner = ordner_freigaben(sid, arbeitsordner, programmordner, leseordner, false);
+        let speicher = zertifikatspeicher(sid, false);
+        ordner.and(speicher)
+    }
+}
+
+/// The entry of `sid` on the certificate stores of the person, set or taken out ([`zertspeicher::ausfuehren`]).
+pub(crate) fn zertifikatspeicher(sid: &Sid, setzen: bool) -> Result<(), Fehler> {
+    zertspeicher::ausfuehren(&Zertifikatspeicher, sid, setzen)
+}
+
+/// The grants of a project on the folders of its plan ([`freigabe::plan_kette`], [`plan_ausfuehren`]).
+fn ordner_freigaben(
+    sid: &Sid,
+    arbeitsordner: &Path,
+    programmordner: &[&Path],
+    leseordner: &[&Path],
     setzen: bool,
 ) -> Result<(), Fehler> {
     if !sid.ist_appcontainer() {
@@ -2021,19 +2182,49 @@ pub(crate) fn freigaben(
         .iter()
         .map(|p| p.to_str().ok_or(Fehler::Form))
         .collect::<Result<Vec<_>, _>>()?;
+    let lese = leseordner
+        .iter()
+        .map(|p| p.to_str().ok_or(Fehler::Form))
+        .collect::<Result<Vec<_>, _>>()?;
     let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
-    let container = containerordner(sid)?;
-    let c = container.to_str().ok_or(Fehler::Form)?;
+    // without a profile the system names no folder of the container: setting ends there, taking out goes on with `Packages`
+    // (freigabe::kette_fuer)
+    let container = containerordner(sid);
+    let pakete = paketordner();
+    let kette = freigabe::kette_fuer(
+        container
+            .as_ref()
+            .map_err(|e| *e)
+            .and_then(|c| c.to_str().ok_or(Fehler::Form)),
+        pakete
+            .as_ref()
+            .map_err(|e| *e)
+            .and_then(|c| c.to_str().ok_or(Fehler::Form)),
+        setzen,
+    )?;
     let installer = installer_ordner()?;
     let i: Vec<&str> = installer.iter().map(String::as_str).collect();
-    let plan = freigabe::plan(a, &p, c, &i)?;
+    let plan = freigabe::plan_kette(a, &p, &lese, kette, &i)?;
     plan_ausfuehren(sid, &faehigkeit, &plan, setzen)
+}
+
+/// The folder of the profiles of the app containers of this user, `Packages` in [`lokale_appdaten`]; it does not depend on a
+/// profile of a container.
+fn paketordner() -> Result<PathBuf, Fehler> {
+    let lokal = lokale_appdaten()?;
+    let pfad = PathBuf::from(format!("{}\\Packages", lokal.to_str().ok_or(Fehler::Form)?));
+    pfad::form(&pfad)?;
+    Ok(pfad)
 }
 
 /// Carries out the plan of the grants for the app container `sid` and the capability `faehigkeit`, in three rounds:
 ///
 /// 1. Every folder is opened by its path with `READ_CONTROL` and checked ([`kanonisch_oeffnen`]: a folder, not redirected),
-///    and its list is read: a missing entry of the installer ends here ([`Fehler::Fehlt`]).
+///    and its list is read: a missing entry of the installer ends here ([`Fehler::Fehlt`]). A folder of
+///    [`freigabe::Wer::Geprueft`] (a program folder, a parent that only its chain needs) is only checked when the grants are
+///    set ([`container_darf`]; [`Fehler::NichtFreigegeben`] when the container lacks a right) and never opened for writing;
+///    removing the grants leaves it out. Stand bis 11.12.2026: the program folders got RX of `sid` and their parents the entry
+///    of the capability, both written here.
 /// 2. Every folder whose list must change is opened again with `WRITE_DAC`. A folder the person may not change (such as `C:\`
 ///    for a standard account) stops the call here, before any change; a folder whose entry stands already is never opened for
 ///    writing ("nur wenn er fehlt").
@@ -2048,8 +2239,25 @@ fn plan_ausfuehren(
         return Err(Fehler::Form);
     }
     let mut zu_aendern = Vec::new();
+    let geprueft_da = plan.iter().any(|s| s.wer == freigabe::Wer::Geprueft);
+    let pruefer = if setzen && geprueft_da {
+        Some(Pruefer::neu(sid, faehigkeit)?)
+    } else {
+        None
+    };
     for s in plan {
+        let geprueft = s.wer == freigabe::Wer::Geprueft;
+        if geprueft && !setzen {
+            continue;
+        }
         let g = kanonisch_oeffnen(Path::new(&s.pfad), Art::Ordner, READ_CONTROL)?;
+        if geprueft {
+            let p = pruefer.as_ref().ok_or(Fehler::Form)?;
+            if !container_darf(p, &g, s)? {
+                return Err(Fehler::NichtFreigegeben);
+            }
+            continue;
+        }
         let liste = sicherheit(roh(&g), SE_FILE_OBJECT)?
             .liste
             .ok_or(Fehler::Offen)?;
@@ -2075,6 +2283,402 @@ fn plan_ausfuehren(
     Ok(())
 }
 
+// ---- The certificate stores of the person (step 6d) -----------------------------------------------------------------------
+
+// `KEY_READ` of the pure module is the constant of `winnt.h`.
+const _: () = assert!(zertspeicher::KEY_READ == KEY_READ);
+
+/// The most keys below one store that [`Zertifikatspeicher`] walks; a store with more ends with [`Fehler::ZuLang`] (fail closed).
+/// A store of a person holds one key per certificate below `Certificates`, a few dozen.
+const SPEICHER_SCHLUESSEL_MAX: usize = 4096;
+/// The deepest level below a store that is walked; deeper ends with [`Fehler::ZuLang`] (also against a loop through a link).
+const SPEICHER_TIEFE_MAX: usize = 16;
+/// The longest name of a key in UTF-16 units with its NUL: 255 characters ("Registry element size limits",
+/// learn.microsoft.com).
+const SCHLUESSEL_NAME_MAX: usize = 256;
+
+/// An open registry key, closed when dropped.
+struct Schluessel(HKEY);
+
+impl Drop for Schluessel {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from a successful `RegOpenKeyExW` and is closed once, here. The result is not checked: a
+        // failed close leaves nothing to do.
+        unsafe { RegCloseKey(self.0) };
+    }
+}
+
+/// Opens the key `name` (UTF-16, ending with NUL) below `eltern` with the rights `recht`. It never makes a key: a missing key is
+/// [`Fehler::Fehlt`].
+fn schluessel_oeffnen(eltern: HKEY, name: &[u16], recht: u32) -> Result<Schluessel, Fehler> {
+    if name.last() != Some(&0) {
+        return Err(Fehler::Form);
+    }
+    let mut h: HKEY = ptr::null_mut();
+    // SAFETY: `eltern` is a predefined key or an open key that lives for the call; `name` ends with NUL; `h` receives a handle
+    // that goes into a `Schluessel` at once.
+    let rc = unsafe { RegOpenKeyExW(eltern, name.as_ptr(), 0, recht, &raw mut h) };
+    if rc != 0 {
+        return Err(os(rc));
+    }
+    if h.is_null() {
+        return Err(Fehler::Offen);
+    }
+    Ok(Schluessel(h))
+}
+
+/// The names of the keys right below the open key `k` (UTF-16, each ending with NUL).
+fn unterschluessel(k: &Schluessel) -> Result<Vec<Vec<u16>>, Fehler> {
+    let mut namen = Vec::new();
+    for i in 0_u32.. {
+        let mut puffer = [0_u16; SCHLUESSEL_NAME_MAX];
+        let mut n = u32::try_from(puffer.len()).map_err(|_| Fehler::ZuLang)?;
+        // SAFETY: `k` is open with `KEY_ENUMERATE_SUB_KEYS` (in `KEY_READ`); `puffer` holds `n` UTF-16 units and the system
+        // writes at most that many, the NUL included; the class, its length and the time are not asked for (null).
+        let rc = unsafe {
+            RegEnumKeyExW(
+                k.0,
+                i,
+                puffer.as_mut_ptr(),
+                &raw mut n,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
+        };
+        if rc == ERROR_NO_MORE_ITEMS {
+            break;
+        }
+        if rc != 0 {
+            return Err(os(rc));
+        }
+        let mut name = puffer.get(..n as usize).ok_or(Fehler::ZuLang)?.to_vec();
+        name.push(0);
+        namen.push(name);
+        if namen.len() > SPEICHER_SCHLUESSEL_MAX {
+            return Err(Fehler::ZuLang);
+        }
+    }
+    Ok(namen)
+}
+
+/// Adds the descriptor of every key below `k` to `aus`, depth first. A key that went between the listing and the open is
+/// skipped; every other error ends the walk.
+fn baum(k: &Schluessel, tiefe: usize, aus: &mut Vec<Sicherheit>) -> Result<(), Fehler> {
+    if tiefe > SPEICHER_TIEFE_MAX {
+        return Err(Fehler::ZuLang);
+    }
+    for name in unterschluessel(k)? {
+        let kind = match schluessel_oeffnen(k.0, &name, KEY_READ) {
+            Ok(kind) => kind,
+            Err(Fehler::Fehlt) => continue,
+            Err(e) => return Err(e),
+        };
+        aus.push(sicherheit(kind.0, SE_REGISTRY_KEY)?);
+        if aus.len() > SPEICHER_SCHLUESSEL_MAX {
+            return Err(Fehler::ZuLang);
+        }
+        baum(&kind, tiefe + 1, aus)?;
+    }
+    Ok(())
+}
+
+/// The certificate stores of the person below `HKEY_CURRENT_USER` ([`zertspeicher`]).
+struct Zertifikatspeicher;
+
+impl zertspeicher::System for Zertifikatspeicher {
+    type Schluessel = Schluessel;
+
+    fn oeffnen(&self, name: &str) -> Result<Schluessel, Fehler> {
+        let pfad = breit(&format!(r"{}\{name}", zertspeicher::WURZEL))?;
+        schluessel_oeffnen(HKEY_CURRENT_USER, &pfad, KEY_READ | WRITE_DAC)
+    }
+
+    fn lesen(&self, k: &Schluessel) -> Result<Sicherheit, Fehler> {
+        sicherheit(k.0, SE_REGISTRY_KEY)
+    }
+
+    fn schreiben(&self, k: &Schluessel, acl: &[u8], alt: u16) -> Result<(), Fehler> {
+        liste_weitergeben(k.0, SE_REGISTRY_KEY, acl, alt)
+    }
+
+    fn darunter(&self, k: &Schluessel) -> Result<Vec<Sicherheit>, Fehler> {
+        let mut aus = Vec::new();
+        baum(k, 0, &mut aus)?;
+        Ok(aus)
+    }
+}
+
+// ---- The check of the program folders (step 6d) ---------------------------------------------------------------------------
+
+/// `SE_GROUP_ENABLED` of `winnt.h`: the capability is on.
+const SE_GROUP_ENABLED: u32 = 0x4;
+
+/// The generic rights of files and folders, as the system maps them: `FILE_GENERIC_READ`, `FILE_GENERIC_WRITE`,
+/// `FILE_GENERIC_EXECUTE`, `FILE_ALL_ACCESS`. An inherited entry with generic rights (such as `GXGR` of `C:\Program Files`) gets
+/// its file rights through it.
+const DATEI_ABBILDUNG: GENERIC_MAPPING = GENERIC_MAPPING {
+    GenericRead: FILE_GENERIC_READ,
+    GenericWrite: FILE_GENERIC_WRITE,
+    GenericExecute: FILE_GENERIC_EXECUTE,
+    GenericAll: FILE_ALL_ACCESS,
+};
+
+/// An `AuthZ` resource manager, freed when dropped.
+struct Verwalter(AUTHZ_RESOURCE_MANAGER_HANDLE);
+
+impl Drop for Verwalter {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from a successful `AuthzInitializeResourceManager` and is freed once, here. The result is
+        // not checked: a failed free leaves nothing to do.
+        unsafe { AuthzFreeResourceManager(self.0) };
+    }
+}
+
+/// An `AuthZ` client context, freed when dropped.
+struct Kontext(AUTHZ_CLIENT_CONTEXT_HANDLE);
+
+impl Drop for Kontext {
+    fn drop(&mut self) {
+        // SAFETY: the handle came from a successful `AuthzInitializeContextFromToken` and is freed once, here, before its
+        // resource manager (the field order of `Pruefer`).
+        unsafe { AuthzFreeContext(self.0) };
+    }
+}
+
+/// The access check of the app container: the token of this process (the person) with the app container SID and the
+/// capability of the workbench on top (`AuthzSetAppContainerInformation`), so the system judges a descriptor as for the agent
+/// in its container, with every rule of app containers: `ALL APPLICATION PACKAGES` (`S-1-15-2-1`), `ALL RESTRICTED APPLICATION
+/// PACKAGES` (`S-1-15-2-2`), the SID itself, the capability, and every denial in front of an allowing entry.
+///
+/// Why `AuthZ` and not an own reading of the entries, `GetEffectiveRightsFromAcl` or a token of the container: an own reading
+/// repeats the order, the inheritance and the group rules of the system and can differ from it;
+/// `GetEffectiveRightsFromAcl` knows no rules of app containers and judges a trustee without its groups; a token of the
+/// container (`NtCreateLowBoxToken`) needs a call outside the documented interface. `AuthZ` is documented for app containers
+/// since Windows 8 and judges the descriptor as `AccessCheck` does.
+///
+/// The fields drop in their order: the context before its resource manager; the SIDs live as long as the context that
+/// points to them.
+struct Pruefer {
+    kontext: Kontext,
+    _verwalter: Verwalter,
+    _sids: (Vec<u32>, Vec<u32>),
+    token: OwnedHandle,
+}
+
+impl Pruefer {
+    fn neu(sid: &Sid, faehigkeit: &Sid) -> Result<Self, Fehler> {
+        if !sid.ist_appcontainer() || !faehigkeit.ist_faehigkeit() {
+            return Err(Fehler::Form);
+        }
+        let token = eigenes_token()?;
+        let mut rm: AUTHZ_RESOURCE_MANAGER_HANDLE = ptr::null_mut();
+        // SAFETY: no callbacks and no name, as the documentation allows with AUTHZ_RM_FLAG_NO_AUDIT; `rm` lives for the call and
+        // receives a handle that goes into a `Verwalter` at once. The result is checked before the handle is used.
+        let ok = unsafe {
+            AuthzInitializeResourceManager(
+                AUTHZ_RM_FLAG_NO_AUDIT,
+                None,
+                None,
+                None,
+                ptr::null(),
+                &raw mut rm,
+            )
+        } != 0;
+        if !ok || rm.is_null() {
+            return Err(letzter());
+        }
+        let verwalter = Verwalter(rm);
+        let mut ctx: AUTHZ_CLIENT_CONTEXT_HANDLE = ptr::null_mut();
+        // SAFETY: `token` is our token with TOKEN_QUERY ("The handle must have TOKEN_QUERY access"); `rm` is valid; no expiry,
+        // a zero identifier and no dynamic groups; `ctx` lives for the call and goes into a `Kontext` at once. The result is
+        // checked before the handle is used.
+        let ok = unsafe {
+            AuthzInitializeContextFromToken(
+                0,
+                token.as_raw_handle().cast(),
+                rm,
+                ptr::null(),
+                LUID {
+                    LowPart: 0,
+                    HighPart: 0,
+                },
+                ptr::null(),
+                &raw mut ctx,
+            )
+        } != 0;
+        if !ok || ctx.is_null() {
+            return Err(letzter());
+        }
+        let kontext = Kontext(ctx);
+        let mut c = ausgerichtet(sid.bytes());
+        let mut k = ausgerichtet(faehigkeit.bytes());
+        let faehigkeiten = [SID_AND_ATTRIBUTES {
+            Sid: k.as_mut_ptr().cast(),
+            Attributes: SE_GROUP_ENABLED,
+        }];
+        // SAFETY: `ctx` is valid and has no app container yet; `c` and `k` hold SIDs of this crate (their form checked when they
+        // were made, and above as app container SID and capability), aligned to 4, and live in the returned value as long as the
+        // context; the array holds exactly the 1 entry its count says and lives for the call. The result is checked.
+        let ok = unsafe {
+            AuthzSetAppContainerInformation(ctx, c.as_mut_ptr().cast(), 1, faehigkeiten.as_ptr())
+        } != 0;
+        if !ok {
+            return Err(letzter());
+        }
+        Ok(Self {
+            kontext,
+            _verwalter: verwalter,
+            _sids: (c, k),
+            token,
+        })
+    }
+
+    /// The rights of `maske` that the container gets on the descriptor `sd` (self-relative, aligned); 0 when the system denies
+    /// any of them.
+    fn gewaehrt(&self, sd: &[u32], maske: u32) -> Result<u32, Fehler> {
+        let anfrage = AUTHZ_ACCESS_REQUEST {
+            DesiredAccess: maske,
+            PrincipalSelfSid: ptr::null_mut(),
+            ObjectTypeList: ptr::null_mut(),
+            ObjectTypeListLength: 0,
+            OptionalArguments: ptr::null_mut(),
+        };
+        let mut recht = 0_u32;
+        let mut fehler = 0_u32;
+        let mut antwort = AUTHZ_ACCESS_REPLY {
+            ResultListLength: 1,
+            GrantedAccessMask: &raw mut recht,
+            SaclEvaluationResults: ptr::null_mut(),
+            Error: &raw mut fehler,
+        };
+        // SAFETY: the context is valid; the request asks for no object types, so the reply holds exactly 1 result, and its
+        // two arrays are 1 value each (`recht`, `fehler`), living for the call; `sd` is a whole self-relative descriptor
+        // (from the system, copied with its length) in aligned memory and lives for the call; no audit event, no further
+        // descriptors, no result handle. The result is checked.
+        let ok = unsafe {
+            AuthzAccessCheck(
+                0,
+                self.kontext.0,
+                &raw const anfrage,
+                ptr::null_mut(),
+                sd.as_ptr().cast_mut().cast(),
+                ptr::null(),
+                0,
+                &raw mut antwort,
+                ptr::null_mut(),
+            )
+        } != 0;
+        if !ok {
+            return Err(letzter());
+        }
+        Ok(if fehler == 0 { recht } else { 0 })
+    }
+
+    /// The descriptor that a new folder (`ordner`) or file would get in the folder of `eltern` (self-relative, aligned), as the
+    /// system builds it (`CreatePrivateObjectSecurityEx` with the rules of inheritance and the mapping of files), without a
+    /// descriptor of its own and with the token of this process for owner and group.
+    fn kind(&self, eltern: &[u32], ordner: bool) -> Result<Vec<u32>, Fehler> {
+        let mut neu: PSECURITY_DESCRIPTOR = ptr::null_mut();
+        let abbildung = DATEI_ABBILDUNG;
+        // SAFETY: `eltern` is a whole self-relative descriptor in aligned memory and lives for the call; no creator descriptor
+        // and no object type; `self.token` has TOKEN_QUERY ("must have TOKEN_QUERY access"); the mapping lives for the call;
+        // `neu` receives a descriptor of the system that is copied and freed below with DestroyPrivateObjectSecurity. The
+        // result is checked before `neu` is read.
+        let ok = unsafe {
+            CreatePrivateObjectSecurityEx(
+                eltern.as_ptr().cast_mut().cast(),
+                ptr::null_mut(),
+                &raw mut neu,
+                ptr::null(),
+                i32::from(ordner),
+                SEF_DACL_AUTO_INHERIT | SEF_AVOID_OWNER_CHECK | SEF_AVOID_PRIVILEGE_CHECK,
+                self.token.as_raw_handle().cast(),
+                &raw const abbildung,
+            )
+        } != 0;
+        if !ok {
+            return Err(letzter());
+        }
+        if neu.is_null() {
+            return Err(Fehler::Offen);
+        }
+        // SAFETY: `neu` is the self-relative descriptor of the call above ("receives a pointer to the newly allocated
+        // self-relative security descriptor"); its length covers it whole, the copy reads exactly that many bytes, and it is
+        // freed once afterwards.
+        let kopie = unsafe {
+            let n = GetSecurityDescriptorLength(neu) as usize;
+            let kopie = std::slice::from_raw_parts(neu.cast::<u8>(), n).to_vec();
+            DestroyPrivateObjectSecurity(&raw const neu);
+            kopie
+        };
+        Ok(ausgerichtet(&kopie))
+    }
+}
+
+/// Owner, group and access list of the open handle `griff` (`READ_CONTROL`), as an aligned copy of its self-relative
+/// descriptor, for the access check of the system.
+fn beschreibung_ganz(griff: &File) -> Result<Vec<u32>, Fehler> {
+    let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
+    // SAFETY: valid handle with READ_CONTROL; only the descriptor is asked for, into `sd`, which the system allocates and which
+    // is freed below with LocalFree after its bytes are copied. The result is checked before `sd` is read.
+    let rc = unsafe {
+        GetSecurityInfo(
+            roh(griff),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | GROUP_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &raw mut sd,
+        )
+    };
+    if rc != 0 {
+        return Err(os(rc));
+    }
+    if sd.is_null() {
+        return Err(Fehler::Offen);
+    }
+    // SAFETY: `sd` is the valid self-relative descriptor of the call above; its length covers it whole, the copy reads exactly
+    // that many bytes, and the descriptor is freed once afterwards.
+    let kopie = unsafe {
+        let n = GetSecurityDescriptorLength(sd) as usize;
+        let kopie = std::slice::from_raw_parts(sd.cast::<u8>(), n).to_vec();
+        LocalFree(sd);
+        kopie
+    };
+    Ok(ausgerichtet(&kopie))
+}
+
+/// Step 6d on a folder of [`freigabe::Wer::Geprueft`]: whether the app container of `pruefer` gets every right of the entry of
+/// `s` ([`freigabe::reicht`]) on the open folder `griff`, and for a program folder ([`freigabe::Schritt::kinder_pruefen`]) also
+/// on a new folder and a new file in it. Nothing is written.
+fn container_darf(pruefer: &Pruefer, griff: &File, s: &freigabe::Schritt) -> Result<bool, Fehler> {
+    beschreibung_darf(pruefer, beschreibung_ganz(griff)?, s)
+}
+
+/// As [`container_darf`], on the descriptor `sd` of the folder (self-relative, aligned).
+fn beschreibung_darf(
+    pruefer: &Pruefer,
+    sd: Vec<u32>,
+    s: &freigabe::Schritt,
+) -> Result<bool, Fehler> {
+    let mut beschreibungen = Vec::with_capacity(3);
+    if s.kinder_pruefen() {
+        beschreibungen.push(pruefer.kind(&sd, true)?);
+        beschreibungen.push(pruefer.kind(&sd, false)?);
+    }
+    beschreibungen.push(sd);
+    for b in &beschreibungen {
+        if !freigabe::reicht(pruefer.gewaehrt(b, s.f.maske)?, s.f) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 pub(crate) fn installer_freigaben(setzen: bool) -> Result<(), Fehler> {
     let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
     let ordner = installer_ordner()?;
@@ -2087,6 +2691,27 @@ pub(crate) fn installer_freigaben(setzen: bool) -> Result<(), Fehler> {
         eine_freigabe(g, &faehigkeit, freigabe::ELTERN, setzen)?;
     }
     Ok(())
+}
+
+pub(crate) fn wurzel_eltern(wurzeln: &[&str], profil: &str) -> Result<Vec<(String, bool)>, Fehler> {
+    let faehigkeit = faehigkeit_sid(crate::FAEHIGKEIT)?;
+    let ordner = freigabe::wurzel_eltern(wurzeln, &installer_ordner()?, profil)?;
+    // every folder is opened with WRITE_DAC before the first change: a missing right changes nothing
+    let griffe = ordner
+        .iter()
+        .map(|p| kanonisch_oeffnen(Path::new(p), Art::Ordner, READ_CONTROL | WRITE_DAC))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut aus = Vec::with_capacity(ordner.len());
+    for (p, g) in ordner.into_iter().zip(&griffe) {
+        let stand = sicherheit(roh(g), SE_FILE_OBJECT)?
+            .liste
+            .is_some_and(|l| freigabe::steht(&l, &faehigkeit, freigabe::ELTERN));
+        if !stand {
+            eine_freigabe(g, &faehigkeit, freigabe::ELTERN, true)?;
+        }
+        aus.push((p, !stand));
+    }
+    Ok(aus)
 }
 
 // ---- Lock of the window grant per session -----------------------------------------------------------------------------------
@@ -2615,6 +3240,28 @@ pub(crate) fn eigen_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Res
     Ok(datei)
 }
 
+pub(crate) fn eigen_anlegen_mit_unterordnern(pfad: &Path, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    let eigen = eigene_sid()?;
+    if *leser == eigen {
+        return Err(Fehler::Form);
+    }
+    let datei = neu_mit_beschreibung(
+        pfad,
+        Art::Ordner,
+        &leser::beschreibung_mit_unterordnern(&eigen, leser),
+    )?;
+    let geprueft = art_lesen(&datei)
+        .and_then(|(attribute, platte)| liste::art_pruefen(attribute, platte, Art::Ordner))
+        .and_then(|()| sicherheit(roh(&datei), SE_FILE_OBJECT))
+        .and_then(|s| leser::genau_mit_unterordnern(&s, &eigen, leser));
+    if let Err(e) = geprueft {
+        loeschen(&datei);
+        return Err(e);
+    }
+    Ok(datei)
+}
+
 pub(crate) fn eigen_oeffnen_mit_leser(
     pfad: &Path,
     art: Art,
@@ -2783,20 +3430,89 @@ fn eintraege(ordner: &File) -> Result<Vec<(String, u32)>, Fehler> {
     }
 }
 
-/// Deletes every entry below the held folder `ordner` at `pfad`: each one is opened by its name in that folder without following a
-/// reparse point; a folder that is no reparse point must not be redirected and is emptied first.
+/// Opens the entry `name` of the held folder `ordner` to delete it, relative to the handle of that folder (`NtOpenFile` with
+/// `RootDirectory`), never through a path: a folder on the way that became a reparse point after it was opened is not followed, the
+/// handle still names the folder that was opened. `FILE_OPEN_REPARSE_POINT`: a reparse point at the entry is opened as itself. The
+/// access and the sharing are those of [`loeschbar_oeffnen`]. `name` is one member of a listing: no `\`, `/` or `:`.
+///
+/// # Errors
+/// [`Fehler::Form`] for an empty name, one with `\`, `/` or `:`, or one longer than a `UNICODE_STRING` holds; [`Fehler::Os`] with
+/// the `NTSTATUS` of a refusal.
+fn kind_loeschbar_oeffnen(ordner: &File, name: &str) -> Result<File, Fehler> {
+    use windows_sys::Wdk::Storage::FileSystem::FILE_OPEN_REPARSE_POINT;
+    if name.is_empty() || name.contains(['\\', '/', ':']) {
+        return Err(Fehler::Form);
+    }
+    let mut einheiten: Vec<u16> = name.encode_utf16().collect();
+    let laenge = u16::try_from(einheiten.len() * 2).map_err(|_| Fehler::Form)?;
+    let text = UNICODE_STRING {
+        Length: laenge,
+        MaximumLength: laenge,
+        Buffer: einheiten.as_mut_ptr(),
+    };
+    let attribute = OBJECT_ATTRIBUTES {
+        Length: u32::try_from(size_of::<OBJECT_ATTRIBUTES>()).map_err(|_| Fehler::Form)?,
+        RootDirectory: roh(ordner),
+        ObjectName: &raw const text,
+        Attributes: OBJ_CASE_INSENSITIVE,
+        SecurityDescriptor: ptr::null(),
+        SecurityQualityOfService: ptr::null(),
+    };
+    let mut status = IO_STATUS_BLOCK::default();
+    let mut griff: HANDLE = ptr::null_mut();
+    // SAFETY: `attribute` names the valid handle `ordner` and `text`, whose buffer holds `laenge` bytes of `einheiten`; all of them,
+    // `griff` and `status` live for the call. The system writes only the handle and the status block. On a status below 0 no
+    // handle was made; on success the new handle goes into a `File` below at once.
+    let rc = unsafe {
+        NtOpenFile(
+            &raw mut griff,
+            DELETE | READ_CONTROL | FILE_READ_ATTRIBUTES | FILE_LIST_DIRECTORY | SYNCHRONIZE,
+            &raw const attribute,
+            &raw mut status,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+        )
+    };
+    if rc < 0 {
+        return Err(Fehler::Os(rc));
+    }
+    besitzen(griff).map(File::from).ok_or(Fehler::Form)
+}
+
+/// Deletes every entry below the held folder `ordner` at `pfad`: each one is opened by its name relative to the handle of that
+/// folder without following a reparse point ([`kind_loeschbar_oeffnen`]); a folder that is no reparse point must not be redirected
+/// and is emptied first; every entry goes on its own handle ([`entfernen`]), never by a path.
 fn leeren(pfad: &Path, ordner: &File) -> Result<(), Fehler> {
-    for (name, _) in eintraege(ordner)? {
+    leeren_mit(pfad, ordner, &mut |_| {})
+}
+
+/// [`leeren`] with `nach_liste`, which gets the path of each folder after its names were read and before any entry of it is
+/// opened: the cases put a race of the container there.
+fn leeren_mit(pfad: &Path, ordner: &File, nach_liste: &mut dyn FnMut(&Path)) -> Result<(), Fehler> {
+    let namen = eintraege(ordner)?;
+    nach_liste(pfad);
+    for (name, _) in namen {
         let kind = pfad.join(&name);
-        let griff = loeschbar_oeffnen(&kind)?;
+        pfad::form(&kind)?;
+        let griff = kind_loeschbar_oeffnen(ordner, &name)?;
         let (attribute, _) = art_lesen(&griff)?;
         if crate::aufraeumen::eintrag(attribute) == crate::aufraeumen::Eintrag::Absteigen {
             nicht_umgelenkt(&kind, &griff)?;
-            leeren(&kind, &griff)?;
+            leeren_mit(&kind, &griff, nach_liste)?;
         }
         entfernen(&griff)?;
     }
     Ok(())
+}
+
+pub(crate) fn besessen_loeschen(pfad: &Path) -> Result<(), Fehler> {
+    let griff = loeschbar_oeffnen(pfad)?;
+    let (attribute, platte) = art_lesen(&griff)?;
+    liste::art_pruefen(attribute, platte, Art::Ordner)?;
+    liste::besessen_pruefen(&sicherheit(roh(&griff), SE_FILE_OBJECT)?, &eigene_sid()?)?;
+    nicht_umgelenkt(pfad, &griff)?;
+    leeren(pfad, &griff)?;
+    entfernen(&griff)
 }
 
 pub(crate) fn eigen_loeschen(pfad: &Path) -> Result<(), Fehler> {
@@ -2894,6 +3610,100 @@ pub(crate) fn konsolenereignis() -> Option<u32> {
     }
 }
 
+// ---- The conversations of "Lauf starten": renaming without replacing ------------------------------------------------------------
+
+/// `FILE_RENAME_POSIX_SEMANTICS`, set explicitly, and on purpose without `FILE_RENAME_REPLACE_IF_EXISTS` (0x1): the contract asks
+/// for a rename that never replaces.
+const RENAME_POSIX: u32 = windows_sys::Wdk::Storage::FileSystem::FILE_RENAME_POSIX_SEMANTICS;
+// The offsets of `FILE_RENAME_INFORMATION_EX` below (handle at 8, length at 16, name at 20) hold for 64 bit only.
+const _: () = assert!(
+    size_of::<usize>() == 8,
+    "FILE_RENAME_INFORMATION_EX layout assumes 64 bit"
+);
+
+pub(crate) fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(), Fehler> {
+    umbenennen_mit(ordner, alt, neu, RENAME_POSIX)
+}
+
+/// [`eigen_umbenennen`] with the flags `flags` of `FILE_RENAME_INFORMATION_EX`; the tests call it with `REPLACE_IF_EXISTS` as the
+/// counter probe. The new name is relative to the handle of the held folder (`NtSetInformationFile` with
+/// `FileRenameInformationEx` and `RootDirectory`), never a path: `SetFileInformationByHandle` makes a full path of a name before it
+/// calls the system and then refuses the root handle with it (`ERROR_INVALID_PARAMETER`, measured in the VM), and a full path
+/// would pass the folders above the held one again.
+///
+/// # Errors
+/// The errors of opening and checking the old folder; [`Fehler::Umgelenkt`] when it does not lie directly in the held folder;
+/// [`Fehler::Form`] for a name the buffer cannot carry; [`Fehler::Besteht`] when the new name exists
+/// (`STATUS_OBJECT_NAME_COLLISION`); [`Fehler::Os`] with the `NTSTATUS` of any other refusal.
+fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<(), Fehler> {
+    use windows_sys::Wdk::Storage::FileSystem::{FileRenameInformationEx, NtSetInformationFile};
+    use windows_sys::Win32::Foundation::STATUS_OBJECT_NAME_COLLISION;
+    let quelle = OpenOptions::new()
+        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .security_qos_flags(SECURITY_IDENTIFICATION)
+        .open(alt)
+        .map_err(|e| io(&e))?;
+    eigen_pruefen(&quelle, Art::Ordner)?;
+    // the folder renamed lies directly in the held folder, which is the root of the new name
+    let oben = kanonisch(ordner)?;
+    let unten = kanonisch(&quelle)?;
+    match unten.rsplit_once('\\') {
+        Some((eltern, _)) if gleich_ordinal(eltern, &oben) => {}
+        _ => return Err(Fehler::Umgelenkt),
+    }
+    let name: Vec<u16> = neu.encode_utf16().collect();
+    let laenge = name.len().checked_mul(2).ok_or(Fehler::Form)?;
+    // `FILE_RENAME_INFORMATION_EX` (64 bit), built as `nt_info_setzen` of the service builds it: the flags (`u32`) at 0, the root
+    // handle (the held folder) at 8, the length of the name in bytes (`u32`) at 16 and the name at 20; the buffer is a multiple of 8
+    // bytes so that the handle lies aligned
+    let gesamt = (24 + laenge).div_ceil(8) * 8;
+    let mut b = vec![0_u8; gesamt];
+    b[0..4].copy_from_slice(&flags.to_le_bytes());
+    let wurzel = u64::try_from(roh(ordner).addr()).map_err(|_| Fehler::Form)?;
+    b[8..16].copy_from_slice(&wurzel.to_le_bytes());
+    b[16..20].copy_from_slice(
+        &u32::try_from(laenge)
+            .map_err(|_| Fehler::Form)?
+            .to_le_bytes(),
+    );
+    for (i, z) in name.iter().enumerate() {
+        b[20 + 2 * i..22 + 2 * i].copy_from_slice(&z.to_le_bytes());
+    }
+    let puffer: Vec<u64> = b
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|c| u64::from_le_bytes(*c))
+        .collect();
+    let groesse = u32::try_from(gesamt).map_err(|_| Fehler::Form)?;
+    // the length is checked before the call: the buffer holds at least `groesse` bytes, and they cover the name
+    let passt = puffer.len().checked_mul(8).is_some_and(|n| gesamt <= n) && 20 + laenge <= gesamt;
+    if !passt {
+        return Err(Fehler::Form);
+    }
+    let mut status = IO_STATUS_BLOCK::default();
+    // SAFETY: `quelle` is a valid synchronous handle opened with `DELETE`; `puffer` holds at least `groesse` bytes (checked above),
+    // is aligned to 8 and holds a `FILE_RENAME_INFORMATION_EX` of 64 bit with the flags `flags`, the valid handle of the held folder
+    // `ordner` as the root and the name of `laenge` bytes within the buffer; `puffer`, `status` and both handles live for the call.
+    // The system only reads the buffer and writes only the status block.
+    let rc = unsafe {
+        NtSetInformationFile(
+            roh(&quelle),
+            &raw mut status,
+            puffer.as_ptr().cast(),
+            groesse,
+            FileRenameInformationEx,
+        )
+    };
+    match rc {
+        r if r >= 0 => Ok(()),
+        STATUS_OBJECT_NAME_COLLISION => Err(Fehler::Besteht),
+        r => Err(Fehler::Os(r)),
+    }
+}
+
 // ---- Tests (Windows only; they run in the Windows VM) --------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -2946,6 +3756,99 @@ mod tests {
         assert!(st.success(), "mklink /J");
     }
 
+    /// Turns the empty folder `ordner`, which may be held by another handle that shares writing, into a junction to `ziel`
+    /// (`FSCTL_SET_REPARSE_POINT` with a mount point), as a process with the right to write the folder can do in place.
+    fn zur_junction_machen(ordner: &Path, ziel: &Path) {
+        use windows_sys::Win32::System::IO::DeviceIoControl;
+        const FSCTL_SET_REPARSE_POINT: u32 = 0x0009_00A4;
+        const IO_REPARSE_TAG_MOUNT_POINT: u32 = 0xA000_0003;
+        let ersatz: Vec<u16> = format!(r"\??\{}", ziel.display()).encode_utf16().collect();
+        let anzeige: Vec<u16> = ziel.display().to_string().encode_utf16().collect();
+        let ersatz_bytes = u16::try_from(ersatz.len() * 2).expect("length");
+        let anzeige_bytes = u16::try_from(anzeige.len() * 2).expect("length");
+        let mut namen: Vec<u8> = Vec::new();
+        for e in ersatz.iter().chain(&[0]).chain(&anzeige).chain(&[0]) {
+            namen.extend(e.to_le_bytes());
+        }
+        let daten_laenge = u16::try_from(8 + namen.len()).expect("length");
+        let mut puffer: Vec<u8> = Vec::new();
+        puffer.extend(IO_REPARSE_TAG_MOUNT_POINT.to_le_bytes());
+        puffer.extend(daten_laenge.to_le_bytes());
+        puffer.extend(0_u16.to_le_bytes());
+        puffer.extend(0_u16.to_le_bytes());
+        puffer.extend(ersatz_bytes.to_le_bytes());
+        puffer.extend((ersatz_bytes + 2).to_le_bytes());
+        puffer.extend(anzeige_bytes.to_le_bytes());
+        puffer.extend(namen);
+        let griff = OpenOptions::new()
+            .access_mode(GENERIC_WRITE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(ordner)
+            .expect("open the folder to write");
+        let mut zurueck = 0_u32;
+        // SAFETY: valid handle with write access; `puffer` holds a REPARSE_DATA_BUFFER of a mount point of its own length and lives
+        // for the call; no output buffer, no OVERLAPPED.
+        let ok = unsafe {
+            DeviceIoControl(
+                roh(&griff),
+                FSCTL_SET_REPARSE_POINT,
+                puffer.as_ptr().cast(),
+                u32::try_from(puffer.len()).expect("length"),
+                ptr::null_mut(),
+                0,
+                &raw mut zurueck,
+                ptr::null_mut(),
+            )
+        } != 0;
+        assert!(
+            ok,
+            "FSCTL_SET_REPARSE_POINT: {}",
+            std::io::Error::last_os_error()
+        );
+    }
+
+    /// The delete of a session folder in a race of the container (only in a throwaway VM, against a dummy folder of the person with
+    /// a marker file): the delete has read the names of the folder `x`; then the container deletes `x\foo` itself and turns the empty
+    /// `x`, which the delete holds, into a junction to the folder of the person, which has a file `foo`. The delete opens `foo`
+    /// relative to the handle of `x` and so never reaches the folder of the person: its marker file stays. Opened by the path
+    /// `x\foo`, it would follow the junction and delete the marker file (the counter probe with the open by path).
+    #[test]
+    #[ignore = "VM only: turns a folder into a junction to a dummy folder of the person"]
+    #[allow(clippy::print_stderr)]
+    fn vm_leeren_folgt_keiner_junction_im_wettlauf() {
+        let wurzel = ordner();
+        let person = wurzel.join("person");
+        std::fs::create_dir(&person).expect("folder of the person");
+        std::fs::write(person.join("foo"), b"marke").expect("marker file");
+        let sitzung = wurzel.join("sitzung");
+        let x = sitzung.join("x");
+        std::fs::create_dir_all(&x).expect("folder x");
+        std::fs::write(x.join("foo"), b"agent").expect("file of the agent");
+        let griff = loeschbar_oeffnen(&sitzung).expect("session folder");
+        let mut gewechselt = false;
+        let ende = leeren_mit(&sitzung, &griff, &mut |p| {
+            if !gewechselt && p == x.as_path() {
+                gewechselt = true;
+                std::fs::remove_file(x.join("foo")).expect("the agent deletes its file");
+                zur_junction_machen(&x, &person);
+            }
+        });
+        drop(griff);
+        let marke = std::fs::read(person.join("foo"));
+        eprintln!(
+            "leeren_junction gewechselt={gewechselt} ende={ende:?} marke={}",
+            marke.is_ok()
+        );
+        assert!(gewechselt, "the race was not reached");
+        assert_eq!(
+            marke.ok().as_deref(),
+            Some(&b"marke"[..]),
+            "the marker file of the person is gone"
+        );
+        eigen_loeschen(&wurzel).expect("clean up");
+    }
+
     /// The core image step: the exclusion from Windows Error Reporting succeeds as a standard user (the key of the person), and the
     /// key of this test program is read without an administrator. Whether the key exists depends on the machine, so the step ends
     /// either ready or with a reason of the key, never with `kernabbild.wer_ausschluss`. The start of `modellweg.exe` with and
@@ -2962,6 +3865,131 @@ mod tests {
         let urteil = kernabbild_abschirmen();
         assert_ne!(urteil, Err(Kernabbildfehler::WerAusschluss));
         assert_eq!(urteil, kernabbild::dumpcount_urteil(localdumps_lesen()));
+    }
+
+    /// `profil_von` on this system: the own SID gives the own profile folder (`profilordner`); a SID without a key is
+    /// `ProfilFehlt`; the value `ProgramData` of the same list (type `REG_EXPAND_SZ`) and a missing value are read raw. The seam on
+    /// the file system: a folder is no reparse point, a junction is, both looked at without following; the junction does not open
+    /// canonically.
+    #[test]
+    fn profil_von_mit_gegenproben() {
+        use crate::profil::Naht;
+        let eigen = eigene_sid().expect("own SID");
+        assert_eq!(profil_von(&eigen), profilordner());
+        let fremd = Sid::aus_text("S-1-5-21-1-2-3-1001").expect("form");
+        assert_eq!(profil_von(&fremd), Err(Fehler::ProfilFehlt));
+        let (typ, roh) = registry_roh(crate::ort::PROFILLISTE, "ProgramData")
+            .expect("read")
+            .expect("value");
+        assert_eq!(typ, REG_EXPAND_SZ);
+        assert!(
+            roh.to_ascii_lowercase().starts_with("%systemdrive%"),
+            "{roh}"
+        );
+        assert_eq!(
+            registry_roh(crate::ort::PROFILLISTE, "KeinWertDieserArt"),
+            Ok(None)
+        );
+
+        let o = ordner();
+        let ziel = o.join("ziel");
+        let link = o.join("link");
+        std::fs::create_dir(&ziel).expect("folder");
+        junction(&link, &ziel);
+        let r = Registrierung;
+        assert_eq!(r.umgelenkt(o.to_str().expect("utf-8")), Ok(false));
+        assert_eq!(r.umgelenkt(ziel.to_str().expect("utf-8")), Ok(false));
+        assert_eq!(r.umgelenkt(link.to_str().expect("utf-8")), Ok(true));
+        assert_eq!(r.kanonisch(ziel.to_str().expect("utf-8")), Ok(()));
+        assert_eq!(
+            r.kanonisch(link.to_str().expect("utf-8")),
+            Err(Fehler::Umgelenkt)
+        );
+        assert_eq!(
+            r.kanonisch(link.join("x").to_str().expect("utf-8")),
+            Err(Fehler::Fehlt)
+        );
+        std::fs::remove_dir(&link).expect("junction");
+        std::fs::remove_dir(&ziel).expect("folder");
+        std::fs::remove_dir(&o).expect("folder");
+    }
+
+    /// `ungefolgt_oeffnen` and `deskriptor`: an own file with an inherited list and its folder open and read; the handle shares
+    /// reading only. Counter probes: a relative path (`Form`), a missing entry (`Fehlt`), a junction as the entry and on the way
+    /// (`Umgelenkt`), the other art (`Art`), a file held without sharing (`Os` 32).
+    #[test]
+    fn ungefolgt_oeffnen_und_deskriptor_mit_gegenproben() {
+        let o = ordner();
+        let eigen = eigene_sid().expect("own SID");
+        let ziel = o.join("ziel");
+        std::fs::create_dir(&ziel).expect("folder");
+        let datei = ziel.join("vorlage.txt");
+        std::fs::write(&datei, b"x").expect("file");
+
+        let g = ungefolgt_oeffnen(&datei, Art::Datei).expect("file");
+        let d = crate::deskriptor(&g).expect("descriptor");
+        assert!(!d.geschuetzt, "a new file inherits its list");
+        assert_ne!(d.eintraege, Vec::<crate::Ace>::new());
+        assert!(d.eintraege.iter().all(|a| a.erlaubt != a.verboten));
+        assert!(
+            d.eintraege.iter().any(|a| a.flags & liste::GEERBT != 0),
+            "{d:?}"
+        );
+        // reading is shared, writing and deletion are not
+        assert!(File::open(&datei).is_ok());
+        let schreiben = OpenOptions::new().write(true).open(&datei);
+        assert_eq!(schreiben.err().and_then(|e| e.raw_os_error()), Some(32));
+        assert!(std::fs::remove_file(&datei).is_err());
+        drop(g);
+
+        let g = ungefolgt_oeffnen(&o, Art::Ordner).expect("folder");
+        let d = crate::deskriptor(&g).expect("descriptor");
+        assert_eq!(d.besitzer, eigen);
+        assert!(d.geschuetzt, "eigen_anlegen protects the list");
+        assert!(d.eintraege.iter().any(|a| a.erlaubt && a.sid == eigen));
+        drop(g);
+
+        assert_eq!(
+            ungefolgt_oeffnen(Path::new(r"ziel\vorlage.txt"), Art::Datei).err(),
+            Some(Fehler::Form)
+        );
+        assert_eq!(
+            ungefolgt_oeffnen(&o.join("fehlt"), Art::Datei).err(),
+            Some(Fehler::Fehlt)
+        );
+        assert_eq!(
+            ungefolgt_oeffnen(&datei, Art::Ordner).err(),
+            Some(Fehler::Art)
+        );
+        assert_eq!(
+            ungefolgt_oeffnen(&ziel, Art::Datei).err(),
+            Some(Fehler::Art)
+        );
+        let link = o.join("link");
+        junction(&link, &ziel);
+        assert_eq!(
+            ungefolgt_oeffnen(&link, Art::Ordner).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        assert_eq!(
+            ungefolgt_oeffnen(&link.join("vorlage.txt"), Art::Datei).err(),
+            Some(Fehler::Umgelenkt)
+        );
+        let gesperrt = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&datei)
+            .expect("exclusive");
+        assert_eq!(
+            ungefolgt_oeffnen(&datei, Art::Datei).err(),
+            Some(Fehler::Os(32))
+        );
+        drop(gesperrt);
+
+        std::fs::remove_dir(&link).expect("junction");
+        std::fs::remove_file(&datei).expect("file");
+        std::fs::remove_dir(&ziel).expect("folder");
+        std::fs::remove_dir(&o).expect("folder");
     }
 
     /// The own SID is a user SID of `NT AUTHORITY`.
@@ -4280,11 +5308,16 @@ mod tests {
 
     /// The grants of a project on all three chains, carried out on a test folder: the plan of [`freigabe::plan`] is cut at the
     /// test folder `o`, which stands for the installer folder, so that no folder of the machine above it changes. Measured:
-    /// without the entry of the installer the call ends with `Fehlt` before any change; with it each parent of a chain carries
-    /// exactly one entry `(RA,S)` of the capability, the folder of the container profile one of the container, an old RX of the
-    /// container on a parent goes out; setting twice changes nothing; removing takes out the entries of the container only.
-    /// Counter probes: `ALL APPLICATION PACKAGES`, a container SID as capability, a junction as program folder.
+    /// without the entry of the installer the call ends with `Fehlt` before any change; a parent that only the chain of the
+    /// program folder needs (`werkzeuge`) and the program folder end with `NichtFreigegeben` before any change while
+    /// `ALL APPLICATION PACKAGES` lacks `(RA,S)` there, or RX with inheritance on the program folder; with those entries
+    /// each parent of the chains of work folder and container carries exactly one entry `(RA,S)` of the capability, the folder
+    /// of the container profile one of the container, an old RX of the container on a parent goes out, and `werkzeuge` and the
+    /// program folder keep their descriptors byte for byte; setting twice changes nothing; removing takes out the entries of
+    /// the container only and leaves `werkzeuge` and the program folder as they are. Counter probes: `ALL APPLICATION
+    /// PACKAGES`, a container SID as capability, a junction as program folder.
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn freigaben_des_projekts_mit_gegenproben() {
         let o = ordner();
         let arbeit = o.join("projekt");
@@ -4301,12 +5334,16 @@ mod tests {
         let k = Sid::aus_text("S-1-15-3-1024-11-22-33-44-55-66-77-88").expect("form");
         let o_text = text(&o);
         let plan_von = |programm: &Path| -> Result<Vec<freigabe::Schritt>, Fehler> {
-            Ok(
-                freigabe::plan(&text(&arbeit), &[&text(programm)], &text(&ac), &[&o_text])?
-                    .into_iter()
-                    .filter(|s| s.pfad.starts_with(&o_text))
-                    .collect(),
-            )
+            Ok(freigabe::plan(
+                &text(&arbeit),
+                &[&text(programm)],
+                &[],
+                &text(&ac),
+                &[&o_text],
+            )?
+            .into_iter()
+            .filter(|s| s.pfad.starts_with(&o_text))
+            .collect())
         };
         let plan = plan_von(&programm).expect("plan");
         let kurz: Vec<(String, freigabe::Wer)> =
@@ -4315,15 +5352,16 @@ mod tests {
             kurz,
             vec![
                 (o_text.clone(), freigabe::Wer::Installer),
-                (text(&werkzeuge), freigabe::Wer::Faehigkeit),
+                (text(&werkzeuge), freigabe::Wer::Geprueft),
                 (text(&pakete), freigabe::Wer::Faehigkeit),
                 (text(&profil), freigabe::Wer::Container),
-                (text(&programm), freigabe::Wer::Container),
+                (text(&programm), freigabe::Wer::Geprueft),
                 (text(&arbeit), freigabe::Wer::Container),
             ]
         );
         let alle = [&o, &werkzeuge, &pakete, &profil, &programm, &arbeit];
         let listen = || alle.map(|p| liste_von(p));
+        let roh = || [&werkzeuge, &programm].map(|p| beschreibung_von_pfad(p));
         let vorher = listen();
 
         // without the entry of the installer: Fehlt, and nothing changed
@@ -4334,24 +5372,49 @@ mod tests {
         let g = kanonisch_oeffnen(&o, Art::Ordner, READ_CONTROL | WRITE_DAC).expect("open");
         eine_freigabe(&g, &k, freigabe::ELTERN, true).expect("installer");
         drop(g);
+
+        // the parent of only the program folder without (RA,S) for the container, then the program folder without RX with
+        // inheritance: NichtFreigegeben, and nothing changed
+        let davor = listen();
+        assert_eq!(
+            plan_ausfuehren(&sid, &k, &plan, true),
+            Err(Fehler::NichtFreigegeben)
+        );
+        assert_eq!(listen(), davor, "nothing changed");
+        icacls(&werkzeuge, &["/grant", "*S-1-15-2-1:(RA,S)"]);
+        let davor = listen();
+        assert_eq!(
+            plan_ausfuehren(&sid, &k, &plan, true),
+            Err(Fehler::NichtFreigegeben)
+        );
+        assert_eq!(listen(), davor, "nothing changed");
+        icacls(&programm, &["/grant", "*S-1-15-2-1:(OI)(CI)(RX)"]);
+
         // an old RX of the container on a parent of the capability, from a grant before
-        let g = kanonisch_oeffnen(&werkzeuge, Art::Ordner, READ_CONTROL | WRITE_DAC).expect("open");
+        let g = kanonisch_oeffnen(&pakete, Art::Ordner, READ_CONTROL | WRITE_DAC).expect("open");
         eine_freigabe(&g, &sid, freigabe::ELTERN_RX_ALT, true).expect("old entry");
         drop(g);
 
+        let vor_6d = listen();
+        let roh_vor_6d = roh();
         assert_eq!(plan_ausfuehren(&sid, &k, &plan, true), Ok(()));
         let gesetzt = listen();
-        gesetzt_pruefen(&gesetzt, &sid, &k);
+        gesetzt_pruefen(&gesetzt, &vor_6d, &sid, &k);
+        assert_eq!(
+            roh(),
+            roh_vor_6d,
+            "werkzeuge and program folder byte for byte"
+        );
         assert_eq!(plan_ausfuehren(&sid, &k, &plan, true), Ok(()), "idempotent");
         assert_eq!(listen(), gesetzt, "no double entry");
 
-        // removing: the entries of the container go, those of the capability stay
+        // removing: the entries of the container go, those of the capability stay; werkzeuge and the program folder stay
         assert_eq!(plan_ausfuehren(&sid, &k, &plan, false), Ok(()));
         let entfernt = listen();
         for (i, l) in entfernt.iter().enumerate() {
             assert_eq!(zahl(l, &sid), 0, "{:?}", alle[i]);
         }
-        for i in 0..3 {
+        for i in [0, 2] {
             assert_eq!(
                 zahl(&entfernt[i], &k),
                 1,
@@ -4359,10 +5422,11 @@ mod tests {
                 alle[i]
             );
         }
+        assert_eq!(roh(), roh_vor_6d, "werkzeuge and program folder untouched");
         assert_eq!(
-            entfernt[3..],
-            vorher[3..],
-            "profile, program and work folder as before"
+            [&entfernt[3], &entfernt[5]],
+            [&vorher[3], &vorher[5]],
+            "profile and work folder as before"
         );
         assert_eq!(
             plan_ausfuehren(&sid, &k, &plan, false),
@@ -4390,6 +5454,215 @@ mod tests {
         let _ = std::fs::remove_dir_all(&o);
     }
 
+    /// Owner, group and list of the folder `pfad` as the system gives them, for a comparison byte for byte.
+    fn beschreibung_von_pfad(pfad: &Path) -> Vec<u32> {
+        let g = kanonisch_oeffnen(pfad, Art::Ordner, READ_CONTROL).expect("open");
+        beschreibung_ganz(&g).expect("descriptor")
+    }
+
+    /// Step 6d on a program folder and on a parent of only its chain (decision of the orchestrator, 11.12.2026): the access
+    /// check of the system decides, and 6d never writes there, neither when it sets nor when it removes the grants (D: the
+    /// descriptor byte for byte before and after every call). The cases of the order:
+    ///
+    /// - A: RX with inheritance `(OI)(CI)` for `ALL APPLICATION PACKAGES` passes, and so does the same for `ALL RESTRICTED
+    ///   APPLICATION PACKAGES`.
+    /// - B: without such an entry: `NichtFreigegeben`.
+    /// - C: a denial for `ALL APPLICATION PACKAGES`, for the container SID or for the capability, beside the allowing entry:
+    ///   `NichtFreigegeben`.
+    /// - D: see above.
+    /// - E: the old form of the step (a grant of the container) takes the folder of B and writes its list.
+    ///
+    /// Further: RX without inheritance, or for files only, is not enough for a program folder; `(RA,S)` is enough for a parent
+    /// and not for a program folder.
+    #[test]
+    fn programmordner_pruefung_mit_gegenproben() {
+        let o = ordner();
+        let p = o.join("programm");
+        std::fs::create_dir(&p).expect("folder");
+        let pfad = p.to_str().expect("text").to_owned();
+        let sid = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-80").expect("form");
+        let k = Sid::aus_text("S-1-15-3-1024-11-22-33-44-55-66-77-89").expect("form");
+        let schritt = |wer, f| freigabe::Schritt {
+            pfad: pfad.clone(),
+            wer,
+            f,
+        };
+        let programm = schritt(freigabe::Wer::Geprueft, freigabe::PROGRAMM);
+        let eltern = schritt(freigabe::Wer::Geprueft, freigabe::ELTERN);
+        let pruefer = Pruefer::neu(&sid, &k).expect("access check");
+        let darf = |s: &freigabe::Schritt| {
+            let g = kanonisch_oeffnen(&p, Art::Ordner, READ_CONTROL).expect("open");
+            container_darf(&pruefer, &g, s).expect("check")
+        };
+        // 6d on the one folder, set and removed: the result of setting, and the descriptor stays byte for byte (D)
+        let sechs_d = |s: &freigabe::Schritt| {
+            let vorher = beschreibung_von_pfad(&p);
+            let r = plan_ausfuehren(&sid, &k, std::slice::from_ref(s), true);
+            assert_eq!(beschreibung_von_pfad(&p), vorher, "D: set wrote {s:?}");
+            assert_eq!(
+                plan_ausfuehren(&sid, &k, std::slice::from_ref(s), false),
+                Ok(())
+            );
+            assert_eq!(beschreibung_von_pfad(&p), vorher, "D: remove wrote {s:?}");
+            r
+        };
+        let ac = "*S-1-15-2-1";
+        let lpac = "*S-1-15-2-2";
+
+        // B: no entry for the container
+        assert!(!darf(&programm));
+        assert!(!darf(&eltern));
+        assert_eq!(sechs_d(&programm), Err(Fehler::NichtFreigegeben));
+        assert_eq!(sechs_d(&eltern), Err(Fehler::NichtFreigegeben));
+
+        // A: ALL APPLICATION PACKAGES, RX with inheritance
+        icacls(&p, &["/grant", &format!("{ac}:(OI)(CI)(RX)")]);
+        assert!(darf(&programm));
+        assert!(darf(&eltern));
+        assert_eq!(sechs_d(&programm), Ok(()));
+        assert_eq!(sechs_d(&eltern), Ok(()));
+
+        // C: a denial for ALL APPLICATION PACKAGES, the container SID or the capability beside the allowing entry
+        for verboten in [
+            ac.to_owned(),
+            format!("*{}", sid.text()),
+            format!("*{}", k.text()),
+        ] {
+            icacls(&p, &["/deny", &format!("{verboten}:(OI)(CI)(X)")]);
+            assert!(!darf(&programm), "C: {verboten}");
+            assert_eq!(
+                sechs_d(&programm),
+                Err(Fehler::NichtFreigegeben),
+                "C: {verboten}"
+            );
+            icacls(&p, &["/remove:d", &verboten]);
+            assert!(darf(&programm), "without the denial: {verboten}");
+        }
+        icacls(&p, &["/remove:g", ac]);
+        assert!(!darf(&programm));
+
+        // A: ALL RESTRICTED APPLICATION PACKAGES, RX with inheritance
+        icacls(&p, &["/grant", &format!("{lpac}:(OI)(CI)(RX)")]);
+        assert!(darf(&programm));
+        assert_eq!(sechs_d(&programm), Ok(()));
+        icacls(&p, &["/remove:g", lpac]);
+
+        // RX on the folder alone: enough for a parent, not for a program folder
+        icacls(&p, &["/grant", &format!("{ac}:(RX)")]);
+        assert!(darf(&eltern));
+        assert!(!darf(&programm));
+        assert_eq!(sechs_d(&programm), Err(Fehler::NichtFreigegeben));
+        // and for files only (no folder inside gets it): not enough for a program folder
+        icacls(&p, &["/grant", &format!("{ac}:(OI)(IO)(RX)")]);
+        assert!(!darf(&programm));
+        icacls(&p, &["/remove:g", ac]);
+        // (RA,S): enough for a parent only
+        icacls(&p, &["/grant", &format!("{ac}:(RA,S)")]);
+        assert!(darf(&eltern));
+        assert!(!darf(&programm));
+        assert_eq!(sechs_d(&eltern), Ok(()));
+        icacls(&p, &["/remove:g", ac]);
+        assert!(!darf(&eltern));
+
+        // E: the old form of the step takes the folder of B and writes its list
+        let alt = schritt(freigabe::Wer::Container, freigabe::PROGRAMM);
+        let vorher = beschreibung_von_pfad(&p);
+        assert_eq!(
+            plan_ausfuehren(&sid, &k, std::slice::from_ref(&alt), true),
+            Ok(()),
+            "E: the old form accepts the folder of B"
+        );
+        assert_ne!(beschreibung_von_pfad(&p), vorher, "E: and writes it");
+        let _ = std::fs::remove_dir_all(&o);
+    }
+
+    /// A descriptor from its SDDL text, as the system reads it (`ConvertStringSecurityDescriptorToSecurityDescriptorW`), aligned.
+    fn sddl(text: &str) -> Vec<u32> {
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        let w = breit(text).expect("text");
+        let mut sd: PSECURITY_DESCRIPTOR = ptr::null_mut();
+        let mut n = 0_u32;
+        // SAFETY: `w` ends with NUL and lives for the call; `sd` and `n` live for it. The result is checked before `sd` is read;
+        // the system wrote a self-relative descriptor of `n` bytes, which is copied and then freed once with LocalFree, as the
+        // documentation asks.
+        let kopie = unsafe {
+            let ok = ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                w.as_ptr(),
+                SDDL_REVISION_1,
+                &raw mut sd,
+                &raw mut n,
+            ) != 0;
+            assert!(ok && !sd.is_null(), "SDDL {text}");
+            let kopie = std::slice::from_raw_parts(sd.cast::<u8>(), n as usize).to_vec();
+            LocalFree(sd);
+            kopie
+        };
+        ausgerichtet(&kopie)
+    }
+
+    /// The lists measured in the Windows VM after an installation of the package, as SDDL (decision of the orchestrator,
+    /// 11.12.2026: `ALL APPLICATION PACKAGES` or `ALL RESTRICTED APPLICATION PACKAGES` with RX is enough on program folders and
+    /// their parents; no entry of the capability is asked there):
+    ///
+    /// - `C:\Program Files` (owner `TrustedInstaller`, no entry of the capability) passes as a parent of only the program chain;
+    ///   the same list without the entries of `AC` and `S-1-15-2-2` does not.
+    /// - The product folder and its `bin` as the package writes them today (without `AC`) do not pass; with the entries of the
+    ///   new package (`(A;OICI;0x1200a9;;;AC)` and `(A;OICI;0x1200a9;;;S-1-15-2-2)`, in `bin` inherited) they pass as program
+    ///   folder and as parent. Either entry alone is enough.
+    #[test]
+    fn gemessene_listen_der_installation() {
+        const TI: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
+        let program_files = format!(
+            "O:{TI}G:{TI}D:PAI(A;OICIIO;GA;;;CO)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;BA)(A;;0x1301bf;;;BA)\
+             (A;OICIIO;GXGR;;;BU)(A;;0x1200a9;;;BU)(A;CIIO;GA;;;{TI})(A;;FA;;;{TI})(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)\
+             (A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)"
+        );
+        let ohne_pakete = program_files.replace(
+            "(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)(A;;0x1200a9;;;S-1-15-2-2)(A;OICIIO;GXGR;;;S-1-15-2-2)",
+            "",
+        );
+        assert_ne!(ohne_pakete, program_files);
+        let produkt = "O:BAG:SYD:P(A;OICI;0x1200a9;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+        let bin = "O:SYG:SYD:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)";
+        let sid = Sid::aus_text("S-1-15-2-11-22-33-44-55-66-81").expect("form");
+        let k = faehigkeit_sid(crate::FAEHIGKEIT).expect("capability");
+        let pruefer = Pruefer::neu(&sid, &k).expect("access check");
+        let schritt = |f| freigabe::Schritt {
+            pfad: r"C:\Program Files\x".to_owned(),
+            wer: freigabe::Wer::Geprueft,
+            f,
+        };
+        let eltern = schritt(freigabe::ELTERN);
+        let programm = schritt(freigabe::PROGRAMM);
+        let darf = |text: &str, s: &freigabe::Schritt| {
+            beschreibung_darf(&pruefer, sddl(text), s).expect("check")
+        };
+
+        assert!(
+            darf(&program_files, &eltern),
+            "C:\\Program Files as measured"
+        );
+        assert!(!darf(&ohne_pakete, &eltern), "without AC and S-1-15-2-2");
+        for (text, name) in [(produkt, "product folder"), (bin, "bin")] {
+            assert!(!darf(text, &eltern), "{name} today");
+            assert!(!darf(text, &programm), "{name} today");
+        }
+        let ac = "(A;OICI;0x1200a9;;;AC)";
+        let arap = "(A;OICI;0x1200a9;;;S-1-15-2-2)";
+        for zusatz in [format!("{ac}{arap}"), ac.to_owned(), arap.to_owned()] {
+            let produkt_neu = format!("{produkt}{zusatz}");
+            let bin_neu = format!("{bin}{}", zusatz.replace("OICI;", "OICIID;"));
+            assert!(darf(&produkt_neu, &eltern), "product folder with {zusatz}");
+            assert!(
+                darf(&produkt_neu, &programm),
+                "product folder with {zusatz}"
+            );
+            assert!(darf(&bin_neu, &programm), "bin with {zusatz}");
+        }
+    }
+
     /// The entries of `s` on `l` that are not inherited.
     fn zahl(l: &liste::Liste, s: &Sid) -> usize {
         l.eintraege
@@ -4399,11 +5672,11 @@ mod tests {
     }
 
     /// The lists after setting, in the order o, werkzeuge, pakete, profile, program, work folder: each parent of the capability
-    /// carries exactly one entry `(RA,S)` without inheritance of `k` and none of `sid`; the profile one of `sid`; program and work
-    /// folder their grants of `sid` and none of `k`.
-    fn gesetzt_pruefen(gesetzt: &[liste::Liste; 6], sid: &Sid, k: &Sid) {
+    /// (o, pakete) carries exactly one entry `(RA,S)` without inheritance of `k` and none of `sid`; the profile one of `sid`; the
+    /// work folder its grant of `sid` and none of `k`; werkzeuge and the program folder their lists of `vor` (checked only).
+    fn gesetzt_pruefen(gesetzt: &[liste::Liste; 6], vor: &[liste::Liste; 6], sid: &Sid, k: &Sid) {
         let [lo, lw, lp, lprofil, lprogramm, larbeit] = gesetzt;
-        for (l, name) in [(lo, "o"), (lw, "werkzeuge"), (lp, "pakete")] {
+        for (l, name) in [(lo, "o"), (lp, "pakete")] {
             assert!(freigabe::hat(l, k, freigabe::ELTERN), "{name}");
             assert_eq!(zahl(l, k), 1, "{name}: exactly one entry of the capability");
             assert_eq!(zahl(l, sid), 0, "{name}: no entry of the container");
@@ -4418,9 +5691,11 @@ mod tests {
                 "{name}: (RA,S) without inheritance"
             );
         }
+        assert_eq!(lw, &vor[1], "werkzeuge: checked only");
+        assert_eq!(lprogramm, &vor[4], "program folder: checked only");
+        assert_eq!(zahl(lprogramm, sid), 0);
         assert!(freigabe::hat(lprofil, sid, freigabe::ELTERN));
         assert_eq!((zahl(lprofil, sid), zahl(lprofil, k)), (1, 0));
-        assert!(freigabe::hat(lprogramm, sid, freigabe::PROGRAMM));
         assert!(freigabe::hat(larbeit, sid, freigabe::ARBEIT));
         assert_eq!(
             zahl(lprogramm, k) + zahl(larbeit, k),
@@ -5294,6 +6569,56 @@ mod tests_leser {
 
     fn liste_von(griff: &File) -> Sicherheit {
         sicherheit(roh(griff), SE_FILE_OBJECT).expect("descriptor")
+    }
+
+    /// A folder made with a reader that makes folders carries exactly its list, read back at the handle. A folder made in it
+    /// without a list of its own (a lock folder) takes "Modify" for the reader, inherited. Counter probes: the check of the
+    /// plain reader refuses the list, a second creation is `Besteht`, the own SID as reader is `Form`.
+    #[test]
+    fn mit_unterordnern_anlegen() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let basis = ordner();
+        let leser = leser_sid();
+        let eigen = eigene_sid().expect("own SID");
+        let k = basis.join("konfig-unterordner");
+        let griff = eigen_anlegen_mit_unterordnern(&k, &leser).expect("folder");
+        assert_eq!(
+            leser::genau_mit_unterordnern(&liste_von(&griff), &eigen, &leser),
+            Ok(())
+        );
+        assert_eq!(
+            leser::genau(&liste_von(&griff), &eigen, &leser, Art::Ordner),
+            Err(Fehler::Zurueckgelesen)
+        );
+        drop(griff);
+        assert_eq!(
+            eigen_anlegen_mit_unterordnern(&k, &leser).err(),
+            Some(Fehler::Besteht)
+        );
+        assert_eq!(
+            eigen_anlegen_mit_unterordnern(&basis.join("konfig-eigen"), &eigen).err(),
+            Some(Fehler::Form)
+        );
+        let sperre = k.join("auth.json.lock");
+        std::fs::create_dir(&sperre).expect("lock folder");
+        let f = OpenOptions::new()
+            .access_mode(READ_CONTROL)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(&sperre)
+            .expect("open the lock folder");
+        let s = liste_von(&f);
+        assert!(
+            s.liste
+                .as_ref()
+                .expect("list")
+                .eintraege
+                .iter()
+                .any(|e| e.sid.as_ref() == Some(&leser)
+                    && e.maske == leser::AENDERN
+                    && e.flags & liste::GEERBT != 0
+                    && e.flags & leser::NUR_VERERBEN == 0),
+            "the lock folder takes Modify for the reader"
+        );
     }
 
     /// A folder and a file made with a reader carry exactly the list of the contract, read back at the handle, and pass the
@@ -6776,5 +8101,183 @@ mod tests_protokoll {
                 .any(|(_, wert)| wert.trim() == soll),
             "{text}"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests_umbenennen {
+    use std::process::Command;
+
+    use super::tests::ordner;
+    use super::*;
+
+    /// `FILE_RENAME_REPLACE_IF_EXISTS`, only for the counter probe.
+    const ERSETZEN: u32 = windows_sys::Wdk::Storage::FileSystem::FILE_RENAME_REPLACE_IF_EXISTS;
+
+    /// The rename is relative to the held folder: a junction put in place of a folder above it does not redirect it. Measured for
+    /// the record (no criterion): whether a folder above the held one can be renamed or deleted while it is held. When the folder
+    /// above can be renamed, a junction takes its place and points to a copy of the tree elsewhere; the old folder named through
+    /// the junction is refused (`Umgelenkt`, it no longer lies in the held folder), the old folder named by its real path moves
+    /// inside the held folder, and nothing appears in the copy. When it cannot be renamed, no junction can take its place, and the
+    /// case says so.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn verweis_anstelle_eines_vorfahren_lenkt_nicht_um() {
+        let wurzel = ordner();
+        let a = wurzel.join("a");
+        drop(eigen_anlegen(&a, Art::Ordner).expect("folder above"));
+        let basis = a.join("basis");
+        drop(eigen_anlegen(&basis, Art::Ordner).expect("held folder"));
+        let griff = eigen_oeffnen(&basis, Art::Ordner, true).expect("held");
+        drop(eigen_anlegen(&basis.join("s-1"), Art::Ordner).expect("old folder"));
+        // for the record: a folder above the held one, renamed and deleted while it is held
+        let weg = wurzel.join("a-weg");
+        let umbenannt = std::fs::rename(&a, &weg);
+        eprintln!("winsys: GEMESSEN vorfahr_umbenennen {umbenannt:?}");
+        let geloescht = std::fs::remove_dir(&wurzel);
+        eprintln!("winsys: GEMESSEN vorfahr_loeschen (nicht leer) {geloescht:?}");
+        assert!(geloescht.is_err());
+        if umbenannt.is_ok() {
+            let woanders = ordner();
+            drop(
+                eigen_anlegen(&woanders.join("basis"), Art::Ordner)
+                    .expect("copy of the held folder"),
+            );
+            drop(
+                eigen_anlegen(&woanders.join(r"basis\s-1"), Art::Ordner)
+                    .expect("copy of the old folder"),
+            );
+            junction(&a, &woanders);
+            // through the junction: another folder, refused, nothing moves there
+            let r = eigen_umbenennen(&griff, &a.join(r"basis\s-1"), "s-2");
+            eprintln!("winsys: GEMESSEN durch_verweis {r:?}");
+            assert_eq!(r, Err(Fehler::Umgelenkt));
+            // by its real path: moves inside the held folder, not into the copy
+            assert_eq!(
+                eigen_umbenennen(&griff, &weg.join(r"basis\s-1"), "s-2"),
+                Ok(())
+            );
+            assert!(weg.join(r"basis\s-2").is_dir() && !weg.join(r"basis\s-1").exists());
+            assert!(woanders.join(r"basis\s-1").is_dir() && !woanders.join(r"basis\s-2").exists());
+            let _ = std::fs::remove_dir(&a);
+            let _ = std::fs::remove_dir_all(&woanders);
+        } else {
+            eprintln!(
+                "winsys: GEMESSEN kein Verweis moeglich: der Vorfahr laesst sich nicht umbenennen, solange gehalten wird"
+            );
+            assert_eq!(eigen_umbenennen(&griff, &basis.join("s-1"), "s-2"), Ok(()));
+            assert!(basis.join("s-2").is_dir() && !basis.join("s-1").exists());
+        }
+        drop(griff);
+        let _ = std::fs::remove_dir_all(&wurzel);
+    }
+
+    fn junction(link: &Path, ziel: &Path) {
+        let st = Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(link)
+            .arg(ziel)
+            .status()
+            .expect("mklink");
+        assert!(st.success(), "mklink /J");
+    }
+
+    /// A held conversation folder `basis` with the own folder `alt` inside, holding the file `gespraech.json`.
+    fn aufbau() -> (PathBuf, File, PathBuf) {
+        let basis = ordner();
+        let griff = eigen_oeffnen(&basis, Art::Ordner, true).expect("held folder");
+        let alt = basis.join("s-1");
+        drop(eigen_anlegen(&alt, Art::Ordner).expect("old folder"));
+        drop(eigen_anlegen(&alt.join("gespraech.json"), Art::Datei).expect("file"));
+        (basis, griff, alt)
+    }
+
+    /// Without a target the folder moves with its content; with a target of any kind (file, folder with content, empty folder,
+    /// junction) the call fails with `Besteht`, the old folder stays and the target is unchanged.
+    #[test]
+    #[allow(clippy::print_stderr)]
+    fn umbenennen_ohne_ziel_gelingt_jedes_ziel_scheitert() {
+        let (basis, griff, alt) = aufbau();
+        assert_eq!(eigen_umbenennen(&griff, &alt, "s-2"), Ok(()));
+        assert!(!alt.exists());
+        assert!(basis.join(r"s-2\gespraech.json").is_file());
+        assert_eq!(eigen_umbenennen(&griff, &alt, "s-3"), Err(Fehler::Fehlt));
+        let alt = basis.join("s-2");
+        let leer = basis.join("leer");
+        std::fs::create_dir(&leer).expect("empty folder");
+        let voll = basis.join("voll");
+        std::fs::create_dir(&voll).expect("folder");
+        std::fs::write(voll.join("x"), b"x").expect("file in folder");
+        std::fs::write(basis.join("datei"), b"datei").expect("file");
+        junction(&basis.join("j"), &voll);
+        for ziel in ["datei", "voll", "leer", "j"] {
+            let r = eigen_umbenennen(&griff, &alt, ziel);
+            eprintln!("winsys: GEMESSEN ziel={ziel} {r:?}");
+            assert_eq!(r, Err(Fehler::Besteht), "{ziel}");
+            assert!(alt.join("gespraech.json").is_file(), "{ziel}");
+        }
+        assert_eq!(std::fs::read(basis.join("datei")).expect("file"), b"datei");
+        assert!(voll.join("x").is_file());
+        // the counter probe: with REPLACE_IF_EXISTS the file at the target goes
+        let r = umbenennen_mit(&griff, &alt, "datei", RENAME_POSIX | ERSETZEN);
+        eprintln!("winsys: GEMESSEN gegenprobe ersetzen {r:?}");
+        assert_eq!(r, Ok(()));
+        assert!(basis.join(r"datei\gespraech.json").is_file());
+        let _ = std::fs::remove_dir(basis.join("j"));
+        drop(griff);
+        let _ = std::fs::remove_dir_all(&basis);
+    }
+
+    /// The renamed folder is the checked one: a junction, a folder of another list, a name with two segments and a folder outside
+    /// the held one are refused, and nothing moves.
+    #[test]
+    fn nur_ein_eigener_ordner_direkt_im_gehaltenen() {
+        let (basis, griff, alt) = aufbau();
+        let woanders = ordner();
+        junction(&basis.join("j"), &woanders);
+        assert_eq!(
+            eigen_umbenennen(&griff, &basis.join("j"), "s-9"),
+            Err(Fehler::Umgelenkt)
+        );
+        // a folder of `create_dir`: as a standard account it has the own owner and an inherited list (`Offen`); as an elevated
+        // administrator its owner is `BUILTIN\Administrators` (`Fremd`, measured in the VM); refused either way
+        let offen = basis.join("offen");
+        std::fs::create_dir(&offen).expect("folder with inherited list");
+        let r = eigen_umbenennen(&griff, &offen, "s-9");
+        assert!(matches!(r, Err(Fehler::Offen | Fehler::Fremd)), "{r:?}");
+        assert_eq!(eigen_umbenennen(&griff, &alt, r"x\s-9"), Err(Fehler::Form));
+        let fremd = woanders.join("s-5");
+        drop(eigen_anlegen(&fremd, Art::Ordner).expect("own folder elsewhere"));
+        assert_eq!(
+            eigen_umbenennen(&griff, &fremd, "s-9"),
+            Err(Fehler::Umgelenkt)
+        );
+        assert!(fremd.is_dir() && alt.is_dir() && !basis.join("s-9").exists());
+        let _ = std::fs::remove_dir(basis.join("j"));
+        drop(griff);
+        let _ = std::fs::remove_dir_all(&basis);
+        let _ = std::fs::remove_dir_all(&woanders);
+    }
+
+    /// The form the service relies on when it deletes a conversation: a folder and a file of `eigen_anlegen` have the own user as
+    /// their owner and exactly one allowing entry of the own user with `FILE_ALL_ACCESS` (0x1F01FF), on the folder handed down
+    /// `(OI)(CI)`, not an unmapped `GENERIC_ALL`.
+    #[test]
+    fn eigen_angelegt_traegt_besitzer_und_volle_maske() {
+        let basis = ordner();
+        let eigen = eigene_sid().expect("own SID");
+        let datei = basis.join("gespraech.json");
+        drop(eigen_anlegen(&datei, Art::Datei).expect("file"));
+        for (pfad, art, flags) in [(&basis, Art::Ordner, 0x03), (&datei, Art::Datei, 0)] {
+            let g = eigen_oeffnen(pfad, art, false).expect("open");
+            let s = sicherheit(roh(&g), SE_FILE_OBJECT).expect("descriptor");
+            assert_eq!(s.besitzer.as_ref(), Some(&eigen));
+            let l = s.liste.expect("list");
+            assert_eq!(l.eintraege.len(), 1);
+            assert_eq!(l.eintraege[0].sid.as_ref(), Some(&eigen));
+            assert_eq!(l.eintraege[0].maske, 0x001F_01FF);
+            assert_eq!(l.eintraege[0].flags, flags);
+        }
+        let _ = std::fs::remove_dir_all(&basis);
     }
 }

@@ -44,6 +44,13 @@ pub enum Fehler {
     /// 02.12.2026: every way below the level `%ProgramData%\agent-workbench` checks it). A path of the system that leads there,
     /// a mount point on the way or a prepared drive all end here.
     Volume,
+    /// The app container may not read and run the programs of a program folder, or may not pass a parent that only the chain
+    /// of a program folder needs (step 6d checks those folders and never writes them; decision of the orchestrator,
+    /// 11.12.2026).
+    NichtFreigegeben,
+    /// The account has no profile on this machine: the key of its SID below `ProfileList` or its value `ProfileImagePath` is
+    /// missing, so the person never signed in here.
+    ProfilFehlt,
     /// Any other error of the system, with its code (Win32 or Winsock).
     Os(i32),
 }
@@ -69,6 +76,8 @@ impl Fehler {
             Fehler::Unbrauchbar => "Verbindung nach Fristablauf unbrauchbar",
             Fehler::Job => "Prozess nicht sicher im Job",
             Fehler::Volume => "Eintrag nicht auf dem Datentraeger von Windows",
+            Fehler::NichtFreigegeben => "Ordner fuer den Container nicht freigegeben",
+            Fehler::ProfilFehlt => "Profil der Person fehlt",
             Fehler::Os(_) => "Systemfehler",
         }
     }
@@ -151,6 +160,8 @@ mod tests {
             Fehler::Unbrauchbar,
             Fehler::Job,
             Fehler::Volume,
+            Fehler::NichtFreigegeben,
+            Fehler::ProfilFehlt,
             Fehler::Os(5),
         ];
         let mut gesehen = std::collections::BTreeSet::new();

@@ -328,6 +328,9 @@ impl Meldung {
 
 /// The first line of a start that reached the starter (Nachtrag 28.11.2026): exactly these 7 bytes, once, and only as the first line.
 pub(crate) const LAEUFT: &[u8] = b"laeuft\n";
+/// The receipt of a valid line (Nachtrag 11.12.2026, decision of the orchestrator): exactly these 9 bytes, once, after a whole valid
+/// line `<code> <grund>\n` before [`LAEUFT`]; never on [`LAEUFT`], on a line that is not valid or not whole.
+pub(crate) const QUITTUNG: &[u8] = b"quittung\n";
 /// The most bytes of one line after [`LAEUFT`], with its line end.
 pub(crate) const ANFORDERUNG_MAX: usize = 256;
 /// The answer to every valid request in stage 1: the channel to the authority is not there yet (fail closed, never `frei`).
@@ -434,6 +437,17 @@ pub(crate) struct Meldeweg {
     ueber_stelle: bool,
     /// The request that waits for the service (stage 2).
     angefordert: Angefordert,
+    /// The receipt of this connection ([`Meldeweg::quittieren`]): not due yet, or due once with the bytes not yet written.
+    quittung: Quittungsstand,
+}
+
+/// Where the receipt of one connection stands; it is given at most once ([`Meldeweg::quittieren`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quittungsstand {
+    /// No valid line has come yet: the receipt is not due.
+    Ausstehend,
+    /// The receipt is due or written: the bytes of [`QUITTUNG`] not yet written (0: none waits).
+    Rest(usize),
 }
 
 /// A valid request of stage 2 between the line and the answer of the service.
@@ -463,6 +477,7 @@ impl Meldeweg {
             verworfen: 0,
             ueber_stelle: false,
             angefordert: Angefordert::Nichts,
+            quittung: Quittungsstand::Ausstehend,
         })
     }
 
@@ -526,6 +541,7 @@ impl Meldeweg {
         if !self.laeuft {
             self.kanal.lesen();
             self.laeuft_pruefen();
+            self.quittieren();
         }
         if self.laeuft {
             self.weiterlesen();
@@ -539,6 +555,38 @@ impl Meldeweg {
             self.laeuft = true;
             let rest = self.kanal.puffer.split_off(LAEUFT.len());
             self.eingang(&rest);
+        }
+    }
+
+    /// The receipt (Nachtrag 11.12.2026): as soon as the bytes read are exactly one valid line, [`QUITTUNG`] is due, once; it is written
+    /// without blocking, in the turn it became due and in the following ones while the peer's buffer is full. A failed write drops the
+    /// rest of the receipt and is no error: the connection stays as it is, so the judgement of the line does not change (point 3).
+    /// Under Unix a write to a closed peer gives `EPIPE` as an error and no signal: the Rust runtime ignores `SIGPIPE` before `main`,
+    /// and `geschrieben_als` maps the error to [`Geschrieben::Ende`].
+    fn quittieren(&mut self) {
+        if self.quittung == Quittungsstand::Ausstehend
+            && matches!(auswerten(&self.kanal.puffer), Zeile::Gueltig { .. })
+        {
+            self.quittung = Quittungsstand::Rest(QUITTUNG.len());
+        }
+        for _ in 0..SCHREIB_VERSUCHE {
+            let Quittungsstand::Rest(offen @ 1..) = self.quittung else {
+                return;
+            };
+            let Some(strom) = self.kanal.strom.as_mut() else {
+                self.quittung = Quittungsstand::Rest(0);
+                return;
+            };
+            let rest = &QUITTUNG[QUITTUNG.len() - offen..];
+            match geschrieben_als(std::io::Write::write(strom, rest)) {
+                Geschrieben::Daten(n) => self.quittung = Quittungsstand::Rest(offen - n.min(offen)),
+                Geschrieben::Nochmal => {}
+                Geschrieben::Spaeter => return,
+                Geschrieben::Ende => {
+                    self.quittung = Quittungsstand::Rest(0);
+                    return;
+                }
+            }
         }
     }
 
@@ -1061,6 +1109,7 @@ mod tests {
             verworfen: 0,
             ueber_stelle: false,
             angefordert: Angefordert::Nichts,
+            quittung: Quittungsstand::Ausstehend,
         };
         m.laeuft_pruefen();
         m
@@ -1533,6 +1582,45 @@ mod tests {
         assert_eq!(m.auswerten_am_ende(), Ende::Starter);
     }
 
+    /// `EPIPE` (the peer shut its reading side after the valid line): the write of the receipt fails, the service is not ended by
+    /// `SIGPIPE`, the connection stays (unlike a failed answer, `ein_fehler_beim_schreiben_beendet_die_verbindung`), and the
+    /// judgement is the reported code.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn epipe_bei_der_quittung_ist_kein_fehler() {
+        use std::io::Write;
+        let w = Wegwerf::neu("q-epipe");
+        let pfad = w.0.join(SOCKET_NAME);
+        let mut m = Meldeweg::binden(&pfad).expect("binds");
+        m.kind_setzen(std::process::id());
+        let mut c = UnixStream::connect(&pfad).expect("connect");
+        c.shutdown(std::net::Shutdown::Read).expect("shutdown");
+        c.write_all(b"66 lauf.kind_vorbei\n").expect("write");
+        let frist = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while m.quittung == Quittungsstand::Ausstehend {
+            m.abfragen();
+            assert!(std::time::Instant::now() < frist, "the line is read");
+        }
+        // the write was tried in the same turn: `EPIPE` dropped the rest of the receipt
+        assert!(
+            Write::write(m.kanal.strom.as_mut().expect("stays"), b"x").is_err(),
+            "the peer does not read: a write fails with EPIPE"
+        );
+        assert_eq!(m.quittung, Quittungsstand::Rest(0));
+        assert!(
+            m.kanal.strom.is_some(),
+            "the failed receipt keeps the connection"
+        );
+        assert_eq!(
+            m.auswerten_am_ende(),
+            Ende::Gemeldet {
+                code: 66,
+                grund: "lauf.kind_vorbei".to_owned()
+            }
+        );
+        drop(c);
+    }
+
     /// Contract `dienst` section 18 point 6 (b), project decision, 27.11.2026: no branch for a system outside Linux, macOS and Windows may
     /// let a check pass. Every `cfg(not(any(…)))` in the sources of the crate is read with its next lines; a `true` or an `Ok(())` there
     /// is a check that passes where nothing was measured. The report channel itself refuses to build on such a system.
@@ -1584,5 +1672,114 @@ mod tests {
             eigen.contains(sperre),
             "the report channel refuses to build outside Linux, macOS and Windows"
         );
+    }
+}
+
+/// The receipt of a valid line (Nachtrag 11.12.2026) on every system: over a connected pair of streams (`UnixStream::pair`, under
+/// Windows the pair of `sys/windows.rs`), so the same cases run under Linux, macOS and in the Windows VM.
+#[cfg(test)]
+mod quittung_tests {
+    use super::*;
+    use std::io::{Read, Write};
+
+    /// A channel whose connection is one end of a pair; the other end is the peer (`lauf`), which has written `bytes`.
+    fn paar(bytes: &[u8]) -> (Meldeweg, UnixStream) {
+        let (mut gegen, strom) = UnixStream::pair().expect("pair");
+        strom.set_nonblocking(true).expect("nonblocking");
+        gegen.write_all(bytes).expect("write");
+        gegen.set_nonblocking(true).expect("nonblocking");
+        let m = Meldeweg {
+            kanal: Meldung {
+                hoerer: None,
+                strom: Some(strom),
+                verbunden: true,
+                puffer: Vec::new(),
+                pid: 0,
+                euid: 0,
+            },
+            laeuft: false,
+            zeile: Vec::new(),
+            ueberlang: false,
+            ausgang: Vec::new(),
+            offen: 0,
+            verworfen: 0,
+            ueber_stelle: false,
+            angefordert: Angefordert::Nichts,
+            quittung: Quittungsstand::Ausstehend,
+        };
+        (m, gegen)
+    }
+
+    /// Drives the channel for 50 turns and returns every byte the peer got.
+    fn treiben(m: &mut Meldeweg, gegen: &mut UnixStream) -> Vec<u8> {
+        let mut bekommen = Vec::new();
+        for _ in 0..50 {
+            m.abfragen();
+            let mut stueck = [0_u8; 64];
+            if let Ok(n) = gegen.read(&mut stueck) {
+                bekommen.extend_from_slice(&stueck[..n]);
+            }
+        }
+        bekommen
+    }
+
+    /// A whole valid line gets exactly one receipt of 9 bytes, also over many turns, and the judgement stays the reported code.
+    /// Counter check: the same way gives no byte for the lines of `keine_quittung_ohne_gueltige_zeile`.
+    #[test]
+    fn eine_gueltige_zeile_bekommt_genau_eine_quittung() {
+        assert_eq!(QUITTUNG, b"quittung\n");
+        assert_eq!(QUITTUNG.len(), 9);
+        let (mut m, mut gegen) = paar(b"66 lauf.kind_vorbei\n");
+        assert_eq!(treiben(&mut m, &mut gegen), QUITTUNG);
+        assert_eq!(treiben(&mut m, &mut gegen), [] as [u8; 0], "only once");
+        assert_eq!(m.quittung, Quittungsstand::Rest(0));
+        assert_eq!(
+            m.auswerten_am_ende(),
+            Ende::Gemeldet {
+                code: 66,
+                grund: "lauf.kind_vorbei".to_owned()
+            }
+        );
+    }
+
+    /// No receipt on `laeuft`, on an invalid line and on a line that is not whole; the judgement of each is the one without a
+    /// receipt. Counter check: after `laeuft` a request gets its answer on the same way, so the way does see written bytes.
+    #[test]
+    fn keine_quittung_ohne_gueltige_zeile() {
+        for (bytes, ende) in [
+            (&b"laeuft\n"[..], Ende::Starter),
+            (&b"69 Lauf.harness_fehlt\n"[..], Ende::Ungueltig),
+            (&b"0 lauf.harness_fehlt\n"[..], Ende::Ungueltig),
+            (&b"69 lauf.harness_fehlt\nlaeuft\n"[..], Ende::Ungueltig),
+            (&b"69 lauf.harness_fehlt"[..], Ende::Ungueltig),
+        ] {
+            let (mut m, mut gegen) = paar(bytes);
+            assert_eq!(treiben(&mut m, &mut gegen), [] as [u8; 0], "{bytes:?}");
+            assert_eq!(m.quittung, Quittungsstand::Ausstehend, "{bytes:?}");
+            assert_eq!(m.auswerten_am_ende(), ende, "{bytes:?}");
+        }
+        let (mut m, mut gegen) = paar(b"laeuft\nanfordern a b c d\n");
+        assert_eq!(treiben(&mut m, &mut gegen), ANTWORT_STELLE);
+    }
+
+    /// The peer is gone before the receipt: it wrote the valid line and closed. The receipt is dropped without an error of the
+    /// service, and the judgement is the reported code, the same as for a channel that never writes a receipt.
+    #[test]
+    fn eine_geschlossene_gegenseite_aendert_die_wertung_nicht() {
+        let (mut m, gegen) = paar(b"66 lauf.kind_vorbei\n");
+        drop(gegen);
+        for _ in 0..50 {
+            m.abfragen();
+        }
+        assert_eq!(m.quittung, Quittungsstand::Rest(0));
+        assert!(m.kanal.strom.is_none(), "the end of the connection is seen");
+        let (mut ohne, gegen) = paar(b"66 lauf.kind_vorbei\n");
+        drop(gegen);
+        ohne.kanal.lesen();
+        assert_eq!(m.auswerten_am_ende(), ohne.auswerten_am_ende());
+        assert!(matches!(
+            m.auswerten_am_ende(),
+            Ende::Gemeldet { code: 66, .. }
+        ));
     }
 }

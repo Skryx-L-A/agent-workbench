@@ -1,0 +1,10 @@
+{
+ "beschreibung": "die Datei fehlt: eine Warnung, kein Abbruch",
+ "form": "nodemindest",
+ "datei": null,
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

@@ -6,7 +6,10 @@
   "--additional-mcp-config",
   "@<heim>/.copilot/wb-mcp.json",
   "--session-id",
-  "<harness-kennung>"
+  "<harness-kennung>",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "stderr": "",
  "suche_gestartet": true,
@@ -23,7 +26,7 @@
  "zustandsordner_beim_start": "leer",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "copilot --disable-builtin-mcps --additional-mcp-config --session-id",
+  "argv": "copilot --disable-builtin-mcps --additional-mcp-config --session-id --excluded-tools --no-experimental",
   "effort": null,
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

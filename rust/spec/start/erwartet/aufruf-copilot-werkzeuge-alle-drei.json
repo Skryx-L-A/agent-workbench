@@ -14,7 +14,10 @@
   "--allow-tool",
   "write",
   "--allow-tool",
-  "such-mcp"
+  "such-mcp",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "eltern_ist_programm": true,
  "suche_gestartet": true,

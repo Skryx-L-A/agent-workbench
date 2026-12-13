@@ -1375,6 +1375,8 @@ mutants_diff_namen() {
 # Counts the changed lines of code of crate $1 in the diff $2: added lines in a .rs file below the folder of the crate, outside
 # the exclude_globs of .cargo/mutants.toml, that are not blank, not a comment, not an attribute, not a `use` or `mod` line and
 # not only brackets or punctuation. Prints the number (0 when the crate cannot be found: the caller then treats it as changed).
+# Two kinds of lines no Linux build can test do not count either (see win_bereiche and sichtbar below): lines of a fn, impl,
+# mod or block behind exactly `#[cfg(windows)]`, and a line that only changes its visibility.
 mutants_code_zeilen() {
   cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c '
 import fnmatch, json, os, re, subprocess, sys
@@ -1535,6 +1537,86 @@ def testbereiche(z):
         if m.group(2) == "{" and CFG_TEST.search(kopf(z, m.start())) and (m.end() - 1) in paar:
             aus.append((zeile(z, m.start()), zeile(z, paar[m.end() - 1])))
     return aus
+# Lines behind exactly #[cfg(windows)] are not compiled under Linux, like the Windows files of exclude_globs: the lines of a
+# fn, impl or mod with its body, or of a block, whose head is outer attributes with one #[cfg(windows)] and no other cfg or
+# cfg_attr, then nothing (a block) or the head of the fn, impl or mod. Everything else counts (fail closed): cfg(any(..)),
+# cfg(all(..)), cfg(not(unix)), cfg_attr, cfg!(windows) in an expression, other items, a head inside a macro call or
+# macro_rules!, a file that cannot be read as Rust source; comments and literals are blanked before (zerlegen). A first or last
+# line that holds other code too counts. These areas are no test areas: the bar against weakened tests (riegel_bereich) does
+# not use them, so check lines added there never balance check lines removed from the tests.
+CFG_WIN = re.compile(r"#\s*\[\s*cfg\s*\(\s*windows\s*\)\s*\]")
+CFG_JEDE = re.compile(r"\bcfg(?:_attr)?\b")
+WIN_KOPF = re.compile(r"(?:pub(?:\s*\([^()]*\))?\s+)?(?:(?:const|async|unsafe|default|extern(?:\s+\x22[^\x22]*\x22)?)\s+)*(?:fn|impl|mod)\b")
+def win_kopf(h):
+    # Whether the head h (kopf) is the attributes with exactly one #[cfg(windows)], then nothing or a fn, impl or mod.
+    rest, win = h, 0
+    while True:
+        rest = rest.lstrip()
+        if not rest.startswith("#"):
+            break
+        a = rest.find("[")
+        if a < 0 or rest[1:a].strip() not in ("", "!"):
+            return False
+        tiefe, e = 0, a
+        while e < len(rest):
+            if rest[e] == "[":
+                tiefe += 1
+            elif rest[e] == "]":
+                tiefe -= 1
+                if tiefe == 0:
+                    break
+            e += 1
+        if e >= len(rest):
+            return False
+        attr = rest[:e + 1]
+        if CFG_WIN.fullmatch(attr):
+            win += 1
+        elif CFG_JEDE.search(attr):
+            return False
+        rest = rest[e + 1:]
+    return win == 1 and (rest == "" or WIN_KOPF.match(rest) is not None)
+def in_makro(z, k):
+    # Whether offset k lies in the brackets of a macro call or of macro_rules! (a `!` before the opening bracket, perhaps
+    # with a name between); a negation `if !x {` counts too (fail closed).
+    s, code, vor, paar, zeilen = z
+    for a, e in paar.items():
+        if a < k < e and re.search(r"!\s*(?:[A-Za-z_][A-Za-z0-9_]*\s*)?$", code[max(0, a - 200):a]):
+            return True
+    return False
+win_cache = {}
+def win_bereiche(pfad):
+    # The lines (first, last) behind exactly #[cfg(windows)] in the file pfad; [] when it cannot be read.
+    if pfad in win_cache:
+        return win_cache[pfad]
+    aus = []
+    z = zerlegen(pfad)
+    if z is not None:
+        s, code, vor, paar, zeilen = z
+        for m in CFG_WIN.finditer(code):
+            j, k = m.end(), -1
+            while j < len(code):
+                ch = code[j]
+                if ch == "{":
+                    k = j
+                    break
+                if ch in ";)]}":
+                    break
+                j = paar[j] + 1 if ch in "([" else j + 1
+            if k < 0 or k not in paar or in_makro(z, k):
+                continue
+            h = kopf(z, k)
+            if not win_kopf(h):
+                continue
+            anfang, ende = k - len(h.lstrip()), paar[k]
+            za, ze = zeile(z, anfang), zeile(z, ende)
+            if code[zeilen[za - 1]:anfang].strip():
+                za += 1
+            if code[ende + 1:(zeilen[ze] - 1 if ze < len(zeilen) else len(code))].strip() not in ("", ",", ";"):
+                ze -= 1
+            if za <= ze:
+                aus.append((za, ze))
+    win_cache[pfad] = aus
+    return aus
 nur_test_cache = {}
 def nur_test(pfad, tiefe=0):
     # None when every declaration that reaches the file is behind #[cfg(test)] (directly, in a module behind it, or in a
@@ -1687,7 +1769,8 @@ def riegel_bereich(pfad, nr, alt):
     # Whether the line nr of pfad (at the merge base when alt) lies in an area that does not count as code here, as
     # (certain, reason): a reason is set when the area cannot be told (the line then counts as removed, never as added).
     # The same analysis as mutants_code_zeilen: tests/, benches/ and examples/, lines under #[cfg(test)], files reached only
-    # through #[cfg(test)].
+    # through #[cfg(test)]. Not the lines behind #[cfg(windows)] or with a changed visibility only: they are no code there, but
+    # no test area either, so their check lines never count here (fail closed).
     if im_testordner(pfad):
         return True, ""
     if not im_crate(pfad):
@@ -1779,6 +1862,46 @@ def info(pfad):
             datei_info[pfad] = (testbereiche(z), r is None, None, r[1] if r and r[0] else None)
     return datei_info[pfad]
 leer = re.compile(r"^\s*$|^\s*(//|/\*|\*|#!?\[)|^\s*(pub(\([^)]*\))?\s+)?(use|mod)\s|^[\s{}()\[\];,]*$")
+# A line that only changes its visibility carries no mutant: within one hunk, a group of changed lines (between context
+# lines) with exactly one removed and one added line that are equal once `pub`, `pub(crate)`, `pub(super)`, `pub(self)` or
+# `pub(in path)` is taken from the start of both. `pub(in path)` belongs here: it limits the same item like `pub(crate)`,
+# and cargo-mutants makes no mutant of any visibility. Any other difference counts, so does a group of more lines.
+SICHT = re.compile(r"^(\s*)pub(?:\s*\(\s*(?:crate|super|self|in\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*::\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*\))?\s+")
+def sichtbar():
+    aus, gruppe, kopfteil, neu, nnr = set(), [], False, None, -1
+    def schliessen():
+        minus = [g for g in gruppe if g[0] == "-"]
+        plus = [g for g in gruppe if g[0] == "+"]
+        if len(minus) == 1 and len(plus) == 1 and plus[0][1] and minus[0][3] != plus[0][3] \
+                and SICHT.sub(r"\1", minus[0][3], count=1) == SICHT.sub(r"\1", plus[0][3], count=1):
+            aus.add((plus[0][1], plus[0][2]))
+        del gruppe[:]
+    for z in open(patch, encoding="utf-8", errors="replace"):
+        z = z.rstrip("\n")
+        if z.startswith("diff --git "):
+            schliessen()
+            kopfteil, neu = True, None
+        elif kopfteil and z.startswith("+++ "):
+            neu = os.path.normpath(z[6:]) if z.startswith("+++ b/") else None
+        elif z.startswith("@@"):
+            schliessen()
+            kopfteil = False
+            m = re.match(r"@@ -\d+(?:,\d+)? \+(\d+)", z)
+            nnr = int(m.group(1)) if m else -1
+        elif kopfteil:
+            pass
+        elif z.startswith("-"):
+            gruppe.append(("-", None, -1, z[1:]))
+        elif z.startswith("+"):
+            gruppe.append(("+", neu, nnr if nnr > 0 else -1, z[1:]))
+            if nnr > 0:
+                nnr += 1
+        elif z.startswith(" "):
+            schliessen()
+            if nnr > 0:
+                nnr += 1
+    schliessen()
+    return aus
 if modus == "riegel":
     entfernt, hinzu, zweifel_r = riegel_zaehlen()
     if entfernt > hinzu:
@@ -1786,6 +1909,7 @@ if modus == "riegel":
     sys.exit(0)
 n, datei, kopfteil, nr, stellen, zweifel = 0, None, False, 0, [], []
 gezaehlt = set()
+nur_sichtbar = sichtbar()
 for z in open(patch, encoding="utf-8", errors="replace"):
     if z.startswith("diff --git "):
         kopfteil, datei = True, None
@@ -1827,6 +1951,10 @@ for z in open(patch, encoding="utf-8", errors="replace"):
                 grund = "the diff does not fit the file (line " + str(hier) + ")"
     if grund is None and (ganz or any(a <= hier <= e for a, e in bereiche)):
         continue
+    if grund is None and any(a <= hier <= e for a, e in win_bereiche(pfad)):
+        continue
+    if grund is None and (pfad, hier) in nur_sichtbar:
+        continue
     if grund is None:
         grund = zweifel_datei
     n += 1
@@ -1855,6 +1983,31 @@ mutants_is_naht() {
   return 1
 }
 
+# The number of jobs of cargo-mutants in each run of the gate, set here only; mutants_one passes it as --jobs, so a
+# CARGO_MUTANTS_JOBS of the caller does not count (cargo-mutants reads it when --jobs is missing).
+MUTANTS_JOBS=1
+
+# Before the first call of cargo-mutants of a gate (also the counting calls of mutants_muster_pruefen): removes
+# CARGO_MUTANTS_JOBS from the environment. More than one job runs only without a shared target folder: with CARGO_TARGET_DIR
+# or CARGO_BUILD_TARGET_DIR set, every job builds into that one folder (cargo-mutants 27.1.0 does not separate it), and a
+# test can start the program of another job, so a mutant that does not build counts as caught (measured with four jobs).
+# Red (1) then. With one job the variables stay allowed. The test seam WB_MUTANTS_JOBS (only with WB_TESTUMGEBUNG=1, a
+# number from 1 to 9) sets the number of jobs, so the suite can check the refusal.
+mutants_umgebung() {
+  unset CARGO_MUTANTS_JOBS
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_MUTANTS_JOBS:-}" ]; then
+    case "$WB_MUTANTS_JOBS" in
+      [1-9]) MUTANTS_JOBS="$WB_MUTANTS_JOBS" ;;
+      *) echo "gates.sh: mutants: WB_MUTANTS_JOBS=$WB_MUTANTS_JOBS is no number from 1 to 9 (test seam)" >&2; return 1 ;;
+    esac
+    echo "gates.sh: mutants: $MUTANTS_JOBS jobs from WB_MUTANTS_JOBS (test seam, WB_TESTUMGEBUNG=1)"
+  fi
+  if [ "$MUTANTS_JOBS" -gt 1 ] && [ -n "${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}" ]; then
+    echo "gates.sh: mutants: $MUTANTS_JOBS jobs with CARGO_TARGET_DIR or CARGO_BUILD_TARGET_DIR set: every job would build into that one folder and a test could start the program of another job (fail closed); unset both, or run one job" >&2
+    return 1
+  fi
+}
+
 # One run: $1 crate, $2 output folder, $3 mode (run|list), then the arguments for cargo-mutants. Returns its exit code.
 mutants_one() {
   local crate="$1" out="$2" mode="$3"
@@ -1866,7 +2019,7 @@ mutants_one() {
     echo "gates.sh: list: $crate $out $(grep -c . "$out/liste.txt") mutants"
     return 0
   fi
-  cargo mutants -p "$crate" --no-shuffle "$@" --output "$out"
+  cargo mutants -p "$crate" --no-shuffle --jobs "$MUTANTS_JOBS" "$@" --output "$out"
 }
 
 # Counts the TIMEOUTs of the run in $1 that count as caught: each one is in MUTANTS_TIMEOUT_BEGRUENDET, and the log of its
@@ -2404,6 +2557,7 @@ mutants_muster_pruefen() {
 gate_mutants_muster() {
   need cargo || return
   need_subcommand mutants || return
+  mutants_umgebung || return 1
   local ausschluss=() datei crates=()
   mutants_listen_lesen || return 1
   for datei in "$(mutants_listen_ort)"/*.liste; do
@@ -2507,6 +2661,7 @@ gate_mutants() {
   if [ "$mode" != plan ]; then
     need_subcommand mutants || return
   fi
+  mutants_umgebung || return 1
   local rc=0
   # Three lists of exclusions. Their entries stand in mutants/<crate>.liste, one file per crate (since 25.11.2026: three
   # branches met in this file on one day); mutants/README.md has the format. Each entry has its reason in its file.
@@ -2781,6 +2936,17 @@ vertraege_lauf() {
   mkdir -p "$VT_TMP/kopie/rust" || return 64
   cp -R "$spec" "$VT_TMP/kopie/rust/spec" || return 64
   [ -d "$root/spec" ] && { cp -R "$root/spec" "$VT_TMP/kopie/spec" || return 64; }
+  # Files outside rust/spec that a builder reads, each by name; a missing one is red (cp fails), never skipped. The minimum
+  # versions of Node: bau-faelle.py of paket writes the file into its cases nodemindest-*, and the values stand only in the
+  # product file (contract paket, "Mindestfassung von Node"; Zug 44 on 12.12.2026 was red without it in the copy).
+  local vt_ein
+  for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt; do
+    mkdir -p "$VT_TMP/kopie/rust/${vt_ein%/*}" && cp "$root/rust/$vt_ein" "$VT_TMP/kopie/rust/$vt_ein" || {
+      echo "gates.sh: vertraege: input of a builder missing: rust/$vt_ein. Red, not skipped." >&2
+      rm -rf -- "$VT_TMP"
+      return 64
+    }
+  done
   local kopie="$VT_TMP/kopie"
   # Checkers first (all of them), then the rebuilds.
   for d in "$spec"/*/; do

@@ -18,8 +18,10 @@
 //!   "dateien": [{"quelle": str, "ziel": str}],
 //!   "daten": [{"quelle": str, "ziel": str}],
 //!   "umgebung": {"home": str, "path": str, "term": str, "lang": str, "tmpdir": str},
-//!   "geschuetzt": [str], "argv": [str] }
+//!   "geschuetzt": [str], "argv": [str], "marke_vorlader": str }
 //! ```
+//!
+//! `marke_vorlader` is the one optional key: only the pre-run of `pi` with the channel of the mark carries it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -205,6 +207,12 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
     u.fertig()?;
     let geschuetzt = f.pfade("geschuetzt")?;
     let argv = f.texte("argv")?;
+    // the one optional key: absent for every run without the channel of the mark
+    let marke_vorlader = match f.nehmen("marke_vorlader") {
+        None => None,
+        Some(Wert::Text(t)) => Some(PathBuf::from(t)),
+        Some(_) => return None,
+    };
     f.fertig()?;
     Some(Beschreibung {
         harness,
@@ -224,6 +232,7 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         umgebung,
         geschuetzt,
         argv,
+        marke_vorlader,
         system,
     })
 }
@@ -273,6 +282,31 @@ fn zustand_schreiben(s: &mut String, z: &Zustand) {
     s.push('}');
 }
 
+/// The value of the field `cloud` of [`beschreibung_schreiben`]: the object of the cloud harness, or `null`.
+fn cloud_schreiben(s: &mut String, cloud: Option<&Cloud>) {
+    match cloud {
+        Some(c) => {
+            s.push('{');
+            feld(s, "weiterreicher", true);
+            pfad_text(s, &c.weiterreicher);
+            feld(s, "weiter_programm", false);
+            pfad_text(s, &c.weiter_programm);
+            feld(s, "bundle", false);
+            pfad_text(s, &c.bundle);
+            feld(s, "verteilung", false);
+            text_schreiben(
+                s,
+                match c.verteilung {
+                    Verteilung::Ubuntu => "ubuntu",
+                    Verteilung::Arch => "arch",
+                },
+            );
+            s.push('}');
+        }
+        None => s.push_str("null"),
+    }
+}
+
 /// The text form of a description (the field `system` is left out: the starter reads the host itself). The caller
 /// puts these bytes on the descriptor of the starter.
 #[must_use]
@@ -307,27 +341,7 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
         }
     }
     feld(&mut s, "cloud", false);
-    match &b.cloud {
-        Some(c) => {
-            s.push('{');
-            feld(&mut s, "weiterreicher", true);
-            pfad_text(&mut s, &c.weiterreicher);
-            feld(&mut s, "weiter_programm", false);
-            pfad_text(&mut s, &c.weiter_programm);
-            feld(&mut s, "bundle", false);
-            pfad_text(&mut s, &c.bundle);
-            feld(&mut s, "verteilung", false);
-            text_schreiben(
-                &mut s,
-                match c.verteilung {
-                    Verteilung::Ubuntu => "ubuntu",
-                    Verteilung::Arch => "arch",
-                },
-            );
-            s.push('}');
-        }
-        None => s.push_str("null"),
-    }
+    cloud_schreiben(&mut s, b.cloud.as_ref());
     feld(&mut s, "paket", false);
     match &b.paket {
         Some(p) => {
@@ -375,6 +389,10 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
     liste_schreiben(&mut s, &b.geschuetzt, |a, p| pfad_text(a, p));
     feld(&mut s, "argv", false);
     liste_schreiben(&mut s, &b.argv, |a, t| text_schreiben(a, t));
+    if let Some(v) = &b.marke_vorlader {
+        feld(&mut s, "marke_vorlader", false);
+        pfad_text(&mut s, v);
+    }
     s.push('}');
     s
 }

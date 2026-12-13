@@ -1,0 +1,10 @@
+{
+ "beschreibung": "die Linie 22 nennt 24.24.0: kaputt",
+ "form": "nodemindest",
+ "datei": "22 24.24.0\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

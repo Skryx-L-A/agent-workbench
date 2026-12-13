@@ -17,12 +17,28 @@
    {
     "quelle": "<quelle>",
     "ziel": "<heim>/.copilot/wb-mcp.json"
+   },
+   {
+    "quelle": "<quelle>",
+    "ziel": "<heim>/.copilot/mcp-config.json"
+   },
+   {
+    "quelle": "<quelle>",
+    "ziel": "<heim>/.copilot/lsp-config.json"
+   },
+   {
+    "quelle": "<quelle>",
+    "ziel": "<heim>/.copilot/settings.json"
    }
   ],
   "daten": [
    {
     "quelle": "/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json",
     "ziel": "/etc/github-copilot/policy.d/wb-gate.json"
+   },
+   {
+    "quelle": "<quelle>",
+    "ziel": "/etc/github-copilot/managed-settings.json"
    }
   ],
   "umgebung_des_harness_nicht": [

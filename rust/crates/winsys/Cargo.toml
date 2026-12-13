@@ -18,10 +18,15 @@ formate = { path = "../formate" }
 winpfad = { path = "../winpfad" }
 
 # windows-sys 0.61.2 (MIT OR Apache-2.0, already in Cargo.lock through peerkanal): the Win32 calls of the module `sys::windows`.
-# Windows only; that module and `sys::beschreibung` are the only places of the crate with `unsafe` (decision E3 of the plan
-# "lauf unter Windows").
+# Windows only; the modules `sys::windows`, `sys::cng`, `sys::meldung`, `sys::beschreibung`, `sys::umgebung`, `sys::ladeconfig`
+# and `sys::nullen` are the only places of the crate with `unsafe` (decision E3 of the plan "lauf unter Windows"; `sys::nullen`
+# by decision of the orchestrator, 11.12.2026; `sys::meldung` by decision of the owner of the contract, 12.12.2026).
 # Wdk_Foundation and Wdk_Storage_FileSystem: `NtOpenFile` of ntdll (loaded in every process) for the volume of `\SystemRoot`,
 # opened by its NT name without a DOS device of the logon session (decision of the orchestrator, 02.12.2026, condition 2).
+# Win32_Security_Cryptography: CNG (`bcrypt.dll`) for the key pair and the signature of the throw-away CA (`src/sys/cng.rs`;
+# decision of the orchestrator, 11.12.2026). A feature of the same package, no new package in Cargo.lock.
+# Win32_UI_WindowsAndMessaging: `MessageBoxW` of user32 for the message window of a program that ends before its window stands
+# (`src/sys/meldung.rs`; the window of the pilot without OpenGL 2.0). A feature of the same package, no new crate, no new version.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "=0.61.2", features = [
     "Wdk_Foundation",
@@ -31,6 +36,7 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_Networking_WinSock",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_Security_Isolation",
     "Win32_Storage_FileSystem",
     "Win32_System_Com",
@@ -46,10 +52,11 @@ windows-sys = { version = "=0.61.2", features = [
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
-# The lints of the workspace, with one change: `unsafe_code` is `deny` instead of `forbid`, so that the module `sys::windows`
-# and `sys::beschreibung` alone can allow it (as in `peerkanal` and `dllsuche`). Every other module stays without `unsafe`;
+# The lints of the workspace, with one change: `unsafe_code` is `deny` instead of `forbid`, so that the modules below `sys`
+# named above alone can allow it (as in `peerkanal` and `dllsuche`). Every other module stays without `unsafe`;
 # `src/lib.rs` repeats the `deny`.
 [lints.rust]
 unsafe_code = "deny"

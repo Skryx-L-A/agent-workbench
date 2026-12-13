@@ -67,6 +67,10 @@ pub fn ausfuehren(argumente: &[OsString], start: Instant) -> u8 {
         Aufruf::Pruefen { ordner, melden } => {
             schreiben(&pruefen::pruefen(Path::new(&ordner), melden.as_deref()))
         }
+        Aufruf::PruefenPi { huelle } => schreiben(&pruefen::pruefen_pi(Path::new(&huelle))),
+        Aufruf::PruefenOpencode { konfig } => {
+            schreiben(&pruefen::pruefen_opencode(Path::new(&konfig)))
+        }
         Aufruf::Pruefe {
             format,
             art,
@@ -260,7 +264,8 @@ mod tests {
     const WB_INTERN: &str = "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"fehler\",\"fassung\":1,\"grund\":\"gate.intern\",\"harness\":null,\"werkzeug\":null,\"werkzeugklasse\":null}\n";
 
     /// The child: runs `pruefe --format <f> --ereignis <e>` when `WB_GATE_TESTPANIK_KIND` is `<f>:<e>`; otherwise nothing.
-    /// `WB_GATE_TESTPANIK_MELDEN` adds `--melden` with its value.
+    /// `WB_GATE_TESTPANIK_MELDEN` adds `--melden` with its value. `WB_GATE_TESTPANIK_SPAETER` moves the start of the limit
+    /// that many seconds into the future, so a loaded machine cannot let the watch answer before the case does.
     #[test]
     fn panik_kind() {
         let Some(kind) = std::env::var("WB_GATE_TESTPANIK_KIND").ok() else {
@@ -274,13 +279,24 @@ mod tests {
         if let Some(ort) = std::env::var_os("WB_GATE_TESTPANIK_MELDEN") {
             argumente.extend([OsString::from("--melden"), ort]);
         }
-        let rc = super::ausfuehren(&argumente, Instant::now());
+        let spaeter = std::env::var("WB_GATE_TESTPANIK_SPAETER")
+            .ok()
+            .map_or(0, |s| s.parse::<u64>().expect("seconds"));
+        let rc = super::ausfuehren(&argumente, Instant::now() + Duration::from_secs(spaeter));
         // Reached only without a panic: the parent sees this line and rc 0.
         let _ = std::io::stdout().write_all(format!("ohne panik: rc {rc}\n").as_bytes());
     }
 
     fn kind(art: &str, stellen: &[&str], stdin: &str) -> (Option<i32>, String, String) {
         kind_mit(art, stellen, stdin, None)
+    }
+
+    /// The child with the limit of 2000 ms moved 60 s into the future, for a case whose answer must not depend on the load
+    /// of the machine. The parent still kills the child after 10 s, so a case that never answers fails instead of hanging.
+    fn kind_ohne_frist(art: &str, stellen: &[&str], stdin: &str) -> (Option<i32>, String, String) {
+        let mut alle = stellen.to_vec();
+        alle.push("WB_GATE_TESTPANIK_SPAETER");
+        kind_mit(art, &alle, stdin, None)
     }
 
     fn kind_mit(
@@ -302,11 +318,19 @@ mod tests {
         .env_remove("WB_GATE_TESTHALT_STDERR")
         .env_remove("WB_GATE_TESTHALT_MELDEN")
         .env_remove("WB_GATE_TESTPANIK_MELDEN")
+        .env_remove("WB_GATE_TESTPANIK_SPAETER")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
         for s in stellen {
-            c.env(s, "1");
+            c.env(
+                s,
+                if *s == "WB_GATE_TESTPANIK_SPAETER" {
+                    "60"
+                } else {
+                    "1"
+                },
+            );
         }
         if let Some(ort) = melden {
             c.env("WB_GATE_TESTPANIK_MELDEN", ort);
@@ -341,16 +365,18 @@ mod tests {
         assert_eq!(r.2, fehler, "{r:?}");
     }
 
+    /// A panic in the main thread: the hook answers `gate.intern`. The limit is moved out of the way, so the answer cannot
+    /// be `gate.frist` when the machine is loaded and the child needs more than 2000 ms to reach the panic.
     #[test]
     fn panik_im_hauptfaden() {
-        let c = kind("copilot:vor", &["WB_GATE_TESTPANIK_HAUPT"], COPILOT);
+        let c = kind_ohne_frist("copilot:vor", &["WB_GATE_TESTPANIK_HAUPT"], COPILOT);
         pruefen(
             &c,
             2,
             "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.intern: Interner Fehler\"}\n",
             COPILOT_INTERN,
         );
-        let w = kind("wb:vor", &["WB_GATE_TESTPANIK_HAUPT"], WB);
+        let w = kind_ohne_frist("wb:vor", &["WB_GATE_TESTPANIK_HAUPT"], WB);
         pruefen(
             &w,
             70,
@@ -440,7 +466,7 @@ mod tests {
     /// Without a panic the child ends normally, so the cases above see the hook and not the test runner.
     #[test]
     fn ohne_panik_kein_hook() {
-        let r = kind("copilot:vor", &[], COPILOT);
+        let r = kind_ohne_frist("copilot:vor", &[], COPILOT);
         assert_eq!(r.0, Some(0), "{r:?}");
         assert!(r.1.contains("ohne panik: rc 0"), "{r:?}");
     }

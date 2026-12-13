@@ -405,3 +405,34 @@ fn the_bytes_are_exactly_the_bytes_read_also_at_the_limit() {
         assert_eq!(gegeben.get(), grenze, "{laenge}: not more than the limit");
     }
 }
+
+/// Under Windows `programme.weiter` is optional (decision of the orchestrator, 11.12.2026: the package delivers no forwarder): a
+/// file without it is read, with the empty path in the field; a file with it is read and checked as before.
+#[test]
+fn under_windows_the_forwarder_is_optional() {
+    let ohne = gut().replacen(
+        r#","weiter":"C:\\Programme\\Werkbank\\einschluss-weiter.exe""#,
+        "",
+        1,
+    );
+    assert_ne!(ohne, gut());
+    let k = lesen_text_windows(ohne.as_bytes()).expect("without weiter");
+    assert_eq!(k.programme.weiter, PathBuf::new());
+    assert_eq!(
+        lesen_text_windows(gut().as_bytes()).map(|k| k.programme.weiter),
+        Some(PathBuf::from(
+            r"C:\Programme\Werkbank\einschluss-weiter.exe"
+        ))
+    );
+    // a key that is there keeps its check
+    let schlecht = gut().replacen(
+        r#""C:\\Programme\\Werkbank\\einschluss-weiter.exe""#,
+        r#""weiter\\relativ""#,
+        1,
+    );
+    assert_ne!(schlecht, gut());
+    assert_eq!(lesen_text_windows(schlecht.as_bytes()), None);
+    // counter-check: the common reader (the Unix order) still requires the key, with the same rule for a path
+    assert_eq!(lesen_text(ohne.as_bytes(), winpfad::ist_windows_pfad), None);
+    assert!(lesen_text(gut().as_bytes(), winpfad::ist_windows_pfad).is_some());
+}

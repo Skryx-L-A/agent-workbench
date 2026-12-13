@@ -69,6 +69,8 @@ const TAKT_STAU: Duration = Duration::from_millis(1);
 const STARTWAHL_TAKT: Duration = Duration::from_secs(2);
 /// How many times per turn the output of a child is taken.
 const KIND_LESEN_MAX: usize = 256;
+/// Nachtrag 21g: the one line of the start without a good `SystemRoot` in `kind.env` (exit code 4, before the child).
+const SYSTEMROOT_ZEILE: &str = "dienst.systemroot: SystemRoot fehlt oder weicht ab";
 /// How many calls of `accept` one turn makes at most (connections and interrupted calls alike). What is left waits for the next
 /// turn, whose wait sees the listener readable again, so no connection is lost; a call that always comes back interrupted never
 /// holds the loop in one turn.
@@ -493,6 +495,9 @@ impl Dienst {
         }
         let wurzel = Arc::new(ordner_oeffnen(Path::new(&cfg.ordner), crate::sys::euid())?);
         let marker = marker_lesen(&cfg)?;
+        // OPEN 33 (Nachtrag "Gespräche unter Windows"): the folder of the conversations is the one of `lauf.json` and of F1
+        #[cfg(windows)]
+        crate::sys::gespraeche_ort_pruefen(&cfg)?;
         // DI-L5 point 4: the Bestand is read once, after the rights and before any child starts
         let belegt: Vec<&str> = if cfg.mit_kind {
             vec![cfg.sid.as_str()]
@@ -517,6 +522,10 @@ impl Dienst {
             sitzungen.push(Sitzung::raum(kern));
         }
         if cfg.mit_kind {
+            // Nachtrag 21g: under Windows `kind.env` names the `SystemRoot` of the system, else no child starts (exit code 4)
+            if !crate::sys::systemroot_gut(&cfg.env) {
+                return Err(StartFehler::neu(4, SYSTEMROOT_ZEILE));
+            }
             let kind = kind_starten(&KindStart::von_start(&cfg), optionen.huelle.as_deref())?;
             let anfang = anfang_fuer(&cfg.anfang, None, &Traegerstand::anfang(cfg.groesse));
             let kern = match zustandskern::Sitzungskern::neu_mit(&anfang, kern_grenze) {
@@ -564,6 +573,9 @@ impl Dienst {
         let cfg_lauf_kennungen_frist = cfg.lauf.as_ref().map_or(crate::startkennung::FRIST, |l| {
             Duration::from_millis(l.start_kennungen_frist_ms)
         });
+        // A78: the open sessions of the folder of `lauf.entwurf`, before any session starts
+        let entwurf =
+            entwurf::Entwuerfe::laden(cfg.lauf.as_ref().and_then(|l| l.entwurf.as_deref()));
         // the ends of the sessions of the Bestand come first in the order of the ends
         let enden = sitzungen
             .iter()
@@ -584,7 +596,7 @@ impl Dienst {
             messung_folge: 0,
             namen: crate::namen::Namen::default(),
             stelle_stand: crate::stelle::Stand::default(),
-            entwurf: entwurf::Entwuerfe::default(),
+            entwurf,
             halt: Arc::new(AtomicBool::new(false)),
             runden: Arc::new(AtomicU64::new(0)),
             sitzungen,
@@ -2051,6 +2063,8 @@ impl Dienst {
                 }
                 // Nachtrag 26.11.2026, DI-L5 point 1
                 s.listenfelder(&mut x);
+                // A78, Nachtrag 08.12.2026 point 1a: the working folder waits for a human
+                self.entwurf.listenfeld(sid, &mut x);
                 Some(x)
             })
             .collect();
@@ -2323,6 +2337,11 @@ impl Dienst {
                 return self.ziel_ablehnen(&ziel, &a);
             }
         }
+        // Nachtrag 21g: under Windows `lauf.env` names the `SystemRoot` of the system, else every start is refused before its child,
+        // its number and its folder
+        if !crate::sys::systemroot_gut(&lauf.env) {
+            return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("dienst.systemroot"));
+        }
         if self.laufende() >= SITZUNGEN_MAX {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("zu_viele_sitzungen"));
         }
@@ -2355,7 +2374,6 @@ impl Dienst {
         };
         let kennung = format!("s-{n}");
         // DI-L3 point 2: the start file of a continued session names the old one (`fortsetzung_von`), written by the crate `start`
-        #[cfg(unix)]
         let angelegt = ordner_anlegen(
             Path::new(&self.cfg.ordner),
             self.wurzel.as_fd(),
@@ -2363,20 +2381,6 @@ impl Dienst {
             &anfrage,
             self.marker.as_ref(),
             alt,
-        );
-        // not under Unix there is no continuing yet: the start is refused before anything is made (fail closed)
-        #[cfg(not(unix))]
-        let angelegt = alt.map_or_else(
-            || {
-                ordner_anlegen(
-                    Path::new(&self.cfg.ordner),
-                    self.wurzel.as_fd(),
-                    &kennung,
-                    &anfrage,
-                    self.marker.as_ref(),
-                )
-            },
-            |_| Err(()),
         );
         let Ok((ordner, datei)) = angelegt else {
             return self.ziel_ablehnen(&ziel, &Abgelehnt::fest("start_ordner"));
@@ -2418,8 +2422,11 @@ impl Dienst {
             rueckfall,
         } = w;
         let alt = alt.as_deref();
-        // A78: the files of the working folder before the agent runs
-        self.entwurf_anfang(&kennung, arbeitsordner_von(&anfrage));
+        // A78: the files of the working folder before the agent runs; without a usable state folder no start
+        if let Err(a) = self.entwurf_anfang(&kennung, arbeitsordner_von(&anfrage)) {
+            crate::loeschen::sitzung_entfernen(self.wurzel.as_fd(), &kennung);
+            return self.ziel_ablehnen(&ziel, &a);
+        }
         // point 1 of the Nachtrag "Modellwahl beim Start": a start with `orchestrator` (DI-L1, also after a request on the report
         // path) is a worker, and only it gets `--worker`
         let meta = meta_von(&anfrage);
@@ -2861,6 +2868,9 @@ impl Dienst {
         self.waisen.alle_beenden(&sids, &[]);
         // the carriers have collected every child: no own child is left
         for s in &mut self.sitzungen {
+            // A78 (Nachtrag 08.12.2026 point 3): a child that ran until now is marked like at every other end
+            self.entwurf
+                .ende(s.sid.as_deref(), s.arbeitsordner.as_deref());
             s.ende_aufraeumen(&[]);
         }
     }

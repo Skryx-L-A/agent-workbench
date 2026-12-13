@@ -1,6 +1,8 @@
 use std::os::fd::OwnedFd;
 
-use super::{GRUND_MAX, MELDUNG_FD, Meldung, grund_gut, zeile, zeile_gut};
+use super::{
+    GRUND_MAX, MELDUNG_FD, Meldung, QUITTUNG, QUITTUNG_FRIST, Quittung, grund_gut, zeile, zeile_gut,
+};
 use crate::fehler::Fehler;
 
 /// The keys a `code()` gives, read from the source: every quoted text after `=> "` that starts with `prefix`.
@@ -179,9 +181,102 @@ fn the_report_holds_its_connection_and_descriptor_and_writes_one_line() {
     assert!(!m.vier_da());
     assert!(m.aktiv(), "the connection stays for a line");
     assert_eq!(m.eigene().len(), 1);
+    let dienst = quittierend(hoerer, QUITTUNG, None, false);
     m.melden(&Fehler::HarnessFehlt);
     assert!(!m.aktiv());
-    assert_eq!(gelesen(&hoerer), zeile(&Fehler::HarnessFehlt).as_bytes());
+    assert_eq!(
+        dienst.join().expect("service"),
+        zeile(&Fehler::HarnessFehlt).as_bytes()
+    );
+}
+
+/// A service of the test in a thread of its own: takes the first connection, reads one line, waits `warten`, answers
+/// `antwort` and returns everything it read up to the end of the connection; with `schliessen` it closes the connection right
+/// after its answer instead.
+#[cfg(unix)]
+fn quittierend(
+    hoerer: std::os::unix::net::UnixListener,
+    antwort: &'static [u8],
+    warten: Option<std::time::Duration>,
+    schliessen: bool,
+) -> std::thread::JoinHandle<Vec<u8>> {
+    use std::io::{Read, Write};
+    std::thread::spawn(move || {
+        let mut v = crate::testhilfe::annehmen(&hoerer, std::time::Duration::from_secs(10));
+        let _ = v.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+        let mut alles = Vec::new();
+        let mut b = [0_u8; 1];
+        while !alles.ends_with(b"\n") && v.read(&mut b).is_ok_and(|n| n == 1) {
+            alles.push(b[0]);
+        }
+        if let Some(w) = warten {
+            std::thread::sleep(w);
+        }
+        let _ = v.write_all(antwort);
+        if !schliessen {
+            let _ = v.read_to_end(&mut alles);
+        }
+        alles
+    })
+}
+
+/// The line of a fault waits for the receipt on the connection: with it the report ends as soon as it came (here after a
+/// delay of the service), without it after the time limit, and wrong bytes or the end of the connection are no receipt. The
+/// line is the same in every case.
+#[cfg(unix)]
+#[test]
+fn the_line_of_a_fault_waits_for_the_receipt() {
+    use std::time::{Duration, Instant};
+    let faelle: [(&'static [u8], Option<Duration>, Quittung); 4] = [
+        (QUITTUNG, Some(Duration::from_millis(300)), Quittung::Da),
+        (b"", None, Quittung::Frist),
+        (b"quittung\nx", None, Quittung::Falsch),
+        (b"quittun", None, Quittung::Ende),
+    ];
+    for (antwort, warten, soll) in faelle {
+        let (_o, pfad, hoerer) = dienst();
+        let mut m = Meldung::verbinden(&pfad, None).expect("connect");
+        // the service without receipt holds the connection open until the report closes it; the one with too few bytes
+        // closes it after them
+        let dienst = quittierend(hoerer, antwort, warten, soll == Quittung::Ende);
+        let anfang = Instant::now();
+        let q = m.melden_mit_frist(&Fehler::Intern, Duration::from_millis(1500));
+        let dauer = anfang.elapsed();
+        assert_eq!(q, Some(soll), "{antwort:?}");
+        match soll {
+            Quittung::Da => assert!(
+                dauer >= Duration::from_millis(300) && dauer < Duration::from_millis(1500),
+                "{dauer:?}"
+            ),
+            Quittung::Frist => assert!(dauer >= Duration::from_millis(1500), "{dauer:?}"),
+            _ => assert!(dauer < Duration::from_millis(1500), "{dauer:?}"),
+        }
+        assert!(!m.aktiv());
+        assert_eq!(
+            dienst.join().expect("service"),
+            zeile(&Fehler::Intern).as_bytes(),
+            "{antwort:?}"
+        );
+    }
+}
+
+/// Without a connection, after a failed write and on the pipe to the holding process nothing waits.
+#[cfg(unix)]
+#[test]
+fn without_a_connection_nothing_waits_for_a_receipt() {
+    let mut m = Meldung::default();
+    assert_eq!(m.melden_mit_frist(&Fehler::Intern, QUITTUNG_FRIST), None);
+    let (lesen, schreiben) = super::rohr_neu().expect("pipe");
+    let mut m = Meldung {
+        rohr: Some(std::fs::File::from(schreiben)),
+        ..Meldung::default()
+    };
+    let anfang = std::time::Instant::now();
+    assert_eq!(m.melden_mit_frist(&Fehler::Intern, QUITTUNG_FRIST), None);
+    assert!(anfang.elapsed() < std::time::Duration::from_secs(1));
+    let mut daten = Vec::new();
+    std::io::Read::read_to_end(&mut std::fs::File::from(lesen), &mut daten).expect("read");
+    assert_eq!(daten, zeile(&Fehler::Intern).as_bytes());
 }
 
 #[cfg(unix)]

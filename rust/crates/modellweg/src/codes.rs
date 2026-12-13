@@ -43,6 +43,8 @@ pub enum Code {
     /// Entrance over TCP: the question `peer` failed (no pipe, a foreign owner, another error code, a line outside the
     /// closed form, a peer that is no loopback address). Closed without an answer.
     PeerFehler,
+    /// Writing the answer to the harness failed (section 11): the line names it, though no answer of its own goes out.
+    HarnessAbriss,
 }
 
 impl Code {
@@ -68,6 +70,7 @@ impl Code {
             Self::PeerFrist => "mw.peer_frist",
             Self::PeerFehler => "mw.peer_fehler",
             Self::ScheinFalsch => "mw.schein_falsch",
+            Self::HarnessAbriss => "mw.harness_abriss",
         }
     }
 
@@ -86,7 +89,7 @@ impl Code {
     pub fn status(self) -> u16 {
         match self {
             Self::ProtokollFehlt | Self::ZaehlungFehler => 503,
-            Self::AnfrageUnlesbar | Self::JsonUngueltig => 400,
+            Self::AnfrageUnlesbar | Self::JsonUngueltig | Self::HarnessAbriss => 400,
             Self::Ausgelastet => 429,
             Self::PfadUnbekannt => 404,
             Self::MethodeFalsch => 405,
@@ -126,6 +129,7 @@ impl Code {
             Self::PeerFrist => "Plattformdienst antwortet nicht",
             Self::PeerFehler => "Peer nicht pruefbar",
             Self::ScheinFalsch => "Schein falsch",
+            Self::HarnessAbriss => "Harness brach ab",
         }
     }
 

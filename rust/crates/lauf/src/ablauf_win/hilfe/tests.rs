@@ -40,6 +40,7 @@ impl HilfeSystem for Attrappe {
         programm: &Path,
         args: &[String],
         umgebung: &[(String, String)],
+        _eingabe: Option<&[u8]>,
         frist: Duration,
     ) -> Result<(&'static str, Vec<u8>), Ausfall> {
         self.starts
@@ -121,6 +122,7 @@ fn a_helper_starts_with_the_limit_of_the_contract() {
         Path::new("p.exe"),
         &["a".to_owned()],
         &[("N".to_owned(), "w".to_owned())],
+        None,
         Bereitform::MitPort,
     )
     .expect("ready");
@@ -145,7 +147,7 @@ fn a_helper_starts_with_the_limit_of_the_contract() {
 fn a_line_out_of_form_and_a_failed_start_are_no_readiness() {
     let s = Attrappe::mit(r#"{"bereit":true}"#);
     assert_eq!(
-        starten(&s, Path::new("p.exe"), &[], &[], Bereitform::MitPort).err(),
+        starten(&s, Path::new("p.exe"), &[], &[], None, Bereitform::MitPort).err(),
         Some(Ausfall::NichtBereit)
     );
     for a in [Ausfall::Fehlt, Ausfall::NichtBereit] {
@@ -156,7 +158,7 @@ fn a_line_out_of_form_and_a_failed_start_are_no_readiness() {
             zufall: None,
         };
         assert_eq!(
-            starten(&s, Path::new("p.exe"), &[], &[], Bereitform::Ohne).err(),
+            starten(&s, Path::new("p.exe"), &[], &[], None, Bereitform::Ohne).err(),
             Some(a)
         );
     }

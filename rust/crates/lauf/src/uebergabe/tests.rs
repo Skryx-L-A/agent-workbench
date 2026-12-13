@@ -193,7 +193,9 @@ fn a_descriptor_3_handed_down_is_no_place() {
     kind_gut("vererbt", "3</dev/null");
 }
 
-/// The descriptors of the data files that the test build reserves as well, 6 and 7.
+/// The descriptors of the data files that the test build reserves as well, as many as one description holds at most
+/// (`einschluss::DATEN_JE_BESCHREIBUNG`) from 6 on: 6 and 7 (copilot has the most places, two: its policy and its
+/// managed settings; opencode has one). Descriptor 8 stays the channel of the mark.
 #[cfg(target_os = "linux")]
 fn daten() -> Vec<i32> {
     if cfg!(feature = "pruefbau") {
@@ -208,9 +210,12 @@ fn fall_fremde() {
     // the shell handed down descriptor 4 (a file under /proc: not the listing of the descriptors) and closed 3 and 5 to 9
     let platz = Platz::reservieren();
     assert!(platz.da());
-    // the place holds 5 itself (the lifeline): it is its own, not inherited
-    assert_eq!(platz.eigene(), [vec![5], daten()].concat());
-    assert_eq!(fremde_deskriptoren(), Some([vec![4, 5], daten()].concat()));
+    // the place holds 5 (the lifeline) and 8 (the channel of the mark) itself: they are its own, not inherited
+    assert_eq!(platz.eigene(), [vec![5], daten(), vec![8]].concat());
+    assert_eq!(
+        fremde_deskriptoren(),
+        Some([vec![4, 5], daten(), vec![8]].concat())
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -266,7 +271,12 @@ fn fall_leine() {
     assert!(platz.leine_da(), "descriptor 5 reserved");
     assert_eq!(
         platz.eigene(),
-        [vec![einschluss::LEINE_FD], daten()].concat()
+        [
+            vec![einschluss::LEINE_FD],
+            daten(),
+            vec![einschluss::MARKE_FD]
+        ]
+        .concat()
     );
     // the test build holds the places of the data files until it lays them
     for n in daten() {
@@ -276,7 +286,10 @@ fn fall_leine() {
     for n in daten() {
         assert!(!offen(n), "{n} free");
     }
-    assert_eq!(platz.eigene(), vec![einschluss::LEINE_FD]);
+    assert_eq!(
+        platz.eigene(),
+        vec![einschluss::LEINE_FD, einschluss::MARKE_FD]
+    );
     assert!(!offen(4), "the filler on 4 is closed again");
     let vorher = rustix::io::fcntl_getfd(platz.1.as_ref().expect("lifeline")).expect("flags");
     assert!(vorher.contains(rustix::io::FdFlags::CLOEXEC));
@@ -322,7 +335,7 @@ fn fall_leine_vier() {
     let platz = Platz::reservieren();
     assert!(platz.leine_da());
     assert!(offen(4));
-    assert_eq!(platz.eigene(), [vec![5], daten()].concat());
+    assert_eq!(platz.eigene(), [vec![5], daten(), vec![8]].concat());
 }
 
 #[cfg(target_os = "linux")]
@@ -331,7 +344,7 @@ fn fall_leine_belegt() {
     let mut platz = Platz::reservieren();
     assert!(platz.da());
     assert!(!platz.leine_da());
-    assert_eq!(platz.eigene(), daten());
+    assert_eq!(platz.eigene(), [daten(), vec![8]].concat());
     assert!(matches!(platz.leine_legen(), Err(Fehler::EinschlussFehlt)));
     assert!(!offen(4), "the filler on 4 is closed again");
 }

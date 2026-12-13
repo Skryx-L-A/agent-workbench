@@ -402,8 +402,9 @@ fn einrichtung(hookordner: &Path, repo: &Path, konto: u32) -> Result<(), Code> {
 
 /// The file `hook.json` of the hook folder (strict JSON, at most 16 MiB):
 /// `{"fassung": 1, "konto": "<uid>", "optionen": "<pfad>", "pflichten": "<pfad>"` and optionally `"sitzung"`, `"freigabe"`,
-/// `"verbraucht"` (each a path or `null`) and `"fremde_ziele"``}`. Every path is absolute. Only `"fremde_ziele": "erlauben"`
-/// lets a push to a target that is no target repository pass; a missing key or any other value refuses it.
+/// `"verbraucht"`, `"entwurf"` (each a path or `null`) and `"fremde_ziele"``}`. Every path is absolute. Only
+/// `"fremde_ziele": "erlauben"` lets a push to a target that is no target repository pass; a missing key or any other value
+/// refuses it. `entwurf` is the state file of the draft of the session (contract 10.3, stage 17).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HookDatei {
     pub(crate) konto: u32,
@@ -413,6 +414,7 @@ pub(crate) struct HookDatei {
     sitzung: Option<PathBuf>,
     freigabe: Option<PathBuf>,
     verbraucht: Option<PathBuf>,
+    entwurf: Option<PathBuf>,
 }
 
 impl HookDatei {
@@ -427,7 +429,13 @@ impl HookDatei {
         let o = objekt(
             &wert,
             &["fassung", "konto", "optionen", "pflichten"],
-            &["sitzung", "freigabe", "verbraucht", "fremde_ziele"],
+            &[
+                "sitzung",
+                "freigabe",
+                "verbraucht",
+                "entwurf",
+                "fremde_ziele",
+            ],
         )?;
         if o["fassung"].as_u64() != Some(1) {
             return None;
@@ -450,6 +458,7 @@ impl HookDatei {
             sitzung: wahlweise("sitzung")?,
             freigabe: wahlweise("freigabe")?,
             verbraucht: wahlweise("verbraucht")?,
+            entwurf: wahlweise("entwurf")?,
         })
     }
 
@@ -459,6 +468,7 @@ impl HookDatei {
             .chain(self.sitzung.iter())
             .chain(self.freigabe.iter())
             .chain(self.verbraucht.iter())
+            .chain(self.entwurf.iter())
     }
 }
 
@@ -1222,6 +1232,76 @@ fn nachstufe_8(e: Entscheid, fremde_ziele: bool) -> Entscheid {
     }
 }
 
+/// Stage 17 of the hook after the core and stage 8: an open working folder (`offen`) refuses with `et.entwurf_offen`, before the
+/// marking of single files (`et.entwurf`) and stage 18; an earlier stage keeps its refusal.
+fn nachstufe_17(e: Entscheid, offen: bool) -> Entscheid {
+    let spaeter = matches!(
+        e.code,
+        None | Some(Code::Entwurf | Code::Identitaet | Code::Trailer)
+    );
+    if !offen || !spaeter {
+        return e;
+    }
+    Entscheid {
+        ergebnis: Ergebnis::Abgelehnt,
+        code: Some(Code::EntwurfOffen),
+        funde: Vec::new(),
+        anzahl: 0,
+        weitere: 0,
+        ausgeschlossen: None,
+        uebernommen: None,
+        freigabe: None,
+    }
+}
+
+/// The stages of the hook after the core: stage 8, then stage 17.
+fn nachstufen(e: Entscheid, datei: &HookDatei) -> Entscheid {
+    nachstufe_17(nachstufe_8(e, datei.fremde_ziele), stufe_17_offen(datei))
+}
+
+/// Stage 17 of the hook: whether the state of the draft of the session refuses the whole push (contract 10.3, state `offen`).
+fn stufe_17_offen(datei: &HookDatei) -> bool {
+    datei
+        .entwurf
+        .as_deref()
+        .is_some_and(|p| entwurf_offen(p, datei.konto))
+        && entwurf_sperrt(datei_lesen(&datei.pflichten, DATEI_GRENZE))
+}
+
+/// Whether stage 17 is on for the duty file: `entwurfsmarkierung` and `entwurf_sperrt`. A file that cannot be read or is not
+/// valid counts as on; the core refuses it at its own stage first.
+fn entwurf_sperrt(roh: Option<Vec<u8>>) -> bool {
+    roh.and_then(|r| crate::pflichten::Pflichten::laden(&r).ok())
+        .is_none_or(|p| p.entwurfsmarkierung && p.entwurf_sperrt)
+}
+
+/// Whether the state file `pfad` of the draft of the session refuses the push (contract 10.3, state `offen`): its folder must be
+/// a folder that is not of the account of the agent (`konto`, root is always allowed) with exactly the mode 0711; then only a
+/// missing file (`ENOENT`, without following a link) is no state. Every other answer refuses (fail closed). The hook never reads
+/// the file. Under other systems than Unix the folder cannot be checked: always refused.
+fn entwurf_offen(pfad: &Path, konto: u32) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let ordner_gut = pfad
+            .parent()
+            .and_then(|o| std::fs::symlink_metadata(o).ok())
+            .is_some_and(|m| {
+                m.is_dir() && (m.uid() == 0 || m.uid() != konto) && (m.mode() & 0o7777) == 0o711
+            });
+        let fehlt = matches!(
+            std::fs::symlink_metadata(pfad),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound
+        );
+        !ordner_gut || !fehlt
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (pfad, konto);
+        true
+    }
+}
+
 /// The input of `pruefe` for one line of stdin (contract 13.3), as JSON.
 fn eingabe_fuer(z: &RefZeile, lage: &Lage<'_>) -> Result<Vec<Value>, Code> {
     // A branch without `refs/heads/`; every other ref (a tag, `refs/for/main`) by its full name, which the core treats as a ref
@@ -1390,7 +1470,7 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
             || datei_lesen(&pflichten, DATEI_GRENZE),
             &verbraucht,
         );
-        Ok(nachstufe_8(e, datei.fremde_ziele))
+        Ok(nachstufen(e, &datei))
     });
     // No line: git sends nothing, and the gate has nothing to decide.
     let entscheid = antwort_waehlen(entscheide)?.unwrap_or(Entscheid {
@@ -2425,12 +2505,14 @@ mod tests {
         assert_eq!(d.optionen, PathBuf::from("/a/o.json"));
         assert_eq!(d.pflichten, PathBuf::from("/a/p.json"));
         assert_eq!((d.sitzung, d.freigabe, d.verbraucht), (None, None, None));
-        let voll = br#"{"fassung":1,"konto":"7","optionen":"/o","pflichten":"/p","sitzung":"/s","freigabe":null,"verbraucht":"/v"}"#;
+        assert_eq!(d.entwurf, None);
+        let voll = br#"{"fassung":1,"konto":"7","optionen":"/o","pflichten":"/p","sitzung":"/s","freigabe":null,"verbraucht":"/v","entwurf":"/z/s-1.json"}"#;
         let d = HookDatei::aus_bytes(voll).expect("valid");
         assert_eq!(d.sitzung, Some(PathBuf::from("/s")));
         assert_eq!(d.freigabe, None);
         assert_eq!(d.verbraucht, Some(PathBuf::from("/v")));
-        assert_eq!(d.pfade().count(), 4);
+        assert_eq!(d.entwurf, Some(PathBuf::from("/z/s-1.json")));
+        assert_eq!(d.pfade().count(), 5);
         for schlecht in [
             &br#"{"fassung":2,"konto":"501","optionen":"/o","pflichten":"/p"}"#[..],
             br#"{"fassung":1,"konto":"x","optionen":"/o","pflichten":"/p"}"#,
@@ -2440,6 +2522,7 @@ mod tests {
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","sitzung":"s"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","freigabe":"f"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","verbraucht":1}"#,
+            br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","entwurf":"z.json"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o"}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","pflichten":"/p","x":1}"#,
             br#"{"fassung":1,"konto":"501","optionen":"/o","optionen":"/o","pflichten":"/p"}"#,
@@ -2452,6 +2535,120 @@ mod tests {
                 String::from_utf8_lossy(schlecht)
             );
         }
+    }
+
+    fn entscheid(ergebnis: Ergebnis, code: Option<Code>) -> Entscheid {
+        Entscheid {
+            ergebnis,
+            code,
+            funde: Vec::new(),
+            anzahl: 0,
+            weitere: 0,
+            ausgeschlossen: None,
+            uebernommen: None,
+            freigabe: None,
+        }
+    }
+
+    /// Stage 17 of the hook: an open working folder refuses what would pass and what a later stage refuses; an earlier stage
+    /// keeps its refusal.
+    #[test]
+    fn nachstufe_17_vor_der_marke_und_stufe_18() {
+        let offen = Some(Code::EntwurfOffen);
+        for (e, soll) in [
+            (entscheid(Ergebnis::Erlaubt, None), offen),
+            (entscheid(Ergebnis::NichtEingetragen, None), offen),
+            (entscheid(Ergebnis::Abgelehnt, Some(Code::Entwurf)), offen),
+            (
+                entscheid(Ergebnis::Abgelehnt, Some(Code::Identitaet)),
+                offen,
+            ),
+            (entscheid(Ergebnis::Abgelehnt, Some(Code::Trailer)), offen),
+            (
+                entscheid(Ergebnis::Abgelehnt, Some(Code::Geheimnis)),
+                Some(Code::Geheimnis),
+            ),
+            (
+                entscheid(Ergebnis::Abgelehnt, Some(Code::ZielNichtEingetragen)),
+                Some(Code::ZielNichtEingetragen),
+            ),
+        ] {
+            let vorher = e.code;
+            assert_eq!(nachstufe_17(e.clone(), false), e, "closed: unchanged");
+            let n = nachstufe_17(e, true);
+            assert_eq!(n.code, soll, "{vorher:?}");
+            if soll == offen {
+                assert_eq!(n, entscheid(Ergebnis::Abgelehnt, offen));
+            }
+        }
+    }
+
+    #[test]
+    fn entwurf_sperrt_nur_mit_markierung_und_sperre() {
+        let pf = |m: bool, s: bool| {
+            Some(
+                format!(
+                    r#"{{"entwurf_sperrt":{s},"entwurfsmarkierung":{m},"fassung":1,"ki_kennzeichnung":{{}}}}"#
+                )
+                .into_bytes(),
+            )
+        };
+        assert!(entwurf_sperrt(pf(true, true)));
+        assert!(!entwurf_sperrt(pf(true, false)));
+        assert!(!entwurf_sperrt(pf(false, true)));
+        assert!(!entwurf_sperrt(pf(false, false)));
+        assert!(entwurf_sperrt(None), "not readable: on");
+        assert!(entwurf_sperrt(Some(b"{}".to_vec())), "not valid: on");
+    }
+
+    /// The state file of the draft (contract 10.3): only `ENOENT` in a folder that is not of the agent, with exactly the mode
+    /// 0711, is no state; every other answer refuses.
+    #[cfg(unix)]
+    #[test]
+    fn entwurf_offen_nur_ohne_datei_im_richtigen_ordner() {
+        use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+        let o = std::env::temp_dir().join(format!("et-entwurf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&o);
+        let z = o.join("zustand");
+        std::fs::create_dir_all(&z).expect("folder");
+        let modus = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
+        };
+        modus(&z, 0o711);
+        let ich = std::fs::metadata(&z).expect("meta").uid();
+        let anderes = ich.wrapping_add(1);
+        let datei = z.join("s-1.json");
+        assert!(!entwurf_offen(&datei, anderes), "no file: no state");
+        assert!(entwurf_offen(&datei, ich), "a folder of the agent");
+        std::fs::write(&datei, "{}").expect("write");
+        assert!(entwurf_offen(&datei, anderes), "a file");
+        std::fs::remove_file(&datei).expect("remove");
+        std::fs::create_dir(&datei).expect("folder");
+        assert!(entwurf_offen(&datei, anderes), "any other kind");
+        std::fs::remove_dir(&datei).expect("remove");
+        std::os::unix::fs::symlink(o.join("fehlt"), &datei).expect("link");
+        assert!(
+            entwurf_offen(&datei, anderes),
+            "a dangling link is no ENOENT"
+        );
+        std::fs::remove_file(&datei).expect("remove");
+        for m in [0o700, 0o755, 0o751, 0o713, 0o1711] {
+            modus(&z, m);
+            assert!(entwurf_offen(&datei, anderes), "{m:o}");
+        }
+        modus(&z, 0o711);
+        std::os::unix::fs::symlink(&z, o.join("link")).expect("link");
+        assert!(
+            entwurf_offen(&o.join("link/s-1.json"), anderes),
+            "the folder is no link"
+        );
+        std::fs::write(o.join("datei"), "").expect("write");
+        assert!(
+            entwurf_offen(&o.join("datei/s-1.json"), anderes),
+            "the folder is no file"
+        );
+        assert!(entwurf_offen(Path::new("/"), anderes), "no folder above");
+        let _ = std::fs::remove_dir_all(&o);
     }
 
     #[test]

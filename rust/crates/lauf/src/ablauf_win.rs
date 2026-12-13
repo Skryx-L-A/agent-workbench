@@ -77,11 +77,89 @@ impl Oeffnen {
     }
 }
 
+/// Why the connection of step 1 to the socket of the service failed (`winsys::UnixKlient::verbinden`): a fixed word for the cause
+/// of `lauf.meldung_fehlt`, never a path, a SID or a name. The parent folder of the socket is checked before the connection (own like
+/// 0700, not redirected); the socket and the connection give the number of Winsock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verbindung {
+    /// The path has no form of a socket path of `winsys` (not UTF-8, a NUL, too long for `sun_path`, no local Windows path).
+    Form,
+    /// The parent folder of the socket is not owned by the own user.
+    ElternordnerFremd,
+    /// The access list of the parent folder is not protected or names someone but the own user and `SYSTEM` (the counterpart of 0700).
+    ElternordnerOffen,
+    /// The parent folder is a reparse point or is redirected on the way.
+    ElternordnerUmgelenkt,
+    /// The parent folder is missing.
+    ElternordnerFehlt,
+    /// The parent is no folder on a disk.
+    ElternordnerArt,
+    /// The system gave this error number: Winsock for the socket and the connection (such as 10106 when the provider of Winsock
+    /// cannot be loaded, 10061 when nobody listens), Win32 for the open of the parent folder.
+    Os(u32),
+    /// Any other refusal of `winsys`.
+    Sonst,
+}
+
+impl Verbindung {
+    /// The fault of step 1: always 69 `lauf.meldung_fehlt`, with the word of the cause and, for [`Verbindung::Os`], the number.
+    #[must_use]
+    pub fn fehler(self) -> Fehler {
+        use crate::fehler::Schritt;
+        let (schritt, os) = match self {
+            Verbindung::Form => (Schritt::MeldungForm, None),
+            Verbindung::ElternordnerFremd => (Schritt::MeldungElternordnerFremd, None),
+            Verbindung::ElternordnerOffen => (Schritt::MeldungElternordnerOffen, None),
+            Verbindung::ElternordnerUmgelenkt => (Schritt::MeldungElternordnerUmgelenkt, None),
+            Verbindung::ElternordnerFehlt => (Schritt::MeldungElternordnerFehlt, None),
+            Verbindung::ElternordnerArt => (Schritt::MeldungElternordnerArt, None),
+            Verbindung::Os(n) => (Schritt::MeldungOs, Some(n)),
+            Verbindung::Sonst => (Schritt::MeldungSonst, None),
+        };
+        Fehler::MeldungFehlt.mit_ursache(schritt, os)
+    }
+
+    /// The word for an error of `winsys::UnixKlient::verbinden`. `Fremd`, `Offen`, `Umgelenkt`, `Fehlt` and `Art` arise only at the
+    /// parent folder of the socket (`winsys::eigen_oeffnen` with `Art::Ordner`, `winsys::nicht_umgelenkt`); `Form` at the path; a
+    /// number of the system as it comes, a negative one (never given by Windows) as [`Verbindung::Sonst`]. Under Windows the
+    /// program, on every system the tests (`winsys` is a dependency of the tests there).
+    #[cfg(any(windows, test))]
+    #[must_use]
+    pub fn von(f: winsys::Fehler) -> Verbindung {
+        match f {
+            winsys::Fehler::Form => Verbindung::Form,
+            winsys::Fehler::Fremd => Verbindung::ElternordnerFremd,
+            winsys::Fehler::Offen => Verbindung::ElternordnerOffen,
+            winsys::Fehler::Umgelenkt => Verbindung::ElternordnerUmgelenkt,
+            winsys::Fehler::Fehlt => Verbindung::ElternordnerFehlt,
+            winsys::Fehler::Art => Verbindung::ElternordnerArt,
+            winsys::Fehler::Os(n) => u32::try_from(n).map_or(Verbindung::Sonst, Verbindung::Os),
+            _ => Verbindung::Sonst,
+        }
+    }
+}
+
 /// The connection of the report to the service.
 pub trait Meldeweg {
     /// Writes `zeile` once within [`MELDEN_FRIST`]. Best effort: a service that is gone changes nothing about the code of the
     /// program.
     fn schreiben(&mut self, zeile: &[u8]);
+
+    /// Reads at most `puffer.len()` bytes and waits at most `frist` (for the receipt, [`fehler_melden`]).
+    fn lesen(&mut self, puffer: &mut [u8], frist: Duration) -> crate::meldezeile::Gelesen;
+}
+
+/// Writes the line of the fault `f` and waits for the receipt of the service, at most
+/// [`crate::meldezeile::QUITTUNG_FRIST`] (contract `dienst`, section 18, addendum of 11.12.2026). Under Windows the service
+/// checks at the `accept` that the program still runs; the wait keeps it running until the service has read the line. The code
+/// of the program is the same with and without the receipt. Only the way of a fault calls this; after `laeuft` nothing waits.
+#[must_use]
+pub fn fehler_melden<K: Meldeweg>(k: &mut K, f: &Fehler) -> crate::meldezeile::Quittung {
+    k.schreiben(crate::meldezeile::zeile(f).as_bytes());
+    crate::meldezeile::quittung_abwarten(
+        |puffer, frist| k.lesen(puffer, frist),
+        crate::meldezeile::QUITTUNG_FRIST,
+    )
 }
 
 /// The calls of the system the start needs under Windows. Every error is a refusal. Steps 5 to 6b add the calls of their
@@ -93,8 +171,10 @@ pub trait WinSystem:
     + crate::einschlussdatei::EinschlussSystem
     + steuer::SteuerSystem
     + hilfe::HilfeSystem
+    + modellweg::AusgangSystem
     + sitzung::SitzungSystem
     + uebergabe::StarterSystem
+    + crate::gespraech_win::GespraechSystem
 {
     /// The connection of the report.
     type Klient: Meldeweg;
@@ -104,8 +184,11 @@ pub trait WinSystem:
     type LaufOrdner;
 
     /// Connects to the socket of the service at `pfad` (`winsys::UnixKlient::verbinden`, which checks the parent folder of the
-    /// socket first). `None` for every refusal.
-    fn verbinden(&self, pfad: &Path) -> Option<Self::Klient>;
+    /// socket first). Every refusal as [`Verbindung`], the cause of `lauf.meldung_fehlt`.
+    ///
+    /// # Errors
+    /// The refusal as [`Verbindung`].
+    fn verbinden(&self, pfad: &Path) -> Result<Self::Klient, Verbindung>;
 
     /// Opens the start file `pfad` for reading and checks it on the open handle (`winsys::eigen_oeffnen` with `Art::Datei`): a
     /// file without redirection, owned by the own user, with a protected list that names only the own user and `SYSTEM`.
@@ -211,42 +294,111 @@ where
     let mut klient = match meldung_pfad {
         None => None,
         Some(p) => match sys.verbinden(p) {
-            Some(k) => Some(k),
-            None => return Ende::Fehler(Fehler::MeldungFehlt),
+            Ok(k) => Some(k),
+            Err(art) => return Ende::Fehler(art.fehler()),
         },
     };
     match vorbereiten(sys, Path::new(startdatei), worker) {
         Err(fehler) => {
-            // a fault before the starter: its one line
+            // a fault before the starter: its one line, then the wait for the receipt
             if let Some(k) = klient.as_mut() {
-                k.schreiben(crate::meldezeile::zeile(&fehler).as_bytes());
+                let _ = fehler_melden(k, &fehler);
             }
             Ende::Fehler(fehler)
         }
-        Ok(bereit) => {
+        Ok(mut bereit) => {
             // step 8: the starter in the working folder; the helpers, the connection of step 6c and the handles of steps 5
             // to 6b stay open until it ends
-            let ende = uebergabe::uebergeben(
+            let ladeprobe = bereit
+                .gestartet
+                .marke
+                .as_ref()
+                .map(|marke| uebergabe::Ladeprobe {
+                    marke,
+                    steuer: &mut bereit.steuer,
+                });
+            let (ende, job_leer) = uebergeben_oder_zurueck(
                 sys,
                 &bereit.gestartet.argv,
                 Path::new(&bereit.bis.ordner.endpfad),
                 &bereit.gestartet.umgebung,
                 klient,
+                ladeprobe,
+                bereit.zurueck.as_ref(),
             );
+            // the files of `pi` of the session, after the end of the starter (or after a starter that did not come into being), only
+            // when no process of the job of the run can live any more; otherwise they stay and a line says so (a process of the
+            // container could still change the tree while it is removed)
+            if let Some(h) = &bereit.gestartet.harnessordner {
+                if job_leer {
+                    sitzung::raeumen(sys, h);
+                } else {
+                    sitzung::rest_melden(sys, h);
+                }
+            }
+            // the end of the session: the helpers end first, then the folder of the exit of a cloud route and the copy of its
+            // CA go (decision of the orchestrator, 11.12.2026); what stays does not change the end of the starter, and the next
+            // cloud start removes the folder
+            let reste = bereit.gestartet.reste.take();
             drop(bereit);
+            if let Some(r) = reste {
+                let _ = modellweg::sitzung_raeumen(sys, r);
+            }
             ende
         }
     }
 }
 
-/// What the start holds while the starter runs: the helpers of steps 7a and 7b with the argv and the environment of step 8,
-/// the connection of step 6c, and the open working folder and the open folders of the enclosure file of steps 5 to 6b. The
-/// fields end in this order.
+/// Step 8: starts the starter ([`uebergabe::uebergeben`]). When its process does not come into being (69 `lauf.harness_fehlt`
+/// with the job empty), the conversation that step 8 renamed goes back to the predecessor ([`crate::gespraech_win::zurueck`]),
+/// before the helpers end. Once the starter ran, nothing goes back, also not after 69 without the mark of loading (the job may
+/// still hold a process): the conversation belongs to the new session.
+fn uebergeben_oder_zurueck<S, K, W>(
+    sys: &S,
+    argv: &[String],
+    ordner: &Path,
+    umgebung: &[(String, String)],
+    klient: Option<K>,
+    ladeprobe: Option<uebergabe::Ladeprobe<'_, W>>,
+    zurueck: Option<&Zurueck>,
+) -> (uebergabe::Ende, bool)
+where
+    S: WinSystem,
+    K: Meldeweg,
+    W: steuer::Steuerweg,
+{
+    let (ende, job_leer) = uebergabe::uebergeben(sys, argv, ordner, umgebung, klient, ladeprobe);
+    if let (uebergabe::Ende::Fehler(Fehler::HarnessFehlt), true, Some(z)) =
+        (&ende, job_leer, zurueck)
+    {
+        crate::gespraech_win::zurueck(sys, &z.gespraeche, &z.neu, &z.alt);
+    }
+    (ende, job_leer)
+}
+
+/// A conversation step 8 renamed from `alt` to `neu` in `gespraeche`, to be renamed back when the starter does not start.
+struct Zurueck {
+    /// `gespraeche` of the own configuration.
+    gespraeche: std::path::PathBuf,
+    /// The new session.
+    neu: String,
+    /// The predecessor.
+    alt: String,
+}
+
+/// What the start holds while the starter runs: the conversation renamed in step 8, the helpers of steps 7a and 7b with the argv
+/// and the environment of step 8, the connection of step 6c, and the open working folder and the open folders of the enclosure
+/// file of steps 5 to 6b. The fields end in this order.
 struct Bereit<S: WinSystem> {
+    /// Step 8: the conversation of the predecessor, renamed.
+    zurueck: Option<Zurueck>,
     /// Steps 7a to 8.
-    gestartet: sitzung::Gestartet<<S as hilfe::HilfeSystem>::Hilfe>,
-    /// The connection of step 6c.
-    _steuer: <S as steuer::SteuerSystem>::Steuer,
+    gestartet: sitzung::Gestartet<
+        <S as hilfe::HilfeSystem>::Hilfe,
+        <S as modellweg::AusgangSystem>::Marke,
+    >,
+    /// The connection of step 6c; with it the start ends the run of `pi` without its mark of loading.
+    steuer: <S as steuer::SteuerSystem>::Steuer,
     /// Steps 5 to 6b.
     bis: Bis6b<
         <S as crate::ordnerschritte::OrdnerSystem>::Griff,
@@ -291,7 +443,9 @@ fn vorbereiten<S: WinSystem>(
         use start::Startform;
         gelesen.einst.route(start.route()).ok_or(Fehler::Intern)?
     };
-    // steps 7a to 8; the randomness of the search pipe comes from the source of the marks of step 5b
+    // steps 7a to 8; the randomness of the search pipe and of the mark of loading of `pi` comes from the source of the marks of
+    // step 5b, drawn apart
+    let marke = crate::ordnerschritte::OrdnerSystem::zufall(sys);
     let gestartet = sitzung::schritte_7a_bis_8(
         sys,
         &sitzung::Eingabe {
@@ -302,12 +456,27 @@ fn vorbereiten<S: WinSystem>(
             projekt: &projekt,
             arbeitsordner: &bis.ordner.endpfad,
             programmordner: &bis.einschluss.datei.programmordner,
+            denkt: geprueft.denkt,
+            marke: marke.as_deref(),
         },
         crate::ordnerschritte::OrdnerSystem::zufall(sys).as_deref(),
     )?;
+    // step 8, the conversation: the last step before the start of the starter; a fault here ends the helpers with `gestartet`
+    let zurueck = crate::gespraech_win::bereitstellen(
+        sys,
+        &konfig.gespraeche,
+        start,
+        bis.fortsetzung.as_ref(),
+    )?
+    .map(|alt| Zurueck {
+        gespraeche: konfig.gespraeche.clone(),
+        neu: start.sitzung().to_owned(),
+        alt,
+    });
     Ok(Bereit {
+        zurueck,
         gestartet,
-        _steuer: steuer,
+        steuer,
         bis,
     })
 }
@@ -368,10 +537,20 @@ fn bis_6b<S: WinSystem>(sys: &S, startdatei: &Path, worker: bool) -> Result<Lage
             klassen: einst.klassen(),
             zustand: &konfig.zustand,
             startordner,
-            fortsetzung: start.fortsetzung_von().is_some(),
         },
         crate::marke_win::SPERR_FRIST,
         &orte,
+        // step 5d, at its place of the contract: after 5c, before 6a and before any child
+        || {
+            crate::gespraech_win::pruefen(
+                sys,
+                &crate::gespraech_win::Eingabe {
+                    gespraeche: &konfig.gespraeche,
+                    start,
+                    fortsetzbar: crate::gespraech_win::fortsetzbar(start.harness()),
+                },
+            )
+        },
     )?;
     Ok(Lage {
         personenordner,
@@ -706,22 +885,25 @@ pub struct Bis6b<O, E> {
     pub einschluss: crate::einschlussdatei::Einschluss<E>,
     /// The folder key of step 6b, 64 lower-case hex characters.
     pub schluessel: String,
+    /// Step 5d: the conversation of the predecessor, `None` for a new start.
+    pub fortsetzung: Option<crate::gespraech_form::Fortsetzung>,
 }
 
-/// Steps 5 to 6b in order: steps 5 to 5d ([`crate::ordnerschritte::pruefen`] with the time limit `frist` of the lock of the
-/// mark), step 6a ([`einschluss_lesen`]) and step 6b ([`arbeitsordner_pruefen`]) with the project roots of 6a and the places
+/// Steps 5 to 6b in order: steps 5 to 5c ([`crate::ordnerschritte::pruefen`] with the time limit `frist` of the lock of the
+/// mark), step 5d (`schritt_5d`, in the order [`crate::gespraech_win::pruefen`]), step 6a ([`einschluss_lesen`]) and step 6b ([`arbeitsordner_pruefen`]) with the project roots of 6a and the places
 /// `orte` read before step 3 ([`orte_nehmen`]). The first fault ends the chain; the handles opened up to it are closed then.
 ///
 /// After step 4b, the order calls it with the input of step 5 (`startordner`: the parent folder of the start file, without
 /// `canonicalize`, since the path has the form of step 2) and gets the start to step 6c ([`steuer::schritte_6c_6d`]).
 ///
 /// # Errors
-/// The codes of [`crate::ordnerschritte::pruefen`]; `lauf.einschluss_fehlt` (69) for every fault of 6a and 6b.
+/// The codes of [`crate::ordnerschritte::pruefen`] and of `schritt_5d`; `lauf.einschluss_fehlt` (69) for every fault of 6a and 6b.
 pub fn schritte_5_bis_6b<S>(
     sys: &S,
     eingabe: &crate::ordnerschritte::Eingabe<'_>,
     frist: Duration,
     orte: &Orte,
+    schritt_5d: impl FnOnce() -> Result<Option<crate::gespraech_form::Fortsetzung>, Fehler>,
 ) -> Result<
     Bis6b<
         <S as crate::ordnerschritte::OrdnerSystem>::Griff,
@@ -733,6 +915,7 @@ where
     S: crate::arbeitsordner_win::ArbeitsordnerSystem + crate::einschlussdatei::EinschlussSystem,
 {
     let ordner = crate::ordnerschritte::pruefen(sys, eingabe, frist)?;
+    let fortsetzung = schritt_5d()?;
     let einschluss = einschluss_lesen(sys, &orte.schutz)?;
     let schluessel =
         arbeitsordner_pruefen(sys, &ordner, &einschluss.datei.projektwurzeln, &orte.daten)?;
@@ -740,6 +923,7 @@ where
         ordner,
         einschluss,
         schluessel,
+        fortsetzung,
     })
 }
 

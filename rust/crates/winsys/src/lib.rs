@@ -12,6 +12,9 @@
 //! - [`verwaltet_anlegen_mit_leser`], [`erhoeht`], [`konto_person`] and [`sid_person`]: an entry kept by the administrators for
 //!   one person, made by an elevated program, which [`verwaltet_oeffnen`] takes (the run folder of a person that the program `wb`
 //!   makes).
+//! - [`ungefolgt_oeffnen`] and [`deskriptor`]: an entry opened on the way of [`verwaltet_oeffnen`] without its judgement of owner
+//!   and list, and its owner and list read as values, for a caller that judges them itself (decision of the orchestrator,
+//!   11.12.2026: the templates below the product folder inherit their list).
 //! - [`kanonisch`], [`nicht_umgelenkt`] and [`nicht_umgelenkt_oeffnen`]: the canonical path of an open handle and the check that a
 //!   path is not redirected (stages 10 to 13 of the inclusion file, step 6b).
 //! - [`ordner_oeffnen`]: a folder opened with links followed and without the check "not redirected" (step 5; the caller checks
@@ -20,6 +23,8 @@
 //!   system names them, never from the environment of the process (stages 10 and 11 of the inclusion file; decision of the
 //!   orchestrator, 02.12.2026). Each one says how it gets there; `SHGetKnownFolderPath` alone follows `%SystemDrive%` for
 //!   `%ProgramData%` (measured in a VM, 02.12.2026).
+//! - [`profil_von`]: the profile folder of another person by the SID, for the elevated program `wb` (decision of the orchestrator,
+//!   11.12.2026), from `ProfileImagePath` of the registry, without reparse points and canonical.
 //! - [`global_ordner_oeffnen`] and [`systemlaufwerk_eigen`]: a known folder opened by its text through the global DOS devices
 //!   (`\GLOBAL??`), never through those of the logon session, for its final path (stage 11 and step 6b); and whether the session
 //!   has an own target for the drive of the system (decision of the orchestrator, 02.12.2026, condition 2).
@@ -37,12 +42,15 @@
 //! - [`ordner_schluessel`], [`ordner_schluessel_von`], [`appcontainer_name`], [`appcontainer_sid`], [`profil_anlegen`], [`profil_loeschen`]: the app container
 //!   of a project (step 6d).
 //! - [`freigaben_setzen`] and [`freigaben_entfernen`]: the grants of a project on all three chains (step 6d; the counterpart for
-//!   `einschluss-loeschen`); [`installer_freigaben_setzen`] and [`installer_freigaben_entfernen`] for `C:\` and `C:\Users`;
+//!   `einschluss-loeschen`), with the certificate stores of the person; the program folders and the parents only their chains need are checked, never written; [`installer_freigaben_setzen`] and [`installer_freigaben_entfernen`] for `C:\` and `C:\Users`;
 //!   [`faehigkeit_sid`] and [`containerordner`].
 //! - [`fensterfreigabe_setzen`] and [`fensterfreigabe_entfernen`]: `READ_CONTROL` per SID on the window station and the desktop
 //!   of this process (addendum "Vorprobe V1", point 3; whether `WinSta0` needs it is OPEN 1 of the contract).
 //! - [`tcp_hoerer_exklusiv`]: a TCP listener on loopback with `SO_EXCLUSIVEADDRUSE` (the session ports of the forwarders).
 //! - [`im_job_starten`] and [`HilfsJob`]: a helper process in a job of its own with `KILL_ON_JOB_CLOSE`.
+//!
+//! - [`wegwerf_ca`]: the throw-away CA of a cloud session, an ephemeral P-256 key pair of CNG and the certificate of [`ca`]
+//!   (contract `modellweg`, 17a.10; decision of the orchestrator, 11.12.2026).
 //!
 //! Part C, the core image step of a program that holds a secret (contract windows-einschluss, point "Kernabbild unter Windows"):
 //! - [`kernabbild_abschirmen`] with the reasons of [`Kernabbildfehler`], the same codes as in `wb-dienst` and `wb-bruecke`.
@@ -50,8 +58,10 @@
 //! Every function is built on every system. Outside Windows each one returns [`Fehler::System`] (fail closed); the types whose
 //! values only Windows makes have no value there. The checks that need no Win32 (reading an access list, the form of a path,
 //! the comparison "not redirected") are pure functions outside `sys` and are tested on every system. Every `unsafe` of the
-//! crate stands under `src/sys/`, in the files `windows.rs`, `beschreibung.rs`, `umgebung.rs` and `ladeconfig.rs` (decision E3
-//! of the plan "lauf unter Windows"); `unsafe_code` is `deny` everywhere else.
+//! crate stands under `src/sys/`, in the files `windows.rs`, `cng.rs`, `meldung.rs`, `beschreibung.rs`, `umgebung.rs`,
+//! `ladeconfig.rs` and `nullen.rs` (decision E3 of the plan "lauf unter Windows"; `cng.rs` and `nullen.rs` by decision of the
+//! orchestrator, 11.12.2026; `meldung.rs` by decision of the owner of the contract, 12.12.2026); `unsafe_code` is `deny`
+//! everywhere else.
 //!
 //! Every error refuses. No call falls back to a weaker check, and no error text names a path or a SID.
 
@@ -60,6 +70,8 @@
 // Part D (the sign-in under Windows): the pure decisions of the delete of a tree and of a living process.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod aufraeumen;
+pub mod ca;
+mod deskriptor;
 mod fehler;
 // The pure checks are used by `sys::windows` only; elsewhere their tests use them.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -82,6 +94,8 @@ mod netz;
 mod ort;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod pfad;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod profil;
 pub mod regel;
 mod sid;
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -95,6 +109,9 @@ mod verwaltet;
 mod zeile;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod zeit;
+// The pure part of the grants on the certificate stores of the person: used by `sys::windows` only; elsewhere its tests use it.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod zertspeicher;
 
 use std::fs::File;
 use std::net::{SocketAddr, TcpListener};
@@ -102,6 +119,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
+pub use deskriptor::{Ace, Deskriptor};
 pub use fehler::Fehler;
 pub use kernabbild::{
     DUMPCOUNT, KERNABBILD_EXIT, Kernabbildfehler, LOCALDUMPS, REG_DWORD, dumpcount_urteil,
@@ -116,6 +134,12 @@ pub use sys::ladeconfig;
 #[cfg(windows)]
 pub use sys::prozess_signalisiert;
 pub use sys::umgebung::umgebung_entfernen;
+
+/// Overwrites every byte of `puffer` with 0 so that the compiler keeps the writes (one volatile write per byte, then a compiler
+/// fence): for a secret before its buffer is freed. Built on every system.
+pub fn nullen(puffer: &mut [u8]) {
+    sys::nullen(puffer);
+}
 pub use sys::{HilfsJob, UnixKlient};
 pub use zeile::{PLATTFORM_KONTO, STEUER_PIPE, ZEILE_MAX};
 
@@ -201,6 +225,26 @@ pub fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
 /// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the `HRESULT`; [`Fehler::Form`] for a path without that form.
 pub fn profilordner() -> Result<std::path::PathBuf, Fehler> {
     sys::profilordner()
+}
+
+/// The profile folder of the account `sid` on this machine, for an elevated program that does not run as that account (the
+/// program `wb` writes `lauf.json` for each person with paths below `<LocalAppData of the person>\agent-workbench`; decision of the
+/// orchestrator, 11.12.2026). It is the value `ProfileImagePath` of the key `<SID>` below
+/// `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList`, read twice with `RegGetValueW` (first the length in bytes,
+/// then the value) and without expansion. The value must have the type `REG_EXPAND_SZ`. It is resolved by the rule of
+/// [`programmdaten`]: only `%SystemDrive%` is replaced, by the drive of [`windows_ordner`]; a fixed path counts only on that drive;
+/// every other variable, a relative path, a share (`\\server\…`) and a device path are errors, and nothing comes from the
+/// environment of the process (decision of the orchestrator, 02.12.2026). alt (asked): `ExpandEnvironmentStringsW`; it reads
+/// the environment of the elevated process. No level of the path from the drive root down is a reparse point (link, junction,
+/// mount point), looked at without following it, and the folder opened by its path has exactly that canonical path
+/// ([`nicht_umgelenkt`]). The path has the form of [`windows_pfad`].
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::ProfilFehlt`] when the key of the SID or its value is missing (the person never
+/// signed in here); [`Fehler::Form`] for another type or form of the value; [`Fehler::Umgelenkt`] for a reparse point on the way
+/// or another canonical path; [`Fehler::Fehlt`], [`Fehler::Art`] or [`Fehler::Os`] when the folder cannot be opened as a folder.
+pub fn profil_von(sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
+    sys::profil_von(sid)
 }
 
 /// The folder of Windows of the system (`GetSystemWindowsDirectoryW`, the shared folder also on a terminal server), never from
@@ -339,6 +383,35 @@ pub fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     sys::verwaltet_oeffnen(pfad, art, leser)
+}
+
+/// Opens a file or folder on the way of [`verwaltet_oeffnen`], without its judgement of owner and list (decision of the
+/// orchestrator, 11.12.2026: the templates below the product folder inherit their list, which [`verwaltet_oeffnen`] refuses; the
+/// program `wb` judges them with [`deskriptor`]). No reparse point is followed and the entry is none; it has the art `art`; it
+/// lies on the volume of the folder of Windows ([`windows_ordner`]), judged at the open handle; its path is not redirected
+/// ([`nicht_umgelenkt`]). A file is opened to read its data and with `READ_CONTROL`, a folder with `FILE_TRAVERSE` and
+/// `READ_CONTROL`. The handle shares only reading, never writing or deletion; so the entry cannot be changed, renamed or deleted
+/// while it is held.
+///
+/// # Errors
+/// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
+/// [`Fehler::Fehlt`]; [`Fehler::Umgelenkt`]; [`Fehler::Art`]; [`Fehler::Volume`] for another volume; [`Fehler::Os`].
+pub fn ungefolgt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::ungefolgt_oeffnen(pfad, art)
+}
+
+/// Owner and access list of the open handle `griff` (opened with `READ_CONTROL`, such as by [`ungefolgt_oeffnen`]), read with
+/// `GetSecurityInfo` ([`beschreibung_von`]) and taken apart: the owner, whether the list is protected, and each entry with its
+/// type, flags, mask and SID. Every length is checked before it is read: each entry against the size of the list, `AceCount`
+/// against the entries that fit, each SID against its entry. Nothing is judged here.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Fremd`] for a descriptor without owner; [`Fehler::Offen`] for a missing or null
+/// list, an entry of another type than allowing or denying (object, callback, audit or label entry), and every length that does
+/// not fit; [`Fehler::Os`] for an error of the call.
+pub fn deskriptor(griff: &File) -> Result<Deskriptor, Fehler> {
+    deskriptor::deskriptor(griff)
 }
 
 /// Opens the folder above a folder that the administrators keep (holder contract, section 2.2a: `%ProgramData%\agent-workbench`) and
@@ -732,19 +805,40 @@ pub fn containerordner(sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
 /// Step 6d of "Lauf starten": the grants of the project for the app container SID `sid`, never for `ALL APPLICATION PACKAGES`
 /// (contract windows-einschluss, "Freigaben" and addendum "Vorprobe V1", points 1 and 2):
 ///
-/// - the work folder Modify with `(OI)(CI)`, every program folder RX with inheritance, for `sid`;
-/// - the three chains, that is every parent of the work folder, of each program folder and of the folder of the container
-///   ([`containerordner`]) down to the drive root, `(RA,S)` (`FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`) without inheritance,
-///   never RX: the folder of the profile of the container (`Packages\<Name>`) for `sid`, every other parent for the capability
-///   [`FAEHIGKEIT`], written only when it is missing;
+/// - the work folder Modify with `(OI)(CI)` for `sid`;
+/// - each reading folder `leseordner` RX with `(OI)(CI)` for `sid`, written only when it is missing: a folder of the person in its
+///   own profile (the folder `konfig` of a session of `pi` or `opencode`), not of the installation, so it is written like the
+///   work folder (decision of the orchestrator, 11.12.2026); a reading folder that may be, lie inside or hold the work folder or
+///   a program folder is [`Fehler::Form`];
+/// - every program folder is only checked, never written: the app container `sid` with the capability [`FAEHIGKEIT`] must get
+///   RX on it and on a new file and folder in it, judged by the access check of the system (`AuthZ` with the app container
+///   information of `sid`): an entry of `ALL APPLICATION PACKAGES` or `ALL RESTRICTED APPLICATION PACKAGES` with `(OI)(CI)`,
+///   as the installer writes it, passes; a denial for those, for `sid` or for the capability in front of it does not
+///   ([`Fehler::NichtFreigegeben`], step 6d ends with 69). Decision of the orchestrator, 11.12.2026; Stand bis 11.12.2026:
+///   every program folder got RX with inheritance for `sid`, which needs `WRITE_DAC` of the person;
+/// - the chains, that is every parent of the work folder, of each program folder, of each reading folder and of the folder of
+///   the container ([`containerordner`]) down to the drive root, `(RA,S)` (`FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`) without inheritance,
+///   never RX: the folder of the profile of the container (`Packages\<Name>`) for `sid`, every other parent of the chains of
+///   the work folder, of the reading folders and of the container for the capability [`FAEHIGKEIT`], written only when it is
+///   missing; a parent that
+///   only the chain of a program folder needs is checked as a program folder is, for `(RA,S)` on itself, and never written
+///   ([`Fehler::NichtFreigegeben`]);
 /// - the folder of the profiles of the machine (`ProfilesDirectory` of the registry, `C:\Users`) and the root of its drive
 ///   (`C:\`) carry the entry of the
 ///   capability from the installer ([`installer_freigaben_setzen`]); this call never writes it there and ends with
 ///   [`Fehler::Fehlt`] when it is missing (step 6d ends with 69, fail closed);
-/// - an old entry of `sid` on a parent of the capability (RX, or `(RA,S)` per SID of an earlier grant) goes out.
+/// - an old entry of `sid` on a parent of the capability (RX, or `(RA,S)` per SID of an earlier grant) goes out;
+/// - after the folders, the certificate stores of the person: `KEY_READ` for `sid`, handed down to the keys below (`CI`), on
+///   exactly the keys `CA`, `Root`, `AuthRoot`, `Disallowed`, `TrustedPeople`, `trust` and `SmartCardRoot` below
+///   `HKEY_CURRENT_USER\Software\Microsoft\SystemCertificates` that exist; a missing key is skipped and never made, the parent
+///   key, `My`, `Request`, `AddressBook` and every other key stay as they are (contract windows-einschluss, addendum
+///   "Zertifikatsspeicher der Person"; Entscheid des Orchestrators, 12.12.2026). Each key is read back: the protection of its
+///   list is the old one, the entries of every other SID are the old set (the system turns own copies of the entries of the
+///   parent into inherited ones and sets `AI` in the head; that change of form is known and not compared), and every key below
+///   that takes entries holds the inherited entry of `sid`. An error of the system there ends the call ([`Fehler::Os`]).
 ///
 /// Each folder is opened by its path, must be a folder and must not be redirected ([`nicht_umgelenkt`]). Every folder is
-/// opened, checked and read before the first list changes, and every folder that must change is opened for writing before
+/// opened, checked and read, and every checked folder judged, before the first list changes, and every folder that must change is opened for writing before
 /// the first change; a folder whose entry stands already is never opened for writing. After each change the list is read
 /// back. A grant with inheritance reaches what lies in the folder already (`SetSecurityInfo`); every other folder changes
 /// alone (`SetKernelObjectSecurity`).
@@ -756,29 +850,60 @@ pub fn containerordner(sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
 /// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID, a path without the form, a drive
 /// root as work or program folder, or a program folder that may be the work folder ([`winpfad::pfad_gleich`]); the errors
 /// of [`faehigkeit_sid`], [`containerordner`], [`programmdaten`] (for `ProfilesDirectory`) and [`nicht_umgelenkt_oeffnen`]; [`Fehler::Fehlt`] for a
-/// missing entry of the installer; [`Fehler::Offen`] for a folder without a list; [`Fehler::Zurueckgelesen`]; [`Fehler::Os`]
-/// (such as 5 for a folder whose list the person may not change).
+/// missing entry of the installer; [`Fehler::NichtFreigegeben`] for a program folder or a parent of only its chain that the
+/// container may not use; [`Fehler::Offen`] for a folder or a key of a store without a list; [`Fehler::Zurueckgelesen`];
+/// [`Fehler::ZuLang`] for a store with more than 4096 keys or 16 levels below it; [`Fehler::Os`] (such as 5 for a folder or a
+/// key whose list the person may not change).
 pub fn freigaben_setzen(
     sid: &Sid,
     arbeitsordner: &Path,
     programmordner: &[&Path],
+    leseordner: &[&Path],
 ) -> Result<(), Fehler> {
-    sys::freigaben(sid, arbeitsordner, programmordner, true)
+    sys::freigaben(sid, arbeitsordner, programmordner, leseordner, true)
 }
 
 /// The counterpart for `einschluss-loeschen`: takes out exactly the entries of `sid` on the folders of [`freigaben_setzen`], also
 /// an old entry of `sid` on a parent (RX, or `(RA,S)` per SID). The entries of the capability stay (contract windows-einschluss,
 /// addendum "Vorprobe V1", "Fälle"; OPEN 13: the uninstaller removes them). Every other entry stays, also another entry of the
-/// same SID. A missing entry is a success (repeatable); a folder without an entry of `sid` is never opened for writing.
+/// same SID. A missing entry is a success (repeatable); a folder without an entry of `sid` is never opened for writing. The
+/// program folders and the parents only their chains need are left out: step 6d never writes there. Stand bis 11.12.2026: the
+/// entries of `sid` on the program folders and the old entries of `sid` on their parents were taken out too.
+///
+/// The entries of `sid` on the certificate stores of the person go out with the profile as well: every own entry of `sid` on
+/// the keys of [`freigaben_setzen`] that exist, and the check that no entry of `sid` stands on them and on any key below them,
+/// own or inherited. The stores do not need the folder of the container; they are worked also when the folders end with an
+/// error, and the first error is the result.
+///
+/// Without a profile of the container (deleted already, or never made) `GetAppContainerFolderPath` answers 0x80070002. Then the
+/// folder `Packages` of the person and its parents stand for the chain of the container, and without `Packages` only the other
+/// chains are worked; the folder of the profile went with the profile (contract windows-einschluss, addendum of 12.12.2026
+/// "Freigaben ohne Profil"). So a second call after a deletion ends with success. Every other answer stays an error. Stand bis
+/// 12.12.2026: the call ended with every error of `GetAppContainerFolderPath`; for one day every error fell back.
 ///
 /// # Errors
-/// As [`freigaben_setzen`], without [`Fehler::Fehlt`] for an entry of the installer.
+/// As [`freigaben_setzen`], without [`Fehler::Fehlt`] for an entry of the installer, without [`Fehler::NichtFreigegeben`] and
+/// without the answer 0x80070002 for the folder of the container.
 pub fn freigaben_entfernen(
     sid: &Sid,
     arbeitsordner: &Path,
     programmordner: &[&Path],
+    leseordner: &[&Path],
 ) -> Result<(), Fehler> {
-    sys::freigaben(sid, arbeitsordner, programmordner, false)
+    sys::freigaben(sid, arbeitsordner, programmordner, leseordner, false)
+}
+
+/// For `einschluss-loeschen --schluessel`, a project whose folder no longer exists: takes the entries of `sid` out of the
+/// certificate stores of the person, as [`freigaben_entfernen`] does with the folders, and checks that no entry of `sid` stands
+/// on those keys and on any key below them (contract windows-einschluss, addendum "Zertifikatsspeicher der Person"). A missing
+/// key is skipped. Repeatable.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a SID that is no app container SID; [`Fehler::Offen`] for a key
+/// without a list; [`Fehler::Zurueckgelesen`] when an entry of `sid` stays; [`Fehler::ZuLang`] for a store with more than 4096
+/// keys or 16 levels below it; [`Fehler::Os`].
+pub fn zertifikatspeicher_entfernen(sid: &Sid) -> Result<(), Fehler> {
+    sys::zertifikatspeicher(sid, false)
 }
 
 /// For the installer, as an administrator or `SYSTEM`: the entry `(RA,S)` without inheritance of the capability [`FAEHIGKEIT`]
@@ -792,6 +917,22 @@ pub fn freigaben_entfernen(
 /// that may not change the list, such as a standard account); [`Fehler::Zurueckgelesen`].
 pub fn installer_freigaben_setzen() -> Result<(), Fehler> {
     sys::installer_freigaben(true)
+}
+
+/// For an administrator (`wb laufordner anlegen`; contract windows-einschluss, addendum "Elternordner einer Projektwurzel"):
+/// the entry `(RA,S)` without inheritance of the capability [`FAEHIGKEIT`] on every parent of each project root of `wurzeln`,
+/// except `C:\Users` and `C:\` (the installer, [`installer_freigaben_setzen`]) and the profile `profil` of the person with every
+/// folder inside it. Every folder is opened for writing before the first change, so a missing right changes nothing; an
+/// entry is written only where it is missing, no other entry is taken out but an old RX entry of the capability, and each list
+/// is read back. Returns each folder with whether its entry was written now (`true`) or stood already (`false`), nearest
+/// parent of the first root first.
+///
+/// # Errors
+/// [`Fehler::System`] outside Windows; [`Fehler::Form`] for a root or profile without the form of [`windows_pfad`]; the errors
+/// of [`faehigkeit_sid`] and of the folder of the profiles; [`Fehler::Os`] (5 for an account that may not change the list of a
+/// parent) and the errors of opening a folder; [`Fehler::Zurueckgelesen`].
+pub fn wurzel_eltern_setzen(wurzeln: &[&str], profil: &str) -> Result<Vec<(String, bool)>, Fehler> {
+    sys::wurzel_eltern(wurzeln, profil)
 }
 
 /// For the uninstaller: takes out exactly the entries of [`installer_freigaben_setzen`]. Repeatable.
@@ -879,6 +1020,46 @@ pub fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 pub fn eigen_anlegen_mit_leser(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     sys::eigen_anlegen_mit_leser(pfad, art, leser)
+}
+
+/// The throw-away CA of a cloud session (contract 1, "Wegwerf-CA"; contract `modellweg`, 17a.10): a new ephemeral P-256 key pair
+/// of CNG that never leaves the process but as the PEM of the result, and the certificate of [`ca::bauen`] for exactly `hosts`,
+/// with the common name of `sitzung`, valid from [`ca::VORLAUF`] seconds before `jetzt` (seconds since 1970) for
+/// [`ca::LAUFZEIT`] seconds, with its name constraints. The same properties as the CA of `lauf` under Linux (decision of the
+/// orchestrator, 11.12.2026).
+///
+/// # Errors
+/// [`Fehler::Form`] for the inputs [`ca::bauen`] refuses (checked before the first system call, on every system);
+/// [`Fehler::System`] outside Windows; [`Fehler::Os`] with the status of CNG.
+pub fn wegwerf_ca(hosts: &[&str], sitzung: &str, jetzt: i64) -> Result<ca::WegwerfCa, Fehler> {
+    let nicht_vor = jetzt.checked_sub(ca::VORLAUF).ok_or(Fehler::Form)?;
+    let teile = ca::Teile {
+        hosts,
+        sitzung,
+        nicht_vor,
+        nicht_nach: nicht_vor.checked_add(ca::LAUFZEIT).ok_or(Fehler::Form)?,
+        grenzen: true,
+    };
+    ca::form(&teile)?;
+    sys::wegwerf_ca(&teile)
+}
+
+/// Makes the folder `pfad` new like [`eigen_anlegen_mit_leser`], with one reader `leser` that may also make folders in it: owner
+/// the own user, a protected list that takes nothing from above, with exactly these entries in this order. Full access for the
+/// own user handed down, `(OI)(CI)`; "read and traverse" and "make a folder" (`0x1200ad`) for `leser` on the folder itself;
+/// "read" (`0x120089`) for `leser` handed down to files only, `(OI)(IO)`; "Modify" (`0x1301bf`, without `FILE_DELETE_CHILD`,
+/// `WRITE_DAC` and `WRITE_OWNER`) for `leser` handed down to folders only, `(CI)(IO)`. So `leser` reads the folder, makes a folder
+/// in it and removes that again (the lock folders `<name>.lock` of a program in the folder), and never adds a file to the folder
+/// itself, writes, deletes or renames an entry it did not make, or changes a list or an owner. An entry the own user makes in it
+/// with a list of its own keeps that list. The descriptor is given to the creation itself; then the list is read back from the
+/// open handle, and unless it is exactly that list, the new folder is removed again over the handle and the call fails. Handles as
+/// in [`eigen_anlegen`].
+///
+/// # Errors
+/// As [`eigen_anlegen_mit_leser`].
+pub fn eigen_anlegen_mit_unterordnern(pfad: &Path, leser: &Sid) -> Result<File, Fehler> {
+    pfad::form(pfad)?;
+    sys::eigen_anlegen_mit_unterordnern(pfad, leser)
 }
 
 /// Opens an entry made by [`eigen_anlegen_mit_leser`] with the same `leser` and checks it on the open handle, so that a new start
@@ -1013,9 +1194,11 @@ pub fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
 
 /// Deletes the own folder `pfad` with everything below it, only through handles. The folder is opened without following a
 /// reparse point and checked as [`eigen_oeffnen`] checks an own folder (owner the own user, protected list of the own user and
-/// `SYSTEM`); its path must not be redirected ([`nicht_umgelenkt`]). Each entry below is opened by its name in its held parent
-/// folder without following a reparse point and marked for deletion on its handle (`FileDispositionInfoEx` with POSIX semantics
-/// and without regard to the read-only attribute; where the volume does not know it, `FileDispositionInfo`). A folder that is no
+/// `SYSTEM`); its path must not be redirected ([`nicht_umgelenkt`]). Each entry below is opened by its name relative to the handle
+/// of its held parent folder (`NtOpenFile` with `RootDirectory` and `FILE_OPEN_REPARSE_POINT`, never by a path), so a folder on the
+/// way that became a reparse point after it was opened is not followed, and it is marked for deletion on its handle
+/// (`FileDispositionInfoEx` with POSIX semantics and without regard to the read-only attribute; where the volume does not know it,
+/// `FileDispositionInfo`). A folder that is no
 /// reparse point is emptied first and must not be redirected either; a reparse point goes as itself, its target stays. Every held
 /// folder does not share deletion, so no folder on the way can be renamed or replaced while the delete runs.
 ///
@@ -1027,6 +1210,20 @@ pub fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
 pub fn eigen_loeschen(pfad: &Path) -> Result<(), Fehler> {
     pfad::form(pfad)?;
     sys::eigen_loeschen(pfad)
+}
+
+/// Deletes the folder `pfad` of the own user with everything below it, as [`eigen_loeschen`] does, but with a weaker check of the
+/// folder itself: owner the own user, a protected list without inherited entries, and an allowing entry of the own user with full
+/// access for the folder itself; other allowing entries may stand. For the session folder of a start (contract 1, "konfig von
+/// pi"): the grants give it and its `konfig` entries of the app container and of its capability, so [`eigen_loeschen`] refuses
+/// them. Every entry below is opened relative to the handle of its held parent folder without following a reparse point, as in
+/// [`eigen_loeschen`]; a reparse point goes as itself, its target stays.
+///
+/// # Errors
+/// As [`eigen_loeschen`].
+pub fn besessen_loeschen(pfad: &Path) -> Result<(), Fehler> {
+    pfad::form(pfad)?;
+    sys::besessen_loeschen(pfad)
 }
 
 /// Whether the process `pid` lives (`OpenProcess` with `PROCESS_QUERY_LIMITED_INFORMATION`, `GetExitCodeProcess`): `Some(true)` for
@@ -1055,9 +1252,67 @@ pub fn konsolenereignis() -> Option<u32> {
     sys::konsolenereignis()
 }
 
+/// The number of processes attached to the console of this process (`GetConsoleProcessList`): 1 when the console belongs to
+/// this process alone (Windows makes one for a console program started from Explorer, and it closes with the process), 2 or
+/// more when it is shared, 0 without a console, after a failed call and outside Windows.
+#[must_use]
+pub fn konsole_prozesse() -> u32 {
+    sys::konsole_prozesse()
+}
+
+/// Shows a message window (`MessageBoxW`, one button, the icon of an error) with the title `titel` and the text `text`, and
+/// returns after the click. It blocks: only for a program that ends and whose line on stderr nobody reads.
+///
+/// # Errors
+/// [`Fehler::Form`] when `titel` or `text` holds NUL, on every system; [`Fehler::System`] outside Windows; [`Fehler::Os`] with
+/// the Win32 error of a failed call.
+pub fn meldungsfenster(titel: &str, text: &str) -> Result<(), Fehler> {
+    if titel.contains('\0') || text.contains('\0') {
+        return Err(Fehler::Form);
+    }
+    sys::meldungsfenster(titel, text)
+}
+
+// ---- The conversations of "Lauf starten": renaming without replacing (contract 1, step 8) --------------------------------------
+
+/// Renames the own folder `alt` to `neu` inside the held folder `ordner`, never over an existing entry. `ordner` is a folder opened
+/// with [`eigen_oeffnen`] and held by the caller; `alt` is the path of an entry directly inside it. The call opens `alt` without
+/// following a reparse point and with `DELETE`, checks it on that handle like [`eigen_oeffnen`] with [`Art::Ordner`], checks that
+/// its final path lies directly in the final path of `ordner`, and renames it at that handle (`NtSetInformationFile` with
+/// `FileRenameInformationEx`, only the flag `FILE_RENAME_POSIX_SEMANTICS`, without `REPLACE_IF_EXISTS`), the new name relative to
+/// `ordner` (`RootDirectory`), never a path. So the folder renamed is the one checked, a junction in place of a folder above
+/// `ordner` does not redirect the new name, and an entry of any kind at `neu` (file, folder, empty folder, junction) makes the
+/// call fail.
+///
+/// # Errors
+/// [`Fehler::Form`] for an `alt` without the form of [`windows_pfad`] or a `neu` that is not one segment (on every system);
+/// [`Fehler::System`] outside Windows; [`Fehler::Fehlt`] when `alt` is missing; [`Fehler::Umgelenkt`] for a reparse point at
+/// `alt` or an `alt` outside `ordner`; [`Fehler::Art`]; [`Fehler::Fremd`]; [`Fehler::Offen`]; [`Fehler::Besteht`] when an entry is
+/// at `neu`; [`Fehler::Os`].
+pub fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(), Fehler> {
+    pfad::form(alt)?;
+    if !pfad::glied_gut(neu) {
+        return Err(Fehler::Form);
+    }
+    sys::eigen_umbenennen(ordner, alt, neu)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A title or a text with NUL is refused before the call, on every system; outside Windows the window is `System` and the
+    /// console has no process.
+    #[test]
+    fn meldungsfenster_ohne_nul_und_ausserhalb_von_windows_system() {
+        assert_eq!(meldungsfenster("t\0", "x"), Err(Fehler::Form));
+        assert_eq!(meldungsfenster("t", "x\0y"), Err(Fehler::Form));
+        #[cfg(not(windows))]
+        {
+            assert_eq!(meldungsfenster("t", "x"), Err(Fehler::System));
+            assert_eq!(konsole_prozesse(), 0);
+        }
+    }
 
     /// The managed checks refuse a path without the form before the first system call, on every system; outside Windows a path
     /// with the form gives `System`, and the folder `ProgramData` is `System` too.
@@ -1119,7 +1374,49 @@ mod tests {
             );
             assert_eq!(eltern_oeffnen(gut).err(), Some(Fehler::System));
             assert_eq!(programmdaten().err(), Some(Fehler::System));
+            assert_eq!(
+                ungefolgt_oeffnen(gut, Art::Datei).err(),
+                Some(Fehler::System)
+            );
+            assert_eq!(profil_von(&person), Err(Fehler::System));
         }
+    }
+
+    /// Renaming without replacing refuses an old path without the form and a new name that is not one segment before the first
+    /// system call, on every system; outside Windows the rest is `System`.
+    #[test]
+    fn umbenennen_verlangt_pfadform_und_ein_glied() {
+        let ordner = File::open(std::env::temp_dir()).expect("a folder as a stand-in handle");
+        let gut = Path::new(r"C:\Users\beispiel\gespraeche\s-1");
+        for p in [r"\\?\C:\x\s-1", r"C:\x\s-1:strom", "s-1", ""] {
+            assert_eq!(
+                eigen_umbenennen(&ordner, Path::new(p), "s-2"),
+                Err(Fehler::Form),
+                "{p:?}"
+            );
+        }
+        // one case for each form the new name must not have (direction of the orchestrator for the rename relative to the handle):
+        // a separator, a stream, NUL, a dot segment, empty, longer than 255
+        let zu_lang = "a".repeat(256);
+        for neu in [
+            "",
+            ".",
+            "..",
+            r"a\s-2",
+            "a/s-2",
+            "s-2:strom",
+            "s-\u{0}2",
+            "NUL",
+            zu_lang.as_str(),
+        ] {
+            assert_eq!(
+                eigen_umbenennen(&ordner, gut, neu),
+                Err(Fehler::Form),
+                "{neu:?}"
+            );
+        }
+        #[cfg(not(windows))]
+        assert_eq!(eigen_umbenennen(&ordner, gut, "s-2"), Err(Fehler::System));
     }
 
     /// The files of the chain: every check before the first system call ends with `Form` on every system (a reading creation, a
@@ -1437,11 +1734,16 @@ mod tests {
             "",
         ] {
             assert_eq!(eigen_loeschen(Path::new(p)), Err(Fehler::Form), "{p:?}");
+            assert_eq!(besessen_loeschen(Path::new(p)), Err(Fehler::Form), "{p:?}");
         }
         #[cfg(not(windows))]
         {
             assert_eq!(
                 eigen_loeschen(Path::new(r"C:\Users\beispiel\x")),
+                Err(Fehler::System)
+            );
+            assert_eq!(
+                besessen_loeschen(Path::new(r"C:\Users\beispiel\x")),
                 Err(Fehler::System)
             );
             assert_eq!(systemlaufwerk_eigen(), Err(Fehler::System));
@@ -1517,13 +1819,14 @@ mod tests {
         assert_eq!(appcontainer_sid(name), Err(Fehler::System));
         assert_eq!(profil_anlegen(name), Err(Fehler::System));
         assert_eq!(profil_loeschen(name), Err(Fehler::System));
-        assert_eq!(freigaben_setzen(&sid, pfad, &[]), Err(Fehler::System));
+        assert_eq!(freigaben_setzen(&sid, pfad, &[], &[]), Err(Fehler::System));
+        assert_eq!(zertifikatspeicher_entfernen(&sid), Err(Fehler::System));
         assert_eq!(installer_freigaben_setzen(), Err(Fehler::System));
         assert_eq!(installer_freigaben_entfernen(), Err(Fehler::System));
         assert_eq!(faehigkeit_sid(), Err(Fehler::System));
         assert_eq!(containerordner(&sid).err(), Some(Fehler::System));
         assert_eq!(
-            freigaben_entfernen(&sid, pfad, &[pfad]),
+            freigaben_entfernen(&sid, pfad, &[pfad], &[]),
             Err(Fehler::System)
         );
         let mut befehl = Command::new("true");

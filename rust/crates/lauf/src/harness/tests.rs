@@ -134,6 +134,27 @@ fn each_harness_gets_the_argv_of_the_table() {
 }
 
 #[test]
+fn copilot_gets_managed_settings_that_admit_only_the_server_of_its_mcp_file() {
+    let such = Path::new("/usr/lib/werkbank/such-mcp");
+    let t = copilot_verwaltet(such);
+    assert_eq!(
+        t,
+        "{\"strictPluginOnlyCustomization\":[\"hooks\",\"agents\",\"extensions\"],\"allowManagedHooksOnly\":true,\"allowedMcpServers\":[{\"serverCommand\":[\"/usr/lib/werkbank/such-mcp\"]}],\"strictKnownMarketplaces\":[]}\n"
+    );
+    assert!(einstellungen::json::lesen(t.as_bytes()).is_ok());
+    assert!(
+        einstellungen::json::lesen(copilot_verwaltet(Path::new("/a\"b\\c")).as_bytes()).is_ok(),
+        "escaped"
+    );
+    // the admitted command is the one of the MCP file, without arguments
+    assert!(copilot_mcp(such).contains("\"command\":\"/usr/lib/werkbank/such-mcp\",\"args\":[]"));
+    // the lock of "mcp" and the managed-only overlay of MCP would block that server too (measured with 1.0.116)
+    assert!(!t.contains("\"mcp\""), "{t}");
+    assert!(!t.contains("allowManagedMcpServersOnly"), "{t}");
+    assert!(u64::try_from(t.len()).is_ok_and(|n| n <= einschluss::DATEN_MAX));
+}
+
+#[test]
 fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
     let anbieter = pi_anbieter("qwen3:8b", false);
     assert_eq!(
@@ -186,14 +207,87 @@ fn the_files_are_the_provider_of_pi_and_the_mcp_file_of_copilot() {
 fn the_places_match_the_fixed_places_of_the_enclosure() {
     for (h, ort) in einschluss::DATEI_ZIELE {
         let mcp_von_pi = h == "pi" && ort == PI_MCP_ZIEL;
-        let schluessel_von_pi = h == "pi" && ort == einschluss::PI_SCHLUESSEL_ZIEL;
+        let schutz =
+            konfigschutz_unix(h).is_some_and(|s| s.platzhalter.iter().any(|(z, _)| *z == ort));
         assert!(
-            mcp_von_pi || schluessel_von_pi || datei_ziel(h) == Some(ort),
+            mcp_von_pi || schutz || datei_ziel(h) == Some(ort),
             "{h} {ort}"
         );
     }
     let fest: Vec<_> = einschluss::DATEI_ZIELE.iter().map(|(_, o)| *o).collect();
     assert!(fest.contains(&PI_MCP_ZIEL));
+}
+
+/// The protection of the configuration under Unix names exactly the places of the enclosure: its read-only folders are
+/// those of [`einschluss::KONFIG_MASKEN`] and its files are fixed places of [`einschluss::DATEI_ZIELE`] of the same harness;
+/// under Unix it has no variables, and only `copilot` has options. Each harness of the enclosure without an entry has no
+/// read-only folder.
+#[test]
+fn the_protection_under_unix_names_the_places_of_the_enclosure() {
+    for h in ["pi", "opencode", "copilot", "claude", "codex"] {
+        let masken: Vec<&str> = einschluss::konfig_masken(h).collect();
+        match konfigschutz_unix(h) {
+            Some(s) => {
+                assert_eq!(s.nur_lesbar, masken.as_slice(), "{h}");
+                assert_eq!(s.optionen.is_empty(), h != "copilot", "{h}");
+                assert!(s.dateien.is_empty(), "{h}");
+                assert!(
+                    s.variablen.is_empty() && s.platzhalter_ordner.is_empty(),
+                    "{h}"
+                );
+                assert!(s.leere_ordner.is_empty() && !s.sperrordner, "{h}");
+                for (ort, _) in s.platzhalter {
+                    assert!(einschluss::DATEI_ZIELE.contains(&(h, *ort)), "{h} {ort}");
+                }
+            }
+            None => assert!(masken.is_empty(), "{h}"),
+        }
+    }
+    assert_eq!(
+        PI_KONFIGSCHUTZ_UNIX.platzhalter,
+        [
+            (einschluss::PI_EINSTELLUNGEN_ZIEL, "{}\n"),
+            (einschluss::PI_SCHLUESSEL_ZIEL, "{}\n")
+        ]
+    );
+    assert_eq!(
+        konfigschutz_unix("opencode"),
+        Some(&OPENCODE_KONFIGSCHUTZ_UNIX)
+    );
+    assert_eq!(OPENCODE_KONFIGSCHUTZ_UNIX.platzhalter, [("", ""); 0]);
+}
+
+/// copilot under Unix (contract 1, "Konfigurationsorte von copilot"): the two switches, its MCP file, its file of
+/// language servers and its settings file empty and read-only, no read-only folder; under Windows it has no entry yet.
+#[test]
+fn copilot_switches_the_tool_lsp_and_the_experimental_mode_off_and_empties_its_three_files() {
+    assert_eq!(
+        konfigschutz_unix("copilot"),
+        Some(&COPILOT_KONFIGSCHUTZ_UNIX)
+    );
+    assert_eq!(konfigschutz("copilot"), None);
+    let s = COPILOT_KONFIGSCHUTZ_UNIX;
+    assert_eq!(s.optionen, ["--excluded-tools", "lsp", "--no-experimental"]);
+    assert_eq!(
+        s.platzhalter,
+        [
+            (".copilot/mcp-config.json", "{\"mcpServers\":{}}\n"),
+            (".copilot/lsp-config.json", "{\"lspServers\":{}}\n"),
+            (".copilot/settings.json", "{}\n"),
+        ]
+    );
+    for (ort, inhalt) in s.platzhalter {
+        assert!(
+            einstellungen::json::lesen(inhalt.as_bytes()).is_ok(),
+            "{ort}"
+        );
+        assert!(
+            ort.starts_with(".copilot/") && Some(*ort) != datei_ziel("copilot"),
+            "{ort}"
+        );
+    }
+    assert!(s.nur_lesbar.is_empty() && s.platzhalter_ordner.is_empty() && s.variablen.is_empty());
+    assert!(s.dateien.is_empty() && s.leere_ordner.is_empty() && !s.sperrordner);
 }
 
 #[test]
@@ -318,11 +412,11 @@ fn opencode_gets_its_model_of_the_provider_and_its_effort_only_in_its_file() {
     );
     assert_eq!(
         opencode_konfig("qwen3:8b", None, None),
-        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}}}\n"
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false,\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}}}\n"
     );
     assert_eq!(
         opencode_konfig("qwen3:8b", Some("low"), None),
-        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}}}\n"
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false,\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}}}\n"
     );
     assert_eq!(
         datei_text("opencode", "m", Path::new("/x"), Some("max"), true),
@@ -347,11 +441,11 @@ fn opencode_gets_the_search_as_its_only_mcp_server() {
     let text = datei_text("opencode", "qwen3:8b", such, Some("low"), false).expect("file");
     assert_eq!(
         text,
-        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false,\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true,\"options\":{\"reasoningEffort\":\"low\"}}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
     );
     assert_eq!(
         opencode_konfig("qwen3:8b", None, Some(such)),
-        "{\"autoupdate\":false,\"share\":\"disabled\",\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
+        "{\"autoupdate\":false,\"share\":\"disabled\",\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false,\"model\":\"wb-lokal/qwen3:8b\",\"provider\":{\"wb-lokal\":{\"npm\":\"@ai-sdk/openai-compatible\",\"name\":\"wb-lokal\",\"options\":{\"baseURL\":\"http://127.0.0.1:11434/v1\"},\"models\":{\"qwen3:8b\":{\"name\":\"qwen3:8b\",\"tool_call\":true}}}},\"mcp\":{\"such-mcp\":{\"type\":\"local\",\"command\":[\"/usr/lib/werkbank/such-mcp\"],\"enabled\":true}}}\n"
     );
     // read as JSON: one server, the program of the session without arguments, and nothing of the model path in it
     let wert: serde_json::Value = serde_json::from_str(&text).expect("JSON");

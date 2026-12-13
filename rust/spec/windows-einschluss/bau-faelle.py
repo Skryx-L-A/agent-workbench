@@ -252,6 +252,13 @@ s("projekt-neu-sperre-besteht", "Sperrpaar steht schon aus der Zeit vor einem Di
   lage={"projekt": "fehlt (Dienst neu gestartet)", "filter": "Sperrpaar steht schon"})
 s("projekt-neu-transaktion-belegt", "Die Sperre der Engine ist 2 s belegt", NEU, code="intern",
   lage={"transaktion": "Sperre der Engine 2 s belegt (VM)", "danach": "nichts geändert"})
+# Nachtrag 11.12.2026 "EP3 aufgehoben, fail closed" (Entscheid des Orchestrators): jeder Bau legt Projekte an; ohne ganze Sperre lehnt er ab.
+s("projekt-neu-engine-fehlt", "Die Filter-Engine ist nicht erreichbar (BFE gestoppt)", NEU, code="intern",
+  lage={"engine": "nicht erreichbar (VM: Dienst BFE gestoppt)",
+        "danach": "kein Projekt, kein Filter, keine Zeile an den Helfer, keine Ausnahme"})
+s("projekt-neu-rueckgelesen-falsch", "Die Rückleseprobe in der Transaktion findet kein ganzes Sperrpaar", NEU, code="intern",
+  lage={"transaktion": "Rückleseprobe findet das Sperrpaar nicht",
+        "danach": "Transaktion abgebrochen, kein Projekt, kein Filter, keine Zeile an den Helfer, keine Ausnahme"})
 s("lauf-start-erlaubnis-halb", "Die zweite Erlaubnis scheitert", START, code="intern",
   lage={"projekt": "besteht", "transaktion": "zweite Erlaubnis scheitert (VM)",
         "danach": "kein Lauf, keine Erlaubnis"})

@@ -1,5 +1,9 @@
 # Vertrag 2: Einstellungsdatei (Fassung 1 bis 3)
 
+Nachtrag 10.12.2026: Fassung 3 mit dem Admin-Schalter `protokoll_pfad_voll` an jeder Route (Abschnitt „Fassung 3“, Schalter
+`protokoll_pfad_voll`; Entscheid des Vertragsinhabers vom 10.12.2026 zu Vertrag 8 OPEN 26). Ort an der Route, Erweiterung der Fassung 3,
+kein eigener Code.
+
 Nachtrag 03.12.2026: Fassung 3 mit dem optionalen Feld `leseklassen` und dem Admin-Schalter `ziel_oeffentlich` (Abschnitt
 „Fassung 3“; Entscheide des Orchestrators E2 und E3 vom 03.12.2026). Dazu die Entscheide E4 (wer die Werte der Admins in die Datei
 schreibt), E5 (Werte der Admins nur streichen oder verengen) und E6 (Versionen der Harnesses). Die Fälle der Fassung 3 stehen seit dem Bau
@@ -610,9 +614,10 @@ ausdrücklich“).
 
 ## Fassung 3: Feld `leseklassen` und Schalter `ziel_oeffentlich` (Nachtrag 03.12.2026)
 
-**Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit drei optionalen Feldern
-der Admins; das dritte ist `herabstufen` (unten, Entscheid des Orchestrators, 04.12.2026). alt: „mit zwei optionalen Feldern
-der Admins.“ Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
+**Entscheidung: neue Fassung (Entscheid des Orchestrators E3, 03.12.2026).** Fassung 3 ist Fassung 2 mit vier optionalen Feldern
+der Admins; das dritte ist `herabstufen` (unten, Entscheid des Orchestrators, 04.12.2026), das vierte der Schalter
+`protokoll_pfad_voll` an einer Route (unten, Nachtrag 10.12.2026). alt: „mit drei optionalen Feldern der Admins“; davor „mit zwei
+optionalen Feldern der Admins.“ Jede Regel der Fassung 2 gilt unverändert, auch die Blöcke `mcp`, `harness` und `effort`. Eine Datei der Fassung 3 ohne
 diese Felder wirkt wie dieselbe Datei mit `fassung: 2`. In Fassung 1 und 2 ist jedes dieser Felder ein unbekannter Schlüssel
 (`einst.schluessel_unbekannt`). alt: „ohne beide Felder … sind beide Felder ein unbekannter Schlüssel“. Grund: Eine Leserin der Fassung 2 meldet für eine Datei mit Leseklassen `einst.fassung_unbekannt`, nie
 einen Formfehler, und sie gibt nie ohne die Leseklassen frei. Die Vorführdatei und das Erststart-Profil bleiben Fassung 2.
@@ -652,6 +657,41 @@ OPEN 17, 03.12.2026). Die Option `--oeffentlich` baut das Paket erst, wenn die F
 sie nicht, und der Schalter bleibt aus (fail closed; Entscheid zu Vertrag 8, OPEN 45). alt: „die Option baut das Paket“. Die Datei des
 Nutzers darf ihn nur ausschalten (E5).
 
+**Schalter `protokoll_pfad_voll`** (an einer Route, optional, Vorgabe `false`; Nachtrag 10.12.2026, Entscheid des Vertragsinhabers zu
+Vertrag 8 OPEN 26): Bei `true` reicht „Lauf starten“ (Vertrag 1) dem Modellweg einer Sitzung auf dieser Route die Option
+`--protokoll-pfad-voll` weiter (Vertrag 8, `rust/spec/modellweg/README.md`, Abschnitt 4). Das Feld `pfad` der Protokollzeile trägt dann
+den ganzen Pfad ohne Abfrage und ohne Fragment. Die Grenzen des Vertrags 8 bleiben: ein Segment außerhalb von `[A-Za-z0-9._~-]` als
+`*`, ein Pfad über 512 Zeichen als `*` (Vertrag 8, Abschnitt 8, Feld `pfad`).
+
+- **Fehlt das Feld oder ist es `false`, ändert sich nichts.** Der Modellweg schreibt dann höchstens zwei Segmente mit je höchstens
+  32 Zeichen. Jede bisherige Datei bleibt gültig; keine Erwartung eines bestehenden Falls ändert sich.
+- **Ort an der Route.** Gründe: Der Modellweg läuft je Sitzung für genau eine Route (`--route`), die Option gilt also ohnehin je Route.
+  Der Grund der Grenze (Vertrag 8: ein abgelehnter Pfad auf einem fremden Dienst trägt Namen von Organisation und Repo) trifft die
+  Routen verschieden; an der Route kann ein Admin den ganzen Pfad etwa nur für das eigene Gateway der lokalen Route einschalten. Der
+  Vergleich nach E5 geht schon Route für Route gegen `vorgabe.json`. Verworfen: ein Schalter auf oberster Ebene für alle Routen.
+- **Gültig an jeder Route, ohne eigenen Code.** Der Schalter wirkt in beiden Betriebsarten des Modellwegs. Eine lokale Route hat immer
+  einen Modellweg (Betriebsart `openai-lokal`). Ins Leere liefe der Schalter nur an einer Cloud-Route ohne Ziel mit `kopf-einsetzen`.
+  Eine solche Route startet aber nie: „Lauf starten“ endet vor dem Modellweg mit `lauf.zielliste` (Vertrag 1, Schritt 7a0, Exit 73).
+  Ein eigener Code wiederholte nur diese Regel. Fall: `gueltig-protokoll-pfad-voll-ohne-kopf`.
+- **Typ:** nur ein Wahrheitswert. Jeder andere Wert ist `einst.typ_falsch` (Stufe 6), auch `null`, `1`, `"ja"` und `"true"`.
+- **Fassung 3, keine Fassung 4.** Vorbild ist `herabstufen`: ein optionales Feld der Admins, und eine Datei der Fassung 3 ohne das
+  Feld wirkt unverändert. Eine Fassung 4 erreichte weder das Erststart-Profil noch die Vorführdatei (beide Fassung 2). In Fassung 1
+  und 2 ist das Feld ein unbekannter Schlüssel (`einst.schluessel_unbekannt`, Stufe 3), auch mit `false`. Eine Leserin der Fassung 3
+  ohne dieses Feld lehnt eine Datei mit dem Feld darum mit Stufe 3 ab, nie still mit ganzem Pfad.
+- **Wer ihn setzt:** nur root, in `vorgabe.json` und gleich in der Arbeitskopie, wie `ziel_oeffentlich`. Eine Option von
+  `werkbank-gateway` baut das Paket erst, wenn die Firma den ganzen Pfad braucht; bis dahin bleibt der Schalter aus. Die Datei des
+  Nutzers darf ihn nur ausschalten (E5): `true` gilt nur, wo `vorgabe.json` an derselben Route `true` sagt. **Fehlt der Schalter in
+  `vorgabe.json`, gilt `false`, auch wenn die Datei des Nutzers `true` sagt (fail closed).** Den Vergleich macht „Lauf starten“ in
+  Schritt 4b (Abschnitt „Vorgabe der Firma für die Netzziele“, Punkt „Werte der Admins“); dieser Vertrag prüft nur eine Datei und
+  kennt `vorgabe.json` nicht. Der Fall dazu gehört zu Vertrag 1 (OPEN 21).
+- **Lader:** Der Lader von `regelebenen` (`regelebenen::einstellungsdatei::schreiben`) liest die Datei mit diesem Crate und ändert an
+  einer Route nur die Netzziele der Telemetrie. Der Schalter geht also unverändert durch; der Lader setzt ihn nie.
+- Typisierte Sicht: `Route::protokoll_pfad_voll()` ist `true` nur, wenn die Datei `true` sagt; in Fassung 1 und 2 immer `false`.
+  Tests: `crates/einstellungen/tests/fassung3.rs` und der Unit-Test in `src/fassung3.rs`.
+- Fälle: `gueltig-protokoll-pfad-voll-*` (lokal, Cloud mit `kopf-einsetzen`, Cloud ohne, aus, zusammen mit `ziel_oeffentlich`),
+  `protokoll-pfad-voll-in-fassung-1`, `-in-fassung-2`, `-aus-in-fassung-2` (Stufe 3), `-null`, `-text`, `-zahl` und
+  `-typ-vor-oeffentlich` (Stufe 6), zusammen zwölf Fälle.
+
 **Feld `herabstufen`** (oberste Ebene, optional; Entscheid des Orchestrators, 04.12.2026, zu `regelebenen` OPEN 17): der wirksame
 Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katalog der Optionen) für die Person dieser Datei.
 
@@ -687,7 +727,7 @@ Wert der Option `optionen.herabstufen` (`rust/spec/regelebenen/README.md`, Katal
 - `einst.schluessel_unbekannt` (3): eines der Felder in Fassung 1 oder 2, ein unbekanntes Feld eines Eintrags oder von `herabstufen`.
 - `einst.schluessel_fehlt` (5): ein Feld eines Eintrags fehlt, oder `an` fehlt in `herabstufen`.
 - `einst.typ_falsch` (6): `herabstufen` kein Objekt oder `an` kein Wahrheitswert; `leseklassen` keine Liste (auch eine Karte Konto auf Klasse, Teilvertrag `datentor person` Abschnitt 10),
-  ein Eintrag kein Objekt, ein Feld kein Text, `ziel_oeffentlich` kein Wahrheitswert; jeweils auch `null`.
+  ein Eintrag kein Objekt, ein Feld kein Text, `ziel_oeffentlich` oder `protokoll_pfad_voll` kein Wahrheitswert; jeweils auch `null`.
 - `einst.anzahl` (8): mehr als 1024 Einträge.
 - `einst.kennung_form` (9): `wer` oder `klasse` ohne Kennungsform.
 - `einst.kennung_doppelt` (10): dasselbe Paar aus `ebene` und `wer`.
@@ -703,9 +743,11 @@ Neu stehen nach allen anderen Stufen:
   `einst.schluessel_fehlt` (die Netzziele fehlen), nicht mehr `einst.fassung_unbekannt`. alt: Fall `fassung-3` mit
   `einst.fassung_unbekannt`; er wird mit dem Bau durch `fassung-4` und `fassung-3-form-1` ersetzt.
 - Typisierte Sicht (Crate `einstellungen`, gebaut; alt: „mit dem Bau“): `Einstellungen::leseklassen()` gibt die Einträge in der Reihenfolge der Datei,
-  bei fehlendem Feld eine leere Liste; `Route::ziel_oeffentlich()` ist `true` nur, wenn die Datei `true` sagt.
+  bei fehlendem Feld eine leere Liste; `Route::ziel_oeffentlich()` und `Route::protokoll_pfad_voll()` sind `true` nur, wenn die Datei
+  `true` sagt.
 - Fälle: `faelle/` (`gueltig-fassung-3*`, `gueltig-leseklassen*`, `gueltig-ziel-oeffentlich*`, `fassung-*`, `leseklassen-*`,
-  `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle, dazu die sieben Fälle zu `herabstufen`. Das Crate besteht sie alle (`tests/faelle.rs`). alt: „`faelle-ausstehend/` … Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.“
+  `ziel-oeffentlich-*`, `pseudonym-vor-oeffentlich`), 41 Fälle, dazu die sieben Fälle zu `herabstufen` und die zwölf Fälle zu
+  `protokoll_pfad_voll` (Nachtrag 10.12.2026). Das Crate besteht sie alle (`tests/faelle.rs`). alt: „`faelle-ausstehend/` … Bis zum Bau prüft `pruefen.py` Paarung, Größe, JSON-Lesen und Schema.“
 
 ## Block `gate` (Nachtrag 04.12.2026, Entscheid des Orchestrators E1 zu G7)
 
@@ -869,7 +911,7 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
 
   | Wert | Quelle | Wer vergleicht vor dem Anwenden |
   |---|---|---|
-  | Routen, Netzziele, `eingeschraenktes_token`, `ziel_oeffentlich` | `vorgabe.json` | „Lauf starten“, Schritt 4b |
+  | Routen, Netzziele, `eingeschraenktes_token`, `ziel_oeffentlich`, `protokoll_pfad_voll` | `vorgabe.json` | „Lauf starten“, Schritt 4b (für `protokoll_pfad_voll` noch nicht gebaut, OPEN 21) |
   | `leseklassen` | Firmenvorgabe `/etc/werkbank/vorgabe/firmenvorgabe.json`, nach der Zuordnung Konto zu Pseudonym durch den Dienst | der Dienst, bevor er die Liste an datentor gibt |
   | `herabstufen` | wirksamer Wert von `optionen.herabstufen` aus den Ebenen von `regelebenen`, gelesen vom Lader | der Dienst, bevor er `tiefe` an datentor gibt (Abschnitt „Fassung 3“, Feld `herabstufen`) |
   | Block `effort`, Optionen des Pilots (`harness.copilot.werkzeuge_ohne_rueckfrage`, Ziel der Telemetrie) | Feld `werte` der Firmenvorgabe (Ebene `firma`), von „Lauf starten“ selbst gelesen; der Inhalt der Werkzeugliste zusätzlich aus `vorgabe.json` | „Lauf starten“, Schritt 4b (Punkt „Vergleich in Schritt 4b“ unten; noch nicht gebaut) |
@@ -890,6 +932,8 @@ ergänzen, eine Route in eine höhere Klasse heben oder das Ziel einer lokalen R
     `erststart.json`; `lauf/src/ziele/schnitt.rs` prüft nur die Teilmenge). Ohne diese Zeile hielte die Option nur der Lader beim
     Start des Dienstes (Entscheid des Orchestrators zu E5, 03.12.2026).
   - **`ziel_oeffentlich`:** `true` nur, wo `vorgabe.json` an derselben Route `true` sagt.
+  - **`protokoll_pfad_voll` (Nachtrag 10.12.2026):** `true` nur, wo `vorgabe.json` an derselben Route `true` sagt. Fehlt der Schalter
+    dort, gilt `false`, auch wenn die Datei des Nutzers `true` sagt (fail closed).
   - **`leseklassen`:** Jeder Eintrag `nutzer` der Quelle steht auch in der Datei des Nutzers, mit derselben oder einer niedrigeren
     Klasse; ihn zu streichen hieße, die Person auf ihre Gruppen zurückzustufen, und das kann sie heben. Jeder Eintrag der Datei des
     Nutzers steht in der Quelle mit demselben Paar aus `ebene` und `wer` und einer Klasse, die nicht niedriger liegt. Ein Eintrag
@@ -998,7 +1042,7 @@ sie unverändert an die Ansicht durch.
 |---|---|---|---|
 | 1 | `einst.zu_gross` | mehr als 65536 Byte | `Einstellungsdatei zu gross` |
 | 2 | `einst.json_ungueltig` | kein UTF-8, BOM, Syntaxfehler, doppelter Schlüssel in einem Objekt, oberste Ebene kein Objekt, Text nach dem Objekt, mehr als 127 Verschachtelungsebenen | `kein gueltiges JSON` |
-| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route; in Fassung 1 und 2 auch `leseklassen` und `ziel_oeffentlich`) | `unbekannter Schluessel` |
+| 3 | `einst.schluessel_unbekannt` | ein Schlüssel außerhalb der Form der Bezugsfassung, auf jeder Ebene (in Fassung 1 auch `ziel`, `modell` und `netzziele` einer Route; in Fassung 1 und 2 auch `leseklassen`, `ziel_oeffentlich` und `protokoll_pfad_voll`; alt: „`leseklassen` und `ziel_oeffentlich`“) | `unbekannter Schluessel` |
 | 4 | `einst.route_ohne_klasse` | eine Route ohne `klasse` oder mit `klasse: null` | `Route ohne Klasse` |
 | 5 | `einst.schluessel_fehlt` | ein Pflichtschlüssel der Bezugsfassung fehlt (in beiden Fassungen `fassung`, `klassen`, `routen`, `kunden`, `kundendaten_an_cloud`, dazu `vorgabe` und `freigaben` darin, `route` und `kunde` einer Freigabe, `schluessel` und `art` einer Route, `schluessel` eines Kunden; in Fassung 2 `netzziele` einer Route, `host`, `port` oder `zugriff` eines Netzziels, `methode` oder `pfad` eines Pfadeintrags; `ziel` und `modell` der lokalen Route siehe Stufe 18) | `Pflichtfeld fehlt` |
 | 6 | `einst.typ_falsch` | falscher JSON-Typ (etwa `fassung` als Text oder `1.0`, `kundendaten_an_cloud` als Text, `ziel` oder `modell` kein Text, `schluessel` kein Wahrheitswert, `port` kein Zahlwort einer Ganzzahl) | `falscher Typ` |
@@ -1226,6 +1270,12 @@ python3 -I rust/spec/einstellungen/bau-faelle.py            # Fälle neu erzeuge
     zeigt, und die Hosts der Zielrepos des Export-Tors bleiben per `verbinden` erreichbar. Grund für den Aufschub: Die Grenze ist die
     Netzgrenze (E5); eine Liste von Namen bleibt Bequemlichkeit. Empfehlung: `verbinden` nur mit einer Erlaubnisliste des Admins oder
     gar nicht neben Kundendaten; Entscheidung beim Vertragsinhaber.
+21. **Schalter `protokoll_pfad_voll` in „Lauf starten“ (Nachtrag 10.12.2026; Vertrag 8 OPEN 26).** Dieser Vertrag legt Feld, Form und
+    Regel fest (Abschnitt „Fassung 3“). Offen in Vertrag 1 (`rust/spec/start/README.md`) sind zwei Teile: „Lauf starten“ vergleicht
+    den Schalter in Schritt 4b mit `vorgabe.json` (`true` nur, wo die Vorgabe an derselben Route `true` sagt; fehlt er dort, gilt
+    `false`; sonst `lauf.vorgabe_admin_erweitert`), und es reicht `true` als `--protokoll-pfad-voll` an den Modellweg weiter. Beides
+    ist nicht gebaut. Bis dahin reicht „Lauf starten“ die Option nie weiter, und der Modellweg schreibt den begrenzten Pfad (fail
+    closed). Offen im Paketvertrag: eine Option von `werkbank-gateway`, die den Schalter in `vorgabe.json` setzt.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

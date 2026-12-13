@@ -152,7 +152,7 @@ Die Nutzlast von `Raster` ist dieselbe, die der Browser später über WebSocket 
 ## 6. Fall und Ergebnis des Prüfclients (DI10)
 
 Der **Prüfclient** (`pruefclient.py`, Python 3 mit Standardbibliothek; Dekoder ist `referenz/ra_ref.py`, die Referenz des anderen Vertrags, nie ein Mutant) liest einen Fall, schreibt die Startdatei, startet `DI_BIN`, spricht als ein oder mehrere Betrachter über den Socket und schreibt **eine** JSON-Zeile.
-Umgebung: `DI_BIN` (Pflicht), `DI_TMP` (Ordner für die Wegwerf-Ordner, Vorgabe `/tmp`; der Socket-Pfad bleibt unter 100 Byte), `DI_REF_DIR` (Ordner mit `ra_ref.py`). Er gibt `REF_GEGENPROBE` nur an den Dienst weiter. Exit 0: Ergebnis geschrieben; 2: Fall ungültig; 3: Umgebung falsch (kein `DI_BIN`, kein `lsof`).
+Umgebung: `DI_BIN` (Pflicht), `DI_TMP` (Ordner für die Wegwerf-Ordner, Vorgabe `/tmp`; der Socket-Pfad bleibt unter 100 Byte), `DI_REF_DIR` (Ordner mit `ra_ref.py`). Unter Windows setzt der Prüfclient `SystemRoot` in `lauf.env` und `kind.env` der Startdatei aus seiner eigenen Umgebung, auch über einen Wert des Falls (Pflicht, Abschnitt 21g). Er gibt `REF_GEGENPROBE` nur an den Dienst weiter. Exit 0: Ergebnis geschrieben; 2: Fall ungültig; 3: Umgebung falsch (kein `DI_BIN`, kein `lsof`).
 
 ```json
 {"name": "…", "regeln": ["DI3"], "datensatz": "A", "beschreibung": "…",
@@ -316,9 +316,9 @@ Die Brücke (`rust/spec/bruecke/`) ist der Gegenstand des Vertrags `bruecke`; si
    6. **Kind:** in einer neuen PTY der Größe `lauf.groesse`, eigene Sitzung, die PTY als Steuerterminal, mit **`argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, <pfad der start.json>]`** (genau vier Einträge, beide Pfade absolut; Abschnitt 18; mit `lauf.gate_kanal` `true` und angelegtem `gate.sock` sechs Einträge, beim Worker sieben, nach Abschnitt 22 Punkt 3, Nachtrag 10.12.2026, alt: „sechs Einträge nach Abschnitt 22 Punkt 3“; Nachtrag 22.11.2026, vorher `[lauf.programm, <pfad der start.json>]`, genau zwei Einträge), der Umgebung **genau `lauf.env`** (nichts sonst), dem Arbeitsverzeichnis **`/`**. Lässt es sich nicht starten
       (Programm fehlt, nicht ausführbar): `Ablehnung programm_nicht_startbar`, der Unterordner wird entfernt, keine Nummer verbraucht.
    7. **Antwort:** Alle Betrachter bekommen die neue `Sitzungsliste` (Punkt 5); **danach** bekommt nur der Absender die Nachricht `Gestartet {"sitzung": "<kennung>"}` (Rahmen Art 6). Für jeden schon verbundenen Betrachter hat der Dienst vorher `Verbinden` an den neuen Kern gegeben.
-   Die Gründe sind **feste Wörter**: `start_pruefung` (Stufen 1 bis 17 der Prüfstelle `start`, Punkt 4), `start_form` (nur die Form des **Ereignisses** `Starten`: kein `start`, ein fremder Schlüssel, ohne `lauf`), `einst_unlesbar`, `zu_viele_sitzungen`, `nummern_erschoepft`, `start_ordner`, `programm_nicht_startbar`, `meldung_kanal` (nur der Bau, Abschnitt 18). `Ablehnung` ist der Rahmen 0x07, nur an den Sender (DI3). **Jede Ablehnung von `Starten` trägt (Nachtrag 20.11.2026) `grund`, `code` und `text`:**
+   Die Gründe sind **feste Wörter**: `start_pruefung` (Stufen 1 bis 17 der Prüfstelle `start`, Punkt 4), `start_form` (nur die Form des **Ereignisses** `Starten`: kein `start`, ein fremder Schlüssel, ohne `lauf`), `einst_unlesbar`, `zu_viele_sitzungen`, `nummern_erschoepft`, `start_ordner`, `programm_nicht_startbar`, `meldung_kanal` (nur der Bau, Abschnitt 18), `dienst.systemroot` (nur unter Windows, Abschnitt 21g). `Ablehnung` ist der Rahmen 0x07, nur an den Sender (DI3). **Jede Ablehnung von `Starten` trägt (Nachtrag 20.11.2026) `grund`, `code` und `text`:**
    `{"grund": "<wort>", "code": "<wort>", "text": "<fester Text>"}`. In der Referenz sind `code` und `grund` für die Gründe des Dienstes dasselbe Wort; bei `start_pruefung` ist `code` der Code der Stufe (`start.<code>`) und `text` der feste Text der Stufe aus the maintainers Vertrag 1, **unverändert** (Nachtrag; vorher stand der Code auch in `grund`). Die Texte der Referenz: `start_form` „Start hat falsche Form“, `einst_unlesbar` „Einstellungsdatei nicht lesbar“,
-   `zu_viele_sitzungen` „Zu viele Sitzungen“, `nummern_erschoepft` „Keine Sitzungsnummer frei“, `start_ordner` „Ordner der Sitzung nicht anlegbar“, `programm_nicht_startbar` „Programm nicht startbar“, `meldung_kanal` „Meldekanal der Sitzung nicht anlegbar“ (nur der Bau). Die Brücke gibt `code` und `text` unverändert an die Seite (Vertrag `bruecke`). Die Ablehnungen des Kerns und die übrigen des Dienstes (`Beenden`, Routing) tragen nur `grund`.
+   `zu_viele_sitzungen` „Zu viele Sitzungen“, `nummern_erschoepft` „Keine Sitzungsnummer frei“, `start_ordner` „Ordner der Sitzung nicht anlegbar“, `programm_nicht_startbar` „Programm nicht startbar“, `meldung_kanal` „Meldekanal der Sitzung nicht anlegbar“ (nur der Bau), `dienst.systemroot` „SystemRoot fehlt oder weicht ab“ (nur unter Windows, Abschnitt 21g). Die Brücke gibt `code` und `text` unverändert an die Seite (Vertrag `bruecke`). Die Ablehnungen des Kerns und die übrigen des Dienstes (`Beenden`, Routing) tragen nur `grund`.
 4. **Prüfstelle `start` (Nachträge; gebaut im Nachtrag).** Der Dienst ruft **vor dem Start des Kindes** an der einen Stelle (`start_form`, Punkt 3.1) `start::lesen_anfrage` und nach dem Lesen der Einstellungen (Punkt 3.2) `start::pruefen(start, einstellungen)`; die Einstellungen liest er mit `einstellungen::lesen` aus `lauf.einstellungen`.
    Bei einem Fehler schickt er `Ablehnung {"grund": "start_pruefung", "code": "start.<code>", "text": "<fester Text>"}`: Code und Text sind die der Prüfstelle, **unverändert**, der Dienst führt keine eigene Liste; dann startet kein Kind. Die Datei `start.json` schreibt er mit `start::schreiben` (Startdatei = Anfrage mit eingesetztem `sitzung`, in der Form von Vertrag 1); das Startprogramm prüft danach noch einmal (zweite Linie).
    Der Pfad der Einstellungsdatei und der Pfad der Startdatei kommen **nie** aus der Anfrage der Ansicht (`start.schluessel_unbekannt` ist die Antwort der Prüfstelle).
@@ -904,7 +904,7 @@ Anlass (gemessen, 21.11.2026): `bwrap` 0.12.0 setzt das Todessignal seines inner
 Anlass (Befund B24, Vertrag `start`, OPEN 3): Der Dienst konnte die Codes 64 bis 78 von `werkbank-lauf` nicht vom Code des Harness unterscheiden. Die Form ist abgestimmt, das Projekt baut die Seite von `lauf`. Ein vererbter Deskriptor geht nicht: Der Träger (`portable-pty` 0.9.0) schließt im Kind vor dem `exec` jeden Deskriptor über 2, und ein eigenes `pre_exec` brauchte `unsafe`. Darum meldet `lauf` über einen Socket, den es über einen Pfad erreicht. Die Regeln stehen im Modul `rust/crates/dienst/src/meldung.rs` und in dessen Anbindung (`sitzung.rs`, `dienst.rs`). Sie gelten nur für Sitzungen aus `Starten` (DI12); die Sitzung aus `kind` hat keinen Meldekanal und ihr Kind bekommt keine Option.
 
 1. **Kanal.** Vor dem Start des Kindes legt der Dienst im Ordner der Sitzung (`<socket.ordner>/<kennung>`, DI12 Punkt 3.5) einen Unix-Stream-Socket **`meldung.sock`** an: gebunden, Modus **genau 0600** (gesetzt zwischen `bind` und `listen`, so dass niemand mit einem anderen Modus verbinden kann), nicht blockierend, `listen`. Nachtrag 23.11.2026 (Befund N3): Der Modus wird am Namen selbst gesetzt, ohne einem Link zu folgen. Unter Linux öffnet der Dienst den Namen mit `O_PATH | O_NOFOLLOW`, verlangt einen Socket und setzt den Modus über `/proc/self/fd/<n>`; anderswo setzt er ihn mit `fchmodat(…, AT_SYMLINK_NOFOLLOW)`. Danach prüft er mit `lstat`, dass der Name ein Socket mit Modus 0600 ist. Sonst lehnt er den Start mit `meldung_kanal` ab; das Ziel eines Links bleibt unverändert. Ist der Pfad länger als **100 Byte** (die Grenze von DI1 für den Socket des Dienstes, die `sun_path` des Mac), oder lässt sich der Socket aus einem anderen Grund nicht anlegen, **lehnt der Dienst den Start ab**: `Ablehnung meldung_kanal`, `code` ebenso, `text` „Meldekanal der Sitzung nicht anlegbar“. Der Unterordner wird entfernt, das Programm nicht gestartet, keine Nummer verbraucht (fail closed). Der Dienst entfernt den Socket am Ende der Sitzung mit deren Ordner, wie bisher durch Deskriptoren (DI12 Punkt 12, `loeschen.rs`), und löscht nichts über einen Pfad.
-2. **Aufruf.** Das Kind der Sitzung bekommt `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, <pfad der start.json>]` (genau vier Einträge, beide Pfade absolut), sonst unverändert: die Umgebung genau `lauf.env`, das Arbeitsverzeichnis `/` (DI12 Punkt 3.6). Vorher war `argv = [lauf.programm, <pfad der start.json>]` (genau zwei Einträge). Ein `lauf`, das die Option nicht bekommt, verhält sich wie bisher (Sache von `lauf`).
+2. **Aufruf.** Das Kind der Sitzung bekommt `argv = [lauf.programm, "--meldung", <pfad von meldung.sock>, <pfad der start.json>]` (genau vier Einträge, beide Pfade absolut), sonst unverändert: die Umgebung genau `lauf.env`, das Arbeitsverzeichnis `/` (DI12 Punkt 3.6). Vorher war `argv = [lauf.programm, <pfad der start.json>]` (genau zwei Einträge). Ein `lauf`, das die Option nicht bekommt, verhält sich wie bisher (Sache von `lauf`). Nachtrag 12.12.2026 (Befund in der Windows-VM: `lauf` endete mit dem Code 64, `lauf.aufruf`, weil beide Pfade ohne Laufwerk kamen): **Unter Windows heißt absolut: mit dem Laufwerk des Arbeitsordners des Dienstes.** Der Dienst bildet beide Pfade aus `socket.ordner` in der Form `/…` (Abschnitt 21 Punkt 10) und gibt sie `lauf` so, wie Windows sie liest, auf dem Laufwerk des Arbeitsordners (`/t/k/o\s-1\meldung.sock` wird `C:\t\k\o\s-1\meldung.sock`; `std::path::absolute`, `sys::lauf_pfad` in `src/sys/windows.rs`). `lauf.programm` bleibt in der Form der Startdatei: Es ist das Programm des Starts, `lauf` liest es nicht als Argument. Unter Linux und macOS ändert sich nichts. alt: Unter Windows gingen die beiden Pfade in der Form der Startdatei an `lauf`.
 3. **Annahme.** Der Dienst nimmt **genau eine** Verbindung an, in jeder Runde seiner Schleife und ohne zu blockieren. Er prüft die Gegenseite: **dieselbe uid wie der Dienst und die pid des eigenen Kindes dieser Sitzung**; die pid ist die des Prozesses, der `connect` aufrief. Unter Linux mit `SO_PEERCRED` (`rustix::net::sockopt::socket_peercred`, Merkmal `net` war schon da, kein `unsafe`). Unter macOS (23.11.2026) mit `nix` 0.28.0, Merkmal `socket`, nur unter macOS: `getsockopt` mit `LocalPeerCred` (`LOCAL_PEERCRED`, die effektive uid) und `LocalPeerPid` (`LOCAL_PEERPID`, die pid); das `unsafe` liegt in `nix`, der Dienst hat keines. Scheitert die uid, schließt der Dienst die Verbindung. Hat die Gegenseite ihr Ende vor dem `accept` schon geschlossen, antwortet macOS bei der pid mit `ENOTCONN` (gemessen, macOS 26.5.1); dann entscheidet allein die uid, damit eine Zeile kurz vor dem Ende von `lauf` nicht verloren geht (Punkt 5). Jeder andere Fehler der pid schließt die Verbindung. **Jede andere Verbindung schließt der Dienst sofort und liest nichts von ihr;** die erste Verbindung, die die Prüfung besteht, wird die eine, danach schließt der Dienst den Hörer, so dass eine weitere Verbindung am Socket scheitert (`ECONNREFUSED`).
 4. **Zeile.** Der Dienst liest **höchstens 128 Byte** und blockiert nie. Gültig ist nur `<code> <grund>\n`: `code` eine ganze Zahl von 1 bis 255 in einfacher Dezimalform (nur Ziffern, kein Vorzeichen, keine führende Null), genau ein Leerzeichen, `grund` aus `[a-z0-9_.]` mit 1 bis 64 Zeichen, genau ein `\n`, **nichts danach**. Alles andere ist ungültig: kein Zeilenende in 128 Byte, eine unvollständige Zeile, Daten nach der Zeile, eine andere Form (auch `\r\n`, zwei Leerzeichen, ein Code 0 oder 256, ein `grund` mit Großbuchstaben, Bindestrich oder 65 Zeichen).
 5. **Auswertung beim Kindende.** Beim Ende des Kindes (`Kindende`, DI8) **liest der Dienst den Socket zuerst leer** (nimmt an, was wartet, und liest) **und wertet erst dann das Ende aus.** So geht eine Zeile, die `lauf` kurz vor seinem Ende schreibt, nicht verloren. Vier Ausgänge:
@@ -938,6 +938,32 @@ Anlass: `lauf` meldet nach einem gelungenen `exec` des Trampolins in den Starter
    - `anfordern_frei_ohne_stelle`: Der Dienst antwortet auf eine gültige Anforderung `frei <kennung>` statt `abgelehnt stelle_nicht_erreichbar`.
    - `zweite_anforderung_offen`: Der Dienst prüft nicht, ob eine Anforderung offen ist, und lehnt eine zweite nie mit `anfordern_offen` ab.
    - `zeile_ohne_grenze_nach_laeuft`: Der Dienst begrenzt eine Zeile nach `laeuft` nicht auf 256 Byte.
+
+### Nachtrag 11.12.2026: Quittung der Meldezeile (Entscheid des Orchestrators, 11.12.2026, Weg b)
+
+Anlass: Unter Windows kann `lauf` nach dem Senden einer Fehlerzeile enden, bevor der Dienst sie gelesen hat. `lauf` wartet darum auf dem Fehlerweg auf eine Quittung des Dienstes. Der Nachtrag ist bindend für `dienst` und `lauf`. Die Regeln des Dienstes stehen in `rust/crates/dienst/src/meldung.rs` (`Meldeweg::quittieren`, `QUITTUNG`). Punkt 3 (Annahme und Prüfung der Gegenseite), Punkt 4 (Form der Zeile) und Punkt 5 (Auswertung beim Kindende) bleiben unverändert.
+
+1. **Wann.** Der Dienst liest auf der Meldeverbindung eine vollständige Zeile `<code> <grund>\n`, die die Form von Punkt 4 genau erfüllt (Zeile gültig), als erste und einzige Zeile vor `laeuft\n`. Danach schreibt er einmal die Quittung. Auf `laeuft\n`, auf eine ungültige oder unvollständige Zeile und nach `laeuft\n` schreibt er keine Quittung. Der Dienst erkennt die gültige Zeile während des Laufs, in jeder Runde seiner Schleife nach dem Lesen, nicht erst beim Kindende.
+2. **Bytes.** Die Quittung sind genau die 9 Byte `quittung\n` (ASCII, ohne weitere Daten). `lauf` wertet nur genau diese 9 Byte als Quittung. Alles andere gilt als keine Quittung: andere Byte, weniger, mehr oder das Ende der Verbindung.
+3. **Dienst.** Kann der Dienst die Quittung nicht schreiben (Verbindung zu, Gegenseite weg, `EPIPE`), ist das kein Fehler des Dienstes. Die Wertung der Zeile bleibt unverändert, und die Verbindung bleibt, wie sie ist. Er schreibt ohne zu blockieren, im bestehenden Schreibweg (`geschrieben_als`). Ist der Puffer der Gegenseite voll, schreibt er den Rest in den folgenden Runden. Unter Unix beendet `EPIPE` den Dienst nicht: Die Laufzeit von Rust setzt `SIGPIPE` vor `main` auf „ignorieren“, und der Schreibfehler kommt als Fehler zurück (`Geschrieben::Ende`). Der Test `epipe_bei_der_quittung_ist_kein_fehler` belegt das unter Linux.
+4. **`lauf`.** Nach dem Senden einer Fehlerzeile wartet `lauf` auf die Quittung, höchstens `QUITTUNG_FRIST` = 5 s (Konstante). Mit Quittung, Ende der Verbindung oder nach der Frist endet `lauf` mit demselben Code wie heute. Die Frist gilt nur für den Fehlerweg. Nach `laeuft\n` wartet `lauf` nie auf eine Quittung.
+5. **Plattformen.** Das Protokoll ist auf allen Plattformen dasselbe (Linux, macOS, Windows). Unter Unix ändert sich nur, dass `lauf` auf dem Fehlerweg bis zur Quittung wartet. Die Prüfung der Gegenseite bleibt, wie sie ist. Ein alter Dienst ohne Quittung verlängert den Fehlerweg von `lauf` um höchstens 5 s.
+6. **Gegenseite.** Die Prüfung der Gegenseite wird nicht gelockert. Unter Windows kommt die Zeile an, weil `lauf` beim `accept` noch lebt.
+7. **Fälle** (je Seite mit Gegenprobe):
+   - `lauf` endet mit 66 vor dem Kind, die Meldung kommt an, `lauf_endete_vor_dem_kind` ist `true`. Gegenprobe: Ohne Warten ist der Fall unter Windows rot.
+   - Dienst ohne Quittung: `lauf` endet nach der Frist mit demselben Code.
+   - Falsche Byte: keine Quittung.
+   - Gültige Zeile: genau eine Quittung. Ungültige Zeile und `laeuft`: keine.
+8. **Prüfmittel des Dienstes.** Einheitstests in `rust/crates/dienst/src/meldung.rs`:
+   - Im Modul `quittung_tests`, über ein verbundenes Paar und auf allen drei Systemen, unter Windows im VM-Satz:
+     - `eine_gueltige_zeile_bekommt_genau_eine_quittung`: genau 9 Byte, über 100 Runden nur einmal, die Wertung bleibt der gemeldete Code.
+     - `keine_quittung_ohne_gueltige_zeile`: `laeuft`, ein Großbuchstabe im `grund`, Code 0, eine Code-Zeile mit `laeuft` danach und eine Zeile ohne LF bekommen keine Quittung. Gegenprobe auf demselben Weg: Nach `laeuft` kommt die Antwort auf eine Anforderung an.
+     - `eine_geschlossene_gegenseite_aendert_die_wertung_nicht`: Die Wertung bleibt dieselbe wie ohne Quittung.
+   - Unter Linux `epipe_bei_der_quittung_ist_kein_fehler`: Die Gegenseite hat ihre Leseseite geschlossen. Der Prozess lebt weiter, die Verbindung bleibt, und die Wertung ist der gemeldete Code.
+9. **Grenzen des Wartens von `lauf`.**
+   - Nach genau 9 Byte endet das Warten von `lauf` sofort. Ein zehntes Byte zählt nur, wenn es in derselben Lesung kommt.
+   - Unter Linux wartet nach der Übergabe der Halteprozess, nicht der Hauptprozess (`rust/spec/start`).
+   - Unter Windows ist die Frist von 5 s zugleich das Fenster für `accept`. Nimmt der Dienst später an, geht die Zeile wie heute verloren (fail closed).
 
 ## 19. Nachtrag P25: Kennung und Rasternummer getrennt (23.11.2026; Projektentscheid, 23.11.2026)
 
@@ -981,7 +1007,7 @@ Stand des Baus: abgenommen 25.11.2026. `wb-dienst` läuft unter Windows 11 (Buil
 3. **DI2 mit Zugriffslisten.** Der Ordner (Punkte 1 bis 3): ein Ordner, kein Reparse-Punkt (kein Link, keine Junction), Besitzer ist der eigene Benutzer (SID), die Liste ist geschützt (kein geerbter Eintrag), und jeder erlaubende Eintrag nennt den eigenen Benutzer oder `SYSTEM`; ein verbietender Eintrag stört nicht. Das ist die Entsprechung von 0700 (`SYSTEM` entspricht `root`). Die Prüfung läuft am geöffneten Griff; der Dienst hält den Ordner ohne `FILE_SHARE_DELETE` offen bis zum Ende, niemand kann ihn umbenennen, verschieben oder löschen. Der Socket-Pfad (Punkt 4) darf nicht bestehen. Der Eintrag des Sockets (Punkt 5) bekommt den eigenen Benutzer als Besitzer und eine geschützte Liste mit genau einem Eintrag, voller Zugriff für den eigenen Benutzer (Entsprechung von 0600); der Dienst liest sie zurück und beendet sich sonst mit Code 1. Punkt 6 gilt unverändert: kein TCP, kein UDP.
 4. **Abweichungen von DI2 unter Windows.** (a) Ein Prozess mit erhöhtem Administrator-Token und `SeBackupPrivilege` oder `SeRestorePrivilege` verbindet sich trotz der Liste (gemessen); das entspricht `root` unter Unix. (b) Ein erhöhter Prozess legt Ordner mit dem Besitzer `Administrators` an; der Dienst lehnt einen solchen Ordner mit Code 3 ab, bis der Besitzer der eigene Benutzer ist. (c) Unter `loeschen_windows.rs` geht das Entfernen über den Pfad unter dem gehaltenen Ordner, nicht über `openat`; `std::fs::remove_dir_all` folgt keinem Link und keiner Junction.
 5. **Signale.** SIGTERM und SIGINT sind unter Windows die Konsolenereignisse `CTRL_BREAK_EVENT` und `CTRL_C_EVENT` (über `signal-hook`, sichere Schnittstelle). Der Aufrufer startet den Dienst in einer eigenen Prozessgruppe (`CREATE_NEW_PROCESS_GROUP`) an derselben Konsole und schickt `CTRL_BREAK_EVENT`; das Ende ist dann wie in Abschnitt 2 (Socket weg, Kind beendet, Code 0). `TerminateProcess` lässt sich nicht abfangen und entspricht SIGKILL: Der Eintrag des Sockets bleibt, der nächste Start lehnt ihn nach DI2 Punkt 4 ab.
-6. **Kind (DI8).** Das Kind läuft in einer Pseudokonsole (`ConPTY`, über `traeger`). `portable-pty` setzt `SHELL` nur unter Unix, und der Träger leert die Umgebung; darum startet das Programm unter Windows direkt, ohne die Hülle `--exec`, und die Umgebung ist genau `kind.env`. Ein Programm braucht unter Windows kein Ausführungsbit, jede Datei gilt als Programm. Es gibt kein SIGHUP und kein SIGKILL: `Beenden` (DI12 Punkt 6) schickt nichts; das Kind endet, wenn der Dienst die Pseudokonsole schließt (Sitzungsende, Dienstende). Ein Kind, das trotz geschlossener Pseudokonsole weiterläuft, beendet der Dienst nicht (offen, Job-Objekt).
+6. **Kind (DI8).** Das Kind läuft in einer Pseudokonsole (`ConPTY`, über `traeger`). `portable-pty` setzt `SHELL` nur unter Unix, und der Träger leert die Umgebung; darum startet das Programm unter Windows direkt, ohne die Hülle `--exec`, und die Umgebung ist genau `kind.env`. `kind.env` und `lauf.env` müssen unter Windows `SystemRoot` nennen (Abschnitt 21g); der Dienst setzt nichts ein. Ein Programm braucht unter Windows kein Ausführungsbit, jede Datei gilt als Programm. Es gibt kein SIGHUP und kein SIGKILL: `Beenden` (DI12 Punkt 6) schickt nichts; das Kind endet, wenn der Dienst die Pseudokonsole schließt (Sitzungsende, Dienstende). Ein Kind, das trotz geschlossener Pseudokonsole weiterläuft, beendet der Dienst nicht (offen, Job-Objekt).
 7. **Kernabbild (Abschnitt 16).** `kernabbild` hat unter Windows keine Abschirmung; der Dienst startet ohne sie. Das ist eine Abweichung von Abschnitt 16 (dort Code 5) und braucht eine Entscheidung. **Nachtrag 01.12.2026:** alt; es gilt Abschnitt 16 Punkt 10 (Ausschluss aus Windows Error Reporting, sonst Exitcode 5).
 8. **Subreaper und Waisen (Abschnitt 17), Signale ans Ende einer Sitzung (DI12 Punkt 12).** Wie unter macOS: kein Subreaper, kein Signal; die Dateien der Sitzung werden trotzdem entfernt. Eine PID-Datei liest der Dienst unter Windows nicht (ohne Gerät und Inode in `std` gibt es keinen Beleg, dass die geöffnete Datei die geprüfte ist).
 9. **`lauf` (DI12, Abschnitte 18 bis 20).** Die Sitzungsordner `<kennung>` und `start.json` entstehen neu mit der geschützten Liste des eigenen Benutzers (0700, 0600). Der Socket `meldung.sock` hat dieselbe Liste wie der Socket des Dienstes; die Gegenseite muss der Prozess des Kindes sein (`SIO_AF_UNIX_GETPEERPID`), den Benutzer prüft die Liste. Die Marker-Datei prüft Ordner und Datei über die Listen mit denselben Gründen wie unter Unix. Eine alte Zielliste (DI12 Punkt 15a) entfernt der Dienst nur, wenn Ordner und Datei dem eigenen Benutzer gehören und ihre Listen geschützt sind.
@@ -1238,6 +1264,20 @@ Anlass: eine Sicherheitsprüfung der Verträge und des Baus unter Windows. Unter
 4. **Verengter Eintrag des AppContainers im Token (Befund H2, Entscheid des Orchestrators, 01.12.2026).** Vor `lauf_start`, nach dem Eintrag `TOKEN_QUERY` des Plattformdienstes und der Vorgabe-Zugriffsliste (21a Punkt 8), setzt der Starter den Eintrag der AppContainer-SID in der Zugriffsliste des Agenten-Tokens auf genau `TOKEN_QUERY | TOKEN_QUERY_SOURCE | READ_CONTROL` (`0x20018`, `SET_ACCESS`, `token_verengen` in `src/sys/windows.rs`); jeder andere Eintrag bleibt. Der Starter liest die Liste zurück; sie muss genau einen erlaubenden Eintrag für die AppContainer-SID mit genau dieser Maske tragen (`token_eng_gut`). Scheitert ein Aufruf oder stimmt die Liste nicht, beendet der Starter den Agenten und endet mit 69 und `lauf.einschluss_fehlt: Einschluss nicht verfuegbar` (fail closed). Pflicht im ausgelieferten Bau; alt: nur der Prüfbau-Schalter `token_eng`. Prüfbau-Schalter `ohne_token_eng` (Gegenprobe: die Liste bleibt, wie Windows sie setzt). Fall des Baus (Windows): `der_token_des_agenten_gibt_dem_container_nur_lesen` mit der Gegenprobe „alle Token-Rechte `0xf01ff` für den AppContainer“ (gemessene Liste ohne Verengung). Messung (Windows-VM, 01.12.2026, VM-Test `vm_h2_token_des_agenten` mit der Verengung im Test): Mit der Verengung öffnet der Agent sein Token weder mit `WRITE_DAC` noch mit `WRITE_OWNER` noch mit `TOKEN_ADJUST_DEFAULT` (je Fehler 5) und entfernt den Eintrag der Vorgabe nicht; ohne sie gelingt beides. pi 1.7.0 und opencode 2.3.2 starten im Einschluss mit der Verengung (`--version`, Code 0, gemessen). Nicht gemessen: copilot mit der Verengung; der nächste VM-Block, in dem copilot läuft, startet ihn mit ihr. Der Weg des ausgelieferten Starters mit der Pflicht ist in der VM nicht gemessen.
 
 5. **Capability je Lauf (Fund F1 (c), Entscheid des Orchestrators, 01.12.2026).** Der Starter gibt dem Agenten neben `werkbankEinschluss` die Capability seines Laufs `werkbankLauf.<Nutzer-SID>.<sitzung>` (`lauf_name`, `lauf_teile` in `src/sys/windows.rs`). In der Vorgabe-Zugriffsliste des Agenten-Tokens (21a Punkt 8) ersetzt ein Eintrag `GENERIC_ALL` für diese Capability den Eintrag der AppContainer-SID; der Eintrag `0x1000` für den Plattformdienst bleibt (`vorgabe_setzen`, Rücklesen in `vorgabe_gut`). Die Rückleseprüfung des Tokens (Punkt 4, Fund F3) lehnt jeden Eintrag für `S-1-15-2-1`, `S-1-15-2-2`, `werkbankEinschluss` und die Lauf-Capability ab. Scheitert ein Schritt, endet der Starter mit 69 (fail closed). Prüfbau-Schalter `ohne_lauf_faehigkeit` (Gegenprobe: das Token trägt die Lauf-Capability nicht). Fall des Baus: `die_vorgabe_des_agenten_traegt_den_dienst`; VM-Test `vm_f1_lauf2_oeffnet_faden_und_kind_von_lauf1`. Gegenstück: Vertrag `windows-einschluss`, Nachtrag „Capability je Lauf“. Gemessen 01.12.2026 (Windows-VM, Standardkonto): Lauf 2 öffnet Faden und Kind von Lauf 1 mit keiner von sieben Masken (je Fehler 5); Lauf 1 verwaltet sein Kind; das Kind öffnet die Pipe seines Elternprozesses unter `LOCAL\`; ohne die Lauf-Capability im Token ist das Kind nicht verwaltbar; mit der alten Vorgabe öffnet Lauf 2 beide. Die Grenze aus Punkt 1 gilt damit nicht mehr für Fäden und Kinder.
+
+### 21g. Nachtrag 12.12.2026: `SystemRoot` in `lauf.env` und `kind.env` (Entscheid des Orchestrators, 12.12.2026)
+
+Stand: Entscheid des Orchestrators, 12.12.2026; gebaut, in der Windows-VM noch nicht gemessen. Unter Linux und macOS ändert sich nichts.
+
+1. **Regel.** Unter Windows müssen `lauf.env` und `kind.env` den Namen `SystemRoot` enthalten. Sein Wert ist der Windows-Ordner des Systems (`GetSystemWindowsDirectoryW`). Verglichen wird ohne Groß/Klein und ohne einen `\` oder `/` am Ende. Der Name zählt ohne Groß/Klein; zwei Namen, die sich nur darin unterscheiden, sind ungültig, denn das System nähme einen davon. Ein leerer Wert, ein anderer Ordner oder derselbe Name auf einem anderen Laufwerk sind ungültig. Lässt sich der Ordner des Systems nicht lesen, ist jeder Wert ungültig (fail closed).
+2. **Die Umgebung bleibt genau `kind.env` und `lauf.env`.** Der Dienst setzt nichts ein und ergänzt nichts (Abschnitt 21 Punkt 6 und Abschnitt 18 Punkt 2 gelten unverändert). Er prüft nur und weist ab.
+3. **`lauf.env`.** Ist der Wert ungültig, lehnt der Dienst jedes `Starten` ab, vor dem Kind, vor Nummer und Ordner der Sitzung: `grund` und `code` `dienst.systemroot`, `text` „SystemRoot fehlt oder weicht ab“ (ein fester Grund des Dienstes nach DI12 Punkt 3). Die Prüfung folgt auf die Prüfung der Start-Struktur (`start_pruefung`) und steht vor `zu_viele_sitzungen`. Sie gilt für jeden Weg zum Kind eines Laufs: Betrachter, Worker, Fortsetzen und Wiederbeleben. Die Start-Kennung behält die Ablehnung wie jede andere.
+4. **`kind.env`.** Ist der Wert ungültig, startet der Dienst nicht: Exitcode **4** (das Kind lässt sich nicht starten, Abschnitt 2) mit der einen Zeile `wb-dienst: dienst.systemroot: SystemRoot fehlt oder weicht ab`. Es entsteht kein Kind und kein Socket.
+5. **Grund.** Winsock lädt die DLLs seiner Anbieter über `SystemRoot`. Ohne den Namen scheitert jeder Socket des Kindes; gemessen im VM-Block S3 am 12.12.2026: Der Verbindungsaufbau von `laufkind` zu `meldung.sock` scheiterte mit `WSAEPROVIDERFAILEDINIT` (10106), und das Kind endete mit Code 66 ohne Meldung. Das Crate `lauf` gibt seinen Helfern aus demselben Grund `SystemRoot` aus dem System (`lauf/src/sys/windows.rs:467-468`).
+6. **Code.** Die Prüfung steht in `src/sys/windows.rs` (`systemroot_gut`, `systemroot_urteil`, `system_windows_ordner`). Unter Unix ist `systemroot_gut` immer wahr (`src/sys/mod.rs`). `dienst.rs` ruft sie an den beiden Stellen ohne eigene Windows-Logik (Abschnitt 21 Punkt 17).
+7. **Fälle des Baus** (Windows, Prüfbau): Gegen einen festen Ordner sind rot: fehlt, leer, anderer Ordner, derselbe Name auf anderem Laufwerk, ein längerer Name, zwei Trennzeichen am Ende, zwei Namen nur in Groß/Klein verschieden. Grün sind: Groß/Klein abweichend (Wert und Name), `\` oder `/` am Ende, der Normalfall. Gegen den Ordner des Systems gilt dasselbe. Dazu kommen zwei Fälle des Dienstes: `Starten` ohne gültiges `SystemRoot` in `lauf.env` wird zweimal mit `dienst.systemroot` abgelehnt, ohne Sitzung, Nummer und Ordner. `kind.env` ohne `SystemRoot` oder mit `C:\Temp` endet mit Exitcode 4 ohne Kind, mit `SystemRoot` startet derselbe Dienst. Die roten Fälle stehen nur in den Rust-Tests, nicht im Prüfclient.
+8. **Prüfclient.** Die Windows-Kopie des Prüfclients setzt `SystemRoot` in `lauf.env` und `kind.env` jeder Startdatei aus der eigenen Umgebung (Abschnitt 6). Ein Wert im Fall wird überschrieben. `start_roh` bleibt roh.
+9. **Mutanten.** Die Mutanten der Prüfung laufen in einem eigenen Satz in der Windows-VM (Abschnitt 21 Punkt 16). `rust/mutants/dienst.liste` ändert sich nicht.
 
 ## Nachtrag 26.11.2026: Ordner lesen und durchsuchen (L9)
 
@@ -2534,8 +2574,9 @@ schreiben kann, bestimmt, was der Dienst startet. Bisher war „die Startdatei g
    (Abschnitt 3); `O_NOFOLLOW` an einem Verweis (`ELOOP`) ist Exitcode 6. Es entsteht kein Socket und kein Kind.
    Abschnitt 2, alt: „Exitcodes beim Start (Reihenfolge der Prüfung: 2, dann 3, dann Kind, dann Bind)“. Neu: Reihenfolge 6 (Punkt 1), 2,
    6 (Punkt 2), 3, Kind, Bind; **6** heißt: Startdatei unsicher (DI1a).
-6. **Windows:** unverändert. Die Datei wird wie bisher gelesen; das Gegenstück (DACL der Datei und ihrer Ordner) gehört zum Planpunkt
-   „lauf unter Windows“.
+6. **Windows:** dieselben Punkte mit Zugriffslisten statt Modi, Nachtrag 10.12.2026 „Eigner der Startdatei unter Windows“. alt:
+   „unverändert. Die Datei wird wie bisher gelesen; das Gegenstück (DACL der Datei und ihrer Ordner) gehört zum Planpunkt
+   „lauf unter Windows“.“
 7. **Absender.** Das Paket schreibt `/etc/werkbank/kern.json` mit root:root 0644 in `/etc/werkbank` (root 0755); das erfüllt die Regel.
    Tests, Prüfclient des Dienstes und Prüfclient der Brücke legen die Datei mit 0600 in einen eigenen Ordner mit 0700 und lösen ihre Basis mit
    `realpath` auf, denn am Mac ist `/tmp` ein Verweis auf `/private/tmp`. Bestehende Fälle und ihre Erwartungen bleiben Byte für Byte gleich.
@@ -3071,30 +3112,91 @@ protokolliert; ein Agent kann nicht abnehmen; Vorgabe aus), Vertrag `export-tor`
 (Vorgang `entwurf.abnehmen`) und Vertrag `protokollzeile` Abschnitt 6.12 (Zeile `entwurf.abgenommen`). Entscheide des Orchestrators
 vom 08.12.2026. Wo dieser Nachtrag nichts sagt, gelten DI1 bis DI12 und die Nachträge davor unverändert.
 
-1. **Schalter.** Die Startdatei kennt im Block `lauf` den optionalen Schlüssel `pflichten`: ein absoluter Pfad, sonst Exitcode 2 mit
-   `lauf.pflichten muss ein absoluter Pfad sein` (DI1). Der Dienst liest die Datei bei jedem Start einer Sitzung mit
-   `exporttor::pflichten::Pflichten::laden` (höchstens 1 048 576 Byte) und nimmt das Feld `entwurfsmarkierung`.
-   - Ohne den Schlüssel ist die Markierung aus (Vorgabe von A78).
-   - Nennt der Schlüssel eine Datei, die fehlt, zu groß oder ungültig ist, ist die Markierung an (fail closed). Auf stderr steht die
-     Zeile `wb-dienst: entwurf pflichten ungueltig`.
+Ergänzt am 10.12.2026 (Entscheide des Vertragsinhabers nach dem Sicherheitsreview vom 10.12.2026, Befunde H1, M1 bis M3 und N1 bis
+N4): Die Markierung am Ende schließt sicher. Was der Dienst nicht markieren kann, lässt den ganzen Arbeitsordner offen, bis ein Mensch
+ihn abnimmt (Punkt 1a). Die Punkte 1, 3, 5 und 6 nennen die alte Fassung je als `alt:`.
+
+1. **Schalter.** Der ausgelieferte Bau liest die Pflichtendatei nur am festen Ort `/etc/werkbank/pflichten.json`, im Produktordner
+   neben `vorgabe.json`, `lauf.json` und `halter.json`. Nur der Prüfbau (Feature `pruefbau`) nimmt stattdessen den Pfad aus dem
+   optionalen Schlüssel `pflichten` im Block `lauf` der Startdatei: ein absoluter Pfad, sonst Exitcode 2 mit
+   `lauf.pflichten muss ein absoluter Pfad sein` (DI1). Der ausgelieferte Bau übergeht diesen Schlüssel. Der Dienst liest die Datei bei
+   jedem Start einer Sitzung: geöffnet mit `O_NOFOLLOW`, geprüft mit `fstat` am offenen Deskriptor. Sie gilt nur als reguläre Datei,
+   deren Besitzer das Konto des Dienstes oder root ist und die für Gruppe und Welt nicht schreibbar ist. Dann liest der Dienst höchstens
+   1 048 576 Byte mit `exporttor::pflichten::Pflichten::laden` und nimmt das Feld `entwurfsmarkierung`.
+   - Fehlt die Datei am festen Ort, ist die Markierung aus (Vorgabe von A78). Im Prüfbau gilt dasselbe ohne den Schlüssel.
+   - Jeder andere Befund schaltet die Markierung an (fail closed), mit der Zeile `wb-dienst: entwurf pflichten ungueltig <grund>`.
+     Gründe: `lesen` (im Prüfbau fehlt die genannte Datei; ein Verweis; keine reguläre Datei; nicht lesbar; über der Grenze),
+     `besitzer` (weder das Konto des Dienstes noch root), `rechte` (schreibbar für Gruppe oder Welt), `form` (`Pflichten::laden`
+     lehnt ab). Eine Zeile in der Kette gibt es dafür noch nicht (OPEN 1).
+   - Grund: Eine Datei, die das Konto der Person oder ein Agent schreiben kann, könnte die Markierung sonst für die nächste Sitzung
+     abschalten (Befund M3).
+   alt: „Die Startdatei kennt im Block `lauf` den optionalen Schlüssel `pflichten` … Ohne den Schlüssel ist die Markierung aus. Nennt
+   der Schlüssel eine Datei, die fehlt, zu groß oder ungültig ist, ist die Markierung an (fail closed). Auf stderr steht die Zeile
+   `wb-dienst: entwurf pflichten ungueltig`.“
+1a. **Zustand des Entwurfs (neu, 10.12.2026; Befunde H1 und M1).** Die Startdatei kennt im Block `lauf` den optionalen Schlüssel
+   `entwurf`: ein absoluter Pfad eines Ordners des Dienstes, sonst Exitcode 2 mit `lauf.entwurf muss ein absoluter Pfad sein` (DI1).
+   Der Ordner liegt außerhalb jedes Arbeitsordners. Der Dienst öffnet ihn mit `O_NOFOLLOW` und `O_DIRECTORY` und prüft mit `fstat`:
+   Besitzer das Konto des Dienstes, Modus genau 0711 (Entscheid des Vertragsinhabers, 10.12.2026: andere Konten dürfen den Ordner
+   durchsuchen, aber nicht auflisten). So sieht der Hook des Tors unter dem Konto des Agenten, ob die Datei einer Sitzung vorhanden
+   ist, ohne sie zu lesen (Vertrag `export-tor`, Abschnitt 10.3). Bewusste Grenze: Ein fremdes Konto, das die Kennung einer Sitzung
+   kennt oder rät (`s-<n>`), erfährt, ob ihr Arbeitsordner offen ist; mehr nicht.
+   - Ist die Markierung für eine Sitzung an und fehlt der Schlüssel, ist der Ordner nicht so zu öffnen oder lässt sich die
+     Zustandsdatei nicht schreiben, startet die Sitzung nicht. `Starten` endet mit dem Code `entwurf.zustand_fehlt`, vor dem Start des
+     Kindes (fail closed). Eine Kennung, die nicht die Form `s-<n>` hat, bekommt keine Datei; auch dann startet die Sitzung nicht.
+   - Je Sitzung liegt dort die Datei `<kennung>.json` mit genau `{"fassung": 1, "sitzung": <kennung>, "zustand": "laeuft" | "offen",
+     "gruende": [<grund>, …]}`. Der Dienst schreibt sie über eine exklusiv angelegte Seitendatei, `fsync` und `renameat`, mit Modus
+     0600. Die Gründe sind die Gründe aus Punkt 3, jeder höchstens einmal, in der Reihenfolge ihres ersten Auftretens.
+   - Vor dem Start des Kindes schreibt der Dienst `laeuft` mit leerer Liste. Am Ende des Kindes (Punkt 3) löscht er die Datei, wenn
+     jede neue oder geänderte Datei die Marke trägt; sonst schreibt er `offen` mit den Gründen. Scheitert das Löschen oder Schreiben,
+     steht auf stderr `wb-dienst: entwurf zustand nicht schreibbar`, und die Sitzung bleibt offen (die Datei sagt dann noch
+     `laeuft`, was das Tor ebenso sperrt).
+   - Liegt beim Start schon eine Datei derselben Kennung vor (etwa nach einem Neustart ohne Bestand, der die Nummern neu
+     vergibt), bleibt sie stehen: Die Sitzung ist von Anfang an offen, ihre Gründe bleiben, eine Datei ohne ihre Form mit dem Grund
+     `nicht_lesbar`. Das Ende fügt seine Gründe hinzu und löscht die Datei nie.
+   - Beim Start des Dienstes liest er jede Datei des Ordners. Eine Datei mit `laeuft` stammt von einem Dienst, der endete, ohne zu
+     markieren (Absturz); der Dienst schreibt sie als `offen` mit dem Grund `dienstende`. Eine Datei, die er nicht lesen kann, gilt als
+     `offen`.
+   - Solange die Datei einer Sitzung `offen` sagt, trägt der Eintrag der Sitzung in der Liste das Feld `"entwurf": "offen"`; sonst fehlt
+     das Feld. Das Export-Tor lehnt dann jeden Push aus dem Arbeitsordner ab (Vertrag `export-tor`, Stufe 17, `et.entwurf_offen`), und
+     der Dienst lehnt jede Abnahme einer einzelnen Datei der Sitzung mit `entwurf_offen` ab. Aufheben kann nur ein Mensch mit der
+     Abnahme des ganzen Ordners (Punkt 4). Der Bestand trägt das Feld nicht; die Zustandsdatei ist selbst dauerhaft.
 2. **Ausgangsstand.** Vor dem Start des Kindes einer Sitzung mit Markierung bildet der Dienst den sha256 jeder Datei des
    Arbeitsordners, die `exporttor::kennzeichnung::ort_von` doku oder quelltext nennt. Die Werte liegen nur im Speicher, nie in einer
    Datei. Der Ordner `.git` wird nicht betreten; der Dienst ruft nie `git` auf, denn dessen Konfiguration gehört dem Agenten. Es gelten
    die Grenzen des Wegs L9 (`arbeitsordner::GRENZEN`: Einträge, Tiefe, Dateien, Bytes je Datei und gesamt). Über einer Grenze hält der
-   Dienst keinen Stand: Am Ende gilt jede Datei als neu, und stderr trägt `wb-dienst: entwurf grenze`.
+   Dienst keinen Stand: Am Ende gilt jede Datei als neu, und stderr trägt `wb-dienst: entwurf grenze`. Was ein Neustart von diesem Stand
+   verliert, deckt die Zustandsdatei (Punkt 1a): Sie steht vor dem Start des Kindes auf `laeuft` (präzisiert am 10.12.2026).
 3. **Markieren am Ende des Kindes.** Bei `Kindende`, vor dem Aufräumen der Sitzung, erhält jede neue oder seit dem Start geänderte
    Datei der beiden Arten die Marke als erste Zeile (`exporttor::kennzeichnung::markiere`). Jedes Ende des Kindes führt dorthin: das
    Ende von selbst, `Beenden` und jeder andere Zustand, der den Harness beendet.
+   - **Ende des Dienstes (Befund M1).** Endet der Dienst selbst (`aufraeumen`: Abmelden, Update, SIGTERM), markiert er nach dem
+     Beenden der Kinder jede Sitzung, deren Kind noch lief, auf demselben Weg, bevor er ihre Ordner aufräumt. Endet der Dienst ohne
+     diesen Schritt (Absturz), bleibt die Zustandsdatei auf `laeuft` und wird beim nächsten Start `offen` (Punkt 1a).
    - Lesen und Schreiben nur über Deskriptoren relativ zum zuvor geöffneten Ordner, ohne einem Verweis zu folgen. Eine Datei mit einem
-     zweiten harten Link wird nicht geschrieben.
+     zweiten harten Link wird wie jede andere über die Seitendatei ersetzt; das löst den Link für diesen Namen, der andere Name behält
+     den alten Inhalt. alt: „Eine Datei mit einem zweiten harten Link wird nicht geschrieben.“
+   - Eine Datei, die ein Mensch während der laufenden Sitzung abgenommen hat (Punkt 6), bleibt ohne Marke, solange sie genau den
+     abgenommenen Inhalt hat; jede spätere Änderung wird wieder markiert (Befund N4).
    - Ersetzen über eine exklusiv angelegte Seitendatei im selben Ordner mit den Rechten der Datei, `fsync` und `renameat`. Der sha256
      wird vor dem Umbenennen gegen den gelesenen Stand und danach gegen den neuen Text geprüft.
    - Jede Datei, die ohne Marke bleibt, ergibt eine Zeile `wb-dienst: entwurf nicht markiert <grund>`, nie mit Pfad oder Inhalt. Gründe:
-     `nicht_lesbar`, `kein_text` (nicht UTF-8), `nicht_schreibbar`, `inhalt_geaendert`, `grenze`, `ordner`, `plattform`.
+     `nicht_lesbar`, `kein_text` (nicht UTF-8), `nicht_schreibbar`, `inhalt_geaendert`, `grenze`, `name`, `ordner`, `plattform`.
+   - **Kein stiller Sprung (Befund H1 c).** Der Gang am Ende überspringt nichts ohne Grund: Ein Name, der nicht UTF-8 ist, ist `name`
+     (für jede Art von Eintrag, weil seine Art von doku oder quelltext nicht feststeht); ein Eintrag, den `statat` nicht liest, und ein
+     Unterordner, der sich nicht öffnen lässt (etwa Modus 000), sind `nicht_lesbar`; eine Datei, die sich nicht öffnen lässt, ebenso.
+     Jede Grenze von `arbeitsordner::GRENZEN` am Ende (Einträge eines Ordners, Tiefe, Zahl der Dateien, Bytes gesamt, Bytes je Datei)
+     ist `grenze`. Was hinter einer Grenze liegt, bleibt ohne Marke; darum gilt der ganze Ordner als offen.
+   - **Offen statt still (Befund H1 b).** Bleibt am Ende auch nur ein Grund, schreibt der Dienst die Zustandsdatei der Sitzung als `offen`
+     mit allen Gründen (Punkt 1a). Ohne Grund löscht er sie. alt: „Jede Datei, die ohne Marke bleibt, ergibt eine Zeile … nie mit Pfad
+     oder Inhalt.“ ohne Folge über die Zeile hinaus.
+   - Verweise, FIFOs, Sockets, Geräte und `.git` sind kein Ergebnis und kein Grund; der Dienst öffnet und folgt ihnen nie.
    - Der Dienst schreibt keine Zeile in die Kette (siehe OPEN).
 4. **Ereignis `Abnahme`.** `{"art": "Abnahme", "sitzung": <id>, "pfad": <Pfad unter dem Arbeitsordner>, "inhalt": <sha256>}`, genau
    diese Felder. `inhalt` ist der sha256 der Datei, wie der Mensch sie gesehen hat, mit der Marke. Die Ansicht schickt nie einen
    Nachweis; die Felder von DI-L6 Punkt 4, die benennen würden, wer entscheidet, bleiben `feld_verboten`.
+   - **Abnahme des ganzen Ordners (neu, 10.12.2026).** `pfad` `"."` nennt den ganzen Arbeitsordner einer Sitzung mit Zustand `offen`
+     (Punkt 1a). `inhalt` ist dann der sha256 der Zustandsdatei, wie der Mensch sie mit ihren Gründen gesehen hat. Die Stelle bekommt
+     diesen sha256 als `inhalt` und schreibt `entwurf.abgenommen` darüber; der Vorgang ist derselbe.
    - DI-E5 Punkt 4 erhält die Zeile `Abnahme` mit denselben Urteilen wie `Freigabe`:
 
      | Art | ohne `lauf`, `dienst.sock` | ohne `lauf`, lokal | mit `lauf`, `dienst.sock` | mit `lauf`, lokal ohne `lauf.stelle` | mit `lauf`, lokal mit `lauf.stelle` |
@@ -3105,10 +3207,21 @@ vom 08.12.2026. Wo dieser Nachtrag nichts sagt, gelten DI1 bis DI12 und die Nach
      `Abnahme`). alt: „`Freigabe` steht nur in der Liste des lokalen Wegs, und nur mit dem Kanal zur Stelle.“ Das gilt jetzt für
      `Freigabe` und `Abnahme`.
 5. **Prüffolge der Abnahme**, jede Ablehnung nur an den Absender, in dieser Reihenfolge:
-   `ereignis_ungueltig` (Form), `pfad_ungueltig` (leer, mehr als 4096 Byte oder 64 Glieder, ein Glied leer, `.`, `..` oder `.git`,
-   keine Datei von doku oder quelltext), `sitzung_unbekannt`, `fremder_kundenraum`, `nicht_lesbar` (fehlt, Verweis, keine reguläre
-   Datei, zweiter Link), `inhalt_geaendert` (anderer sha256), `abnahme_offen` (dieselbe Datei mit demselben Inhalt wartet schon),
-   `stelle_nicht_erreichbar`, `konto_ohne_person`, `schluessel_fehlt`.
+   `feld_verboten` (ein Feld von DI-L6 Punkt 4; das prüft die Schleife für jedes Ereignis vor der Weiche, wie bei `Freigabe`),
+   `ereignis_ungueltig` (Form), `pfad_ungueltig` (leer, mehr als
+   4096 Byte oder 64 Glieder, ein Glied leer, `.` außer als ganzer `pfad`, `..` oder `.git`, keine Datei von doku oder quelltext),
+   `sitzung_unbekannt`, `fremder_kundenraum`, dann für eine Datei `entwurf_offen` (der Ordner der Sitzung ist offen, Punkt 1a),
+   `nicht_lesbar` (fehlt, Verweis, keine reguläre Datei), `grenze` (die Datei ist größer als 1 048 576 Byte plus die Länge der Marke
+   mit ihrem Zeilenende), für den ganzen Ordner `nicht_lesbar` (keine Zustandsdatei oder nicht lesbar) und `entwurf_laeuft` (Zustand
+   `laeuft`: das Kind läuft noch); danach für beide `inhalt_geaendert` (anderer sha256), `abnahme_offen` (dieselbe Datei mit demselben
+   Inhalt wartet schon), `stelle_nicht_erreichbar`, `konto_ohne_person`, `schluessel_fehlt`.
+   alt: „`ereignis_ungueltig` (Form), `pfad_ungueltig` (… `.`, `..` oder `.git` …), `sitzung_unbekannt`, `fremder_kundenraum`,
+   `nicht_lesbar` (fehlt, Verweis, keine reguläre Datei, zweiter Link), `inhalt_geaendert` …“. Befund N1 (ein Feld von DI-L6
+   Punkt 4 sei `ereignis_ungueltig`) trifft den Bau nicht: Die Prüfung der Schleife (`VERBOTEN` in `dienst.rs`) kommt vorher und
+   umfasst diese Felder; der Fall `ein_feld_des_entscheiders_ist_ein_fehler` belegt es. Eine Datei an der Grenze, die erst mit der
+   Marke darüber kam, ließ sich nie abnehmen (Befund N2).
+   Eine Datei mit zweitem Link lässt sich jetzt abnehmen: Das Entfernen der Marke ersetzt sie über die Seitendatei (Punkt 3).
+   Eine Abnahme ist auch möglich, während das Kind noch läuft; sie gilt dann für genau den abgenommenen Inhalt (Punkt 3, Befund N4).
    Danach fragt der Dienst auf `stelle-mensch` den Vorgang `entwurf.abnehmen` mit genau `inhalt` und `nachweis`. Der Nachweis ist
    `h1` des gemessenen Kontos über die Herausforderung von Vertrag `stelle` Abschnitt 17.2, wie bei `mcp.entscheiden` (DI-L6).
 6. **Antwort.** Antwortet die Stelle `abgenommen` mit demselben `inhalt`, nimmt der Dienst die Marke aus der Datei, solange sie noch
@@ -3116,23 +3229,53 @@ vom 08.12.2026. Wo dieser Nachtrag nichts sagt, gelten DI1 bis DI12 und die Nach
    `{"t": <ms>, "art": "Abgenommen", "sitzung": <id>, "pfad": <Pfad>, "inhalt": <sha256>}` an den Absender.
    - Scheitert das Entfernen, ist die Abnahme trotzdem protokolliert. Der Absender erhält die Ablehnung
      `{"grund": <grund>, "abgenommen": true}`.
+   - Steht nach dem Entfernen noch eine Marke in der ersten Zeile, die `exporttor::kennzeichnung::erste_zeile_ist_marke` erkennt (etwa
+     nach einem Kommentarzeichen), ist das `{"grund": "marke_bleibt", "abgenommen": true}`, nie `Abgenommen` (Befund N3). Grund: Stufe 17
+     des Tors sperrt die Datei dann weiter.
+   - Für den ganzen Ordner löscht der Dienst nach `abgenommen` die Zustandsdatei, solange sie noch den sha256 `inhalt` hat, und schickt
+     `Abgenommen` mit `pfad` `"."`. Hat sie inzwischen einen anderen Inhalt, bleibt sie, und der Absender erhält
+     `{"grund": "inhalt_geaendert", "abgenommen": true}`. Danach fehlt das Feld `entwurf` in der Liste.
    - Eine Ablehnung der Stelle ist `stelle_abgelehnt` mit ihrem `code`, eine Antwort in anderer Form `stelle_antwort_ungueltig`.
-7. **Andere Systeme als Unix.** Es gibt noch keine Markierung. Am Ende steht `wb-dienst: entwurf nicht markiert plattform`, und eine
-   Abnahme endet mit dem Grund `plattform`. Kein stiller Erfolg.
-8. **Prüfmittel.** `rust/crates/dienst/tests/entwurf.rs` (an, aus, Abnahme mit Nachweis, Ablehnungen), die Unit-Tests in
-   `rust/crates/dienst/src/dienst/entwurf/tests.rs`, `weiche.rs` (`tabelle_von_di_e5`, `listen_der_faelle`) und `startdatei.rs`
-   (`lauf_pflichten_optional_und_absolut`).
+7. **Andere Systeme als Unix.** Es gibt noch keine Markierung. Seit dem 10.12.2026 liest der Dienst dort keine Pflichtendatei, weder
+   am festen Ort noch im Prüfbau; die Markierung ist aus (Punkt 1). Wäre sie an, startete eine Sitzung nicht, weil der Ordner aus
+   Punkt 1a nicht nach Besitzer und Modus geprüft werden kann (`entwurf.zustand_fehlt`). Eine Abnahme endet mit dem Grund
+   `plattform`. Kein stiller Erfolg. alt: „Am Ende steht `wb-dienst: entwurf nicht markiert plattform` …“
+8. **Prüfmittel.** `rust/crates/dienst/tests/entwurf.rs` (an, aus, Abnahme mit Nachweis, Ablehnungen, Zustand `offen`, Abnahme des
+   Ordners, Ende des Dienstes mit laufendem Kind), die Unit-Tests in `rust/crates/dienst/src/dienst/entwurf/tests.rs` (je ein Test für
+   jeden Umgehungsweg des Befunds H1: zweiter harter Link, Datei mit Modus 000, Ordner mit Modus 000, Name nicht UTF-8, Inhalt nicht
+   UTF-8, Datei über 1 MiB, Grenzen der Einträge, der Tiefe, der Dateien und der Bytes einschließlich eines Füllordners `aaa`; dazu M3,
+   N1 bis N4), `weiche.rs` (`tabelle_von_di_e5`, `listen_der_faelle`) und `startdatei.rs` (`lauf_pflichten_optional_und_absolut`,
+   `lauf_entwurf_optional_und_absolut`).
 
 ### OPEN des Nachtrags 08.12.2026
 
-1. Eine Kettenzeile des Dienstes für „markiert“ fehlt; heute steht nur die stderr-Zeile. Die Abnahme selbst schreibt die Stelle.
-2. Wer `lauf.pflichten` setzt, ist offen. Vorschlag: der Starter nach Vertrag `start` mit dem Pfad der Pflichtendatei des Tors.
+1. Eine Kettenzeile des Dienstes für „markiert“, für den Zustand `offen` und für die Gründe von `pflichten ungueltig` fehlt; heute
+   steht nur die stderr-Zeile (Entscheid des Vertragsinhabers, 10.12.2026). Sie kommt als neue Zeilenart in Vertrag `protokollzeile`.
+   Die Abnahme selbst schreibt die Stelle.
+2. Geschlossen am 10.12.2026: Der ausgelieferte Bau liest nur `/etc/werkbank/pflichten.json` (Punkt 1). Offen (Inhaber: Paket, Entscheid
+   des Vertragsinhabers, 10.12.2026): wer `/etc/werkbank/pflichten.json` mit welchem Besitzer anlegt, wer den Ordner von
+   `lauf.entwurf` (Besitzer das Konto des Dienstes, Modus 0711) anlegt und den Schlüssel in die Startdatei schreibt, und wer den
+   Pfad der Zustandsdatei je Sitzung als `entwurf` in `hook.json` schreibt (Vertrag `export-tor`, Abschnitt 10.3, OPEN 23 und 35).
+   Vorschlag: das Paket wie `vorgabe.json` (Vertrag des Pakets). alt: „Wer `lauf.pflichten` setzt,
+   ist offen. Vorschlag: der Starter nach Vertrag `start` mit dem Pfad der Pflichtendatei des Tors.“
 3. Unter Windows fehlt die Markierung (Deskriptorweg in `src/sys/windows.rs`: Öffnen relativ zu einem Ordnergriff ohne Verweise,
    `FILE_FLAG_OPEN_REPARSE_POINT`, Umbenennen per Griff).
 4. Die nackte erste Zeile von `markiere` bricht den Bau einer Quelltextdatei. Vorschlag: das Kommentarzeichen je Endung davor;
    `erste_zeile_ist_marke` erkennt diese Formen schon.
 5. Eine Lücke bleibt, wenn der Agent vor dem Ende seiner Sitzung pusht: Dann trägt der gepushte Stand keine Marke.
-6. Dateinamen, die nicht UTF-8 sind, werden übersprungen. Das Markieren läuft synchron in der Schleife, begrenzt durch die Grenzen.
+6. Das Markieren läuft synchron in der Schleife, begrenzt durch die Grenzen. alt: „Dateinamen, die nicht UTF-8 sind, werden
+   übersprungen.“ Seit dem 10.12.2026 sind sie der Grund `name` (Punkt 3).
+7. Die Anzeige des Zustands `offen` und die Abnahme des ganzen Ordners in der Ansicht fehlen (Vertrag `seite`). Bis dahin zeigt nur das
+   Feld `entwurf` der Liste den Zustand.
+8. Der Aufruf des Export-Tors ohne `hook.json` (Betrieb `export`) kennt die Zustandsdatei nicht; dort sperrt nur die Marke je Datei
+   (Vertrag `export-tor`, OPEN 35).
+9. Unter Windows gibt es weder Markierung noch Zustand (OPEN 3); die Pflichtendatei wird dort nicht gelesen (Punkt 7).
+10. Arbeiten Agent und Dienst unter demselben Konto, schützen die Rechte die Zustandsdatei nicht; dann schützt sie nur der Einschluss.
+    Der Hook erkennt diesen Fall am Besitzer des Ordners und sperrt (Vertrag `export-tor`, Abschnitt 10.3).
+11. Die Kennung `s-<n>` beginnt nach einem Neustart ohne Bestand wieder bei 1. Eine neue Sitzung erbt dann den offenen Zustand einer
+    alten gleicher Kennung (Punkt 1a, fail closed); abnehmen lässt er sich nur, solange die Sitzung bekannt ist. Eine offene Datei
+    einer Sitzung, die der Dienst nicht mehr kennt, kann nur das Konto des Dienstes entfernen. Vorschlag: die Kennung des Starts
+    (`startkennung`) als Dateiname.
 
 ## Nachtrag 09.12.2026: Arbeitskopie unter Windows (Entscheide des Inhabers, 09.12.2026)
 
@@ -3155,6 +3298,10 @@ teilen. Unter Windows lehnt der Dienst damit kein `Starten` mehr wegen der Arbei
    (`FILE_OPEN_FOR_BACKUP_INTENT`), und hält diesen Griff ohne `FILE_SHARE_DELETE`, bis die Arbeitskopie fertig ist: Niemand benennt,
    verschiebt oder löscht den Ordner in dieser Zeit. Ohne Sicherungsabsicht entscheidet die Liste des Ordners, nie ein Sicherungsrecht
    eines erhöhten Kontos. Zwischenglieder des Pfads folgen wie unter Unix (`O_NOFOLLOW` gilt dort nur dem letzten Glied; Entscheid E1).
+   Nachtrag 11.12.2026: Das erste Öffnen verlangt kein Recht; sein Griff dient nur der Prüfung (Ordner, kein Reparse-Punkt) und als
+   Wurzel. Die Rechte verlangt das zweite Öffnen: `READ_CONTROL`, `FILE_LIST_DIRECTORY`, `FILE_TRAVERSE` und `FILE_READ_ATTRIBUTES`. Ein
+   Ordner, dessen Liste der eigenen SID eines davon verweigert, ist `ebenen.datei_unsicher`, auch wenn der verweigernde Eintrag die Regel
+   der Liste besteht. Ein Name, den das System beim ersten Öffnen ablehnt (etwa mit `?`), ist `ebenen.datei_unsicher`, nicht „fehlt“.
    - **Besitzer (Entscheid E2).** Der Besitzer des Ordners ist die eigene SID, `SYSTEM` (`S-1-5-18`) oder die Administratoren
      (`S-1-5-32-544`). Unter Unix gibt es keine Prüfung des Besitzers, weil dort der Besitzer den Modus ändert und root alles darf; unter
      Windows darf der Besitzer die Liste immer ändern.
@@ -3184,7 +3331,9 @@ teilen. Unter Windows lehnt der Dienst damit kein `Starten` mehr wegen der Arbei
    Die Anzahl der Verknüpfungen prüft der Dienst nicht (Entscheid E4; Parität mit Unix): Geschrieben wird nie durch den Namen, sondern in
    eine neue Datei; ein zweiter Name behält die alten Bytes.
 4. **Schreiben (Gegenstück zu Punkt 5).** Die Nebendatei heißt `.<Name der Datei>.neu.<pid>`. Der Dienst legt sie mit `FILE_CREATE` relativ
-   zum gehaltenen Ordner an, mit der Freigabe 0 und mit `DELETE`, `WRITE_DAC` und `WRITE_OWNER`. Beim Anlegen trägt `NtCreateFile` eine
+   zum gehaltenen Ordner an, mit der Freigabe 0 und mit `DELETE`, `WRITE_DAC` und `WRITE_OWNER` (Nachtrag 11.12.2026: dazu nur
+   `FILE_GENERIC_WRITE`, das `READ_CONTROL` für das Rücklesen enthält; `FILE_READ_ATTRIBUTES` und ein eigenes `READ_CONTROL` entfallen, kein
+   Schritt brauchte sie). Beim Anlegen trägt `NtCreateFile` eine
    Sicherheitsbeschreibung (`ObjectAttributes.SecurityDescriptor`): Besitzer die eigene SID, eine geschützte Liste mit genau einem
    Eintrag, voller Zugriff für die eigene SID. Die Nebendatei hat diese Liste vom ersten Augenblick an, nie die vererbte Liste des
    Ordners (das Gegenstück des Modus 0600 von `openat` mit `O_CREAT`). alt: „mit der Freigabe 0 (niemand öffnet sie, bis ihre Liste
@@ -3201,7 +3350,12 @@ teilen. Unter Windows lehnt der Dienst damit kein `Starten` mehr wegen der Arbei
    - Scheitert ein Schritt vor dem Umbenennen, markiert der Dienst die Nebendatei an ihrem Griff zum Löschen (`FileDispositionInfo`); sie
      geht, wenn der Griff schließt. Kein Name und kein Pfad entfernt sie. Die alte Datei bleibt unverändert, und im Ordner bleibt im
      Regelfall keine Restdatei. Das Ergebnis ist `ebenen.datei_schreiben`. Scheitert auch der Löschvermerk selbst, bleibt die Nebendatei
-     im Ordner; ein späterer Lauf mit derselben pid scheitert dann beim Anlegen (`ebenen.datei_schreiben`, fail closed).
+     im Ordner; ein späterer Lauf mit derselben pid scheitert dann beim Anlegen (`ebenen.datei_schreiben`, fail closed). Nachtrag
+     10.12.2026: `loeschen_vermerken` meldet, ob das System den Vermerk nahm. Der Dienst hat danach keinen sicheren zweiten Weg (ein Löschen
+     über den Namen träfe, was ein anderer Prozess unter den Namen gelegt hat), das Ergebnis bleibt `ebenen.datei_schreiben`. Die Restdatei
+     ist harmlos: Besitzer und geschützte Liste sind von ihrem Anlegen an nur der eigene Nutzer, kein Leser öffnet den Namen der
+     Nebendatei, der Dienst lehnt nach dem Fehler jeden Start bis zu seinem Neustart ab und schreibt die Kopie nicht mehr, und ein Dienst
+     mit anderer pid schreibt neben ihr.
    - Scheitert nur die Sicherung nach dem Umbenennen, ist das Ergebnis `ebenen.datei_schreiben` ohne Löschvermerk: Die Datei ist dann schon
      die neue Datei.
    - Ist die Zieldatei in einem anderen Prozess offen, ohne `FILE_SHARE_DELETE` freizugeben, oder trägt sie das Attribut „schreibgeschützt“,
@@ -3217,20 +3371,162 @@ teilen. Unter Windows lehnt der Dienst damit kein `Starten` mehr wegen der Arbei
    `liste_eigen_setzen` nach `liste_eigen_bauen` verschoben, damit das Anlegen dieselbe Liste nimmt).
    Keine neue Abhängigkeit und keine neue
    DLL (`ntdll` ist schon gebunden).
+   Berichtigt 10.12.2026: `FileNormalizedNameInfo` ist die Klasse 24 von `FILE_INFO_BY_HANDLE_CLASS`, nicht 48; mit 48 lehnte der Aufruf jeden Griff ab, jede Datei galt als unsicher (fail closed), und VM-Belege der Arbeitskopie vor dieser Berichtigung sind neu zu messen.
 7. **Fälle des Baus.** Linux (`src/arbeitskopie.rs`, unter jedem System übersetzt): die Kerntests `kern_missing_folder_writes_nothing`,
    `kern_missing_file_writes_nothing`, `kern_same_bytes_call_no_replace`, `kern_version_1_and_invalid_file_call_no_replace`,
    `kern_loader_error_passes_its_code`, `kern_new_bytes_go_with_the_side_name`, `kern_errors_of_the_seam_pass_unchanged`,
    `kern_path_without_parent_or_name_is_unsafe` und `kern_person_reaches_the_loader`; die Unix-Tests bleiben unverändert. Windows
-   (`src/sys/windows.rs`, Modul `arbeitskopie`, Tests `w_t1` bis `w_t27` und `w_o1`): die Fälle von Punkt 1 bis 4, die Fälle von
+   (`src/sys/windows.rs`, Modul `arbeitskopie`, Tests `w_t1` bis `w_t28` und `w_o1`): die Fälle von Punkt 1 bis 4, die Fälle von
    `regelebenen` 15.14 über die Arbeitskopie und die Messung der Liste eines Ordners, den die Standardbibliothek anlegt. Nach der
    Gegenlese (10.12.2026) dazu: `w_t10` mit dem Besitzer des Ordners (`Users` unsicher, Administratoren sicher), `w_t11` meldet
    `W-T11|nicht_aussagekraeftig`, wenn schon das erste Öffnen des Ordners scheitert, `w_t21` mit Freigabe- und Gerätepfaden, `w_t26`
    (die Nebendatei hat beim Anlegen nur die eigene Liste, auch unter einem vererbenden Eintrag `Users (OI)(CI)(IO)(M)`) und `w_t27` (die
    Regeln der Ordnerliste ohne System: Besitzer, fehlende Liste, verweigernder Eintrag, anderer Typ, Schreibrechte für `SYSTEM` und die
-   Administratoren, Eintrag ohne SID, `INHERIT_ONLY_ACE` mit und ohne schreibendes Recht).
+   Administratoren, Eintrag ohne SID, `INHERIT_ONLY_ACE` mit und ohne schreibendes Recht). Nachtrag 10.12.2026: `w_t26` prüft, dass das
+   System den Löschvermerk nimmt; `w_t28` (ein Löschvermerk an einem Griff ohne `DELETE` meldet das Scheitern, die Restdatei hat nur die
+   eigene Liste, ein Lauf mit derselben pid scheitert ohne sie oder die Datei zu ändern, ein Lauf mit anderer pid schreibt die Datei neben
+   ihr). Nachtrag 11.12.2026 (Mutanten des Windows-Teils): `w_t23` mit einem Ordnerpfad über 4 200 Zeichen (der normalisierte Name
+   braucht den ganzen Puffer von `name_stimmt`); `w_t29` (das erste Öffnen allein: Datei, Ordnerlink und Junction unsicher, ein Name mit
+   `?` unsicher und nicht „fehlt“, ein fehlender Ordner `None`); `w_t30` (ein Ordner, der der eigenen SID `FILE_TRAVERSE` verweigert, ist
+   unsicher); `w_t31` (ein Dateilink mit Besitzer und Liste der eigenen SID ist unsicher); `w_t32` (das Ersetzen lehnt einen schlechten
+   Namen oder Nebennamen selbst ab und legt nichts an); `flaggen_ohne_gemeinsames_bit` (die Flaggen jedes mit `|` gebauten Worts haben
+   kein gemeinsames Bit; dafür stehen die Mutanten „`|` durch `^`“ als gleichwertig in `mutants/dienst.liste`).
 8. **Weiter offen.** Fortsetzen und Wiederbeleben (`dienst.rs`), `Loeschen` mit Gespräch (`gespraeche.rs`) und die Startdatei mit DI1a unter
    Windows sind nicht Teil dieses Nachtrags; ebenso `lauf.bestand`, der Helfer der Ebenen, die Firmenvorgabe und die Rückfallliste (Abschnitt 21,
    Nachtrag-Punkte 4 und 6).
+
+## Nachtrag 10.12.2026: Eigner der Startdatei unter Windows (DI1a; Entscheide des Orchestrators, 10.12.2026)
+
+Grundlage ist der Nachtrag 30.11.2026 „Eigner der Startdatei (DI1a)“. Dieser Nachtrag bildet seine Punkte 1 bis 5 unter Windows ab und
+ersetzt dort Punkt 6. Bisher las der Dienst unter Windows die Startdatei mit `File::open`, ohne zu prüfen, wer sie schreiben kann. Die
+Exitcodes, die Reihenfolge (6 für Punkt 1, dann 2 für den Inhalt, dann 6 für die Eltern, nur ohne Prüfmodus) und die festen Gründe
+bleiben gleich. Der Code steht in `src/sys/windows.rs`, Modul `startdatei_eigner`; `startdatei::lesen` ruft ihn unter Windows auf
+(Kurzform 3 von `tests/sys_regel.rs`).
+
+1. **Die Regel an einer Stelle** (Gegenstück zu Punkt 3): `startdatei_eigner::sicher` in `src/sys/windows.rs`. Sie prüft Besitzer und
+   Zugriffsliste eines Eintrags je nach Stelle (Datei, eigener Ordner, Elternordner):
+   - **Besitzer (Gegenstück zu „root oder der effektive Nutzer“).** Die eigene SID, `SYSTEM` (`S-1-5-18`) oder die Administratoren
+     (`S-1-5-32-544`). Für einen Elternordner zählt zusätzlich `NT SERVICE\TrustedInstaller`
+     (`S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`) wie `SYSTEM`, für die Datei und ihren eigenen Ordner nicht
+     (Entscheid A1). Grund: Unter Windows 10 und 11 gehört die Wurzel `C:\` diesem Konto (hergeleitet; misst W-S1). Ohne die Ausnahme
+     wäre jeder Pfad auf dem Systemlaufwerk unsicher. Unter Windows darf der Besitzer die Liste immer ändern; darum zählt der Besitzer
+     auch dort, wo Unix nur den Modus prüft.
+   - **Liste (Gegenstück zu `st_mode & 022` ist 0).** Die Liste ist vorhanden (eine fehlende Liste erlaubt jedem alles und ist
+     unsicher). Jeder Eintrag ohne `INHERIT_ONLY_ACE` ist ein verweigernder Eintrag (er nimmt nur weg) oder ein erlaubender Eintrag vom
+     Typ 0; ein Eintrag eines anderen Typs ist unsicher. Ein erlaubender Eintrag mit einem schreibenden Recht nennt nur die eigene SID,
+     `SYSTEM`, die Administratoren oder `OWNER RIGHTS` (`S-1-3-4`; seine Rechte hat der Besitzer, und der ist geprüft). Ein Eintrag, der
+     nur für das gilt, was darunter entsteht, zählt nicht (wie Entscheid E7 der Arbeitskopie). `TrustedInstaller` zählt nur als
+     Besitzer: Ein erlaubender Eintrag für ihn mit einem verbotenen Recht ist auch an einem Elternordner unsicher. Pfade unter
+     `C:\Windows` und `C:\Program Files` sind darum nicht möglich (fail closed).
+   - **Schreibende Rechte für die Datei und ihren eigenen Ordner:** `FILE_WRITE_DATA`/`FILE_ADD_FILE` (0x2), `FILE_APPEND_DATA`/
+     `FILE_ADD_SUBDIRECTORY` (0x4), `FILE_DELETE_CHILD` (0x40), `FILE_WRITE_ATTRIBUTES` (0x100), `DELETE`, `WRITE_DAC`, `WRITE_OWNER`,
+     `GENERIC_ALL`, `GENERIC_WRITE`.
+   - **Elternordner (Gegenstück der Sticky-Regel).** Andere dürfen anlegen (`FILE_ADD_FILE`, `FILE_ADD_SUBDIRECTORY`, auch
+     `GENERIC_WRITE`), aber nicht `FILE_DELETE_CHILD`, `DELETE`, `WRITE_DAC`, `WRITE_OWNER` oder `GENERIC_ALL`. Ohne `DELETE` an einem
+     Eintrag und ohne `FILE_DELETE_CHILD` an seinem Elternordner kann kein anderer einen Bestandteil des Weges umbenennen oder entfernen;
+     jeder Bestandteil wird so geprüft, die Wurzel des Laufwerks lässt sich nicht umbenennen. So gilt `C:\` mit der Standardliste
+     (`Authenticated Users` nur `AD` und vererbend `M`) als sicher, ein Ordner, der darunter angelegt wird und `Ändern` erbt (etwa
+     `C:\t`), nicht (hergeleitet; misst W-S1). Anders als unter Unix (ein Sticky-Ordner, der nicht root gehört, ist unsicher) darf ein
+     Elternordner, in dem andere anlegen dürfen, auch der Person gehören: Die Person steht dem Dienst gleich.
+2. **Datei und eigener Ordner, vor dem ersten Byte** (Gegenstück zu Punkt 1). Der Dienst macht den Pfad absolut; ein Bestandteil `..`
+   ist unsicher (`Pfad mit ..`). Ein Pfad, der danach kein Laufwerk mit Wurzel hat (`C:x\start.json`, `C:start.json`: relativ zum
+   aktuellen Ordner dieses Laufwerks), ist nicht lesbar (Exit 2); seine wörtlichen Eltern wären nicht seine Eltern. Er öffnet den Ordner mit seinem Pfad, ohne einem Reparse-Punkt am letzten Glied zu folgen, dann noch
+   einmal relativ zu diesem Griff ohne Sicherungsabsicht (`FILE_OPEN_FOR_BACKUP_INTENT`), und hält diesen Griff ohne
+   `FILE_SHARE_DELETE`, bis die Datei gelesen ist. Die Datei öffnet er mit `NtCreateFile` relativ zum gehaltenen Ordner, mit
+   `FILE_OPEN_REPARSE_POINT` und `FILE_NON_DIRECTORY_FILE`, Freigabe Lesen, Schreiben und Löschen. Besitzer und Liste kommen aus den
+   Griffen; gelesen wird nur aus dem Griff der Datei. Danach öffnet er den Ordnerpfad noch einmal ohne Folgen und vergleicht
+   Volume-Seriennummer und Datei-ID mit dem gehaltenen Griff (Gegenstück zu `lstat` = `fstat`); ungleich ist `Ordner getauscht`.
+   Diesen Vergleich prüft nur ein direkter Fall; ein Tausch zwischen dem Öffnen und dem Vergleich lässt sich im Fall nicht bauen
+   (wie unter Unix).
+   Reihenfolge wie unter Unix: Ordner öffnen, Datei öffnen, dann Ordner, Art der Datei, Datei und Tausch.
+3. **Was welcher Code ist** (Gegenstück zu Punkt 5):
+   - Exit 2 „Startdatei nicht lesbar“: der Ordner oder die Datei fehlt (`ERROR_FILE_NOT_FOUND`, `ERROR_PATH_NOT_FOUND`,
+     `STATUS_OBJECT_NAME_NOT_FOUND`, `STATUS_OBJECT_PATH_NOT_FOUND`), ein Recht fehlt (`STATUS_ACCESS_DENIED`), jeder andere Fehler
+     beim Öffnen, eine Datei an der Stelle des Ordners (wie `O_DIRECTORY` unter Unix), ein Pfad ohne Namen (`C:\`) und ein Pfad ohne
+     Laufwerk mit Wurzel (Punkt 2).
+   - Exit 6 `Verweis`: ein Reparse-Punkt als Ordner (Symlink, Junction, Einhängepunkt) oder als Datei, außer einem `AF_UNIX`-Eintrag;
+     auch ein Ordner-Symlink oder eine Junction an der Stelle der Datei (wie `ELOOP` unter Unix).
+   - Exit 6 `keine regulaere Datei`: ein Ordner, ein Gerät, ein `AF_UNIX`-Eintrag und ein Name, der kein einfaches Glied ist (ein
+     Datenstrom `name:x`, ein Gerätename wie `CON`, ein `.` oder Leerzeichen am Ende).
+   - Exit 6 mit den Gründen für Ordner, Datei, Tausch und Eltern wie unter Unix. Eine Liste, die sich nicht lesen lässt, ist unsicher.
+     Der Dienst fragt beim Öffnen von Ordner und Datei schon nach `READ_CONTROL`; ein verweigertes Recht endet dort mit Exit 2. Der
+     Zweig für eine unlesbare Liste bleibt als fail closed.
+4. **Eltern bis zur Wurzel des Laufwerks** (Gegenstück zu Punkt 2; Fassung des Nachtrags „C1 gilt wörtlich“ unten). Jeder weitere
+   Elternordner wird wie der Ordner der Arbeitskopie geöffnet (`ordner_erst_oeffnen`): zuerst mit seinem wörtlichen Pfad ohne Folgen und
+   ohne Recht, dann relativ zu diesem Griff noch einmal mit `READ_CONTROL` und ohne Sicherungsabsicht. Er ist ein Ordner, kein
+   Reparse-Punkt, und Besitzer und Liste aus dem zweiten Griff sind sicher nach Punkt 1. Ein Elternordner, der sich nicht öffnen lässt
+   oder dessen Liste die Person nicht lesen darf, ist unsicher (wie ein gescheitertes `lstat`), auch mit eingeschaltetem
+   Sicherungsrecht. alt: „Jeder weitere Elternordner wird mit seinem wörtlichen Pfad ohne Folgen geöffnet (`READ_CONTROL`): ein Ordner,
+   kein Reparse-Punkt, und sicher nach Punkt 1. Ein Elternordner, der sich nicht öffnen lässt oder dessen Liste die Person nicht lesen
+   darf, ist unsicher (wie ein gescheitertes `lstat`). Ist im Token ein Sicherungsrecht eingeschaltet, öffnet
+   `FILE_FLAG_BACKUP_SEMANTICS` auch einen Elternordner, dessen Liste die Person nicht lesen darf; dann gilt C1 nicht wörtlich. `std`
+   und der Dienst schalten kein solches Recht ein, und ein Dienst als `SYSTEM` vertraut seinen Eltern ohnehin.“ Prüfmodus wie Punkt 4
+   des Nachtrags 30.11.2026. Kein Rennen aus demselben Grund wie unter Unix: Jeden Bestandteil können nur die Person, `SYSTEM` und die
+   Administratoren umbenennen oder entfernen.
+5. **Ort der Startdatei** (Entscheide B1 und C1). Das Windows-Paket schreibt heute keine Startdatei des Dienstes (Vertrag `paket`,
+   „Protokoll des Kern-Dienstes unter Windows“, „Wer schreibt die Startdatei“). Schreibt es eine, liegt sie unter
+   `%ProgramData%\agent-workbench\` mit dem Besitzer `BUILTIN\Administrators` und einer geschützten Liste; `%ProgramData%` besteht die
+   Elternregel (die Nutzer dort nur `WD`, `AD`, `WEA`, `WA`; hergeleitet, misst W-S1). Jeder Elternordner muss der Person das Lesen
+   seiner Liste erlauben. Der Prüfclient legt seinen Wegwerf-Ordner unter `C:\t` an. Mit Entscheid B1 setzt `lauf.ps1` dort eine
+   geschützte Liste (Administratoren, `SYSTEM`, die Person), damit die Fälle ohne Prüfmodus nicht an den Eltern scheitern. Ohne sie erbt
+   `C:\t` von `C:\` das Recht `Ändern` für `Authenticated Users`, und jeder Fall ohne Prüfmodus endet mit Exit 6. Sein Ordner `<base>` aus
+   `mkdtemp` trägt `SYSTEM`, Administratoren und `OWNER RIGHTS` und besteht damit die Regel des eigenen Ordners. Das Paket gibt anderen
+   kein Leserecht an Startdatei und Ordner: Ein Leser könnte sie mit der Freigabe 0 offen halten; dann scheitert das Öffnen mit
+   `STATUS_SHARING_VIOLATION`, und der Start endet mit Exit 2 (unter Unix gibt es diese Sperre nicht). Die geschützte Liste unter
+   `%ProgramData%` nennt `Users` nicht.
+6. **`unsafe`.** Kein neuer Block im Code des Dienstes. Der Code nutzt `nt_oeffnen`, `info_von`, `attribut_tag`, `sicherheit_lesen`
+   und `eigene_sid`. Der Fall `eltern_ohne_sicherungsrecht_nach_c1` hat sechs Blöcke mit `// SAFETY:` (Nachtrag „C1 gilt wörtlich“).
+7. **Fälle des Baus** (Windows, `src/sys/windows.rs`, Modul `startdatei_eigner::tests`, Lauf in der VM): `die_regel_an_einer_stelle`
+   (Besitzer je Stelle, fehlende Liste, fremder Typ, Lesen, `OWNER RIGHTS`, verweigernd, nur vererbend, jedes schreibende Recht je
+   Stelle), `die_sids_der_regel`, `fremde_oder_offene_startdatei_ist_unsicher` (Datei mit `Users (W)`, `Users (M)`, `Everyone (F)`,
+   Besitzer Administratoren; Ordner mit `Users (W)`, `(M)`, `Everyone (F)`, `DE`, sicher mit `Users (RX)` und nur vererbend; fremder
+   Besitzer und `TrustedInstaller` als Besitzer des eigenen Ordners), `verweis_als_datei_oder_ordner_ist_unsicher` (Symlink als Datei
+   und Ordner, Junction, Verweis weiter oben, Ordner-Symlink und Junction an der Stelle der Datei, `AF_UNIX`, Ordner, Datenstrom,
+   Gerätename, fehlend, `..`), `nur_ein_pfad_mit_laufwerk_und_wurzel_gilt` (`C:x\start.json`, `C:start.json`),
+   `verweigerte_rechte_sind_nicht_lesbar_oder_unsicher` (Datei ohne Leserecht: Exit 2 `permission denied`; Elternordner, den der
+   Dienst nicht öffnen kann: unsicher), `eltern_ohne_sicherungsrecht_nach_c1` (derselbe Elternordner mit ausgeschaltetem
+   `SeBackupPrivilege`: unsicher),
+   `tausch_nach_der_pruefung_liest_die_gepruefte_datei`, `eltern_zaehlen_mit_der_regel_der_eltern` (Anlegen erlaubt, `DC`, `DE`,
+   `WDAC`, `the maintainers`, `M`, `Everyone (F)`, `TrustedInstaller` und fremder Besitzer eines Elternordners), `eltern_zaehlen_nur_ohne_pruefmodus`.
+   Messfall W-S1 (`w_s1_eltern_des_systems`, mit `--ignored`): Besitzer und Liste von `C:\`, `%ProgramData%`, den Eltern von `TEMP` und
+   `C:\t`. Die Außenfälle `di1a_start_schreibbar` und `di1a_start_ordner_offen` sind unter Windows anwendbar; ihr Eintrag in
+   `rust/spec/dienst/windows/nicht_anwendbar.json` ist entfernt. `win_anpassung.chmod` gibt einem Modus mit einem Schreibbit für
+   Gruppe oder andere (`& 022`) `Users (M)`, sonst wie bisher `Users (RX)`. So ist die Datei mit 0664 und der Ordner mit 0770
+   unsicher (Exit 6). Beide Fälle laufen mit Prüfmodus und hängen nicht an den Eltern. alt: „gelten unter Windows damit als anwendbar;
+   ihr Eintrag in `rust/spec/dienst/windows/nicht_anwendbar.json` fällt mit dem Prüfmittel.“
+
+## Nachtrag 12.12.2026: C1 gilt wörtlich (Eltern der Startdatei unter Windows; Entscheid des Orchestrators, 12.12.2026)
+
+Grundlage ist Punkt 4 des Nachtrags 10.12.2026 „Eigner der Startdatei unter Windows“. Er ließ eine Ausnahme von C1 zu: Ein Token mit
+eingeschaltetem `SeBackupPrivilege` öffnete einen Elternordner mit `FILE_FLAG_BACKUP_SEMANTICS` auch dann, wenn dessen Liste der
+Person das Öffnen verweigerte. Gemessen in der Windows-VM am 12.12.2026: Ein erhöhtes Konto über ssh hat dieses Recht eingeschaltet,
+und ein Elternordner, der der eigenen SID `SYNCHRONIZE` verweigert, galt dort als sicher. Dieser Nachtrag hebt die Ausnahme auf.
+
+1. **Regel.** Ein Elternordner, dessen Liste der Person das Öffnen oder das Lesen der Liste verweigert, ist unsicher, mit und ohne
+   Sicherungsrecht im Token. Exit 6 mit dem Grund `ein Elternordner ist nicht sicher`, nur ohne Prüfmodus.
+2. **Öffnen.** `startdatei_eigner::eltern_sicher` öffnet jeden Elternordner wie `arbeitskopie::ordner_erst_oeffnen` den Ordner der
+   Arbeitskopie: zuerst über den wörtlichen Pfad mit `FILE_FLAG_BACKUP_SEMANTICS` und `FILE_FLAG_OPEN_REPARSE_POINT`, ohne Recht. Ein
+   Griff ohne Recht erlaubt nach der Dokumentation von `CreateFileW` das Abfragen der Attribute; ist er ein Reparse-Punkt oder kein
+   Ordner, ist der Elternordner unsicher. Dann öffnet der Dienst ihn relativ zu diesem Griff noch einmal (`NtCreateFile` mit
+   `RootDirectory`, leerem Namen und `FILE_DIRECTORY_FILE`), mit `READ_CONTROL` und `SYNCHRONIZE` und ohne
+   `FILE_OPEN_FOR_BACKUP_INTENT`. So entscheidet die Liste des Elternordners, nie ein Sicherungsrecht. Besitzer und Liste kommen aus dem
+   zweiten Griff.
+3. **Fälle** (Windows, Modul `startdatei_eigner::tests`, Lauf in der VM). `verweigerte_rechte_sind_nicht_lesbar_oder_unsicher`
+   erwartet für einen Elternordner, der der eigenen SID `SYNCHRONIZE` verweigert, den Grund `ein Elternordner ist nicht sicher`, ohne
+   Weiche nach dem Sicherungsrecht. alt: „mit eingeschaltetem `SeBackupPrivilege` (gemessen mit `whoami /priv`) `Ok`, sonst unsicher“.
+   `eltern_ohne_sicherungsrecht_nach_c1` prüft dasselbe in einem Faden, der sein Token mit `ImpersonateSelf` übernimmt und darin
+   `SeBackupPrivilege` ausschaltet (`AdjustTokenPrivileges`); `RevertToSelf` beendet das auch bei einem Abbruch des Falls. So läuft der
+   strenge Weg in jedem Konto, auch im erhöhten.
+4. **`unsafe`.** Kein neuer Block im Code des Dienstes. Der Fall `eltern_ohne_sicherungsrecht_nach_c1` hat sechs Blöcke, jeder mit
+   `// SAFETY:`: `ImpersonateSelf`, `OpenThreadToken`, `LookupPrivilegeValueW`, `AdjustTokenPrivileges`, `CloseHandle` und
+   `RevertToSelf`.
+5. **Mutanten.** Die Mutanten von `eltern_sicher` laufen in der Windows-VM. Den früheren Mutanten ohne `SYNCHRONIZE` beim Öffnen eines
+   Elternordners gibt es nicht mehr, denn das erste Öffnen fragt kein Recht und das zweite fragt nur `READ_CONTROL`. Gemessen in der
+   Windows-VM am 12.12.2026 (erhöhtes Konto über ssh, Frist 120 s; die Basis mit beiden Fällen dieses Nachtrags grün, 50 Fälle): 8 der 9
+   Mutanten von `eltern_pruefen` und `eltern_sicher` sind gefangen, auch `&&` durch `||` in der Prüfung „Ordner, kein Reparse-Punkt“
+   (der Fall einer Junction weiter oben in `verweis_als_datei_oder_ordner_ist_unsicher`). Einer überlebt und ist gleichwertig: `|`
+   durch `^` in `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT` des ersten Öffnens; die zwei Flaggen haben kein gemeinsames
+   Bit, also ergeben beide Operatoren dasselbe Wort.
 
 ## 22. Meldekanal des Gate (Nachtrag 10.12.2026; V, gebaut in Block C; alt: „Entwurf zur Durchsicht, nicht gebaut“)
 
@@ -3413,8 +3709,73 @@ Kanal ist aus, bis er eingeschaltet wird. Der Abschnitt folgt dem Muster von Abs
 16. **Verweise.** Vertrag `gate`, Abschnitte 8 und 15.3, verweist auf diesen Abschnitt; der Vertrag `start` beschreibt im Abschnitt
     „Meldekanal des Gate“ die Seite von `lauf` und des Einschlusses.
 
+## Nachtrag 10.12.2026: Fortsetzen und Gespräche unter Windows (DI-L3, DI-E4, OPEN 33 des Vertrags `start`)
+
+Grundlage: Entscheide des Orchestrators vom 10.12.2026 zu OPEN 33 (A1, B1) und die Naht mit „Lauf starten“ unter Windows (Vertrag
+`start`, Fortsetzen unter Windows). Unter Unix ändert sich nichts außer dem neuen Prüfschlüssel `lauf.laufkonfig` (Punkt 4).
+
+1. **Fortsetzen und Wiederbeleben (DI-L3 Punkt 2).** Unter Windows schreibt der Dienst `start.json` eines fortgesetzten oder
+   wiederbelebten Starts wie unter Unix: Fassung 2, neue `sitzung`, die alte Kennung in `fortsetzung_von`, Byte für Byte der Inhalt von
+   `starten::startdatei_inhalt`. Ordner und Datei bekommen weiter die geschützte Liste des eigenen Kontos (Abschnitt 21). Eine Anfrage der
+   Fassung 1 mit alter Kennung legt nichts an und endet mit `start_ordner`, wie unter Unix. alt: Unter Windows endete jedes Fortsetzen und
+   Wiederbeleben vor dem Anlegen mit `start_ordner` (fail closed). Grenze: Ob der fortgesetzte Lauf startet, entscheidet „Lauf starten“
+   unter Windows (Vertrag `start`, Schritt 5d und 8); der Dienst prüft wie bisher DI-L3.
+2. **`Loeschen` mit Gespräch (DI-E4 Punkte 4 und 5) unter Windows.** Der Dienst öffnet `lauf.gespraeche` einmal über den Pfad, ohne einem
+   Reparse-Punkt am letzten Glied zu folgen und ohne `FILE_SHARE_DELETE`, danach relativ zu diesem Griff noch einmal ohne Sicherungsabsicht
+   (die Liste entscheidet, nie ein Recht zur Sicherung), und hält den zweiten Griff bis zum Ende des Ereignisses. Gegenstück von „Eigentümer
+   der effektive Benutzer, Modus genau 0700“: Besitzer die eigene SID und eine geschützte Liste, in der jeder erlaubende Eintrag die eigene
+   SID oder `SYSTEM` nennt und die eigene SID `FILE_ALL_ACCESS` (0x1F01FF) hält; Vererbungsflags zählen nicht. Diese Regel nimmt genau die
+   Form an, die „Lauf starten“ mit `winsys::eigen_anlegen` anlegt (Besitzer eigene SID, geschützt, ein Eintrag 0x1F01FF der eigenen SID,
+   beim Ordner `(OI)(CI)`), für den Wurzelordner `gespraeche` wie für `gespraeche\<sitzung>`. Gründe auf stderr wie unter Unix:
+   `gespraeche_unsicher` (ein Reparse-Punkt, kein Ordner, ein anderer Besitzer, eine andere Liste), `oeffnen` (ein anderer Fehler beim
+   Öffnen oder Prüfen; fehlt der Ordner oder ein Ordner davor, entfernt der Dienst nichts und das ist kein Fehler), `rest`. Jeder Name geht
+   durch `loeschen::sitzung_entfernen` (nur `s-<Ziffern>`, ein Verweis oder eine Junction wird selbst entfernt, nie gefolgt). Danach muss
+   `symlink_metadata` für jeden Namen „fehlt“ melden; ein Name, der kein einzelner Name ist (etwa `..\x`), ist ohne Nachsehen `rest`.
+   Abweichung (wie Abschnitt 21): Unter dem gehaltenen Ordner entfernt der Dienst über den Pfad, nicht über `openat`.
+3. **Ort der Gespräche (OPEN 33 des Vertrags `start`) unter Windows.** Trägt die Startdatei `lauf.gespraeche`, liest der Dienst beim Start,
+   nach der Marker-Datei und vor Bestand, Kind und Socket, einmal `lauf.json` und verlangt: Der Wert der Startdatei (Form `/…` auf dem
+   Laufwerk des Prozesses), der Schlüssel `gespraeche` von `lauf.json` und der Ordner nach F1, `<LocalAppData>\agent-workbench\gespraeche`
+   (`winsys::lokale_appdaten`, nie aus der Umgebung), nennen denselben Ordner. Verglichen wird mit `winsys::pfad_gleich_ordinal`. Ohne
+   `lauf.gespraeche` liest der Dienst keine Datei, wie vorher. `lauf.json` liest er wie „Lauf starten“ in Schritt 3: die Ebene
+   `%ProgramData%\agent-workbench` mit `winsys::eltern_oeffnen`, den Ordner der Person `agent-workbench\lauf\<SID>` und die Datei mit
+   `winsys::verwaltet_oeffnen` (Leser die eigene SID), gehalten bis zum Ende des Lesens, höchstens 65 536 Byte. Jede Abweichung endet mit
+   Exitcode 2 und genau einer Zeile ohne Pfad, `wb-dienst: lauf.gespraeche: <grund>`, mit `grund` aus `lauf.json fehlt`, `lauf.json nicht
+   lesbar oder unsicher`, `lauf.json zu gross`, `lauf.json kein JSON-Objekt`, `lauf.json ohne gespraeche` (fehlt oder kein Text),
+   `Ort der Gespraeche nicht bestimmbar` und `Ort der Gespraeche weicht ab`. **Unix:** Die Gleichheit stellt das Paket her und prüft
+   sie: `rust/paket/test_bau.py:1448-1462` (`lauf.gespraeche` von `kern.json` ist genau `gespraeche` von `lauf.json`); der Dienst liest
+   unter Unix weiter keine Datei (DI-E4 Punkt 2).
+4. **`lauf.laufkonfig` (reine Prüfhilfe).** Optionaler Schlüssel der Startdatei, ein absoluter Pfad wie `lauf.bestand`, **nur im
+   Prüfmodus**. Außerhalb des Prüfmodus endet der Start mit Exitcode 2 und der Zeile `Startdatei ungueltig: lauf.laufkonfig nur im
+   Pruefmodus`, auf jedem System. Im Prüfmodus liest der Dienst unter Windows für Punkt 3 diese Datei statt der des Pakets, ohne Prüfung von
+   Besitzer und Liste, mit derselben Grenze; unter Unix bleibt der Schlüssel ohne Wirkung. Das ausgelieferte Paket schreibt ihn nie.
+5. **`unsafe`.** Keine neue Zeile. Der Bau nutzt `l9::nt_oeffnen`, `l9::info_von`, `sicherheit_lesen`, `liste_nur_eigen` und `winsys`.
+6. **Fälle.** Außenfälle auf jedem System: `die4_laufkonfig_ohne_pruefmodus` (Exitcode 2) und `die4_laufkonfig_im_pruefmodus` (der
+   Dienst startet). Windows-Einheitstests in `src/sys/windows.rs`, Modul `gespraeche` (Lauf in der VM): `die_liste_von_eigen_anlegen_wird_angenommen`
+   (Naht-Punkt 7: misst Besitzer und Liste eines mit `winsys::eigen_anlegen` angelegten Wurzelordners und löscht ein so angelegtes Gespräch),
+   `entfernt_nur_die_genannten_und_folgt_keinem_verweis`, `die_gruende`, `der_weg_des_dienstes`,
+   `die_startdatei_eines_fortsetzens_nennt_die_alte_sitzung` (Punkt 1), `der_ort_der_gespraeche_ist_der_von_lauf_json_und_f1` (Punkt 3:
+   der Fall der Gleichheit, die drei Lagen „lauf.json fehlt“, „zu groß“ und „ohne `gespraeche`“ und die Gegenfälle mit abweichendem Pfad),
+   `der_dienst_startet_nicht_mit_einem_anderen_ort` (Punkt 3 über `Dienst::neu_mit`: Exitcode 2, die feste Zeile, kein Socket) und
+   `der_ausgelieferte_weg_von_lauf_json` (Punkt 3 über `%ProgramData%`: Treffer, fremder Besitzer, zu groß, fehlt; nur auf einem
+   Wegwerfsystem mit erhöhtem Konto). `die_gruende` gibt dem Link und der Junction die Liste von `eigen_anlegen` und die eigene SID
+   als Besitzer: Nur die Prüfung auf einen Reparse-Punkt weist sie ab.
+   Auf jedem System, in beiden Bauarten: `gespraeche::pruefhilfe_tests::die_pruefhilfe_gilt_nur_im_pruefmodus` (Punkt 4) und
+   `tests/lauf_orte.rs` (die vier Kopien `EBENE`, `PERSONEN`, `DATEI`, `LAUFKONFIG_MAX` gleich den Konstanten von
+   `crates/lauf/src/konfig_form.rs`, zur Laufzeit gelesen). Der Selbsttest des Windows-Pakets prüft den Zweig von
+   `start_fuer_windows` und die Regel der Marke (Punkt 7).
+7. **Außenfälle unter Windows.** Die Außenfälle mit `@gespraeche` (`die4_loeschen_gespraech`, `die4_loeschen_gespraech_fortgesetzt`,
+   `die4_loeschen_gespraeche_unsicher`, `di12_gespraech_belegt`) bereiten `<base>/gespraeche` vor. Der Windows-Prüfclient
+   (`rust/spec/dienst/windows/win_anpassung.py`, `gespraeche_nach_f1`) verschiebt diesen Ordner vor dem Start nach F1, setzt den Besitzer
+   auf das eigene Konto und gibt dem Modus 0700 die geschützte Liste der eigenen SID allein (voll, 0x1F01FF, (OI)(CI)), wie
+   `winsys::eigen_anlegen` sie für `lauf` anlegt; ein anderer Modus behält seine Liste. An der alten Stelle bleibt eine Junction auf F1,
+   über die der Prüfclient weiter liest und schreibt. Die Startdatei nennt F1 in `lauf.gespraeche` und eine `lauf.json` mit demselben
+   Ort in `lauf.laufkonfig` (Punkt 4). F1 gibt es je Konto einmal: Eine Sperrdatei neben F1 trennt parallele Bahnen, bis der Prüfclient
+   des Falls endet; einen Rest eines früheren Falls an F1 entfernt der nächste Fall vor dem Verschieben, aber nur mit der Marke
+   `gespraeche.wb-pruefclient` neben F1, die der Prüfclient vor dem Verschieben setzt. Ein F1 ohne Marke und jeder andere Eintrag in
+   `agent-workbench` beenden den Fall, bevor etwas geändert ist: Das Paket der Fälle läuft nur in einem Konto ohne installiertes Produkt.
+
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

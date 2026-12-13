@@ -14,7 +14,7 @@ Kopien eines Vertragspakets und teils gehasht. Die Windows-Kopien entstehen beim
 | `paket.py` | Paketbauer. `python3 -I -B paket.py <ziel>` legt das Paket an; `--pruefe` wendet alle Ersetzungen nur im Speicher an und prüft die Liste |
 | `winpaket.py` | gemeinsamer Teil der Paketbauer von `dienst` und `bruecke`: Ersetzungen mit fester Trefferzahl, Windows-Kopie des Läufers |
 | `win_anpassung.py` | Windows-Teile des Prüfclients: `AF_UNIX` über `ctypes` (`connect`, `bind`), Modi als Zugriffslisten, `lebt`, `netstat`, Pfade der Startdatei, das eigene Konto aus dem Token, der lokale Weg über die Named Pipe, `lauf.stelle` in der Windows-Form |
-| `nicht_anwendbar.json` | neun Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026, zwei DI1a (Eigner der Startdatei, Nachtrag 30.11.2026 Punkt 6) |
+| `nicht_anwendbar.json` | sieben Fälle, die unter Windows nicht anwendbar sind, je mit Grund und Stelle im Vertrag; drei davon DI-L5 nach Projektentscheid 29.11.2026. Die zwei Fälle DI1a sind seit dem Nachtrag 10.12.2026 anwendbar (`win_anpassung.chmod` gibt einem Modus mit Schreibbit für andere `Users (M)`) |
 | `lauf.ps1` | Aufruf des Läufers unter Windows (PowerShell) |
 | `selbsttest.py` | Selbsttest der beiden Windows-Läufer ohne Windows, mit Gegenproben |
 | `pfadform.py` | Arbeitsordner in Windows-Form für die Kopien der Fälle und Erwartungen (Abschnitt 21 Punkt 18); auch für `bruecke` |
@@ -103,6 +103,13 @@ werden sie erst in der Windows-VM:
   Windows-Kopie bekommt darum die SID von `NT SERVICE\wb-stelle` (`win_anpassung.dienst_sid`, die Regel von `RtlCreateServiceSid`,
   derselbe Wert wie `peerkanal::Sid::dienst`); jede andere Form von `lauf.stelle` bleibt, wie der Fall sie schreibt. Die Fälle selbst
   bleiben Byte für Byte gleich. Der Selbsttest prüft die Berechnung gegen zwei bekannte Antworten von `peerkanal`.
+- `lauf.gespraeche` (Vertrag `dienst`, Nachtrag 10.12.2026 Punkt 3 und 7): Der Dienst nimmt unter Windows nur F1
+  (`<LocalAppData>\agent-workbench\gespraeche`, Profil aus `SHGetKnownFolderPath`, nicht aus `USERPROFILE`). `win_anpassung.gespraeche_nach_f1`
+  verschiebt `<base>/gespraeche` vor dem Start nach F1, lässt an der alten Stelle eine Junction und setzt `lauf.laufkonfig` mit einer
+  `lauf.json` im base-Ordner. Eine Sperrdatei `gespraeche.sperre` neben F1 trennt parallele Bahnen. F1 entfernt der Prüfclient nur, wenn
+  seine Marke `gespraeche.wb-pruefclient` daneben liegt; ohne Marke endet der Fall mit „gehoert nicht dem Pruefclient“. Steht in
+  `agent-workbench` etwas anderes als F1, Sperre und Marke, endet der Fall vor jeder Änderung. Das Paket läuft darum nur in einem Konto
+  ohne installiertes Produkt. Der Selbsttest prüft den Zweig von `start_fuer_windows` und die Regel der Marke.
 
 ## Arbeitsordner in Windows-Form (Abschnitt 21 Punkt 18)
 
@@ -183,3 +190,9 @@ Schalter über die Umgebung des Testprogramms:
 | `WB_S2_LAEUFE` | danach so viele Läufe der Fälle mit Zeugen im Wechsel (Abnahme: 50 allein und 50 unter Last) |
 | `WB_S2_GEGENPROBE` | eine Gegenprobe des Starters: `ohne_pruefung`, `fortsetzen_vor_ok` oder `ohne_jobwarten`; der Fall muss rot werden |
 | `WB_S2_DIREKT` | Diagnose: der Agent startet den Zeugen direkt mit `cmd /c` (im AppContainer gemessen rot: „Access is denied.“) |
+
+<!-- vom Bauvorgang angefuegt -->
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench`.
+> Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
+> sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
+> *Named here, not shipped here.*

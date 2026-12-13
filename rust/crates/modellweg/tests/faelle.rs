@@ -456,6 +456,12 @@ fn antworten_cases() {
             String::from_utf8_lossy(&latin1(text(koerper_soll))),
             "{name}"
         );
+        // a torn-down answer must not look complete to the harness: it ends without the last chunk
+        assert_eq!(
+            a.abgeschlossen,
+            text(&h["art"]) != "abgerissen",
+            "{name}: last chunk"
+        );
         assert!(!gemeinsam::enthaelt(&roh, schluessel.as_bytes()), "{name}");
         let alle = zeilen(&w.protokoll());
         assert_eq!(alle.len(), 1, "{name}");
@@ -476,6 +482,221 @@ fn antworten_cases() {
             assert_eq!(alle[0][feld], e["zeile"][feld], "{name}: {feld}");
         }
     }
+}
+
+/// The answer of a target whose body has `laenge` bytes after its head, of which only `koerper` comes before it closes.
+fn antwort_mit_laenge(laenge: usize, koerper: &str) -> Antwort {
+    Antwort::lies(&roh_vom_ziel(&format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {laenge}\r\n\r\n{koerper}"
+    )))
+}
+
+/// The raw bytes to the harness when the target sends `ziel`.
+fn roh_vom_ziel(ziel: &str) -> Vec<u8> {
+    let f = fall_datei("antworten.json");
+    let schluessel = text(&f["schluessel"]);
+    let w = Wegwerf::neu("rl");
+    let d = dienst(
+        &w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        schluessel,
+        Box::new(Skript::antwortet(vec![ziel.as_bytes().to_vec()])),
+    );
+    anfrage(&d, &gemeinsam::post(&gemeinsam::koerper("Hallo"), ""))
+}
+
+/// The line of a harness that broke off: `abgelehnt` with `mw.harness_abriss`, the status of the target, no tokens.
+#[cfg(unix)]
+fn harness_abriss_zeile(w: &Wegwerf) {
+    let alle = zeilen(&w.protokoll());
+    assert_eq!(alle.len(), 1, "{alle:?}");
+    assert_eq!(alle[0]["ergebnis"], "abgelehnt");
+    assert_eq!(alle[0]["grund"], "mw.harness_abriss");
+    assert_eq!(alle[0]["status"], 200);
+    assert_eq!(alle[0]["token_ein"], Value::Null);
+    assert_eq!(alle[0]["token_aus"], Value::Null);
+}
+
+/// The service with a target that answers 200 with `koerper`.
+#[cfg(unix)]
+fn dienst_mit_koerper(w: &Wegwerf, koerper: &str) -> Arc<Dienst> {
+    let f = fall_datei("antworten.json");
+    let ziel = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{koerper}",
+        koerper.len()
+    );
+    dienst(
+        w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        text(&f["schluessel"]),
+        Box::new(Skript::antwortet(vec![ziel.into_bytes()])),
+    )
+}
+
+/// A short body stays held by the leak lock up to the end of the target, so the head, the rest and the last chunk go
+/// out together at the end. A harness that is gone by then gets the line of a harness abort, not `weitergereicht`.
+#[cfg(unix)]
+#[test]
+fn a_write_error_at_the_end_of_the_body_has_the_line_of_a_harness_abort() {
+    let w = Wegwerf::neu("he");
+    let d = dienst_mit_koerper(&w, "{\"text\":\"ok\"}");
+    let (mut harness, modellweg) = gemeinsam::paar();
+    let roh = gemeinsam::post(&gemeinsam::koerper("Hallo"), "");
+    std::io::Write::write_all(&mut harness, &roh).expect("request");
+    drop(harness);
+    d.bediene(modellweg);
+    harness_abriss_zeile(&w);
+}
+
+/// The harness reads the head and then goes away; the body is far larger than the buffer of the socket, so a later
+/// chunk cannot be written and the line is that of a harness abort.
+#[cfg(unix)]
+#[test]
+fn a_write_error_at_a_chunk_after_the_head_has_the_line_of_a_harness_abort() {
+    let w = Wegwerf::neu("hs");
+    let d = dienst_mit_koerper(&w, &format!("{{\"text\":\"{}\"}}", "x".repeat(4 << 20)));
+    let (mut harness, modellweg) = gemeinsam::paar();
+    let roh = gemeinsam::post(&gemeinsam::koerper("Hallo"), "");
+    std::io::Write::write_all(&mut harness, &roh).expect("request");
+    let leser = std::thread::spawn(move || {
+        let mut gelesen = Vec::new();
+        let mut block = [0u8; 4096];
+        while !gelesen.windows(4).any(|f| f == b"\r\n\r\n") {
+            let n = std::io::Read::read(&mut harness, &mut block).expect("read");
+            assert!(n > 0, "the head did not come");
+            gelesen.extend_from_slice(&block[..n]);
+        }
+        gelesen
+    });
+    d.bediene(modellweg);
+    let gelesen = leser.join().expect("harness thread");
+    assert!(gelesen.starts_with(b"HTTP/1.1 200 \r\n"));
+    harness_abriss_zeile(&w);
+}
+
+/// A harness that is gone before the answer: writing to it fails, and the line is no longer `weitergereicht` but
+/// `abgelehnt` with `mw.harness_abriss`, the status of the target and no tokens.
+#[cfg(unix)]
+#[test]
+fn a_write_error_towards_the_harness_has_its_own_line() {
+    let f = fall_datei("antworten.json");
+    let koerper = format!("{{\"text\":\"{}\"}}", "lang ".repeat(300));
+    let ziel = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{koerper}",
+        koerper.len()
+    );
+    let w = Wegwerf::neu("ha");
+    let d = dienst(
+        &w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        text(&f["schluessel"]),
+        Box::new(Skript::antwortet(vec![ziel.into_bytes()])),
+    );
+    let (mut harness, modellweg) = gemeinsam::paar();
+    let roh = gemeinsam::post(&gemeinsam::koerper("Hallo"), "");
+    std::io::Write::write_all(&mut harness, &roh).expect("request");
+    drop(harness);
+    d.bediene(modellweg);
+    let alle = zeilen(&w.protokoll());
+    assert_eq!(alle.len(), 1, "{alle:?}");
+    assert_eq!(alle[0]["ergebnis"], "abgelehnt");
+    assert_eq!(alle[0]["grund"], "mw.harness_abriss");
+    assert_eq!(alle[0]["status"], 200);
+    assert_eq!(alle[0]["token_ein"], Value::Null);
+    assert_eq!(alle[0]["token_aus"], Value::Null);
+}
+
+/// The own end (as on SIGTERM) tears a running answer down while a chunk waits to be written: that is no harness abort.
+/// The line stays `weitergereicht` with the status of the target and keeps the tokens counted so far.
+#[cfg(unix)]
+#[test]
+fn the_own_end_during_a_running_answer_stays_weitergereicht_with_its_tokens() {
+    let f = fall_datei("antworten.json");
+    let koerper = format!(
+        "data: {{\"usage\":{{\"prompt_tokens\":5,\"completion_tokens\":4}}}}\n\ndata: {{\"x\":\"{}\"}}\n\n",
+        "x".repeat(4 << 20)
+    );
+    let ziel = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\n\r\n{koerper}",
+        koerper.len()
+    );
+    let w = Wegwerf::neu("ee");
+    let d = dienst(
+        &w,
+        "https://modelle.firma.beispiel.invalid/v1",
+        gemeinsam::MODELL,
+        text(&f["schluessel"]),
+        Box::new(Skript::antwortet(vec![ziel.into_bytes()])),
+    );
+    let (mut harness, modellweg) = gemeinsam::paar();
+    let roh = gemeinsam::post(&gemeinsam::koerper("Hallo"), "");
+    std::io::Write::write_all(&mut harness, &roh).expect("request");
+    let bedient = {
+        let d = Arc::clone(&d);
+        std::thread::spawn(move || d.bediene(modellweg))
+    };
+    // the head came, and the body is far larger than the buffer of the socket: the service waits in a write
+    let mut erstes = [0u8; 64];
+    let n = std::io::Read::read(&mut harness, &mut erstes).expect("first bytes");
+    assert!(erstes[..n].starts_with(b"HTTP/1.1 200 "));
+    modellweg::betrieb::Server::betrieb(&*d).abreissen_alle();
+    bedient.join().expect("service thread");
+    let alle = zeilen(&w.protokoll());
+    assert_eq!(alle.len(), 1, "{alle:?}");
+    assert_eq!(alle[0]["ergebnis"], "weitergereicht");
+    assert_eq!(alle[0]["grund"], Value::Null);
+    assert_eq!(alle[0]["status"], 200);
+    assert_eq!(alle[0]["token_ein"], 5);
+    assert_eq!(alle[0]["token_aus"], 4);
+    drop(harness);
+}
+
+/// An answer without a body (204) has no framing of a body: no `transfer-encoding` and no last chunk after the head.
+#[test]
+fn an_answer_without_a_body_gets_no_last_chunk() {
+    let roh = roh_vom_ziel("HTTP/1.1 204 No Content\r\n\r\n");
+    assert_eq!(
+        String::from_utf8_lossy(&roh),
+        "HTTP/1.1 204 \r\nConnection: close\r\n\r\n"
+    );
+}
+
+/// The answer to the harness is `chunked`: a complete body of the target ends with the last chunk.
+#[test]
+fn a_complete_answer_of_the_target_ends_with_the_last_chunk() {
+    let a = antwort_mit_laenge(13, "{\"text\":\"ok\"}");
+    assert_eq!(a.status, 200);
+    assert_eq!(a.koerper, b"{\"text\":\"ok\"}");
+    assert!(
+        a.kopf
+            .iter()
+            .any(|(n, w)| n == "transfer-encoding" && w == "chunked"),
+        "{:?}",
+        a.kopf
+    );
+    assert!(a.abgeschlossen, "the complete answer has the last chunk");
+}
+
+/// A target that closes inside its body: the harness gets the bytes that passed the leak lock (it holds the last ones
+/// back), but no last chunk, so it cannot take the cut answer for a complete one.
+#[test]
+fn a_target_that_breaks_off_inside_the_body_leaves_the_answer_without_the_last_chunk() {
+    let gesendet = format!("{{\"text\":\"{}", "abgeschnitten ".repeat(100));
+    let a = antwort_mit_laenge(gesendet.len() + 20, &gesendet);
+    assert_eq!(a.status, 200);
+    assert!(
+        !a.koerper.is_empty() && gesendet.as_bytes().starts_with(&a.koerper),
+        "{:?}",
+        String::from_utf8_lossy(&a.koerper)
+    );
+    assert!(
+        !a.abgeschlossen,
+        "the harness sees a cut answer as complete: {:?}",
+        a.kopf
+    );
 }
 
 fn modellweg_aus(a: &Value) -> Modellweg {

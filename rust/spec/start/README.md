@@ -131,6 +131,36 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   `the_check_of_the_text_wants_each_folder_above_the_files_of_pi_as_a_mount_point`,
   `renaming_the_folder_above_a_read_only_file_fails_only_with_the_chain` (`crates/einschluss/src/profil/tests.rs`),
   `the_agent_cannot_rename_the_folders_above_the_files_of_pi` (`crates/einschluss/tests/starter_programm.rs`).
+
+  **Kette über den Programmen von opencode (Entscheid des Orchestrators, 10.12.2026).** Der Ordner `bin` von opencode
+  (`<heim>/.opencode-sitzung/cache/opencode/bin`) ist ein leerer, nur lesender Einhängepunkt. Die beiden Ordner darüber,
+  `XDG_CACHE_HOME` (`.opencode-sitzung/cache`) und `opencode` darin, liegen im schreibbaren Zustandsordner. Ohne Kette benennt der
+  Agent `cache` um und legt an derselben Stelle ein eigenes `bin` mit eigenem `rg` an. Darum ist jeder der beiden Ordner ein
+  Einhängepunkt (`einschluss::KETTEN_ZUSTAND`), aber kein tmpfs: opencode legt dort Modelle und Downloads ab, ohne Grenze der
+  Größe. Jeder Ordner ist eine Bindung desselben Ordners des Zustandsordners an seinen Ort (`--bind <zustand>/cache
+  <heim>/.opencode-sitzung/cache`, ebenso `cache/opencode`), direkt nach dem Zustandsordner und vor der Maske von `bin`. `bwrap` löst
+  die Quelle einer Bindung vor allen Schritten auf (gemessen mit 0.12.0: `Can't find source path` nach `--dir`). Darum legt der
+  Starter die beiden Ordner im leeren Zustandsordner an, nach dessen Prüfung und vor dem Probelauf, Modus 0700; steht dort schon
+  einer, endet der Start mit Exit 5 (`a folder of the chain cannot be made in the state folder`). Was opencode dort schreibt, liegt
+  auf der Platte im Zustandsordner und endet mit der Sitzung wie bisher. Ist der Zustandsordner nicht `.opencode-sitzung`, werden die
+  beiden Ordner eigene tmpfs. Die Prüfung des Textes weist ein Profil ohne einen der beiden Einhängepunkte ab (Exit 5). Prüfung:
+  `the_folders_above_the_programs_of_opencode_are_binds_of_the_state_folder` (`crates/einschluss/src/profil/tests.rs`),
+  `the_agent_cannot_rename_the_folders_above_the_programs_of_opencode` (`crates/einschluss/tests/starter_programm.rs`, echtes
+  bwrap: beide Umbenennungen enden mit `Device or resource busy`, die Marke liegt danach im Zustandsordner).
+
+  **Kette über den Werkzeugordnern unter dem Heim (Entscheid des Orchestrators, 10.12.2026, Option b).** Ein Programmordner darf
+  unter dem Heim liegen, etwa `~/.local/bin`, `~/.cargo/bin` oder `~/.nvm/versions/node/<fassung>/bin`. Er wird wie jeder
+  Programmordner an seinem Pfad nur lesend gebunden. Die Ordner zwischen dem Heim und ihm legt `bwrap` im tmpfs des Heims an,
+  schreibbar; ohne Kette benennt der Agent `.local` um und legt an derselben Stelle ein eigenes `bin` mit eigenen Programmen an.
+  Darum ist jeder dieser Ordner ein eigener tmpfs (Modus 0700, 64 MiB), direkt nach dem tmpfs des Heims und vor den
+  Programmordnern, jeder einmal (`profil::programm_glieder`, berechnet mit `profil::kette`). Ein Programmordner direkt unter dem
+  Heim ist selbst ein Einhängepunkt und hat keine Kette; ein Ordner in einem anderen Programmordner liegt unter einem nur lesenden
+  Ort. **pyenv:** `~/.pyenv/shims` ruft `~/.pyenv/libexec/pyenv` auf; ein Ordner `shims` allein genügt nicht. Ein Programmordner
+  von pyenv ist darum immer `~/.pyenv` als Ganzes (oder der Ordner von `PYENV_ROOT` als Ganzes), nur lesend, mit der Kette
+  darüber; unter `~/.pyenv` direkt im Heim ist die Kette leer. Die Prüfung des Textes weist ein Profil ohne einen dieser
+  Einhängepunkte ab (Exit 5). Prüfung: `the_folders_above_a_tool_folder_below_the_home_are_mount_points`
+  (`crates/einschluss/src/profil/tests.rs`), `the_agent_cannot_rename_the_folders_above_a_tool_folder_below_the_home`
+  (`crates/einschluss/tests/starter_programm.rs`, echtes bwrap: `.local` und `.local/bin` geben beim Umbenennen `EBUSY`).
   Die Anbieter-Definition:
 
   ```json
@@ -149,25 +179,57 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   Einschluss bindet sie nur lesend als `<heim>/.opencode-sitzung/config/opencode/opencode.json` ein:
 
   ```json
-  {"autoupdate": false, "share": "disabled", "model": "wb-lokal/<modell>",
+  {"autoupdate": false, "share": "disabled", "lsp": false, "formatter": false, "snapshot": false, "snapshots": false,
+   "model": "wb-lokal/<modell>",
    "provider": {"wb-lokal": {"npm": "@ai-sdk/openai-compatible", "name": "wb-lokal",
     "options": {"baseURL": "http://127.0.0.1:11434/v1"},
     "models": {"<modell>": {"name": "<modell>", "tool_call": true, "options": {"reasoningEffort": "<effort>"}}}}},
    "mcp": {"such-mcp": {"type": "local", "command": ["<programme.such_mcp>"], "enabled": true}}}
   ```
 
-  alt (bis 08.12.2026): dieselbe Datei ohne den Eintrag `mcp`.
+  alt (bis 08.12.2026): dieselbe Datei ohne den Eintrag `mcp`. alt (bis 10.12.2026): ohne `lsp` und `formatter`. alt (zweiter Stand vom 10.12.2026): ohne
+  `snapshot` und `snapshots`.
 
   `options` am Modell steht nur, wenn `effort` nicht `null` ist. Einen Schlüssel trägt die Datei nicht; ohne `apiKey` sendet opencode
   keinen `Authorization`-Kopf (gemessen). `baseURL` ist der Gastpunkt des Modellwegs (E5). Der Starter setzt fest und nur für `opencode`:
   `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1`, `OPENCODE_DISABLE_LSP_DOWNLOAD=1`,
   `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_PURE=1`, `OPENCODE_DISABLE_CLAUDE_CODE=1`, `OPENCODE_DISABLE_EXTERNAL_SKILLS=1`,
-  `OPENCODE_DB=gespraech/opencode.db` und `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` als
+  `OPENCODE_DB=gespraech/opencode.db`, `OPENCODE_CONFIG_CONTENT={"lsp":false,"formatter":false,"snapshot":false,"snapshots":false}` und `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME` als
   `<heim>/.opencode-sitzung/config`, `…/data`, `…/state` und `…/cache`. Jede dieser Variablen ist Pflicht, außer
   `OPENCODE_PURE=1`: Sie fällt nur im Lauf mit der Hülle des Gates, also wenn die Beschreibung in `daten` die Datei
   `/etc/opencode/opencode.json` trägt; dort ist sie verboten (Exit 5). `OPENCODE_DISABLE_PROJECT_CONFIG=1` bleibt in jedem Lauf
   Pflicht (Entscheid des Orchestrators, 04.12.2026; Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“;
   alt: „`OPENCODE_PURE=1` immer“).
+
+  **Kein Snapshot (Entscheid des Orchestrators, 10.12.2026).** Der Snapshot von opencode ruft git über den Arbeitsordner auf (`git add`
+  und andere mit eigenem Git-Ordner unter `$XDG_DATA_HOME/opencode/snapshot`). Ein Programm aus einer Einstellung von git (etwa
+  `filter.<name>.clean` mit `.gitattributes`) liefe dann ohne die Shell des Agenten. Beide Schichten mit Inhalt (`OPENCODE_CONFIG_CONTENT`
+  und die nur lesbare Datei) tragen darum `"snapshot":false` und `"snapshots":false`. Gelesen: opencode 1.19.5 schaltet den Snapshot
+  mit `snapshot` aus (`(yield*r.get()).snapshot!==!1`, dazu prüft sein neuer Snapshot `snapshots`), 2.3.2 mit `snapshots`
+  (`opencode.config.snapshot` setzt `enabled`). Gemessen (Wegwerf-Heim, `debug config`): beide Fassungen nehmen beide Namen ohne Fehler
+  an; 1.19.5 löst sie zu `"snapshot": false` auf, 2.3.2 zu `"snapshots": false`; ohne die Schlüssel steht keiner. Ob danach kein git
+  mehr läuft, ist nicht gemessen (braucht einen Lauf mit Modell). Die Abfragen des Projekts (`git rev-parse` und andere) bleiben; sie
+  laufen nach dem Bau der Werkzeug-Zelle über git in ihr; ohne Entscheidung des Gate bleiben sie eine Grenze im Vertrag
+  `gate`, Abschnitt 13a.8. Fall: `opencode_starts_no_language_server_and_no_formatter`
+  (`crates/einschluss/src/profil/tests.rs`), die Erwartungen von `opencode_konfig` (`crates/lauf/src/harness/tests.rs`).
+
+  **Kein Sprachserver und kein Formatierer (Entscheid des Orchestrators, 10.12.2026).** Ein Sprachserver oder Formatierer aus der
+  Konfiguration startet ein Programm ohne die Shell des Agenten, auch eines aus dem Arbeitsordner (`node_modules/.bin`). Drei Schichten
+  schalten beide ab: `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_CONFIG_CONTENT={"lsp":false,"formatter":false}` und `"lsp": false,
+  "formatter": false` in der nur lesbaren Konfigurationsdatei. Unter Windows trägt `OPENCODE_CONFIG_CONTENT` die ganze Konfiguration
+  mit denselben zwei Einträgen. Gemessen (10.12.2026, Wegwerf-Heim, `opencode debug config`, Projekt mit `opencode.json` und
+  `.opencode/opencode.json`, die je einen eigenen Befehl als `lsp` und `formatter` nennen):
+  - 1.19.5 und 2.3.2 (Linux-Bau): Mit dem Projektschalter fehlen die Befehle des Projekts. Ohne ihn und mit `OPENCODE_CONFIG_CONTENT`
+    sind beide `false`, weil opencode den Inhalt nach dem Projekt liest. Gegenprobe ohne Schalter und ohne Inhalt: die Befehle des
+    Projekts stehen in der Konfiguration, auch wenn die Datei unter `XDG_CONFIG_HOME` beide auf `false` setzt; sie steht vor dem Projekt.
+  - Gelesen im Programmtext von 1.19.5 und 2.3.2: Ohne Eintrag startet kein Sprachserver und kein Formatierer („all LSPs are
+    disabled“, „all formatters are disabled“). Im Windows-Bau 2.3.2 liest `Config.load` in dieser Reihenfolge: global,
+    `OPENCODE_CONFIG`, Ordner, Projekt, `OPENCODE_CONFIG_CONTENT`, Systemordner. Unter Windows nicht gemessen.
+  - Die Datei unter `XDG_CONFIG_HOME` hält allein nicht gegen das Projekt; sie wirkt gegen die Orte vor ihr. Die Schichten 1 und 2
+    halten je allein.
+  - `OPENCODE_CONFIG_CONTENT` steht nicht in `umgebung_verboten` des Gates (Vertrag `gate`, 13a.3): Der Starter setzt die Variable
+    selbst. Der Agent ändert sie für opencode nicht, weil der Einschluss die Umgebung mit `--clearenv` leert, nur Namen der
+    Positivliste setzt und die Textprüfung für diese Variable genau den Pflichtwert annimmt (Exit 5 sonst).
 
   **Suche der Sitzung als einziger MCP-Server (Entscheid des Orchestrators, 08.12.2026; schließt OPEN 40).** Der Eintrag `mcp` nennt
   genau einen Server: `such-mcp`, lokal, mit dem Programm `programme.such_mcp` aus `lauf.json` ohne Argumente, wie bei `copilot`
@@ -246,7 +308,88 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   4. **Globale Einstellungen.** opencode liest auch `<Ordner des Containers>\.config\opencode\opencode.json`. Nach dem Ladeweg von
      opencode 1.19.5 kommt diese Datei vor `OPENCODE_CONFIG_CONTENT`; der Eintrag `such-mcp` der Konfiguration überschreibt darum
      `type` und `command` eines fremden Eintrags (hergeleitet, für die Fassung unter Windows nicht gemessen; VM-Fall
-     `win-global-fremd`). Plugins aus diesem Ordner sind nicht Gegenstand dieser Maßnahme.
+     `win-global-fremd`). Plugins aus diesem Ordner sind nicht Gegenstand dieser Maßnahme. Seit dem 10.12.2026 liest opencode diesen
+     Ordner nicht mehr: `XDG_CONFIG_HOME` zeigt auf `konfig` (Absatz „Konfigurationsorte“). alt: ohne diesen Satz.
+
+  **Konfigurationsorte (Entscheid des Orchestrators, 10.12.2026).** Ein Konfigurationsort ist ein Ort, aus dem ein Harness ausführbare
+  Konfiguration lädt (Plugin, Erweiterung, Programm, Shell-Präfix) und den der Agent beschreiben könnte. Der Start macht jeden solchen
+  Ort nur lesbar oder schaltet ihn ab. Die Orte stehen je Harness und System in `harness::Konfigschutz` (`crates/lauf/src/harness.rs`:
+  `konfigschutz` für Windows, `konfigschutz_unix` für Unix); unter Unix nennt der Einschluss die nur lesbaren Ordner in
+  `einschluss::KONFIG_MASKEN`, und ein Test hält beide gleich (`the_protection_under_unix_names_the_places_of_the_enclosure`).
+
+  | Harness, System | Ort | Maßnahme | Fall der Maßnahme | Gegenprobe |
+  |---|---|---|---|---|
+  | opencode, Unix | `$XDG_CONFIG_HOME/opencode` = `<heim>/.opencode-sitzung/config/opencode` (Plugins, `opencode.json`, `config`) | `<heim>/.opencode-sitzung/config` ist ein tmpfs mit Modus 0500 (`--perms 0500 --tmpfs`), darin nur lesend `opencode/opencode.json`, mit der Hülle `opencode/package-lock.json` und `opencode/node_modules/`, und der Verweis `opencode/.gitignore` auf `/dev/null`; danach `--remount-ro`. Die Textprüfung verlangt genau ein solches tmpfs mit `--perms 0500` und ein späteres `--remount-ro`, kein Wort darunter außerhalb dieses Teils und keine spätere Einhängung über einem Elternordner, sonst Exit 5 | `opencode_gets_its_folder_of_configuration_read_only_with_its_four_entries_before_the_remount`, `the_check_of_the_text_wants_each_read_only_folder_of_configuration` (`crates/einschluss/src/profil/tests.rs`); Messung K-O1 mit bwrap 0.12 in der Reihenfolge des Profils: die vier Einträge stehen, danach lässt sich in `config`, `opencode` und `node_modules` nichts anlegen, `package-lock.json` weder löschen noch `opencode.json` überschreiben, `opencode` nicht umbenennen | gemessen: mit Modus 0700 und ohne `--remount-ro` legt der Agent `opencode/plugin` an |
+  | pi, Unix | `<heim>/.pi/agent/settings.json` (`shellCommandPrefix`, `shellPath`) | leere Datei `{}` aus `konfig`, nur lesend gebunden (`einschluss::PI_EINSTELLUNGEN_ZIEL`, `harness::PI_KONFIGSCHUTZ_UNIX`); dazu prüft die Hülle in Fassung 4 vor jedem `bash` die Einstellungen, die pi hält, auch die des Arbeitsordners (Vertrag `gate`, Abschnitt 9) | `pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file` (`crates/lauf/src/ablauf/tests.rs`); `test_the_shell_of_pi_blocks_bash_while_the_settings_name_a_shell` (`rust/paket/test_bau.py`); Messung K-P1/K-P2 mit 1.6.1 und 1.7.0 (`SettingsManager` von pi, Datei nur lesend gebunden): ein Wechsel des Modells wirft nicht, gilt im Speicher, das Schreiben endet mit `EROFS`, die Datei bleibt `{}` | `test_a_shell_without_the_check_of_the_settings_is_caught`; gemessen: mit schreibbarer Datei steht das Modell danach in ihr |
+  | pi, Unix | `<heim>/.pi/agent/auth.json` (ein Schlüssel, der mit `!` beginnt, läuft als Befehl der Shell, sobald pi ihn braucht; die Datei geht `models.json` vor) | leere Datei `{}` aus `konfig`, nur lesend gebunden (`einschluss::PI_SCHLUESSEL_ZIEL`, `harness::PI_KONFIGSCHUTZ_UNIX`); pi startet mit ihr (gemessen mit 1.6.1 und 1.7.0) | `pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file` (`crates/lauf/src/ablauf/tests.rs`), `the_places_of_the_read_only_folders_of_configuration_are_these`, `pi_gets_an_empty_read_only_folder_of_programs_after_its_state_folder` (`crates/einschluss/src/profil/tests.rs`) | gemessen mit 1.6.1 und 1.7.0 im Wegwerf-Heim, auch mit `--no-extensions`: `"key":"!touch <marke>"` legt die Marke an |
+  | pi, Unix | `<heim>/.pi/agent/bin` (pi nimmt `rg` und `fd` dort vor `PATH` und stellt den Ordner `PATH` voran) | tmpfs mit Modus 0500, leer, nach dem Zustandsordner, dann `--remount-ro` (`einschluss::PI_PROGRAMMORDNER`) | `pi_gets_an_empty_read_only_folder_of_programs_after_its_state_folder`; Messung K-P4 mit bwrap 0.12, 1.6.1 und 1.7.0: der Agent kann kein `rg` in `bin` ablegen, `getToolPath("rg")` gibt `rg` aus `PATH` | gemessen: mit schreibbarem `bin` gibt `getToolPath` das `rg` des Agenten, und es läuft |
+  | opencode, Unix | `$XDG_CACHE_HOME/opencode/bin` = `<heim>/.opencode-sitzung/cache/opencode/bin` (opencode 1.19.5 und 2.3.2 nehmen `rg` für die Werkzeuge `grep` und `glob` zuerst aus `PATH`, dann von dort; gelesen im Programmtext) | tmpfs mit Modus 0500, leer, nach dem Zustandsordner, dann `--remount-ro` (`einschluss::OPENCODE_PROGRAMMORDNER`); ohne `rg` im `PATH` lädt opencode es aus dem Netz nach, aber erst beim ersten Aufruf von `grep` oder `glob`, nicht beim Start (der Pfad ist ein verzögert berechneter Wert, `filepath`, gelesen in 1.19.5). Das Nachladen scheitert: Jedes Profil hat `--unshare-net`, nur `lo` ist erreichbar; käme die Datei doch an, endete das Schreiben in `bin` mit `Read-only file system`. Der Start läuft weiter, nur das Werkzeug meldet einen Fehler (hergeleitet aus dem Programmtext, nicht gemessen) | `opencode_gets_an_empty_read_only_folder_of_programs_after_its_state_folder`, `the_check_of_the_text_wants_each_read_only_folder_of_configuration` (`crates/einschluss/src/profil/tests.rs`); die Maske selbst wie K-P4 gemessen | hergeleitet wie K-P4, für opencode nicht gemessen |
+  | opencode, Windows | `<Ordner des Containers>\.config\opencode` (ohne `XDG_CONFIG_HOME`) | `XDG_CONFIG_HOME` = `konfig`; darin legt der Start `opencode\`, `opencode\node_modules\`, `opencode\package-lock.json` und eine leere `opencode\.gitignore` an, je mit dem Container als einzigem Leser, und räumt sie nach dem Starter (`harness::OPENCODE_KONFIGSCHUTZ`, `ablauf_win::sitzung::harnessordner_anlegen`) | `opencode_gets_its_folder_of_configuration_read_only_outside_the_container` (`crates/lauf/src/ablauf_win/tests.rs`), `opencode_reads_its_configuration_only_from_konfig`, `the_environment_of_opencode_carries_its_configuration_and_no_update` (`crates/lauf/src/ablauf_win/uebergabe/tests.rs`) | VM-Fall K-O3 (vorbereitet, nicht gemessen) |
+  | pi, Windows | `konfig\settings.json`, `konfig\bin` | `konfig` ist für den Container ganz nur lesbar (Schritt 8, Punkt 4); dazu die Hülle in Fassung 4 | wie Schritt 8 | VM-Block |
+
+  Die übrigen Orte unter `<heim>/.pi/agent` von pi 1.6.1 und 1.7.0 (gelesen in `dist/config.js`, `core/resource-loader.js`,
+  `core/package-manager.js`, `migrations.js`; gemessen im Wegwerf-Heim mit einer Marke je Ort):
+  - `extensions/`, Erweiterungen aus `packages` und `extensions` in `settings.json`, Pakete unter `npm/` und `git/`: Code. Die Option
+    `--no-extensions` (Linux und Windows, `gate::pi_optionen`) lässt jede davon aus; gemessen: keine Marke mit der Option, mit
+    abgelegter Erweiterung und mit einem Paket aus `settings.json` eine Marke ohne sie. Dasselbe gilt für `.pi/extensions/` und
+    `.pi/settings.json` im Arbeitsordner (gemessen, keine Marke).
+  - `models.json` und `mcp.json`: ein Schlüssel mit `!` und der Befehl eines Servers laufen als Programm; beide sind feste Dateien
+    (`einschluss::DATEI_ZIELE`), gemessen für `models.json` (Marke).
+  - `tools/`: Nur der Umzug alter Fassungen liest den Ordner und verschiebt `rg` und `fd` nach `bin`; mit nur lesbarem `bin` bleibt
+    die Datei liegen und läuft nicht (gemessen).
+  - `skills/`, `prompts/`, `themes/`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `keybindings.json`: nur Daten. pi liest sie als Text in
+    den Prompt oder die Oberfläche. Die lesenden Module (`core/skills.js`, `core/prompt-templates.js`, `core/resource-loader.js`,
+    `core/keybindings.js`, `modes/interactive/theme/theme.js`) laden kein `child_process` (gelesen in beiden Fassungen). Sie
+    bleiben offen.
+  - `models-store.json`, `sessions/`, `crashes.json`, das Protokoll: Daten, die pi selbst schreibt (hergeleitet aus dem Code).
+  Unter Windows ist `PI_CODING_AGENT_DIR` = `konfig` (`ablauf_win::uebergabe::umgebung`), und `konfig` ist für den Container
+  ganz nur lesbar; dort gilt jeder dieser Orte als geschlossen. Ob pi ohne eigene `auth.json` in einem nur lesbaren Ordner
+  startet, misst der VM-Block zu K1.
+
+  Offen unter Windows: opencode 2.3.2 nimmt `rg.exe` zuerst aus `PATH`, dann aus `<Ordner des Containers>\.cache\opencode\bin`
+  (gelesen im Windows-Bau; `XDG_CACHE_HOME` fehlt dort). Der Ordner ist schreibbar und bleibt von Start zu Start. Eine Maßnahme ist
+  noch nicht entschieden; der Fall gehört in den VM-Block.
+
+  **Wege zu einem Programm ohne Shell (Vorgabe des Orchestrators, 10.12.2026).** Jede Zeile ist ein Weg, auf dem `pi` oder
+  `opencode` ein Programm aus einer Konfiguration startet, die der Agent schreiben kann, ohne dass das Gate einen Aufruf eines
+  Werkzeugs sieht. Ein Weg, den der Start nicht schließt, steht als Grenze im Vertrag `gate`, Abschnitt 13a.8. „Gemessen“ heißt:
+  im Wegwerf-Heim mit einer Marke je Fall; „hergeleitet“ heißt: nur im Programmtext gelesen. Fassungen: pi 1.6.1 und 1.7.0,
+  opencode 1.19.5 (Linux) und 2.3.2 (Windows).
+
+  `pi`:
+
+  | Weg | Quelle | Schutz | Fall mit Gegenprobe |
+  |---|---|---|---|
+  | Erweiterungen (Code im Prozess von pi): `extensions/`, Einträge `extensions` und `packages` in `settings.json`, Pakete unter `npm/` und `git/` | Heim `<agent-dir>`; Arbeitsordner `.pi/extensions/`, `.pi/settings.json` | Schalter `--no-extensions` (Linux und Windows, `gate::pi_optionen`); für den Arbeitsordner zusätzlich `--no-approve` | gemessen: mit dem Schalter keine Marke (Heim, `settings.json`, Paket, Arbeitsordner); Gegenprobe gemessen: ohne ihn legen Erweiterung und Paket die Marke an |
+  | MCP über stdio: `command` eines Servers | Heim `<agent-dir>/mcp.json`; Arbeitsordner `.pi/mcp.json` | Linux: feste Datei, nur lesend gebunden (`einschluss::DATEI_ZIELE`); Windows: `konfig` ist für den Container nur lesbar; Arbeitsordner: `--no-approve` | `pi_gets_the_mcp_file_of_the_search_read_only_beside_its_provider_file`; gemessen mit 1.7.0 und 1.8.0: ohne `--no-approve` ersetzt der Server aus `.pi/mcp.json` den der Sitzung (Kommentar zu `gate::PI_OHNE_VERTRAUEN`) |
+  | Shell und Präfix des Werkzeugs `bash`: `shellPath`, `shellCommandPrefix` | Heim `<agent-dir>/settings.json`; Arbeitsordner `.pi/settings.json` | Linux: `{}` nur lesend gebunden; Windows: `konfig` nur lesbar; Arbeitsordner: `--no-approve`; dazu sperrt die Hülle in Fassung 4 `bash`, solange `getSettings()` einen der beiden Schlüssel nennt | `test_the_shell_of_pi_blocks_bash_while_the_settings_name_a_shell`, gemessen K-P1/K-P2; Gegenprobe `test_a_shell_without_the_check_of_the_settings_is_caught` (10 Proben rot), gemessen: schreibbare Datei nimmt das Modell auf |
+  | Befehl mit `!` in einem Schlüssel oder Header (`apiKey`, `headers`, `key` in `auth.json`) | Heim `<agent-dir>/models.json`, `<agent-dir>/auth.json` | Linux: beide feste Dateien nur lesend, `auth.json` = `{}` (`einschluss::PI_SCHLUESSEL_ZIEL`); Windows: `konfig` nur lesbar, `auth.json` fehlt und ist nicht anlegbar | gemessen: `auth.json` = `{}` nur lesbar, pi startet, keine Marke; Gegenprobe gemessen: `"key":"!touch <marke>"` und `"apiKey":"!touch <marke>"` legen die Marke an, auch mit `--no-extensions` |
+  | Hilfsprogramme `rg` und `fd` (vor `PATH`, Ordner im `PATH` von `bash`) | Heim `<agent-dir>/bin` (alte Fassungen: `tools/`, beim Start nach `bin` verschoben) | Linux: leerer, nur lesbarer Einhängepunkt (`einschluss::PI_PROGRAMMORDNER`); Windows: `bin` liegt im nur lesbaren `konfig` | gemessen K-P4: kein `rg` ablegbar, `getToolPath` nimmt `rg` aus `PATH`; Gegenprobe gemessen: schreibbares `bin`, das `rg` des Agenten läuft; `tools/rg` bleibt bei nur lesbarem `bin` liegen (gemessen) |
+  | Preload und `.env` von Bun (nur Windows, pi läuft dort unter Bun) | Arbeitsordner, Heim, `XDG_CONFIG_HOME` | `--config=<konfig>\bunfig.toml`, `--no-env-file`, `XDG_CONFIG_HOME` = `konfig` (Schritt 8, Punkt 8) | Einheitsfälle von Schritt 8; Wirkung im VM-Block, bis dahin hergeleitet |
+  | Git Bash unter Windows (`git var GIT_SHELL_PATH` über `git` im `PATH`) | Umgebung `PATH` | `PATH` nennt nur die Programmordner und `System32`; kein Programm aus dem Arbeitsordner (Schritt 8) | hergeleitet; VM-Block |
+  | Umgebung des Harness (`PI_CODING_AGENT_DIR`, `NODE_OPTIONS` und andere) | Umgebung | Linux: `--clearenv` mit Erlaubnisliste und festen Werten; Windows: feste Umgebung des Starters; `PI_CODING_AGENT_DIR` steht nicht in `umgebung_verboten` des Gate, weil der Starter unter Windows es setzt; ein geerbter Wert kommt auf keiner Plattform an (Linux: `the_environment_is_cleared_and_set_again` in `crates/einschluss/tests/aussen.rs`; Windows: `no_inherited_value_of_the_folder_of_pi_reaches_the_starter` in `crates/lauf/src/ablauf_win/uebergabe/tests.rs`, je mit Gegenprobe) | Fälle der Erlaubnisliste (`crates/einschluss/src/profil/tests.rs`); Gegenprobe dort: eine fremde Variable gibt Exit 5 |
+  | `git` der Fußzeile (interaktiv: `git --no-optional-locks symbolic-ref --quiet --short HEAD`) | Arbeitsordner `.git/config`; Heim `~/.gitconfig` der Zelle | keiner nötig: `symbolic-ref` ruft weder Filter noch Pager noch `fsmonitor` | hergeleitet (`core/footer-data-provider.js`) |
+  | kein Weg: `skills/`, `prompts/`, `themes/`, `SYSTEM.md`, `APPEND_SYSTEM.md`, `keybindings.json` | Heim `<agent-dir>` | keiner nötig: nur Text für Prompt und Oberfläche | hergeleitet: die lesenden Module laden kein `child_process` |
+
+  `opencode`:
+
+  | Weg | Quelle | Schutz | Fall mit Gegenprobe |
+  |---|---|---|---|
+  | Plugins (Code im Prozess von opencode): Eintrag `plugin`, Ordner `plugin/` und `plugins/`, `node_modules` | Heim `$XDG_CONFIG_HOME/opencode`, `<heim>/.opencode`; Arbeitsordner `opencode.json`, `opencode.jsonc`, `.opencode/`; Umgebung `OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR` | Linux: Maske des Konfigordners (vier Einträge, `--remount-ro`), Maske `<heim>/.opencode`; Windows: `XDG_CONFIG_HOME` = `konfig` mit vier nur lesbaren Einträgen, Prüfung von `<Ordner des Containers>\.opencode`; Arbeitsordner: `OPENCODE_DISABLE_PROJECT_CONFIG=1`; Umgebung: Erlaubnisliste, dazu `umgebung_verboten` des Gate (folgt) | gemessen K-O1 und `heim-mass-huelle`; Gegenproben gemessen: schreibbarer Konfigordner, `heim-basis-huelle`, `arbeit-ohne-schalter-huelle`; Windows: K-O3 im VM-Block |
+  | MCP über stdio: `command` eines Eintrags `mcp` | dieselben Quellen wie Plugins | dieselben Schutzmittel; die Datei von lauf ist nur lesbar, `OPENCODE_CONFIG_CONTENT` kommt nach der Konfiguration des Arbeitsordners | Fälle zum zweiten Server `such-mcp` (Absatz oben); gemessen `heim-mass-*`, Gegenprobe `heim-basis-*` |
+  | Sprachserver (`lsp`) | dieselben Quellen wie Plugins | drei Schichten: `OPENCODE_DISABLE_PROJECT_CONFIG=1`, `OPENCODE_CONFIG_CONTENT` mit `"lsp":false`, die nur lesbare Datei mit `"lsp":false` (Absatz „Kein Sprachserver und kein Formatierer“) | gemessen mit 1.19.5 und 2.3.2 (`debug config`): Schicht 1 allein und Schicht 2 allein halten, Schicht 3 allein nicht; Gegenprobe gemessen: ohne alle drei steht der Befehl des Projekts in der Konfiguration |
+  | Formatierer (`formatter`) | dieselben Quellen wie Plugins | dieselben drei Schichten mit `"formatter":false` | wie beim Sprachserver |
+  | Befehle und Agenten mit `!`-Einschub (Einträge `command`, Ordner `command/`, `agent/`) | dieselben Quellen wie Plugins | dieselben Schutzmittel wie bei Plugins; die Datei von lauf nennt keinen Befehl | hergeleitet (opencode meldet `Shell interpolation failed for`); kein eigener Fall |
+  | Hilfsprogramm `rg` (Werkzeuge `grep` und `glob`; zuerst `PATH`) | Linux: `<heim>/.opencode-sitzung/cache/opencode/bin`; Windows: `<Ordner des Containers>\.cache\opencode\bin` | Linux: leerer, nur lesbarer Einhängepunkt (`einschluss::OPENCODE_PROGRAMMORDNER`); ein Nachladen scheitert an `--unshare-net`; Windows: offen, Grenze in 13a.8 bis zur Entscheidung | `opencode_gets_an_empty_read_only_folder_of_programs_after_its_state_folder`; Wirkung hergeleitet wie K-P4; Windows: VM-Block V7 |
+  | `git` des Snapshots: Programme aus Git-Einstellungen wie `filter.<name>.clean` | Arbeitsordner `.git/config`, `.gitattributes`; Heim `~/.gitconfig` der Zelle; Git-Ordner des Snapshots unter `$XDG_DATA_HOME/opencode` | Schalter `"snapshot":false` und `"snapshots":false` in beiden Schichten mit Inhalt (Absatz „Kein Snapshot“); dazu legt sich die Werkzeug-Zelle nach ihrem Bau auch über git (Linux `/usr/bin/git` und jedes git im `PATH` des Harness, Windows `git.exe` im Weg R; Vertrag `gate`, 13a.8) | gemessen: beide Fassungen nehmen die Schlüssel an (`debug config`); Gegenprobe gemessen: ohne sie steht keiner; dass kein git mehr läuft, ist hergeleitet |
+  | `git` der Abfragen des Projekts (`rev-parse` und andere): Programme aus Git-Einstellungen wie `diff.external`, `core.pager` | Arbeitsordner `.git/config`; Heim `~/.gitconfig` der Zelle | opencode setzt nur `-c core.fsmonitor=false` und einige Schalter ohne Programm (gelesen); die Werkzeug-Zelle legt sich nach ihrem Bau auch über git (Linux `/usr/bin/git` und jedes git im `PATH` des Harness, Windows `git.exe` im Weg R): ein Programm aus einer Einstellung läuft dann in der Zelle, aber ohne Entscheidung des Gate (Grenze in 13a.8) | Fall der Zelle je Harness: ein Filter ohne Shell-Zeichen läuft ohne Zelle und nicht mit ihr (Vertrag `gate`); vor der Zelle hergeleitet, nicht gemessen |
+  | Umgebung (`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_TEST_MANAGED_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`) | Umgebung | Linux: `--clearenv` mit Erlaubnisliste, `OPENCODE_CONFIG_CONTENT` nur mit dem festen Wert; Windows: feste Umgebung des Starters; die drei ersten stehen in `umgebung_verboten` des Gate (Vertrag `gate`, 13a.3; G-34) | `opencode_starts_no_language_server_and_no_formatter`; Gegenprobe dort: ein anderer Wert gibt Exit 5 |
+  | verwaltete Konfiguration (`/etc/opencode`) | System | kein schreibbarer Ordner der Zelle | hergeleitet; unter Windows nicht untersucht |
+
+  Ob opencode einen nur lesbaren Ordner ohne `.gitignore` übersteht, ist unter Windows nicht gemessen; unter Unix endet es dann mit
+  `Unexpected error` (Absatz „`<heim>/.opencode`“). Die leere `.gitignore` unter Windows ist hergeleitet und Teil des VM-Falls K-O3.
+  Programme, die opencode ohne Shell startet (Sprachserver, Formatierer), schaltet der Absatz „Kein Sprachserver und kein
+  Formatierer“ ab; copilot hat noch keinen Eintrag.
 - **copilot** (Schlüsselweg Option (a), Projektentscheid, 20.11.2026; Messung zum Token der Copilot CLI mit 1.0.88, der
   dort eingesetzten Version). Der Starter setzt in der Umgebung des Harness (aus dem Feld `cloud` der Beschreibung, nur wenn es gesetzt ist;
   `einschluss/src/profil.rs:513-522`):
@@ -818,8 +961,9 @@ Start und für das Fortsetzen.
   6. Neuer Start: Ist der Ordner `gespraeche` brauchbar (Schritt 5d.3, erster Satz), gibt es darin keinen Eintrag `<sitzung>`, auch
      keine Datei und keinen Verweis: sonst 73, `lauf.sitzung_belegt`. Fehlt der Ordner `gespraeche` oder ist er unbrauchbar, prüft
      5d.6 nichts; Schritt 8 legt ihn an oder endet wie bisher mit `lauf.intern`. Damit endet ein zweiter Lauf derselben Sitzung vor
-     dem Such-Prozess (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5). Das gilt, wo das Programm ein Gespräch ablegt; unter
-     Windows legt `rust/crates/lauf/src/ablauf_win.rs` heute keines an. Gebaut in `rust/crates/lauf/src/gespraech.rs`
+     dem Such-Prozess (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5). Das gilt unter Unix und unter Windows (Absatz
+     „Schritte 5d und 8 unter Windows“). alt: „Das gilt, wo das Programm ein Gespräch ablegt; unter Windows legt
+     `rust/crates/lauf/src/ablauf_win.rs` heute keines an.“ Gebaut in `rust/crates/lauf/src/gespraech.rs`
      (`pruefen`, `frei`); Fall `aufruf-f2-neu-belegt`, Unit-Test
      `step_5d_6_ends_a_new_start_of_a_session_with_a_conversation`.
 - **8** (Fassung 2): Bei einem neuen Start legt das Programm `gespraeche/<sitzung>` exklusiv an (besteht er, 73, `lauf.sitzung_belegt`),
@@ -1196,7 +1340,9 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   Prüfung der Ebene; eine Junction irgendwo im Pfad fand nur `verwaltet_oeffnen` an der Datei. Das Programm öffnet `lauf.json` mit
   `winsys::verwaltet_oeffnen(…, Art::Datei, leser = eigene SID)` und liest höchstens 65536 Byte wie unter Unix. Die Schlüssel und
   ihre Prüfung sind die der Unix-Form (Abschnitt „Eigene Konfiguration (Schritt 3)“); sie stehen für beide Systeme in
-  `konfig_form.rs`, und `konfig.rs` ruft sie unter Unix unverändert. Nur die Pfadregel unterscheidet sich: Unter Windows gilt
+  `konfig_form.rs`, und `konfig.rs` ruft sie unter Unix unverändert. Ausnahme unter Windows (Entscheid des Orchestrators,
+  11.12.2026): `programme.weiter` ist optional; ist er da, wird er wie bisher gelesen und geprüft, aber nie benutzt (das Windows-Paket
+  liefert keinen Weiterleiter, und `wb laufordner anlegen` schreibt ihn nicht). alt: Pflicht wie unter Unix. Nur die Pfadregel unterscheidet sich: Unter Windows gilt
   `winpfad::ist_windows_pfad` statt `ordner_form`. Fehlt die Datei oder ein Ordner davor, endet der Start mit 78,
   `lauf.konfig_fehlt`; ist `%ProgramData%` oder die SID nicht zu bestimmen, endet er mit 78, `lauf.ort_fremd` (siehe „Ort ohne
   Umgebung“; alt: „ebenso, wenn `%ProgramData%` oder die SID nicht zu bestimmen ist (wie unter Unix ein fehlender Ort)“). Jede
@@ -1278,11 +1424,13 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   `<bun> --no-install <cli.js>` mit den Argumenten der Unix-Form; opencode mit den Argumenten der Unix-Form. Jeder andere Harness
   hat unter Windows noch keine Form. Das argv des Starters ist `<programme.kind> --starter geerbt --einschluss <Name aus 6d>
   <Ordner> <Sitzung> <Ports, mit Komma> -- <argv des Agenten>`. Die Umgebung ist leer bis auf die Liste des Vertrags
-  `windows-einschluss` („Umgebung des Agenten“, „Vorprobe V1“ Punkt 4): `PATH` aus den Programmordnern, `System32` und
-  PowerShell, `SystemRoot`, `TEMP` und `TMP` als `<AC-Ordner>\Temp`, `USERPROFILE` als AC-Ordner, `APPDATA` als
-  `<AC-Ordner>\Roaming`, `LOCALAPPDATA` der Person, `HOMEDRIVE` und `HOMEPATH` aus dem AC-Ordner. Dazu kommen bei pi
-  `PI_CODING_AGENT_DIR` und `PI_OFFLINE=1`, bei opencode `OPENCODE_CONFIG_CONTENT` (mit dem Such-Werkzeug der Sitzung als
-  einzigem MCP-Server), `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1` und `OPENCODE_DISABLE_PROJECT_CONFIG=1`.
+  `windows-einschluss` („Umgebung des Agenten“, „Vorprobe V1“ Punkt 4): `PATH` aus `<Produktordner>\lib\rg` (Punkt 11), den
+  Programmordnern, `System32` und PowerShell (alt: „`PATH` aus den Programmordnern, `System32` und PowerShell“), `SystemRoot`, `TEMP` und `TMP` als `<AC-Ordner>\Temp`, `USERPROFILE` als AC-Ordner, `APPDATA` als
+  `<AC-Ordner>\Roaming`, `LOCALAPPDATA` der Person, `HOMEDRIVE` und `HOMEPATH` aus dem AC-Ordner und
+  `NoDefaultCurrentDirectoryInExePath=1` (Absatz „Kein Programm aus dem Arbeitsordner“). Dazu kommen bei pi
+  `PI_CODING_AGENT_DIR`, `PI_OFFLINE=1`, `PI_TELEMETRY=0` und `XDG_CONFIG_HOME` (Abschnitt „pi unter Windows“, Punkte 6 und 8), bei
+  opencode `OPENCODE_CONFIG_CONTENT` (mit dem Such-Werkzeug der Sitzung als
+  einzigem MCP-Server), `OPENCODE_DISABLE_AUTOUPDATE=1`, `OPENCODE_DISABLE_MODELS_FETCH=1`, `OPENCODE_DISABLE_PROJECT_CONFIG=1` und `XDG_CACHE_HOME` (Punkt 11).
   alt: „bei opencode `OPENCODE_CONFIG_CONTENT`, `OPENCODE_DISABLE_AUTOUPDATE=1` und `OPENCODE_DISABLE_MODELS_FETCH=1`.“ Die Anbieterdatei von pi und die Konfiguration von opencode sind die der Unix-Form mit
   `http://127.0.0.1:<Sitzungsport>/v1` statt der Grundadresse; steht die Grundadresse nicht genau einmal im Text, gibt es keine
   Konfiguration (fail closed). Der Start des Starters (`ablauf_win::uebergabe::uebergeben`) gibt ihm den Arbeitsordner und
@@ -1295,21 +1443,30 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
   `rust/crates/lauf/src/ablauf_win/uebergabe/tests.rs`.
 - **Freigaben von 6d und Schritte 7a bis 8 im Ablauf (Fortschreibung 08.12.2026).** Nach `projekt_neu` und dem Profil setzt der
   Ablauf die Freigaben von 6d (`ablauf_win::sitzung::freigaben_setzen`): zuerst die Ordner mit `winsys::freigaben_setzen` für die
-  SID aus 6d, den Endpfad des Arbeitsordners aus Schritt 5 und die Programmordner der Einschlussdatei aus 6a. Daraus nimmt
-  `winsys` den Arbeitsordner (Modify mit Vererbung), jeden Programmordner (RX mit Vererbung) und die drei Elternketten des
-  Arbeitsordners, jedes Programmordners und des Ordners des Containers (`(RA,S)` ohne Vererbung, Nachtrag „Vorprobe V1“ des
-  Vertrags `windows-einschluss`, Punkt 2). Danach setzt er die Fensterfreigabe (`winsys::fensterfreigabe_setzen`) im Faden, der
-  später den Starter startet, vor Schritt 8a. Jeder Fehler der Freigaben endet mit 69, `lauf.einschluss_fehlt`, und dann startet
-  kein Helfer und kein Starter. Danach schließt der Ordner der Person (Ende der Prüfungen). Es folgen in dieser Reihenfolge
+  SID aus 6d, den Endpfad des Arbeitsordners aus Schritt 5 und die Programmordner der Einschlussdatei aus 6a. Stand bis
+  11.12.2026: „Daraus nimmt `winsys` den Arbeitsordner (Modify mit Vererbung), jeden Programmordner (RX mit Vererbung) und die
+  drei Elternketten des Arbeitsordners, jedes Programmordners und des Ordners des Containers (`(RA,S)` ohne Vererbung, Nachtrag
+  „Vorprobe V1“ des Vertrags `windows-einschluss`, Punkt 2).“ Neu (Fortschreibung 11.12.2026, Entscheid des Orchestrators,
+  11.12.2026): Daraus schreibt `winsys` den Arbeitsordner (Modify mit Vererbung) und die Elternketten des Arbeitsordners und des
+  Ordners des Containers (`(RA,S)` ohne Vererbung). Jeden Programmordner und jeden Elternordner, den nur die Kette eines
+  Programmordners braucht, prüft es nur und schreibt ihn nie (Nachtrag 11.12.2026 „Programmordner nur prüfen“ des Vertrags
+  `windows-einschluss`). Danach setzt er die Fensterfreigabe (`winsys::fensterfreigabe_setzen`) im Faden, der
+  später den Starter startet, vor Schritt 8a. Stand bis 11.12.2026: „Jeder Fehler der Freigaben endet mit 69,
+  `lauf.einschluss_fehlt`, und dann startet kein Helfer und kein Starter.“ Neu: Bekommt der Container auf einem dieser geprüften
+  Ordner seine Rechte nicht, endet der Start mit 69, `lauf.programmordner_gesperrt` (`winsys::Fehler::NichtFreigegeben`);
+  jeder andere Fehler der Freigaben endet mit 69, `lauf.einschluss_fehlt`. In beiden Fällen startet kein Helfer und kein
+  Starter. Danach schließt der Ordner der Person (Ende der Prüfungen). Es folgen in dieser Reihenfolge
   Schritt 7a (Such-Prozess; der Zufall der Pipe kommt aus derselben Quelle wie die Kennung der Ordnermarke, `ProcessPrng`), Schritt
   7b (Modellweg) und Schritt 8 (`ablauf_win::sitzung::schritte_7a_bis_8`): das argv des Agenten aus `harness.<name>` und
   `programme.kind` von `lauf.json`, die Orte der Umgebung (Ordner von Windows, Ordner des Containers, `%LOCALAPPDATA%` der Person,
   je aus `winsys`, nie aus der Umgebung), die Umgebung mit dem Sitzungsport des Modellwegs und `PATH` aus den Programmordnern der
   Einschlussdatei, und das argv des Starters mit dem Namen aus 6d, dem Endpfad des Arbeitsordners, der Sitzung und dem
   Sitzungsport. Codes: die der Bausteine; ein Harness ohne Programm in `lauf.json` oder ohne Form unter Windows ist 69,
-  `lauf.harness_fehlt`, nicht lesbare Orte sind 69, `lauf.einschluss_fehlt`. pi endet heute in Schritt 8 mit 69,
-  `lauf.harness_fehlt`, denn seine Anbieterdatei hat unter Windows noch keinen Ort, den der Container lesen und nicht
-  schreiben kann (fail closed); opencode trägt seine Konfiguration in der Umgebung und läuft. Jeder Fehler nach 7a beendet die
+  `lauf.harness_fehlt`, nicht lesbare Orte sind 69, `lauf.einschluss_fehlt`. pi bekommt in Schritt 8 seine Anbieterdatei und
+  seine MCP-Datei in einem Ordner der Sitzung außerhalb des Containers, den der Container nur liest (Absatz „pi unter Windows:
+  Anbieterdatei und Suchwerkzeug“ bei Schritt 8); opencode trägt seine Konfiguration in der Umgebung. Beide laufen. alt: „pi endet
+  heute in Schritt 8 mit 69, `lauf.harness_fehlt`, denn seine Anbieterdatei hat unter Windows noch keinen Ort, den der Container
+  lesen und nicht schreiben kann (fail closed); opencode trägt seine Konfiguration in der Umgebung und läuft.“ Jeder Fehler nach 7a beendet die
   schon gestarteten Helfer mit ihrem Job. Danach startet der Ablauf den Starter (`ablauf_win::uebergabe::uebergeben`) im
   Arbeitsordner. Modellweg und Such-Prozess, der Griff des Arbeitsordners und die offenen Ordner der Einschlussdatei bleiben
   offen, bis der Starter endet; danach enden erst der Modellweg und dann der Such-Prozess. Der Name der Such-Pipe erreicht
@@ -1326,8 +1483,9 @@ die Gegenproben prüfen Tests mit einer Attrappe des Traits auf jedem System.
 - **Ende.** Das Programm endet mit dem Exitcode des Starters, also mit dem des Agenten, mit allen 32 Bit
   (`rust/crates/lauf/src/main.rs`, `std::process::exit`). Ein Fehler vor dem Starter endet wie bisher mit seiner Zeile auf stderr
   und mit `--meldung` mit derselben Zeile an den Dienst. `plattform::luecke` kennt unter Windows keinen fehlenden Schritt mehr.
-  Eigene Dateien sind nur die der Ordnermarke von Schritt 5b; Projekt beim Dienst, Profil und Freigaben bleiben je Projekt
-  stehen, und `einschluss-loeschen` entfernt sie. alt: „Danach endet das Programm an den Freigaben von Schritt 6d mit 69,
+  Eigene Dateien sind die der Ordnermarke von Schritt 5b und bei `pi` der Sitzungsordner mit seinen Dateien, den das Programm
+  nach dem Ende des Starters entfernt (alt: „Eigene Dateien sind nur die der Ordnermarke von Schritt 5b“); Projekt beim Dienst,
+  Profil und Freigaben bleiben je Projekt stehen, und `einschluss-loeschen` entfernt sie. alt: „Danach endet das Programm an den Freigaben von Schritt 6d mit 69,
   `lauf.einschluss_fehlt` (`plattform::luecke`), denn deren Windows-Form fehlt noch. Das ist ein Zwischenstand und fail closed, bis
   die Freigaben gebaut sind. Projekt beim Dienst und Profil bestehen dann; jeder spätere Start legt beide wirkungsgleich an, und
   `einschluss-loeschen` entfernt sie (Entscheid der Spur, 04.12.2026, unten Punkt 4). Mit `--meldung` geht dieselbe Zeile
@@ -1408,11 +1566,62 @@ einer Attrappe prüfen Reihenfolge und Codes auf jedem System, die Marke mit ech
   Einen `fsync` des Ordners nach dem `rename` gibt es unter Windows nicht. Die Regeln beider Schreibweisen stehen gemeinsam in
   `rust/crates/lauf/src/marke_regel.rs`, die Reihenfolge unter der Sperre in `rust/crates/lauf/src/marke_win.rs`.
 - **Schritt 5c.** Unverändert wie unter Unix (`ordnerschritte::startordner_frei`, nur `std`); der Unix-Ablauf ruft dieselbe Funktion.
-- **Schritt 5d (F4).** Ein Start mit `fortsetzung_von` endet unter Windows mit 69, `lauf.fortsetzung_unmoeglich`. Das Fortsetzen kommt mit
-  einem eigenen Zug nach Schritt 6b.
+- **Schritt 5d (F4).** Schritt 5d steht unter Windows an derselben Stelle wie unter Unix: nach Schritt 5c, vor Schritt 6a und vor jedem
+  Kind, mit denselben Punkten, Codes und derselben Reihenfolge (Absatz „Schritte 5d und 8 unter Windows“ unten). Ein Start mit
+  `fortsetzung_von` endet weiter mit 69, `lauf.fortsetzung_unmoeglich`, jetzt in Schritt 5d.1. Lesart von F4 (Entscheid des
+  Orchestrators, 10.12.2026): „nach Schritt 6b“ heißt zeitlich nach dem Bau von Schritt 6b, nicht im Ablauf nach Schritt 6b. Grund: Stünde
+  5d im Ablauf hinter 6b, liefen Einschluss und Ordnerschlüssel für einen Start, der danach mit 65, 66, 69 oder 73 endet. Ein zweiter
+  Lauf derselben Sitzung endete dann erst nach diesen Schritten, nicht vor ihnen wie unter Unix. alt: „Ein Start mit `fortsetzung_von`
+  endet unter Windows mit 69, `lauf.fortsetzung_unmoeglich`. Das Fortsetzen kommt mit einem eigenen Zug nach Schritt 6b.“
 
 Dieser Nachtrag ersetzt für Windows den Satz über die Schritte 5a und 5d im Nachtrag vom 30.11.2026 oben. alt: „Die Windows-Formen der
 Schritte 2, 5a und 5d sowie der Client der Meldung kommen mit dem Crate `winsys` (Schritt L3).“
+
+**Schritte 5d und 8 unter Windows (Nachtrag 10.12.2026; Entscheide des Orchestrators, 10.12.2026).** Unter Windows legt das Programm
+das Gespräch einer Sitzung ab wie unter Unix: `gespraeche\<sitzung>\` mit `gespraech.json` und bei Fassung 2 dem leeren Ordner
+`zustand`. Den Ordner `gespraeche` nennt der Schlüssel `gespraeche` der eigenen Konfiguration. Die Reihenfolge steht rein in Rust in
+`rust/crates/lauf/src/gespraech_win.rs` gegen das Trait `GespraechSystem`; die echten Aufrufe stehen in
+`rust/crates/lauf/src/sys/windows.rs` und gehen nur über `winsys` und `std`. Form und Regeln von `gespraech.json` teilen Unix und Windows
+in `rust/crates/lauf/src/gespraech_form.rs`. Der Ablauf ruft Schritt 5d in der Kette `schritte_5_bis_6b` nach Schritt 5c und Schritt 8
+in `vorbereiten` als Letztes vor dem Start des Starters.
+
+- **Brauchbar.** `gespraeche` und jeder Eintrag darin sind eigene Einträge der Person in der Form von `winsys::eigen_oeffnen`: kein
+  Reparse-Punkt, Besitzer die eigene SID, eine geschützte Liste nur mit der eigenen SID und SYSTEM, ohne geerbte Einträge. Das ersetzt
+  unter Windows „echte Ordner der eigenen Kennung mit Modus 0700“. Eine Junction, ein fremder Besitzer oder eine offene Liste an
+  `gespraeche` oder am alten Gesprächsordner endet in Schritt 5d mit 65, `lauf.fortsetzung_kaputt`; fehlt einer der beiden, ist das 66,
+  `lauf.fortsetzung_fehlt`. `gespraech.json` liest das Programm über einen eigenen Griff, höchstens 4097 Byte; mehr als 4096 Byte sind 65.
+- **5d.1.** Unter Windows hat heute kein Harness eine Option zum Fortsetzen (`gespraech_win::fortsetzbar`). Schritt 5d.1 beendet darum
+  jedes Fortsetzen mit 69, `lauf.fortsetzung_unmoeglich`, bevor das Programm `gespraeche` ansieht. Grund: Ohne Sitzungsoption (Punkt 6
+  oben) wäre ein Umbenennen mit Start des Harness ein stiller Neustart, den der Absatz „Fail closed, kein stiller Neustart“ verbietet.
+- **5d.2 bis 5d.6** gelten unverändert. Schritt 5d.6 zählt unter Windows jeden Eintrag `<sitzung>`, auch eine Datei und einen
+  Reparse-Punkt (`symlink_metadata` folgt keinem).
+- **8, neuer Start.** Fehlt `gespraeche`, legt das Programm ihn mit `winsys::eigen_anlegen` an und öffnet ihn danach wie in Schritt 5d;
+  ist er dann nicht brauchbar, endet es mit 70, `lauf.intern`. Darin legt es `gespraeche\<sitzung>` exklusiv mit `winsys::eigen_anlegen`
+  an; besteht dort ein Eintrag, endet es mit 73, `lauf.sitzung_belegt`. Danach schreibt es `gespraech.json` exklusiv als eigene Datei
+  und legt bei Fassung 2 `zustand` an. Jeder andere Fehler ist 70. `kennung` ist unter Windows immer `null`: Ohne Sitzungsoption gibt
+  es keine Kennung, die ein Harness annimmt. Ein Start, der vor Schritt 8 scheitert, legt kein Gespräch an.
+- **8, Fortsetzen.** Das Programm hält `gespraeche` und benennt `gespraeche\<fortsetzung_von>` mit `winsys::eigen_umbenennen` in
+  `<sitzung>` um: `NtSetInformationFile` mit `FileRenameInformationEx` am Griff des alten Ordners, nur
+  `FILE_RENAME_POSIX_SEMANTICS`, ohne `FILE_RENAME_REPLACE_IF_EXISTS`, der neue Name relativ zum Griff des gehaltenen `gespraeche`
+  (`RootDirectory`), nie als Pfad; eine Junction anstelle eines Ordners darüber lenkt ihn nicht um (alt: `SetFileInformationByHandle`
+  mit `FileRenameInfoEx`; das bildet aus dem Namen einen vollen Pfad und lehnt ihn zusammen mit `RootDirectory` ab). Der
+  alte Ordner muss ein eigener Ordner direkt in `gespraeche` sein. Ein vorhandenes Ziel jeder Art (Datei, Ordner, leerer Ordner,
+  Junction) lässt das Umbenennen scheitern: 73. Fehlt der alte Ordner, ist das 66; jeder andere Fehler ist 70. `std::fs::rename` ist
+  hier verboten, denn es ersetzt unter Windows eine vorhandene Datei. Entsteht danach der Prozess des Starters nicht (69,
+  `lauf.harness_fehlt`), benennt das Programm den Ordner vor dem Ende der Helfer bestmöglich zurück, ebenfalls ohne zu ersetzen. Heute
+  erreicht kein Start diesen Zweig, denn Schritt 5d.1 lehnt vorher ab.
+- **Für den Dienst.** Die Einträge, die der Dienst beim Löschen vorfindet, tragen die Form von `winsys::eigen_anlegen`: Besitzer
+  ausdrücklich die eigene SID, eine geschützte Liste mit genau einem Eintrag `FILE_ALL_ACCESS` (0x1F01FF) der eigenen SID, beim Ordner
+  mit `(OI)(CI)`. Das gilt auch für `gespraeche` selbst, wenn das Programm ihn anlegt. Nach jedem Fehler vor dem Starter liegt das
+  Gespräch unter der alten Kennung. Das Programm schreibt in `gespraeche` nur vor dem Start des Starters. Ob der Dienst denselben Pfad
+  für `gespraeche` nimmt, bleibt OPEN 33.
+- **OPEN: fortgesetzter Harness unter Windows.** Ein fortgesetzter Harness läuft unter Windows erst, wenn ein Harness dort eine
+  Gesprächsablage hat. Die Empfehlung ist, pi seine Ablage im eigenen Ordner `gespraeche\<sitzung>\zustand` zu geben (`--session-dir`);
+  sie kommt mit der Windows-Form von pi und ist nicht entschieden. Bis dahin gilt Punkt 6 oben („Keine Sitzungsoption“).
+
+Tests mit der Attrappe prüfen jeden Code, die Reihenfolge und die Stelle im Ablauf auf jedem System
+(`rust/crates/lauf/src/gespraech_win/tests.rs`, `rust/crates/lauf/src/ablauf_win/tests.rs`). Gegen echte Ordner unter Windows prüfen
+`rust/crates/lauf/src/sys/windows/tests_gespraech.rs` und das Modul `tests_umbenennen` in `rust/crates/winsys/src/sys/windows.rs`.
 
 **Hinweis zu copilot unter Windows (Nachtrag 30.11.2026, Entscheid des Orchestrators, 30.11.2026).** Bei der Harness `copilot`
 schreibt das Programm unter Windows in Schritt 8 genau eine Zeile mit LF auf stderr, direkt nach der Zeile `lauf.harness` und vor
@@ -1447,6 +1656,26 @@ Die Protokollzeile `lauf.harness` (`argv_auszug`) bleibt gleich: Sie nennt den H
 auch die Pfade von Bun und vom Einstieg. Fehlt `bun.exe` oder der Einstieg, endet Schritt 8 mit 69, `lauf.harness_fehlt`, wie bei
 einem fehlenden Programm unter Linux. Unter Linux und macOS ändert sich nichts. Gebaut ist davon nichts; der Code kommt mit Schritt
 L5. Woher der Einstieg von pi unter Windows kommt, ist offen (Paketvertrag, OPEN 36).
+
+**Suchprogramm rg unter Windows (Nachtrag 10.12.2026; Entscheid des Orchestrators, 10.12.2026, Punkt a; Paketvertrag OPEN 59).**
+opencode und pi rufen `rg` mit bloßem Namen auf. Das Paket liefert darum `lib\rg\rg.exe` (Paketvertrag, Abschnitt „Geliefertes
+Suchprogramm ripgrep (Windows)“). In Schritt 8 setzt „Lauf starten“ den Ordner `<Produktordner>\lib\rg` vorn in `PATH` des
+Agenten, vor die Programmordner der Einschlussdatei, `System32` und PowerShell. So findet der Harness die gelieferte Datei vor jeder
+Datei eines Programmordners. Der Produktordner ist der Elternordner des Ordners des eigenen Programms
+(`<Produktordner>\bin\werkbank-lauf.exe`). Den Pfad des eigenen Programms nennt das System (`std::env::current_exe`, unter Windows
+`GetModuleFileNameW`); er kommt nie aus der Umgebung, der Startdatei oder vom Agenten. Hat der Pfad keine zwei Elternordner (etwa
+`C:\werkbank-lauf.exe`), endet der Start in Schritt 8 nach dem Lesen der Orte mit 69, `lauf.einschluss_fehlt`, wie bei nicht
+lesbaren Orten; er startet nie ohne den Ordner (fail closed). Der Schritt ändert nur `PATH`; die Freigaben von 6d bleiben, wie sie
+sind. Ob der Container `lib\rg\` lesen und ausführen darf, regeln die Rechte des Produktordners im Paket, nicht dieser Schritt.
+Code: `ablauf_win::uebergabe::rg_ordner` (reine Funktion, auf jedem System geprüft); an die erste Stelle von `PATH` setzt den Ordner
+`ablauf_win::uebergabe::umgebung` über das Feld `rg` der Orte (Punkt 11, „rg aus dem Produkt“), genau einmal. Aufruf in
+`ablauf_win::sitzung::schritte_7a_bis_8`, der Programmpfad im Feld `programm` der Orte (`sys::windows::plaetze`). Fälle:
+`src/ablauf_win/uebergabe/tests.rs` (`the_rg_folder_is_lib_rg_of_the_product_folder_of_the_own_program`,
+`the_path_of_the_container_begins_with_the_rg_of_the_product`) und `src/ablauf_win/tests.rs`
+(`the_path_of_the_agent_starts_with_the_rg_folder_of_the_own_installation`, Gegenprobe: ohne den Schritt beginnt `PATH` mit dem
+Programmordner, und der Fall wird rot; `an_own_program_without_a_product_folder_ends_with_69_before_the_starter`). Nicht gemessen
+ist, ob Bun und opencode unter Windows vor `PATH` auch den Arbeitsordner nach `rg.exe` durchsuchen; den Arbeitsordner kann der
+Agent schreiben (OPEN 50).
 
 ### Ablauf vor dem exec
 
@@ -1494,12 +1723,215 @@ Eigentümer oder Ort hat der Windows-Start für seine anderen Programme nicht: E
 Übergabe; Such-Prozess und Modellweg enden mit ihrem Job. Danach bildet Schritt 8 den Befehl des Werkzeugs `[<such-mcp.exe>,
 "--socket", <Pipe aus 7a>]` (`ablauf_win::uebergabe::such_befehl`). Hat die Pipe nicht die Form `\\.\pipe\wb-such-` mit 32 kleinen
 Hex-Zeichen, gibt es keinen Befehl, `opencode` bekommt keine Konfiguration, und der Start endet mit 69, `lauf.harness_fehlt`
-(fail closed). `pi` endet unter Windows weiter in Schritt 8 (keine Anbieterdatei), `copilot` schon in 7b (keine Form). Fälle:
+(fail closed). `pi` bekommt den Befehl in seiner MCP-Datei (nächster Absatz), `copilot` endet schon in 7b (keine Form). alt:
+„`pi` endet unter Windows weiter in Schritt 8 (keine Anbieterdatei), `copilot` schon in 7b (keine Form).“ Fälle:
 `a_start_without_its_search_tool_ends_as_harness_missing_before_the_handover` (opencode und pi im Ablauf) und
 `each_harness_with_the_search_tool_needs_its_program` (alle vier Harnesses) in `crates/lauf/src/ablauf_win/tests.rs`;
 `the_search_tool_is_the_program_with_the_pipe_of_the_session`, `opencode_names_the_search_tool_with_its_pipe_as_its_only_mcp_server`
 und `without_the_pipe_opencode_has_no_configuration_and_no_environment` in `crates/lauf/src/ablauf_win/uebergabe/tests.rs`.
 Vertragsfälle in `faelle/` gibt es dafür nicht, denn der Fall-Läufer kennt nur die Unix-Form.
+
+**pi unter Windows: Anbieterdatei und Suchwerkzeug (Entscheid des Orchestrators, 10.12.2026).** Unter Windows gibt es keine
+Bindung. Der Ordner des Containers (`USERPROFILE`) gehört praktisch dem Container und bleibt von Start zu Start des Projekts;
+eine Datei dort kann der Agent ersetzen. Darum liegen die zwei Dateien von pi außerhalb davon, in einem Ordner je Sitzung, den der
+Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::sitzung`, `crates/lauf/src/sys/windows.rs`, nur über
+`winsys` und `std`, kein neues `unsafe`):
+
+1. **Gate** (`pi_gate_pruefen`), nach `such-mcp.exe` und vor den Orten. Aus dem Produktordner wie Bun: das Gate
+   `<Produktordner>\bin\wb-gate.exe`, die Hülle `<Produktordner>\lib\gate\pi\wb-gate.js` (Vertrag `gate`, Abschnitt 9, Spalte
+   „Ziel Windows“) und die Recall-Hülle `<Produktordner>\lib\brain\pi\wb-recall.js` (Vertrag `brain-hooks`, 4.7). Gate und Hülle
+   müssen reguläre Dateien ohne Reparse-Punkt sein; die Hülle wird ohne Folgen eines Reparse-Punkts geöffnet, am Griff geprüft und
+   ihre sha256 (höchstens `HUELLE_MAX` Byte) muss `PI_HUELLE_SHA256` sein. Sonst 69, `lauf.harness_fehlt`, vor jeder Datei (A165).
+   Die Recall-Hülle ist fail-safe wie unter Linux: Nur mit `PI_RECALL_SHA256` kommt `-e <recall>` ins argv, sonst startet pi ohne sie.
+2. **argv**: `[<bun>, --no-install, --config=<konfig>\bunfig.toml, --tsconfig-override=<konfig>\tsconfig.json, --no-env-file,
+   <cli.js>, --no-extensions, -e, <hülle>,
+   (-e, <recall>), -e, builtin:mcp, --no-approve, --no-skills, --no-session, --provider, wb-lokal, --model, <modell>, …]`. Die
+   Optionen von Bun nach `--no-install` stehen in Punkt 8. Die Optionen des Gate sind die der Linux-Form
+   (`gate::pi_optionen`), eingefügt nach `cli.js`. Dazu kommen zwei Optionen nur unter Windows: `--no-skills`, denn pi liest
+   `~/.agents/skills` aus `HOME` oder `homedir()`, unter Windows also aus dem Ordner des Containers, unabhängig vom Vertrauen in das
+   Projekt (gelesen im npm-Paket 1.7.0); `--no-session`, denn das Gespräch hat unter Windows noch keinen Ort (OPEN 49).
+3. **Sitzungsordner** `<sitzungen>\<sitzung>` (Schlüssel `sitzungen` von `lauf.json`): neu, nie über einen Eintrag, nur für die
+   eigene Kennung (`winsys::eigen_anlegen`), danach am Griff `winsys::nicht_umgelenkt`. Besteht ein Eintrag: 73,
+   `lauf.sitzung_belegt`, wie unter Unix; ist ein Ordner auf dem Weg umgelenkt: 69, `lauf.einschluss_fehlt`; jeder andere Fehler:
+   70, `lauf.intern`.
+4. **Dateien** in `<sitzungen>\<sitzung>\konfig`: der Ordner, `models.json` (`ablauf_win::uebergabe::pi_anbieter`: Sitzungsport,
+   `"apiKey":"$OPENAI_API_KEY"`, nie der Schein) und `mcp.json` (`ablauf_win::uebergabe::pi_mcp`: genau der Server `such-mcp` mit
+   dem Befehl `[<such-mcp.exe>, "--socket", <Pipe aus 7a>]`, `"exposure":"direct"`), dazu die leere `bunfig.toml` und
+   `tsconfig.json` mit `{}` (Punkt 8), die Platzhalter `auth.json`, `settings.json`, `trust.json`, `mcp-auth.json`,
+   `models-store.json` und `keybindings.json` mit `{}`, die leeren Platzhalter `AGENTS.override.md`, `AGENTS.md`, `CLAUDE.md`,
+   `SYSTEM.md` und `APPEND_SYSTEM.md` und die leeren Platzhalterordner `bin`, `extensions`, `git`, `npm`, `prompts`,
+   `sessions`, `skills` und `themes` (Punkt 10). Den Ordner
+   `konfig` selbst legt `winsys::eigen_anlegen_mit_unterordnern` an (K3, siehe „Abweichung von Unix“): Besitzer die Person, die
+   Liste entsteht mit dem Ordner und wird zurückgelesen; der Container liest und durchquert ihn, legt Ordner darin an
+   (`FILE_ADD_SUBDIRECTORY`) und hat auf diesen Ordnern „Ändern“ (`(CI)(IO)M`, ohne `FILE_DELETE_CHILD`), auf Dateien nur
+   „Lesen“ (`(OI)(IO)R`). So legt pi seine Sperrordner `<datei>.lock` an und entfernt sie wieder. Jeder Eintrag darin kommt aus
+   `winsys::eigen_anlegen_mit_leser` mit der AppContainer-SID des Projekts als einzigem Leser, mit eigener geschützter Liste. Der
+   Container liest und listet sie, er schreibt, löscht, benennt um und ändert keine Liste; eine Datei legt er in `konfig` nicht
+   an. Ein Fehler: 70, `lauf.intern`.
+5. **Freigaben ein zweites Mal** mit `konfig` als weiterem Ordner nur zum Lesen (`winsys::freigaben_setzen`): So bekommen die
+   Eltern von `konfig` den Eintrag `(RA,S)`, der Sitzungsordner den der Fähigkeit. Einträge, die schon stehen, schreibt der
+   Aufruf nicht neu. Ein Fehler: 69, `lauf.einschluss_fehlt` (für einen geprüften Programmordner `lauf.programmordner_gesperrt`). `konfig` selbst bekommt dabei „Lesen und Ausführen“ mit Vererbung
+   `(OI)(CI)` für den Container; die Liste von `konfig` am Ende ist darum die Form „eng“ aus Punkt 4 plus diese Zeile (Befund des
+   Gegenlesens vom 10.12.2026; die Form „eng“ wurde mit dem Treiber gemessen, nicht über `lauf`). Hergeleitet harmlos: `konfig`
+   gibt dem Container „Lesen und Ausführen“ schon selbst, die Platzhalter haben geschützte Listen und erben nichts, und ein
+   Ordner des Agenten hat „Ändern“ schon aus `(CI)(IO)M`. Die Liste am Ende misst der VM-Fall `vm_k3_angriffe_auf_konfig`, der
+   `konfig` über `harnessordner_anlegen` mit dem echten System von `lauf` anlegt: Für den Container stehen genau die drei
+   Zeilen der Form „eng“ und genau diese eine Zeile, sonst nichts. Die Zeile bleibt (Entscheid des Orchestrators, 10.12.2026);
+   eine Freigabe nur für die Eltern von `konfig` gibt es nicht. Grund, hergeleitet: „Lesen und Ausführen“ gibt dem Container
+   nur Lesen und Ausführen; Lesen hat er über „eng“ ohnehin, Ausführen kann er auch im eigenen Arbeitsordner. Derselbe Fall
+   misst am Sitzungsordner den Eintrag der Fähigkeit aus diesen Freigaben. Seit Schritt 6d Programmordner nur noch prüft und nie
+   schreibt, geht `konfig` als Leseordner in den Aufruf (`winsys::freigaben_setzen`, Parameter `leseordner`; Entscheid des
+   Orchestrators, 11.12.2026): `konfig` liegt im Profil der Person und gehört ihr, nicht der Installation, darum schreibt der
+   Aufruf ihn wie den Arbeitsordner, nur mit „Lesen und Ausführen“ statt „Ändern“, und seine Eltern bekommen `(RA,S)` der
+   Fähigkeit, wo es fehlt. Die Einträge und die Liste am Ende sind dieselben wie vorher. Als Programmordner geprüft endete der
+   Start hier mit 69, `lauf.programmordner_gesperrt`, denn niemand schreibt diese Einträge sonst. Schritt 6d selbst übergibt
+   keinen Leseordner. alt: „mit `konfig` als weiterem Ordner nur zum Lesen“ als weiterer Programmordner.
+6. **Umgebung**: `PI_CODING_AGENT_DIR` = `konfig`, `PI_OFFLINE=1` und `PI_TELEMETRY=0` wie unter Unix
+   (`einschluss::PI_UMGEBUNG`), `XDG_CONFIG_HOME` = `konfig` (Punkt 8), der Schein in `OPENAI_API_KEY`, der Einmalwert der Marke
+   in `WB_GATE_MARKE` (Punkt 7). alt: „`PI_CODING_AGENT_DIR` = `konfig`, `PI_OFFLINE=1`, der Schein …“
+7. **Ladebeleg im selben Lauf (Entscheid des Orchestrators, 10.12.2026; ersetzt unter Windows den Vorlauf).** Vor den Orten zieht
+   das Programm einen Einmalwert aus 32 kleinen Hex-Zeichen, getrennt vom Zufall der Such-Pipe (`ablauf_win::sitzung::pi_marke`;
+   ohne Zufall 69, `lauf.einschluss_fehlt`). Die Hülle in Fassung 3 legt die Datei `<Ordner des Containers>\Temp\wb-gate-<wert>`
+   mit dem Wert als Inhalt an, erst nachdem pi ihren Handler `tool_call` angenommen hat (Vertrag `gate`, Abschnitt 9). Nach dem
+   Start des Starters und vor `laeuft` wartet das Programm höchstens 10 s darauf (`uebergabe::MARKE_FRIST`, Echtzeitschutz beim
+   ersten Laden). Als Marke zählt nur eine reguläre Datei, geöffnet ohne Folgen eines Reparse-Punkts, mit genau dem Wert; ein
+   Ordner, eine Junction, ein Verweis oder ein anderer Inhalt zählt nicht. Danach löscht das Programm die Datei. Fehlt die Marke,
+   schickt es `lauf_ende` für die Sitzung an den Plattformdienst (bis zu dreimal, bis er antwortet; der Dienst schließt den Job
+   des Laufs, und jeder Prozess darin endet), beendet den Starter, wartet auf ihn und endet mit 69, `lauf.harness_fehlt`; die
+   Dateien von pi bleiben liegen (siehe „Räumen“ unten; alt: „…, wartet auf ihn, räumt die Dateien von pi und endet mit 69“); mit `--meldung` geht diese Zeile an den Dienst und nie `laeuft`. Gründe für eine Datei statt einer Zeile
+   auf stderr: Der Agent schreibt in das Terminal des Programms, das Programm liest seine Ausgabe nicht; der Einmalwert ist
+   keinem früheren Lauf bekannt, und vor dem Laden der Hülle nimmt pi keine Eingabe an. Grenzen stehen in OPEN 49.
+8. **Bun liest nichts aus Arbeitsordner und Heim (Entscheid des Orchestrators, 10.12.2026).** Arbeitsordner und Ordner des
+   Containers bleiben von Start zu Start und sind für den Agenten schreibbar. Bun liest beim Start `bunfig.toml` (mit `preload`)
+   und `.env*` aus dem Arbeitsordner und sucht eine `tsconfig.json` (Hilfe von `bun.exe` 1.4.4: „Default `$cwd/tsconfig.json`“).
+   Ein Preload dort liefe vor pi im selben Prozess wie die Hülle. Das Programm schließt diese Orte in zwei Schichten: Bun bekommt
+   `--config=<konfig>\bunfig.toml`, eine leere Datei in `konfig`, `--tsconfig-override=<konfig>\tsconfig.json`, eine Datei mit
+   `{}` in `konfig`, und `--no-env-file`; dazu zeigt `XDG_CONFIG_HOME` auf `konfig`. Gemessen in der VM mit `bun.exe` 1.4.4
+   (10.12.2026): ohne `--config` lädt Bun den Preload einer `bunfig.toml` im Arbeitsordner, mit nicht; ohne
+   `--no-env-file` setzen `.env`, `.env.local` und `.env.development` Variablen, mit nicht; eine globale `.bunfig.toml` im Heim
+   oder unter `XDG_CONFIG_HOME` las Bun in keiner Form; das Feld `bun` in `package.json` wirkt nie. Eine `tsconfig.json` mit
+   `paths` im Arbeitsordner lenkt den Import einer Datei im Arbeitsordner um, aber weder in der Form ohne
+   `--tsconfig-override` noch mit ihr einen Import von pi oder der Hülle (Fälle: `paths` und `extends` lenken
+   `jiti` nicht um; `package.json` mit `name`, `imports` und `type`, `node_modules\jiti` und
+   `.env*` mit `NODE_OPTIONS`, `HTTPS_PROXY` und `NODE_TLS_REJECT_UNAUTHORIZED` im Arbeitsordner ändern weder das Laden noch
+   die Umgebung in pi). Hergeleitet: Bun nimmt die `tsconfig.json` am Ort der importierenden Datei, und kein Elternordner von
+   `cli.js` und der Hülle ist für den Container schreibbar (gemessen: alle verweigert). `--tsconfig-override` ist darum die
+   zweite Schicht (Entscheid des Orchestrators, 10.12.2026). Unter Linux startet pi mit `node` (Shebang von `cli.js`); dort
+   wirkt keiner dieser Orte (gemessen mit node v26.8.1 ohne den Einschluss, mit Gegenprobe über die Umgebung).
+   pi selbst liest `XDG_CONFIG_HOME` nicht (gelesen im npm-Paket 1.7.0); sein Ordner kommt aus `PI_CODING_AGENT_DIR`. Die Orte
+   stehen je Harness in einer Beschreibung (`harness::Konfigschutz`, `harness::konfigschutz`, `harness::schutz_optionen`): Optionen,
+   die einen Ort abschalten, leere Dateien in `konfig` mit der Option, die sie nennt, Variablen mit dem Wert `konfig`, und Ordner und
+   Dateien mit festem Inhalt, die der Start in `konfig` anlegt. Einträge haben `pi` (`PI_KONFIGSCHUTZ`) und `opencode`
+   (`OPENCODE_KONFIGSCHUTZ`, Absatz „Konfigurationsorte“). alt: „Nur `pi` hat bisher einen Eintrag (`PI_KONFIGSCHUTZ`).“ Die
+   Dateien tragen ihren Inhalt (`dateien`), dazu Platzhalter (`platzhalter`, `platzhalter_ordner`; die Ordner und Dateien mit
+   festem Inhalt von `opencode` stehen in diesen Feldern) und ob `konfig` Sperrordner erlaubt (`sperrordner`).
+   Für `opencode` legt Schritt 8 denselben Sitzungsordner und `konfig` an wie für `pi`, ohne Anbieter- und MCP-Datei
+   (`ablauf_win::sitzung::harnessordner_anlegen`), mit denselben Codes und demselben Räumen. Ob jede Schicht greift, misst der VM-Block mit der gelieferten `bun.exe`
+   1.4.4 (Fall: der Agent legt einen Preload in den Ort, der nächste Start lädt ihn nicht; Gegenprobe: ohne die Schichten lädt
+   er ihn); bis dahin ist die Wirkung hergeleitet.
+9. **Kein Programm aus dem Arbeitsordner.** pi startet `where` (für `pwsh.exe`, `powershell.exe`, `git.exe`), `rg` und `fd` mit
+   bloßem Namen (gelesen im npm-Paket 1.7.0, `utils/shell.js`, `utils/tools-manager.js`), und sein Arbeitsordner ist der
+   Ordner des Laufs, den der Agent schreibt. Windows sucht einen bloßen Namen sonst zuerst im aktuellen Ordner (libuv und
+   `where.exe` fragen `NeedCurrentDirectoryForExePathW`). Ein Programm dieses Namens dort liefe mit dem Token des Harness, am
+   Gate vorbei. Darum steht `NoDefaultCurrentDirectoryInExePath=1` in der Umgebung jedes Harness unter Windows
+   (`ablauf_win::uebergabe::KEIN_ARBEITSORDNER_IM_PFAD`), bei pi und opencode. Ob Bun einen bloßen Namen selbst auflöst und die
+   Variable dabei achtet, misst der VM-Block (Fall: `rg.exe` und `where.exe` als Marken-Programme im Arbeitsordner, eine Runde
+   mit `grep`; keine Marke. Gegenprobe ohne die Variable); bis dahin ist die Wirkung hergeleitet.
+10. **Was pi in `konfig` liest (gelesen im Programm 1.7.0).** pi sucht `rg.exe` und `fd.exe` zuerst in `<Agentenordner>\bin`,
+   und `bin` steht vorn im `PATH` seiner Shell; es liest `shellPath` aus `settings.json`, Zugänge aus `auth.json` (ein Wert
+   `!<befehl>` führt beim Start einen Befehl aus, ein Anbieter kann einen Endpunkt nennen), Vertrauen aus `trust.json`, dazu
+   die Ordner `extensions`, `git`, `npm`, `prompts`, `sessions`, `skills` und `themes`. Unter Windows ist der Agentenordner
+   `konfig`; das Programm legt jeden dieser Namen vorab nur lesbar an, die drei Dateien mit `{}` (pi schreibt `{}` selbst in
+   eine fehlende `auth.json`). Ebenso die übrigen Namen, die pi dort liest (Befund des Gegenlesens vom 10.12.2026; gelesen im
+   Programm 1.7.0): `mcp-auth.json` (OAuth der MCP-Server), `models-store.json` (Kataloge der Anbieter) und `keybindings.json`
+   mit `{}`, die Kontextdateien `AGENTS.override.md`, `AGENTS.md` und `CLAUDE.md` (die erste, die eine Datei ist, zählt; die
+   Schreibweise in Großbuchstaben ist unter Windows derselbe Eintrag) sowie `SYSTEM.md` und `APPEND_SYSTEM.md` leer. Eine leere
+   Datei ändert nichts: pi behält seinen eigenen Prompt und hängt nichts an. Ohne diese Platzhalter könnte der Container unter
+   einem dieser Namen einen Ordner, eine Junction oder einen Ordner-Verweis anlegen, denn `konfig` erlaubt ihm Ordner; ob pi
+   einem Ordner-Verweis auf eine Datei folgte, ist nicht gemessen. Mit ihnen belegt jeder Name schon eine Datei (VM-Fall
+   `vm_k3_angriffe_auf_konfig`, Schritte `ordner:<name>` und `verweis:<name>`: keiner gelingt, jeder Platzhalter ist danach eine
+   Datei mit seinem Inhalt). Nicht als Platzhalter angelegt sind `mcp.log` und `pi-debug.log`, die pi schreibt und nicht liest.
+   Die Rechte eines Besitzers reichen nicht in den Container (hergeleitet: die Prüfung für einen AppContainer gibt kein
+   `WRITE_DAC` aus dem Besitz): Eine Änderung der Liste an `konfig` und an einem eigenen Ordner des Agenten in `konfig` misst
+   derselbe VM-Fall (Schritte `liste_konfig` und `liste_eigen` mit `icacls /grant`; erwartet: verweigert). Der Container legt in `konfig` keine Datei an und ändert keinen Platzhalter (gemessen: zwölf
+   Angriffe auf `konfig` verweigert, darunter `auth.json` mit `!befehl` und fremdem Endpunkt, ein
+   Programm in `bin`, eine Erweiterung, `AGENTS.md` und `APPEND_SYSTEM.md`; Gegenprobe mit offenem `konfig`: der Befehl aus
+   `auth.json` lief beim Start). Ein eigener Ordner des Agenten in `konfig` entsteht (Folge von `FILE_ADD_SUBDIRECTORY`), trägt
+   aber keinen Namen, den pi liest. Weil die Sitzung `--no-session` hat, schreibt pi nichts nach `sessions`; ohne die Option
+   endet pi am nur lesbaren `sessions` (gemessen). Fall `the_bin_folder_of_pi_lies_in_its_read_only_konfig`.
+11. **rg aus dem Produkt (Entscheid des Orchestrators, 10.12.2026).** opencode sucht für `grep` und `glob` `rg.exe` im `PATH`,
+   sonst in `<Cache>\bin\rg.exe`; ohne `XDG_CACHE_HOME` liegt der Cache in `<AC-Ordner>\.cache\opencode`, den der Agent
+   schreibt (gelesen im Programm 2.3.2 für Windows, nicht gemessen). pi sucht `rg` nach seinem `bin` im `PATH` (Punkt 10). Das
+   Paket liefert `rg.exe` allein in `<Produktordner>\lib\rg`. Erste Schicht: Dieser Ordner steht im `PATH` jedes Harness unter
+   Windows an erster Stelle (`ablauf_win::uebergabe::rg_ordner`, aus dem Pfad des eigenen Programms wie im Absatz „Suchprogramm rg
+   unter Windows“; Fall `the_path_of_the_container_begins_with_the_rg_of_the_product`).
+   Zweite Schicht für opencode: Auch opencode bekommt einen Sitzungsordner mit `konfig`, den der Container nur liest, und darin den
+   leeren Ordner `cache`, ebenso nur lesbar; `XDG_CACHE_HOME` nennt ihn (`harness::OPENCODE_KONFIGSCHUTZ`, Feld `leere_ordner`;
+   Fälle `the_cache_of_opencode_is_the_empty_read_only_folder_in_konfig` und
+   `opencode_gets_an_empty_read_only_cache_in_its_konfig`). Ob opencode mit dem nur lesbaren Cache startet und welches `rg` gewinnt,
+   misst der VM-Block (Fall `v7-rg`); startet opencode damit nicht, bleibt die erste Schicht allein, und der Start prüft dann vor
+   jedem Start, dass `<AC-Ordner>\.cache\opencode\bin` leer ist. Bis zur Messung ist die Wirkung hergeleitet.
+
+Räumen (Fassung nach dem Gegenlesen, Entscheid des Orchestrators, 10.12.2026): Das Programm räumt nach jedem Fehler ab dem
+Sitzungsordner (vor dem Starter lief kein Prozess des Containers), nach einem Starter, der nicht entstand, und nach dem Ende des
+Starters nur, wenn kein Prozess des Jobs mehr leben kann: wenn der Starter mit einem anderen Code als 125 endete
+(`ablauf_win::uebergabe::STARTER_EINSCHLUSS`). Diesen Code gibt der Starter, wenn der Plattformdienst nicht `leer` bestätigt
+(Vertrag `dienst`, Abschnitt 21a Punkt 9); `leer` setzt der Dienst erst, wenn `ActiveProcesses` des Jobs 0 ist (Vertrag
+`windows-einschluss`, Nachtrag 30.11.2026). Der Job erlaubt kein Ausbrechen: seine Grenzen sind `KILL_ON_JOB_CLOSE` ohne
+`BREAKAWAY_OK` und ohne `SILENT_BREAKAWAY_OK` (`plattform::kern::JOB_GRENZEN`). Nach 125, bei einem Starter ohne Code und bei
+fehlender Marke räumt das Programm nicht; eine Zeile auf stderr nennt den Sitzungsordner, der liegen bleibt
+(`lauf: session folder stays: <pfad>`), der Code bleibt der des Starts. Die Einträge eines Starts entfernt das Programm
+rückwärts, dann den Sitzungsordner mit dem, was darunter bleibt (`ablauf_win::sitzung::raeumen`); bei `opencode` sind es die
+vier Einträge unter `konfig\opencode`, `cache`, `konfig` und der Sitzungsordner. Fälle
+`the_files_of_pi_stay_while_a_process_of_the_job_may_live` (Gegenprobe: die Codes 0, 1, 124 und 126 räumen),
+`the_job_counts_as_empty_only_without_a_starter_or_after_a_code_other_than_125`; VM-Fall `vm_k3_kind_haelt_den_job` (ein Kind
+des Agenten, das ihn überlebt, lässt den Starter mit 125 enden; Gegenprobe ohne Kind: 0).
+
+Beim Räumen entfernt das Programm die Einträge dieses Starts rückwärts (pi: die Platzhalterordner, die Platzhalter,
+`tsconfig.json`, `bunfig.toml`, `mcp.json`, `models.json`, `konfig`, Sitzungsordner; opencode: `cache`, `konfig`,
+Sitzungsordner), je einzeln, nie rekursiv und nie durch einen Reparse-Punkt. Danach löscht es den Sitzungsordner mit allem, was
+darunter noch steht (`winsys::besessen_loeschen`): nur über Griffe; der Sitzungsordner muss der Person gehören, eine geschützte
+Liste ohne geerbte Einträge haben und der Person „Vollzugriff“ geben, er darf nicht umgelenkt sein. Andere erlaubende Einträge
+dürfen stehen, denn die zweiten Freigaben geben dem Sitzungsordner den Eintrag der Fähigkeit und `konfig` die des Containers;
+`winsys::eigen_loeschen` lehnte beide ab (hergeleitet; alt: „`winsys::eigen_loeschen`: nur über Griffe, nur ein eigener, nicht
+umgelenkter Ordner“). Jeder Eintrag darunter wird relativ zum Griff seines gehaltenen Elternordners geöffnet (`NtOpenFile` mit
+`RootDirectory` und `FILE_OPEN_REPARSE_POINT`), nie über einen Pfad, und über seinen Griff gelöscht (`FileDispositionInfoEx`).
+Ein Verweis geht als er selbst, sein Ziel betritt das Löschen nie; ein Ordner, den der Container nach dem Lesen der Namen zur
+Junction macht, wird nicht verfolgt, denn der Griff nennt weiter den geöffneten Ordner (winsys-VM-Fall
+`vm_leeren_folgt_keiner_junction_im_wettlauf` gegen einen Attrappen-Ordner mit Markerdatei; Gegenprobe mit dem Öffnen über den
+Pfad: die Markerdatei ist weg). So gehen auch die Ordner und Verweise, die der Container in `konfig` anlegte. Scheitert das
+Löschen des Sitzungsordners (etwa weil der Container einem eigenen Ordner eine Liste ohne die Person gab), nennt eine Zeile auf
+stderr den Ordner; der Code ändert sich nicht (Fall `a_failed_removal_of_the_session_folder_is_reported`; alt: „Alles
+bestmöglich; ein Fehler beim Löschen ändert den Code nicht.“). Das ist das Gegenstück zum Wächter unter Unix. Ein
+Sitzungsordner, der schon bestand, bleibt unberührt.
+
+Grenze: Ein Sitzungsordner, der nach 125, ohne Code des Starters, nach fehlender Marke oder nach einem gescheiterten Löschen
+liegen bleibt, kostet Platz außerhalb des Containers; eine neue Sitzung liest ihn nicht (sie legt ihren Sitzungsordner neu an).
+Wer liegengebliebene Sitzungsordner später räumt, nimmt denselben Weg über den Griff (relativ, `FILE_OPEN_REPARSE_POINT`,
+`FileDispositionInfoEx`); mit diesem Weg ist das Räumen auch dann sicher, wenn ein Verweis darin steht. Das Warten auf das Ende
+des Jobs und das Löschen über den Griff sind zwei Schichten; keine ersetzt die andere. Hergeleitet, nicht gemessen: Endet der
+Starter von außen (etwa durch Strg+C) mit einem anderen Code als 125, räumt das Programm, auch wenn der Job noch einen Prozess
+hat; dann schützt allein das Löschen über den Griff.
+
+Abweichung von Unix (Entscheid des Orchestrators, 10.12.2026, K3; alt: K1, „Der Agentenordner ist ganz nur lesbar“): Unter Unix
+ist `.pi/agent` schreibbar bis auf die zwei Dateien. Unter Windows endete pi mit ganz nur lesbarem `konfig` (gemessen: `EPERM`
+beim Öffnen von `auth.json` und beim Anlegen von `trust.json.lock`). Darum darf der Container in `konfig` Ordner anlegen und
+wieder entfernen, sonst nichts. Gemessen in der VM (10.12.2026, drei Formen): mit „Lesen, Durchqueren, Ordner anlegen“ auf `konfig`
+und „Ändern“ nur vererbt an Unterordner läuft pi, die Sperrordner verschwinden wieder, `konfig` bleibt sonst unverändert; ohne
+das vererbte „Ändern“ endet pi (`EPERM` bei `rmdir` von `auth.json.lock`); mit „Ändern“ auf allem legt pi `models-store.json`
+an. Gewählt ist die erste Form.
+
+Fälle mit Attrappe in `crates/lauf/src/ablauf_win/tests.rs`:
+`pi_gets_its_files_read_only_outside_the_container_and_the_options_of_the_gate`,
+`pi_without_its_gate_ends_as_harness_missing_before_any_file`, `pi_without_a_good_recall_shell_runs_without_it`,
+`pi_refuses_a_session_folder_that_stands_or_is_redirected`, `a_fault_after_the_session_folder_removes_what_the_start_made`,
+`the_files_of_pi_go_also_when_the_starter_does_not_come_into_being`, `the_files_of_pi_stay_while_a_process_of_the_job_may_live`,
+`a_failed_removal_of_the_session_folder_is_reported`, `opencode_makes_no_files_of_pi_and_checks_no_gate`; in
+`crates/lauf/src/ablauf_win/uebergabe/tests.rs` die Form von argv, Pfaden und MCP-Datei und
+`bun_under_pi_reads_its_configuration_only_from_konfig`; in `crates/winsys/src/leser.rs` `form_mit_unterordnern`. Fälle auf
+Funktionsebene in der VM: `mit_unterordnern_anlegen` in `crates/winsys/src/sys/windows.rs`,
+`vm_pi_*` in `crates/lauf/src/sys/windows/tests_vm.rs`. Dass der Container die Dateien nicht ändern kann, misst der VM-Block mit
+echtem pi (Fall und Gegenprobe); bis dahin ist es aus der Zugriffsprüfung hergeleitet.
 
 Scheitert ein Schritt nach Schritt 7, beendet das Programm den Such-Prozess (und ab Schritt 7a den Modellweg; eine schon
 geschriebene Zielliste bleibt liegen) mit
@@ -1543,6 +1975,7 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.fortsetzung_kaputt` | `Gespraech der Vorgaengersitzung unbrauchbar` |
 | `lauf.fortsetzung_fremd` | `Gespraech gehoert zu anderem Harness, Ordner, Route oder Kunde` |
 | `lauf.einschluss_fehlt` | `Einschluss nicht verfuegbar` |
+| `lauf.programmordner_gesperrt` | `Programmordner fuer den Einschluss nicht freigegeben` (nur unter Windows, Schritt 6d; Fortschreibung 11.12.2026) |
 | `lauf.suche_fehlt` | `Suche nicht startbar` |
 | `lauf.suche_nicht_bereit` | `Suche nicht bereit` |
 | `lauf.zielliste` | `Zielliste nicht schreibbar` |
@@ -1716,6 +2149,35 @@ ASCII, höchstens 200 Byte. Der Grund ist der feste Text aus den Tabellen. Die Z
 Dateiinhalt und kein Geheimnis. Sie erscheint im Terminal der Sitzung, weil stderr die PTY ist. Der Exitcode erscheint
 als Kindende in der Sitzungsliste. Bei Erfolg schreibt das Programm nichts.
 
+**Ursache bei 69 (Entscheid des Orchestrators, 11.12.2026).** Endet der Start unter Windows mit 69, folgt dem unveränderten
+Text `<code>: <grund>` vor dem Zeilenende die Ursache: ` (schritt=<kennung>)` oder, wenn das System eine Fehlernummer
+liefert, ` (schritt=<kennung>, os=<nummer>)`. Beispiel: `lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=6d.freigabe,
+os=5)`. Die Kennung ist ein fester Wert aus dem Code (`lauf::fehler::Schritt`): die Nummer des Schritts, ein Punkt und der Teil
+des Schritts, aus `[a-z0-9._]`. Es gibt `5.ordner`, `6a.einschlussdatei`, `6b.arbeitsordner`, `6b.datenordner`, `6c.steuer`,
+`6d.projekt`, `6d.profil`, `6d.freigabe`, `6d.fenster`, `7a.suche`, `7b.schein`, `7b.modellweg`, `7b.ausgang`, `8.harness`,
+`8.plaetze`, `8.opencode` und `8.ca_kopie`. Die Nummer ist die Win32- oder Winsock-Nummer (`winsys::Fehler::Os`), dezimal; heute
+liefern sie nur `6d.freigabe` und `1.meldung.os`, die übrigen Aufrufe des Systems geben sie nicht bis `lauf` weiter. alt: „heute
+liefert sie nur `6d.freigabe`“.
+
+**Ursache von `lauf.meldung_fehlt` unter Windows (Entscheid des Orchestrators, 12.12.2026).** Scheitert in Schritt 1 die
+Verbindung zum Socket der Meldung, endet der Start wie bisher mit 69 `lauf.meldung_fehlt`; die Zeile trägt die Art als Ursache.
+Die Arten sind eine feste Liste (`lauf::ablauf_win::Verbindung`, aus dem Fehler von `winsys::UnixKlient::verbinden`):
+`1.meldung.form` (der Pfad hat keine Socketform von `winsys`), `1.meldung.elternordner_fremd` (der Elternordner des Sockets gehört
+nicht dem eigenen Konto), `1.meldung.elternordner_offen` (seine Liste ist nicht geschützt oder nennt andere als das eigene Konto und
+`SYSTEM`), `1.meldung.elternordner_umgelenkt` (er ist ein Umlenkpunkt oder wird unterwegs umgelenkt), `1.meldung.elternordner_fehlt`
+(er fehlt), `1.meldung.elternordner_art` (er ist kein Ordner auf einem Datenträger), `1.meldung.os` mit `os=<nummer>` (das System
+lieferte eine Nummer: Winsock bei Socket und Verbindung, etwa 10106 ohne ladbaren Anbieter von Winsock oder 10061 ohne Hörer;
+Win32 beim Öffnen des Elternordners) und `1.meldung.sonst` (jeder andere Fehler von `winsys`). Beispiel: `lauf.meldung_fehlt:
+Meldung an den Dienst nicht moeglich (schritt=1.meldung.os, os=10106)`. Die Zeile nennt keinen Pfad, keine SID und keinen Namen; der
+Exitcode bleibt 69. Unter Linux bleibt die Zeile ohne Ursache. alt: Unter Windows war jede Ablehnung der Verbindung dieselbe Zeile
+ohne Ursache. Läuft der Plattformdienst
+nicht, fehlt seine Steuer-Pipe; die Zeile nennt dann `6c.steuer` ohne Nummer, denn `winsys` meldet eine fehlende Pipe als
+`Fehlt` und nicht als Nummer des Systems. `6c.steuer` gilt für jedes Scheitern des Austauschs über die Pipe, `6d.projekt` nur für
+eine Ablehnung oder eine Antwort ohne Form. Pfade, Namen, Schlüssel, SIDs
+und Inhalte von Dateien erscheinen nie in der Zeile. Prüfungen auf die Zeile vergleichen den Anfang `<code>: <grund>`; die
+Zeile bleibt ASCII und höchstens 200 Byte. Die Zeile der Meldung an den Dienst trägt keine Ursache. Unter Linux bleibt die
+Zeile ohne Ursache.
+
 ### Meldung an den Dienst (Nachtrag 22.11.2026)
 
 Der Kern-Dienst kann den Exit vor dem Start des Starters (64 bis 78) nicht vom Exit des Harness unterscheiden; beide
@@ -1740,6 +2202,19 @@ Dienst beschreibt der Vertrag `dienst`, Abschnitt 18 „Meldung von lauf“.
   **nicht** der Klartext der stderr-Zeile; nach der Zeile folgt nichts. Die stderr-Zeile bleibt unverändert. Alles
   andere wertet der Dienst als `lauf.meldung_ungueltig` (fail closed, gescheiterter Start mit dem Code des Kindendes).
   Der Dienst liest den Socket beim Kindende zuerst leer.
+- **Quittung (Nachtrag 11.12.2026; Vertrag `dienst`, Abschnitt 18, Nachtrag vom 11.12.2026).** Nach der Zeile eines
+  Scheiterns wartet das Programm auf die Quittung des Dienstes, die genau 9 Byte `quittung\n`, höchstens
+  `QUITTUNG_FRIST` = 5 s (Konstante in `rust/crates/lauf/src/meldezeile.rs`, `quittung_abwarten`). Es liest dabei
+  höchstens 10 Byte, so dass mehr Byte in derselben Lesung erkannt werden, und keine Zeile beliebiger Länge. Nur genau
+  diese 9 Byte gelten als Quittung; andere Byte, weniger, mehr und das Ende der Verbindung gelten als keine Quittung und
+  beenden das Warten. Mit Quittung, ohne Quittung, beim Ende der Verbindung und nach der Frist endet das Programm mit
+  demselben Code. Nach `laeuft` wartet nichts auf eine Quittung. Unter Linux wartet nach der Übergabe der Halteprozess,
+  der die Zeile weiterreicht, und nur bei einer Zeile der Form oben; unter Windows wartet das Programm selbst
+  (`ablauf_win::fehler_melden`). Ein Dienst ohne Quittung verlängert den Weg eines Scheiterns um höchstens 5 s. Ein Signal
+  während des Wartens beendet das Programm wie vorher sofort (vor `halten` hat es keinen Signal-Handler); eine Ausnahme
+  für Codes mit sofortigem Ende braucht es darum nicht. Fall unter Windows mit dem echten Dienst und dem echten Programm:
+  `rust/crates/lauf/tests/kreuz_win.rs` (nur in der VM, mit `--ignored`); ohne die eigenen Dateien der Person endet das Programm
+  vor dem Starter, und die Sitzungsliste des Dienstes muss Code und Grund der Zeile zeigen.
 - **Übergabe an das Trampolin (Fassung vom 27.11.2026, Abschnitt „Worker anfordern“).** Kurz vor der Übergabe gibt das
   Programm die Verbindung an den Halteprozess und behält statt ihrer das Schreibende einer Pipe zu ihm. Unmittelbar vor dem
   Start des Trampolins legt es dieses Schreibende mit `dup2` auf den freigehaltenen Deskriptor 4 ohne close-on-exec, startet
@@ -2750,6 +3225,185 @@ Zeile `lauf.paket_teil: <exit des Entpackens oder -> <wort>`. Wörter bei `lauf.
 neben der ersten (der Cache trägt beide, gebunden wird nur die des Pakets); Schreibzugriffe der CLI unter
 `~/.cache/copilot` außerhalb von `pkg/` im Betrieb (gebunden ist nur der Paketordner; der Rest des Heims bleibt tmpfs).
 
+### Konfigurationsorte von copilot (Entscheid des Orchestrators, 10.12.2026)
+
+copilot führt Hooks, MCP-Server, Sprachserver, Erweiterungen, Agenten mit MCP-Servern und Plugins aus Orten aus, die der Agent
+schreiben kann. Kein solcher Ort darf im Produkt wirken (Absatz „Konfigurationsorte“). Unter Linux schließen vier Gegenmittel alle
+gemessenen Wege bis auf zwei: Filter aus der Git-Konfiguration des Arbeitsordners laufen beim eigenen `git status` von copilot
+(R3, Grenze), und nach einem umbenannten Ordner `~/.cache` startet copilot ein `rg` des Agenten am Pfad seines Pakets
+(Wegetabelle). Zwei weitere Restpunkte stehen unten. Die Hooks der Policy des Gate laufen mit allen Gegenmitteln weiter.
+
+**Messung.** copilot 1.0.116 (`@github/copilot-linux-x64`, das native Programm direkt gestartet), ohne Konto, ohne Token und
+ohne Netz (`bwrap --unshare-net`). Das Modell ist eine Attrappe auf Loopback über `COPILOT_PROVIDER_BASE_URL` und `COPILOT_MODEL`;
+sie schickt Werkzeugaufrufe nach Drehbuch. Jeder Lauf hat ein eigenes Wegwerf-Heim und einen eigenen Arbeitsordner (`git init`).
+Läufe mit verwalteter Datei laufen wie das Profil als uid 0 eines eigenen Nutzernamensraums, mit `/etc/github-copilot` nur lesend.
+Ein Hook, ein Server oder eine Erweiterung schreibt beim Lauf eine Marke. Gemessen wurde mit `-p` und interaktiv in einem
+eigenen tmux-Server.
+
+**Orte (gemessen mit 1.0.116).** „Vertrauen“ heißt: der Arbeitsordner steht in `trustedFolders` von `~/.copilot/config.json`.
+Interaktiv fragt copilot bei jedem Start danach; ohne Ja kann der Mensch nicht arbeiten. Darum zählt jeder Ort mit Vertrauen im
+Produkt als aktiv.
+
+| Ort | lädt | Vertrauen nötig | neu in laufender Sitzung |
+|---|---|---|---|
+| `~/.copilot/hooks/*.json` | beim Start | nein | interaktiv ja, ohne Befehl; mit `-p` nein |
+| `~/.copilot/settings.json`, Schlüssel `hooks` | beim Start | nein | interaktiv ja; mit `-p` nein |
+| `~/.copilot/mcp-config.json` (`copilot mcp add` schreibt dorthin) | beim Start | nein | interaktiv ja, ohne Befehl |
+| `~/.copilot/lsp-config.json` | Server startet beim Werkzeug `lsp` oder bei `/lsp test` | nein | `/lsp reload` |
+| `~/.copilot/agents/*.agent.md` mit `mcp-servers` | Server startet beim Aufruf des Agenten (`task`) | nein | nicht gemessen |
+| `~/.copilot/extensions/<n>/extension.mjs` | nur mit `--experimental` oder `"experimental": true` in `settings.json` | nein | nicht gemessen |
+| Plugins (`copilot plugin install <ordner>`) | Hooks, MCP-Server und Agenten mit MCP des Plugins | nein | nicht gemessen |
+| `~/.copilot/pkg/linux-x64/<neuere Fassung>/index.js` | nur ohne `COPILOT_AUTO_UPDATE=false` | nein | – |
+| `~/.copilot/session-state/<gespräch>/extensions/<n>/extension.mjs` (Gesprächsort, geht beim Fortsetzen mit) | beim ersten Start und bei `--resume`, mit `--experimental` | nein | – |
+| `.github/hooks/*.json` | beim Start | ja | interaktiv ja, ohne Befehl |
+| `.github/copilot/settings.json`, `.github/copilot/settings.local.json` (`hooks`) | beim Start | ja | nicht gemessen |
+| `.claude/settings.json`, `.claude/settings.local.json` (`hooks` im Format von Claude Code) | beim Start | ja | nicht gemessen |
+| `.mcp.json`, `.github/mcp.json` (diese nur ohne `.mcp.json`) | beim Start | ja | interaktiv ja |
+| `.github/lsp.json` | Server startet beim Werkzeug `lsp` oder bei `/lsp test` | **nein** | `/lsp reload` |
+| `.github/agents/*.agent.md` mit `mcp-servers` | Server startet beim Aufruf des Agenten | **nein** | nicht gemessen |
+| `.github/extensions/<n>/extension.mjs` | mit `-p` nur mit `GITHUB_COPILOT_PROMPT_MODE_EXTENSIONS=true` | ja | nicht gemessen |
+
+Nicht gelesen (gemessen): `.vscode/mcp.json` in beiden Formen, `~/.claude/settings.json` und `policyHelper` aus einer schreibbaren
+Einstellungsdatei („Ignoring unknown top-level key“), `statusLine` und `env` aus `~/.copilot/config.json`, `statusLine` aus
+`.github/copilot/settings.json`, `env` aus `.github/copilot/settings.json` und `.github/copilot/settings.local.json`. Mit `-p` wirkt keine Datei, die der Agent mitten in der Sitzung schreibt.
+Interaktiv wirken neue Hooks und MCP-Server ab der nächsten Runde (Log: `MCP host reload requested (trigger=plugin_change)`).
+
+**Schalter (gemessen mit 1.0.116).**
+
+| Schalter | Wirkung |
+|---|---|
+| `strictPluginOnlyCustomization` in `/etc/github-copilot/managed-settings.json` | sperrt Hooks, Agenten und Erweiterungen aus Heim, Arbeitsordner und Gesprächsort. Mit `"mcp"` sperrt es auch den Server aus `--additional-mcp-config`, also die Suche; darum ohne `"mcp"` |
+| `allowManagedHooksOnly: true` | nur Hooks der Policy und verwalteter Plugins; Hooks der Plugins des Agenten sind gesperrt |
+| `allowedMcpServers: [{"serverCommand": [<such_mcp>]}]` | nur ein Server mit genau diesem Programm und ohne Argumente startet; Server aus Heim, Arbeitsordner, Plugin, Agent und entfernte Server sind gesperrt |
+| `allowManagedMcpServersOnly: true` | sperrt auch die Suche aus `--additional-mcp-config`; nicht verwendbar |
+| `strictKnownMarketplaces: []` | `copilot plugin install <ordner>` endet mit „Marketplace source blocked by managed policy“ |
+| `--excluded-tools lsp` | kein Werkzeug `lsp`; `view`, `edit` und `create` starten keinen Sprachserver (Gegenprobe: ohne die Option startet ihn das Werkzeug `lsp`) |
+| `--no-experimental` | keine Erweiterung aus Heim, Arbeitsordner und Gesprächsort, auch mit `"experimental": true` in `settings.json` |
+| `COPILOT_AUTO_UPDATE=false` | keine neuere Fassung aus `~/.copilot/pkg` (Gegenprobe: ohne die Variable läuft deren `index.js`) |
+
+**Gegenmittel unter Linux.**
+
+1. **Verwaltete Einstellungen.** „Lauf starten“ schreibt `harness::copilot_verwaltet(such_mcp)` nach
+   `sitzungen/<sitzung>/konfig/copilot-managed-settings.json` (Modus 0600) und gibt die Datei als zweite Datendatei nach der Policy
+   an `/etc/github-copilot/managed-settings.json` (`einschluss::COPILOT_VERWALTET_ZIEL`, `ablauf::copilot_verwaltung_anfuegen`):
+   `{"strictPluginOnlyCustomization":["hooks","agents","extensions"],"allowManagedHooksOnly":true,"allowedMcpServers":[{"serverCommand":["<such_mcp>"]}],"strictKnownMarketplaces":[]}`.
+   Der Pfad von `such_mcp` kommt aus `lauf.json`; darum ist die Datei keine feste Datei der Installation. Im Einschluss gehört sie
+   uid 0 und hat Modus 0644 wie die Policy (Abschnitt „Datendateien, Wurzel von copilot und nur lesende Wurzel“).
+2. **Optionen.** `--excluded-tools lsp --no-experimental` am Ende des argv (`harness::COPILOT_KONFIGSCHUTZ_UNIX`,
+   `ablauf::harness_argv`). `start::copilot_argv` baut sie nicht; außerhalb der Tests ruft nur `harness::argv` es auf, also
+   gibt es keinen zweiten Startweg ohne die Optionen.
+3. **Nur lesende Dateien.** `<heim>/.copilot/mcp-config.json` mit `{"mcpServers":{}}`, `<heim>/.copilot/lsp-config.json` mit
+   `{"lspServers":{}}` und `<heim>/.copilot/settings.json` mit `{}`, aus `konfig` nur lesend gebunden
+   (`einschluss::COPILOT_MCP_KONFIG_ZIEL`, `einschluss::COPILOT_LSP_KONFIG_ZIEL`, `einschluss::COPILOT_EINSTELLUNGEN_ZIEL`,
+   `einschluss::DATEI_ZIELE`). Gemessen: copilot startet mit ihnen mit Code 0, `copilot mcp add` endet mit „Device or resource
+   busy (os error 16)“, und ein Schreiben von `settings.json` in der laufenden Sitzung endet mit „Read-only file system“. Die
+   Einstellungsdatei trägt drei Wege, die kein verwalteter Schlüssel sperrt: `statusLine.command` (copilot startet den Befehl
+   interaktiv), `env` (gilt für jeden Prozess, den copilot startet; gemessen: `BASH_ENV` aus `env` läuft in der Shell jedes Hooks
+   der Policy, vor dem Hook) und `bashEnv`. `~/.copilot/config.json` bleibt schreibbar, weil copilot dort `trustedFolders` ablegt.
+4. **`COPILOT_AUTO_UPDATE=false`** bleibt Pflicht im Profil, wegen der neueren Fassung im Heim. Das Profil setzt die Variable für
+   jeden Start von copilot, auch ohne Cloud-Ausgang (`profil::copilot_ohne_aktualisierung`), und die Prüfung des Texts weist
+   einen Text von copilot ohne sie ab (`COPILOT_AUTO_UPDATE of copilot is missing`; Fall
+   `copilot_without_a_cloud_exit_keeps_its_automatic_update_off`). Grund: Ein späterer Weg mit Netz darf keine neuere Fassung
+   holen. alt: „nur mit Cloud-Ausgang“. `COPILOT_HOME`, `COPILOT_CACHE_HOME`,
+   `COPILOT_PKG_CACHE_HOME` und `XDG_CACHE_HOME` setzt das Profil nie.
+
+Mit 1 bis 3 erscheinen in jedem gemessenen Fall nur die Marken der Policy und der Suche der Installation, außer bei R3 und
+beim umbenannten Ordner `~/.cache`. Ohne sie erscheinen in denselben Fällen die Marken der Orte.
+
+**Wege zu einem Programm ohne Shell (Vorgabe des Orchestrators).** Jede Zeile ist ein Weg, auf dem copilot ein Programm aus einer
+Konfiguration startet, die der Agent schreiben kann, ohne dass das Gate einen Aufruf eines Werkzeugs sieht. Ein Weg, den der Start
+nicht schließt, steht als Grenze im Vertrag `gate`, Abschnitt 13a.8. „Gemessen“ heißt: mit dem Messskript unten, eine Marke je
+Fall, Lauf „mit“ in der Form des Produkts und Lauf „ohne“ als Gegenprobe; „hergeleitet“ heißt: nur aus Hilfe, Programmtext oder
+Quelle von git gelesen. Fassung: copilot 1.0.116 unter Linux.
+
+| Weg | Quelle | Schutz | Fall mit Gegenprobe |
+|---|---|---|---|
+| Hooks (`hooks` mit `bash`, `command`) | Heim `~/.copilot/hooks/*.json`, `~/.copilot/settings.json` | Schalter `strictPluginOnlyCustomization` (`hooks`) und `allowManagedHooksOnly`; `settings.json` nur lesbar | `heim-hooks`, `heim-settings-hooks` |
+| Hooks | Arbeitsordner `.github/hooks/*.json`, `.github/copilot/settings.json`, `.claude/settings.json` | dieselben Schalter | `arbeit-hooks`, `arbeit-settings-hooks`, `arbeit-claude-hooks`; `settings.local.json` beider Ordner hergeleitet (derselbe Leser) |
+| Hooks, MCP-Server und Agenten eines Plugins | Heim (`copilot plugin install`, `installed-plugins/`) | Schalter `strictKnownMarketplaces: []`, `allowManagedHooksOnly`, Erlaubnisliste `allowedMcpServers` | `heim-plugin` |
+| neue Hooks, Server und Statuszeile in der laufenden Sitzung | Heim, Arbeitsordner | dieselben Schalter; `settings.json` und `mcp-config.json` nur lesbar | `neuladen-interaktiv` |
+| `~/.copilot` in der laufenden Sitzung umbenannt und neu angelegt, mit eigener `settings.json` und `mcp-config.json` | Heim | `<heim>/.copilot` ist der Einhängepunkt des Zustandsordners (`--bind <zustand> <heim>/.copilot`): `rename` endet mit EBUSY | `umbenennen-interaktiv`: „mit“ „Device or resource busy“ und keine Marke; „ohne“ (gewöhnlicher Ordner) `umb-env bashenv` und `umb-mcp mcp` |
+| `rg` aus dem Paket, nachdem der Agent `~/.cache` umbenannt und am alten Pfad eine Kopie des Pakets angelegt hat | Heim `.cache/copilot/pkg/<plattform>/<fassung>` (die Glieder darüber sind gewöhnliche Ordner) | **offen**, bis jedes Glied über dem Paket fest ist (folgt); JS lädt copilot nach dem Start nicht neu | `pkg-umbenennen-interaktiv`: „mit“ zeigt `pkg rg` (rot); „ohne“ (Kopie schon beim Start) `pkg rg` und `pkg-js` |
+| MCP über stdio | Heim `~/.copilot/mcp-config.json` | nur lesbar (`{"mcpServers":{}}`); Erlaubnisliste | `heim-mcp` |
+| MCP über stdio | Arbeitsordner `.mcp.json`, `.github/mcp.json` | Erlaubnisliste | `arbeit-mcp`, `arbeit-github-mcp` |
+| MCP-Server eines Agenten (`mcp-servers` in `*.agent.md`) | Heim `~/.copilot/agents/`, Arbeitsordner `.github/agents/` | Schalter `strictPluginOnlyCustomization` (`agents`); Erlaubnisliste | `heim-agent`, `arbeit-agent` |
+| MCP-Eintrag mit genau dem Programm von `such_mcp`, eigener Umgebung und eigenem Ordner | Heim, Arbeitsordner | die Erlaubnisliste lässt ihn durch; geschlossen durch den statischen Bau von `such-mcp` (R1) | `r1-ld-preload` (Gegenprobe gegen den dynamischen Bau) |
+| Sprachserver über das Werkzeug `lsp` | Heim `~/.copilot/lsp-config.json`, Arbeitsordner `.github/lsp.json` | Schalter `--excluded-tools lsp`; die Datei im Heim nur lesbar (`{"lspServers":{}}`) | `heim-lsp`, `arbeit-lsp` |
+| Sprachserver über `/lsp test <name>` des Menschen | Arbeitsordner `.github/lsp.json` | keiner; der Agent kann den Befehl nicht auslösen | Grenze R2; gemessen von Hand, kein Fall im Skript |
+| Erweiterungen (`extension.mjs`, Code im Prozess von copilot) | Heim `~/.copilot/extensions/`, Arbeitsordner `.github/extensions/`, Gesprächsort `session-state/<gespräch>/extensions/` | Schalter `--no-experimental` und `strictPluginOnlyCustomization` (`extensions`); `settings.json` nur lesbar | `heim-erweiterung`, `arbeit-erweiterung`, `gespraech-erweiterung` |
+| neuere Fassung des Pakets (`index.js`) | Heim `~/.copilot/pkg/` | Umgebung `COPILOT_AUTO_UPDATE=false` (Profil) | `heim-pkg` |
+| Befehl der Statuszeile (`statusLine.command`, interaktiv, mit `/bin/sh` oder als Programm) | Heim `~/.copilot/settings.json` | nur lesbar (`{}`); kein verwalteter Schlüssel | `heim-statuszeile`; `arbeit-statuszeile` zeigt: aus dem Arbeitsordner gilt er nicht |
+| Umgebung jedes Kindes (`env`, etwa `BASH_ENV` für Hooks mit `bash` oder `LD_PRELOAD` für `such-mcp` und für das Programm eines Hooks mit `exec`) | Heim `~/.copilot/settings.json` | nur lesbar (`{}`); `env.PATH` lenkt die Shell der Hooks nicht um | `heim-env`, `heim-env-exec`, `heim-env-exec-preload`; `heim-env-zustand`, `arbeit-env`, `arbeit-env-lokal`, `heim-env-pfad` zeigen: aus `config.json` und dem Arbeitsordner gilt sie nicht, `PATH` wirkt nicht; `heim-env-exec-schicht` zeigt: ein eigener Block `env` des Hooks gilt vor ihr |
+| `bashEnv` (`BASH_ENV` für die Shells des Werkzeugs `bash`) | Heim `~/.copilot/settings.json` | nur lesbar (`{}`); die Shell ist ohnehin die Zelle | hergeleitet |
+| Umgebung des Harness (`COPILOT_HOME`, `NODE_OPTIONS`, `LD_PRELOAD` und andere) | Umgebung | `--clearenv` mit Erlaubnisliste `ERLAUBTE_VARIABLEN` und festen Werten; der Agent setzt die Umgebung von copilot nicht | hergeleitet aus dem Profil; die Fälle des Profils prüfen die Liste |
+| `git status` von copilot (interaktiv, mit `-p` nicht): Filter `filter.<name>.clean` | Arbeitsordner `.git/config` und `.gitattributes`; hergeleitet auch `.git/info/attributes` und `~/.gitconfig` der Zelle | keiner in diesem Abschnitt; Maßnahme: die Werkzeug-Zelle über git (R3) | Grenze R3: `arbeit-git-filter-interaktiv` (über `sh -c`) und `arbeit-git-filter-direkt-interaktiv` (direkt, `python3`) zeigen die Marke auch „mit“; `arbeit-git-filter` zeigt: mit `-p` läuft kein Filter |
+| `git` von copilot: `core.fsmonitor` | Arbeitsordner `.git/config` | copilot ruft git stets mit `-c core.fsmonitor=false` auf | `arbeit-git-fsmonitor` (auch „ohne“ keine Marke) |
+| `git` von copilot: `diff.external`, `core.pager`, `core.sshCommand`, Hooks von git | Arbeitsordner, Heim | keiner nötig: copilot ruft nur `remote -v`, `branch --show-current`, `rev-parse`, `status --porcelain` und `--version` auf, mit `--no-optional-locks` | Aufrufe gemessen (Hülle um `git`); dass sie keines dieser Programme starten, ist hergeleitet aus der Quelle von git |
+| mitgelieferte Hilfsprogramme (`ripgrep/bin/<plattform>/rg`, `tgrep`) | Paket von copilot | das Paket ist nur lesbar; der `PATH` nennt nur nur lesbare Ordner | hergeleitet; welches `rg` copilot nimmt, ist nicht gemessen |
+| `policyHelper` | Heim `~/.copilot/settings.json`, Arbeitsordner | gilt nur aus der verwalteten Datei; aus einer schreibbaren Datei ignoriert | gemessen von Hand („Ignoring unknown top-level key“), kein Fall im Skript |
+| kein Weg: Skills, Anweisungen (`copilot-instructions.md`, `*.instructions.md`), Agenten ohne `mcp-servers` | Heim, Arbeitsordner | keiner nötig: nur Text für das Modell; ein Skript eines Skills startet nur über das Werkzeug `bash` | hergeleitet |
+
+Formatierer und Befehle mit `!` in Schlüsseln hat copilot 1.0.116 nicht (Katalog der Einstellungen, `copilot help config`,
+hergeleitet). `powershellFlags` gilt nur unter Windows.
+
+**Restpunkte.**
+
+- **R1, geschlossen durch statischen Bau von `such-mcp` (Vertrag `paket`).** Ein MCP-Eintrag des Agenten mit genau dem Programm
+  von `such_mcp` passiert die Erlaubnisliste, auch mit eigener Umgebung (`env`) und eigenem Ordner (`cwd`); gemessen (Messung s1):
+  die Marke des Servers trägt die Herkunft des Arbeitsordners. Beim dynamischen Bau lädt `LD_PRELOAD` in dieser Umgebung Code des
+  Agenten in `such-mcp`. Der statische Bau lädt keine Bibliothek; `such-mcp` liest keine Umgebung
+  (`crates/such-mcp/tests/programm.rs`, `VERBOTEN`). Der Fall `r1-ld-preload` des Messskripts prüft das: beim dynamischen Bau
+  erscheint die Marke der Bibliothek, beim statischen nicht. Bis der statische Bau geliefert wird, läuft der Fall nur als
+  Gegenprobe gegen den dynamischen Bau.
+- **R2, Handlung des Menschen.** Der Mensch kann im Programm `/lsp test <name>` tippen. Das startet einen Server aus
+  `<arbeitsordner>/.github/lsp.json`, auch mit allen Gegenmitteln (gemessen). Der Agent kann `/lsp test` nicht auslösen: Es ist ein
+  Befehl der Eingabezeile, kein Werkzeug, und das Werkzeug `lsp` fehlt. copilot 1.0.116 hat keinen Schalter gegen die Datei der
+  Sprachserver im Arbeitsordner (Katalog der Einstellungen und `--help` durchsucht).
+- **R3, Grenze: Filter der Git-Konfiguration beim eigenen `git status` von copilot.** Interaktiv ruft copilot selbst
+  `git --no-optional-locks -c core.fsmonitor=false status --porcelain --ignore-submodules --untracked-files=normal` auf. Steht in
+  `.git/config` des Arbeitsordners ein `filter.<name>.clean` und in `.gitattributes` ein passendes Muster, startet git diesen
+  Befehl für jede eingetragene Datei mit geänderten Metadaten, auch mit allen Gegenmitteln (gemessen). Der Agent braucht dafür
+  nur das Schreiben von Dateien, keinen Aufruf von `bash`. Ein Befehl mit Zeichen der Shell läuft über `sh -c` und damit in der
+  Zelle; ein Befehl ohne sie (etwa `python3`, das den Inhalt der Datei auf stdin ausführt) startet git direkt, und der läuft
+  außerhalb der Zelle (Vertrag `gate`, 13a.8, Zusatz zu git; hergeleitet). Die Einstellungen der Fußzeile halten den Aufruf
+  nicht auf (gemessen), und copilot 1.0.116 hat dafür weder Schalter noch Variable (`--help`, `copilot help environment`,
+  `copilot help config`). Maßnahme (Entscheid des Orchestrators): Die Werkzeug-Zelle legt sich auch über `/usr/bin/git` und jedes
+  git, das der Harness über den `PATH` findet (Vertrag `gate`, 13a.8; Vertrag `start`, Abschnitt „Werkzeug-Zelle“). Dann läuft
+  jeder Filter in der Zelle. Als Grenze bleibt: Ein Filter läuft ohne Entscheidung des Gate. Bis die Zelle über git gebaut ist,
+  läuft ein Filter ohne Zeichen der Shell außerhalb der Zelle.
+
+**Windows.** copilot hat unter Windows noch keine Startform. Die künftige Startform unter Windows bekommt die Zelle für Programme,
+die der Harness ohne Shell startet, von Anfang an; ohne sie wird `copilot` unter Windows nicht freigegeben.
+
+**Fälle.** Crate `einschluss`: `copilot_binds_its_managed_settings_after_the_policy_on_the_next_descriptor`,
+`the_managed_settings_are_a_place_of_copilot_only_and_once` (`src/profil/tests.rs`),
+`copilot_gets_its_managed_settings_read_only_beside_its_policy` (`tests/starter_programm.rs`, mit echtem bwrap). Crate `lauf`:
+`copilot_gets_managed_settings_that_admit_only_the_server_of_its_mcp_file`,
+`copilot_switches_the_tool_lsp_and_the_experimental_mode_off_and_empties_its_three_files` (`src/harness/tests.rs`),
+`the_gate_of_each_harness_is_set_up_from_the_files_of_the_configuration` (`src/ablauf/tests.rs`). Crate `start`:
+`the_switches_of_the_protection_are_exactly_the_end` (`tests/startbefehl.rs`). Die Vertragsfälle mit copilot tragen die Optionen
+am Ende von `harness_argv` (alt: Ende nach der MCP-Datei, den Werkzeugen oder der Sitzungsoption).
+
+**Messskript.** `konfigorte-copilot.py` in diesem Ordner läuft mit dem echten copilot und braucht Linux mit bwrap und
+Nutzernamensräumen, tmux und Python 3; es läuft nicht in `cargo test`:
+
+```
+python3 -I rust/spec/start/konfigorte-copilot.py --copilot <copilot> --basis <neuer leerer ordner> [--fall <name> ...] [--such-mcp <programm>]
+```
+
+Je Ort ein Fall in zwei Läufen: „mit“ in der Form des Produkts (Gegenmittel 1 bis 4), „ohne“ als Gegenprobe. Grün heißt: „mit“
+zeigt nur die Marken der Policy und der Suche, „ohne“ zeigt die Marke des Ortes. Ein Fall eines Ortes, den copilot nicht liest,
+ist grün, wenn auch „ohne“ keine Marke zeigt. Ein Fall einer Grenze meldet „grenze“, wenn auch „mit“ die Marke zeigt; ohne Marke
+ist er rot, und die Grenze ist zu prüfen. Fälle: `heim-hooks`, `heim-settings-hooks`, `heim-mcp`, `heim-lsp`, `heim-agent`,
+`heim-erweiterung`, `heim-plugin`, `heim-pkg`, `heim-env`, `heim-env-zustand`, `arbeit-hooks`, `arbeit-settings-hooks`,
+`arbeit-claude-hooks`, `arbeit-mcp`, `arbeit-github-mcp`, `arbeit-lsp`, `arbeit-agent`, `arbeit-erweiterung`, `arbeit-env`,
+`arbeit-env-lokal`, `arbeit-git-fsmonitor`, `arbeit-git-filter`, `gespraech-erweiterung`, interaktiv `neuladen-interaktiv`,
+`umbenennen-interaktiv`, `pkg-umbenennen-interaktiv`, `heim-env-pfad`, `heim-env-exec`, `heim-env-exec-preload`,
+`heim-env-exec-schicht`,
+`arbeit-git-filter-interaktiv` (Grenze), `arbeit-git-filter-direkt-interaktiv` (Grenze), `heim-statuszeile`,
+`arbeit-statuszeile`; mit `--such-mcp` dazu `r1-ld-preload` (meldet nur, was es sieht). Der Lauf endet mit
+`ergebnis: <n> gruen, <m> rot` und Exit 0 nur ohne Rot. Eine neue Fassung von copilot braucht einen neuen Lauf.
+
 ### Starter des Einschlusses (Variante A, Linux; Nachtrag 20.11.2026)
 
 Auf Linux mit aktiver Sperre (`kernel.apparmor_restrict_unprivileged_userns = 1`) ruft „Lauf starten“ als letzten
@@ -2853,8 +3507,9 @@ Die neuen Felder dieser Fassung:
   `modell_socket`: Ist `modell_socket` `null`, ist `lokal_weiter` `null`. Der Harness läuft dann hinter dem
   Weiterleiter und spricht den Modellweg auf `127.0.0.1:11434` an (Abschnitt „Modellweg je Sitzung“, lokale Route).
 - **`dateien`** ist eine Liste von Objekten `{"quelle": <text>, "ziel": <text>}`. Sie ist Pflicht und darf leer sein.
-  Die Ziele sind fest je Harness: bei `pi` `<heim>/.pi/agent/models.json`, bei `copilot` `<heim>/.copilot/wb-mcp.json`, bei `opencode`
-  `<heim>/.opencode-sitzung/config/opencode/opencode.json`;
+  Die Ziele sind fest je Harness: bei `pi` `<heim>/.pi/agent/models.json`, bei `copilot` `<heim>/.copilot/wb-mcp.json`,
+  `<heim>/.copilot/mcp-config.json` und `<heim>/.copilot/lsp-config.json` (Abschnitt „Konfigurationsorte von copilot“; alt: nur
+  `wb-mcp.json`), bei `opencode` `<heim>/.opencode-sitzung/config/opencode/opencode.json`;
   jedes andere Ziel ist Exit 5. Die Dateien sind **nur lesend** eingebunden. Die Quelle ist eine eigene reguläre Datei
   mit Modus 0600 und ohne Verweis, der außerhalb von Arbeitsordner und Zustandsordner endet; sonst ist es Exit 5.
 - **Umgebung für `pi`:** `PI_OFFLINE=1` und `PI_TELEMETRY=0` setzt der Starter fest und nur für `pi`; für `copilot` und
@@ -2865,12 +3520,47 @@ Die neuen Felder dieser Fassung:
   Die XDG-Ordner folgen aus `HOME` und liegen unter `<heim>/.opencode-sitzung`; jeder andere Wert ist Exit 5. Der Zustandsordner von
   `opencode` heißt immer `.opencode-sitzung`.
 - **Umgebung für `copilot`:** Der Starter schreibt `--setenv` für `COPILOT_GITHUB_TOKEN` (Platzhalter), `HTTPS_PROXY`, `COPILOT_AUTO_UPDATE` und `COPILOT_MASCOT_BLINK`, und nur, wenn `cloud` gesetzt ist (`einschluss/src/profil.rs:513-522`).
+  Ohne `cloud` setzt er für `copilot` nur `COPILOT_AUTO_UPDATE=false` (`profil::copilot_ohne_aktualisierung`): Ein späterer Weg
+  mit Netz darf keine neuere Fassung holen. Die Prüfung des Textes weist einen Text von `copilot` ohne die Variable ab
+  (`COPILOT_AUTO_UPDATE of copilot is missing`, Exit 5; Fall `copilot_without_a_cloud_exit_keeps_its_automatic_update_off`).
+  alt: „nur mit Cloud-Ausgang“.
 - **`paket`** (Nachtrag 21.11.2026) ist `null` oder `{"quelle": <text>, "plattform": "linux-x64"|"linux-arm64", "fassung":
   "<zahl>.<zahl>.<zahl>"}`, nur für den Harness `copilot` (sonst Exit 5). Die Quelle ist der Paketordner im Cache-Ordner
   (Abschnitt „Paket der Copilot CLI“); sie liegt außerhalb von Arbeitsordner, Zustandsordner, Programmordnern und
   geschützten Ordnern, ohne Geheimnis-Segment und Anmeldespeicher (sonst Exit 5). Der Starter bindet sie **nur lesend** an
   `<heim>/.cache/copilot/pkg/<plattform>/<fassung>`, nach dem tmpfs des Heims, und prüft vorher auf dem Host: echter Pfad
   ohne Verweis, eigene Kennung, die vier Pfade als Dateien (sonst Exit 5, `quelle-unbrauchbar`).
+  **Kette über dem Paket (Entscheid des Orchestrators, 10.12.2026).** Die vier Ordner über dem Paket, `<heim>/.cache`,
+  `.cache/copilot`, `.cache/copilot/pkg` und `.cache/copilot/pkg/<plattform>`, sind je ein eigener tmpfs (Modus 0700, 64 MiB),
+  Eltern zuerst, nach dem Zustandsordner und vor der Bindung des Pakets. Ohne sie benennt der Agent `~/.cache` in der laufenden
+  Sitzung um und legt am alten Ort eine Kopie des Pakets mit eigenem `ripgrep/bin/linux-x64/rg` an; copilot startet dieses `rg`
+  beim nächsten Aufruf seines Werkzeugs `grep` (gemessen mit copilot 1.0.116; JS-Dateien lädt es nach dem Start nicht neu). Die
+  Glieder sind schreibbar: copilot legt im Ordner der Plattform `.session-operation-locks/` an. Die Prüfung des Textes verlangt
+  jedes Glied als Einhängepunkt vor jeder Einbindung darin (sonst Exit 5). Die Glieder folgen aus dem Ort des Pakets
+  (`profil::kette`, dieselbe Funktion für jeden Ort unter dem Heim). Prüfung:
+  `the_four_folders_above_the_package_are_mount_points` (`crates/einschluss/src/paket/tests.rs`). Die Glieder sind bei jedem Start
+  leer: `what_the_agent_puts_above_the_package_is_gone_at_the_next_start` (`crates/einschluss/tests/kette.rs`, echtes bwrap; ein
+  Lauf legt `pkg/<plattform>/9.9.9/marke` an, der nächste mit demselben Zustandsordner sieht nur das Paket; Gegenprobe mit dem
+  Ordner der Plattform als Bindung aus dem Zustand: die Marke bleibt).
+- **Der Ordner der Fassungen von `copilot` ist leer und nur lesend.** copilot 1.0.116 lädt beim Start eine neuere
+  Fassung aus `<heim>/.copilot/pkg/<plattform>/<fassung>`, wenn seine automatische Aktualisierung an ist (gemessen: das
+  `index.js` einer vollständigen Fassung `1.0.999` läuft dort ohne `COPILOT_AUTO_UPDATE=false`). Vor einer Fassung aus einem
+  früheren Lauf schützt der leere Zustandsordner: `lauf` legt ihn bei jedem Start neu an, und die Vorprüfung des Starters weist
+  einen Zustandsordner mit einem Eintrag ab, auch beim Fortsetzen (Exit 5, `quelle-unbrauchbar`; Fall
+  `a_state_folder_with_a_folder_of_versions_of_copilot_is_refused` in `crates/einschluss/src/vorpruefung/tests.rs`, Gegenprobe ohne
+  die Prüfung des leeren Zustandsordners: rot). Innerhalb der Sitzung schützt der nur lesende Einhängepunkt: Der Starter legt über
+  `<heim>/.copilot/pkg` (`COPILOT_PKG_ZIEL`) direkt nach dem Zustandsordner und seiner Kette einen leeren tmpfs
+  (`--size 16777216 --perms 0555 --tmpfs <ort> --remount-ro <ort>`, `profil::copilot_pkg_binden`). Das Einhängen ersetzt das
+  Leeren: Es löscht nichts und lässt keine Zeit zwischen Prüfung und Start. Der Ort ist ein Einhängepunkt direkt unter dem
+  Einhängepunkt des Zustandsordners; der Agent kann darin nicht schreiben und ihn nicht umbenennen. Die Prüfung des Textes beim
+  Bau des Profils (`profil::copilot_pkg_pruefen` in `Profil::bauen`; der kleine Einschluss zum Entpacken hat keinen Zustandsordner
+  und bleibt ohne) verlangt für `copilot` diese Wörter genau einmal, nach dem `--bind` des Zustandsordners an
+  `<heim>/.copilot`, ohne ein anderes Wort für den Ort oder einen Pfad darunter und ohne eine spätere Einbindung an
+  `<heim>/.copilot` (sonst Exit 5, `profile of copilot lacks its empty read-only folder of versions`). Liegt der Zustandsordner
+  an einem anderen Namen, fehlt der Einhängepunkt darüber, und der Start wird abgewiesen. Fall:
+  `the_folder_of_versions_of_copilot_is_an_empty_read_only_mount_point` (mit Gegenproben ohne die Wörter, mit Einbindung
+  darüber oder darunter, mit anderem Zustandsnamen, für einen anderen Harness). Diese Schicht wirkt unabhängig von `COPILOT_AUTO_UPDATE=false`.
+  **Offen:** Die Windows-Startform von `copilot` bekommt dieselbe Regel, sobald es sie gibt.
 - **Der Zustandsordner bleibt beim Start leer.** Der Starter legt in ihn nichts; was der Harness braucht, kommt über
   `dateien` (nur lesend) oder entsteht im Harness. Das gilt auch beim Fortsetzen (Entscheid vom 27.11.2026, OPEN 34 geschlossen): Das
   Gespräch der Vorgängersitzung kommt nur über `zustand.gespraech` an den Gesprächsort, nie in den Zustandsordner selbst.
@@ -2883,8 +3573,9 @@ opencode: „OPENCODE_DISABLE_PROJECT_CONFIG=1 Pflicht; Plugin ueber plugin in /
 OPENCODE_PURE=1 faellt nur fuer den Lauf mit Huelle.“ Die Bedingungen dieser Entscheide stehen mit ihrer Messung unten.
 
 - **`daten`** ist eine Liste von Objekten `{"quelle": <text>, "ziel": <text>}`. Sie ist Pflicht und darf leer sein (fehlt sie:
-  Exit 3, `eingabe-ungueltig`). Die Ziele sind fest je Harness: bei `copilot` `/etc/github-copilot/policy.d/wb-gate.json`, bei
-  `opencode` `/etc/opencode/opencode.json`; `pi` und `claude` haben keines. Jedes andere Ziel und ein Ziel zweimal sind Exit 5,
+  Exit 3, `eingabe-ungueltig`). Die Ziele sind fest je Harness: bei `copilot` `/etc/github-copilot/policy.d/wb-gate.json` und
+  `/etc/github-copilot/managed-settings.json` (Abschnitt „Konfigurationsorte von copilot“), bei `opencode`
+  `/etc/opencode/opencode.json`; `pi` und `claude` haben keines. alt: bei `copilot` nur `/etc/github-copilot/policy.d/wb-gate.json`. Jedes andere Ziel und ein Ziel zweimal sind Exit 5,
   `beschreibung-ungueltig`. Die Quelle ist ein normaler Pfad außerhalb der schreibbaren Ordner, ohne Geheimnis-Segment und
   Anmeldespeicher (sonst Exit 5).
 - **Der Starter liest jede Datei selbst.** Er öffnet die Quelle ohne Verweis (`O_NOFOLLOW`) und verlangt eine reguläre Datei des
@@ -3165,6 +3856,52 @@ schreibbar, Verweis, Ordner; Hülle des Gate fehlt ergibt keinen Start; Konfigur
 Vertragsfälle nennt keine Recall-Hülle.
 
 
+#### Mindestfassung der Node von pi (Linux; Vorschlag, 10.12.2026; Paketvertrag OPEN 58 und PG-3; Entscheid offen, OPEN 51)
+
+Unter Linux liefert das Paket keine Node; pi läuft auf der Node der Firma. Die Datei `/usr/share/werkbank/node-mindest.txt` des
+Pakets nennt die Mindestfassung je Linie (Paketvertrag, Abschnitt „Mindestfassung von Node“, Form dort). `postinst` warnt beim
+Einrichten. „Lauf starten“ prüft dieselbe Datei in derselben Form bei jedem Start von pi und warnt mit demselben Wortlaut. Die
+Prüfung sperrt nie.
+
+1. **Welche Node.** Die Node von pi ist die erste ausführbare Datei `node` entlang `path` aus `lauf.json`, so wie `env node` aus der
+   ersten Zeile von pi sie findet, mit ihrem echten Pfad. Einträge ohne `/` vorn zählen nicht. Ohne Node gibt es keine Zeile, und
+   die Datei wird nicht gelesen.
+2. **Fassung.** Die Fassung kommt nur aus Dateien, in der Reihenfolge von `postinst`; das Programm startet keine Node. (1) Die
+   Kopfdatei `<prefix>/include/node/node_version.h` mit den Regeln von `postinst`: echter Pfad gleich dem Pfad, reguläre Datei,
+   sie und jeder Ordner darüber bis `/` gehören root und sind für Gruppe und andere nicht schreibbar, höchstens 65536 Byte, nur mit
+   `NODE_VERSION_IS_RELEASE 1`. (2) Der Versionsordner von nvm oder mise direkt über `bin`. (3) Nur für `/usr/bin/node` das Feld
+   `Version` des installierten Pakets `nodejs` in `/var/lib/dpkg/status`, ohne Epoche und ohne Zusatz. Abweichung von `postinst`:
+   Das Programm liest die Statusdatei von dpkg selbst (höchstens 64 MiB) und ruft `dpkg-query` nicht auf; es zählt nur ein Paket,
+   dessen `Status` auf `installed` endet.
+3. **Liste.** Gelesen wird die Datei ohne Blockieren (eine FIFO hält den Start nicht auf) und nur als reguläre Datei mit höchstens
+   65536 Byte. Jede Zeile außer Kommentar und Leerzeile muss genau `<linie> <linie>.<minor>.<patch>` sein; ein CR irgendwo, auch in
+   einem Kommentar, macht die ganze Datei ungültig (Paketvertrag: „ein CR … macht die ganze Datei ungültig“).
+4. **Zeilen.** Das Programm schreibt höchstens eine Zeile mit LF auf stderr, nur für den Harness `pi` und nur unter Linux, in
+   Schritt 8 direkt nach der Zeile `lauf.harness` (und nach dem Hinweis der Plattform), vor der Übergabe. Es gibt genau zwei
+   Zeilen, beide mit dem Wortlaut von `postinst`:
+
+   | Lage | Zeile |
+   |---|---|
+   | Datei vorhanden, aber ungültig oder nicht lesbar | `werkbank: Warnung: Mindestfassungen von Node nicht lesbar, Node von pi nicht geprueft` |
+   | unter der Mindestfassung (als Zahl verglichen) | `werkbank: Warnung: Node <a>.<b>.<c> von pi liegt unter der Mindestfassung <a>.<m>.<n> der Linie <a>; bitte Node aktualisieren` |
+
+   Keine Zeile gibt es ohne Node, bei fehlender Datei, ohne ermittelte Fassung, bei einer Linie ohne Eintrag und bei einer Fassung
+   gleich oder über der Mindestfassung. Hergeleitet: stderr ist die PTY der Sitzung; eine Zeile bei jedem Start, die keine Warnung
+   ist, stört dort. Eine fehlende Datei meldet `postinst` schon beim Einrichten, denn die Datei gehört zum Paket.
+5. **Kein Tor.** Scheitert das Schreiben, läuft der Start weiter; die Zeile ist eine Warnung (Paketvertrag, PG-3). Sie ist eine
+   Ausnahme zu „Bei Erfolg schreibt das Programm nichts“ (Abschnitt „stderr-Zeile und Kindende“) und zu „stderr bleibt leer“
+   (Schritt 8), wie der Hinweis zu copilot unter Windows. Kein neues Feld in Vertrag 5.
+6. **Prüfbau.** Der Prüfbau liest `node-mindest.txt` im Ordner des Programms, wie `lauf.json`. Die Testwelten der Vertragsfälle
+   legen keine solche Datei an; darum bleibt stderr dort leer.
+
+Code: `rust/crates/lauf/src/node_mindest.rs` (die Entscheidung als reine Funktionen auf jedem System: `liste_lesen`,
+`kopf_fassung`, `ordner_fassung`, `dpkg_fassung`, `zeile`; das Lesen der Dateien in `hinweis`, Unix), Aufruf in
+`rust/crates/lauf/src/ablauf.rs` nach `plattform::hinweis`. Fälle: `src/node_mindest/tests.rs`, darunter
+`pi_with_a_node_below_the_minimum_gets_the_warning_line` (Gegenprobe: ohne den Schritt gibt `hinweis` keine Zeile, und der Fall
+wird rot), Vergleich als Zahl, unbekannte Linie, Datei fehlt, kaputte Formen, FIFO, Kopfdatei vor Ordner, Kopfdatei über Verweis,
+zu groß, Vorabfassung, fremder Eigentümer, schreibbarer Ordner, dpkg nur für `/usr/bin/node`.
+
+
 ## Prüfbarkeit der Fälle
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
@@ -3182,6 +3919,20 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 ```
 
 ## OPEN
+49. **pi unter Windows: Ladebeleg der Hülle und Gespräch (10.12.2026).** (a) Unter Windows gibt es keinen Vorlauf: Ein zweiter
+    Start über den Starter bräuchte ein zweites `lauf_start`, und die Plattform nimmt nur die Sitzung des Dienstes an. Dafür
+    gibt es den Ladebeleg im selben Lauf (Schritt 8, Punkt 7). Er ist mit Attrappen geprüft; die Messung mit echtem pi steht aus
+    (Fall: `jiti` umbenannt, Ende mit 69 nach der Frist; Gegenprobe: ohne Warten startet pi ohne Gate). alt: „Geplant ist eine
+    Prüfung im selben Lauf … Bis dahin ist der Fall offen.“ Grenzen, hergeleitet: Eine zweite Sitzung desselben Projekts teilt
+    die AppContainer-SID und den Ordner `Temp`. Den Prozess des Agenten öffnet sie nicht, denn seine Sicherheitsbeschreibung nennt
+    keine AppContainer-SID (`crates/dienst/src/sys/windows.rs`, `agent_sddl`); den Wert lesen könnte sie nur in einem Kind von
+    pi, das vor dem Laden der Hülle entsteht und die Umgebung erbt. Ob pi vor den Erweiterungen ein Kind startet, ist offen. Die
+    Hülle am Laden hindern kann sie nicht, denn der Produktordner ist nur lesbar. Bun liest beim Start Dateien aus dem
+    Arbeitsordner und dem Heim (`bunfig.toml`, `.env*`); ein Preload dort liefe vor pi und könnte die Marke selbst legen. Das
+    Gegenmittel steht in Schritt 8 (Punkt 8, „Bun liest nichts aus Arbeitsordner und Heim“); seine Wirkung misst der VM-Block.
+    alt: „… steht in Schritt 8 (Absatz …), sobald es gemessen ist.“ (b) Das
+    Gespräch hat unter Windows keinen Ort; pi startet mit `--no-session`. Ein späterer Bau legt es nach `gespraeche\<sitzung>\zustand`
+    (`PI_CODING_AGENT_SESSION_DIR`) und gibt der Sitzungsoption ihren Ort.
 48. **opencode unter Windows: zwei gleichzeitige Starts desselben Projekts (09.12.2026; hergeleitet, nicht gemessen).** Die Prüfung
     von `<Ordner des Containers>\.opencode` in Schritt 8 (Abschnitt `opencode`, „Unter Windows“) schließt den Weg von einem Start zum
     nächsten. Laufen zwei Starts desselben Projekts zugleich, kann der Agent von Start A die Datei zwischen der Prüfung von Start B
@@ -3313,6 +4064,19 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     copilot darum nicht mit einem Zug des echten Harness gemessen, sondern hergeleitet: Einschluss, Profil und Bindung des Sockets sind
     für alle Harnesses gleich, und copilot hat ein eigenes Shell-Werkzeug. Empfehlung: Der erste Start mit dem Erststart-Profil
     misst eine Anforderung über die Shell von copilot.
+
+50. **Arbeitsordner vor `PATH` beim Suchen von `rg` unter Windows (10.12.2026, nicht gemessen).** „Lauf starten“ setzt
+    `<Produktordner>\lib\rg` vorn in `PATH` (Absatz „Suchprogramm rg unter Windows“). Sucht Bun (für pi) oder opencode ein Programm mit
+    bloßem Namen zuerst im aktuellen Ordner, wie `CreateProcess` es ohne `NoDefaultCurrentDirectoryInExePath` tut, fände der Harness
+    eine Datei `rg.exe` im Arbeitsordner vor der gelieferten. Den Arbeitsordner kann der Agent schreiben. Zu messen im Container: pi
+    und opencode mit einer Datei `rg.exe` im Arbeitsordner. Hergeleitete Abhilfe, falls ja: `NoDefaultCurrentDirectoryInExePath=1` in
+    der Umgebung des Agenten, sofern die Laufzeiten die Variable beachten.
+51. **Mindestfassung der Node von pi: Vorschlag, Entscheid offen (10.12.2026).** Der Abschnitt „Mindestfassung der Node von pi“ ist
+    ein Vorschlag und gebaut. Zu entscheiden: (a) nur die zwei Warnzeilen auf stderr,
+    keine Zeile für „nicht ermittelt“ und „Linie unbekannt“; (b) keine Zeile, wenn die Datei fehlt; (c) die Statusdatei von dpkg statt
+    `dpkg-query`; (d) die Node als erste ausführbare `node` entlang `path` von `lauf.json`, nicht die Node der Suche von `postinst`
+    (`LK_PI_NODE`). Bei (d) können beide verschieden sein, wenn copilot und pi verschiedene Nodes haben: `postinst` legt den Ordner der
+    Node von copilot vor den von pi in `path`.
 
 ### Erledigt
 

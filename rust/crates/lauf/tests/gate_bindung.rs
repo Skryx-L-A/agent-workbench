@@ -112,8 +112,16 @@ fn datenziele_wie_g50() {
             aus_fall.push((harness.clone(), ziel));
         }
     }
+    // The managed settings of copilot are a data file of the start, not of the gate: "Lauf starten" writes them with the
+    // path of the search tool (ablauf, step 8). Every other place of the list is one of the gate.
+    let start_eigen = (
+        einschluss::HARNESS_COPILOT,
+        einschluss::COPILOT_VERWALTET_ZIEL,
+    );
+    assert!(einschluss::DATEN_ZIELE.contains(&start_eigen));
     let mut aus_einschluss: Vec<(String, String)> = einschluss::DATEN_ZIELE
         .iter()
+        .filter(|ort| **ort != start_eigen)
         .map(|(h, z)| ((*h).to_owned(), (*z).to_owned()))
         .collect();
     aus_fall.sort();

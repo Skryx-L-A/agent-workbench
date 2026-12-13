@@ -13,15 +13,19 @@
 //! copies right after the start of the trampoline. Between the `dup2` and that close it starts no other child (no other
 //! thread runs at that time).
 
-use std::io::Write;
+use std::io::{ErrorKind, Read, Write};
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use crate::fehler::Fehler;
-// The form of the line is the same under Windows and lies in a module of every system.
-pub use crate::meldezeile::{GRUND_MAX, ZEILE_MAX, grund_gut, zeile, zeile_gut};
+// The form of the line and the receipt are the same under Windows and lie in a module of every system.
+pub use crate::meldezeile::{
+    GRUND_MAX, Gelesen, QUITTUNG, QUITTUNG_FRIST, Quittung, ZEILE_MAX, grund_gut,
+    quittung_abwarten, zeile, zeile_gut,
+};
 
 /// The descriptor of the report in the trampoline.
 pub const MELDUNG_FD: i32 = 4;
@@ -168,17 +172,55 @@ impl Meldung {
         drop(self.rohr.take());
     }
 
-    /// Writes the line of `f` once and closes the connection or the pipe (the holding process passes the line on).
-    /// Best effort: a service that is gone changes nothing about the code of the program.
+    /// Writes the line of `f` once and closes the connection or the pipe (the holding process passes the line on and waits
+    /// for the receipt itself). On the connection it waits for the receipt of the service first, at most [`QUITTUNG_FRIST`]
+    /// (contract `dienst`, section 18, addendum of 11.12.2026). Best effort: a service that is gone or gives no receipt
+    /// changes nothing about the code of the program.
     pub fn melden(&mut self, f: &Fehler) {
+        let _ = self.melden_mit_frist(f, QUITTUNG_FRIST);
+    }
+
+    /// [`Meldung::melden`] with the time limit `frist` for the receipt. Returns how the wait ended; `None` when nothing
+    /// waited (no connection, a failed write, or the pipe).
+    fn melden_mit_frist(&mut self, f: &Fehler, frist: Duration) -> Option<Quittung> {
         drop(self.vier.take());
-        if let Some(mut v) = self.verbindung.take() {
-            let _ = v.write_all(zeile(f).as_bytes());
+        let mut quittung = None;
+        if let Some(mut v) = self.verbindung.take()
+            && v.write_all(zeile(f).as_bytes()).is_ok()
+        {
+            quittung = Some(quittung_lesen(&mut v, frist));
         }
         if let Some(mut r) = self.rohr.take() {
             let _ = r.write_all(zeile(f).as_bytes());
         }
+        quittung
     }
+}
+
+/// Waits at most `frist` for the receipt of the service on the connection `v` ([`quittung_abwarten`]): each read waits at
+/// most the time left. A connection that refuses the time limit counts as ended (macOS refuses it on a socket whose other end
+/// has closed).
+#[must_use]
+pub fn quittung_lesen(v: &mut UnixStream, frist: Duration) -> Quittung {
+    quittung_abwarten(
+        |puffer, bleibt| {
+            if v.set_read_timeout(Some(bleibt)).is_err() {
+                return Gelesen::Ende;
+            }
+            loop {
+                match v.read(puffer) {
+                    Ok(0) => return Gelesen::Ende,
+                    Ok(n) => return Gelesen::Daten(n),
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {
+                        return Gelesen::Frist;
+                    }
+                    Err(_) => return Gelesen::Ende,
+                }
+            }
+        },
+        frist,
+    )
 }
 
 #[cfg(test)]

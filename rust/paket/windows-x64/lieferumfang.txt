@@ -45,11 +45,16 @@
 #   vorgabe-helfer (werkbank-vorgabe)       the write helper of the company default under a system user of Linux; Linux only.
 #   libraries (winsys, dllsuche, peerkanal, frist, start, einstellungen, formate, ...)
 #                                           the gate reaches them as dependencies of the listed programs; no line is needed.
-#   fenster (werkbank-fenster), ansicht, traeger (tr), zustandskern (zk), notiz-kern, datentor, rasterauszug (ra), kernabbild-probe,
-#   kernsperre-probe, peerkanal-aussen
-#                                           as programs not in the deb either (a window, a browser view, or a tool for tests and the
-#                                           build); their libraries may still be reached as dependencies. Does the MSI want the window
-#                                           (fenster) or the browser view (ansicht, served by wb-bruecke)?
+#   ansicht, traeger (tr), zustandskern (zk), notiz-kern, datentor, rasterauszug (ra), kernabbild-probe, kernsperre-probe,
+#   peerkanal-aussen
+#                                           as programs not in the deb either (a browser view, or a tool for tests and the build); their
+#                                           libraries may still be reached as dependencies. The browser view (ansicht) needs no line of
+#                                           its own: wb-bruecke.exe holds its three files (crates/bruecke/src/seite.rs, include_bytes).
+#
+# Question 5 (answered, decision of the orchestrator, 11.12.2026): the MSI brings the window (`bin/werkbank-fenster.exe`, the person
+# starts it) and the browser view (inside wb-bruecke.exe, above). Mesa does not come into the package: a system without a usable
+# OpenGL 2.0 gets one line with the way out and exit 69 from the window. alt: "Does the MSI want the window (fenster) or the browser
+# view (ansicht, served by wb-bruecke)?" The window holds no secret today, so it has no start check and no key below LocalDumps.
 #
 # Question 4 (answered, decision of the orchestrator, 04.12.2026), admin helper of the platform service (contract windows-einschluss,
 # "Admin-Helfer (`helfer`)"): the program `wb-helfer` of the crate plattform-helfer, target `lib/wb-helfer.exe` (the person never starts
@@ -64,6 +69,9 @@ dienst bin/wb-plattform.exe bin:plattform:wb-plattform
 programm bin/wb-dienst.exe bin:dienst:wb-dienst
 programm bin/wb-bruecke.exe bin:bruecke:wb-bruecke
 programm bin/werkbank-lauf.exe bin:lauf:werkbank-lauf
+# The program of the person that deletes the enclosure of a project (contract windows-einschluss, "Programm einschluss-loeschen"). No secret
+# and no start check of LocalDumps, so no line in localdumps.txt (contract rust/spec/paket, "LocalDumps je Programm").
+programm bin/einschluss-loeschen.exe bin:lauf:einschluss-loeschen
 dienst lib/wb-halter.exe bin:halter:werkbank-halter
 dienst lib/wb-helfer.exe bin:plattform-helfer:wb-helfer
 dienst lib/werkbank-stelle.exe bin:stelle:werkbank-stelle
@@ -75,17 +83,30 @@ programm bin/rangkern.exe bin:rangkern:rangkern
 programm bin/kette.exe bin:formate:kette
 programm bin/werkbank-anmelden.exe bin:anmelden:werkbank-anmelden
 programm bin/wb.exe bin:werkbank-pruefen:wb
+# The window of the pilot (question 5). It draws its bold cut with the Ubuntu font, a file of the crate fenster; the licence of the font
+# requires its notice with every copy, so the NOTICE of the crate stands below lizenzen/ next to `werkbank-fenster --licenses`.
+programm bin/werkbank-fenster.exe bin:fenster:werkbank-fenster
+lizenz lizenzen/fenster/notice.txt datei:crates/fenster/NOTICE
 # The hook program (contract rust/spec/gate): copilot starts it through `exec` of a hook file, the shells of pi and opencode
 # through `execFile`. No secret and no socket, so no key below LocalDumps (contract gate, section 1).
 programm bin/wb-gate.exe bin:gate:wb-gate
 # The template of the policy hook of copilot for the IT (contract gate, section 10; A67): delivered as data, never installed;
 # the IT copies it to C:\ProgramData\GitHub\Copilot\policy.d\ (contract paket, "Anleitung fuer die IT: die Policy-Vorlage fuer copilot setzen").
 daten vorlage/copilot-policy-wb-gate.json datei:paket/windows-x64/copilot-policy-wb-gate.json
+# The templates of the run files of a person (contract rust/spec/paket, section "Laufordner einer Person", step 6; OPEN 40; decision of
+# the orchestrator, 11.12.2026): `wb laufordner anlegen <konto> --projektwurzel <pfad>` reads them as an administrator and writes
+# lauf.json, vorgabe.json and einschluss.json into %ProgramData%\agent-workbench\lauf\<SID>\. They inherit the list of the product
+# folder (only SYSTEM and the administrators write) and stay unchanged, equal to the manifest. lauf.json carries the placeholders
+# @installation@, @daten@, @protokoll@ and @windows@, never `harness` or `programmordner`: the harnesses and their folders come from
+# %ProgramData%\agent-workbench\admin\harness.json, a file of the administrators. vorgabe.json is the first-start profile of
+# contract 2, as postinst copies it under Linux (byte equal to spec/einstellungen/erststart.json, test LaufVorlage). `bau.py lieferliste` checks both (laufvorlage_*).
+daten vorlage/lauf/lauf.json datei:paket/windows-x64/lauf-vorlage.json
+daten vorlage/lauf/vorgabe.json datei:paket/windows-x64/vorgabe-vorlage.json
 # The shells of pi and opencode around the hook program (contract rust/spec/gate, section 9, E2): own files of the project, shipped
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
 # pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
-daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832
+daten lib/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989
 daten lib/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 # The recall shells of pi and opencode around `such-mcp hook recall` (contract rust/spec/brain-hooks, section 4.7; contract gate, E2):
 # own files of the project, shipped unchanged, apart from the shells of the gate. They never decide about a tool call.
@@ -158,3 +179,20 @@ lizenz lizenzen/bun/usockets-license fremd:usockets-lizenz:1.4.4:c71d239df91726f
 lizenz lizenzen/bun/zig-clap-license fremd:zig-clap-lizenz:1.4.4:88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd
 lizenz lizenzen/bun/mpl-2.0.txt fremd:mpl-lizenz:2.0:66a3107d5ad6a058aab753eaac2047ccb2ed0e39465dd0fe5844da3e300d5172
 lizenz lizenzen/bun/bun-crates-licenses.txt fremd:bun-crates-lizenzen:1.4.4:7d86b8b451c838ac9033d2c3409e20122f03086b5a0f51342f938a8a2f82bfce
+#
+# The search program ripgrep for opencode and pi (contract rust/spec/paket, "Geliefertes Suchprogramm ripgrep (Windows)"; decision of the
+# orchestrator, 10.12.2026). Both harnesses call `rg` by its bare name; the start program is to put lib/rg/ at the front of the PATH of
+# the enclosure, so the search finds this file and never a file of the agent (open, OPEN 59 of the contract, recipient lauf; until then
+# the file is unused). lib/rg/ holds rg.exe and nothing else. The file is the rg.exe
+# of the official release 16.0.0 for x86_64-pc-windows-msvc, unchanged; the sha256 is that of rg.exe, the contract names the archive.
+# It links PCRE2 10.46, the Rust standard library and the C runtime of Microsoft statically (measured from the file, not run).
+programm lib/rg/rg.exe fremd:ripgrep:16.0.0:a140ac0ec5346e6aa59e13bdb09f001237632bafcede54c13b885e08efcecf64
+lizenz lizenzen/rg/copying fremd:ripgrep-copying:16.0.0:dfe7d0a6134a17d3de7409762e08dc02133303912875cab40a74ba07a390f85a
+lizenz lizenzen/rg/license-mit fremd:ripgrep-mit-lizenz:16.0.0:970813655a1bf777d2ead189cef71ab73ab92ce04dc864027d61a45de03e6728
+lizenz lizenzen/rg/unlicense fremd:ripgrep-unlicense:16.0.0:640514163b17f977adc997cb16f51871122cfb0555ebad1a3f01e167b7ba8857
+lizenz lizenzen/rg/pcre2-licence.md fremd:pcre2-lizenz:10.46:9cf7ac6976099a1d856826d3ef1b093bd6b84489dc6100628ac79e740cf9885a
+lizenz lizenzen/rg/rust-license-mit fremd:rust-mit-lizenz:bdf712ee87c22a2b5c60db2e1af8a63e3cfd1a2e:b71bd43a069ca0641a9ecfe585ca7b3c53b5cc1608f8b68321168698e28b5ea1
+lizenz lizenzen/rg/rust-license-apache fremd:rust-apache-lizenz:bdf712ee87c22a2b5c60db2e1af8a63e3cfd1a2e:62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a
+lizenz lizenzen/rg/crates-licenses.txt fremd:ripgrep-crates-lizenzen:16.0.0:436f5d0cdc9bd368a0d8aa180b4fc279daae32d8008b6f63ec53df6d66c25393
+# The one crate of the lock without a licence file (record N of fremd-crates.txt): the standard text with its copyright notice.
+lizenz lizenzen/rg/crates-ohne-lizenzdatei.txt datei:paket/windows-x64/rg-crates-ohne-lizenzdatei.txt

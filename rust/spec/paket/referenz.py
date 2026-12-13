@@ -498,6 +498,12 @@ def profil_code(fall):
 STATISCH = {"usr/lib/werkbank/werkbank-einschluss": ("einschluss", "werkbank-einschluss"),
             "usr/lib/werkbank/einschluss-weiter": ("einschluss", "einschluss-weiter")}
 
+# such-mcp läuft im Einschluss mit der Umgebung des Agenten; statisch, damit `LD_PRELOAD`, `LD_LIBRARY_PATH` und Verwandte nichts laden
+# (Entscheid des Orchestrators, 10.12.2026, R1 (a); Vertrag, „Statischer Bau“).
+STATISCH["usr/lib/werkbank/such-mcp"] = ("such-mcp", "such-mcp")
+# werkbank-gate läuft als Hook des Agenten (Policy von copilot, Hüllen von pi und opencode); statisch, damit `LD_PRELOAD` und Verwandte aus
+# der Umgebung des Agenten nichts in das Gate laden (Entscheid des Orchestrators, 10.12.2026; Vertrag, „Statischer Bau“).
+STATISCH["usr/lib/werkbank/werkbank-gate"] = ("gate", "wb-gate")
 
 def statisch_code(fall):
     """Fall der Form `statisch`: die gestuften Programme mit ihrem ELF-Befund (`interp`: hat einen Programminterpreter; `needed`: Liste der
@@ -1776,3 +1782,88 @@ def sammeln_zustand(fall):
     if "nicht_pruefbar" in zustaende:
         return "nicht_pruefbar"
     return "ok"
+
+
+# ---------------------------------------------------------------------------------------------------- Mindestfassung von Node (postinst)
+# Nachtrag 10.12.2026 (Entscheid des Orchestrators): das Paket liefert unter Linux keine Node (Z3); postinst warnt, wenn die Node von pi unter der
+# Mindestfassung ihrer Linie liegt, und sperrt nie. Die Liste ist Datei, nicht Code: `/usr/share/werkbank/node-mindest.txt`.
+
+NODE_MINDEST = "usr/share/werkbank/node-mindest.txt"
+_NM_ZAHL = r"(0|[1-9][0-9]{0,3})"
+_NM_ZEILE = re.compile(rf"{_NM_ZAHL} {_NM_ZAHL}\.{_NM_ZAHL}\.{_NM_ZAHL}")
+
+
+def node_mindest_lesen(text):
+    """Die Liste `{linie: (minor, patch)}` aus der Datei, oder None, wenn sie fehlt (None) oder kaputt ist: eine Zeile, die weder Kommentar
+    (`#` vorn) noch leer noch genau `<linie> <linie>.<minor>.<patch>` ist (Zahlen ohne führende Null, höchstens vier Ziffern; die Linie
+    gleich der Hauptversion), oder eine Linie zweimal. Eine Datei ohne Eintrag ist gültig und leer."""
+    if text is None:
+        return None
+    liste = {}
+    for z in text.split("\n"):
+        if z == "" or z.startswith("#"):
+            continue
+        m = _NM_ZEILE.fullmatch(z)
+        if m is None or m.group(1) != m.group(2) or int(m.group(1)) in liste:
+            return None
+        liste[int(m.group(1))] = (int(m.group(3)), int(m.group(4)))
+    return liste
+
+
+NM_GROESSE = 65536
+
+
+def node_fassung(node):
+    """Die Fassung `(a, b, c)` der Node von pi, nur aus Dateien gelesen (postinst führt nie eine Node aus), oder None. `node`: `{"pfad": <echter
+    Pfad von node>, "kopf": None | {"text": <Inhalt von <prefix>/include/node/node_version.h>, "verweis": bool, "gross": bool, "fifo": bool, "eigner": "root" | "nutzer",
+    "schreibbar": None | "andere" | "gruppe"}, "dpkg": None |
+    <Ausgabe von dpkg-query -W -f=${Version} nodejs>}`; `prefix` ist der Ordner über `bin`. Reihenfolge: (1) die Kopfdatei, nur ohne Verweis
+    (`verweis`: die Datei ist ein Verweis nach außen), höchstens NM_GROESSE Byte (`gross`: eine Zeile mehr) und mit
+    `NODE_VERSION_IS_RELEASE 1`, und nur, wenn die Datei eine echte Datei ist (`fifo`: nein) und sie und jeder Ordner darüber root gehören
+    (`eigner`) und für Gruppe und andere nicht schreibbar sind (`schreibbar`: ein Ordner darüber ist es); (2) der Versionsordner von nvm (`.../versions/node/v<a>.<b>.<c>/bin/node`) oder mise
+    (`.../installs/node/<a>.<b>.<c>/bin/node`); (3) nur für `/usr/bin/node` die Fassung des Pakets nodejs ohne Epoche und Debian-Zusatz."""
+    def form(s):
+        m = re.fullmatch(rf"{_NM_ZAHL}\.{_NM_ZAHL}\.{_NM_ZAHL}", s or "")
+        return tuple(int(m.group(i)) for i in (1, 2, 3)) if m else None
+    pfad = node["pfad"]
+    kopf = node.get("kopf")
+    sicher = kopf and not kopf.get("fifo") and kopf.get("eigner", "root") == "root" and not kopf.get("schreibbar")
+    if sicher and not kopf.get("verweis") and not kopf.get("gross") and len(kopf["text"].encode()) <= NM_GROESSE:
+        def wert(n):
+            m = re.search(rf"^#define NODE_{n} ([0-9]+)$", kopf["text"], re.M)
+            return m.group(1) if m else ""
+        if wert("VERSION_IS_RELEASE") == "1":
+            f = form(f"{wert('MAJOR_VERSION')}.{wert('MINOR_VERSION')}.{wert('PATCH_VERSION')}")
+            if f:
+                return f
+    m = re.fullmatch(r".*/versions/node/v([^/]*)/bin/node|.*/installs/node/([^/]*)/bin/node", pfad)
+    if m:
+        f = form(m.group(1) if m.group(1) is not None else m.group(2))
+        if f:
+            return f
+    if pfad == "/usr/bin/node" and node.get("dpkg") is not None:
+        d = node["dpkg"].split(":", 1)[1] if ":" in node["dpkg"] else node["dpkg"]
+        m = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)([^0-9.].*)?", d)
+        if m:
+            return form(m.group(1))
+    return None
+
+
+def node_mindest_zeilen(fall):
+    """Die Zeilen von postinst (Journal und Standardfehler, je dieselbe) für die Node von pi. `fall["node"]`: None (kein pi gefunden, keine
+    Zeile, die Datei wird nicht gelesen) oder die Lage für `node_fassung`; `fall["datei"]`: Text der Datei oder None (fehlt)."""
+    if fall.get("node") is None:
+        return []
+    liste = node_mindest_lesen(fall.get("datei"))
+    if liste is None:
+        return ["werkbank: Warnung: Mindestfassungen von Node nicht lesbar, Node von pi nicht geprueft"]
+    f = node_fassung(fall["node"])
+    if f is None:
+        return ["werkbank: Fassung der Node von pi nicht ermittelt"]
+    a, b, c = f
+    if a not in liste:
+        return [f"werkbank: Node {a}.{b}.{c} von pi: Linie {a} unbekannt, keine Mindestfassung"]
+    mb, mc = liste[a]
+    if (b, c) < (mb, mc):
+        return [f"werkbank: Warnung: Node {a}.{b}.{c} von pi liegt unter der Mindestfassung {a}.{mb}.{mc} der Linie {a}; bitte Node aktualisieren"]
+    return []

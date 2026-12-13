@@ -1,5 +1,6 @@
 //! The owner of the start file (contract, Nachtrag 30.11.2026 "Eigner der Startdatei", `DI1a`). Linux and macOS only; under Windows the
-//! start file is read as before.
+//! same points stand with access lists in the module `startdatei_eigner` of `sys/windows.rs` (Nachtrag "Eigner der Startdatei unter
+//! Windows").
 //!
 //! SECURITY: the folder of the file is opened with `O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC`, the file relative to it with
 //! `O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC`; kind, owner and mode come from `fstat` of both descriptors, and the service reads

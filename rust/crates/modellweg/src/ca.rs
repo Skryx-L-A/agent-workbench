@@ -3,6 +3,13 @@
 //! under Windows the vendored build, section 17a.10, point 9). The files are read under Linux with `O_NOFOLLOW` and the check
 //! "own, 0600" (`lies_datei`), under Windows with the two checks of `winsys` (`start::lies_datei`); the check of the
 //! content ([`Ca::aus_inhalt`]) is the same on both.
+//!
+//! The leaf carries what a strict checker (OpenSSL with `X509_V_FLAG_X509_STRICT`, Python `ssl` with `VERIFY_X509_STRICT`)
+//! asks of an end-entity certificate under RFC 5280: version 3, a positive serial of 16 bytes, a lifetime inside the one of
+//! the CA, `basicConstraints` critical without `cA`, `keyUsage` critical with `digitalSignature`, `extendedKeyUsage`
+//! `serverAuth`, `subjectAltName` with the host (not critical, the subject is not empty) and `authorityKeyIdentifier` with
+//! the `keyIdentifier` read from the `subjectKeyIdentifier` of the CA (section 13.5). A CA without that identifier fails
+//! the start check.
 
 use std::collections::BTreeMap;
 #[cfg(unix)]
@@ -15,7 +22,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use openssl::asn1::{Asn1Integer, Asn1Time, Asn1TimeRef};
+use openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time, Asn1TimeRef};
 use openssl::bn::{BigNum, MsbOption};
 use openssl::ec::{EcGroup, EcKey};
 use openssl::hash::MessageDigest;
@@ -24,7 +31,7 @@ use openssl::pkey::{PKey, Private};
 use openssl::x509::extension::{
     BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
 };
-use openssl::x509::{X509, X509NameBuilder};
+use openssl::x509::{X509, X509Extension, X509NameBuilder};
 #[cfg(unix)]
 use rustix::fs::{Mode, OFlags};
 
@@ -37,6 +44,10 @@ use crate::schluessel::datei_ok;
 const DATEI_MAX: u64 = 65_536;
 /// Longest allowed lifetime of the CA in seconds (24 h).
 const LAUFZEIT_MAX: i64 = 86_400;
+/// Longest `subjectKeyIdentifier` of the CA in bytes; the leaf copies it into its `authorityKeyIdentifier`.
+const KENNUNG_MAX: usize = 64;
+/// OID 2.5.29.35 (`authorityKeyIdentifier`).
+const OID_AKI: &str = "2.5.29.35";
 
 /// A leaf certificate with its key.
 pub type Blatt = Arc<(X509, PKey<Private>)>;
@@ -45,6 +56,8 @@ pub type Blatt = Arc<(X509, PKey<Private>)>;
 pub struct Ca {
     schluessel: PKey<Private>,
     zertifikat: X509,
+    /// The value of the `authorityKeyIdentifier` of every leaf: the `keyIdentifier` of the CA as it stands in the CA.
+    aki: Vec<u8>,
     blaetter: Mutex<BTreeMap<String, Blatt>>,
 }
 
@@ -72,8 +85,8 @@ fn bloecke(pem: &[u8]) -> usize {
 impl Ca {
     /// The start check: both files own, 0600, no link; exactly one key and one certificate that belong together;
     /// `CA:TRUE` with path length 0; name constraints with permitted DNS names exactly `hosts` and excluded IP ranges
-    /// exactly `0.0.0.0/0` and `::/0`; a lifetime of at most 24 h that has begun and not ended. `None` is
-    /// `mw.ca_ungueltig`.
+    /// exactly `0.0.0.0/0` and `::/0`; a `subjectKeyIdentifier` of 1 to 64 bytes; a lifetime of at most 24 h that has
+    /// begun and not ended. `None` is `mw.ca_ungueltig`.
     #[must_use]
     #[cfg(unix)]
     pub fn pruefe(
@@ -104,11 +117,15 @@ impl Ca {
         let grenzen = der::erweiterung(&der, &der::NAME_CONSTRAINTS)
             .and_then(der::namensgrenzen)
             .is_some_and(|(erlaubt, aus)| grenzen_gut(&erlaubt, &aus, hosts));
+        let aki = zertifikat
+            .subject_key_id()
+            .and_then(|k| aki_wert(k.as_slice()))?;
         let jetzt = Asn1Time::days_from_now(0).ok()?;
         let laufzeit = laufzeit_gut(&zertifikat, &jetzt)?;
         (passt && basis && grenzen && laufzeit).then(|| Self {
             schluessel,
             zertifikat,
+            aki,
             blaetter: Mutex::new(BTreeMap::new()),
         })
     }
@@ -136,7 +153,8 @@ impl Ca {
         let mut b = X509::builder()?;
         b.set_version(2)?;
         let mut zufall = BigNum::new()?;
-        zufall.rand(127, MsbOption::MAYBE_ZERO, false)?;
+        // 127 bits with the top one set: positive, never zero, 16 bytes in DER (RFC 5280, section 4.1.2.2: at most 20)
+        zufall.rand(127, MsbOption::ONE, false)?;
         let serial: Asn1Integer = zufall.to_asn1_integer()?;
         b.set_serial_number(&serial)?;
         b.set_subject_name(&name)?;
@@ -152,6 +170,9 @@ impl Ca {
             .dns(host)
             .build(&b.x509v3_context(Some(&self.zertifikat), None))?;
         b.append_extension(san)?;
+        let aki = Asn1OctetString::new_from_bytes(&self.aki)?;
+        let oid = Asn1Object::from_str(OID_AKI)?;
+        b.append_extension(X509Extension::new_from_der(&oid, false, &aki)?)?;
         b.sign(&self.schluessel, MessageDigest::sha256())?;
         Ok((b.build(), schluessel))
     }
@@ -161,6 +182,17 @@ impl Ca {
     pub fn zertifikat(&self) -> &X509 {
         &self.zertifikat
     }
+}
+
+/// The DER value of `authorityKeyIdentifier` with only the `keyIdentifier` `kennung`: `SEQUENCE { [0] kennung }`. `None` for
+/// an identifier that is empty or longer than [`KENNUNG_MAX`] bytes.
+fn aki_wert(kennung: &[u8]) -> Option<Vec<u8>> {
+    let n = u8::try_from(kennung.len())
+        .ok()
+        .filter(|n| (1..=KENNUNG_MAX).contains(&usize::from(*n)))?;
+    let mut v = vec![0x30, n + 2, 0x80, n];
+    v.extend_from_slice(kennung);
+    Some(v)
 }
 
 /// Permitted: only DNS names, exactly the set `hosts`. Excluded: exactly the IP ranges `0.0.0.0/0` and `::/0`.
@@ -199,7 +231,7 @@ fn laufzeit_gut(z: &X509, jetzt: &Asn1TimeRef) -> Option<bool> {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{bloecke, grenzen_gut, laufzeit_gut, lies_datei};
+    use super::{aki_wert, bloecke, grenzen_gut, laufzeit_gut, lies_datei};
     use openssl::asn1::Asn1Time;
     use openssl::x509::X509;
     use std::os::unix::fs::PermissionsExt;
@@ -293,6 +325,23 @@ mod tests {
             &["a.b"]
         ));
         assert!(!grenzen_gut(&[dns("a.b")], &[], &["a.b"]));
+    }
+
+    #[test]
+    fn the_key_identifier_of_the_leaf_has_1_to_64_bytes() {
+        assert_eq!(
+            aki_wert(&[7; 20]).map(|v| v[..4].to_vec()),
+            Some(vec![0x30, 22, 0x80, 20])
+        );
+        assert_eq!(aki_wert(&[7; 20]).map(|v| v.len()), Some(24));
+        assert_eq!(aki_wert(&[7]), Some(vec![0x30, 3, 0x80, 1, 7]));
+        assert_eq!(
+            aki_wert(&[7; 64]).map(|v| v[..4].to_vec()),
+            Some(vec![0x30, 66, 0x80, 64])
+        );
+        assert_eq!(aki_wert(&[7; 65]), None);
+        assert_eq!(aki_wert(&[]), None);
+        assert_eq!(aki_wert(&[7; 256]), None);
     }
 
     #[test]

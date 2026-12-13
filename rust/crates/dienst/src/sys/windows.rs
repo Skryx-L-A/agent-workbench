@@ -355,6 +355,7 @@ unsafe extern "system" {
         info: *const c_void,
         laenge: u32,
     ) -> i32;
+    fn GetSystemWindowsDirectoryW(puffer: *mut u16, laenge: u32) -> u32;
 }
 
 /// `JobObjectExtendedLimitInformation` of `SetInformationJobObject`.
@@ -1906,8 +1907,113 @@ pub(crate) const EINSCHLUSS_FEHLT: u32 = 69;
 const STARTER_ENTZUG: u32 = 123;
 /// The one line of that end.
 const ENTZUG_ZEILE: &[u8] = b"wb-dienst: Starter: Leserecht des Dienstes nicht entzogen\n";
-/// The one line of that end (contract `windows-einschluss`, "Ablauf in Lauf starten unter Windows").
+/// The one line of that end (contract `windows-einschluss`, "Ablauf in Lauf starten unter Windows"); [`einschluss_zeile`] puts the
+/// cause before its LF.
 const EINSCHLUSS_ZEILE: &[u8] = b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar\n";
+
+/// The step of the starter at which a run in the enclosure ended with [`EINSCHLUSS_FEHLT`] (decision of the orchestrator,
+/// 11.12.2026, "Ursache bei 69"): each way that ends in [`EINSCHLUSS_ZEILE`] has its own. The steps 8a and 8b of the contract
+/// `windows-einschluss`; `lauf` names its steps 5 to 8 without a letter after the number, so the identifiers never meet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Schritt8 {
+    /// The SID of the account of the platform service ([`plattform_sid`]).
+    Plattform,
+    /// The entry of the platform service on the starter itself ([`selbst_freigeben`]).
+    Selbst,
+    /// The capability of the run and the SID of the app container ([`lauf_teile`]).
+    Lauf,
+    /// The suspended agent in the app container ([`Angehalten::erzeugen`]).
+    Erzeugen,
+    /// The entry `TOKEN_QUERY` of the platform service on the token of the agent ([`token_freigeben`]).
+    Token,
+    /// The default access list of the token of the agent ([`vorgabe_freigeben`]).
+    Vorgabe,
+    /// The narrowed entry of the app container on the token of the agent ([`token_verengen`]).
+    Verengen,
+    /// The exchange of `lauf_start` over the control pipe failed: no pipe (the platform service does not run), busy past the
+    /// deadline, the line not written, no line in time or the connection closed ([`steuer_zeile`]).
+    Steuer,
+    /// The owner of the control pipe is foreign or cannot be read: a sign of a pipe taken by another process, never shown as a
+    /// platform service that does not run (decision of the project, 11.12.2026).
+    SteuerBesitzer,
+    /// The platform service answered `lauf_start` with a refusal or with a line out of form.
+    LaufStart,
+}
+
+impl Schritt8 {
+    /// Every step, in the order of the starter.
+    #[cfg_attr(not(test), allow(dead_code))]
+    const ALLE: [Schritt8; 10] = [
+        Schritt8::Plattform,
+        Schritt8::Selbst,
+        Schritt8::Lauf,
+        Schritt8::Erzeugen,
+        Schritt8::Token,
+        Schritt8::Vorgabe,
+        Schritt8::Verengen,
+        Schritt8::Steuer,
+        Schritt8::SteuerBesitzer,
+        Schritt8::LaufStart,
+    ];
+
+    /// The fixed identifier of the line: the step, a dot and the part, only `[a-z0-9._]`.
+    const fn kennung(self) -> &'static str {
+        match self {
+            Schritt8::Plattform => "8a.plattform",
+            Schritt8::Selbst => "8a.selbst",
+            Schritt8::Lauf => "8a.lauf",
+            Schritt8::Erzeugen => "8a.erzeugen",
+            Schritt8::Token => "8a.token",
+            Schritt8::Vorgabe => "8a.vorgabe",
+            Schritt8::Verengen => "8a.verengen",
+            Schritt8::Steuer => "8b.steuer",
+            Schritt8::SteuerBesitzer => "8b.steuer_besitzer",
+            Schritt8::LaufStart => "8b.lauf_start",
+        }
+    }
+}
+
+/// The number of the system in `e` (Win32 or Winsock), or `None` when it has none: an error of the starter itself, or a value that
+/// is no number of the system (0, a negative fallback). Never made up.
+fn os_nummer(e: &io::Error) -> Option<u32> {
+    e.raw_os_error()
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n != 0)
+}
+
+/// [`EINSCHLUSS_ZEILE`] with its cause before the LF: ` (schritt=<kennung>)` or ` (schritt=<kennung>, os=<nummer>)`, as `lauf`
+/// writes it (contract 1, "Ursache bei 69"). Only the fixed identifier and a decimal number: never a path, a name, a key, a SID or
+/// the content of a file. ASCII, at most 200 bytes.
+fn einschluss_zeile(schritt: Schritt8, os: Option<u32>) -> Vec<u8> {
+    let mut zeile = EINSCHLUSS_ZEILE[..EINSCHLUSS_ZEILE.len() - 1].to_vec();
+    let ursache = match os {
+        Some(n) => format!(" (schritt={}, os={n})\n", schritt.kennung()),
+        None => format!(" (schritt={})\n", schritt.kennung()),
+    };
+    zeile.extend_from_slice(ursache.as_bytes());
+    zeile
+}
+
+/// How an exchange of [`steuer_zeile`] failed, each with the number of the system when it gives one ([`os_nummer`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SteuerFehler {
+    /// No pipe, busy past the deadline, the line not written, no line in time or the connection closed.
+    Austausch(Option<u32>),
+    /// The owner of the pipe is not `besitzer`, or it cannot be read.
+    Besitzer(Option<u32>),
+}
+
+/// The cause of the answer of `lauf_start` ([`steuer_zeile`]); `None` only for `{"ok":true}`, after which the agent may run.
+fn start_ursache(antwort: &Result<Vec<u8>, SteuerFehler>) -> Option<(Schritt8, Option<u32>)> {
+    match antwort {
+        Err(SteuerFehler::Austausch(os)) => Some((Schritt8::Steuer, *os)),
+        Err(SteuerFehler::Besitzer(os)) => Some((Schritt8::SteuerBesitzer, *os)),
+        Ok(zeile) => (serde_json::from_slice::<serde_json::Value>(zeile).ok()
+            != Some(serde_json::json!({"ok": true})))
+        .then_some((Schritt8::LaufStart, None)),
+    }
+}
+
 /// The reason of a session whose run the enclosure ended (section 21a point 9).
 pub(crate) const GRUND_EINSCHLUSS: &str = "beendet_einschluss";
 /// How long the starter waits for its job.
@@ -2052,6 +2158,66 @@ pub(crate) fn kind_argv(start: &KindStart, huelle: &str) -> Vec<String> {
     argv.push(STARTER_ENDE.to_owned());
     argv.extend(start.argv.iter().cloned());
     argv
+}
+
+/// Section 18 point 2 under Windows: a path of the argv of `lauf` (`meldung.sock`, `start.json`) is absolute, with the drive of the
+/// working folder. The service makes these paths from the start file, in the form `/...` (section 21 point 10), and Windows reads such
+/// a path on the drive of the working folder; `std::path::absolute` gives that same reading (`GetFullPathNameW`), so
+/// `/t/k/o\\s-1\\start.json` becomes `C:\\t\\k\\o\\s-1\\start.json`. `lauf` takes only an absolute path, and a path without a drive is not
+/// one under Windows. A path the system cannot read stays as it is, and `lauf` refuses it (exit code 64, fail closed).
+pub(crate) fn lauf_pfad(pfad: &Path) -> String {
+    std::path::absolute(pfad)
+        .unwrap_or_else(|_| pfad.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Section 18 point 2 under Windows: the argv of `lauf` names both paths with the drive of the working folder. Before, it named them in
+/// the form of the start file (`/t/k/...\s-1\meldung.sock`), which is not absolute under Windows, and `lauf` ended with exit code 64
+/// (`lauf.aufruf`) before it read anything.
+#[cfg(test)]
+mod lauf_pfad_tests {
+    use crate::sitzung::KindStart;
+    use std::path::Path;
+
+    #[test]
+    fn lauf_bekommt_beide_pfade_mit_dem_laufwerk_des_arbeitsordners() {
+        let laufwerk: String = std::env::current_dir()
+            .expect("working folder")
+            .to_string_lossy()
+            .chars()
+            .take(2)
+            .collect();
+        assert!(
+            laufwerk.ends_with(':'),
+            "a working folder with a drive: {laufwerk}"
+        );
+        let start = crate::startdatei::pruefen(&serde_json::json!({
+            "socket": {"ordner": "/t/k/kw9368-2fea6544/o"},
+            "betrachter": {"person": "a", "raum": "r", "ansicht": "fenster"},
+            "lauf": {"programm": "/p/lauf", "env": {"A": "1"}, "groesse": [30, 9], "einstellungen": "/e.json"},
+            "anfang": {"personen": {"a": {}}}
+        }))
+        .expect("start file");
+        let ordner = Path::new("/t/k/kw9368-2fea6544/o").join("s-1");
+        let k = KindStart::von_lauf(
+            &start,
+            &ordner.join("start.json"),
+            &ordner.join("meldung.sock"),
+            false,
+            None,
+        )
+        .expect("lauf");
+        let meldung = format!("{laufwerk}\\t\\k\\kw9368-2fea6544\\o\\s-1\\meldung.sock");
+        let datei = format!("{laufwerk}\\t\\k\\kw9368-2fea6544\\o\\s-1\\start.json");
+        assert_eq!(
+            k.argv,
+            ["/p/lauf", "--meldung", meldung.as_str(), datei.as_str()]
+        );
+        assert!(k.argv[2..].iter().all(|p| Path::new(p).is_absolute()));
+        // a path with the drive already stays as it is
+        assert_eq!(super::lauf_pfad(Path::new(&datei)), datei);
+    }
 }
 
 /// The fields of `lauf_start` that the starter gets from the service.
@@ -2284,8 +2450,9 @@ fn starten_im_job(aufruf: &Aufruf, schalter: &Schalter) -> u32 {
 
 /// Steps 4 to 6 of section 21a point 3 and the check of point 9 for a run in the enclosure.
 fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> u32 {
-    let fehlt = || {
-        let _ = io::stderr().write_all(EINSCHLUSS_ZEILE);
+    // the one line with its cause (decision of the orchestrator, 11.12.2026); the record of the test build stays with `diagnose`
+    let fehlt = |schritt: Schritt8, os: Option<u32>| {
+        let _ = io::stderr().write_all(&einschluss_zeile(schritt, os));
         EINSCHLUSS_FEHLT
     };
     let pipe = schalter.pipe.as_deref().unwrap_or(STEUER_PIPE);
@@ -2293,13 +2460,13 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         Ok(p) => p,
         Err(e) => {
             diagnose("plattform_sid", &e);
-            return fehlt();
+            return fehlt(Schritt8::Plattform, os_nummer(&e));
         }
     };
     // the platform service sees the end of the starter and checks it (decision of the orchestrator, 30.11.2026)
     if let Err(e) = selbst_freigeben(&plattform) {
         diagnose("selbst_freigeben", &e);
-        return fehlt();
+        return fehlt(Schritt8::Selbst, os_nummer(&e));
     }
     // way "Capability je Lauf" (decision of the orchestrator, 01.12.2026): the agent carries the capability of its run, and its
     // default access list gives `GA` to it instead of the app container
@@ -2307,7 +2474,7 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         Ok(t) => t,
         Err(e) => {
             diagnose("lauf_teile", &e);
-            return fehlt();
+            return fehlt(Schritt8::Lauf, os_nummer(&e));
         }
     };
     let agent = match Angehalten::erzeugen(
@@ -2322,13 +2489,13 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         Ok(a) => a,
         Err(e) => {
             diagnose("erzeugen", &e);
-            return fehlt();
+            return fehlt(Schritt8::Erzeugen, os_nummer(&e));
         }
     };
-    if let Err((schritt, e)) = token_schritte(&agent, &plattform, lauf, &teile, schalter) {
-        diagnose(schritt, &e);
+    if let Err((name, schritt, e)) = token_schritte(&agent, &plattform, lauf, &teile, schalter) {
+        diagnose(name, &e);
         agent.beenden(EINSCHLUSS_FEHLT, schalter);
-        return fehlt();
+        return fehlt(schritt, os_nummer(&e));
     }
     if schalter.fortsetzen_vor_ok {
         let _ = agent.fortsetzen(schalter);
@@ -2340,12 +2507,18 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
     }
     let start = serde_json::json!({"op": "lauf_start", "ordner": lauf.ordner, "sitzung": lauf.sitzung,
                                    "pid": agent.pid, "ports": lauf.ports});
-    let antwort = steuer(pipe, &plattform, &start);
-    diagnose("lauf_start", &antwort);
-    if antwort != Some(serde_json::json!({"ok": true})) {
+    let antwort = steuer_zeile(pipe, &plattform, &start);
+    diagnose(
+        "lauf_start",
+        &antwort
+            .as_ref()
+            .ok()
+            .and_then(|z| serde_json::from_slice::<serde_json::Value>(z).ok()),
+    );
+    if let Some((schritt, os)) = start_ursache(&antwort) {
         // SECURITY (step 5): without `{"ok":true}` the agent ends before it ever ran
         agent.beenden(EINSCHLUSS_FEHLT, schalter);
-        return fehlt();
+        return fehlt(schritt, os);
     }
     // decision of the orchestrator, 01.12.2026, point 3 b: `PROCESS_VM_READ` of the platform service goes before the agent runs
     if !entziehen_oder_beenden(&agent, &plattform, pipe, lauf, schalter) {
@@ -2482,16 +2655,16 @@ fn entzug_gut(eintraege: Option<&[Eintrag]>, plattform: &[u8]) -> bool {
 
 /// The steps of the starter on the token of the suspended agent, in this order: the entry `TOKEN_QUERY` for the platform service,
 /// the default access list (21a point 8, with the capability of the run) and the narrowed entry of the app container (21f point 4).
-/// The first error with the name of its step.
+/// The first error with the name of its step (the record of the test build) and its cause ([`Schritt8`]).
 fn token_schritte(
     agent: &Angehalten,
     plattform: &[u8],
     lauf: &StarterLauf,
     teile: &LaufTeile,
     schalter: &Schalter,
-) -> Result<(), (&'static str, io::Error)> {
+) -> Result<(), (&'static str, Schritt8, io::Error)> {
     if !schalter.ohne_token_ace {
-        token_freigeben(agent, plattform).map_err(|e| ("token_freigeben", e))?;
+        token_freigeben(agent, plattform).map_err(|e| ("token_freigeben", Schritt8::Token, e))?;
     }
     if !schalter.ohne_vorgabe_dacl {
         vorgabe_freigeben(
@@ -2499,11 +2672,11 @@ fn token_schritte(
             vorgabe_sid(schalter, plattform),
             (!schalter.alte_vorgabe).then_some((teile.container.as_slice(), teile.sid.as_slice())),
         )
-        .map_err(|e| ("vorgabe_freigeben", e))?;
+        .map_err(|e| ("vorgabe_freigeben", Schritt8::Vorgabe, e))?;
     }
     if !schalter.ohne_token_eng {
         token_verengen(agent, &lauf.appcontainer, Some(&teile.sid))
-            .map_err(|e| ("token_verengen", e))?;
+            .map_err(|e| ("token_verengen", Schritt8::Verengen, e))?;
     }
     Ok(())
 }
@@ -3530,6 +3703,18 @@ fn pids_der_liste(liste: &[usize]) -> Option<&[usize]> {
 /// `besitzer`, one line out, one line back within [`STEUER_FRIST`]. `None` when the pipe cannot be opened, belongs to another
 /// account, gives no line in time or a line that is not JSON (fail closed: the caller takes `None` as a failure).
 fn steuer(pipe: &str, besitzer: &[u8], anfrage: &serde_json::Value) -> Option<serde_json::Value> {
+    serde_json::from_slice(&steuer_zeile(pipe, besitzer, anfrage).ok()?).ok()
+}
+
+/// The exchange of [`steuer`] up to the answer line (without its LF). [`SteuerFehler::Besitzer`] when the owner of the pipe is foreign
+/// or cannot be read (with the number of the system for the latter); otherwise [`SteuerFehler::Austausch`], with the number when the
+/// pipe cannot be opened (2 when the platform service does not run) or the line cannot be written, without one for no line in time,
+/// the end of the connection or a line out of form.
+fn steuer_zeile(
+    pipe: &str,
+    besitzer: &[u8],
+    anfrage: &serde_json::Value,
+) -> Result<Vec<u8>, SteuerFehler> {
     let frist = Instant::now() + STEUER_FRIST;
     let datei = loop {
         match OpenOptions::new()
@@ -3544,27 +3729,31 @@ fn steuer(pipe: &str, besitzer: &[u8], anfrage: &serde_json::Value) -> Option<se
             }
             Err(e) => {
                 diagnose("pipe", &e);
-                return None;
+                return Err(SteuerFehler::Austausch(os_nummer(&e)));
             }
         }
     };
     let gehoert = pipe_besitzer(&datei);
     if gehoert.as_deref().ok() != Some(besitzer) {
+        let os = gehoert.as_ref().err().and_then(os_nummer);
         diagnose("pipe_besitzer", &gehoert.map(|b| b.len()));
-        return None;
+        return Err(SteuerFehler::Besitzer(os));
     }
-    let mut zeile = serde_json::to_vec(anfrage).ok()?;
+    let mut zeile = serde_json::to_vec(anfrage).map_err(|_| SteuerFehler::Austausch(None))?;
     zeile.push(b'\n');
-    (&datei).write_all(&zeile).ok()?;
+    (&datei)
+        .write_all(&zeile)
+        .map_err(|e| SteuerFehler::Austausch(os_nummer(&e)))?;
     let (senden, empfangen) = std::sync::mpsc::channel();
     // the reading thread may block past the deadline; the starter does not wait for it
     std::thread::spawn(move || {
         let _ = senden.send(zeile_lesen(&datei));
     });
-    let antwort = empfangen
+    empfangen
         .recv_timeout(frist.saturating_duration_since(Instant::now()))
-        .ok()??;
-    serde_json::from_slice(&antwort).ok()
+        .ok()
+        .flatten()
+        .ok_or(SteuerFehler::Austausch(None))
 }
 
 /// One line up to its LF (without it), at most [`STEUER_ZEILE_MAX`] bytes; `None` at the end of the connection before the LF, past the
@@ -3703,6 +3892,150 @@ fn dll_urteil(ok: bool, fehler: &mut impl Write) -> Option<i32> {
     }
     let _ = fehler.write_all(DLL_SUCHE_ZEILE);
     Some(DLL_SUCHE_CODE)
+}
+
+/// The room of [`system_windows_ordner`] in UTF-16 units (`MAX_PATH`).
+const WINDOWS_ORDNER_MAX: usize = 260;
+
+/// The Windows folder of the system (`GetSystemWindowsDirectoryW`, the same folder on a terminal server for every user), or `None`
+/// when the call fails, the folder does not fit or is no valid UTF-16.
+fn system_windows_ordner() -> Option<String> {
+    let mut puffer = [0_u16; WINDOWS_ORDNER_MAX];
+    let groesse = u32::try_from(puffer.len()).ok()?;
+    // SAFETY: `puffer` is a valid, writable array of `groesse` units that lives for the call, and `groesse` is its length; the call
+    // writes at most that many units and returns the count written without the final 0, the size it needs (more than the room) or 0
+    // on an error. Only the units below the count are read.
+    let n = unsafe { GetSystemWindowsDirectoryW(puffer.as_mut_ptr(), groesse) };
+    let n = usize::try_from(n)
+        .ok()
+        .filter(|n| (1..WINDOWS_ORDNER_MAX).contains(n))?;
+    String::from_utf16(&puffer[..n]).ok()
+}
+
+/// Nachtrag 21g (decision of the orchestrator, 12.12.2026): the environment `env` of a child (`lauf.env` or `kind.env`) names the
+/// Windows folder of the system as `SystemRoot`. Winsock loads the DLLs of its providers by `SystemRoot`; without it a child cannot
+/// open a socket (`WSAEPROVIDERFAILEDINIT`). The service sets nothing into the environment, so it refuses a start before the child
+/// instead ([`systemroot_urteil`] with the folder of the system).
+pub(crate) fn systemroot_gut(env: &[(String, String)]) -> bool {
+    systemroot_urteil(env, system_windows_ordner().as_deref())
+}
+
+/// The check of [`systemroot_gut`] against the folder `system`: exactly one name of `env` is `SystemRoot` without regard to case
+/// (two names that differ only in case are refused: the system would take one of them), and value and folder are the same without
+/// regard to case and without one `\` or `/` at the end (an empty value never is: the folder is never empty, [`system_windows_ordner`]).
+/// Without a folder (`None`) nothing is good.
+fn systemroot_urteil(env: &[(String, String)], system: Option<&str>) -> bool {
+    let Some(system) = system else {
+        return false;
+    };
+    let mut werte = env
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("SystemRoot"))
+        .map(|(_, wert)| wert.as_str());
+    let (Some(wert), None) = (werte.next(), werte.next()) else {
+        return false;
+    };
+    let ohne_ende = |s: &str| {
+        s.strip_suffix(['\\', '/'])
+            .map_or_else(|| s.to_uppercase(), str::to_uppercase)
+    };
+    ohne_ende(wert) == ohne_ende(system)
+}
+
+#[cfg(test)]
+mod systemroot_tests {
+    use super::{system_windows_ordner, systemroot_gut, systemroot_urteil};
+
+    fn env(paare: &[(&str, &str)]) -> Vec<(String, String)> {
+        paare
+            .iter()
+            .map(|(n, w)| ((*n).to_owned(), (*w).to_owned()))
+            .collect()
+    }
+
+    /// Nachtrag 21g, the cases against a fixed folder: missing, empty, another folder, the same name on another drive and two names
+    /// that differ only in case are refused; another case, a separator at the end and the plain value are good.
+    #[test]
+    fn systemroot_gegen_einen_festen_ordner() {
+        let system = Some("C:\\Windows");
+        for (fall, e) in [
+            ("missing", env(&[("PATH", "C:\\Windows")])),
+            ("empty", env(&[("SystemRoot", "")])),
+            ("another folder", env(&[("SystemRoot", "C:\\Temp")])),
+            ("another drive", env(&[("SystemRoot", "D:\\Windows")])),
+            ("a longer name", env(&[("SystemRoot", "C:\\Windows2")])),
+            (
+                "two separators at the end",
+                env(&[("SystemRoot", "C:\\Windows\\\\")]),
+            ),
+            (
+                "two names in two cases",
+                env(&[("SystemRoot", "C:\\Windows"), ("SYSTEMROOT", "C:\\Windows")]),
+            ),
+        ] {
+            assert!(!systemroot_urteil(&e, system), "refused: {fall}");
+        }
+        for (fall, e) in [
+            ("plain", env(&[("SystemRoot", "C:\\Windows")])),
+            ("case of the value", env(&[("SystemRoot", "c:\\WINDOWS")])),
+            ("case of the name", env(&[("systemroot", "C:\\Windows")])),
+            (
+                "backslash at the end",
+                env(&[("SystemRoot", "C:\\Windows\\")]),
+            ),
+            ("slash at the end", env(&[("SystemRoot", "C:\\Windows/")])),
+            (
+                "beside other names",
+                env(&[("A", "1"), ("SystemRoot", "C:\\Windows"), ("Z", "2")]),
+            ),
+        ] {
+            assert!(systemroot_urteil(&e, system), "good: {fall}");
+        }
+        assert!(
+            systemroot_urteil(
+                &env(&[("SystemRoot", "C:\\Windows")]),
+                Some("C:\\Windows\\")
+            ),
+            "a separator at the end of the folder"
+        );
+        assert!(
+            !systemroot_urteil(&env(&[("SystemRoot", "C:\\Windows")]), None),
+            "without the folder of the system nothing is good"
+        );
+    }
+
+    /// The folder of the system: a path with a drive, and the check takes it as it is, in other case and with `\` at the end; the
+    /// same name on another drive is refused.
+    #[test]
+    fn systemroot_gegen_den_ordner_des_systems() {
+        let ordner = system_windows_ordner().expect("the folder of the system");
+        assert_eq!(
+            ordner.as_bytes().get(1..3),
+            Some(&b":\\"[..]),
+            "a drive: {ordner}"
+        );
+        assert!(systemroot_gut(&env(&[("SystemRoot", &ordner)])), "{ordner}");
+        assert!(systemroot_gut(&env(&[(
+            "SystemRoot",
+            &ordner.to_lowercase()
+        )])));
+        assert!(systemroot_gut(&env(&[(
+            "SystemRoot",
+            &format!("{ordner}\\")
+        )])));
+        let laufwerk = if ordner.starts_with(['Z', 'z']) {
+            'Y'
+        } else {
+            'Z'
+        };
+        let anderes = format!("{laufwerk}{}", &ordner[1..]);
+        assert!(
+            !systemroot_gut(&env(&[("SystemRoot", &anderes)])),
+            "{anderes}"
+        );
+        assert!(!systemroot_gut(&env(&[("SystemRoot", "")])));
+        assert!(!systemroot_gut(&[]));
+    }
 }
 
 /// The behaviour of section 16 point 10 for the result `urteil` of the core image step of `winsys`: nothing, or the one line of
@@ -4044,23 +4377,22 @@ pub(crate) fn alte_zielliste_raeumen(lauf: &Lauf, n: usize) -> bool {
 
 /// The folder `<ordner>/<kennung>` with `start.json` that holds the start structure with `sitzung` set, with access lists: the folder
 /// new, with the protected list of the own user (0700), `start.json` new (`CREATE_NEW`) with the protected list of the own user
-/// (0600). A folder that exists is never replaced or deleted; a folder this call made and could not fill is removed again.
+/// (0600). A folder that exists is never replaced or deleted; a folder this call made and could not fill is removed again. The
+/// content is that of Unix (`crate::starten::startdatei_inhalt`): for `Fortsetzen` and `Wiederbeleben` with the old key in
+/// `fortsetzung_von` (DI-L3 point 2); a request of version 1 with an old key makes nothing.
 ///
 /// # Errors
-/// The folder exists, cannot be made, or the file cannot be written.
+/// The folder exists, cannot be made, or the file cannot be written; the start structure cannot carry `fortsetzung_von`.
 pub(crate) fn ordner_anlegen(
     ordner: &Path,
     wurzel: BorrowedFd<'_>,
     kennung: &str,
     start: &Startanfrage,
     marker: Option<&start::Marker>,
+    fortsetzung_von: Option<&str>,
 ) -> Result<(PathBuf, PathBuf), ()> {
-    let inhalt = start::schreiben(
-        &start
-            .clone()
-            .mit_sitzung(kennung, marker.cloned())
-            .map_err(|_| ())?,
-    );
+    let inhalt =
+        crate::starten::startdatei_inhalt(start, kennung, marker, fortsetzung_von).ok_or(())?;
     let sitzung = ordner.join(kennung);
     ordner_anlegen_eigen(&sitzung).map_err(|_| ())?;
     let datei = sitzung.join("start.json");
@@ -5199,6 +5531,27 @@ mod dienst_tests {
             "{fall:?} {n}: code and reason (ops {ops:?}, screen {:?})",
             bildschirm(&dienst)
         );
+        // the cause of 69 on the screen (decision of the project, 11.12.2026): the line wraps at 60 columns, so the rows are
+        // joined without any white space before the line with its cause is looked up
+        let ursache = match fall {
+            Fall::PipeFehlt => Some("(schritt=8b.steuer,os=2)"),
+            Fall::PipeStumm => Some("(schritt=8b.steuer)"),
+            Fall::StartScheitert | Fall::BeendenScheitert => Some("(schritt=8b.lauf_start)"),
+            _ => None,
+        };
+        if let Some(ursache) = ursache {
+            let text: String = bildschirm(&dienst)
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            assert!(
+                text.contains(&format!(
+                    "lauf.einschluss_fehlt:Einschlussnichtverfuegbar{ursache}"
+                )),
+                "{fall:?} {n}: the cause {ursache} on the screen (screen {:?})",
+                bildschirm(&dienst)
+            );
+        }
         if matches!(
             fall,
             Fall::StartScheitert
@@ -5538,6 +5891,95 @@ mod dienst_tests {
         let _ = std::fs::remove_dir_all(&p);
     }
 
+    /// Nachtrag 21g: `lauf.env` without `SystemRoot` refuses every `Starten` with `dienst.systemroot`, before the child, the number
+    /// and the folder of the session; a repeat gets the same refusal.
+    #[test]
+    fn ohne_systemroot_in_lauf_env_lehnt_der_dienst_starten_ab() {
+        let _sperre = kinder_sperre();
+        let (p, ordner) = wegwerf("systemroot-lauf");
+        let einst = p.join("einst.json");
+        datei_anlegen_eigen(
+            &einst,
+            include_str!("../../tests/werkzeug/einstellungen/vorfuehrung.json").as_bytes(),
+        )
+        .expect("settings");
+        let mut start = grundlage(&ordner);
+        start["lauf"] = json!({
+            "programm": "/Windows/System32/cmd.exe",
+            "env": {"WINDIR": "C:\\Windows"},
+            "groesse": [40, 10],
+            "einstellungen": format!("{ordner}/einst.json"),
+        });
+        let mut dienst = Dienst::neu_mit(
+            crate::startdatei::pruefen(&start).expect("start file"),
+            &optionen(),
+        )
+        .expect("service");
+        let start = json!({"fassung": 1, "harness": "claude", "modell": "m", "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "C:\\Windows"});
+        let ereignis = json!({"art": "Starten", "kennung": "3".repeat(32), "start": start});
+        let abgelehnt =
+            crate::startkennung::Annahme::Antwort(crate::startkennung::Ausgang::Abgelehnt(
+                crate::starten::Abgelehnt::fest("dienst.systemroot"),
+            ));
+        for runde in ["first", "repeat"] {
+            dienst.starten(1, ereignis.as_object().expect("object"));
+            assert_eq!(
+                dienst.starts.annehmen(&"3".repeat(32), 1, Instant::now()),
+                abgelehnt,
+                "the answer of the start ({runde})"
+            );
+        }
+        assert_eq!(dienst.sitzungen.len(), 1, "only the room core");
+        assert_eq!(dienst.naechste, 0, "no identifier is taken");
+        assert!(!p.join("s-1").exists(), "no folder of a session");
+        drop(dienst);
+        let _ = std::fs::remove_dir_all(&p);
+    }
+
+    /// Nachtrag 21g: `kind.env` without the `SystemRoot` of the system ends the start with exit code 4 and one line, before the child;
+    /// with it the same start file starts.
+    #[test]
+    fn ohne_systemroot_in_kind_env_startet_der_dienst_nicht() {
+        let _sperre = kinder_sperre();
+        let (p, ordner) = wegwerf("systemroot-kind");
+        let marke = format!("wbd-job-{}-systemroot", std::process::id());
+        let mut start = grundlage(&ordner);
+        start["pruefmodus"] = json!(false);
+        start["groesse"] = json!([60, 10]);
+        start["anfang"]["sitzungen"] = json!([{"id": "s-alpha", "kundenraum": "raum-nord", "person": "anna", "route": "r1", "titel": "Alpha"}]);
+        for env in [
+            json!({"MARKE": marke}),
+            json!({"SystemRoot": "C:\\Temp", "MARKE": marke}),
+        ] {
+            start["kind"] = json!({"argv": ["/Windows/System32/cmd.exe", "/d", "/k", "rem", marke], "env": env, "cwd": "/Windows"});
+            let Err(fehler) = Dienst::neu_mit(
+                crate::startdatei::pruefen(&start).expect("start file"),
+                &optionen(),
+            ) else {
+                panic!("the service starts with {env}");
+            };
+            assert_eq!(fehler.code, 4, "{env}");
+            assert_eq!(
+                fehler.to_string(),
+                "wb-dienst: dienst.systemroot: SystemRoot fehlt oder weicht ab"
+            );
+            assert_eq!(prozesse_mit(&marke), 0, "no child: {env}");
+        }
+        start["kind"]["env"] = json!({"SystemRoot": "C:\\Windows", "MARKE": marke});
+        let dienst = Dienst::neu_mit(
+            crate::startdatei::pruefen(&start).expect("start file"),
+            &optionen(),
+        )
+        .expect("with SystemRoot the service starts");
+        assert!(dienst.sitzungen[0].kind.is_some(), "the child of kind");
+        drop(dienst);
+        assert!(
+            warte_auf(&marke, 0),
+            "the end of the service ends the child"
+        );
+        let _ = std::fs::remove_dir_all(&p);
+    }
+
     /// A session of `Starten`: without a job the start is refused with `programm_nicht_startbar`, the child is ended and its
     /// folder removed; no session and no number are taken. Without the error the same start makes the session `s-1`.
     #[test]
@@ -5639,6 +6081,134 @@ mod dienst_tests {
 mod tests {
     use super::*;
 
+    /// Decision of the orchestrator, 11.12.2026 ("Ursache bei 69"): the line of 69 keeps `<code>: <grund>` at its start and names the
+    /// step before its LF, with the number of the system when there is one; each identifier is fixed, `8a.` or `8b.`, `[a-z0-9._]`.
+    #[test]
+    fn einschluss_zeile_mit_ursache() {
+        assert_eq!(
+            einschluss_zeile(Schritt8::Erzeugen, Some(5)),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8a.erzeugen, os=5)\n"
+        );
+        assert_eq!(
+            einschluss_zeile(Schritt8::LaufStart, None),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8b.lauf_start)\n"
+        );
+        let anfang = &EINSCHLUSS_ZEILE[..EINSCHLUSS_ZEILE.len() - 1];
+        let mut gesehen: Vec<&str> = Vec::new();
+        for s in Schritt8::ALLE {
+            let k = s.kennung();
+            assert!(k.starts_with("8a.") || k.starts_with("8b."), "{k}");
+            assert!(
+                k.bytes().all(|b| b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || b == b'.'
+                    || b == b'_'),
+                "{k}"
+            );
+            assert!(!gesehen.contains(&k), "{k} twice");
+            gesehen.push(k);
+            for os in [None, Some(u32::MAX)] {
+                let z = einschluss_zeile(s, os);
+                assert!(z.starts_with(anfang), "{k}");
+                assert!(z.is_ascii() && z.len() <= 200 && z.ends_with(b")\n"), "{k}");
+                // exactly one line end
+                let ende = z.iter().position(|b| *b == b'\n');
+                assert!(ende.is_some_and(|i| !z[i + 1..].contains(&b'\n')), "{k}");
+            }
+        }
+    }
+
+    /// The number comes from the system only: a Win32 number stays; an error of the starter itself, 0 and the negative fallback of a
+    /// conversion give none.
+    #[test]
+    fn os_nummer_nur_vom_system() {
+        assert_eq!(os_nummer(&io::Error::from_raw_os_error(5)), Some(5));
+        assert_eq!(os_nummer(&io::Error::from_raw_os_error(0)), None);
+        assert_eq!(os_nummer(&io::Error::from_raw_os_error(-1)), None);
+        assert_eq!(
+            os_nummer(&io::Error::other("descriptor without an access list")),
+            None
+        );
+    }
+
+    /// The ways of `lauf_start`: a failed exchange is `8b.steuer` with the number it has, a foreign or unreadable owner of the pipe
+    /// `8b.steuer_besitzer`, a refusal or a line out of form `8b.lauf_start` without a number, and `{"ok":true}` has no cause.
+    #[test]
+    fn start_ursache_je_weg() {
+        assert_eq!(
+            start_ursache(&Err(SteuerFehler::Austausch(Some(2)))),
+            Some((Schritt8::Steuer, Some(2)))
+        );
+        assert_eq!(
+            start_ursache(&Err(SteuerFehler::Austausch(None))),
+            Some((Schritt8::Steuer, None))
+        );
+        assert_eq!(
+            start_ursache(&Ok(br#"{"ok":false,"code":"dienst.intern"}"#.to_vec())),
+            Some((Schritt8::LaufStart, None))
+        );
+        assert_eq!(
+            start_ursache(&Ok(b"kein json".to_vec())),
+            Some((Schritt8::LaufStart, None))
+        );
+        assert_eq!(start_ursache(&Ok(br#"{"ok":true}"#.to_vec())), None);
+    }
+
+    /// The VM way, block 1 (the platform service did not run): its control pipe is missing, the exchange ends at opening it
+    /// with the number of the system (`ERROR_FILE_NOT_FOUND`), and the line names `8b.steuer` with `os=2`.
+    #[test]
+    fn steuer_ohne_pipe_nennt_os() {
+        let pipe = format!(r"\\.\pipe\wb-test-ohne-dienst-{}", std::process::id());
+        let antwort = steuer_zeile(
+            &pipe,
+            &[1, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0],
+            &serde_json::json!({"op": "lauf_start"}),
+        );
+        assert_eq!(antwort, Err(SteuerFehler::Austausch(Some(2))));
+        let (schritt, os) = start_ursache(&antwort).expect("a cause");
+        assert_eq!(
+            einschluss_zeile(schritt, os),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8b.steuer, os=2)\n"
+        );
+    }
+
+    /// Decision of the project, 11.12.2026: a foreign owner of the control pipe (a pipe taken by another process) has its own
+    /// identifier and never looks like a platform service that does not run; without a number, or with the one of the system when
+    /// reading the owner failed.
+    #[test]
+    fn steuer_besitzer_eigene_kennung() {
+        let fremd = start_ursache(&Err(SteuerFehler::Besitzer(None))).expect("a cause");
+        assert_eq!(fremd, (Schritt8::SteuerBesitzer, None));
+        assert_eq!(
+            einschluss_zeile(fremd.0, fremd.1),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8b.steuer_besitzer)\n"
+        );
+        let unlesbar = start_ursache(&Err(SteuerFehler::Besitzer(Some(5)))).expect("a cause");
+        assert_eq!(
+            einschluss_zeile(unlesbar.0, unlesbar.1),
+            b"lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8b.steuer_besitzer, os=5)\n"
+        );
+        assert_ne!(
+            einschluss_zeile(Schritt8::SteuerBesitzer, None),
+            einschluss_zeile(Schritt8::Steuer, None)
+        );
+    }
+
+    /// Paths, names, SIDs and contents of files never reach the line, also when the error of the step carries them.
+    #[test]
+    fn einschluss_zeile_ohne_pfad() {
+        let e = io::Error::new(
+            io::ErrorKind::NotFound,
+            r"C:\Users\person\AppData\Local\Packages\wb.0123 S-1-15-2-1 geheim",
+        );
+        for s in Schritt8::ALLE {
+            let z = String::from_utf8(einschluss_zeile(s, os_nummer(&e))).expect("ASCII");
+            for verboten in ["C:", "Users", "person", "Packages", "S-1-", "geheim", "\\"] {
+                assert!(!z.contains(verboten), "{z}");
+            }
+        }
+    }
+
     /// Decision of the orchestrator, 01.12.2026, point 3 b: the list after the removal gives the platform service exactly 0x1101 and
     /// no entry of 0x1111; without a list, without the entry, or with 0x1111 left, the removal failed.
     #[test]
@@ -5671,6 +6241,119 @@ mod tests {
         };
         assert!(!entzug_gut(Some(&[verboten]), &dienst));
         assert_eq!(AGENT_RECHTE_PRUEFUNG, 0x1111);
+    }
+
+    /// The read-back after setting the own list (`genau_eigen`) and the check of a file list (`datei_liste_gut`) on lists built by
+    /// hand: every part of the exact form is needed, and an entry that denies only takes away. The tests that set a list on a real
+    /// file always read back the exact form, so only this test sees the other answers.
+    #[test]
+    fn die_eigene_liste_und_die_dateiliste_auf_handgebauten_listen() {
+        let eigen = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0];
+        let fremd = vec![1_u8, 1, 0, 0, 0, 0, 0, 5, 18, 0, 0, 0];
+        let e = |typ: u8, maske: u32, sid: &[u8]| Eintrag {
+            typ,
+            flags: 0,
+            maske,
+            sid: Some(sid.to_vec()),
+        };
+        let s = |geschuetzt: bool, besitzer: &[u8], eintraege: Option<Vec<Eintrag>>| Sicherheit {
+            besitzer: Some(besitzer.to_vec()),
+            geschuetzt,
+            eintraege,
+        };
+        let voll = FILE_ALL_ACCESS;
+        let erlaubt = ACCESS_ALLOWED_ACE_TYPE;
+        let verweigert = ACCESS_DENIED_ACE_TYPE;
+        // the read-back: protected, owner `eigen`, exactly one allowed entry for `eigen`
+        assert!(genau_eigen(
+            &s(true, &eigen, Some(vec![e(erlaubt, voll, &eigen)])),
+            &eigen
+        ));
+        assert!(
+            !genau_eigen(
+                &s(false, &eigen, Some(vec![e(erlaubt, voll, &eigen)])),
+                &eigen
+            ),
+            "not protected"
+        );
+        assert!(
+            !genau_eigen(
+                &s(true, &fremd, Some(vec![e(erlaubt, voll, &eigen)])),
+                &eigen
+            ),
+            "foreign owner"
+        );
+        assert!(
+            !genau_eigen(
+                &s(
+                    true,
+                    &eigen,
+                    Some(vec![e(erlaubt, voll, &eigen), e(erlaubt, voll, &eigen)])
+                ),
+                &eigen
+            ),
+            "two entries"
+        );
+        assert!(
+            !genau_eigen(
+                &s(true, &eigen, Some(vec![e(verweigert, voll, &eigen)])),
+                &eigen
+            ),
+            "a denying entry"
+        );
+        assert!(
+            !genau_eigen(
+                &s(true, &eigen, Some(vec![e(erlaubt, voll, &fremd)])),
+                &eigen
+            ),
+            "a foreign entry"
+        );
+        assert!(!genau_eigen(&s(true, &eigen, None), &eigen), "no list");
+        // the file list: protected, every allowing entry names `eigen`, `eigen` may read and write; a denying entry is allowed
+        let gut = |l: Vec<Eintrag>| datei_liste_gut(&s(true, &eigen, Some(l)), &eigen);
+        assert!(gut(vec![e(erlaubt, LESEN_SCHREIBEN, &eigen)]));
+        assert!(
+            gut(vec![
+                e(verweigert, voll, &fremd),
+                e(erlaubt, LESEN_SCHREIBEN, &eigen)
+            ]),
+            "an entry that denies only takes away"
+        );
+        assert!(
+            !gut(vec![
+                e(erlaubt, LESEN_SCHREIBEN, &eigen),
+                e(erlaubt, voll, &fremd)
+            ]),
+            "a foreign allowing entry"
+        );
+        assert!(!gut(vec![e(erlaubt, 0x0012_0089, &eigen)]), "read only");
+        assert!(
+            !datei_liste_gut(
+                &s(
+                    false,
+                    &eigen,
+                    Some(vec![e(erlaubt, LESEN_SCHREIBEN, &eigen)])
+                ),
+                &eigen
+            ),
+            "not protected"
+        );
+    }
+
+    /// The buffer of the own list: the head of the list (8 bytes), head and mask of the one entry (8) and the SID, in DWORDs, with one
+    /// spare DWORD; `AclSize` (bytes 2 and 3) is the whole buffer and the list holds one entry.
+    #[test]
+    fn der_puffer_der_eigenen_liste_hat_seine_groesse() {
+        let eigen = eigene_sid().expect("own SID");
+        let acl = liste_eigen_bauen(&eigen, 0).expect("list built");
+        let dwords = (8 + 8 + eigen.len()).div_ceil(4) + 1;
+        assert_eq!(acl.len(), dwords);
+        assert_eq!(
+            usize::try_from(acl[0] >> 16).expect("u16"),
+            dwords * 4,
+            "AclSize"
+        );
+        assert_eq!(acl[1] & 0xFFFF, 1, "AceCount");
     }
 
     /// Step 8a (Nachtrag 01.12.2026): the descriptor of the agent names the own user, `SYSTEM` and the platform service, and never the
@@ -6507,8 +7190,8 @@ mod arbeitskopie {
         ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, FILE_FLAG_BACKUP_SEMANTICS,
         FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
         FILE_SHARE_WRITE, GetFileInformationByHandleEx, NeuEigen, READ_CONTROL, SID_SYSTEM,
-        SYNCHRONIZE, SetFileInformationByHandle, Sicherheit, WRITE_DAC, WRITE_OWNER,
-        datei_liste_gut, eigene_sid, liste_eigen_setzen, sicherheit_lesen,
+        SetFileInformationByHandle, Sicherheit, WRITE_DAC, WRITE_OWNER, datei_liste_gut,
+        eigene_sid, liste_eigen_setzen, sicherheit_lesen,
     };
     use crate::arbeitskopie::{Ablage, DATEI_SCHREIBEN, DATEI_UNSICHER, anwenden_kern};
 
@@ -6583,8 +7266,12 @@ mod arbeitskopie {
     /// a mount point and a file are refused. `None`: a folder of the path is missing (`ERROR_FILE_NOT_FOUND` or
     /// `ERROR_PATH_NOT_FOUND`).
     fn ordner_erst_oeffnen(ordner: &Path) -> Result<Option<OwnedHandle>, &'static str> {
+        // no right asked: the handle serves `info_von` and is the root of the second open, which asks the rights and lets the list
+        // decide ([`ordner_halten`]); a right asked here would add nothing that the second open does not check. Access 0 still lets
+        // `info_von` read the attributes (`CreateFileW`, `dwDesiredAccess` 0: "query certain metadata such as file, directory, or
+        // device attributes"); a refused query fails closed as `DATEI_UNSICHER`, and case `w_t29` needs the success on a real folder.
         let erst: OwnedHandle = match OpenOptions::new()
-            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .access_mode(0)
             .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
             .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
             .open(ordner)
@@ -6721,12 +7408,13 @@ mod arbeitskopie {
         Ok(Some(roh))
     }
 
-    /// Marks the side file for deletion at its own handle: it goes when the last handle closes. No name, no path.
-    fn loeschen_vermerken(datei: &File) {
+    /// Marks the side file for deletion at its own handle: it goes when the last handle closes. No name, no path. Returns whether the
+    /// system took the mark (`SetFileInformationByHandle` not 0).
+    fn loeschen_vermerken(datei: &File) -> bool {
         let vermerk: u32 = 1;
-        // SAFETY: `datei` is a valid handle with `DELETE`; `vermerk` is read as a `FILE_DISPOSITION_INFO` (one `BOOLEAN`, the first
-        // byte of the value, which is 1) and lives for the call.
-        let _ = unsafe {
+        // SAFETY: `datei` is a valid handle (the mark itself needs `DELETE` on it, else the call fails and returns 0); `vermerk` is read
+        // as a `FILE_DISPOSITION_INFO` (one `BOOLEAN`, the first byte of the value, which is 1) and lives for the call.
+        let ok = unsafe {
             SetFileInformationByHandle(
                 datei.as_raw_handle(),
                 FILE_DISPOSITION_INFO,
@@ -6734,6 +7422,7 @@ mod arbeitskopie {
                 1,
             )
         };
+        ok != 0
     }
 
     /// [`Umbenennen`] with the call of the system: `FileRenameInformationEx` of `NtSetInformationFile` at the handle of the side file,
@@ -6776,12 +7465,9 @@ mod arbeitskopie {
         let h = nt_oeffnen(
             ordner,
             neben,
-            FILE_GENERIC_WRITE
-                | DELETE
-                | FILE_READ_ATTRIBUTES
-                | READ_CONTROL
-                | WRITE_DAC
-                | WRITE_OWNER,
+            // `READ_CONTROL` (reading back the list) is part of `FILE_GENERIC_WRITE`; `DELETE` is for the rename and the mark,
+            // `WRITE_DAC` and `WRITE_OWNER` for setting the list
+            FILE_GENERIC_WRITE | DELETE | WRITE_DAC | WRITE_OWNER,
             0,
             FILE_CREATE,
             FILE_NON_DIRECTORY_FILE,
@@ -6817,7 +7503,13 @@ mod arbeitskopie {
             umbenennen(ordner, &datei, &name_breit).map_err(|_| DATEI_SCHREIBEN)
         })();
         if let Err(e) = geschrieben {
-            loeschen_vermerken(&datei);
+            // A failed mark leaves the side file in the folder, and the answer stays `ebenen.datei_schreiben` (contract, addendum of
+            // 09.12.2026 point 4). There is no safe second way: removing it by name could hit what another process put under that name.
+            // The rest is harmless (case `w_t28`): the side file has the own user as owner and only the own user in its protected list
+            // from its making on, so no other account reads or changes it; no reader opens the side name; after the error this service
+            // refuses every start until its restart and writes the copy no more; a later service with the same pid fails at
+            // `FILE_CREATE` without touching it (`w_t19`), one with another pid writes beside it.
+            let _vermerkt = loeschen_vermerken(&datei);
             return Err(e);
         }
         // the handle names the file now; its flush is the flush of the rename
@@ -6895,7 +7587,10 @@ mod arbeitskopie {
 
         use serde_json::{Value, json};
 
-        use super::super::{datei_anlegen_eigen, ordner_anlegen_eigen};
+        use super::super::{
+            SE_DACL_PRESENT, SE_DACL_PROTECTED, SYNCHRONIZE, datei_anlegen_eigen,
+            ordner_anlegen_eigen,
+        };
         use super::*;
         use crate::arbeitskopie::fall::{
             VORFUEHRUNG, gepolstert, grenzen, kanonisch, mit_effort, stand_wie_vorfuehrung,
@@ -7514,11 +8209,13 @@ mod arbeitskopie {
         #[test]
         fn w_t23_a_long_folder_path_works_and_a_long_name_fails_without_a_rest() {
             let o = Probe::neu("t23");
+            // more than 4 200 characters: the normalized name of the file has more than 8 400 bytes, so a buffer of `name_stimmt` that
+            // is not its full 65 600 bytes fails here
             let mut tief = o.0.clone();
-            for _ in 0..10 {
+            for _ in 0..140 {
                 tief.push("abcdefghijabcdefghijabcdefghij");
             }
-            assert!(tief.as_os_str().len() > 260);
+            assert!(tief.as_os_str().len() > 4200);
             // `std` takes the long form of a path of more than 260 characters
             fs::create_dir_all(&tief).expect("deep folder");
             let d = tief.join("einst.json");
@@ -7645,10 +8342,238 @@ mod arbeitskopie {
                 super::super::genau_eigen(&s, &eigen),
                 "owner and list of the side file at its making"
             );
-            loeschen_vermerken(&datei);
+            assert!(loeschen_vermerken(&datei), "the system took the mark");
             drop(datei);
             drop(ordner);
             assert!(o.namen().is_empty(), "the side file is gone");
+        }
+
+        /// A side file whose mark for deletion failed stays, closed to other accounts, and harms nothing (the reasons at `ersetzen_im`):
+        /// the mark at a handle without `DELETE` reports the failure; the rest has the protected list of the own user alone; a run with
+        /// the same pid fails without touching it or the file; a run with another pid (after a restart) writes the file beside it.
+        #[test]
+        fn w_t28_a_side_file_left_by_a_failed_mark_stays_closed_and_harms_nothing() {
+            let o = Probe::neu("t28");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            let name = format!(".einst.json.neu.{}", std::process::id());
+            let ordner = ordner_pruefen(&o.0).expect("a safe folder").expect("there");
+            let breit: Vec<u16> = name.encode_utf16().collect();
+            let mut datei = neben_anlegen(&ordner, &breit).expect("side file");
+            datei.write_all(b"{\"halb").expect("part of the bytes");
+            drop(datei);
+            drop(ordner);
+            let rest = o.0.join(&name);
+            let ohne_loeschen = File::open(&rest).expect("open for reading");
+            assert!(
+                !loeschen_vermerken(&ohne_loeschen),
+                "the failed mark is reported"
+            );
+            let s = sicherheit_lesen(&ohne_loeschen).expect("list");
+            assert!(
+                super::super::genau_eigen(&s, &eigene_sid().expect("own SID")),
+                "owner and list of the rest"
+            );
+            drop(ohne_loeschen);
+            assert_eq!(o.namen(), [name.as_str(), "einst.json"]);
+            // the same pid: fail closed, both files stay
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_SCHREIBEN));
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+            assert_eq!(fs::read(&rest).expect("read"), b"{\"halb");
+            // another pid: the file is written, the rest stays as it is
+            let andere = o.0.join(".einst.json.neu.1");
+            fs::rename(&rest, &andere).expect("rename");
+            assert_eq!(anwenden(&d, &Stand::default()), Ok(true));
+            assert_ne!(fs::read(&d).expect("read"), VORFUEHRUNG.as_bytes());
+            assert_eq!(fs::read(&andere).expect("read"), b"{\"halb");
+            assert_eq!(o.namen(), [".einst.json.neu.1", "einst.json"]);
+        }
+
+        /// The first open of the folder by its path, on its own: a file, a symbolic link to a folder and a junction are refused; a name
+        /// the system refuses (`?`, `ERROR_INVALID_NAME`) is an error and no missing folder; a missing folder is `None`.
+        #[test]
+        fn w_t29_the_first_open_of_the_folder_refuses_a_file_a_link_and_a_bad_name() {
+            let o = Probe::neu("t29");
+            let echt = o.0.join("echt");
+            ordner_anlegen_eigen(&echt).expect("folder");
+            assert!(
+                matches!(ordner_erst_oeffnen(&echt), Ok(Some(_))),
+                "a folder"
+            );
+            assert!(
+                matches!(ordner_erst_oeffnen(&o.0.join("fehlt")), Ok(None)),
+                "a missing folder"
+            );
+            let datei = o.datei_namens("datei", b"x");
+            assert_eq!(
+                ordner_erst_oeffnen(&datei).err(),
+                Some(DATEI_UNSICHER),
+                "a file"
+            );
+            let verweis = o.0.join("verweis");
+            symlink_dir(&echt, &verweis).expect("link (needs the privilege to make links)");
+            assert_eq!(
+                ordner_erst_oeffnen(&verweis).err(),
+                Some(DATEI_UNSICHER),
+                "symbolic link"
+            );
+            let knoten = o.0.join("knoten");
+            junction(&knoten, &echt);
+            assert_eq!(
+                ordner_erst_oeffnen(&knoten).err(),
+                Some(DATEI_UNSICHER),
+                "junction"
+            );
+            assert_eq!(
+                ordner_erst_oeffnen(&o.0.join("a?b")).err(),
+                Some(DATEI_UNSICHER),
+                "a name with `?`"
+            );
+        }
+
+        /// A folder whose list denies the own user traversing (`FILE_TRAVERSE`, `icacls (X)`) is unsafe: the second open asks that
+        /// right and the list decides; a denying entry alone passes the rule of the list ([`ordner_liste_gut`]).
+        #[test]
+        fn w_t30_a_folder_whose_list_denies_traversing_to_the_own_user_is_unsafe() {
+            let o = Probe::neu("t30");
+            let d = o.datei(VORFUEHRUNG.as_bytes());
+            icacls(&o.0, &["/deny", &format!("{}:(X)", nutzer())]);
+            assert_eq!(ordner_pruefen(&o.0).err(), Some(DATEI_UNSICHER));
+            assert_eq!(anwenden(&d, &Stand::default()), Err(DATEI_UNSICHER));
+            icacls(&o.0, &["/remove:d", &nutzer()]);
+            assert!(
+                matches!(ordner_pruefen(&o.0), Ok(Some(_))),
+                "without the entry"
+            );
+            assert_eq!(fs::read_to_string(&d).expect("read"), VORFUEHRUNG);
+        }
+
+        /// A symbolic link as the file is unsafe also when the link itself has the own user as owner and the protected list of the own
+        /// user alone, so that owner and list do not refuse it: its handle is a reparse point.
+        #[test]
+        fn w_t31_a_link_with_the_list_of_the_own_user_as_the_file_is_unsafe() {
+            let o = Probe::neu("t31");
+            let ziel = o.datei_namens("ziel.json", VORFUEHRUNG.as_bytes());
+            let d = o.0.join("einst.json");
+            symlink_file(&ziel, &d).expect("link (needs the privilege to make links)");
+            let link = OpenOptions::new()
+                .access_mode(READ_CONTROL | WRITE_DAC | WRITE_OWNER)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(&d)
+                .expect("open the link itself");
+            liste_eigen_setzen(&link, false).expect("owner and list of the link");
+            drop(link);
+            let s = sicherheit_von(&d);
+            let eigen = eigene_sid().expect("sid");
+            assert_eq!(
+                s.besitzer.as_deref(),
+                Some(eigen.as_slice()),
+                "owner of the link"
+            );
+            assert!(datei_liste_gut(&s, &eigen), "list of the link");
+            assert_eq!(
+                anwenden(&d, &Stand::default()),
+                Err(DATEI_UNSICHER),
+                "a symbolic link"
+            );
+            assert_eq!(fs::read_to_string(&ziel).expect("read"), VORFUEHRUNG);
+            assert_eq!(o.namen(), ["einst.json", "ziel.json"]);
+        }
+
+        /// The step that replaces the file refuses a bad name or a bad side name by itself, before it makes anything (in the whole run
+        /// [`datei_lesen_im`] refuses a bad name before).
+        #[test]
+        fn w_t32_the_replace_step_refuses_a_bad_name_or_side_name_by_itself() {
+            let o = Probe::neu("t32");
+            let ordner = ordner_pruefen(&o.0).expect("a safe folder").expect("there");
+            for (name, neben) in [
+                ("einst.", ".einst.neu.1"),
+                ("einst.json", ".einst.json:neu"),
+            ] {
+                assert_eq!(
+                    ersetzen_im(
+                        &ordner,
+                        OsStr::new(name),
+                        OsStr::new(neben),
+                        b"{}",
+                        &umbenennen_echt
+                    ),
+                    Err(DATEI_SCHREIBEN),
+                    "{name} {neben}"
+                );
+            }
+            drop(ordner);
+            assert!(o.namen().is_empty(), "nothing made");
+        }
+
+        /// The flags of each word built with `|` in this module and in [`NeuEigen::beschreibung`] have no bit in common, so `|` and `^`
+        /// give the same word (mutants/dienst.liste names this test for those mutants). A flag that later shares a bit with another of
+        /// its word breaks this test; a new `|` in one of these words extends its group here in the same commit.
+        #[test]
+        fn flaggen_ohne_gemeinsames_bit() {
+            fn paarweise_disjunkt(flaggen: &[u32]) -> bool {
+                flaggen
+                    .iter()
+                    .enumerate()
+                    .all(|(i, a)| *a != 0 && flaggen[i + 1..].iter().all(|b| a & b == 0))
+            }
+            fn oder(flaggen: &[u32]) -> u32 {
+                flaggen.iter().fold(0, |w, f| w | f)
+            }
+            // the helper itself: disjoint words pass, a shared bit, a word twice and a word inside another do not
+            assert!(paarweise_disjunkt(&[]));
+            assert!(paarweise_disjunkt(&[1, 2, 4, 0x8000_0000]));
+            assert!(!paarweise_disjunkt(&[1, 3]));
+            assert!(!paarweise_disjunkt(&[2, 2]));
+            assert!(!paarweise_disjunkt(&[4, 1, 5]));
+            // the constants, with their value
+            let schreibend = [
+                0x2,
+                0x4,
+                0x40,
+                DELETE,
+                WRITE_DAC,
+                WRITE_OWNER,
+                0x1000_0000,
+                0x4000_0000,
+            ];
+            assert!(paarweise_disjunkt(&schreibend));
+            assert_eq!(oder(&schreibend), SCHREIBEND);
+            assert!(paarweise_disjunkt(&[0x1, 0x2]));
+            assert_eq!(oder(&[0x1, 0x2]), RENAME_ERSETZEN_POSIX);
+            // the words in functions
+            for (wort, flaggen) in [
+                (
+                    "NeuEigen::beschreibung",
+                    vec![u32::from(SE_DACL_PRESENT), u32::from(SE_DACL_PROTECTED)],
+                ),
+                (
+                    "ordner_erst_oeffnen, sharing",
+                    vec![FILE_SHARE_READ, FILE_SHARE_WRITE],
+                ),
+                (
+                    "ordner_erst_oeffnen, flags",
+                    vec![FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT],
+                ),
+                (
+                    "ordner_halten, rights",
+                    vec![
+                        READ_CONTROL,
+                        FILE_LIST_DIRECTORY,
+                        FILE_TRAVERSE,
+                        FILE_READ_ATTRIBUTES,
+                    ],
+                ),
+                (
+                    "ordner_halten, sharing",
+                    vec![FILE_SHARE_READ, FILE_SHARE_WRITE],
+                ),
+                (
+                    "neben_anlegen, rights",
+                    vec![FILE_GENERIC_WRITE, DELETE, WRITE_DAC, WRITE_OWNER],
+                ),
+            ] {
+                assert!(paarweise_disjunkt(&flaggen), "{wort}");
+            }
         }
 
         /// A SID of the own user for the tests of the list of the folder (`S-1-5-21`) and `Users` (`S-1-5-32-545`).
@@ -7972,8 +8897,10 @@ mod l9 {
 
     pub(super) fn info_von(h: &OwnedHandle) -> Option<DateiInfo> {
         let mut info = DateiInfo::default();
-        // SAFETY: `h` is a valid handle with FILE_READ_ATTRIBUTES; `info` has the layout of `BY_HANDLE_FILE_INFORMATION` and lives
-        // for the call.
+        // SAFETY: `h` is a valid open handle; the rights it holds decide only whether the call succeeds (a missing right makes it fail
+        // and return 0, which gives `None`), never what it writes. `info` has the layout of `BY_HANDLE_FILE_INFORMATION`, is written by
+        // the call alone and lives for the call. A handle of `CreateFileW` with access 0 (`ordner_erst_oeffnen`) may query the
+        // attributes (documented for `dwDesiredAccess` 0; case `w_t29` asks `Ok(Some(_))` of that open on a real folder).
         let ok = unsafe { GetFileInformationByHandle(h.as_raw_handle(), &raw mut info) };
         (ok != 0).then_some(info)
     }
@@ -9468,6 +10395,41 @@ mod l9 {
                 !ist_griff(-1, std::ptr::null_mut()),
                 "an error without a handle"
             );
+        }
+
+        /// The flags of the words of this module built with `|` have no bit in common, and the two halves of the file id never
+        /// overlap, so `|` and `^` give the same word (mutants/dienst.liste names this test for those mutants). A flag that later
+        /// shares a bit with another of its word breaks this test.
+        #[test]
+        fn flaggen_ohne_gemeinsames_bit() {
+            fn paarweise_disjunkt(flaggen: &[u32]) -> bool {
+                flaggen
+                    .iter()
+                    .enumerate()
+                    .all(|(i, a)| *a != 0 && flaggen[i + 1..].iter().all(|b| a & b == 0))
+            }
+            let teilen = [FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_SHARE_DELETE];
+            assert!(paarweise_disjunkt(&teilen));
+            assert_eq!(teilen.iter().fold(0, |w, f| w | f), TEILEN);
+            let ordner = [FILE_LIST_DIRECTORY, FILE_TRAVERSE, FILE_READ_ATTRIBUTES];
+            assert!(paarweise_disjunkt(&ordner));
+            assert_eq!(ordner.iter().fold(0, |w, f| w | f), ORDNER_ZUGRIFF);
+            // the file id: the high half shifted by 32 and the low half, both at their largest
+            let info = DateiInfo {
+                attribute: 0,
+                zeiten: [0; 6],
+                volume: 0,
+                groesse_hoch: 0,
+                groesse_tief: 0,
+                links: 1,
+                index_hoch: u32::MAX,
+                index_tief: u32::MAX,
+            };
+            let hoch = u64::from(info.index_hoch) << 32;
+            let tief = u64::from(info.index_tief);
+            assert_eq!(hoch & tief, 0);
+            assert_eq!(info.kennung(), hoch ^ tief);
+            assert_eq!(info.kennung(), u64::MAX);
         }
     }
 }
@@ -11235,5 +12197,1878 @@ mod stelle_nachweis_tests {
             Err(KONTO_OHNE_PERSON)
         );
         std::fs::remove_file(&pfad).expect("remove");
+    }
+}
+
+/// The owner of the start file under Windows (contract `dienst`, Nachtrag "Eigner der Startdatei unter Windows", `DI1a`): the
+/// counterpart of `crate::startdatei::eigner`, with the same order, the same grounds and the same exit codes (6 unsafe, 2 not
+/// readable).
+///
+/// SECURITY: fail closed, handles only. The folder of the file is opened once by its path without following a reparse point at its
+/// last member, then again relative to that handle without backup intent, and held without `FILE_SHARE_DELETE` (nobody renames,
+/// moves or deletes it while it is held). The file is opened with `NtCreateFile` relative to the held folder, never through a
+/// reparse point, and the service reads the bytes from exactly this handle. Owner and access list of folder and file come from
+/// their handles; the folder that the path names after the check must have the volume and the file id of the held handle. The
+/// parents up to the root of the volume are opened by their literal paths without following a reparse point, outside the test mode
+/// only. The whole rule is [`sicher`]; nothing else decides.
+mod startdatei_eigner {
+    use std::ffi::OsStr;
+    use std::fs::{File, OpenOptions};
+    use std::io::ErrorKind;
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::OwnedHandle;
+    use std::path::{Component, Path, PathBuf};
+
+    use super::l9::{
+        DateiInfo, FILE_ATTRIBUTE_DEVICE, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN,
+        STATUS_NAME_FEHLT, STATUS_PFAD_FEHLT, TEILEN, glied_gut, info_von, nt_oeffnen,
+    };
+    use super::{
+        ACCESS_ALLOWED_ACE_TYPE, ACCESS_DENIED_ACE_TYPE, FILE_ATTRIBUTE_DIRECTORY,
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        IO_REPARSE_TAG_AF_UNIX, READ_CONTROL, SID_SYSTEM, SYNCHRONIZE, Sicherheit, WRITE_DAC,
+        WRITE_OWNER, attribut_tag, eigene_sid, sicherheit_lesen,
+    };
+    use crate::fehler::StartFehler;
+    use crate::startdatei::Startdatei;
+
+    /// The exit code of a start file that is not safe (contract section 2, the same as `eigner::CODE` under Unix).
+    const CODE: i32 = 6;
+
+    const DELETE: u32 = 0x0001_0000;
+    const FILE_TRAVERSE: u32 = 0x0020;
+    const FILE_GENERIC_READ: u32 = 0x0012_0089;
+    const FILE_ADD_FILE: u32 = 0x0002;
+    const FILE_ADD_SUBDIRECTORY: u32 = 0x0004;
+    const FILE_DELETE_CHILD: u32 = 0x0040;
+    const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+    const GENERIC_ALL: u32 = 0x1000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    /// `INHERIT_ONLY_ACE`: the entry does not apply to the entry itself, only to what is made below it.
+    const INHERIT_ONLY_ACE: u8 = 0x08;
+    /// `STATUS_ACCESS_DENIED` and `STATUS_FILE_IS_A_DIRECTORY` of `NtCreateFile`.
+    const STATUS_ZUGRIFF: i32 = 0xC000_0022_u32.cast_signed();
+    const STATUS_ORDNER: i32 = 0xC000_00BA_u32.cast_signed();
+
+    /// The counterpart of the write bits of group and others (`& 022`) for the file and its own folder: write or append data (add a
+    /// file or a folder), delete a member, write the attributes, delete, change the list, change the owner and the generic rights that
+    /// stand for them.
+    const SCHREIBEND: u32 = FILE_ADD_FILE
+        | FILE_ADD_SUBDIRECTORY
+        | FILE_DELETE_CHILD
+        | FILE_WRITE_ATTRIBUTES
+        | DELETE
+        | WRITE_DAC
+        | WRITE_OWNER
+        | GENERIC_ALL
+        | GENERIC_WRITE;
+    /// The counterpart of the sticky rule for a parent: others may add a file or a folder, but never delete or rename a member, delete
+    /// or rename the parent, change its list or its owner.
+    const ELTERN_VERBOTEN: u32 = FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER | GENERIC_ALL;
+
+    /// `S-1-5-32-544` (`BUILTIN\Administrators`), in the binary form of a SID.
+    const SID_ADMINISTRATOREN: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 32, 2, 0, 0];
+    /// `S-1-3-4` (`OWNER RIGHTS`): the rights of whoever owns the entry; the owner is checked by the rule.
+    const SID_BESITZERRECHTE: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 3, 4, 0, 0, 0];
+    /// `S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464` (`NT SERVICE\TrustedInstaller`), the owner of the root of
+    /// the system volume.
+    const SID_TRUSTED_INSTALLER: [u8; 32] = [
+        1, 6, 0, 0, 0, 0, 0, 5, 80, 0, 0, 0, 181, 137, 251, 56, 25, 132, 194, 203, 92, 108, 35,
+        109, 87, 0, 119, 110, 192, 2, 100, 135,
+    ];
+
+    /// The fixed grounds of point 5 of the Nachtrag of 30.11.2026, the same texts as under Unix.
+    const VERWEIS: &str = "Verweis";
+    const PFAD_PUNKTE: &str = "Pfad mit ..";
+    const ORDNER_OFFEN: &str =
+        "Ordner gehoert nicht root oder dem Dienst oder ist fuer andere schreibbar";
+    const KEINE_DATEI: &str = "keine regulaere Datei";
+    const DATEI_OFFEN: &str =
+        "Datei gehoert nicht root oder dem Dienst oder ist fuer andere schreibbar";
+    const GETAUSCHT: &str = "Ordner getauscht";
+    const ELTERN: &str = "ein Elternordner ist nicht sicher";
+
+    /// Where an entry stands on the way to the file.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Stelle {
+        /// The start file itself.
+        Datei,
+        /// The folder that holds the start file.
+        Ordner,
+        /// Every further parent up to the root of the volume.
+        Eltern,
+    }
+
+    /// Whether `sid` stands for `root` under Windows: `SYSTEM` or the administrators, who pass every list.
+    fn wie_root(sid: &[u8]) -> bool {
+        sid == SID_SYSTEM || sid == SID_ADMINISTRATOREN
+    }
+
+    /// THE RULE under Windows (`DI1a` points 1 and 2), the one place. The owner is the own user, `SYSTEM` or the administrators (for
+    /// a parent also `TrustedInstaller`); the list is there (a null list allows everyone everything), and an entry that allows a right
+    /// that writes ([`SCHREIBEND`] for the file and its folder, [`ELTERN_VERBOTEN`] for a parent) names only the own user, `SYSTEM`,
+    /// the administrators or `OWNER RIGHTS`. An entry that applies only to what is made below does not count, an entry that denies
+    /// only takes away, and an entry of another type is unsafe.
+    fn sicher(s: &Sicherheit, stelle: Stelle, eigen: &[u8]) -> bool {
+        let besitzer_gut = s.besitzer.as_deref().is_some_and(|b| {
+            b == eigen || wie_root(b) || (stelle == Stelle::Eltern && b == SID_TRUSTED_INSTALLER)
+        });
+        let Some(eintraege) = s.eintraege.as_ref() else {
+            return false;
+        };
+        let verboten = if stelle == Stelle::Eltern {
+            ELTERN_VERBOTEN
+        } else {
+            SCHREIBEND
+        };
+        besitzer_gut
+            && eintraege.iter().all(|e| {
+                if e.flags & INHERIT_ONLY_ACE != 0 {
+                    return true;
+                }
+                match e.typ {
+                    ACCESS_DENIED_ACE_TYPE => true,
+                    ACCESS_ALLOWED_ACE_TYPE => {
+                        e.maske & verboten == 0
+                            || e.sid.as_deref().is_some_and(|sid| {
+                                sid == eigen || wie_root(sid) || sid == SID_BESITZERRECHTE
+                            })
+                    }
+                    _ => false,
+                }
+            })
+    }
+
+    fn unsicher(grund: &str) -> StartFehler {
+        StartFehler::neu(CODE, &format!("Startdatei unsicher: {grund}"))
+    }
+
+    fn nicht_lesbar(art: ErrorKind) -> StartFehler {
+        StartFehler::neu(2, &format!("Startdatei nicht lesbar: {art}"))
+    }
+
+    /// A failed `NtCreateFile`: missing is `NotFound`, a refused right `PermissionDenied`, anything else not readable (exit code 2).
+    fn status_fehler(status: i32) -> StartFehler {
+        nicht_lesbar(match status {
+            STATUS_NAME_FEHLT | STATUS_PFAD_FEHLT => ErrorKind::NotFound,
+            STATUS_ZUGRIFF => ErrorKind::PermissionDenied,
+            _ => ErrorKind::Other,
+        })
+    }
+
+    /// The opened start file, its folder and the parents still to check.
+    struct Offen {
+        /// The file, read from this handle only.
+        datei: File,
+        /// The folder of the file as an absolute path without `.` and `..`.
+        ordner: PathBuf,
+        eigen: Vec<u8>,
+        /// The held folder: nobody renames, moves or deletes it until the start file is read.
+        _ordner_griff: OwnedHandle,
+    }
+
+    impl Offen {
+        /// `DI1a` point 2, outside the test mode: every parent of the folder up to the root of the volume by [`sicher`].
+        fn eltern_pruefen(&self) -> Result<(), StartFehler> {
+            if self
+                .ordner
+                .ancestors()
+                .skip(1)
+                .all(|p| eltern_sicher(p, &self.eigen))
+            {
+                Ok(())
+            } else {
+                Err(unsicher(ELTERN))
+            }
+        }
+    }
+
+    /// One parent, opened as the folder of the working copy (`arbeitskopie::ordner_erst_oeffnen`): first by its literal path without
+    /// following a reparse point and without a right, then again relative to that handle with `READ_CONTROL` and without backup
+    /// intent, so that its list decides and never a backup privilege (C1 holds literally). A folder, no reparse point, and safe by
+    /// [`sicher`]. A parent that cannot be opened or whose list cannot be read is not safe (as a failed `lstat` under Unix).
+    fn eltern_sicher(p: &Path, eigen: &[u8]) -> bool {
+        // no right asked: the handle serves `info_von` and is the root of the second open, which asks the right and meets the list
+        // (as `ordner_erst_oeffnen`); backup semantics are needed to open a folder at all
+        let Ok(erst) = OpenOptions::new()
+            .access_mode(0)
+            .share_mode(TEILEN)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(p)
+        else {
+            return false;
+        };
+        let erst = OwnedHandle::from(erst);
+        if !info_von(&erst).is_some_and(|i| !i.reparse() && i.ordner()) {
+            return false;
+        }
+        nt_oeffnen(
+            &erst,
+            &[],
+            READ_CONTROL,
+            TEILEN,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE,
+            None,
+        )
+        .is_ok_and(|h| {
+            sicherheit_lesen(&File::from(h)).is_ok_and(|s| sicher(&s, Stelle::Eltern, eigen))
+        })
+    }
+
+    /// The path as an absolute path: a relative one is joined to the current folder. A part `..` cannot be checked against its literal
+    /// parents: unsafe. A drive without a root (`C:x\start.json`, `C:start.json`) stays relative to the current folder of that drive
+    /// after the join, and its literal parents are not its parents: not readable, as only a path with a drive and a root counts.
+    fn absolut(pfad: &Path) -> Result<PathBuf, StartFehler> {
+        let voll = if pfad.is_absolute() {
+            pfad.to_path_buf()
+        } else {
+            std::env::current_dir()
+                .map_err(|e| nicht_lesbar(e.kind()))?
+                .join(pfad)
+        };
+        if voll.components().any(|c| c == Component::ParentDir) {
+            return Err(unsicher(PFAD_PUNKTE));
+        }
+        if !(voll.has_root() && matches!(voll.components().next(), Some(Component::Prefix(_)))) {
+            return Err(nicht_lesbar(ErrorKind::InvalidInput));
+        }
+        Ok(voll.components().collect())
+    }
+
+    /// The held folder of the file: its handle (opened relative to the first one, without backup intent), what the system says of it
+    /// and its owner and list (`None`: not readable).
+    struct Gehalten {
+        h: OwnedHandle,
+        info: DateiInfo,
+        sicherheit: Option<Sicherheit>,
+    }
+
+    /// Opens the folder `ordner` by its path without following a reparse point at its last member (a reparse point is unsafe; a file
+    /// or a missing folder is not readable), then again relative to that handle without backup intent, so that the list decides and
+    /// never a backup privilege; held without `FILE_SHARE_DELETE`.
+    fn ordner_halten(ordner: &Path) -> Result<Gehalten, StartFehler> {
+        let erst: OwnedHandle = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(ordner)
+            .map_err(|e| nicht_lesbar(e.kind()))?
+            .into();
+        let info = info_von(&erst).ok_or_else(|| nicht_lesbar(ErrorKind::Other))?;
+        if info.reparse() {
+            return Err(unsicher(VERWEIS));
+        }
+        if !info.ordner() {
+            return Err(nicht_lesbar(ErrorKind::NotADirectory));
+        }
+        let h = nt_oeffnen(
+            &erst,
+            &[],
+            READ_CONTROL | FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE,
+            None,
+        )
+        .map_err(status_fehler)?;
+        let info = info_von(&h).ok_or_else(|| nicht_lesbar(ErrorKind::Other))?;
+        let griff = File::from(h);
+        let sicherheit = sicherheit_lesen(&griff).ok();
+        Ok(Gehalten {
+            h: griff.into(),
+            info,
+            sicherheit,
+        })
+    }
+
+    /// The file `name` relative to the held folder, never through a reparse point. `Ok(None)`: no regular file (a folder, a device, an
+    /// `AF_UNIX` entry or a name that is not one plain member: a data stream, a device name, a `.` or a space at the end). A link,
+    /// junction or other reparse point is unsafe; a missing file or a refused right is not readable.
+    fn datei_oeffnen(ordner: &OwnedHandle, name: &OsStr) -> Result<Option<File>, StartFehler> {
+        let Some(text) = name.to_str().filter(|t| glied_gut(t)) else {
+            return Ok(None);
+        };
+        let breit: Vec<u16> = text.encode_utf16().collect();
+        let h = match nt_oeffnen(
+            ordner,
+            &breit,
+            FILE_GENERIC_READ,
+            TEILEN,
+            FILE_OPEN,
+            FILE_NON_DIRECTORY_FILE,
+            None,
+        ) {
+            Ok(h) => h,
+            Err(STATUS_ORDNER) => {
+                // a folder at the place of the file: a folder link or junction is a link (`ELOOP` under Unix), a plain folder no file
+                let hier = nt_oeffnen(
+                    ordner,
+                    &breit,
+                    FILE_READ_ATTRIBUTES,
+                    TEILEN,
+                    FILE_OPEN,
+                    0,
+                    None,
+                )
+                .map_err(status_fehler)?;
+                let t = attribut_tag(&File::from(hier)).map_err(|e| nicht_lesbar(e.kind()))?;
+                if t.attribute & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    return Err(unsicher(VERWEIS));
+                }
+                return Ok(None);
+            }
+            Err(s) => return Err(status_fehler(s)),
+        };
+        let datei = File::from(h);
+        let t = attribut_tag(&datei).map_err(|e| nicht_lesbar(e.kind()))?;
+        if t.attribute & FILE_ATTRIBUTE_REPARSE_POINT != 0 && t.tag != IO_REPARSE_TAG_AF_UNIX {
+            return Err(unsicher(VERWEIS));
+        }
+        let andere =
+            FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_DEVICE;
+        Ok((t.attribute & andere == 0).then_some(datei))
+    }
+
+    /// Whether two entries are the same: the same volume and the same file id (the counterpart of device and inode).
+    fn gleich(a: &DateiInfo, b: &DateiInfo) -> bool {
+        (a.volume, a.index_hoch, a.index_tief) == (b.volume, b.index_hoch, b.index_tief)
+    }
+
+    /// The folder at the path is the held folder: a swap of a parent after the open is seen here.
+    fn ordner_gleich(ordner: &Path, gehalten: &DateiInfo) -> Result<(), StartFehler> {
+        let jetzt = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(TEILEN)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(ordner)
+            .ok()
+            .and_then(|f| info_von(&OwnedHandle::from(f)));
+        match jetzt {
+            Some(j) if gleich(&j, gehalten) => Ok(()),
+            _ => Err(unsicher(GETAUSCHT)),
+        }
+    }
+
+    /// `DI1a` point 1: opens folder and file over handles and checks both, in the order of Unix (open the folder, open the file, then
+    /// the folder, the kind of the file, the file and the swap of the folder).
+    fn oeffnen(pfad: &Path) -> Result<Offen, StartFehler> {
+        let voll = absolut(pfad)?;
+        let (Some(ordner), Some(name)) = (voll.parent(), voll.file_name()) else {
+            return Err(nicht_lesbar(ErrorKind::IsADirectory));
+        };
+        let gehalten = ordner_halten(ordner)?;
+        let datei = datei_oeffnen(&gehalten.h, name)?;
+        let eigen = eigene_sid().map_err(|e| nicht_lesbar(e.kind()))?;
+        if !gehalten
+            .sicherheit
+            .as_ref()
+            .is_some_and(|s| sicher(s, Stelle::Ordner, &eigen))
+        {
+            return Err(unsicher(ORDNER_OFFEN));
+        }
+        let Some(datei) = datei else {
+            return Err(unsicher(KEINE_DATEI));
+        };
+        if !sicherheit_lesen(&datei).is_ok_and(|s| sicher(&s, Stelle::Datei, &eigen)) {
+            return Err(unsicher(DATEI_OFFEN));
+        }
+        ordner_gleich(ordner, &gehalten.info)?;
+        Ok(Offen {
+            datei,
+            ordner: ordner.to_path_buf(),
+            eigen,
+            _ordner_griff: gehalten.h,
+        })
+    }
+
+    /// Reads the start file under Windows (`crate::startdatei::lesen`): point 1, then the content of section 3, then point 2 outside
+    /// the test mode, which the checked content says.
+    ///
+    /// # Errors
+    /// Exit code 6 when the file, its folder or a parent is not safe (`DI1a`), exit code 2 when the file cannot be read or its
+    /// content is invalid (section 3).
+    pub(crate) fn startdatei_lesen(pfad: &Path) -> Result<Startdatei, StartFehler> {
+        let offen = oeffnen(pfad)?;
+        let start = crate::startdatei::inhalt_lesen(&offen.datei)?;
+        if !start.pruefmodus {
+            offen.eltern_pruefen()?;
+        }
+        Ok(start)
+    }
+
+    #[cfg(test)]
+    #[allow(clippy::too_many_lines)]
+    mod tests {
+        use std::ffi::OsStr;
+        use std::fs;
+        use std::io::Read;
+        use std::os::windows::fs::{symlink_dir, symlink_file};
+        use std::path::{Path, PathBuf};
+        use std::process::Command;
+
+        use super::super::{Eintrag, UnixListener};
+        use super::*;
+
+        /// Code and text of an error, for the tests of the grounds.
+        fn art(f: &StartFehler) -> (i32, &str) {
+            (f.code, f.text.as_str())
+        }
+
+        const NUTZER_SID: [u8; 28] = [
+            1, 5, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 233, 3, 0, 0,
+        ];
+        /// `S-1-5-32-545` (`BUILTIN\Users`), `S-1-1-0` (`Everyone`), `S-1-5-11` (`Authenticated Users`).
+        const USERS: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 32, 0, 0, 0, 33, 2, 0, 0];
+        const JEDER: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+        const ANGEMELDET: [u8; 12] = [1, 1, 0, 0, 0, 0, 0, 5, 11, 0, 0, 0];
+        /// `RX` and `M` of `icacls` for a folder.
+        const RX: u32 = 0x0012_00A9;
+        const M: u32 = 0x0013_01BF;
+        const FA: u32 = 0x001F_01FF;
+
+        fn erlaubt(sid: &[u8], maske: u32, flags: u8) -> Eintrag {
+            Eintrag {
+                typ: ACCESS_ALLOWED_ACE_TYPE,
+                flags,
+                maske,
+                sid: Some(sid.to_vec()),
+            }
+        }
+
+        fn s(besitzer: &[u8], eintraege: Vec<Eintrag>) -> Sicherheit {
+            Sicherheit {
+                besitzer: Some(besitzer.to_vec()),
+                geschuetzt: false,
+                eintraege: Some(eintraege),
+            }
+        }
+
+        fn gut_fuer(besitzer: &[u8]) -> Sicherheit {
+            s(
+                besitzer,
+                vec![
+                    erlaubt(&NUTZER_SID, FA, 0),
+                    erlaubt(&SID_SYSTEM, FA, 0),
+                    erlaubt(&SID_ADMINISTRATOREN, FA, 0),
+                ],
+            )
+        }
+
+        const ALLE: [Stelle; 3] = [Stelle::Datei, Stelle::Ordner, Stelle::Eltern];
+
+        #[test]
+        fn die_regel_an_einer_stelle() {
+            let e = NUTZER_SID.as_slice();
+            // owner: the own user, SYSTEM and the administrators everywhere; TrustedInstaller only for a parent (decision A1)
+            for st in ALLE {
+                for b in [e, SID_SYSTEM.as_slice(), SID_ADMINISTRATOREN.as_slice()] {
+                    assert!(sicher(&gut_fuer(b), st, e), "{st:?}");
+                }
+                assert!(!sicher(&gut_fuer(&USERS), st, e), "foreign owner {st:?}");
+                assert_eq!(
+                    sicher(&gut_fuer(&SID_TRUSTED_INSTALLER), st, e),
+                    st == Stelle::Eltern,
+                    "TrustedInstaller {st:?}"
+                );
+                // no owner, a null list, an entry of another type
+                let mut ohne = gut_fuer(e);
+                ohne.besitzer = None;
+                assert!(!sicher(&ohne, st, e), "no owner {st:?}");
+                let mut null = gut_fuer(e);
+                null.eintraege = None;
+                assert!(!sicher(&null, st, e), "null list {st:?}");
+                let mut fremd = gut_fuer(e);
+                fremd.eintraege.as_mut().expect("list").push(Eintrag {
+                    typ: 5,
+                    flags: 0,
+                    maske: 0,
+                    sid: None,
+                });
+                assert!(!sicher(&fremd, st, e), "object entry {st:?}");
+                // reading for others, OWNER RIGHTS, a deny entry and an inherit-only entry change nothing
+                for extra in [
+                    erlaubt(&USERS, RX, 0),
+                    erlaubt(&JEDER, FILE_GENERIC_READ, 0),
+                    erlaubt(&SID_BESITZERRECHTE, FA, 0),
+                    Eintrag {
+                        typ: ACCESS_DENIED_ACE_TYPE,
+                        flags: 0,
+                        maske: FA,
+                        sid: Some(USERS.to_vec()),
+                    },
+                    erlaubt(&ANGEMELDET, M, INHERIT_ONLY_ACE | 0x3),
+                ] {
+                    let mut l = gut_fuer(e);
+                    l.eintraege.as_mut().expect("list").push(extra);
+                    assert!(sicher(&l, st, e), "{st:?}");
+                }
+                // every right that changes is refused for others; adding counts for the file and its folder, not for a parent
+                for recht in [
+                    FILE_DELETE_CHILD,
+                    DELETE,
+                    WRITE_DAC,
+                    WRITE_OWNER,
+                    GENERIC_ALL,
+                    M,
+                    FA,
+                ] {
+                    let mut l = gut_fuer(e);
+                    l.eintraege
+                        .as_mut()
+                        .expect("list")
+                        .push(erlaubt(&ANGEMELDET, recht, 0));
+                    assert!(!sicher(&l, st, e), "{st:?} {recht:#x}");
+                }
+                for recht in [
+                    FILE_ADD_FILE,
+                    FILE_ADD_SUBDIRECTORY,
+                    FILE_WRITE_ATTRIBUTES,
+                    GENERIC_WRITE,
+                ] {
+                    let mut l = gut_fuer(e);
+                    l.eintraege
+                        .as_mut()
+                        .expect("list")
+                        .push(erlaubt(&ANGEMELDET, recht, 0));
+                    assert_eq!(sicher(&l, st, e), st == Stelle::Eltern, "{st:?} {recht:#x}");
+                }
+                // TrustedInstaller in an entry is another account
+                let mut l = gut_fuer(e);
+                l.eintraege
+                    .as_mut()
+                    .expect("list")
+                    .push(erlaubt(&SID_TRUSTED_INSTALLER, FA, 0));
+                assert!(!sicher(&l, st, e), "TrustedInstaller entry {st:?}");
+            }
+        }
+
+        /// The SIDs of the rule in their binary form are the SIDs the system names.
+        #[test]
+        fn die_sids_der_regel() {
+            for (text, sid) in [
+                ("S-1-5-32-544", SID_ADMINISTRATOREN.as_slice()),
+                ("S-1-3-4", SID_BESITZERRECHTE.as_slice()),
+                (
+                    "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+                    SID_TRUSTED_INSTALLER.as_slice(),
+                ),
+            ] {
+                assert_eq!(
+                    super::super::sid_text(sid.as_ptr().cast()).expect("text of the SID"),
+                    text
+                );
+            }
+        }
+
+        /// A folder of the test below `TEMP` with the own user as owner and the list of the own user alone; reset and removed on drop.
+        struct Probe(PathBuf);
+
+        impl Probe {
+            fn neu(name: &str) -> Self {
+                let p = std::env::temp_dir().join(format!("di1a-{}-{name}", std::process::id()));
+                zuruecksetzen(&p);
+                let _ = fs::remove_dir_all(&p);
+                super::super::ordner_anlegen_eigen(&p).expect("folder of the own user");
+                Self(p)
+            }
+
+            fn ordner(&self, rel: &str) -> PathBuf {
+                let o = self.0.join(rel);
+                fs::create_dir_all(&o).expect("folder");
+                o
+            }
+
+            fn datei(ordner: &Path) -> PathBuf {
+                let d = ordner.join("start.json");
+                super::super::datei_anlegen_eigen(&d, b"{}").expect("file");
+                d
+            }
+        }
+
+        impl Drop for Probe {
+            fn drop(&mut self) {
+                zuruecksetzen(&self.0);
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        fn zuruecksetzen(p: &Path) {
+            let _ = Command::new("icacls")
+                .arg(p)
+                .args(["/reset", "/t", "/c", "/q", "/l"])
+                .output();
+        }
+
+        fn icacls(p: &Path, a: &[&str]) {
+            let ok = Command::new("icacls")
+                .arg(p)
+                .args(a)
+                .output()
+                .is_ok_and(|x| x.status.success());
+            assert!(ok, "icacls {a:?}");
+        }
+
+        fn junction(link: &Path, ziel: &Path) {
+            let aus = Command::new("cmd")
+                .args([OsStr::new("/c"), OsStr::new("mklink"), OsStr::new("/J")])
+                .arg(link)
+                .arg(ziel)
+                .output();
+            // the failure names the call and what `mklink` said (Block S 12.12.2026: one call failed in the test process, the same calls
+            // outside it all succeeded)
+            assert!(
+                aus.as_ref().is_ok_and(|x| x.status.success()),
+                "mklink /J {} {}: {:?}",
+                link.display(),
+                ziel.display(),
+                aus.map(|x| (
+                    x.status.code(),
+                    String::from_utf8_lossy(&x.stdout).into_owned(),
+                    String::from_utf8_lossy(&x.stderr).into_owned()
+                ))
+            );
+        }
+
+        fn code(r: Result<Offen, StartFehler>) -> i32 {
+            r.map_or_else(|f| f.code, |_| 0)
+        }
+
+        fn text(r: Result<Offen, StartFehler>) -> String {
+            r.map_or_else(|f| f.text, |_| String::new())
+        }
+
+        #[test]
+        fn fremde_oder_offene_startdatei_ist_unsicher() {
+            let w = Probe::neu("fremd");
+            let d = Probe::datei(&w.0);
+            assert_eq!(code(oeffnen(&d)), 0);
+            // the administrators as owner stand for root (set by the elevated account); Users may read (the counterpart of 0644)
+            icacls(&d, &["/setowner", "*S-1-5-32-544"]);
+            icacls(&d, &["/grant", "*S-1-5-32-545:(R)"]);
+            assert_eq!(code(oeffnen(&d)), 0, "owner administrators, Users (R)");
+            // others may write: Users (W), Users (M), Everyone (F); and an unprotected list that inherits nothing that writes
+            for grant in ["*S-1-5-32-545:(W)", "*S-1-5-32-545:(M)", "*S-1-1-0:(F)"] {
+                fs::remove_file(&d).expect("remove");
+                let d = Probe::datei(&w.0);
+                icacls(&d, &["/grant", grant]);
+                assert_eq!(
+                    text(oeffnen(&d)),
+                    format!("Startdatei unsicher: {DATEI_OFFEN}"),
+                    "file {grant}"
+                );
+            }
+            fs::remove_file(&d).expect("remove");
+            let d = Probe::datei(&w.0);
+            icacls(&d, &["/inheritance:e"]);
+            assert_eq!(code(oeffnen(&d)), 0, "inherits the list of the own user");
+            // the folder: others may change it, or the folder only inherits that
+            for (grant, gut) in [
+                ("*S-1-5-32-545:(W)", false),
+                ("*S-1-5-32-545:(M)", false),
+                ("*S-1-1-0:(F)", false),
+                ("*S-1-5-11:(DE)", false),
+                ("*S-1-5-32-545:(RX)", true),
+                ("*S-1-5-32-545:(OI)(CI)(IO)(M)", true),
+            ] {
+                let o = Probe::neu("fremd-ordner");
+                let d = Probe::datei(&o.0);
+                icacls(&o.0, &["/grant", grant]);
+                let r = oeffnen(&d);
+                if gut {
+                    assert!(r.is_ok(), "folder {grant}");
+                } else {
+                    assert_eq!(
+                        text(r),
+                        format!("Startdatei unsicher: {ORDNER_OFFEN}"),
+                        "folder {grant}"
+                    );
+                }
+            }
+            // a folder of another owner (Users stand for another account), TrustedInstaller is no owner of the own folder
+            for besitzer in [
+                "*S-1-5-32-545",
+                "*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+            ] {
+                let o = Probe::neu("besitzer");
+                let d = Probe::datei(&o.0);
+                icacls(&o.0, &["/setowner", besitzer]);
+                assert_eq!(code(oeffnen(&d)), CODE, "{besitzer}");
+                icacls(&o.0, &["/setowner", "*S-1-5-32-544"]);
+                assert_eq!(code(oeffnen(&d)), 0, "administrators");
+            }
+        }
+
+        #[test]
+        fn verweis_als_datei_oder_ordner_ist_unsicher() {
+            let w = Probe::neu("verweis");
+            let echt = w.ordner("echt");
+            let d = Probe::datei(&echt);
+            let name = echt.join("verweis.json");
+            symlink_file(&d, &name).expect("link (needs the privilege to make links)");
+            assert_eq!(text(oeffnen(&name)), "Startdatei unsicher: Verweis");
+            let ov = w.0.join("ov");
+            symlink_dir(&echt, &ov).expect("link");
+            assert_eq!(
+                text(oeffnen(&ov.join("start.json"))),
+                "Startdatei unsicher: Verweis"
+            );
+            let oj = w.0.join("oj");
+            junction(&oj, &echt);
+            assert_eq!(
+                text(oeffnen(&oj.join("start.json"))),
+                "Startdatei unsicher: Verweis",
+                "junction"
+            );
+            // a link or junction further up: the folder opens, the parents refuse it
+            let tief = w.ordner(r"echt\unten");
+            Probe::datei(&tief);
+            for oben in [&ov, &oj] {
+                let o = oeffnen(&oben.join("unten").join("start.json")).expect("own folder");
+                assert_eq!(art(&o.eltern_pruefen().expect_err("parent")).0, CODE);
+            }
+            // a folder link or junction at the place of the file is a link too (`ELOOP` under Unix)
+            symlink_dir(&tief, echt.join("dl.json")).expect("link");
+            junction(&echt.join("dj.json"), &tief);
+            for n in ["dl.json", "dj.json"] {
+                assert_eq!(
+                    text(oeffnen(&echt.join(n))),
+                    "Startdatei unsicher: Verweis",
+                    "{n}"
+                );
+            }
+            // an `AF_UNIX` entry, a folder, a data stream and a device name are no regular file
+            let sock = echt.join("sock.json");
+            let hoerer = UnixListener::binden(&sock).expect("bind");
+            assert_eq!(
+                text(oeffnen(&sock)),
+                format!("Startdatei unsicher: {KEINE_DATEI}")
+            );
+            drop(hoerer);
+            for n in ["unten", "start.json:x", "CON", "start.json."] {
+                assert_eq!(
+                    text(oeffnen(&echt.join(n))),
+                    format!("Startdatei unsicher: {KEINE_DATEI}"),
+                    "{n}"
+                );
+            }
+            // missing stays "nicht lesbar"
+            for p in [
+                echt.join("fehlt.json"),
+                w.0.join("fehlt").join("start.json"),
+                PathBuf::from(r"C:\"),
+                d.join("start.json"),
+            ] {
+                assert_eq!(code(oeffnen(&p)), 2, "{}", p.display());
+            }
+            // a missing file in a held folder is `NotFound` (`STATUS_OBJECT_NAME_NOT_FOUND`), not another error
+            assert_eq!(
+                text(oeffnen(&echt.join("fehlt.json"))),
+                "Startdatei nicht lesbar: entity not found"
+            );
+            // a part ..
+            assert_eq!(
+                text(oeffnen(&echt.join("unten").join("..").join("start.json"))),
+                "Startdatei unsicher: Pfad mit .."
+            );
+        }
+
+        /// The own user for `icacls`, as `*S-1-…`.
+        fn ich() -> String {
+            let sid = eigene_sid().expect("own SID");
+            format!(
+                "*{}",
+                super::super::sid_text(sid.as_ptr().cast()).expect("text of the SID")
+            )
+        }
+
+        #[test]
+        fn verweigerte_rechte_sind_nicht_lesbar_oder_unsicher() {
+            let w = Probe::neu("verweigert");
+            let gut = w.ordner(r"a\b");
+            let d = Probe::datei(&gut);
+            icacls(&gut, &["/inheritance:d"]);
+            let ich = ich();
+            // the own user may not read the file: not readable, and the text names the refusal
+            icacls(&d, &["/deny", &format!("{ich}:(R)")]);
+            assert_eq!(
+                text(oeffnen(&d)),
+                "Startdatei nicht lesbar: permission denied"
+            );
+            // `icacls /deny` also takes the denied rights out of the allowing entry, and `/remove:d` does not give them back (measured
+            // in the VM 12.12.2026: the list was `(W,D,WDAC,the maintainers,X,DC)` afterwards): the parent case uses a new file
+            fs::remove_file(&d).expect("remove");
+            let d = Probe::datei(&gut);
+            assert_eq!(code(oeffnen(&d)), 0, "new file");
+            // a parent that the service cannot open is not safe (decision C1, literally; the owner keeps `READ_CONTROL`, so the entry
+            // denies `SYNCHRONIZE`, which the second open of a parent asks for). The second open has no backup intent, so this holds
+            // with `SeBackupPrivilege` enabled as well (an elevated session over ssh); `eltern_ohne_sicherungsrecht_nach_c1` checks
+            // the same without it
+            let mitte = w.0.join("a");
+            icacls(&mitte, &["/deny", &format!("{ich}:(S)")]);
+            assert_eq!(
+                oeffnen(&d)
+                    .expect("file and folder are safe")
+                    .eltern_pruefen()
+                    .map_err(|f| f.text),
+                Err(format!("Startdatei unsicher: {ELTERN}"))
+            );
+            icacls(&mitte, &["/remove:d", &ich]);
+            assert!(oeffnen(&d).expect("open").eltern_pruefen().is_ok());
+        }
+
+        #[link(name = "advapi32")]
+        unsafe extern "system" {
+            fn ImpersonateSelf(stufe: i32) -> i32;
+            fn RevertToSelf() -> i32;
+            fn OpenThreadToken(
+                faden: *mut std::ffi::c_void,
+                zugriff: u32,
+                als_prozess: i32,
+                token: *mut *mut std::ffi::c_void,
+            ) -> i32;
+            fn LookupPrivilegeValueW(system: *const u16, name: *const u16, luid: *mut Luid) -> i32;
+            fn AdjustTokenPrivileges(
+                token: *mut std::ffi::c_void,
+                alle_aus: i32,
+                neu: *const EinRecht,
+                laenge: u32,
+                vorher: *mut std::ffi::c_void,
+                vorher_laenge: *mut u32,
+            ) -> i32;
+        }
+
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThread() -> *mut std::ffi::c_void;
+        }
+
+        /// `LUID`.
+        #[repr(C)]
+        struct Luid {
+            tief: u32,
+            hoch: i32,
+        }
+
+        /// `TOKEN_PRIVILEGES` with one `LUID_AND_ATTRIBUTES` (16 bytes).
+        #[repr(C)]
+        struct EinRecht {
+            anzahl: u32,
+            luid: Luid,
+            attribute: u32,
+        }
+
+        const TOKEN_ADJUST_PRIVILEGES: u32 = 0x0020;
+        const ERROR_NOT_ALL_ASSIGNED: i32 = 1300;
+
+        /// This thread impersonates the token of its process with `SeBackupPrivilege` turned off; the drop ends the impersonation
+        /// (`RevertToSelf`), also when the test panics.
+        struct OhneSicherungsrecht;
+
+        impl OhneSicherungsrecht {
+            fn an() -> Self {
+                // SAFETY: no pointer; the token of the process becomes the token of this thread until `RevertToSelf` in `drop`.
+                let ok = unsafe { ImpersonateSelf(super::super::SECURITY_IMPERSONATION) };
+                assert_ne!(
+                    ok,
+                    0,
+                    "ImpersonateSelf: {}",
+                    std::io::Error::last_os_error()
+                );
+                let wache = Self;
+                let mut token: *mut std::ffi::c_void = std::ptr::null_mut();
+                // SAFETY: the pseudo handle of this thread; `token` receives a new handle that is closed below.
+                let ok = unsafe {
+                    OpenThreadToken(
+                        GetCurrentThread(),
+                        TOKEN_ADJUST_PRIVILEGES | super::super::TOKEN_QUERY,
+                        1,
+                        &raw mut token,
+                    )
+                };
+                assert_ne!(
+                    ok,
+                    0,
+                    "OpenThreadToken: {}",
+                    std::io::Error::last_os_error()
+                );
+                let name: Vec<u16> = "SeBackupPrivilege".encode_utf16().chain([0]).collect();
+                let mut luid = Luid { tief: 0, hoch: 0 };
+                // SAFETY: `name` ends with a NUL and lives through the call; `luid` is a `LUID` to write.
+                let gefunden = unsafe {
+                    LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), &raw mut luid)
+                };
+                let neu = EinRecht {
+                    anzahl: 1,
+                    luid,
+                    attribute: 0,
+                };
+                // SAFETY: `token` is valid with `TOKEN_ADJUST_PRIVILEGES`; `neu` is one `TOKEN_PRIVILEGES` entry with the
+                // attribute 0 (turned off) and lives through the call; no previous state is asked for (null, length 0).
+                let gesetzt = gefunden != 0
+                    && unsafe {
+                        AdjustTokenPrivileges(
+                            token,
+                            0,
+                            &raw const neu,
+                            0,
+                            std::ptr::null_mut(),
+                            std::ptr::null_mut(),
+                        )
+                    } != 0;
+                let fehler = std::io::Error::last_os_error();
+                // SAFETY: `token` came from `OpenThreadToken` and is closed once.
+                unsafe { super::super::CloseHandle(token) };
+                // `ERROR_NOT_ALL_ASSIGNED`: the token has no such privilege, so it is off anyway
+                assert!(
+                    gesetzt && matches!(fehler.raw_os_error(), Some(0 | ERROR_NOT_ALL_ASSIGNED)),
+                    "SeBackupPrivilege off: {fehler}"
+                );
+                wache
+            }
+        }
+
+        impl Drop for OhneSicherungsrecht {
+            fn drop(&mut self) {
+                // SAFETY: no pointer; ends the impersonation of this thread that `an` began.
+                unsafe { RevertToSelf() };
+            }
+        }
+
+        #[test]
+        fn eltern_ohne_sicherungsrecht_nach_c1() {
+            // C1 literally in every account: this thread turns `SeBackupPrivilege` off, and a parent that denies `SYNCHRONIZE` to the
+            // own user is not safe, as with the privilege on (`verweigerte_rechte_sind_nicht_lesbar_oder_unsicher`)
+            let w = Probe::neu("ohne-sicherung");
+            let gut = w.ordner(r"a\b");
+            let d = Probe::datei(&gut);
+            icacls(&gut, &["/inheritance:d"]);
+            let mitte = w.0.join("a");
+            let ich = ich();
+            icacls(&mitte, &["/deny", &format!("{ich}:(S)")]);
+            {
+                let _ohne = OhneSicherungsrecht::an();
+                assert_eq!(
+                    oeffnen(&d)
+                        .expect("file and folder are safe")
+                        .eltern_pruefen()
+                        .map_err(|f| f.text),
+                    Err(format!("Startdatei unsicher: {ELTERN}"))
+                );
+            }
+            icacls(&mitte, &["/remove:d", &ich]);
+            assert!(oeffnen(&d).expect("open").eltern_pruefen().is_ok());
+        }
+
+        #[test]
+        fn der_ordner_ohne_recht_zum_auflisten_ist_nicht_lesbar() {
+            // the second open of the folder asks for `FILE_LIST_DIRECTORY` without backup intent: the list of the folder decides, also
+            // with `SeBackupPrivilege` enabled
+            let w = Probe::neu("auflisten");
+            let o = w.ordner("o");
+            let d = Probe::datei(&o);
+            icacls(&o, &["/deny", &format!("{}:(RD)", ich())]);
+            assert_eq!(
+                text(oeffnen(&d)),
+                "Startdatei nicht lesbar: permission denied"
+            );
+        }
+
+        #[test]
+        fn eine_datei_ist_kein_elternordner() {
+            // a parent must be a folder: a file with a safe list is not a safe parent
+            let w = Probe::neu("eltern-datei");
+            let d = Probe::datei(&w.0);
+            let eigen = eigene_sid().expect("own SID");
+            assert!(
+                sicherheit_lesen(&File::open(&d).expect("open")).is_ok_and(|s| sicher(
+                    &s,
+                    Stelle::Eltern,
+                    &eigen
+                ))
+            );
+            assert!(!eltern_sicher(&d, &eigen));
+            assert!(
+                eltern_sicher(&w.0, &eigen),
+                "the own folder is a safe parent"
+            );
+        }
+
+        #[test]
+        fn nur_ein_pfad_mit_laufwerk_und_wurzel_gilt() {
+            // a drive without a root names the current folder of that drive, whose literal parents are not its parents
+            for p in [r"C:x\start.json", "C:start.json"] {
+                assert_eq!(
+                    art(&absolut(Path::new(p)).expect_err("no root")),
+                    (2, "Startdatei nicht lesbar: invalid input parameter"),
+                    "{p}"
+                );
+                assert_eq!(code(oeffnen(Path::new(p))), 2, "{p}");
+            }
+            let relativ = absolut(Path::new(r"a\start.json")).expect("relative");
+            assert!(relativ.has_root(), "{}", relativ.display());
+            assert!(
+                matches!(relativ.components().next(), Some(Component::Prefix(_))),
+                "{}",
+                relativ.display()
+            );
+            for p in [r"C:\a\start.json", r"\\?\C:\a\start.json"] {
+                assert_eq!(absolut(Path::new(p)).expect("absolute"), PathBuf::from(p));
+            }
+        }
+
+        #[test]
+        fn tausch_nach_der_pruefung_liest_die_gepruefte_datei() {
+            let w = Probe::neu("tausch");
+            let d = Probe::datei(&w.0);
+            let mut o = oeffnen(&d).expect("open");
+            // the file at the path is replaced after the check: the service reads the checked file
+            let neu = w.0.join("neu.json");
+            super::super::datei_anlegen_eigen(&neu, b"GETAUSCHT").expect("file");
+            fs::rename(&neu, &d).expect("rename over the open file");
+            let mut roh = Vec::new();
+            o.datei.read_to_end(&mut roh).expect("read");
+            assert_eq!(roh, b"{}");
+            // the held folder cannot be renamed
+            let o2 = w.ordner("o2");
+            let d2 = Probe::datei(&o2);
+            let gehalten = oeffnen(&d2).expect("open");
+            assert!(fs::rename(&o2, w.0.join("o2-weg")).is_err(), "held folder");
+            drop(gehalten);
+            // a folder replaced between the open and the comparison is seen as a swap
+            let alt = OpenOptions::new()
+                .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+                .share_mode(TEILEN)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(&o2)
+                .expect("folder");
+            let info = info_von(&OwnedHandle::from(alt)).expect("info");
+            fs::rename(&o2, w.0.join("o2-alt")).expect("rename");
+            w.ordner("o2");
+            assert_eq!(art(&ordner_gleich(&o2, &info).expect_err("swap")).0, CODE);
+            assert!(ordner_gleich(&w.0.join("o2-alt"), &info).is_ok());
+        }
+
+        #[test]
+        fn eltern_zaehlen_mit_der_regel_der_eltern() {
+            let w = Probe::neu("eltern");
+            let gut = w.ordner(r"a\b");
+            let d = Probe::datei(&gut);
+            let o = oeffnen(&d).expect("open");
+            o.eltern_pruefen()
+                .expect("the parents of TEMP and the own tree are safe");
+            drop(o);
+            // icacls carries an inheritable entry of the parent down to the existing own folder; the own folder keeps its list as is,
+            // so that only the parent changes below
+            icacls(&gut, &["/inheritance:d"]);
+            let mitte = w.0.join("a");
+            // others may add below a parent (the counterpart of the sticky bit), but not delete, change the list or the owner
+            for (grant, gut) in [
+                ("*S-1-5-11:(AD,WD)", true),
+                ("*S-1-5-11:(OI)(CI)(IO)(M)", true),
+                ("*S-1-5-11:(DC)", false),
+                ("*S-1-5-11:(DE)", false),
+                ("*S-1-5-11:(WDAC)", false),
+                ("*S-1-5-11:(the maintainers)", false),
+                ("*S-1-5-11:(M)", false),
+                ("*S-1-1-0:(F)", false),
+            ] {
+                icacls(&mitte, &["/grant", grant]);
+                let r = oeffnen(&d).expect("file and folder are safe");
+                assert_eq!(
+                    r.eltern_pruefen().map_err(|f| f.text),
+                    if gut {
+                        Ok(())
+                    } else {
+                        Err(format!("Startdatei unsicher: {ELTERN}"))
+                    },
+                    "parent {grant}"
+                );
+                drop(r);
+                icacls(
+                    &mitte,
+                    &["/remove:g", grant.split(':').next().expect("sid")],
+                );
+            }
+            // a parent of TrustedInstaller is safe (decision A1), one of another account is not
+            icacls(
+                &mitte,
+                &[
+                    "/setowner",
+                    "*S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464",
+                ],
+            );
+            assert!(
+                oeffnen(&d).expect("open").eltern_pruefen().is_ok(),
+                "TrustedInstaller"
+            );
+            icacls(&mitte, &["/setowner", "*S-1-5-32-545"]);
+            assert_eq!(
+                art(&oeffnen(&d)
+                    .expect("open")
+                    .eltern_pruefen()
+                    .expect_err("owner"))
+                .0,
+                CODE
+            );
+            icacls(&mitte, &["/setowner", "*S-1-5-32-544"]);
+        }
+
+        /// `DI1a` point 4 under Windows: the parents count without the test mode only; file and folder always, before the content.
+        #[test]
+        fn eltern_zaehlen_nur_ohne_pruefmodus() {
+            let w = Probe::neu("pruefmodus");
+            let unten = w.ordner("unten");
+            let d = unten.join("start.json");
+            let gut = serde_json::json!({
+                "socket": {"ordner": "/tmp/x"},
+                "betrachter": {"person": "anna", "raum": "raum-nord", "ansicht": "fenster"},
+                "kind": {"argv": ["/bin/echo", "a"], "env": {"TERM": "xterm"}},
+                "groesse": [40, 10],
+                "anfang": {"personen": {"anna": {"art": "mensch", "rolle": "nutzer"}},
+                           "sitzungen": [{"id": "s-alpha", "kundenraum": "raum-nord", "person": "anna"}]}
+            });
+            let mut pm = gut.clone();
+            pm["pruefmodus"] = serde_json::json!(true);
+            for (inhalt, ok) in [(gut, false), (pm, true)] {
+                let _ = fs::remove_file(&d);
+                super::super::datei_anlegen_eigen(&d, inhalt.to_string().as_bytes()).expect("file");
+                icacls(&w.0, &["/grant", "*S-1-5-11:(M)"]);
+                let r = startdatei_lesen(&d);
+                icacls(&w.0, &["/remove:g", "*S-1-5-11"]);
+                assert_eq!(r.is_ok(), ok, "{:?}", r.as_ref().err());
+                if !ok {
+                    assert_eq!(r.err().map(|f| f.code), Some(CODE));
+                }
+                assert!(startdatei_lesen(&d).is_ok(), "safe parents");
+            }
+            // a file that others may write is refused before the content counts, also in the test mode and also when it is no JSON
+            icacls(&d, &["/grant", "*S-1-5-32-545:(M)"]);
+            assert_eq!(startdatei_lesen(&d).err().map(|f| f.code), Some(CODE));
+            icacls(&d, &["/remove:g", "*S-1-5-32-545"]);
+            fs::remove_file(&d).expect("remove");
+            super::super::datei_anlegen_eigen(&d, b"{").expect("file");
+            assert_eq!(startdatei_lesen(&d).err().map(|f| f.code), Some(2));
+            icacls(&d, &["/grant", "*S-1-5-32-545:(M)"]);
+            assert_eq!(startdatei_lesen(&d).err().map(|f| f.code), Some(CODE));
+        }
+
+        /// W-S1: owner and list of the roots the start file of a run may lie below, measured and judged by the rule (printed with
+        /// `GEMESSEN`). `C:\` and `%ProgramData%` are safe parents; `C:\t` is safe only with the protected list that `lauf.ps1` sets.
+        #[test]
+        #[ignore = "W-S1, run in the VM block with --ignored"]
+        #[allow(clippy::print_stderr)]
+        fn w_s1_eltern_des_systems() {
+            let eigen = eigene_sid().expect("own SID");
+            let mut orte = vec![
+                PathBuf::from(r"C:\"),
+                PathBuf::from(
+                    std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into()),
+                ),
+            ];
+            orte.extend(std::env::temp_dir().ancestors().map(Path::to_path_buf));
+            orte.push(PathBuf::from(r"C:\t"));
+            for p in &orte {
+                let sddl = Command::new("powershell")
+                    .args(["-NoProfile", "-Command"])
+                    .arg(format!("(Get-Acl -LiteralPath '{}').Sddl", p.display()))
+                    .output()
+                    .map(|x| String::from_utf8_lossy(&x.stdout).trim().to_owned())
+                    .unwrap_or_default();
+                eprintln!(
+                    "GEMESSEN w_s1 {} eltern_sicher={} sddl={sddl}",
+                    p.display(),
+                    eltern_sicher(p, &eigen)
+                );
+            }
+            assert!(eltern_sicher(Path::new(r"C:\"), &eigen), r"C:\");
+            assert!(eltern_sicher(&orte[1], &eigen), "ProgramData");
+            for p in std::env::temp_dir().ancestors().skip(1) {
+                assert!(eltern_sicher(p, &eigen), "{}", p.display());
+            }
+        }
+    }
+}
+
+pub(crate) use startdatei_eigner::startdatei_lesen;
+
+// ---- The conversations under Windows (contract `dienst`, DI-E4 and Nachtrag "Gespräche unter Windows") -------------------------
+
+/// DI-E4 under Windows: removes `<wurzel>\<name>` for every name, all below one held handle of `wurzel`. A missing folder or entry is
+/// no error. See [`gespraeche::entfernen`].
+///
+/// # Errors
+/// The reasons of DI-E4 point 5: `gespraeche_unsicher`, `oeffnen` or `rest`.
+pub(crate) fn gespraeche_entfernen(wurzel: &str, namen: &[String]) -> Result<(), &'static str> {
+    gespraeche::entfernen(Path::new(wurzel), namen)
+}
+
+/// OPEN 33 under Windows (Nachtrag "Gespräche unter Windows", point 3): with `lauf.gespraeche` set, the service reads `gespraeche` of
+/// `lauf.json` once at its start and wants the value of the start file, that of `lauf.json` and the folder of F1
+/// (`<LocalAppData>\agent-workbench\gespraeche`) to be the same folder. Without the key nothing is read, as before.
+///
+/// # Errors
+/// Exit code 2 with a fixed line without a path, before the socket.
+pub(crate) fn gespraeche_ort_pruefen(
+    cfg: &crate::startdatei::Startdatei,
+) -> Result<(), StartFehler> {
+    let Some(lauf) = cfg.lauf.as_ref() else {
+        return Ok(());
+    };
+    let Some(wert) = lauf.gespraeche.as_deref() else {
+        return Ok(());
+    };
+    let pruefmodus = cfg.pruefmodus;
+    let f1 = winsys::lokale_appdaten()
+        .map(|p| p.join(gespraeche::F1))
+        .map_err(|_| gespraeche::zeile(gespraeche::F1_FEHLT))?;
+    let laufkonfig = if pruefmodus {
+        lauf.laufkonfig.as_deref()
+    } else {
+        None
+    };
+    let roh = match laufkonfig {
+        Some(datei) => gespraeche::pruefdatei_lesen(Path::new(datei)),
+        None => gespraeche::laufkonfig_lesen(),
+    }
+    .map_err(gespraeche::zeile)?;
+    gespraeche::ort_urteil(wert, &roh, &f1).map_err(gespraeche::zeile)
+}
+
+mod gespraeche {
+    use std::fs::{File, OpenOptions};
+    use std::io::{self, Read};
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::OwnedHandle;
+    use std::path::{Path, PathBuf};
+
+    use super::l9::{FILE_DIRECTORY_FILE, FILE_OPEN, info_von, nt_oeffnen};
+    use super::{
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_LIST_DIRECTORY,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE, Ordner, READ_CONTROL, SYNCHRONIZE,
+        eigene_sid, liste_nur_eigen, sicherheit_lesen,
+    };
+    use crate::fehler::StartFehler;
+
+    const FILE_TRAVERSE: u32 = 0x0020;
+    /// The folder of F1 below `<LocalAppData>` (contract `start`, step 3, Fortschreibung 01.12.2026).
+    pub(super) const F1: &str = r"agent-workbench\gespraeche";
+    /// The folder of the person under `%ProgramData%` and the file in it, as `lauf` reads it (contract `start`, step 3; the constant
+    /// `ORDNER_WINDOWS` of `crates/lauf/src/konfig_form.rs`, which this crate does not depend on).
+    const EBENE: &str = "agent-workbench";
+    const PERSONEN: &str = r"agent-workbench\lauf";
+    const DATEI: &str = "lauf.json";
+    /// The bound of `lauf.json`, the same as in `lauf` (65 536 bytes).
+    pub(super) const LAUFKONFIG_MAX: u64 = 65_536;
+
+    pub(super) const F1_FEHLT: &str = "Ort der Gespraeche nicht bestimmbar";
+    pub(super) const FEHLT: &str = "lauf.json fehlt";
+    pub(super) const UNSICHER: &str = "lauf.json nicht lesbar oder unsicher";
+    pub(super) const ZU_GROSS: &str = "lauf.json zu gross";
+    pub(super) const KAPUTT: &str = "lauf.json kein JSON-Objekt";
+    pub(super) const OHNE: &str = "lauf.json ohne gespraeche";
+    pub(super) const ABWEICHEND: &str = "Ort der Gespraeche weicht ab";
+
+    /// The line of exit code 2: the fixed reason, never a path.
+    pub(super) fn zeile(grund: &'static str) -> StartFehler {
+        StartFehler::neu(2, &format!("lauf.gespraeche: {grund}"))
+    }
+
+    /// The bytes of `datei`, read up to one byte over [`LAUFKONFIG_MAX`]: more than that is [`ZU_GROSS`].
+    fn begrenzt(datei: File) -> Result<Vec<u8>, &'static str> {
+        let mut roh = Vec::new();
+        datei
+            .take(LAUFKONFIG_MAX + 1)
+            .read_to_end(&mut roh)
+            .map_err(|_| UNSICHER)?;
+        if u64::try_from(roh.len()).unwrap_or(u64::MAX) > LAUFKONFIG_MAX {
+            return Err(ZU_GROSS);
+        }
+        Ok(roh)
+    }
+
+    /// The delivered way, the one of `lauf` in step 3: the level `%ProgramData%\agent-workbench` (`winsys::eltern_oeffnen`), the folder
+    /// of the person and `lauf.json` (`winsys::verwaltet_oeffnen`, the own SID reads), each held until the file is read.
+    pub(super) fn laufkonfig_lesen() -> Result<Vec<u8>, &'static str> {
+        let fehler = |f: winsys::Fehler| {
+            if f == winsys::Fehler::Fehlt {
+                FEHLT
+            } else {
+                UNSICHER
+            }
+        };
+        let basis = winsys::programmdaten().map_err(|_| UNSICHER)?;
+        let sid = winsys::eigene_sid().map_err(|_| UNSICHER)?;
+        let _ebene = winsys::eltern_oeffnen(&basis.join(EBENE)).map_err(fehler)?;
+        let ordner: PathBuf = basis.join(PERSONEN).join(sid.text());
+        let _person =
+            winsys::verwaltet_oeffnen(&ordner, winsys::Art::Ordner, &sid).map_err(fehler)?;
+        let datei = winsys::verwaltet_oeffnen(&ordner.join(DATEI), winsys::Art::Datei, &sid)
+            .map_err(fehler)?;
+        begrenzt(datei)
+    }
+
+    /// The test aid `lauf.laufkonfig` (test mode only): the named file, without the check of owner and list.
+    pub(super) fn pruefdatei_lesen(datei: &Path) -> Result<Vec<u8>, &'static str> {
+        match File::open(datei) {
+            Ok(f) => begrenzt(f),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Err(FEHLT),
+            Err(_) => Err(UNSICHER),
+        }
+    }
+
+    /// The rule of OPEN 33: `wert` (the start file, a path `/...` on the drive of the process) and `gespraeche` of `roh` (`lauf.json`)
+    /// name the folder `f1`, compared by the upper-case table of the system (`winsys::pfad_gleich_ordinal`).
+    pub(super) fn ort_urteil(wert: &str, roh: &[u8], f1: &Path) -> Result<(), &'static str> {
+        let json: serde_json::Value = serde_json::from_slice(roh).map_err(|_| KAPUTT)?;
+        let karte = json.as_object().ok_or(KAPUTT)?;
+        let aus_lauf = karte
+            .get("gespraeche")
+            .and_then(serde_json::Value::as_str)
+            .ok_or(OHNE)?;
+        let f1 = f1.to_str().ok_or(F1_FEHLT)?;
+        let start = std::path::absolute(Path::new(wert)).map_err(|_| ABWEICHEND)?;
+        let start = start.to_str().ok_or(ABWEICHEND)?;
+        if winsys::pfad_gleich_ordinal(aus_lauf, f1) && winsys::pfad_gleich_ordinal(start, f1) {
+            Ok(())
+        } else {
+            Err(ABWEICHEND)
+        }
+    }
+
+    /// The folder `wurzel`, opened once by its path without following a reparse point at its last member and without
+    /// `FILE_SHARE_DELETE`, then again relative to that handle without backup intent (the list decides, never a privilege), and held.
+    /// Owner the own SID and [`liste_nur_eigen`] (the counterpart of 0700; it takes the list of `winsys::eigen_anlegen`: protected, one
+    /// entry `FILE_ALL_ACCESS` of the own SID, `(OI)(CI)`). `None`: a folder of the path is missing.
+    fn halten(wurzel: &Path) -> Result<Option<Ordner>, &'static str> {
+        let erst: OwnedHandle = match OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES | SYNCHRONIZE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(wurzel)
+        {
+            Ok(f) => f.into(),
+            Err(e) if matches!(e.raw_os_error(), Some(2 | 3)) => return Ok(None),
+            Err(_) => return Err("oeffnen"),
+        };
+        let info = info_von(&erst).ok_or("oeffnen")?;
+        if info.reparse() || !info.ordner() {
+            return Err("gespraeche_unsicher");
+        }
+        let zweit = nt_oeffnen(
+            &erst,
+            &[],
+            READ_CONTROL | FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_READ | FILE_SHARE_WRITE,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE,
+            None,
+        )
+        .map_err(|_| "oeffnen")?;
+        let griff = File::from(zweit);
+        let eigen = eigene_sid().map_err(|_| "oeffnen")?;
+        let s = sicherheit_lesen(&griff).map_err(|_| "oeffnen")?;
+        if s.besitzer.as_deref() != Some(eigen.as_slice()) || !liste_nur_eigen(&s, &eigen) {
+            return Err("gespraeche_unsicher");
+        }
+        Ok(Some(Ordner {
+            _griff: griff,
+            pfad: wurzel.to_path_buf(),
+        }))
+    }
+
+    /// DI-E4 points 4 and 5 under Windows: the folder is held by [`halten`]; every name goes through
+    /// `crate::loeschen::sitzung_entfernen` (only `s-<digits>`, a link or a junction removed itself, never followed); afterwards no name
+    /// may have an entry (`symlink_metadata`, only `NotFound` counts as gone). A name that is no single plain name stays `rest` without
+    /// a look.
+    pub(super) fn entfernen(wurzel: &Path, namen: &[String]) -> Result<(), &'static str> {
+        let Some(ordner) = halten(wurzel)? else {
+            return Ok(());
+        };
+        for name in namen {
+            crate::loeschen::sitzung_entfernen(&ordner, name);
+        }
+        let rest = namen.iter().any(|name| {
+            !crate::loeschen::name_gut(name)
+                || !matches!(
+                    std::fs::symlink_metadata(ordner.pfad().join(name)),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound
+                )
+        });
+        if rest { Err("rest") } else { Ok(()) }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::ffi::OsStr;
+        use std::fs;
+        use std::os::windows::fs::{OpenOptionsExt, symlink_dir, symlink_file};
+        use std::path::{Path, PathBuf};
+        use std::process::Command;
+
+        use serde_json::json;
+
+        use super::super::{
+            ACCESS_ALLOWED_ACE_TYPE, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, eigene_sid, liste_nur_eigen,
+            ordner_anlegen, ordner_anlegen_eigen, ordner_oeffnen, sicherheit_lesen,
+        };
+        use super::*;
+
+        fn wegwerf(name: &str) -> PathBuf {
+            let p = std::env::temp_dir().join(format!("wbd-gs-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&p);
+            fs::create_dir_all(&p).expect("folder");
+            p
+        }
+
+        fn befehl(programm: &str, a: &[&OsStr]) -> bool {
+            Command::new(programm)
+                .args(a)
+                .output()
+                .is_ok_and(|x| x.status.success())
+        }
+
+        fn icacls(p: &Path, a: &[&str]) {
+            let mut v: Vec<&OsStr> = vec![p.as_os_str()];
+            v.extend(a.iter().map(OsStr::new));
+            assert!(befehl("icacls", &v), "icacls {a:?}");
+        }
+
+        fn junction(link: &Path, ziel: &Path) {
+            let a = [
+                OsStr::new("/c"),
+                OsStr::new("mklink"),
+                OsStr::new("/J"),
+                link.as_os_str(),
+                ziel.as_os_str(),
+            ];
+            assert!(befehl("cmd", &a), "mklink /J");
+        }
+
+        fn text(p: &Path) -> String {
+            p.to_str().expect("utf8").to_owned()
+        }
+
+        fn namen(n: &[&str]) -> Vec<String> {
+            n.iter().map(|x| (*x).to_owned()).collect()
+        }
+
+        /// A conversation as `lauf` makes it (`winsys::eigen_anlegen`): the folder, `gespraech.json` and `zustand`.
+        fn gespraech_wie_lauf(g: &Path, name: &str) {
+            let s = g.join(name);
+            drop(winsys::eigen_anlegen(&s, winsys::Art::Ordner).expect("folder of lauf"));
+            {
+                use std::io::Write;
+                let mut f = winsys::eigen_anlegen(&s.join("gespraech.json"), winsys::Art::Datei)
+                    .expect("file of lauf");
+                f.write_all(br#"{"fassung":2}"#).expect("write");
+            }
+            drop(winsys::eigen_anlegen(&s.join("zustand"), winsys::Art::Ordner).expect("state"));
+        }
+
+        /// Seam point 7 (V case): the root `gespraeche` and a conversation made by `winsys::eigen_anlegen` are taken. Measured on the
+        /// way: owner and list of such a root are the own SID and one protected entry `FILE_ALL_ACCESS` with `(OI)(CI)`.
+        #[test]
+        fn die_liste_von_eigen_anlegen_wird_angenommen() {
+            let o = wegwerf("naht");
+            let g = o.join("gespraeche");
+            drop(winsys::eigen_anlegen(&g, winsys::Art::Ordner).expect("root of lauf"));
+            let griff = OpenOptions::new()
+                .access_mode(READ_CONTROL)
+                .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(&g)
+                .expect("open");
+            let s = sicherheit_lesen(&griff).expect("list");
+            drop(griff);
+            let eigen = eigene_sid().expect("sid");
+            assert_eq!(
+                s.besitzer.as_deref(),
+                Some(eigen.as_slice()),
+                "owner the own SID"
+            );
+            assert!(s.geschuetzt, "protected");
+            let l = s.eintraege.expect("a list");
+            assert_eq!(l.len(), 1, "one entry");
+            assert_eq!(l[0].typ, ACCESS_ALLOWED_ACE_TYPE);
+            assert_eq!(l[0].sid.as_deref(), Some(eigen.as_slice()));
+            assert_eq!(l[0].maske, 0x001F_01FF, "mapped full access");
+            assert_eq!(l[0].flags & 0x3, 0x3, "(OI)(CI)");
+            gespraech_wie_lauf(&g, "s-1");
+            gespraech_wie_lauf(&g, "s-2");
+            assert_eq!(entfernen(&g, &namen(&["s-1", "s-7"])), Ok(()));
+            assert!(!g.join("s-1").exists());
+            assert!(
+                g.join("s-2").join("gespraech.json").exists(),
+                "another conversation stays"
+            );
+            let _ = fs::remove_dir_all(&o);
+        }
+
+        /// The named conversations go with everything in them; a link or junction inside is removed itself and its target outside
+        /// stays; another entry stays; a missing entry is no error.
+        #[test]
+        fn entfernt_nur_die_genannten_und_folgt_keinem_verweis() {
+            let o = wegwerf("gut");
+            let g = o.join("g");
+            ordner_anlegen_eigen(&g).expect("root");
+            fs::create_dir_all(o.join("aussen")).expect("dir");
+            fs::write(o.join("aussen").join("a.txt"), b"a").expect("file");
+            for s in ["s-1", "s-2", "s-9"] {
+                fs::create_dir_all(g.join(s).join("tief").join("er")).expect("dir");
+                fs::write(g.join(s).join("tief").join("er").join("x"), b"x").expect("file");
+                symlink_dir(o.join("aussen"), g.join(s).join("ordner")).expect("link");
+                symlink_file(o.join("aussen").join("a.txt"), g.join(s).join("datei"))
+                    .expect("link");
+                junction(&g.join(s).join("verbindung"), &o.join("aussen"));
+            }
+            // a conversation that is itself a link and one that is a junction: the entry goes, the target stays
+            symlink_dir(o.join("aussen"), g.join("s-3")).expect("link");
+            junction(&g.join("s-4"), &o.join("aussen"));
+            assert_eq!(
+                entfernen(&g, &namen(&["s-1", "s-2", "s-3", "s-4", "s-5"])),
+                Ok(())
+            );
+            let mut da: Vec<String> = fs::read_dir(&g)
+                .expect("dir")
+                .map(|e| e.expect("entry").file_name().to_string_lossy().into_owned())
+                .collect();
+            da.sort();
+            assert_eq!(da, ["s-9"]);
+            assert_eq!(
+                fs::read(o.join("aussen").join("a.txt")).expect("target"),
+                b"a"
+            );
+            let _ = fs::remove_dir_all(&o);
+        }
+
+        /// A missing folder is no error; a link, a junction and a file as the folder, another owner, a list open for `Users`, a list
+        /// that is not protected give `gespraeche_unsicher`; a name that the removal refuses stays and is `rest`.
+        #[test]
+        fn die_gruende() {
+            let o = wegwerf("gruende");
+            let g = o.join("g");
+            assert_eq!(entfernen(&g, &namen(&["s-1"])), Ok(()));
+            assert_eq!(
+                entfernen(&o.join("fehlt").join("g"), &namen(&["s-1"])),
+                Ok(())
+            );
+            ordner_anlegen_eigen(&g).expect("root");
+            fs::create_dir(g.join("s-1")).expect("dir");
+            symlink_dir(&g, o.join("link")).expect("link");
+            junction(&o.join("verbindung"), &g);
+            fs::write(o.join("datei"), b"x").expect("file");
+            for falsch in ["link", "verbindung", "datei"] {
+                assert_eq!(
+                    entfernen(&o.join(falsch), &namen(&["s-1"])),
+                    Err("gespraeche_unsicher"),
+                    "{falsch}"
+                );
+            }
+            assert!(g.join("s-1").exists(), "nothing was removed");
+            // the link and the junction with the list of `eigen_anlegen` and the own SID as owner: only the reparse check holds them
+            let sid = format!("*{}", winsys::eigene_sid().expect("sid").text());
+            let eigen = eigene_sid().expect("sid");
+            for verweis in ["link", "verbindung"] {
+                let v = o.join(verweis);
+                icacls(&v, &["/L", "/setowner", &sid]);
+                icacls(
+                    &v,
+                    &[
+                        "/L",
+                        "/inheritance:r",
+                        "/grant:r",
+                        &format!("{sid}:(OI)(CI)(F)"),
+                    ],
+                );
+                let griff = OpenOptions::new()
+                    .access_mode(READ_CONTROL)
+                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(&v)
+                    .expect("open the reparse point itself");
+                let s = sicherheit_lesen(&griff).expect("list");
+                drop(griff);
+                assert_eq!(
+                    s.besitzer.as_deref(),
+                    Some(eigen.as_slice()),
+                    "{verweis}: owner"
+                );
+                assert!(
+                    liste_nur_eigen(&s, &eigen),
+                    "{verweis}: the list of eigen_anlegen"
+                );
+                assert_eq!(
+                    entfernen(&v, &namen(&["s-1"])),
+                    Err("gespraeche_unsicher"),
+                    "{verweis} with a good list"
+                );
+            }
+            assert!(g.join("s-1").exists(), "nothing was removed in the target");
+            // a list open for others (the counterpart of 0750 and 0755) and a list that takes entries from above
+            for (a, zurueck) in [
+                (
+                    &["/grant", "*S-1-5-32-545:(RX)"][..],
+                    &["/remove:g", "*S-1-5-32-545"][..],
+                ),
+                (
+                    &["/grant", "*S-1-1-0:(R)"][..],
+                    &["/remove:g", "*S-1-1-0"][..],
+                ),
+                (&["/inheritance:e"][..], &["/inheritance:r"][..]),
+            ] {
+                icacls(&g, a);
+                assert_eq!(
+                    entfernen(&g, &namen(&["s-1"])),
+                    Err("gespraeche_unsicher"),
+                    "{a:?}"
+                );
+                icacls(&g, zurueck);
+            }
+            assert!(g.join("s-1").exists(), "nothing was removed");
+            // a name that is no conversation stays and is `rest`, the good name goes all the same; `..\x` looks nowhere
+            fs::create_dir(g.join("x")).expect("dir");
+            fs::create_dir(o.join("x")).expect("dir outside");
+            assert_eq!(entfernen(&g, &namen(&["s-1", "x"])), Err("rest"));
+            assert!(!g.join("s-1").exists());
+            assert!(g.join("x").exists());
+            assert_eq!(entfernen(&g, &namen(&[r"..\x", "../x"])), Err("rest"));
+            assert!(o.join("x").exists(), "nothing outside was removed");
+            assert_eq!(entfernen(&g, &namen(&[])), Ok(()));
+            // another owner (the administrators; the elevated account of the VM sets it) last, the owner of the test folder
+            icacls(&g, &["/setowner", "*S-1-5-32-544"]);
+            assert_eq!(entfernen(&g, &namen(&["s-1"])), Err("gespraeche_unsicher"));
+            let _ = fs::remove_dir_all(&o);
+        }
+
+        /// The same for the way of the service (`super::super::gespraeche_entfernen`, by the text of `lauf.gespraeche`).
+        #[test]
+        fn der_weg_des_dienstes() {
+            let o = wegwerf("weg");
+            let g = o.join("gespraeche");
+            drop(winsys::eigen_anlegen(&g, winsys::Art::Ordner).expect("root of lauf"));
+            gespraech_wie_lauf(&g, "s-1");
+            assert_eq!(
+                super::super::gespraeche_entfernen(&text(&g), &namen(&["s-1"])),
+                Ok(())
+            );
+            assert!(!g.join("s-1").exists());
+            let _ = fs::remove_dir_all(&o);
+        }
+
+        /// Stelle 5 (DI-L3 point 2): the start file of a continued session carries `fortsetzung_von`, byte for byte what
+        /// `startdatei_inhalt` gives; a new start carries `null`; a request of version 1 with an old key makes nothing.
+        #[test]
+        fn die_startdatei_eines_fortsetzens_nennt_die_alte_sitzung() {
+            let o = wegwerf("fortsetzen").join("ordner");
+            ordner_anlegen_eigen(&o).expect("folder");
+            let wurzel = ordner_oeffnen(&o, 0).expect("held");
+            let zwei = crate::starten::start_form(&json!({"fassung": 2, "harness": "claude", "modell": "m",
+                "route": "cloud-beispiel", "kunde": "k-beispiel", "arbeitsordner": "C:\\Windows", "effort": "high", "name": "Haupt"}))
+            .expect("valid");
+            let (dir, datei) =
+                ordner_anlegen(&o, &wurzel, "s-2", &zwei, None, Some("s-1")).expect("created");
+            assert_eq!(dir, o.join("s-2"));
+            let roh = fs::read(&datei).expect("read");
+            assert_eq!(
+                Some(roh.clone()),
+                crate::starten::startdatei_inhalt(&zwei, "s-2", None, Some("s-1"))
+            );
+            let gelesen = start::lesen_datei(&roh).expect("start file");
+            assert_eq!(gelesen.sitzung(), "s-2");
+            assert_eq!(gelesen.fortsetzung_von(), Some("s-1"));
+            let (_, neu) = ordner_anlegen(&o, &wurzel, "s-3", &zwei, None, None).expect("created");
+            let gelesen = start::lesen_datei(&fs::read(&neu).expect("read")).expect("start file");
+            assert_eq!(gelesen.fortsetzung_von(), None);
+            let eins = crate::starten::start_form(
+                &json!({"fassung": 1, "harness": "claude", "modell": "m",
+                "route": "cloud-beispiel", "kunde": null, "arbeitsordner": "C:\\Windows"}),
+            )
+            .expect("valid");
+            assert!(ordner_anlegen(&o, &wurzel, "s-4", &eins, None, Some("s-1")).is_err());
+            assert!(!o.join("s-4").exists(), "nothing was made");
+            assert!(ordner_anlegen(&o, &wurzel, "s-5", &eins, None, None).is_ok());
+            drop(wurzel);
+            let _ = fs::remove_dir_all(o.parent().expect("parent"));
+        }
+
+        fn f1() -> PathBuf {
+            winsys::lokale_appdaten().expect("LocalAppData").join(F1)
+        }
+
+        /// The form of the start file (`/...`, no drive) of a path of Windows.
+        fn startform(p: &Path) -> String {
+            let t = text(p).replace('\\', "/");
+            t.split_once(':').map_or(t.clone(), |(_, r)| r.to_owned())
+        }
+
+        fn startdatei(
+            gespraeche: Option<&str>,
+            laufkonfig: Option<&str>,
+            pruefmodus: bool,
+        ) -> crate::startdatei::Startdatei {
+            let mut lauf = json!({"programm": "/p", "einstellungen": "/e", "groesse": [80, 24],
+                "env": {"LC_ALL": "C.UTF-8", "PATH": "/usr/bin:/bin", "TERM": "xterm-256color"}});
+            if let Some(g) = gespraeche {
+                lauf["gespraeche"] = json!(g);
+            }
+            if let Some(k) = laufkonfig {
+                lauf["laufkonfig"] = json!(k);
+            }
+            crate::startdatei::pruefen(&json!({
+                "socket": {"ordner": "/tmp/x"},
+                "betrachter": {"person": "a", "raum": "r", "ansicht": "fenster"},
+                "anfang": {"personen": {"a": {}}},
+                "lauf": lauf,
+                "pruefmodus": pruefmodus
+            }))
+            .expect("start file")
+        }
+
+        /// Removes the level of the package under `%ProgramData%` when the test ends, also after a failed assertion.
+        struct EbeneWeg(PathBuf);
+
+        impl Drop for EbeneWeg {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+
+        /// The delivered way of `lauf.json` (finding of the review): `%ProgramData%\agent-workbench\lauf\<SID>\lauf.json` as the package
+        /// lays it out (owner the administrators, protected lists without inherited entries, the person only reads), then the three
+        /// situations "foreign owner", "too large" and "missing". Only on a throw-away system with an elevated account (the VM): a level
+        /// that is already there belongs to an installed product, the test is then red and touches nothing.
+        #[test]
+        fn der_ausgelieferte_weg_von_lauf_json() {
+            let basis = winsys::programmdaten().expect("ProgramData");
+            let ebene = basis.join(EBENE);
+            assert!(
+                !ebene.exists(),
+                "{} is there already: no throw-away system",
+                ebene.display()
+            );
+            let _weg = EbeneWeg(ebene.clone());
+            let sid = winsys::eigene_sid().expect("sid").text();
+            let person = basis.join(PERSONEN).join(&sid);
+            fs::create_dir_all(&person).expect("folders");
+            let datei = person.join(DATEI);
+            let inhalt = json!({"gespraeche": text(&f1())}).to_string();
+            fs::write(&datei, &inhalt).expect("write");
+            let (adm, sys, ich) = ("*S-1-5-32-544", "*S-1-5-18", format!("*{sid}"));
+            for (p, vererbung, recht) in [
+                (&ebene, "(OI)(CI)", "RX"),
+                (&person, "", "RX"),
+                (&datei, "", "R"),
+            ] {
+                icacls(
+                    p,
+                    &[
+                        "/inheritance:r",
+                        "/grant:r",
+                        &format!("{adm}:{vererbung}(F)"),
+                        &format!("{sys}:{vererbung}(F)"),
+                        &format!("{ich}:{vererbung}({recht})"),
+                    ],
+                );
+                icacls(p, &["/setowner", adm]);
+            }
+            assert_eq!(laufkonfig_lesen(), Ok(inhalt.into_bytes()), "the hit");
+            icacls(&datei, &["/setowner", &ich]);
+            assert_eq!(laufkonfig_lesen(), Err(UNSICHER), "foreign owner");
+            icacls(&datei, &["/setowner", adm]);
+            fs::write(&datei, vec![b' '; 65_537]).expect("write");
+            assert_eq!(laufkonfig_lesen(), Err(ZU_GROSS), "too large");
+            fs::remove_file(&datei).expect("remove");
+            assert_eq!(laufkonfig_lesen(), Err(FEHLT), "missing");
+        }
+
+        /// OPEN 33 through the start (finding of the review): `Dienst::neu_mit` refuses a folder other than F1 with exit code 2 and the
+        /// fixed line, before the socket exists; `lauf.json` names F1. Without the call in `dienst.rs`, or after the socket, this is red.
+        #[test]
+        fn der_dienst_startet_nicht_mit_einem_anderen_ort() {
+            let o = wegwerf("start");
+            let sock = o.join("sock");
+            ordner_anlegen_eigen(&sock).expect("socket folder");
+            let datei = o.join("lauf.json");
+            fs::write(&datei, json!({"gespraeche": text(&f1())}).to_string()).expect("write");
+            let start = json!({
+                "socket": {"ordner": startform(&sock)},
+                "betrachter": {"person": "a", "raum": "r", "ansicht": "fenster"},
+                "anfang": {"personen": {"a": {}}},
+                "lauf": {"programm": "/p", "einstellungen": "/e", "groesse": [80, 24],
+                    "env": {"LC_ALL": "C.UTF-8", "PATH": "/usr/bin:/bin", "TERM": "xterm-256color"},
+                    "gespraeche": startform(&o.join("gespraeche")), "laufkonfig": startform(&datei)},
+                "pruefmodus": true
+            });
+            let cfg = crate::startdatei::pruefen(&start).expect("start file");
+            let fehler = crate::dienst::Dienst::neu_mit(cfg, &crate::Optionen::default())
+                .err()
+                .expect("refused");
+            assert_eq!(
+                (fehler.code, fehler.text.as_str()),
+                (2, "lauf.gespraeche: Ort der Gespraeche weicht ab")
+            );
+            assert!(
+                fs::read_dir(&sock).expect("folder").next().is_none(),
+                "no socket, nothing in the folder"
+            );
+            let _ = fs::remove_dir_all(&o);
+        }
+
+        /// OPEN 33: the case of equality and its counter cases. Each refusal is exit code 2 with a fixed line without a path.
+        #[test]
+        fn der_ort_der_gespraeche_ist_der_von_lauf_json_und_f1() {
+            let o = wegwerf("ort");
+            let f1 = f1();
+            let gut = startform(&f1);
+            let datei = o.join("lauf.json");
+            let schreiben =
+                |wert: &serde_json::Value| fs::write(&datei, wert.to_string()).expect("write");
+            let pruefe = |g: Option<&str>| {
+                super::super::gespraeche_ort_pruefen(&startdatei(g, Some(&startform(&datei)), true))
+            };
+            let zeile = |grund: &str| -> Result<(), StartFehler> {
+                Err(StartFehler::neu(2, &format!("lauf.gespraeche: {grund}")))
+            };
+            // the case: all three name the folder of F1 (also in other case)
+            schreiben(&json!({"gespraeche": text(&f1), "fassung": 2}));
+            assert_eq!(pruefe(Some(&gut)), Ok(()));
+            assert_eq!(pruefe(Some(&gut.to_uppercase())), Ok(()));
+            // without `lauf.gespraeche` nothing is read: a missing file is no error
+            fs::remove_file(&datei).expect("remove");
+            assert_eq!(pruefe(None), Ok(()));
+            // the three situations: no file, a file over 65 536 bytes, no key `gespraeche`
+            assert_eq!(pruefe(Some(&gut)), zeile(FEHLT));
+            fs::write(&datei, vec![b' '; 65_537]).expect("write");
+            assert_eq!(pruefe(Some(&gut)), zeile(ZU_GROSS));
+            fs::write(&datei, vec![b' '; 65_536]).expect("write");
+            assert_eq!(
+                pruefe(Some(&gut)),
+                zeile(KAPUTT),
+                "65 536 bytes are read whole"
+            );
+            schreiben(&json!({"zustand": text(&f1)}));
+            assert_eq!(pruefe(Some(&gut)), zeile(OHNE));
+            schreiben(&json!({"gespraeche": 7}));
+            assert_eq!(pruefe(Some(&gut)), zeile(OHNE));
+            schreiben(&json!(["gespraeche"]));
+            assert_eq!(pruefe(Some(&gut)), zeile(KAPUTT));
+            // the counter cases: lauf.json names another folder, the start file names another folder, both name the same other one
+            let anders = f1.with_file_name("gespraeche2");
+            schreiben(&json!({"gespraeche": text(&anders)}));
+            assert_eq!(pruefe(Some(&gut)), zeile(ABWEICHEND));
+            schreiben(&json!({"gespraeche": text(&f1)}));
+            assert_eq!(pruefe(Some(&startform(&anders))), zeile(ABWEICHEND));
+            schreiben(&json!({"gespraeche": text(&anders)}));
+            assert_eq!(pruefe(Some(&startform(&anders))), zeile(ABWEICHEND));
+            let f = pruefe(Some(&startform(&anders))).expect_err("refused");
+            assert!(
+                !f.text.contains("gespraeche2") && !f.text.contains('\\') && !f.text.contains('/'),
+                "no path: {f}"
+            );
+            let _ = fs::remove_dir_all(&o);
+        }
     }
 }

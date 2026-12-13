@@ -61,6 +61,9 @@ pub struct Welt {
     /// The folder of the files of the gate (key `gate`): `werkbank-gate`, `policy.json`, `pi/wb-gate.js` and
     /// `opencode/wb-gate.js`.
     pub gate: PathBuf,
+    /// The sha256 of the shell of pi in the configuration (key `gate`, `pi_sha256`): that of `// probe`, or that of the
+    /// real shell in a case that copies it.
+    pub pi_sha256: String,
 }
 
 fn ordner(p: &Path, modus: u32) {
@@ -162,6 +165,8 @@ impl Welt {
             einstellungen: wurzel.join("einst").join("einst.json"),
             bwrap: Some(wurzel.join("bin").join("bwrap")),
             gate: wurzel.join("gate"),
+            pi_sha256: "d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16"
+                .to_owned(),
             wurzel,
             ohne_fortsetzen: Vec::new(),
             bereit_frist_ms: None,
@@ -201,6 +206,14 @@ impl Welt {
         for h in ["pi", "opencode"] {
             datei(&w.gate.join(h).join("wb-gate.js"), b"// probe\n", 0o644);
         }
+        // the preloader of pi as the source file of the package: the start of pi asks for its sha256
+        let vorlader =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../huellen/pi/wb-gate-vorlader.cjs");
+        datei(
+            &w.gate.join("pi").join("wb-gate-vorlader.cjs"),
+            &fs::read(&vorlader).expect("the preloader of the package"),
+            0o644,
+        );
         w.paket_form_schreiben(FASSUNG);
         w.paket_fuellen();
         w.verhalten("rangkern", "bereit");
@@ -217,7 +230,7 @@ impl Welt {
         // test run killed at the limit ends the start with 69 `lauf.einschluss_fehlt`. Every other call writes its
         // record through one open of the log.
         let skript = format!(
-            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do case \"$a\" in */konfig/models.json) cp \"$a\" '{anbieter}';; esac; done\n{{ printf 'eltern %s\\n' \"$PPID\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; printf 'ende\\n'; }} >> '{log}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen\\n' >&2;; esac\nexit 0\n",
+            "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nrm -rf '{kopie}'; if [ -d '{g}' ]; then cp -a '{g}' '{kopie}'; fi\nfor a in \"$@\"; do case \"$a\" in */konfig/models.json) cp \"$a\" '{anbieter}';; esac; done\n{{ printf 'eltern %s\\n' \"$PPID\"; for a in \"$@\"; do printf 'arg %s\\n' \"$a\"; done; printf 'ende\\n'; }} >> '{log}'\ncase \" $* \" in *' --list-models '*) if [ -f '{vf}' ]; then cat '{vf}' >&2; exit \"$(cat '{vrc}')\"; fi; printf 'wb-gate: geladen %s\\n' \"$(head -c 32 /dev/fd/8)\" >&2;; esac\nexit 0\n",
             log = s(&log),
             anbieter = s(&w.wurzel.join(ANBIETER_KOPIE)),
             g = s(&w.gespraeche),
@@ -346,8 +359,9 @@ impl Welt {
             Some(ms) => format!("{ohne},\"bereit_frist_ms\":{ms}"),
             None => ohne,
         };
+        let pi_sha256 = &self.pi_sha256;
         let text = format!(
-            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"d8e3a8658b4224a041344157bc7129a5b0e018030f4ad80f6d9dcd8836bc1d16\",\"opencode\":\"{}\"}}{bwrap}{ohne}}}",
+            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"{pi_sha256}\",\"opencode\":\"{}\"}}{bwrap}{ohne}}}",
             s(&self.einstellungen),
             s(&self.vault),
             s(&self.protokoll),

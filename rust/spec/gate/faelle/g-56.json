@@ -1,0 +1,782 @@
+{
+  "fall": "G-56",
+  "titel": "Pruefbefehl opencode: Konfiguration, Huelle, Pflicht-Hook, Frist und Wirkprobe",
+  "anforderungen": [
+    "A165",
+    "A166"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "vollstaendig",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "vollstaendig: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "konfig-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "",
+        "stderr": "wb-gate: gate.datei\n"
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "konfig-ist-verweis",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.verweis\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "art": "verweis",
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "weiteres-plugin-vor-der-huelle",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"file:///usr/lib/x/plugin.js\",\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "weiteres-plugin-nach-der-huelle",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\",\"file:///usr/lib/x/plugin.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "relativer-pfad",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"file://usr/lib/werkbank/gate/opencode/wb-gate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "anderes-schema",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"https://beispiel.invalid/wb-gate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "ohne-schema",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"/usr/lib/werkbank/gate/opencode/wb-gate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "paketname-statt-datei",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"opencode-wb-gate\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "punkte-im-pfad",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"file:///usr/lib/werkbank/gate/../gate/opencode/wb-gate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "prozent-im-pfad",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"file:///usr/lib/werkbank/gate/opencode/wb%2Dgate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "windows-pfad",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"file://C:/werkbank/lib/gate/opencode/wb-gate.js\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "weiterer-schluessel",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"],\"share\":\"disabled\"}\n"
+        }
+      }
+    },
+    {
+      "name": "doppelter-schluessel",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"],\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "leerraum",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\": [\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "ohne-zeilenende",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}"
+        }
+      }
+    },
+    {
+      "name": "plugin-leer",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[]}\n"
+        }
+      }
+    },
+    {
+      "name": "kein-json",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.konfig_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "plugin = wb-gate.js\n"
+        }
+      }
+    },
+    {
+      "name": "huelle-fehlt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_fehlt\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": null,
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "export-fehlt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode",
+          "ersetze": [
+            [
+              "export const WbGate = ",
+              "const WbGate = "
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "hook-fehlt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode",
+          "ersetze": [
+            [
+              "\"tool.execute.before\": ",
+              "\"tool.execute.after\": "
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "frist-30000",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_frist: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode",
+          "ersetze": [
+            [
+              "const FRIST_MS = 3000;",
+              "const FRIST_MS = 30000;"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "gate-fehlt",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "fehlt",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "huelle-zeigt-auf-anderes-programm",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "opencode",
+          "ersetze": [
+            [
+              ": join(hier, \"..\", \"..\", \"werkbank-gate\");",
+              ": join(hier, \"..\", \"..\", \"anderes-programm\");"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    },
+    {
+      "name": "huelle-von-pi",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{konfig}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool.execute.before\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "opencode",
+        "huelle": {
+          "aus": "pi"
+        },
+        "gate": "programm",
+        "konfig": {
+          "text": "{\"plugin\":[\"{huelle_url}\"]}\n"
+        }
+      }
+    }
+  ]
+}

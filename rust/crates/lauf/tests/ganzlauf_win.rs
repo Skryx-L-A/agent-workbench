@@ -682,7 +682,18 @@ $c = $s.Accept()
 $c.ReceiveTimeout = 30000
 $puffer = New-Object byte[] 256
 $daten = New-Object System.IO.MemoryStream
-while ($true) { $n = $c.Receive($puffer); if ($n -le 0) { break }; $daten.Write($puffer, 0, $n) }
+$quittiert = $false
+while ($true) {
+    $n = $c.Receive($puffer); if ($n -le 0) { break }; $daten.Write($puffer, 0, $n)
+    # as the service does: the receipt once when what came is exactly one valid line
+    if (-not $quittiert) {
+        $t = [System.Text.Encoding]::ASCII.GetString($daten.ToArray())
+        if ($t -cmatch '^([1-9][0-9]{0,2}) [a-z0-9_.]{1,64}\n\z' -and [int]$Matches[1] -le 255) {
+            $quittiert = $true
+            [void]$c.Send([System.Text.Encoding]::ASCII.GetBytes('quittung' + [char]10))
+        }
+    }
+}
 [System.IO.File]::WriteAllBytes($Aus, $daten.ToArray())
 $c.Close()
 $s.Close()

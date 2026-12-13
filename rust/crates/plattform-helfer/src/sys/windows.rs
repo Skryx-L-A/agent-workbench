@@ -33,7 +33,8 @@ use dienstrahmen::sys::{self, Dienst, Stop, WinVerbindung, protokoll_ereignis_vo
 use dienstrahmen::{Aufrufer, Lesen, Startfehler, Verbindung};
 
 use crate::dienst::{
-    self as helfer, Antwort, Ausgang, Ausnahme, Eintrag, Helferverbindung, Lage, Sperren,
+    self as helfer, Antwort, Ausgang, Ausnahme, Bedingung, Bedingungswert, Eintrag, FWP_SID,
+    Helferverbindung, Lage, Sperren,
 };
 use crate::schluessel::{self, Guid};
 use crate::zeile::Sid;
@@ -146,10 +147,85 @@ unsafe extern "system" {
     fn FwpmFilterDestroyEnumHandle0(engine: Handle, aufzaehlung: Handle) -> u32;
 }
 
-#[link(name = "firewallapi", kind = "raw-dylib")]
+#[link(name = "kernel32")]
 unsafe extern "system" {
-    fn NetworkIsolationGetAppContainerConfig(anzahl: *mut u32, sids: *mut *mut SidUndFlags) -> u32;
-    fn NetworkIsolationSetAppContainerConfig(anzahl: u32, sids: *const SidUndFlags) -> u32;
+    fn LoadLibraryExW(name: *const u16, datei: Handle, flaggen: u32) -> Handle;
+    fn GetProcAddress(modul: Handle, name: *const u8) -> *const c_void;
+}
+
+/// `LOAD_LIBRARY_SEARCH_SYSTEM32`: the library and every library it needs come from System32 only.
+const NUR_SYSTEM32: u32 = 0x0000_0800;
+/// `ERROR_PROC_NOT_FOUND`, the code of a missing function of `firewallapi.dll`.
+const FUNKTION_FEHLT: u32 = 127;
+
+/// `NetworkIsolationGetAppContainerConfig` (`netfw.h`):
+/// `DWORD (DWORD *pdwNumPublicAppCs, PSID_AND_ATTRIBUTES *appContainerSids)`.
+type ListeHolen = unsafe extern "system" fn(anzahl: *mut u32, sids: *mut *mut SidUndFlags) -> u32;
+/// `NetworkIsolationSetAppContainerConfig` (`netfw.h`):
+/// `DWORD (DWORD dwNumPublicAppCs, PSID_AND_ATTRIBUTES appContainerSids)`.
+type ListeSetzen = unsafe extern "system" fn(anzahl: u32, sids: *const SidUndFlags) -> u32;
+
+/// The two functions of `firewallapi.dll` the helper calls.
+#[derive(Clone, Copy)]
+struct Firewallapi {
+    holen: ListeHolen,
+    setzen: ListeSetzen,
+}
+
+/// `firewallapi.dll`, loaded at run time from System32 together with what it needs, once per process; `Err` holds the Win32 code
+/// of the failed load or [`FUNKTION_FEHLT`], and the first failure writes event [`EREIGNIS_FIREWALLAPI`]. The library is no
+/// static import: the loader would resolve its own imports (`fwbase.dll`) through the folder of the program before `main` runs
+/// (block of 12.12.2026, contract `windows-einschluss`, addendum "DLL-Suche im Dienstweg", point 3). The handle stays loaded
+/// until the end of the process.
+fn firewallapi() -> Result<Firewallapi, u32> {
+    static FIREWALLAPI: OnceLock<Result<Firewallapi, u32>> = OnceLock::new();
+    *FIREWALLAPI.get_or_init(|| {
+        let geladen = firewallapi_laden();
+        if let Err(code) = geladen {
+            Helfer::ereignis(
+                EREIGNIS_FIREWALLAPI,
+                &format!("firewallapi_fehlt code=0x{code:08X}"),
+            );
+        }
+        geladen
+    })
+}
+
+/// The load of [`firewallapi`].
+fn firewallapi_laden() -> Result<Firewallapi, u32> {
+    let name = breit("firewallapi.dll");
+    // SAFETY: `name` ends with NUL; the reserved file handle is null as the API demands.
+    let modul = unsafe { LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), NUR_SYSTEM32) };
+    if modul.is_null() {
+        return Err(io::Error::last_os_error()
+            .raw_os_error()
+            .map_or(0, i32::cast_unsigned));
+    }
+    // SAFETY: `modul` is the loaded library and stays loaded; the name ends with NUL.
+    let holen = unsafe {
+        GetProcAddress(
+            modul,
+            c"NetworkIsolationGetAppContainerConfig".as_ptr().cast(),
+        )
+    };
+    // SAFETY: `modul` is the loaded library and stays loaded; the name ends with NUL.
+    let setzen = unsafe {
+        GetProcAddress(
+            modul,
+            c"NetworkIsolationSetAppContainerConfig".as_ptr().cast(),
+        )
+    };
+    if holen.is_null() || setzen.is_null() {
+        return Err(FUNKTION_FEHLT);
+    }
+    Ok(Firewallapi {
+        // SAFETY: the export of this name has exactly the signature of `ListeHolen` (`netfw.h`); a data pointer and an
+        // `extern "system" fn` have the same size on Windows.
+        holen: unsafe { std::mem::transmute::<*const c_void, ListeHolen>(holen) },
+        // SAFETY: the export of this name has exactly the signature of `ListeSetzen` (`netfw.h`); a data pointer and an
+        // `extern "system" fn` have the same size on Windows.
+        setzen: unsafe { std::mem::transmute::<*const c_void, ListeSetzen>(setzen) },
+    })
 }
 
 /// `SID_AND_ATTRIBUTES`.
@@ -327,19 +403,8 @@ const AUTHN_WINNT: u32 = 10;
 const DAUERHAFT: u32 = 0x0000_0001;
 /// `FWP_ACTION_BLOCK`, that is `0x1 | FWP_ACTION_FLAG_TERMINATING`.
 const AKTION_BLOCK: u32 = 0x0000_1001;
-/// `FWP_SID` of `FWP_DATA_TYPE`: the type of the value of the condition `ALE_PACKAGE_ID`. Taken from the SDK, not measured;
-/// a wrong value would count no block at all, so `SETZE` would answer `ohne_sperre` (fail closed) and the VM block sees it.
-const FWP_SID: u32 = 13;
-/// `FWP_UINT32` of `FWP_DATA_TYPE`: the type of the value of the condition `FLAGS`, a number in the union itself. Taken from
-/// the SDK (3 in `windows-sys` 0.61.2), not measured; a wrong value counts no block (fail closed).
-const FWP_UINT32: u32 = 3;
-/// `FWP_MATCH_EQUAL` of `FWP_MATCH_TYPE`: the comparison of the package condition of a block.
-const VERGLEICH_GLEICH: u32 = 0;
-/// `FWP_MATCH_FLAGS_ALL_SET` of `FWP_MATCH_TYPE` (6 in `windows-sys` 0.61.2): the comparison of the flag condition of a block.
-const VERGLEICH_FLAGGEN_ALLE: u32 = 6;
-/// `FWP_CONDITION_FLAG_IS_LOOPBACK`: the value of the flag condition of a block (contract `windows-einschluss`, addendum N1,
-/// point 3, since 10.12.2026). It covers `127.0.0.0/8`, `::1` and every own address of the computer.
-const FLAG_IST_LOOPBACK: u32 = 0x0000_0001;
+// The types, comparisons and the flag of the two conditions of a block stand in `dienst` beside the decision
+// (`helfer::ist_sperre`), so that it is tested on every system.
 /// `FWP_V4_ADDR_MASK` of `FWP_DATA_TYPE`: the type of the value of the address condition of the old V4 block, a pointer to a
 /// [`FwpV4AdrMaske`]. Only the cases of the old form use it.
 #[cfg(test)]
@@ -366,6 +431,9 @@ const JE_RUNDE: u32 = 500;
 const EREIGNIS_GERAET: u32 = 20;
 /// The event id of a caller that is not the platform service although the access list let it open the pipe.
 const EREIGNIS_AUFRUFER: u32 = 21;
+/// The event id of a `firewallapi.dll` that cannot be loaded from System32 (text `firewallapi_fehlt code=0x<8 hex>`, at most
+/// once per process); the list of the loopback exceptions is then neither read nor written.
+const EREIGNIS_FIREWALLAPI: u32 = 22;
 /// The most events of [`EREIGNIS_AUFRUFER`] one run of the process writes: a caller that gets this far is `SYSTEM` itself,
 /// which should never happen, and no log is worth filling.
 const AUFRUFER_EREIGNISSE_MAX: u32 = 16;
@@ -671,9 +739,10 @@ enum Schicht {
 ///
 /// Six marks must hold, and every one of them is a mark the contract names (addendum N1, points 1 and 3): the sublayer of
 /// the platform service, one of the two connect layers, the provider of the platform service, the action block, the flag
-/// persistent, and both conditions — `ALE_PACKAGE_ID` on `sid` and `FLAGS` with `FWP_MATCH_FLAGS_ALL_SET` on
-/// `FWP_CONDITION_FLAG_IS_LOOPBACK`. A filter that misses one of them is no block of this product, so stage 6 does not count
-/// it (finding S-1 of the review of 04.12.2026). The address form up to 10.12.2026 (`IP_REMOTE_ADDRESS` on `127.0.0.0/8` or
+/// persistent, and exactly the two conditions — `ALE_PACKAGE_ID` on `sid` and `FLAGS` with `FWP_MATCH_FLAGS_ALL_SET` on
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`, no further and no doubled one ([`helfer::ist_sperre`], which decides on every system;
+/// this function only copies the conditions of the engine into its data). A filter that misses one of them is no block of
+/// this product, so stage 6 does not count it (finding S-1 of the review of 04.12.2026). The address form up to 10.12.2026 (`IP_REMOTE_ADDRESS` on `127.0.0.0/8` or
 /// `::1/128`) counts no more: it let the agent reach a listener on an own address of the computer (W16 run 8), so a SID with
 /// only that form gets no exception (fail closed; project decision, 10.12.2026). The platform
 /// service replaces the old form before it sends `SETZE`.
@@ -701,38 +770,35 @@ fn sperre_von(f: &FwpmFilter, sid: &Sid) -> Option<Schicht> {
     if unsafe { *f.provider } != schluessel::PROVIDER {
         return None;
     }
-    let (mut paket, mut flagge) = (false, false);
+    let mut bedingungen = Vec::new();
     for i in 0..usize::try_from(f.bedingungen).unwrap_or(0) {
         // SAFETY: `bedingungen` conditions lie at `bedingung` (the contract of `FWPM_FILTER0`), valid as long as `f` is.
         let b = unsafe { &*f.bedingung.add(i) };
-        if b.feld == schluessel::ALE_PACKAGE_ID
-            && b.vergleich == VERGLEICH_GLEICH
-            && b.wert.art == FWP_SID
-            && b.wert.wert != 0
-        {
-            // SAFETY: the value of the type `FWP_SID` is a pointer to a SID of the engine, valid as long as `f` is.
-            let text = unsafe { sid_text(zeiger(b.wert.wert)) };
-            paket |= text.is_ok_and(|t| t == sid.as_str());
-        } else if b.feld == schluessel::FLAGS {
-            flagge |= loopback_flagge(b);
-        }
+        let wert = if b.wert.art == FWP_SID {
+            // a null pointer is no SID; the text of an unreadable one is `None`, so the condition is no package condition
+            let text = if b.wert.wert == 0 {
+                None
+            } else {
+                // SAFETY: the value of the type `FWP_SID` is a pointer to a SID of the engine, valid as long as `f` is.
+                unsafe { sid_text(zeiger(b.wert.wert)) }.ok()
+            };
+            Bedingungswert::Sid(text)
+        } else {
+            Bedingungswert::Roh(b.wert.wert)
+        };
+        bedingungen.push(Bedingung {
+            feld: b.feld,
+            vergleich: b.vergleich,
+            art: b.wert.art,
+            wert,
+        });
     }
-    (paket && flagge).then_some(schicht)
+    helfer::ist_sperre(&bedingungen, sid).then_some(schicht)
 }
 
 /// The value of a condition as a pointer of this process.
 fn zeiger<T>(wert: u64) -> *const T {
     std::ptr::with_exposed_provenance(usize::try_from(wert).unwrap_or(0))
-}
-
-/// Whether the condition `b` is the loopback flag of a block: `FWP_MATCH_FLAGS_ALL_SET` on exactly
-/// `FWP_CONDITION_FLAG_IS_LOOPBACK`, of the type `FWP_UINT32`. The number lies in the low four bytes of the union (every
-/// Windows target of this workspace is little-endian); another flag beside it would narrow the block, so it counts not.
-fn loopback_flagge(b: &FwpmBedingung) -> bool {
-    let n = b.wert.wert.to_le_bytes();
-    b.vergleich == VERGLEICH_FLAGGEN_ALLE
-        && b.wert.art == FWP_UINT32
-        && u32::from_le_bytes([n[0], n[1], n[2], n[3]]) == FLAG_IST_LOOPBACK
 }
 
 /// The list of the loopback exceptions as it stands (`NetworkIsolationGetAppContainerConfig`), each entry with its SID as
@@ -746,8 +812,10 @@ fn loopback_flagge(b: &FwpmBedingung) -> bool {
 fn liste_lesen() -> Option<Vec<Ausnahme>> {
     let mut anzahl = 0_u32;
     let mut liste: *mut SidUndFlags = std::ptr::null_mut();
+    // fail closed: without the functions from System32 the list is not read
+    let api = firewallapi().ok()?;
     // SAFETY: both out parameters live for the call; the memory it gives is freed below.
-    let rc = unsafe { NetworkIsolationGetAppContainerConfig(&raw mut anzahl, &raw mut liste) };
+    let rc = unsafe { (api.holen)(&raw mut anzahl, &raw mut liste) };
     if rc != 0 {
         return None;
     }
@@ -799,8 +867,12 @@ fn liste_schreiben(liste: &[Ausnahme]) -> bool {
     let Ok(anzahl) = u32::try_from(eintraege.len()) else {
         return false;
     };
+    // fail closed: without the functions from System32 nothing is written
+    let Ok(api) = firewallapi() else {
+        return false;
+    };
     // SAFETY: `anzahl` entries lie in `eintraege`, each with a SID that lives until `sids` is dropped after the call.
-    let rc = unsafe { NetworkIsolationSetAppContainerConfig(anzahl, eintraege.as_ptr()) };
+    let rc = unsafe { (api.setzen)(anzahl, eintraege.as_ptr()) };
     rc == 0
 }
 
@@ -1122,6 +1194,7 @@ pub fn starten() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dienst::{FLAG_IST_LOOPBACK, FWP_UINT32, VERGLEICH_FLAGGEN_ALLE, VERGLEICH_GLEICH};
 
     /// The account of SYSTEM has a SID on every Windows machine; a name nobody has, none.
     #[test]
@@ -1413,8 +1486,9 @@ mod tests {
     }
 
     /// The address form up to 10.12.2026 counts no more, at V4 and at V6: with it the agent reached a listener on an own
-    /// address of the computer (W16 run 8), so a SID with only that form gets no exception. Counter-check: the same filter with
-    /// the loopback flag added counts.
+    /// address of the computer (W16 run 8), so a SID with only that form gets no exception. The same filter with the loopback
+    /// flag added counts no more either since 10.12.2026 (exactly two conditions); counter-check: package condition and flag
+    /// alone count.
     #[test]
     fn die_alte_adressform_zaehlt_nicht() {
         let sid = sperr_sid();
@@ -1431,8 +1505,41 @@ mod tests {
         let mit_v6 = [bedingung_paket(&s), bedingung_v6(&v6), bedingung_flagge()];
         let g4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &mit_v4);
         let g6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &mit_v6);
-        assert_eq!(sperre_von(&g4, &sid), Some(Schicht::V4));
-        assert_eq!(sperre_von(&g6, &sid), Some(Schicht::V6));
+        assert_eq!(sperre_von(&g4, &sid), None);
+        assert_eq!(sperre_von(&g6, &sid), None);
+        let genau = [bedingung_paket(&s), bedingung_flagge()];
+        let h4 = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &genau);
+        let h6 = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &genau);
+        assert_eq!(sperre_von(&h4, &sid), Some(Schicht::V4));
+        assert_eq!(sperre_von(&h6, &sid), Some(Schicht::V6));
+    }
+
+    /// The conditions of the engine reach the decision whole: a doubled flag, a doubled package condition, or a null SID pointer
+    /// make the filter no block. Counter-check: the exact form in the other order counts.
+    #[test]
+    fn die_bedingungen_der_engine_ganz() {
+        let sid = sperr_sid();
+        let s = SidSpeicher::aus(sid.as_str()).expect("SID");
+        let provider = schluessel::PROVIDER;
+        let umgekehrt = [bedingung_flagge(), bedingung_paket(&s)];
+        let f = sperre_vorlage(schluessel::SCHICHT_V6, &provider, &umgekehrt);
+        assert_eq!(sperre_von(&f, &sid), Some(Schicht::V6));
+        let mut ohne_zeiger = bedingung_paket(&s);
+        ohne_zeiger.wert.wert = 0;
+        for (name, liste) in [
+            (
+                "flagge_doppelt",
+                vec![bedingung_paket(&s), bedingung_flagge(), bedingung_flagge()],
+            ),
+            (
+                "paket_doppelt",
+                vec![bedingung_paket(&s), bedingung_paket(&s), bedingung_flagge()],
+            ),
+            ("sid_null", vec![ohne_zeiger, bedingung_flagge()]),
+        ] {
+            let f = sperre_vorlage(schluessel::SCHICHT_V4, &provider, &liste);
+            assert_eq!(sperre_von(&f, &sid), None, "{name}");
+        }
     }
 
     /// Every one of the six marks of a lasting block, taken away one at a time: what is left is no block.

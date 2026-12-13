@@ -186,7 +186,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"sandbox\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\",\"OPENCODE_TEST_MANAGED_CONFIG_DIR\",\"OPENCODE_CONFIG_DIR\",\"OPENCODE_CONFIG\"]}\n",
         "stderr": ""
       }
     },
@@ -206,7 +206,7 @@
       },
       "erwartet": {
         "rc": 0,
-        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\"]}\n",
+        "stdout": "{\"argv\":[],\"argv_mit_recall\":[],\"daten\":[{\"quelle\":\"@opencode_json\",\"ziel\":\"/etc/opencode/opencode.json\"}],\"fassung\":1,\"harness\":\"opencode\",\"stufe\":\"werkzeuge\",\"uid0\":false,\"umgebung\":{\"OPENCODE_DISABLE_PROJECT_CONFIG\":\"1\"},\"umgebung_verboten\":[\"OPENCODE_PURE\",\"OPENCODE_TEST_MANAGED_CONFIG_DIR\",\"OPENCODE_CONFIG_DIR\",\"OPENCODE_CONFIG\"]}\n",
         "stderr": ""
       }
     },

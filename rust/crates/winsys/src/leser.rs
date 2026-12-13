@@ -18,6 +18,13 @@ pub(crate) const LESEN_DURCHQUEREN: u32 = 0x0012_00A9;
 pub(crate) const DATEIEN_ERBEN: u8 = 0x01;
 /// `INHERIT_ONLY_ACE`: the entry is only handed down and does not count for the entry itself.
 pub(crate) const NUR_VERERBEN: u8 = 0x08;
+/// `CONTAINER_INHERIT_ACE`: folders below take the entry.
+pub(crate) const ORDNER_ERBEN: u8 = 0x02;
+/// `FILE_ADD_SUBDIRECTORY`: make a folder in the folder.
+pub(crate) const ORDNER_ANLEGEN: u32 = 0x0000_0004;
+/// "Modify" of `icacls` (`M`): `FILE_GENERIC_READ | FILE_GENERIC_WRITE | FILE_GENERIC_EXECUTE | DELETE`; no
+/// `FILE_DELETE_CHILD`, no `WRITE_DAC`, no `WRITE_OWNER`.
+pub(crate) const AENDERN: u32 = 0x0013_01BF;
 
 /// Every bit a reader of an own entry with a reader may not hold, on a file and on a folder alike: every right to write data,
 /// attributes or extended attributes, to add a file or a folder, to delete the entry or a child, to change list or owner, the
@@ -63,6 +70,37 @@ pub(crate) fn beschreibung(eigen: &Sid, leser: &Sid, art: Art) -> Vec<u8> {
     liste::geschuetzte_beschreibung(eigen, &eintraege(eigen, leser, art))
 }
 
+/// The entries of an own folder whose reader also makes folders in it, each in its bytes, in the order they stand in the list:
+/// full access for `eigen` handed down, `(OI)(CI)`; "read and traverse" and "make a folder" for `leser` on the folder itself;
+/// "read" for `leser` handed down to files only, `(OI)(IO)`; "Modify" for `leser` handed down to folders only, `(CI)(IO)`. So
+/// `leser` makes a folder in it and removes that folder again, and never adds a file to the folder itself, deletes or renames an
+/// entry it did not make, or changes a list or an owner.
+pub(crate) fn eintraege_mit_unterordnern(eigen: &Sid, leser: &Sid) -> Vec<Vec<u8>> {
+    vec![
+        liste::eintrag_bauen(eigen, ALLES, VERERBEN),
+        liste::eintrag_bauen(leser, LESEN_DURCHQUEREN | ORDNER_ANLEGEN, 0),
+        liste::eintrag_bauen(leser, LESEN, DATEIEN_ERBEN | NUR_VERERBEN),
+        liste::eintrag_bauen(leser, AENDERN, ORDNER_ERBEN | NUR_VERERBEN),
+    ]
+}
+
+/// The self-relative descriptor of [`eintraege_mit_unterordnern`]: owner `eigen`, protected, no group and no SACL.
+pub(crate) fn beschreibung_mit_unterordnern(eigen: &Sid, leser: &Sid) -> Vec<u8> {
+    liste::geschuetzte_beschreibung(eigen, &eintraege_mit_unterordnern(eigen, leser))
+}
+
+/// The check of [`genau`] for a folder of [`eintraege_mit_unterordnern`].
+///
+/// # Errors
+/// As [`genau`].
+pub(crate) fn genau_mit_unterordnern(
+    s: &Sicherheit,
+    eigen: &Sid,
+    leser: &Sid,
+) -> Result<(), Fehler> {
+    genau_gegen(s, eigen, leser, &eintraege_mit_unterordnern(eigen, leser))
+}
+
 /// The check of the list read back at the handle of the maker (after the creation and when an existing entry is opened): the
 /// owner is `eigen`, the list exists and is protected, and it holds exactly the entries of [`eintraege`], byte for byte and in
 /// this order. A reader equal to the own SID is refused.
@@ -71,17 +109,26 @@ pub(crate) fn beschreibung(eigen: &Sid, leser: &Sid, art: Art) -> Vec<u8> {
 /// [`Fehler::Form`] when `leser` is `eigen`; [`Fehler::Fremd`] for another owner (also none); [`Fehler::Zurueckgelesen`] for
 /// every other difference.
 pub(crate) fn genau(s: &Sicherheit, eigen: &Sid, leser: &Sid, art: Art) -> Result<(), Fehler> {
+    genau_gegen(s, eigen, leser, &eintraege(eigen, leser, art))
+}
+
+/// The check of [`genau`] against the entries `erwartet`.
+fn genau_gegen(
+    s: &Sicherheit,
+    eigen: &Sid,
+    leser: &Sid,
+    erwartet: &[Vec<u8>],
+) -> Result<(), Fehler> {
     if leser == eigen {
         return Err(Fehler::Form);
     }
     if s.besitzer.as_ref() != Some(eigen) {
         return Err(Fehler::Fremd);
     }
-    let erwartet = eintraege(eigen, leser, art);
     let gleich = s.geschuetzt()
         && s.liste.as_ref().is_some_and(|l| {
             l.eintraege.len() == erwartet.len()
-                && l.eintraege.iter().zip(&erwartet).all(|(e, w)| e.roh == *w)
+                && l.eintraege.iter().zip(erwartet).all(|(e, w)| e.roh == *w)
         });
     if gleich {
         Ok(())
@@ -220,6 +267,44 @@ mod tests {
                 (ERLAUBT, 0x00, 0x0012_0089, Some(l.clone())),
             ]
         );
+    }
+
+    /// The list of a folder whose reader makes folders in it: owner, protection and the four entries in this order,
+    /// `(A;OICI;FA;;;D)(A;;0x1200ad;;;L)(A;OIIO;FR;;;L)(A;CIIO;0x1301bf;;;L)`. It passes the check of its maker and no other.
+    /// Counter probes: the list of a folder of [`beschreibung`] fails this check and this list fails that one; the own SID as
+    /// reader is `Form`; another owner is `Fremd`.
+    #[test]
+    fn form_mit_unterordnern() {
+        let (d, l) = (dienst(), nutzer());
+        let s = lesen(&beschreibung_mit_unterordnern(&d, &l));
+        assert_eq!(s.besitzer.as_ref(), Some(&d));
+        assert!(s.geschuetzt());
+        let form: Vec<_> = s
+            .liste
+            .as_ref()
+            .expect("list")
+            .eintraege
+            .iter()
+            .map(|e| (e.typ, e.flags, e.maske, e.sid.clone()))
+            .collect();
+        assert_eq!(
+            form,
+            vec![
+                (ERLAUBT, 0x03, 0x001F_01FF, Some(d.clone())),
+                (ERLAUBT, 0x00, 0x0012_00AD, Some(l.clone())),
+                (ERLAUBT, 0x09, 0x0012_0089, Some(l.clone())),
+                (ERLAUBT, 0x0A, 0x0013_01BF, Some(l.clone())),
+            ]
+        );
+        assert_eq!(genau_mit_unterordnern(&s, &d, &l), Ok(()));
+        assert_eq!(genau(&s, &d, &l, Art::Ordner), Err(Fehler::Zurueckgelesen));
+        let alt = lesen(&beschreibung(&d, &l, Art::Ordner));
+        assert_eq!(
+            genau_mit_unterordnern(&alt, &d, &l),
+            Err(Fehler::Zurueckgelesen)
+        );
+        assert_eq!(genau_mit_unterordnern(&s, &d, &d), Err(Fehler::Form));
+        assert_eq!(genau_mit_unterordnern(&s, &l, &d), Err(Fehler::Fremd));
     }
 
     /// The built list passes the check of the maker and the judgement of the reader, for a folder and a file.

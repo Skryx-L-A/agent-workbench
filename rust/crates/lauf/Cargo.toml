@@ -31,6 +31,13 @@ path = "src/bin/kind.rs"
 name = "werkbank-gateway"
 path = "src/bin/gateway.rs"
 
+# The program of the person under Windows that deletes the enclosure of a project (contract windows-einschluss, section
+# "Programm `einschluss-loeschen`"); it shares the reader of the enclosure file and the client of the control pipe with
+# `werkbank-lauf`. Elsewhere it ends with 2.
+[[bin]]
+name = "einschluss-loeschen"
+path = "src/bin/einschluss_loeschen.rs"
+
 # The stand-in of the tests (search process, model path, harness probe). Test build only.
 [[bin]]
 name = "lauf-attrappe"
@@ -91,6 +98,12 @@ openssl = "0.10"
 #   it got from its parent (contract 1, "Meldung an den Dienst"); `rustix` and `std` take only descriptors they own and
 #   the workspace forbids `unsafe`. Already in Cargo.lock below portable-pty, same version 0.28.0.
 nix = { version = "0.28", default-features = false, features = ["fs", "socket"] }
+
+# dllsuche for `build.rs` (`dllsuche::bau`, only std, crate of the workspace; no new package): under Windows the program loads
+# secur32.dll delayed, after the first step of `main`, so that sspicli.dll, to which secur32 forwards its functions, comes from
+# System32 only (contract windows-einschluss, addendum "DLL-Suche im Dienstweg", point 8).
+[build-dependencies]
+dllsuche = { path = "../dllsuche" }
 
 # serde_json (a dependency above) also reads the cases of contract 1 in the tests; modellweg checks the throw-away CA
 # and the target list with its own start checks (both workspace crates, already in the graph).

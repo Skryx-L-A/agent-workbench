@@ -260,3 +260,54 @@ fn the_form_of_a_name() {
     assert!(!name_form(&format!("{NAME}0")));
     assert!(!name_form(&NAME.replace('a', "g")));
 }
+
+/// Every refusal of steps 6c and 6d names its step on standard error (decision of the orchestrator, 11.12.2026): no account of
+/// the service, a key out of form or no answer over the pipe (the service does not run) `6c.steuer`, an answer out of form
+/// `6d.projekt`, no profile or another SID
+/// `6d.profil`. The line holds neither the key nor a SID.
+#[test]
+fn every_refusal_of_6c_and_6d_names_its_step() {
+    let ohne_dienst = Attrappe {
+        dienst: false,
+        ..Attrappe::neu()
+    };
+    let ohne_antwort = Attrappe {
+        antwort: None,
+        ..Attrappe::neu()
+    };
+    let falsche_antwort = Attrappe {
+        antwort: Some(br#"{"ok":true}"#.to_vec()),
+        ..Attrappe::neu()
+    };
+    let ohne_profil = Attrappe {
+        profil: None,
+        ..Attrappe::neu()
+    };
+    let andere_sid = Attrappe {
+        profil: Some(Projekt {
+            name: NAME.to_owned(),
+            sid: "S-1-15-2-1-2-3-4-5-6-7".to_owned(),
+        }),
+        ..Attrappe::neu()
+    };
+    for (s, schluessel, schritt) in [
+        (&ohne_dienst, SCHLUESSEL, "6c.steuer"),
+        (&Attrappe::neu(), "kein-schluessel", "6c.steuer"),
+        (&ohne_antwort, SCHLUESSEL, "6c.steuer"),
+        (&falsche_antwort, SCHLUESSEL, "6d.projekt"),
+        (&ohne_profil, SCHLUESSEL, "6d.profil"),
+        (&andere_sid, SCHLUESSEL, "6d.profil"),
+    ] {
+        let zeile = schritte_6c_6d(s, schluessel)
+            .err()
+            .map(|f| f.zeile())
+            .unwrap_or_default();
+        assert_eq!(
+            zeile,
+            format!("lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt={schritt})\n")
+        );
+        for geheim in [SCHLUESSEL, SID, NAME, "S-1-15"] {
+            assert!(!zeile.contains(geheim), "{geheim} in {zeile:?}");
+        }
+    }
+}

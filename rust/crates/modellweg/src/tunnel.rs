@@ -373,7 +373,7 @@ impl Tunnel {
             return None;
         };
         let ablehnen = |tls: &mut SslStream<Huelle>, code: &'static str, m: Meldung| {
-            let _ = tls.write_all(&kopf_einsetzen::antwort(code));
+            fest_antworten(tls, code);
             Some(Ende::ablehnung(code, m))
         };
         let Some(k) = kopf_einsetzen::zerlege(&kopf) else {
@@ -435,7 +435,7 @@ impl Tunnel {
     ) -> Ende {
         let ziel = &self.zielliste.ziele[nummer];
         let ablehnen = |tls: &mut SslStream<Huelle>, code: &'static str, m: Meldung| {
-            let _ = tls.write_all(&kopf_einsetzen::antwort(code));
+            fest_antworten(tls, code);
             Ende::ablehnung(code, m)
         };
         let Some(verbindung) = self.verbinder[nummer].as_ref().and_then(|v| v.verbinde()) else {
@@ -492,10 +492,7 @@ impl Tunnel {
             // harness are read and counted too (section 9, Z1 to Z3); without it that way stays unchecked (W6).
             let hin = self.probelauf.as_ref().map(Zaehlrahmen::neu);
             let ergebnis = bruecke_mit(tls, &mut strom, &rest, Rahmensperre::neu(&schluessel), hin);
-            return match ergebnis {
-                Ok(()) => Ende::weiter(101, meldung, false),
-                Err(a) => Ende::abriss(a, meldung),
-            };
+            return ende_der_bruecke(ergebnis, abbruch.gerissen(), meldung);
         }
         let (rahmenkopf, mit_laenge) = rahmen_zum_harness(laenge);
         antwortkopf.extend_from_slice(&rahmenkopf);
@@ -532,7 +529,7 @@ impl Tunnel {
         meldung: Meldung,
     ) -> Ende {
         let ablehnen = |tls: &mut SslStream<Huelle>, code: &'static str, m: Meldung| {
-            let _ = tls.write_all(&kopf_einsetzen::antwort(code));
+            fest_antworten(tls, code);
             Ende::ablehnung(code, m)
         };
         let name = a.ziel.halter_ziel.as_deref().unwrap_or_default();
@@ -541,7 +538,7 @@ impl Tunnel {
         let mut klient = match self.weg.oeffnen() {
             Ok(k) => k,
             Err(w) => {
-                let _ = tls.write_all(&kopf_einsetzen::antwort(w.code));
+                fest_antworten(tls, w.code);
                 return Ende::weg(w, meldung);
             }
         };
@@ -570,7 +567,7 @@ impl Tunnel {
                 code: Some(code), ..
             } => {
                 let w = self.weg.vor_beginn(&code);
-                let _ = tls.write_all(&kopf_einsetzen::antwort(w.code));
+                fest_antworten(tls, w.code);
                 return Ende::weg(w, meldung);
             }
             _ => return ablehnen(tls, "mw.halter_fehler", meldung),
@@ -646,7 +643,7 @@ fn koerper_vom_halter(
         if gesendet {
             return Ende::spaet(code, status, m);
         }
-        let _ = tls.write_all(&kopf_einsetzen::antwort(code));
+        fest_antworten(tls, code);
         Ende::ablehnung(code, m)
     };
     loop {
@@ -683,6 +680,15 @@ fn koerper_vom_halter(
                 return schluss(tls, "mw.halter_fehler", meldung, kopf_gesendet);
             }
         }
+    }
+}
+
+/// A fixed answer of the exit in the tunnel (section 13.3), then `close_notify` (RFC 8446, section 6.1): the tunnel ends
+/// after it, and the client reads a clean end instead of a cut connection. Only after the whole answer went out; an
+/// answer cut in the middle never gets `close_notify`, so a client cannot take it for a whole one.
+fn fest_antworten(tls: &mut SslStream<Huelle>, code: &str) {
+    if tls.write_all(&kopf_einsetzen::antwort(code)).is_ok() {
+        let _ = tls.shutdown();
     }
 }
 
@@ -849,7 +855,7 @@ fn koerper_durch<R: Read>(
                     if kopf_gesendet {
                         return Ende::leck(a.status, meldung);
                     }
-                    let _ = tls.write_all(&kopf_einsetzen::antwort("mw.leck_gesperrt"));
+                    fest_antworten(tls, "mw.leck_gesperrt");
                     return Ende::ablehnung("mw.leck_gesperrt", meldung);
                 };
                 if frei.is_empty() {
@@ -1068,6 +1074,17 @@ fn stueckweise<R: Read>(
     }
 }
 
+/// The end of a switched connection: `weitergereicht` 101 at its end, else the tear-down. A harness abort that the own
+/// end caused (SIGTERM, SIGINT: the connection was torn down by this process) is no harness abort; it stays
+/// `weitergereicht` 101.
+fn ende_der_bruecke(ergebnis: Result<(), Abriss>, eigenes_ende: bool, meldung: Meldung) -> Ende {
+    match ergebnis {
+        Ok(()) => Ende::weiter(101, meldung, false),
+        Err(Abriss::Harness) if eigenes_ende => Ende::weiter(101, meldung, false),
+        Err(a) => Ende::abriss(a, meldung),
+    }
+}
+
 /// The polling of [`bruecke_mit`] with the plain leak lock over the whole bytes ([`Sperre`]), for the tests of both ways.
 /// `Err` when a key was found (the connection to the harness is then torn down).
 #[cfg(test)]
@@ -1093,8 +1110,9 @@ fn bruecke_mit<H: Read + Write, Z: Read + Write, F: Filter>(
 ) -> Result<(), Abriss> {
     let mut block = vec![0u8; BLOCK];
     let erst = sperre.teil(rest)?;
+    // Every write error towards the harness is a harness abort with its own line (section 13.4).
     if tls.write_all(&erst).is_err() {
-        return Ok(());
+        return Err(Abriss::Harness);
     }
     loop {
         match tls.read(&mut block) {
@@ -1117,22 +1135,24 @@ fn bruecke_mit<H: Read + Write, Z: Read + Write, F: Filter>(
                 }
             }
             Err(e) if frist_vorbei(&e) => {}
-            Err(_) => break,
+            // A read error of the harness is no end either: the line names it with its own code (section 13.4).
+            Err(_) => return Err(Abriss::Harness),
         }
         match ziel.read(&mut block) {
             Ok(0) => break,
             Ok(n) => {
                 let frei = sperre.teil(&block[..n])?;
                 if tls.write_all(&frei).is_err() {
-                    break;
+                    return Err(Abriss::Harness);
                 }
             }
             Err(e) if frist_vorbei(&e) => {}
-            Err(_) => break,
+            // A read error of the target is no end: nothing held goes to the harness, not even half a frame head, and
+            // the line names the target (section 13.4). Only the clean end (`Ok(0)`) lets the held rest go.
+            Err(_) => return Err(Abriss::Ziel),
         }
     }
-    let _ = tls.write_all(&sperre.ende()?);
-    Ok(())
+    tls.write_all(&sperre.ende()?).map_err(|_| Abriss::Harness)
 }
 
 #[cfg(test)]
@@ -1203,7 +1223,10 @@ mod tests {
 
 #[cfg(test)]
 mod pruefungen {
-    use super::{bruecke, lies_koerper, rahmen_zum_harness, stueckweise_roh};
+    use super::{
+        Abriss, Ende, Meldung, Rahmensperre, bruecke, bruecke_mit, ende_der_bruecke, lies_koerper,
+        rahmen_zum_harness, stueckweise_roh,
+    };
     use crate::betriebsart::kopf_einsetzen::{KOERPER_MAX, Rahmen};
     use crate::http::Rahmung;
     use std::collections::VecDeque;
@@ -1214,6 +1237,8 @@ mod pruefungen {
     struct Strom {
         lesen: VecDeque<io::Result<Vec<u8>>>,
         geschrieben: Vec<u8>,
+        /// Every write fails (a harness that is gone).
+        schreibfehler: bool,
     }
 
     impl Strom {
@@ -1221,6 +1246,7 @@ mod pruefungen {
             Self {
                 lesen: teile.into(),
                 geschrieben: Vec::new(),
+                schreibfehler: false,
             }
         }
     }
@@ -1240,6 +1266,9 @@ mod pruefungen {
 
     impl Write for Strom {
         fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            if self.schreibfehler {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            }
             self.geschrieben.extend_from_slice(buf);
             Ok(buf.len())
         }
@@ -1276,16 +1305,120 @@ mod pruefungen {
         assert_eq!(h.geschrieben, b"rabcd");
     }
 
+    /// After the switch a read error of the target tears the connection down: the held payload and an incomplete
+    /// frame head stay back, and the line names the target (`ziel_fehler`, status 101).
+    #[test]
+    fn a_read_error_of_the_target_after_the_switch_sends_nothing_held() {
+        let rahmen = [&[0x81, 0x05][..], b"hallo"].concat();
+        let mut teil = rahmen.clone();
+        teil.push(0x81);
+        let mut h = Strom::neu(vec![warte(), warte(), warte()]);
+        let mut z = Strom::neu(vec![Ok(teil), bruch()]);
+        let a = bruecke_mit(&mut h, &mut z, b"", Rahmensperre::neu(&[b"KEY"]), None);
+        assert_eq!(a, Err(Abriss::Ziel));
+        assert!(
+            h.geschrieben.len() < rahmen.len() && rahmen.starts_with(&h.geschrieben),
+            "{:?}",
+            h.geschrieben
+        );
+        let e = Ende::abriss(Abriss::Ziel, Meldung::default());
+        assert_eq!(
+            (e.ergebnis, e.grund, e.status),
+            ("ziel_fehler", Some("mw.ziel_nicht_erreichbar"), Some(101))
+        );
+    }
+
+    /// After the switch a read error of the harness ends the connection with its own code: the line is not
+    /// `weitergereicht` but `abgelehnt` with `mw.harness_abriss`, status 101, and nothing more goes to the target.
+    #[test]
+    fn a_read_error_of_the_harness_after_the_switch_has_its_own_line() {
+        let mut h = Strom::neu(vec![warte(), bruch(), Ok(b"nie".to_vec())]);
+        let mut z = Strom::neu(vec![warte(), warte(), warte()]);
+        let a = bruecke_mit(&mut h, &mut z, b"", Rahmensperre::neu(&[b"KEY"]), None);
+        assert_eq!(a, Err(Abriss::Harness));
+        assert_eq!(z.geschrieben, Vec::<u8>::new());
+        let e = Ende::abriss(Abriss::Harness, Meldung::default());
+        assert_eq!(
+            (e.ergebnis, e.grund, e.status),
+            ("abgelehnt", Some("mw.harness_abriss"), Some(101))
+        );
+        // the line passes its own check of section 13.4
+        let z = crate::protokoll::KopfZeile {
+            zeit_ms: 0,
+            betriebsart: "kopf-einsetzen".to_owned(),
+            route: "r".to_owned(),
+            sitzung: "s".to_owned(),
+            ziel: Some("z".to_owned()),
+            methode: Some("GET".to_owned()),
+            pfadregel: Some("/*".to_owned()),
+            kopf: Some("keiner".to_owned()),
+            ergebnis: e.ergebnis.to_owned(),
+            grund: e.grund.map(str::to_owned),
+            status: e.status.map(u32::from),
+            pfad: None,
+            host: Some("a.beispiel.invalid".to_owned()),
+        };
+        assert!(crate::protokoll::zeile_kopf(&z, &"0".repeat(64)).is_ok());
+    }
+
+    /// The own end tears a switched connection down: the failing read of the harness is then no harness abort, the
+    /// line stays `weitergereicht` 101; any other tear-down keeps its reason.
+    #[test]
+    fn the_own_end_after_the_switch_is_no_harness_abort() {
+        let zeile = |ergebnis, eigen| {
+            let e = ende_der_bruecke(ergebnis, eigen, Meldung::default());
+            (e.ergebnis, e.grund, e.status)
+        };
+        assert_eq!(
+            zeile(Err(Abriss::Harness), true),
+            ("weitergereicht", None, Some(101))
+        );
+        assert_eq!(
+            zeile(Err(Abriss::Harness), false),
+            ("abgelehnt", Some("mw.harness_abriss"), Some(101))
+        );
+        assert_eq!(
+            zeile(Err(Abriss::Leck), true),
+            ("leck_gesperrt", Some("mw.leck_gesperrt"), Some(101))
+        );
+        assert_eq!(zeile(Ok(()), false), ("weitergereicht", None, Some(101)));
+    }
+
+    /// After the switch a write error towards the harness is a harness abort too: at the first bytes, in the run and
+    /// with the held rest at the end.
+    #[test]
+    fn a_write_error_towards_the_harness_after_the_switch_is_a_harness_abort() {
+        let rahmen = [&[0x81, 0x05][..], b"hallo"].concat();
+        let lauf = |rest: &[u8], schluessel: &[u8], ziel: Vec<io::Result<Vec<u8>>>| {
+            let mut h = Strom::neu(vec![warte(), warte(), warte()]);
+            h.schreibfehler = true;
+            let mut z = Strom::neu(ziel);
+            bruecke_mit(&mut h, &mut z, rest, Rahmensperre::neu(&[schluessel]), None)
+        };
+        // the first bytes (the rest after the head of the answer)
+        assert_eq!(lauf(&rahmen, b"KEY", vec![]), Err(Abriss::Harness));
+        // a frame of the target in the run
+        assert_eq!(
+            lauf(b"", b"KEY", vec![Ok(rahmen.clone())]),
+            Err(Abriss::Harness)
+        );
+        // only the held rest at the clean end (the key is longer than the payload, so all of it is held)
+        assert_eq!(
+            lauf(b"", b"EIN-LANGER-SCHLUESSEL", vec![Ok(rahmen.clone())]),
+            Err(Abriss::Harness)
+        );
+    }
+
     #[test]
     fn a_broken_way_ends_the_bridge() {
         let mut h = Strom::neu(vec![bruch(), Ok(b"nie".to_vec())]);
         let mut z = Strom::neu(vec![Ok(b"ab".to_vec())]);
-        assert_eq!(bruecke(&mut h, &mut z, b"", &[b"K"]), Ok(()));
+        assert_eq!(bruecke(&mut h, &mut z, b"", &[b"K"]), Err(()));
         assert_eq!(z.geschrieben, Vec::<u8>::new());
         assert_eq!(h.geschrieben, Vec::<u8>::new());
         let mut h = Strom::neu(vec![warte(), warte(), Ok(b"nie".to_vec())]);
         let mut z = Strom::neu(vec![bruch(), Ok(b"nie".to_vec())]);
-        assert_eq!(bruecke(&mut h, &mut z, b"", &[b"K"]), Ok(()));
+        assert_eq!(bruecke(&mut h, &mut z, b"", &[b"K"]), Err(()));
         assert_eq!(z.geschrieben, Vec::<u8>::new());
         assert_eq!(h.geschrieben, Vec::<u8>::new());
         let mut h = Strom::neu(vec![warte(), warte()]);

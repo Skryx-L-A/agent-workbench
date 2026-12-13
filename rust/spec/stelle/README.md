@@ -872,8 +872,13 @@ Stufe 3 (genau die zwei Felder mit ihrer Form, sonst `stelle.eingabe_ungueltig`)
 
 RFC 8785 von `{"art": "entwurf.abnahme", "inhalt": <sha256>}`. Der Nachweis `h1` (Abschnitt 6) gilt damit nur für genau diesen Inhalt.
 Ein Nachweis einer Freigabe (`"art": "mcp.entscheidung"`) gilt nie für eine Abnahme und umgekehrt. Den Nachweis stellt der Dienst
-nach einem Klick des Menschen aus, wie bei einer Freigabe (Vertrag `dienst`, Kanal zur Stelle, Punkt 4). Funktion:
-`stelle::herausforderung_abnahme`.
+nach einem Ereignis `Abnahme` eines Betrachters auf dem lokalen Weg aus, wie bei einer Freigabe (Vertrag `dienst`, Kanal zur Stelle,
+Punkt 4). Abnehmen kann damit nur ein Prozess der Person außerhalb jedes Einschlusses, der den lokalen Weg erreicht; das ist dasselbe
+Restrisiko wie bei `Freigabe` (Abschnitt 12, Punkt 5). Einen Klick misst das Produkt nicht (17.5). Funktion:
+`stelle::herausforderung_abnahme`. alt: „Den Nachweis stellt der Dienst nach einem Klick des Menschen aus, wie bei einer Freigabe …“
+(Befund M2 des Sicherheitsreviews vom 10.12.2026, Entscheid des Vertragsinhabers).
+`inhalt` ist der sha256 einer Datei oder, bei der Abnahme eines ganzen Arbeitsordners mit offenem Zustand, der sha256 der
+Zustandsdatei des Dienstes (Vertrag `dienst`, Nachtrag 08.12.2026, Punkte 1a und 4). Die Stelle unterscheidet beides nicht.
 
 ### 17.3 Die Zeile `entwurf.abgenommen`
 
@@ -902,6 +907,9 @@ Gegenproben für den Mutationslauf: Abnahme ohne Prüfung des Nachweises, Abnahm
 - Die Anzeige in der Oberfläche (Knopf „Abnehmen“) ist nicht gebaut. Die Nachricht des Dienstes steht als Vorschlag im Ergebnis des
   Auftrags und gehört in den Vertrag `seite`.
 - Die Gerätesignatur (Abschnitt 6) ersetzt `h1` später auch für die Abnahme, hinter derselben Schnittstelle.
+- Ein Klick des Menschen ist nicht gemessen (10.12.2026, Befund M2). Grund: Im Produkt gibt es keinen Messweg, der einen Klick von einem
+  Ereignis eines anderen Prozesses der Person auf dem lokalen Weg unterscheidet. Die Gerätesignatur schließt das; bis dahin gilt die
+  Zusage aus 17.2 nur für Prozesse in einem Einschluss.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `wb-stelle`.

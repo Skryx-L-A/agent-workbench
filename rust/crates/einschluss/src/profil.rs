@@ -16,6 +16,7 @@
 //! | `--tmpfs` for `/tmp`, `/run`, home | private and empty; the home is empty before any mount below it |
 //! | `--dir /run/user/<uid>` | an empty folder where the bus and the key ring of the person would be |
 //! | `--perms 0500 --tmpfs <home>/.opencode`, `--symlink /dev/null <home>/.opencode/.gitignore`, then `--remount-ro <home>/.opencode` | only and always in the profile of `opencode`, right after the home: opencode reads `opencode.json` there even with `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and its `such-mcp` replaced the search tool of the session (measured with 1.19.5). Read-only, no process of the session can put a file there, and a mount point can be neither removed nor renamed; the link is there because opencode ends when it cannot write `.gitignore` ([`OPENCODE_HEIM_ORDNER`], [`OPENCODE_HEIM_GITIGNORE`]) |
+//! | `--size <small> --perms 0500 --tmpfs <place>`, the read-only files and links of the harness in it, then `--remount-ro <place>`, for each place of [`crate::KONFIG_MASKEN`] | after the state folder, in the profile of `opencode` (`XDG_CONFIG_HOME`, with the link `.gitignore` to `/dev/null` in its folder `opencode`) and of `pi` (`.pi/agent/bin`): the harness loads executable configuration from there, and a plugin of `opencode` there undid the shell of the gate in its own process (measured with 1.19.5). Read-only, no process of the session can put a file there, and a mount point can be neither removed nor renamed. Inside, only read-only binds, the empty `node_modules` and links to `/dev/null`; after the remount no word names the place, and no later mount covers it |
 //! | no `--new-session` | the harness keeps its terminal (size changes, Ctrl-C); the start checks that `TIOCSTI` is closed |
 //! | `--ro-bind /dev/null /usr/bin/werkbank-ordnermarke` | only when that file exists on the host: the command of the human is hidden inside (`/usr` is visible); the one bind of `/dev/null` the text check accepts |
 //! | `--ro-bind <package> <home>/.cache/copilot/pkg/<platform>/<version>` | only for the cloud harness with a package: the folder the CLI extracts itself into otherwise (see [`crate::paket`]); read-only, checked on the host before |
@@ -35,10 +36,11 @@ use std::process::Command;
 use crate::beschreibung::{
     Beschreibung, COPILOT_PLATZHALTER, Cloud, DATEI_ZIELE, DATEN_FD, DATEN_ZIELE,
     GAST_ANFORDERN_SOCKET, GAST_GATE_SOCKET, GAST_MODELL_SOCKET, GAST_SUCH_SOCKET, GAST_WEITER,
-    HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, LOKAL_PORT, OPENCODE_HEIM_GITIGNORE,
-    OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE,
-    OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE, OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND,
-    ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT, WURZEL_HARNESS, gespraech_ort, opencode_ordner,
+    HARNESS_COPILOT, HARNESS_OPENCODE, HARNESS_PI, KONFIG_MASKE_MODUS, LOKAL_PORT,
+    OPENCODE_HEIM_GITIGNORE, OPENCODE_HEIM_MODUS, OPENCODE_HEIM_ORDNER, OPENCODE_KONFIG_GITIGNORE,
+    OPENCODE_KONFIG_ZIEL, OPENCODE_MODULE, OPENCODE_ORDNER, OPENCODE_PURE, OPENCODE_SPERRE,
+    OPENCODE_UMGEBUNG, OPENCODE_ZUSTAND, ORDNERMARKE_PFAD, PI_UMGEBUNG, WEITER_PORT,
+    WURZEL_HARNESS, gespraech_ort, konfig_masken, opencode_ordner,
 };
 use crate::fehler::Fehler;
 use crate::pfad::{gast_pfad, innerhalb, normal, ueberlappt};
@@ -54,6 +56,41 @@ pub const BWRAP_PFAD: &str = "/usr/bin/bwrap";
 /// the starter of `bwrap` holds (its parent: "Lauf starten", or the shell of a test). It reads end of file once the
 /// starter has died.
 pub const LEINE_FD: i32 = 5;
+
+/// The descriptor of the channel of the mark of the shell of `pi` (contract 1, addendum "Kanal der Marke"): the read end
+/// of a pipe that holds the one-time value of the pre-run, 32 lower-case hex characters, and whose write end is closed.
+/// It lies above the descriptors of the data files of any description ([`DATEN_FD`] and up, at most
+/// [`crate::DATEN_JE_BESCHREIBUNG`] of them); the starter and `bwrap` pass it on, the anchor leaves it open.
+pub const MARKE_FD: i32 = 8;
+
+/// The variable that names [`MARKE_FD`] to the preloader of the shell of `pi`, set by the profile only, with the value
+/// of [`MARKE_FD`].
+pub const MARKE_VARIABLE: &str = "WB_GATE_KANAL";
+
+/// The variable through which node loads the preloader before the main module of `pi`, set by the profile only, with
+/// the value of [`vorlader_wert`] and only together with [`MARKE_VARIABLE`].
+pub const VORLADER_VARIABLE: &str = "NODE_OPTIONS";
+
+/// The file name of the preloader of the shell of `pi`.
+pub const VORLADER_NAME: &str = "wb-gate-vorlader.cjs";
+
+/// The only value of [`VORLADER_VARIABLE`]: `--require <preloader>`.
+#[must_use]
+pub fn vorlader_wert(vorlader: &Path) -> String {
+    format!("--require {}", text(vorlader))
+}
+
+/// The preloader is a usable path: absolute and normal, with the file name [`VORLADER_NAME`], and without a character
+/// that node would split or unquote in [`VORLADER_VARIABLE`]. "Lauf starten" checks its sha256 before the pre-run, as
+/// it checks the shell named in the argv.
+fn vorlader_gut(vorlader: &Path) -> bool {
+    let t = text(vorlader);
+    normal(vorlader)
+        && vorlader.file_name().is_some_and(|n| n == VORLADER_NAME)
+        && !t
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, '"' | '\'' | '\\'))
+}
 
 /// The exit code of the anchor when it does not start the program: the starter died before the binding held, the
 /// lifeline is missing or no pipe, or the init process of the enclosure did not reach its wait (see [`ANKER_SKRIPT`]).
@@ -238,10 +275,10 @@ const EINBINDUNGEN: [&str; 7] = [
 
 /// The variables the profile may set, and no others (the allow list of the environment). The first five are the
 /// fixed base; the next four belong to the cloud harness and are set only with a [`Cloud`]; the next two belong to
-/// the harness [`HARNESS_PI`] only, with the fixed values of [`PI_UMGEBUNG`]; the last twelve belong to the harness
+/// the harness [`HARNESS_PI`] only, with the fixed values of [`PI_UMGEBUNG`]; the last thirteen belong to the harness
 /// [`HARNESS_OPENCODE`] only, with the fixed values of [`OPENCODE_UMGEBUNG`] and the folders of [`OPENCODE_ORDNER`]
 /// below the home.
-const ERLAUBTE_VARIABLEN: [&str; 23] = [
+const ERLAUBTE_VARIABLEN: [&str; 24] = [
     "HOME",
     "PATH",
     "TERM",
@@ -261,6 +298,7 @@ const ERLAUBTE_VARIABLEN: [&str; 23] = [
     "OPENCODE_DISABLE_CLAUDE_CODE",
     "OPENCODE_DISABLE_EXTERNAL_SKILLS",
     "OPENCODE_DB",
+    "OPENCODE_CONFIG_CONTENT",
     "XDG_CONFIG_HOME",
     "XDG_DATA_HOME",
     "XDG_STATE_HOME",
@@ -288,6 +326,36 @@ fn kennung(text: &str) -> bool {
         c.is_ascii_lowercase() || c.is_ascii_digit() || (!erstes && matches!(c, b'.' | b'_' | b'-'))
     };
     !b.is_empty() && b.len() <= 64 && b.iter().enumerate().all(|(i, c)| erlaubt(*c, i == 0))
+}
+
+/// The field `cloud`: only for the cloud harness, never with `modell_socket`, and its three paths normal.
+fn cloud_feld_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
+    let ungueltig = Fehler::BeschreibungUngueltig;
+    if let Some(c) = &b.cloud {
+        if b.harness != HARNESS_COPILOT {
+            return Err(ungueltig("cloud (only for the cloud harness)"));
+        }
+        if b.modell_socket.is_some() {
+            return Err(ungueltig("cloud and modell_socket together"));
+        }
+        if ![&c.weiterreicher, &c.weiter_programm, &c.bundle]
+            .into_iter()
+            .all(|p| normal(p))
+        {
+            return Err(ungueltig("cloud"));
+        }
+    }
+    Ok(())
+}
+
+/// The preloader of the mark: only for pi, and only a path that [`vorlader_gut`] accepts.
+fn marke_vorlader_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
+    if let Some(v) = &b.marke_vorlader
+        && (b.harness != HARNESS_PI || !vorlader_gut(v))
+    {
+        return Err(Fehler::BeschreibungUngueltig("marke_vorlader"));
+    }
+    Ok(())
 }
 
 /// The configuration files: each source a normal path, each place one of [`DATEI_ZIELE`] for the harness below the
@@ -391,23 +459,11 @@ fn felder_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
             return Err(ungueltig("lokal_weiter"));
         }
     }
+    marke_vorlader_pruefen(b)?;
     dateien_pruefen(b)?;
     daten_pruefen(b)?;
     sperre_pruefen(b)?;
-    if let Some(c) = &b.cloud {
-        if b.harness != HARNESS_COPILOT {
-            return Err(ungueltig("cloud (only for the cloud harness)"));
-        }
-        if b.modell_socket.is_some() {
-            return Err(ungueltig("cloud and modell_socket together"));
-        }
-        if ![&c.weiterreicher, &c.weiter_programm, &c.bundle]
-            .into_iter()
-            .all(|p| normal(p))
-        {
-            return Err(ungueltig("cloud"));
-        }
-    }
+    cloud_feld_pruefen(b)?;
     if let Some(p) = &b.paket {
         if b.harness != HARNESS_COPILOT {
             return Err(ungueltig("paket (only for the cloud harness)"));
@@ -704,6 +760,7 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
         zeichen(&mut k, &["--size", &klein]);
         k.extend(opencode_heim_teil(&b.heim));
     }
+    programm_ketten_binden(&mut k, b);
     for ordner in &b.programmordner {
         let o = text(ordner);
         zeichen(&mut k, &["--ro-bind", &o, &o]);
@@ -711,6 +768,7 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     let zustand_ziel = text(&gast_pfad(&b.heim, &b.zustand.name));
     zeichen(&mut k, &["--bind", &text(&b.zustand.host), &zustand_ziel]);
     ketten_binden(&mut k, b);
+    copilot_pkg_binden(&mut k, b);
     // only the conversation passes from one session to the next, at its fixed place inside the empty state folder
     if let (Some(g), Some(ort)) = (&b.zustand.gespraech, gespraech_ort(&b.harness)) {
         let ziel = text(&gast_pfad(&gast_pfad(&b.heim, &b.zustand.name), ort));
@@ -725,14 +783,112 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     k
 }
 
-/// The folders of [`crate::KETTEN`] of the harness, right after the state folder and before every mount inside them: each
-/// that is not the state folder becomes a tmpfs of its own (mode 0700, [`KETTE_BYTES`]), so it is a mount point.
+/// The folders strictly between `heim` and `ziel`, each after its parent; none when `ziel` does not lie below `heim`. Each
+/// of them must be a mount point, or the agent renames it and puts a folder of its own at the place ([`crate::KETTEN`]).
+pub(crate) fn kette(heim: &Path, ziel: &Path) -> Vec<PathBuf> {
+    let Ok(rest) = ziel.strip_prefix(heim) else {
+        return Vec::new();
+    };
+    let teile: Vec<_> = rest.components().collect();
+    let mut ort = heim.to_path_buf();
+    let mut glieder = Vec::new();
+    for teil in teile.iter().take(teile.len().saturating_sub(1)) {
+        ort.push(teil);
+        glieder.push(ort.clone());
+    }
+    glieder
+}
+
+/// The folders between the home and each program folder below it ([`kette`]), each after its parent and once. A tool
+/// folder of the person such as `~/.local/bin` lies in the tmpfs of the home, and `bwrap` makes the folders above it
+/// there, writable; the agent would rename `.local` and put a folder of its own with its own programs at the place. A
+/// program folder right below the home (such as `~/.pyenv` as a whole) is a mount point itself and has none, and a
+/// folder inside another program folder lies below a read-only place.
+pub(crate) fn programm_glieder(b: &Beschreibung) -> Vec<PathBuf> {
+    let mut glieder: Vec<PathBuf> = Vec::new();
+    for ordner in &b.programmordner {
+        for glied in kette(&b.heim, ordner) {
+            let gebunden = b.programmordner.iter().any(|p| innerhalb(&glied, p));
+            if !gebunden && !glieder.contains(&glied) {
+                glieder.push(glied);
+            }
+        }
+    }
+    glieder
+}
+
+/// The places of [`programm_glieder`], right after the tmpfs of the home and before the program folders: each a tmpfs of
+/// its own (mode 0700, [`KETTE_BYTES`]), so it is a mount point.
+fn programm_ketten_binden(k: &mut Vec<String>, b: &Beschreibung) {
+    let groesse = KETTE_BYTES.to_string();
+    for ziel in programm_glieder(b) {
+        zeichen(
+            k,
+            &[
+                "--size",
+                &groesse,
+                "--perms",
+                "0700",
+                "--tmpfs",
+                &text(&ziel),
+            ],
+        );
+    }
+}
+
+/// The places of the chain of the description, as paths inside the enclosure, each after its parent and once: the
+/// folders above the program folders below the home ([`programm_glieder`]), the folders of [`crate::KETTEN`] and of
+/// [`crate::KETTEN_ZUSTAND`] of the harness and, with a package, the folders between the home and the package
+/// ([`kette`]).
+pub(crate) fn kettenorte(b: &Beschreibung) -> Vec<PathBuf> {
+    let mut orte = programm_glieder(b);
+    for ort in crate::ketten(&b.harness)
+        .chain(crate::ketten_zustand(&b.harness))
+        .map(|ort| gast_pfad(&b.heim, ort))
+    {
+        if !orte.contains(&ort) {
+            orte.push(ort);
+        }
+    }
+    if let Some(p) = &b.paket {
+        let ziel = crate::beschreibung::paket_ziel(&b.heim, &p.plattform, &p.fassung);
+        for glied in kette(&b.heim, &ziel) {
+            if !orte.contains(&glied) {
+                orte.push(glied);
+            }
+        }
+    }
+    orte
+}
+
+/// The folders of [`crate::KETTEN_ZUSTAND`] of the harness, as (folder in the state folder on the host, place inside the
+/// enclosure), each after its parent. None when such a place does not lie inside the state folder.
+pub(crate) fn zustand_glieder(b: &Beschreibung) -> Vec<(PathBuf, PathBuf)> {
+    let zustand_ziel = gast_pfad(&b.heim, &b.zustand.name);
+    crate::ketten_zustand(&b.harness)
+        .filter_map(|ort| {
+            let ziel = gast_pfad(&b.heim, ort);
+            let rest = ziel.strip_prefix(&zustand_ziel).ok()?.to_path_buf();
+            (!rest.as_os_str().is_empty()).then(|| (b.zustand.host.join(rest), ziel))
+        })
+        .collect()
+}
+
+/// The places of [`kettenorte`], right after the state folder and before every mount inside them, so each is a mount
+/// point: a place of [`zustand_glieder`] as a bind of its folder in the state folder, every other place that is not the
+/// state folder as a tmpfs of its own (mode 0700, [`KETTE_BYTES`]).
 fn ketten_binden(k: &mut Vec<String>, b: &Beschreibung) {
     let zustand_ziel = gast_pfad(&b.heim, &b.zustand.name);
     let groesse = KETTE_BYTES.to_string();
-    for ort in crate::ketten(&b.harness) {
-        let ziel = gast_pfad(&b.heim, ort);
-        if ziel != zustand_ziel {
+    let aus_dem_zustand = zustand_glieder(b);
+    let programme = programm_glieder(b);
+    for ziel in kettenorte(b) {
+        if programme.contains(&ziel) {
+            continue;
+        }
+        if let Some((quelle, _)) = aus_dem_zustand.iter().find(|(_, z)| *z == ziel) {
+            zeichen(k, &["--bind", &text(quelle), &text(&ziel)]);
+        } else if ziel != zustand_ziel {
             zeichen(
                 k,
                 &[
@@ -748,11 +904,11 @@ fn ketten_binden(k: &mut Vec<String>, b: &Beschreibung) {
     }
 }
 
-/// The check of [`ketten_binden`] in the text: each folder of [`crate::KETTEN`] of the harness is the place of a `--tmpfs`
-/// or of a `--bind`, and that comes before every other mount, link or folder inside it.
-fn ketten_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Fehler> {
-    for ort in crate::ketten(harness) {
-        let ziel = gast_pfad(heim, ort);
+/// The check of [`ketten_binden`] in the text: each place of `kette` is the place of a `--tmpfs` or of a `--bind`, and that
+/// comes before every other mount, link or folder inside it.
+fn ketten_pruefen(kopf: &[String], kette: &[PathBuf]) -> Result<(), Fehler> {
+    for ziel in kette {
+        let ziel = ziel.as_path();
         let ist = |i: usize, option: &str| {
             kopf[i] == option && kopf.get(i + 1).is_some_and(|z| Path::new(z) == ziel)
         };
@@ -765,9 +921,9 @@ fn ketten_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Feh
         };
         let darin = kopf[..stelle]
             .windows(2)
-            .any(|w| BAUEND.contains(&w[0].as_str()) && innerhalb(Path::new(&w[1]), &ziel))
+            .any(|w| BAUEND.contains(&w[0].as_str()) && innerhalb(Path::new(&w[1]), ziel))
             || kopf[..stelle].windows(3).any(|w| {
-                EINBINDUNGEN.contains(&w[0].as_str()) && innerhalb(Path::new(&w[2]), &ziel)
+                EINBINDUNGEN.contains(&w[0].as_str()) && innerhalb(Path::new(&w[2]), ziel)
             });
         if darin {
             return Err(Fehler::Verboten(
@@ -778,7 +934,65 @@ fn ketten_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Feh
     Ok(())
 }
 
-/// The read-only binds after the working folder: sockets, files, package, cloud part and data files, in this order.
+/// The folder of versions of copilot ([`crate::COPILOT_PKG_ZIEL`]) as text, inside the enclosure.
+fn copilot_pkg_ordner(heim: &Path) -> String {
+    text(&gast_pfad(heim, crate::beschreibung::COPILOT_PKG_ZIEL))
+}
+
+/// The words that lay the empty read-only tmpfs over the folder of versions of copilot, after its `--size`.
+fn copilot_pkg_teil(ordner: &str) -> [&str; 6] {
+    ["--perms", "0555", "--tmpfs", ordner, "--remount-ro", ordner]
+}
+
+/// The folder of versions of copilot as an empty read-only tmpfs, right after the state folder at `<home>/.copilot` and
+/// its chain (contract 1, "Konfigurationsorte von copilot"). Mounting replaces emptying: it deletes nothing and leaves no
+/// time between a check and the start. Other harnesses have no such part.
+fn copilot_pkg_binden(k: &mut Vec<String>, b: &Beschreibung) {
+    if b.harness != HARNESS_COPILOT {
+        return;
+    }
+    let ordner = copilot_pkg_ordner(&b.heim);
+    zeichen(k, &["--size", &KLEIN_BYTES.to_string()]);
+    zeichen(k, &copilot_pkg_teil(&ordner));
+}
+
+/// The check of [`copilot_pkg_binden`] in the text of copilot: its run of words stands exactly once, after the bind of a
+/// folder at `<home>/.copilot` (the state folder, itself a mount point), and no other word names the folder of versions
+/// or a place below it, and no mount after the run lies on `<home>/.copilot` again. Without it copilot does not start.
+/// [`Profil::bauen`] calls it; the small enclosure of the extraction ([`crate::paket`]) has no state folder and no such part.
+fn copilot_pkg_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Fehler> {
+    if harness != HARNESS_COPILOT {
+        return Ok(());
+    }
+    let fehlt = Fehler::Verboten("profile of copilot lacks its empty read-only folder of versions");
+    let ordner = copilot_pkg_ordner(heim);
+    let teil = copilot_pkg_teil(&ordner);
+    let Some(s) = kopf.windows(teil.len()).position(|w| w == teil) else {
+        return Err(fehlt);
+    };
+    let oben = gast_pfad(heim, ".copilot");
+    let auf_oben = |w: &[String]| {
+        EINBINDUNGEN.contains(&w[0].as_str()) && w.get(2).is_some_and(|z| Path::new(z) == oben)
+    };
+    if !kopf[..s]
+        .windows(3)
+        .any(|w| w[0] == "--bind" && Path::new(&w[2]) == oben)
+        || kopf[s..].windows(3).any(auf_oben)
+    {
+        return Err(fehlt);
+    }
+    let fremd = kopf
+        .iter()
+        .enumerate()
+        .any(|(i, a)| i != s + 3 && i != s + 5 && innerhalb(Path::new(a), Path::new(&ordner)));
+    if fremd {
+        return Err(fehlt);
+    }
+    Ok(())
+}
+
+/// The read-only binds after the working folder: sockets, the read-only folders of configuration with the files in
+/// them ([`crate::KONFIG_MASKEN`]), package, cloud part and data files, in this order.
 fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
     zeichen(k, &["--ro-bind", &text(&b.such_socket), GAST_SUCH_SOCKET]);
     if let Some(modell) = &b.modell_socket {
@@ -793,12 +1007,36 @@ fn nur_lesend_binden(k: &mut Vec<String>, b: &Beschreibung) {
     if let Some(weiter) = &b.lokal_weiter {
         zeichen(k, &["--ro-bind", &text(weiter), GAST_WEITER]);
     }
+    let masken: Vec<String> = konfig_masken(&b.harness)
+        .map(|ort| text(&gast_pfad(&b.heim, ort)))
+        .collect();
+    let klein = KLEIN_BYTES.to_string();
+    for ort in &masken {
+        zeichen(
+            k,
+            &[
+                "--size",
+                &klein,
+                "--perms",
+                KONFIG_MASKE_MODUS,
+                "--tmpfs",
+                ort,
+            ],
+        );
+    }
     for d in &b.dateien {
         zeichen(k, &["--ro-bind", &text(&d.quelle), &text(&d.ziel)]);
     }
     if mit_huelle(b) {
         let module = text(&gast_pfad(&b.heim, OPENCODE_MODULE));
         zeichen(k, &["--perms", "0700", "--dir", &module]);
+    }
+    if b.harness == HARNESS_OPENCODE {
+        let link = text(&gast_pfad(&b.heim, OPENCODE_KONFIG_GITIGNORE));
+        zeichen(k, &["--symlink", "/dev/null", &link]);
+    }
+    for ort in &masken {
+        zeichen(k, &["--remount-ro", ort]);
     }
     if let Some(p) = &b.paket {
         let ziel = crate::beschreibung::paket_ziel(&b.heim, &p.plattform, &p.fassung);
@@ -865,6 +1103,44 @@ fn mit_huelle(b: &Beschreibung) -> bool {
         .any(|d| d.ziel == Path::new(OPENCODE_KONFIG_ZIEL))
 }
 
+/// The two variables of the channel of the mark ([`MARKE_VARIABLE`], [`VORLADER_VARIABLE`]): only for [`HARNESS_PI`],
+/// both or neither, each exactly once, the channel with the value of [`MARKE_FD`], the preloader with `--require` and a
+/// path that passes [`vorlader_gut`]. Neither is in [`ERLAUBTE_VARIABLEN`]:
+/// no other value passes.
+fn marke_umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Fehler> {
+    let werte = |n: &str| -> Vec<&String> {
+        kopf.windows(3)
+            .filter(|w| w[0] == "--setenv" && w[1] == n)
+            .map(|w| &w[2])
+            .collect()
+    };
+    let (kanal, vorlader) = (werte(MARKE_VARIABLE), werte(VORLADER_VARIABLE));
+    if harness != HARNESS_PI {
+        return Err(Fehler::Verboten("variable of another harness"));
+    }
+    let [kanal] = kanal.as_slice() else {
+        return Err(Fehler::Verboten(
+            "channel of the mark without its preloader",
+        ));
+    };
+    let [vorlader] = vorlader.as_slice() else {
+        return Err(Fehler::Verboten(
+            "channel of the mark without its preloader",
+        ));
+    };
+    let gut = **kanal == MARKE_FD.to_string()
+        && vorlader
+            .strip_prefix("--require ")
+            .is_some_and(|p| vorlader_gut(Path::new(p)));
+    if gut {
+        Ok(())
+    } else {
+        Err(Fehler::Verboten(
+            "variable of the mark with a value of its own",
+        ))
+    }
+}
+
 /// The `--setenv` part: the five base variables, the two of `pi`, those of `opencode` and the four of the cloud harness.
 fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     let u = &b.umgebung;
@@ -880,6 +1156,10 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
     if b.harness == HARNESS_PI {
         for (name, wert) in PI_UMGEBUNG {
             zeichen(k, &["--setenv", name, wert]);
+        }
+        if let Some(v) = &b.marke_vorlader {
+            zeichen(k, &["--setenv", MARKE_VARIABLE, &MARKE_FD.to_string()]);
+            zeichen(k, &["--setenv", VORLADER_VARIABLE, &vorlader_wert(v)]);
         }
     }
     if b.harness == HARNESS_OPENCODE {
@@ -906,7 +1186,15 @@ fn umgebung_setzen(k: &mut Vec<String>, b: &Beschreibung) {
         ] {
             zeichen(k, &["--setenv", name, wert]);
         }
+    } else if b.harness == HARNESS_COPILOT {
+        copilot_ohne_aktualisierung(k);
     }
+}
+
+/// copilot without a cloud exit keeps its automatic update off as well (contract 1, "Konfigurationsorte von copilot"): no
+/// network in the enclosure today, but a later way with network must not let it fetch a newer version.
+fn copilot_ohne_aktualisierung(k: &mut Vec<String>) {
+    zeichen(k, &["--setenv", "COPILOT_AUTO_UPDATE", "false"]);
 }
 
 /// The environment as text: every `--setenv` names a variable of the allow list, and the cloud variables carry their
@@ -930,6 +1218,10 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
         let (Some(name), Some(wert)) = (kopf.get(i + 1), kopf.get(i + 2)) else {
             return Err(Fehler::Verboten("variable without a value"));
         };
+        if name == MARKE_VARIABLE || name == VORLADER_VARIABLE {
+            marke_umgebung_pruefen(kopf, harness)?;
+            continue;
+        }
         if !ERLAUBTE_VARIABLEN.contains(&name.as_str()) {
             return Err(Fehler::Verboten("variable outside the allow list"));
         }
@@ -972,6 +1264,15 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
             return Err(Fehler::Verboten("cloud variable with a value of its own"));
         }
     }
+    if harness == HARNESS_COPILOT
+        && !kopf
+            .windows(2)
+            .any(|w| w[0] == "--setenv" && w[1] == "COPILOT_AUTO_UPDATE")
+    {
+        return Err(Fehler::Verboten(
+            "COPILOT_AUTO_UPDATE of copilot is missing",
+        ));
+    }
     if harness == HARNESS_OPENCODE {
         let gesetzt = |n: &str| kopf.windows(2).any(|w| w[0] == "--setenv" && w[1] == n);
         let pflicht = OPENCODE_UMGEBUNG
@@ -989,13 +1290,14 @@ pub(crate) fn umgebung_pruefen(kopf: &[String], harness: &str) -> Result<(), Feh
 }
 
 /// The remounts of [`NUR_LESEND`] stand in the text exactly once each and in their order, and no switch after the first
-/// of them mounts, links or makes anything. `eigener` is the one other place a remount may name: the folder of settings
-/// of opencode ([`opencode_heim_pruefen`] checks it), `None` for every other harness.
-fn nur_lesend_pruefen(kopf: &[String], eigener: Option<&str>) -> Result<(), Fehler> {
+/// of them mounts, links or makes anything. `eigene` are the other places a remount may name: the folder of settings of
+/// opencode ([`opencode_heim_pruefen`] checks it) and the read-only folders of configuration of the harness
+/// ([`masken_pruefen`] checks them); none for a harness without them.
+fn nur_lesend_pruefen(kopf: &[String], eigene: &[String]) -> Result<(), Fehler> {
     let stellen: Vec<(usize, &str)> = kopf
         .windows(2)
         .enumerate()
-        .filter(|(_, w)| w[0] == "--remount-ro" && Some(w[1].as_str()) != eigener)
+        .filter(|(_, w)| w[0] == "--remount-ro" && !eigene.contains(&w[1]))
         .map(|(i, w)| (i, w[1].as_str()))
         .collect();
     if !stellen.iter().map(|(_, o)| *o).eq(NUR_LESEND) {
@@ -1044,6 +1346,101 @@ fn opencode_heim_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<
         return Err(Fehler::Verboten(
             "a word of the profile names the .opencode of opencode",
         ));
+    }
+    Ok(())
+}
+
+/// Options whose place is their first argument.
+const ORT_ERSTES: [&str; 5] = ["--tmpfs", "--dir", "--proc", "--dev", "--mqueue"];
+
+/// Options whose place is their second argument.
+const ORT_ZWEITES: [&str; 9] = [
+    "--bind",
+    "--ro-bind",
+    "--bind-try",
+    "--ro-bind-try",
+    "--dev-bind",
+    "--dev-bind-try",
+    "--symlink",
+    "--ro-bind-data",
+    "--chmod",
+];
+
+/// The place that the option at `i` mounts, makes or changes, when it is one of [`ORT_ERSTES`] or [`ORT_ZWEITES`].
+fn ort_von(kopf: &[String], i: usize) -> Option<&str> {
+    let option = kopf.get(i)?.as_str();
+    let stelle = if ORT_ERSTES.contains(&option) {
+        i + 1
+    } else if ORT_ZWEITES.contains(&option) {
+        i + 2
+    } else {
+        return None;
+    };
+    kopf.get(stelle).map(String::as_str)
+}
+
+/// Each read-only folder of configuration of the harness ([`crate::KONFIG_MASKEN`]) stands in the text as one
+/// `--perms 0500 --tmpfs <place>` and one later `--remount-ro <place>`. Between them a word may name a path in it only as
+/// the place of a `--ro-bind`, of a `--dir` (the empty `node_modules`, see [`module_pruefen`]) or of a link to
+/// `/dev/null`; before and after them no word names it, apart from the value of a variable. No mount after the tmpfs
+/// covers the place. A `--ro-bind` there binds only a fixed file of the harness ([`DATEI_ZIELE`], the lock file of
+/// opencode). The profile of opencode carries the link `.gitignore` of its folder of configuration.
+fn masken_pruefen(kopf: &[String], heim: &Path, harness: &str) -> Result<(), Fehler> {
+    let fehlt = || Fehler::Verboten("profile lacks a read-only folder of configuration");
+    for rel in konfig_masken(harness) {
+        let ort = text(&gast_pfad(heim, rel));
+        let ort_pfad = Path::new(&ort);
+        let stellen = |option: &str| -> Vec<usize> {
+            kopf.windows(2)
+                .enumerate()
+                .filter(|(_, w)| w[0] == option && w[1] == ort)
+                .map(|(i, _)| i)
+                .collect()
+        };
+        let (tmpfs, remount) = (stellen("--tmpfs"), stellen("--remount-ro"));
+        let (&[t], &[r]) = (tmpfs.as_slice(), remount.as_slice()) else {
+            return Err(fehlt());
+        };
+        if r < t || t < 2 || kopf[t - 2] != "--perms" || kopf[t - 1] != KONFIG_MASKE_MODUS {
+            return Err(fehlt());
+        }
+        for (i, wort) in kopf.iter().enumerate() {
+            if i == t + 1 || i == r + 1 || !innerhalb(Path::new(wort), ort_pfad) {
+                continue;
+            }
+            let davor = |n: usize| i.checked_sub(n).map(|j| kopf[j].as_str());
+            let feste_datei = DATEI_ZIELE
+                .iter()
+                .chain([&(HARNESS_OPENCODE, OPENCODE_SPERRE)])
+                .any(|(h, rel)| *h == harness && gast_pfad(heim, rel) == Path::new(wort));
+            let im_teil = i > t
+                && i < r
+                && ((davor(2) == Some("--ro-bind") && feste_datei)
+                    || davor(1) == Some("--dir")
+                    || (davor(2) == Some("--symlink") && davor(1) == Some("/dev/null")));
+            if !im_teil && davor(2) != Some("--setenv") {
+                return Err(Fehler::Verboten(
+                    "a word names a read-only folder of configuration outside its part",
+                ));
+            }
+        }
+        let bedeckt = (t + 2..kopf.len()).any(|i| {
+            ort_von(kopf, i).is_some_and(|z| z != ort && innerhalb(ort_pfad, Path::new(z)))
+        });
+        if bedeckt {
+            return Err(Fehler::Verboten(
+                "a mount covers a read-only folder of configuration",
+            ));
+        }
+    }
+    if harness == HARNESS_OPENCODE {
+        let link = text(&gast_pfad(heim, OPENCODE_KONFIG_GITIGNORE));
+        let da = kopf
+            .windows(3)
+            .any(|w| w[0] == "--symlink" && w[1] == "/dev/null" && w[2] == link);
+        if !da {
+            return Err(fehlt());
+        }
     }
     Ok(())
 }
@@ -1127,12 +1524,14 @@ fn module_pruefen(kopf: &[String], heim: &Path) -> Result<(), Fehler> {
 
 /// The check of the finished text, the successor of `tuer_grenze_pruefen` of the old door: required switches, none of
 /// the forbidden ones, private `/run` with an empty `/run/user/<uid>`, an empty home before every mount below it, no
-/// mount of `/`, of the home, of anything above it or of `/run/user`, and no secret or login store anywhere.
+/// mount of `/`, of the home, of anything above it or of `/run/user`, no secret or login store anywhere, and each place of
+/// `kette` ([`kettenorte`]) a mount point before every mount inside it.
 pub(crate) fn kopf_pruefen(
     kopf: &[String],
     heim: &Path,
     harness: &str,
     uid: u32,
+    kette: &[PathBuf],
 ) -> Result<(), Fehler> {
     let fehlt = |was: &'static str| Fehler::Verboten(was);
     let hat = |s: &str| kopf.iter().any(|k| k == s);
@@ -1144,13 +1543,20 @@ pub(crate) fn kopf_pruefen(
     if VERBOTEN.iter().any(|s| hat(s)) {
         return Err(fehlt("profile carries a forbidden switch"));
     }
-    let eigener = (harness == HARNESS_OPENCODE).then(|| opencode_heim_ordner(heim));
-    nur_lesend_pruefen(kopf, eigener.as_deref())?;
+    // the empty read-only folder of versions of copilot is a remount of its own as well (copilot_pkg_pruefen)
+    let eigene: Vec<String> = (harness == HARNESS_OPENCODE)
+        .then(|| opencode_heim_ordner(heim))
+        .into_iter()
+        .chain((harness == HARNESS_COPILOT).then(|| copilot_pkg_ordner(heim)))
+        .chain(konfig_masken(harness).map(|ort| text(&gast_pfad(heim, ort))))
+        .collect();
+    nur_lesend_pruefen(kopf, &eigene)?;
     benutzer_pruefen(kopf, harness)?;
     daten_text_pruefen(kopf, harness)?;
     module_pruefen(kopf, heim)?;
     opencode_heim_pruefen(kopf, heim, harness)?;
-    ketten_pruefen(kopf, heim, harness)?;
+    masken_pruefen(kopf, heim, harness)?;
+    ketten_pruefen(kopf, kette)?;
     let nutzer = format!("/run/user/{uid}");
     if stelle("--tmpfs", &text(heim)).is_none() {
         return Err(fehlt("home is not a private tmpfs"));
@@ -1219,9 +1625,11 @@ impl Profil {
             &beschreibung.heim,
             &beschreibung.harness,
             beschreibung.system.uid,
+            &kettenorte(beschreibung),
         )?;
         wurzel_pruefen(&kopf, &beschreibung.harness)?;
         umgebung_pruefen(&kopf, &beschreibung.harness)?;
+        copilot_pkg_pruefen(&kopf, &beschreibung.heim, &beschreibung.harness)?;
         Ok(Profil {
             bwrap: PathBuf::from(BWRAP_PFAD),
             kopf,
@@ -1235,6 +1643,12 @@ impl Profil {
     pub fn mit_bwrap(mut self, pfad: PathBuf) -> Profil {
         self.bwrap = pfad;
         self
+    }
+
+    /// Whether the run carries the channel of the mark ([`MARKE_FD`]; [`Beschreibung::marke_vorlader`]).
+    #[must_use]
+    pub fn marke_kanal(&self) -> bool {
+        self.beschreibung.marke_vorlader.is_some()
     }
 
     /// The path of `bwrap`.

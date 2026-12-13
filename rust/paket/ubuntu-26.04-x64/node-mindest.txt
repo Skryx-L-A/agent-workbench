@@ -1,0 +1,9 @@
+# Mindestfassungen von Node je Linie (Vertrag rust/spec/paket, "Mindestfassung von Node"). Das Paket liefert unter Linux keine Node;
+# postinst warnt, wenn die bei der Suche der Harness gefundene Node unter der Mindestfassung ihrer Linie liegt (keine Sperre).
+# Form: je Zeile "<linie> <mindestfassung>"; <linie> ist die Hauptversion, <mindestfassung> ist <linie>.<minor>.<patch>, nur Ziffern.
+# Zeilen mit "#" vorn und Leerzeilen zaehlen nicht. Jede Linie hoechstens einmal.
+# Quelle: Sicherheitsreleases von Node.js; https://nodejs.org/dist/index.json, gelesen am 10.12.2026: 22.24.0, 24.24.0 und 26.15.0,
+# je mit "security": true und dem Datum 2026-12-07. Stand 10.12.2026.
+22 22.24.0
+24 24.24.0
+26 26.15.0

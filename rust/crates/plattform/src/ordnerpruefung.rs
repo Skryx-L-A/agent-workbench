@@ -47,10 +47,11 @@ mod windows;
 mod tests;
 
 /// The descriptor of the product folder, the same text as `ORDNER_RECHTE` in `rust/paket/bau.py`: owner the administrators,
-/// group `SYSTEM`, a protected DACL with `SYSTEM` and the administrators full, the users and OWNER RIGHTS read and execute, each
-/// inherited by folders and files.
-pub(crate) const ORDNER_RECHTE: &str =
-    "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)";
+/// group `SYSTEM`, a protected DACL with `SYSTEM` and the administrators full, the users, OWNER RIGHTS, ALL APPLICATION
+/// PACKAGES (`AC`) and ALL RESTRICTED APPLICATION PACKAGES (`S-1-15-2-2`) read and execute, each inherited by folders and
+/// files. The two entries of the app containers are the ones Windows gives `C:\Program Files` (decision of the orchestrator,
+/// 11.12.2026): an enclosed run executes the programs without a grant per project. alt: without the two entries.
+pub(crate) const ORDNER_RECHTE: &str = "O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)";
 
 /// The name of the manifest in the product folder.
 pub(crate) const MANIFEST: &str = "manifest.json";
@@ -383,8 +384,8 @@ pub(crate) fn maske(rechte: &str) -> Option<u32> {
     Some(m)
 }
 
-/// The short form of a SID: the alias of SDDL for the SIDs this module names (`SY`, `BA`, `BU`, `OW`, `CO`), otherwise the
-/// text in upper case.
+/// The short form of a SID: the alias of SDDL for the SIDs this module names (`SY`, `BA`, `BU`, `OW`, `CO`, `AC`), otherwise
+/// the text in upper case.
 #[must_use]
 pub(crate) fn sid_kurz(sid: &str) -> String {
     let gross = sid.to_ascii_uppercase();
@@ -394,6 +395,7 @@ pub(crate) fn sid_kurz(sid: &str) -> String {
         "S-1-5-32-545" => "BU".to_owned(),
         "S-1-3-4" => "OW".to_owned(),
         "S-1-3-0" => "CO".to_owned(),
+        "S-1-15-2-1" => "AC".to_owned(),
         _ => gross,
     }
 }

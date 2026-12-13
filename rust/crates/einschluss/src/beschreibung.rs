@@ -78,8 +78,11 @@ pub const OPENCODE_ORDNER: [(&str, &str); 4] = [
 /// (`gespraech`, the place of [`GESPRAECH_ORTE`]), apart from the snapshot of opencode, which runs git with its own
 /// configuration and so never passes to a later session. Each of them is required in a profile of opencode.
 /// `OPENCODE_DISABLE_PROJECT_CONFIG` is required also with the shell of the gate: without it a plugin of the working
-/// folder runs its own code (decision of the orchestrator, 04.12.2026).
-pub const OPENCODE_UMGEBUNG: [(&str, &str); 7] = [
+/// folder runs its own code (decision of the orchestrator, 04.12.2026). `OPENCODE_CONFIG_CONTENT` switches language servers
+/// and formatters off, which would run a program of the working folder outside the shell of the agent: opencode reads it
+/// after the configuration of the working folder, so it holds even without the switch of the working folder (measured
+/// with 1.19.5 and 2.3.2).
+pub const OPENCODE_UMGEBUNG: [(&str, &str); 8] = [
     ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
     ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
     ("OPENCODE_DISABLE_LSP_DOWNLOAD", "1"),
@@ -87,7 +90,14 @@ pub const OPENCODE_UMGEBUNG: [(&str, &str); 7] = [
     ("OPENCODE_DISABLE_CLAUDE_CODE", "1"),
     ("OPENCODE_DISABLE_EXTERNAL_SKILLS", "1"),
     ("OPENCODE_DB", "gespraech/opencode.db"),
+    ("OPENCODE_CONFIG_CONTENT", OPENCODE_INHALT),
 ];
+
+/// The value of `OPENCODE_CONFIG_CONTENT` in [`OPENCODE_UMGEBUNG`]: no language server, no formatter and no snapshot. The
+/// snapshot runs git over the working folder, and a program named in a setting of git would run outside the shell of the
+/// agent; opencode 1.19.5 reads `snapshot`, 2.3.2 `snapshots`, and each takes both names (measured with `debug config`).
+pub const OPENCODE_INHALT: &str =
+    "{\"lsp\":false,\"formatter\":false,\"snapshot\":false,\"snapshots\":false}";
 
 /// `OPENCODE_PURE=1`: no external plugin at all. A profile of [`HARNESS_OPENCODE`] carries it, unless it is the run
 /// with the shell of the gate: a data file at [`OPENCODE_KONFIG_ZIEL`] ([`Daten`]). With `OPENCODE_PURE=1` opencode
@@ -113,24 +123,143 @@ pub const OPENCODE_SPERRE_INHALT: &str =
 /// profile (`--perms 0700 --dir`) in the run with the shell of the gate only (see [`OPENCODE_SPERRE`]).
 pub const OPENCODE_MODULE: &str = ".opencode-sitzung/config/opencode/node_modules";
 
+/// The link `.gitignore` to `/dev/null` in the configuration folder of [`HARNESS_OPENCODE`] below the home, made by the
+/// profile in every run of opencode. The folder is read-only ([`KONFIG_MASKEN`]), and opencode 1.19.5 ends when it cannot
+/// write `.gitignore` into a folder of settings that lacks one (as for [`OPENCODE_HEIM_GITIGNORE`]).
+pub const OPENCODE_KONFIG_GITIGNORE: &str = ".opencode-sitzung/config/opencode/.gitignore";
+
+/// The settings file of [`HARNESS_PI`] below the home. pi reads `shellCommandPrefix` and `shellPath` there at the start
+/// and at each reload; the prefix runs before every command of the tool `bash`, and the gate never sees it. "Lauf starten"
+/// writes it as `{}` outside, and the enclosure binds it read-only ([`DATEI_ZIELE`]).
+pub const PI_EINSTELLUNGEN_ZIEL: &str = ".pi/agent/settings.json";
+
 /// The file of keys of [`HARNESS_PI`] below the home. pi 1.6.1 and 1.7.0 read it at the start, before `models.json`, and
 /// run a key that begins with `!` as a command of the shell when they need the key (measured: the command ran with
 /// `--no-extensions`). "Lauf starten" writes it as `{}` outside, and the enclosure binds it read-only ([`DATEI_ZIELE`]);
 /// pi starts with it unchanged (measured).
 pub const PI_SCHLUESSEL_ZIEL: &str = ".pi/agent/auth.json";
 
+/// The folder of programs of [`HARNESS_PI`] below the home: pi 1.6.1 and 1.7.0 take `rg` and `fd` from there before the
+/// `PATH`, and they put the folder in front of the `PATH` of the tool `bash`. The profile makes it an empty read-only
+/// mount point ([`KONFIG_MASKEN`]).
+pub const PI_PROGRAMMORDNER: &str = ".pi/agent/bin";
+
+/// The folder of programs of [`HARNESS_OPENCODE`] below the home, `$XDG_CACHE_HOME/opencode/bin`: opencode 1.19.5 and 2.3.2
+/// take `rg` from the `PATH` first and from there second, for their tools `grep` and `glob` (read in the program text). The
+/// profile makes it an empty read-only mount point ([`KONFIG_MASKEN`]), so no `rg` of the agent stands there. Without `rg`
+/// in the `PATH`, opencode tries to download it at the first call of such a tool, not at its start; the download fails in
+/// the own network space of the profile, and the tool reports an error.
+pub const OPENCODE_PROGRAMMORDNER: &str = ".opencode-sitzung/cache/opencode/bin";
+
+/// The places below the home from which a harness loads executable configuration (plugins, settings, programs) and which
+/// the profile makes empty read-only mount points, as (harness, place): a tmpfs with mode [`KONFIG_MASKE_MODUS`] after
+/// the state folder, the read-only files and links of the harness in it, then `--remount-ro` of the place. No process of
+/// the session can put a file there, and a mount point can be neither removed nor renamed. For `opencode` it is
+/// `XDG_CONFIG_HOME` (measured with 1.19.5: a plugin there runs in the process of the shell of the gate and can undo it;
+/// read-only, every attempt to put one there ends with `Read-only file system`, and opencode starts), and its folder of
+/// programs ([`OPENCODE_PROGRAMMORDNER`]); for `pi` its folder of programs ([`PI_PROGRAMMORDNER`]).
+pub const KONFIG_MASKEN: [(&str, &str); 3] = [
+    (HARNESS_OPENCODE, ".opencode-sitzung/config"),
+    (HARNESS_OPENCODE, OPENCODE_PROGRAMMORDNER),
+    (HARNESS_PI, PI_PROGRAMMORDNER),
+];
+
+/// The mode of each place of [`KONFIG_MASKEN`].
+pub const KONFIG_MASKE_MODUS: &str = "0500";
+
+/// The places of [`KONFIG_MASKEN`] of `harness`, relative to the home.
+pub fn konfig_masken(harness: &str) -> impl Iterator<Item = &'static str> + '_ {
+    KONFIG_MASKEN
+        .iter()
+        .filter(move |(h, _)| *h == harness)
+        .map(|(_, ort)| *ort)
+}
+
 /// The place of the policy of the gate for [`HARNESS_COPILOT`] inside the enclosure. copilot loads a policy file only
 /// when it belongs to uid 0 inside and is writable for no one else (measured with 1.0.116); so the profile of copilot
 /// runs as uid 0 inside ([`WURZEL_HARNESS`]) and binds the file with mode 0644 from a descriptor.
 pub const COPILOT_POLICY_ZIEL: &str = "/etc/github-copilot/policy.d/wb-gate.json";
 
+/// The place of the managed settings of [`HARNESS_COPILOT`] inside the enclosure, its second data file after the
+/// policy. copilot reads them from this file only and lets no user, folder or plugin setting loosen them: they lock the
+/// hooks, agents and extensions of the home, the working folder and the plugins, admit the search tool as the only MCP
+/// server and block every plugin install, while the hooks of the policy keep running (measured with 1.0.116, contract 1,
+/// "Konfigurationsorte von copilot").
+pub const COPILOT_VERWALTET_ZIEL: &str = "/etc/github-copilot/managed-settings.json";
+
+/// The MCP file of [`HARNESS_COPILOT`] below the home (`copilot mcp add` writes there). copilot 1.0.116 starts every server
+/// of it without the trust of a folder. "Lauf starten" writes it as `{"mcpServers":{}}` outside, and the enclosure binds it
+/// read-only ([`DATEI_ZIELE`]); `copilot mcp add` of the agent then fails, and copilot starts with it unchanged
+/// (measured, contract 1, "Konfigurationsorte von copilot").
+pub const COPILOT_MCP_KONFIG_ZIEL: &str = ".copilot/mcp-config.json";
+
+/// The file of language servers of [`HARNESS_COPILOT`] below the home: copilot 1.0.116 starts a server of it at the first
+/// use of a file of its kind. Written as `{"lspServers":{}}` and bound read-only like [`COPILOT_MCP_KONFIG_ZIEL`].
+pub const COPILOT_LSP_KONFIG_ZIEL: &str = ".copilot/lsp-config.json";
+
+/// The settings file of [`HARNESS_COPILOT`] below the home. copilot 1.0.116 runs `statusLine.command` from it in every
+/// interactive session, and reads `bashEnv`, `hooks`, `experimental` and the places of skills and plugins there.
+/// "Lauf starten" writes it as `{}` outside, and the enclosure binds it read-only like [`COPILOT_MCP_KONFIG_ZIEL`]; copilot
+/// starts with it, and writing it fails (measured, contract 1, "Konfigurationsorte von copilot").
+pub const COPILOT_EINSTELLUNGEN_ZIEL: &str = ".copilot/settings.json";
+
+/// The folder of versions of [`HARNESS_COPILOT`] below the home. copilot 1.0.116 loads a newer version from there at its
+/// start when its automatic update is on (measured). Against a version of a former run the empty state folder protects
+/// (the precheck refuses a state folder with any entry); inside the session the enclosure lays an empty read-only tmpfs
+/// over it, so the agent can neither write into it nor rename it (a mount point).
+pub const COPILOT_PKG_ZIEL: &str = ".copilot/pkg";
+
 /// The data files of a harness, as (harness, place inside the enclosure): a file of the installation whose content the
 /// starter reads and binds read-only with mode 0644 from a descriptor ([`Daten`], [`DATEN_FD`]). No other place and
-/// no other harness is allowed. What the files hold comes with the policy and the shell of the gate.
-pub const DATEN_ZIELE: [(&str, &str); 2] = [
+/// no other harness is allowed. What the files hold comes with the policy and the shell of the gate, and for copilot
+/// with its managed settings.
+pub const DATEN_ZIELE: [(&str, &str); 3] = [
     (HARNESS_COPILOT, COPILOT_POLICY_ZIEL),
+    (HARNESS_COPILOT, COPILOT_VERWALTET_ZIEL),
     (HARNESS_OPENCODE, OPENCODE_KONFIG_ZIEL),
 ];
+
+/// The most data files one description holds: the most places of [`DATEN_ZIELE`] that one harness has. The profile
+/// allows a place only for its own harness and none twice, so the data files of a description take at most the
+/// descriptors [`DATEN_FD`] to [`DATEN_FD`]` + DATEN_JE_BESCHREIBUNG - 1`.
+pub const DATEN_JE_BESCHREIBUNG: usize = daten_je_harness_hoechstens();
+
+/// The largest number of places of [`DATEN_ZIELE`] that belong to one harness.
+const fn daten_je_harness_hoechstens() -> usize {
+    let mut hoechstens = 0;
+    let mut i = 0;
+    while i < DATEN_ZIELE.len() {
+        let mut zahl = 0;
+        let mut j = 0;
+        while j < DATEN_ZIELE.len() {
+            if text_gleich(DATEN_ZIELE[i].0, DATEN_ZIELE[j].0) {
+                zahl += 1;
+            }
+            j += 1;
+        }
+        if zahl > hoechstens {
+            hoechstens = zahl;
+        }
+        i += 1;
+    }
+    hoechstens
+}
+
+/// `true` when both texts hold the same bytes (a comparison that also runs at compile time).
+const fn text_gleich(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
 
 /// The descriptor of the first data file in the call of `bwrap`; the next file takes the next number. Below it stand
 /// the description (3), the report (4) and the lifeline (5).
@@ -168,7 +297,8 @@ pub fn opencode_ordner(heim: &Path, ordner: &str) -> PathBuf {
 /// (measured with bwrap 0.12.0). So each of these folders is a mount point: the state folder where it is one, otherwise
 /// a tmpfs of its own, writable, empty at the start, and neither renamable nor removable. For `pi` they are `.pi` and
 /// `.pi/agent`, above its files of [`DATEI_ZIELE`]; `pi` reads its file of keys again before each request to the model
-/// when the file at the place has changed (read and measured with pi 1.6.1 and 1.7.0).
+/// when the file at the place has changed (read and measured with pi 1.6.1 and 1.7.0). The folders above the package of
+/// copilot follow from its place and are not listed here (`profil::kettenorte`).
 pub const KETTEN: [(&str, &str); 2] = [(HARNESS_PI, ".pi"), (HARNESS_PI, ".pi/agent")];
 
 /// The places of [`KETTEN`] of `harness`, relative to the home, each after its parent.
@@ -179,17 +309,42 @@ pub fn ketten(harness: &str) -> impl Iterator<Item = &'static str> + '_ {
         .map(|(_, ort)| *ort)
 }
 
+/// The links of a chain ([`KETTEN`]) that lie inside the state folder and in which the harness writes much, as (harness,
+/// place below the home), each after its parent: each becomes a mount point as a bind of the same folder of the state
+/// folder onto itself, on the disk and without a limit of size, not as a tmpfs. `bwrap` resolves the source of a bind
+/// before every step (measured with 0.12.0: `Can't find source path` after `--dir`), so the starter makes these folders in
+/// the empty state folder after its check and before the test run. For `opencode` the two folders above its folder of
+/// programs ([`OPENCODE_PROGRAMMORDNER`]): its `XDG_CACHE_HOME` and `opencode` in it, where it keeps its models and
+/// downloads.
+pub const KETTEN_ZUSTAND: [(&str, &str); 2] = [
+    (HARNESS_OPENCODE, ".opencode-sitzung/cache"),
+    (HARNESS_OPENCODE, ".opencode-sitzung/cache/opencode"),
+];
+
+/// The places of [`KETTEN_ZUSTAND`] of `harness`, relative to the home, each after its parent.
+pub fn ketten_zustand(harness: &str) -> impl Iterator<Item = &'static str> + '_ {
+    KETTEN_ZUSTAND
+        .iter()
+        .filter(move |(h, _)| *h == harness)
+        .map(|(_, ort)| *ort)
+}
+
 /// The configuration files of a harness that "Lauf starten" writes outside and that the enclosure binds read-only, as
 /// (harness, place below the home). The agent cannot change its own provider and MCP configuration. No other place
 /// and no other harness is allowed. `pi` has two: its provider file and its MCP file with the search tool of the session;
 /// bound read-only, `pi mcp add` of the agent cannot change or replace the server (a mount point can be neither written
-/// nor removed nor renamed). Its third is its file of keys ([`PI_SCHLUESSEL_ZIEL`]), so no key of the agent runs as a
-/// command at the next start.
-pub const DATEI_ZIELE: [(&str, &str); 5] = [
+/// nor removed nor renamed). Its third is its settings file ([`PI_EINSTELLUNGEN_ZIEL`]), so neither the agent nor a reload
+/// gives the tool `bash` a prefix or a shell of its own. Its fourth is its file of keys ([`PI_SCHLUESSEL_ZIEL`]), so no
+/// key of the agent runs as a command at the next start.
+pub const DATEI_ZIELE: [(&str, &str); 9] = [
     ("pi", ".pi/agent/models.json"),
     ("pi", ".pi/agent/mcp.json"),
+    ("pi", PI_EINSTELLUNGEN_ZIEL),
     ("pi", PI_SCHLUESSEL_ZIEL),
     ("copilot", ".copilot/wb-mcp.json"),
+    ("copilot", COPILOT_MCP_KONFIG_ZIEL),
+    ("copilot", COPILOT_LSP_KONFIG_ZIEL),
+    ("copilot", COPILOT_EINSTELLUNGEN_ZIEL),
     (
         "opencode",
         ".opencode-sitzung/config/opencode/opencode.json",
@@ -568,6 +723,10 @@ pub struct Beschreibung {
     pub geschuetzt: Vec<PathBuf>,
     /// The program and its arguments, as the harness table of contract 1 builds them.
     pub argv: Vec<String>,
+    /// The preloader of the shell of `pi` when the run carries the channel of the mark on [`crate::MARKE_FD`] (the
+    /// pre-run of `pi` only; contract 1, addendum "Kanal der Marke"). The profile then sets [`crate::MARKE_VARIABLE`]
+    /// and [`crate::VORLADER_VARIABLE`], and the starter checks that the descriptor is a pipe. `None` for every other run.
+    pub marke_vorlader: Option<PathBuf>,
     /// The host part of the system layout.
     pub system: System,
 }

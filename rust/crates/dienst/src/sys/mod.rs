@@ -25,9 +25,22 @@ pub(crate) fn euid() -> u32 {
     rustix::process::geteuid().as_raw()
 }
 
+/// A path of the argv of `lauf` (section 18 point 2) as the service made it: under Unix it is absolute already. Windows: `windows.rs`.
+#[cfg(unix)]
+pub(crate) fn lauf_pfad(pfad: &std::path::Path) -> String {
+    pfad.to_string_lossy().into_owned()
+}
+
 /// Unix has no enclosure of the child of `kind` (`kind.einschluss`, section 21a point 5): a start file that asks for one is refused.
 #[cfg(unix)]
 pub(crate) const EINSCHLUSS: bool = false;
+
+/// Nachtrag 21g: only Windows asks `SystemRoot` in the environment of a child; under Unix every environment is good and nothing
+/// changes.
+#[cfg(unix)]
+pub(crate) fn systemroot_gut(_env: &[(String, String)]) -> bool {
+    true
+}
 
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -47,6 +60,9 @@ pub(crate) use macos::sandkasten;
 // out; the other modules only call what is named here (checked by `tests/sys_regel.rs`).
 #[cfg(windows)]
 pub(crate) use windows::projekt_von;
+/// The start file with `DI1a` under Windows (`startdatei.rs`).
+#[cfg(windows)]
+pub(crate) use windows::startdatei_lesen;
 #[cfg(all(test, windows))]
 pub(crate) use windows::stelle_standort::{
     StelleOrdner, stelle_fremd, stelle_ich, stelle_ort, stelle_server,
@@ -57,9 +73,9 @@ pub(crate) use windows::{
     alter_socketordner_raeumen, arbeitskopie_anwenden, dll_suche_haerten, eintrag_durchsuchbar,
     euid, gegenseite_gut, gleiche_datei, gruppe_beenden, inhalt_suchen, job_schliessen,
     kernabbild_abschirmen, kind_argv, kind_beenden, kind_mit_job, kind_nochmal_beenden,
-    kinder_beenden, laufen, lokal_einschluss, lokal_erlaubnis, lokal_konto, lokal_ort,
+    kinder_beenden, lauf_pfad, laufen, lokal_einschluss, lokal_erlaubnis, lokal_konto, lokal_ort,
     marker_lesen, meldung_binden, mit_job, nanosekunden, ordner_anlegen, ordner_lesen,
-    ordner_oeffnen, programm_urteil, sitzung_mit_job, socket_binden,
+    ordner_oeffnen, programm_urteil, sitzung_mit_job, socket_binden, systemroot_gut,
 };
 #[cfg(windows)]
 pub(crate) use windows::{
@@ -72,3 +88,6 @@ pub(crate) use windows::{
     laufkind, mitschrift_eingabe, mitschrift_ereignisse, mitschrift_groesse, modus_von, ohne_exe,
     pfad_text, signal_an_sich, stty, symlink,
 };
+
+#[cfg(windows)]
+pub(crate) use windows::{gespraeche_entfernen, gespraeche_ort_pruefen};

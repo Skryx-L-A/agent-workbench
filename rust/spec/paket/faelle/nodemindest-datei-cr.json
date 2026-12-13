@@ -1,0 +1,10 @@
+{
+ "beschreibung": "ein Zeilenende CR LF: kaputt",
+ "form": "nodemindest",
+ "datei": "22 22.24.0\r\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v22.23.5/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

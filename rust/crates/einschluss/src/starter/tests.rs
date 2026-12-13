@@ -41,6 +41,7 @@ fn muster() -> Beschreibung {
         },
         geschuetzt: vec!["/srv/beispiel/vault".into()],
         argv: vec!["/srv/beispiel/bin/h".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(1000),
     }
 }
@@ -495,4 +496,46 @@ fn the_command_of_the_program_has_the_fixed_arguments_and_no_environment() {
 fn the_fixed_path_of_the_starter() {
     assert_eq!(STARTER_PFAD, "/usr/lib/werkbank/werkbank-einschluss");
     assert_eq!(EINGABE_FD, "3");
+}
+
+#[test]
+fn the_channel_of_the_mark_must_be_open_for_reading_only() {
+    let info = |flags: &str| format!("pos:\t0\nflags:\t{flags}\nmnt_id:\t15\nino:\t1234\n");
+    assert!(nur_lesend(&info("00")), "O_RDONLY");
+    assert!(nur_lesend(&info("0100000")), "O_RDONLY with O_LARGEFILE");
+    assert!(nur_lesend(&info("02000000")), "O_RDONLY with O_CLOEXEC");
+    for (flags, was) in [
+        ("01", "O_WRONLY, a copy of standard output or error"),
+        ("02", "O_RDWR"),
+        ("0100001", "O_WRONLY with O_LARGEFILE"),
+        ("03", "access mode 3"),
+        ("", "empty"),
+        ("08", "no octal number"),
+        ("-0", "a sign"),
+        ("0x0", "hex"),
+    ] {
+        assert!(!nur_lesend(&info(flags)), "{was}");
+    }
+    assert!(
+        !nur_lesend("pos:\t0\nmnt_id:\t15\n"),
+        "no line of the flags"
+    );
+    assert!(
+        !nur_lesend("flags:\t00\nflags:\t01\n"),
+        "two lines of the flags"
+    );
+    assert!(!nur_lesend("xflags:\t00\n"), "another key");
+}
+
+/// [`crate::MARKE_FD`] is none of the descriptors the starter takes for itself: the standard descriptors 0 to 2, the
+/// description (3), the report (4), the lifeline ([`crate::LEINE_FD`]) and the data ([`crate::beschreibung::DATEN_FD`]
+/// and up, at most [`crate::DATEN_JE_BESCHREIBUNG`] of them). The value of `WB_GATE_KANAL` is this constant, never an
+/// input.
+#[test]
+fn the_channel_of_the_mark_is_no_descriptor_of_the_starter_itself() {
+    let daten = i32::try_from(crate::DATEN_JE_BESCHREIBUNG).expect("few places");
+    let mut eigene = vec![0, 1, 2, 3, 4, crate::LEINE_FD];
+    eigene.extend(crate::beschreibung::DATEN_FD..crate::beschreibung::DATEN_FD + daten);
+    assert!(!eigene.contains(&crate::MARKE_FD), "{eigene:?}");
+    const { assert!(crate::MARKE_FD > 2) };
 }

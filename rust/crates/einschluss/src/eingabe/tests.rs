@@ -40,6 +40,7 @@ fn muster(cloud: bool) -> Beschreibung {
         },
         geschuetzt: vec![PathBuf::from("/srv/beispiel/vault")],
         argv: vec!["/srv/beispiel/bin/h".to_owned(), "--x \"y\"\n".to_owned()],
+        marke_vorlader: None,
         system: System::usr_merge(1000),
     }
 }
@@ -74,6 +75,25 @@ fn the_host_part_comes_from_the_caller_and_is_not_in_the_text() {
     assert!(!text.contains("system"), "{text}");
     let b = beschreibung_lesen(text.as_bytes(), System::usr_merge(42)).expect("reads");
     assert_eq!(b.system.uid, 42);
+}
+
+/// `marke_vorlader` is the one optional key: absent it is `None`, and it is written only when set; with a path it round
+/// trips; any other type is refused.
+#[test]
+fn the_preloader_of_the_mark_is_an_optional_path() {
+    let mut b = muster(false);
+    assert!(!beschreibung_schreiben(&b).contains("marke_vorlader"));
+    b.marke_vorlader = Some("/usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs".into());
+    let text = beschreibung_schreiben(&b);
+    assert!(
+        text.ends_with(",\"marke_vorlader\":\"/usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs\"}"),
+        "{text}"
+    );
+    assert_eq!(lesen_mit(&text), Some(b));
+    for wert in ["null", "8", "[]", "{}"] {
+        let falsch = text.replace("\"/usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs\"", wert);
+        assert_eq!(lesen_mit(&falsch), None, "{wert}");
+    }
 }
 
 /// The text with one change: `ersetze` text of the valid base by `durch`.

@@ -73,9 +73,54 @@ unsafe extern "system" {
     fn HeapFree(heap: Handle, flaggen: u32, speicher: *mut c_void) -> i32;
 }
 
-#[link(name = "firewallapi", kind = "raw-dylib")]
+#[link(name = "kernel32")]
 unsafe extern "system" {
-    fn NetworkIsolationGetAppContainerConfig(anzahl: *mut u32, sids: *mut *mut SidUndFlags) -> u32;
+    fn LoadLibraryExW(name: *const u16, datei: Handle, flaggen: u32) -> Handle;
+    fn GetProcAddress(modul: Handle, name: *const u8) -> *const c_void;
+}
+
+/// `LOAD_LIBRARY_SEARCH_SYSTEM32`: the library and every library it needs come from System32 only.
+const NUR_SYSTEM32: u32 = 0x0000_0800;
+/// `ERROR_PROC_NOT_FOUND`, the code of a missing function of `firewallapi.dll`.
+const FUNKTION_FEHLT: u32 = 127;
+
+/// `NetworkIsolationGetAppContainerConfig` (`netfw.h`):
+/// `DWORD (DWORD *pdwNumPublicAppCs, PSID_AND_ATTRIBUTES *appContainerSids)`.
+type AusnahmenHolen =
+    unsafe extern "system" fn(anzahl: *mut u32, sids: *mut *mut SidUndFlags) -> u32;
+
+/// `firewallapi.dll`, loaded at run time from System32 together with what it needs, once per process; `Err` holds the Win32 code
+/// of the failed load or [`FUNKTION_FEHLT`]. The library is no static import: the loader would resolve its own imports
+/// (`fwbase.dll`) through the folder of the program before `main` runs (block of 12.12.2026, contract `windows-einschluss`,
+/// addendum "DLL-Suche im Dienstweg", point 3). The handle stays loaded until the end of the process.
+fn ausnahmen_holen() -> Result<AusnahmenHolen, u32> {
+    static FIREWALLAPI: OnceLock<Result<AusnahmenHolen, u32>> = OnceLock::new();
+    *FIREWALLAPI.get_or_init(|| {
+        let name = breit("firewallapi.dll");
+        // SAFETY: `name` ends with NUL; the reserved file handle is null as the API demands.
+        let modul = unsafe { LoadLibraryExW(name.as_ptr(), std::ptr::null_mut(), NUR_SYSTEM32) };
+        if modul.is_null() {
+            let code = io::Error::last_os_error()
+                .raw_os_error()
+                .map_or(0, i32::cast_unsigned);
+            ereignis_schreiben(&ereignis::firewallapi_fehlt(code));
+            return Err(code);
+        }
+        // SAFETY: `modul` is the loaded library and stays loaded; the name ends with NUL.
+        let f = unsafe {
+            GetProcAddress(
+                modul,
+                c"NetworkIsolationGetAppContainerConfig".as_ptr().cast(),
+            )
+        };
+        if f.is_null() {
+            ereignis_schreiben(&ereignis::firewallapi_fehlt(FUNKTION_FEHLT));
+            return Err(FUNKTION_FEHLT);
+        }
+        // SAFETY: the export of this name has exactly the signature of `AusnahmenHolen` (`netfw.h`); a data pointer and an
+        // `extern "system" fn` have the same size on Windows.
+        Ok(unsafe { std::mem::transmute::<*const c_void, AusnahmenHolen>(f) })
+    })
 }
 
 /// `SID_AND_ATTRIBUTES`, one entry of the list of the loopback exceptions.
@@ -386,9 +431,8 @@ pub fn laufzeit_pruefen() -> Result<(), ladepfad::Befund> {
 fn kern_bauen() -> io::Result<&'static Kern<WinSystem>> {
     let system = WinSystem::neu()?;
     let port = system.port.as_raw_handle();
-    // EP3: only the test build answers `projekt_neu` with success while the network limit does not exist
-    let kern: &'static Kern<WinSystem> =
-        Box::leak(Box::new(Kern::neu(system, cfg!(feature = "ohne_filter"))));
+    // every build lays the block of a project (decision of the orchestrator, 11.12.2026, EP3 lifted; fail closed in the core)
+    let kern: &'static Kern<WinSystem> = Box::leak(Box::new(Kern::neu(system)));
     let _ = KERN.set(kern);
     // the completion port lives in the core until the end of the process; the thread ends at the stop
     let port_faden = port as usize;
@@ -1222,14 +1266,16 @@ fn austausch(datei: &mut std::fs::File, anfrage: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// The SIDs of the list of the loopback exceptions (`NetworkIsolationGetAppContainerConfig`), read by the service itself; `None`
-/// when the call fails or a SID of the list cannot be read (the list is then not whole). The memory of the call comes from the
-/// process heap and is freed with `HeapFree`, SID by SID and then the array (measured with the prototype of the helper on
-/// 18.11.2026; the helper frees it the same way).
+/// when the function cannot be loaded ([`ausnahmen_holen`]), when the call fails or a SID of the list cannot be read (the list
+/// is then not whole). The memory of the call comes from the process heap and is freed with `HeapFree`, SID by SID and then the
+/// array (measured with the prototype of the helper on 18.11.2026; the helper frees it the same way).
 fn ausnahmen_lesen() -> Option<Vec<String>> {
     let mut anzahl = 0_u32;
     let mut liste: *mut SidUndFlags = std::ptr::null_mut();
+    // fail closed: without the function from System32 the list is not read
+    let holen = ausnahmen_holen().ok()?;
     // SAFETY: both out parameters live for the call; the memory it gives is freed below.
-    let rc = unsafe { NetworkIsolationGetAppContainerConfig(&raw mut anzahl, &raw mut liste) };
+    let rc = unsafe { holen(&raw mut anzahl, &raw mut liste) };
     if rc != 0 {
         return None;
     }
@@ -6092,3 +6138,7 @@ mod vm_lade {
         entfernen();
     }
 }
+
+/// The VM tests of the protected load path of `pi` (`src/sys/windows/tests_k3_vm.rs`); they run in the role `lauf` of `vm_tests`.
+#[cfg(all(test, feature = "ohne_filter"))]
+mod tests_k3_vm;

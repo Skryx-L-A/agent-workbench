@@ -6393,4 +6393,528 @@ mod tests {
             );
         }
     }
+
+    /// Each state has its own colour of the point in every set: paused yellow, off red, the rest as before (E10, E11).
+    #[test]
+    fn each_state_takes_its_own_colour_in_every_set() {
+        for r in [&gestalt::HELL, &gestalt::GRAU_DUNKEL, &gestalt::BLAUSCHWARZ] {
+            for (zustand, soll) in [
+                ("laeuft", r.laeuft),
+                ("pausiert", r.pausiert),
+                ("aus", r.aus),
+                ("wartet", r.wartet),
+                ("fertig", r.fertig),
+                ("tot", r.tot),
+                ("unbekannt", r.tot),
+            ] {
+                assert_eq!(zustand_farbe(r, zustand), soll, "{zustand}");
+            }
+            // the two states at rest differ from a dead session, so a missing arm shows
+            assert_ne!(r.pausiert, r.tot);
+            assert_ne!(r.aus, r.tot);
+        }
+    }
+
+    /// The circles of `form`, those of nested shapes included, in their order.
+    fn kreise_in(form: &egui::Shape, aus: &mut Vec<egui::epaint::CircleShape>) {
+        match form {
+            egui::Shape::Circle(k) => aus.push(*k),
+            egui::Shape::Vec(v) => v.iter().for_each(|f| kreise_in(f, aus)),
+            _ => {}
+        }
+    }
+
+    /// The circles that one frame of `zeichnen` paints, in their order.
+    fn kreise(zeichnen: impl FnMut(&mut Ui)) -> Vec<egui::epaint::CircleShape> {
+        let ctx = egui::Context::default();
+        let eingabe = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(200.0, 100.0))),
+            ..egui::RawInput::default()
+        };
+        let mut aus = ctx.run_ui(eingabe, zeichnen);
+        aus.textures_delta.clear();
+        let mut v = Vec::new();
+        for f in &aus.shapes {
+            kreise_in(&f.shape, &mut v);
+        }
+        v
+    }
+
+    /// The state point paints a full circle of its colour, 8 pt across, and a hollow one when it is not full.
+    #[test]
+    fn the_state_point_paints_its_circle() {
+        let farbe = gestalt::HELL.laeuft;
+        let v = kreise(|ui| punkt(ui, farbe, true));
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].fill, farbe);
+        assert!(
+            (v[0].radius - MASSE.punkt / 2.0).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+        let v = kreise(|ui| punkt(ui, farbe, false));
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].stroke, Stroke::new(1.5, farbe));
+        assert!(
+            (v[0].radius - (MASSE.punkt / 2.0 - 0.75)).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+    }
+
+    /// The rim of the paused point lies inside the point: 1 pt wide on a radius half a point below its edge, so it
+    /// ends on the edge of the fill and does not widen the point.
+    #[test]
+    fn the_rim_of_the_paused_point_lies_inside_the_point() {
+        let r = &gestalt::HELL;
+        let rand = r.rand(r.pausiert);
+        assert_eq!(rand, Some(r.pausiert_rand));
+        let v = kreise(|ui| punkt_mit_rand(ui, r.pausiert, rand, true));
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert_eq!(v[0].fill, r.pausiert);
+        assert!(
+            (v[0].radius - MASSE.punkt / 2.0).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+        assert_eq!(v[1].center, v[0].center);
+        assert_eq!(v[1].stroke, Stroke::new(1.0, r.pausiert_rand));
+        assert!(
+            (v[1].radius - (MASSE.punkt / 2.0 - 0.5)).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+        assert!(
+            v[1].radius + v[1].stroke.width / 2.0 <= v[0].radius,
+            "{v:?}"
+        );
+    }
+
+    /// The dot of the shared symbols, which the list of sessions paints at a given point, keeps its rim inside the
+    /// point as well, and a hollow dot has no rim.
+    #[test]
+    fn the_rim_of_the_shared_dot_lies_inside_the_dot() {
+        let r = &gestalt::HELL;
+        let rand = r.rand(r.pausiert);
+        let p = Pos2::new(20.0, 30.0);
+        let v = kreise(|ui| symbole::punkt_mit_rand(ui, p, r.pausiert, rand, true));
+        assert_eq!(v.len(), 2, "{v:?}");
+        assert_eq!(v[0].center, p);
+        assert_eq!(v[0].fill, r.pausiert);
+        assert!(
+            (v[0].radius - MASSE.punkt / 2.0).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+        assert_eq!(v[1].center, p);
+        assert_eq!(v[1].stroke, Stroke::new(1.0, r.pausiert_rand));
+        assert!(
+            (v[1].radius - (MASSE.punkt / 2.0 - 0.5)).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+        assert!(
+            v[1].radius + v[1].stroke.width / 2.0 <= v[0].radius,
+            "{v:?}"
+        );
+        let v = kreise(|ui| symbole::punkt_mit_rand(ui, p, r.pausiert, rand, false));
+        assert_eq!(v.len(), 1, "{v:?}");
+        assert_eq!(v[0].stroke, Stroke::new(1.5, r.pausiert));
+        assert!(
+            (v[0].radius - (MASSE.punkt / 2.0 - 0.75)).abs() < f32::EPSILON,
+            "{v:?}"
+        );
+    }
+
+    /// A window on the target state whose list holds only `sitzungen`, the first of them chosen.
+    fn mit_liste(sitzungen: Vec<Sitzung>) -> Fenster {
+        mit_griff(sitzungen).0
+    }
+
+    /// [`mit_liste`] with the handle on its mock-up, which holds the events the window sent.
+    fn mit_griff(sitzungen: Vec<Sitzung>) -> (Fenster, crate::attrappe::Griff) {
+        let (mut f, griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        f.kern.aktiv = sitzungen.first().map(|s| s.id.clone());
+        f.kern.sitzungen = sitzungen;
+        f.kern.modellwahl.clear();
+        (f, griff)
+    }
+
+    /// Only the row of the session whose waking failed is one line higher, not the rows beside it (DI-R5 points 6 and 7).
+    #[test]
+    fn only_the_row_with_a_failed_waking_is_higher() {
+        let mut fehler = sitzung("s-2", false, "");
+        fehler.weckfehler = Some("1".to_owned());
+        let f = mit_liste(vec![sitzung("s-1", true, ""), fehler]);
+        assert!((f.zeilenhoehe("s-1") - MASSE.sitzungszeile).abs() < f32::EPSILON);
+        assert!(
+            (f.zeilenhoehe("s-2") - (MASSE.sitzungszeile + MASSE.zeile_hinweis)).abs()
+                < f32::EPSILON
+        );
+    }
+
+    /// A woken session takes the remembered place of its predecessor once that one has left the list, and only then
+    /// (DI-R5 point 5).
+    #[test]
+    fn a_woken_session_takes_the_place_of_its_gone_predecessor() {
+        let mut neu = sitzung("s-2", true, "");
+        neu.herkunft = Some(ansicht::ziel::Herkunft {
+            fortsetzung_von: Some("s-1".to_owned()),
+            ..ansicht::ziel::Herkunft::default()
+        });
+        let ordnung = |ids: &[&str]| {
+            vec![(
+                "p".to_owned(),
+                ids.iter().map(|i| (*i).to_owned()).collect::<Vec<_>>(),
+            )]
+        };
+        // the predecessor is still in the list: the order stays
+        let mut f = mit_liste(vec![
+            sitzung("s-0", true, ""),
+            sitzung("s-1", false, "0"),
+            neu.clone(),
+        ]);
+        f.merken.reihenfolge = ordnung(&["s-1", "s-0"]);
+        f.merken_geaendert = false;
+        f.faltung_merken();
+        assert_eq!(f.merken.reihenfolge, ordnung(&["s-1", "s-0"]));
+        assert!(!f.merken_geaendert);
+        // the predecessor is gone: its successor takes its place
+        let mut f = mit_liste(vec![sitzung("s-0", true, ""), neu]);
+        f.merken.reihenfolge = ordnung(&["s-1", "s-0"]);
+        f.merken_geaendert = false;
+        f.faltung_merken();
+        assert_eq!(f.merken.reihenfolge, ordnung(&["s-2", "s-0"]));
+        assert!(f.merken_geaendert);
+    }
+
+    /// „Pausieren“, „Abschalten“ and „Sitzung schließen“ of the application menu by the state of the chosen session:
+    /// pausing needs a running session, switching off a running or paused one, both a program that can continue (E10,
+    /// E11); closing needs a session that has not ended. A choice sends its event only where the menu offers it.
+    #[test]
+    fn the_menu_offers_pausing_and_switching_off_by_the_state() {
+        let an = |s: Sitzung| {
+            let f = mit_liste(vec![s]);
+            assert!(f.zeigt("B81") && f.zeigt("B82") && f.zeigt("B15"));
+            let eintraege: Vec<Eintrag> = f
+                .anwendungsmenue()
+                .into_iter()
+                .flat_map(|m| m.eintraege)
+                .collect();
+            let wahl = |tat: MenueTat| {
+                let v: Vec<bool> = eintraege
+                    .iter()
+                    .filter(|e| e.tat == tat)
+                    .map(|e| e.an)
+                    .collect();
+                assert_eq!(v.len(), 1, "{tat:?}");
+                v[0]
+            };
+            (
+                wahl(MenueTat::Pausieren),
+                wahl(MenueTat::Abschalten),
+                wahl(MenueTat::Schliessen),
+            )
+        };
+        let gesendet = |s: Sitzung| {
+            let ctx = egui::Context::default();
+            let mut aus = Vec::new();
+            for (tat, art) in [
+                (MenueTat::Pausieren, "Pausieren"),
+                (MenueTat::Abschalten, "Abschalten"),
+                (MenueTat::Schliessen, "Beenden"),
+            ] {
+                let (mut f, griff) = mit_griff(vec![s.clone()]);
+                f.menue_tat(&ctx, tat);
+                let ereignisse = griff.borrow().ereignisse.clone();
+                aus.push(ereignisse.iter().any(|e| e["art"] == art));
+            }
+            (aus[0], aus[1], aus[2])
+        };
+        let ruhend = |ruhe: Ruhe| {
+            let mut s = sitzung("s-1", false, "");
+            s.ruhe = Some(ruhe);
+            s
+        };
+        let mut gesperrt = sitzung("s-1", true, "");
+        gesperrt.harness = "opencode".to_owned();
+        for (was, s, menue) in [
+            ("läuft", sitzung("s-1", true, ""), (true, true, true)),
+            ("pausiert", ruhend(Ruhe::Pausiert), (false, true, true)),
+            ("aus", ruhend(Ruhe::Aus), (false, false, true)),
+            ("beendet", sitzung("s-1", false, "0"), (false, false, false)),
+            ("ohne Fortsetzung", gesperrt, (false, false, true)),
+        ] {
+            assert_eq!(an(s.clone()), menue, "{was}");
+            assert_eq!(gesendet(s), menue, "{was}");
+        }
+    }
+
+    /// One frame of the whole window (1280 x 800) at step `i` with `ereignisse`; the nodes of its accessibility tree.
+    fn bild(
+        ctx: &egui::Context,
+        f: &mut Fenster,
+        i: u8,
+        ereignisse: Vec<egui::Event>,
+    ) -> Vec<egui::accesskit::Node> {
+        bild_mit_ids(ctx, f, i, ereignisse)
+            .into_iter()
+            .map(|(_, n)| n)
+            .collect()
+    }
+
+    /// The nodes of an accessibility tree with their ids.
+    type Knoten = Vec<(egui::accesskit::NodeId, egui::accesskit::Node)>;
+
+    /// The same frame as `bild`, the nodes with their ids.
+    fn bild_mit_ids(
+        ctx: &egui::Context,
+        f: &mut Fenster,
+        i: u8,
+        ereignisse: Vec<egui::Event>,
+    ) -> Knoten {
+        bild_mit_kreisen(ctx, f, i, ereignisse).0
+    }
+
+    /// The same frame as `bild`, the nodes with their ids and the circles it paints.
+    fn bild_mit_kreisen(
+        ctx: &egui::Context,
+        f: &mut Fenster,
+        i: u8,
+        ereignisse: Vec<egui::Event>,
+    ) -> (Knoten, Vec<egui::epaint::CircleShape>) {
+        let eingabe = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+            time: Some(f64::from(i) * 0.05),
+            focused: true,
+            events: ereignisse,
+            ..egui::RawInput::default()
+        };
+        let mut aus = ctx.run_ui(eingabe, |ui| f.zeichnen(ui));
+        aus.textures_delta.clear();
+        let mut kreise = Vec::new();
+        for k in &aus.shapes {
+            kreise_in(&k.shape, &mut kreise);
+        }
+        let knoten = aus
+            .platform_output
+            .accesskit_update
+            .map(|u| u.nodes)
+            .unwrap_or_default();
+        (knoten, kreise)
+    }
+
+    /// A window on the target state whose first frames have read the list of the mock-up, with session `id` chosen.
+    fn mit_wahl(ctx: &egui::Context, id: &str) -> Fenster {
+        ctx.enable_accesskit();
+        crate::einrichten(ctx);
+        let (mut f, _griff) = crate::mit_attrappe(crate::attrappe::Form::Ziel);
+        for i in 0..3 {
+            bild(ctx, &mut f, i, Vec::new());
+        }
+        let w = f.kern.waehle(id, f.groesse);
+        f.wirkungen(w);
+        f
+    }
+
+    /// The head of the pane names the state of the chosen session: an ended session is „beendet“, not „laeuft“ (B41).
+    #[test]
+    fn the_head_of_the_pane_names_an_ended_session_so() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-3");
+        let mut knoten = Vec::new();
+        for i in 3..6 {
+            knoten = bild(&ctx, &mut f, i, Vec::new());
+        }
+        let kopf = |zustand: &str| {
+            let soll = format!("Orchestrator, qwen3-coder, {zustand}");
+            knoten.iter().any(|n| n.label() == Some(soll.as_str()))
+        };
+        assert!(kopf("beendet"));
+        assert!(!kopf("laeuft"));
+        // a running session is „laeuft“
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        let mut knoten = Vec::new();
+        for i in 3..6 {
+            knoten = bild(&ctx, &mut f, i, Vec::new());
+        }
+        assert!(
+            knoten
+                .iter()
+                .any(|n| n.label() == Some("Orchestrator, opus, laeuft"))
+        );
+    }
+
+    /// Shift-F10 opens the menu of the focused row only (B10): without a focused row it opens none, and a focused row
+    /// without the key opens none either.
+    #[test]
+    fn the_menu_key_opens_the_menu_of_the_focused_row_only() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        let taste = || {
+            vec![egui::Event::Key {
+                key: Key::F10,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::SHIFT,
+            }]
+        };
+        bild(&ctx, &mut f, 3, taste());
+        assert!(f.b.menue.is_none(), "ohne Fokus");
+        f.fokus = Some(FokusZiel::Sitzung("s-2".to_owned()));
+        bild(&ctx, &mut f, 4, Vec::new());
+        bild(&ctx, &mut f, 5, Vec::new());
+        assert!(f.b.menue.is_none(), "Fokus ohne Taste");
+        bild(&ctx, &mut f, 6, taste());
+        assert_eq!(f.b.menue.as_ref().map(|(id, _)| id.as_str()), Some("s-2"));
+    }
+
+    /// The menu of a row names the reason on a disabled entry only: the lock of a program that cannot continue on
+    /// „Pausieren“ (B81, DI-R2 point 5) and the end of a session on „Sitzung schließen“ (B15); the same entries carry no
+    /// reason while they can be chosen.
+    #[test]
+    fn the_menu_of_a_row_names_the_reason_of_a_disabled_entry_only() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        // a running session of a program that cannot continue
+        if let Some(s) = f.kern.sitzungen.iter_mut().find(|s| s.id == "s-4") {
+            s.laeuft = true;
+            s.code = String::new();
+        }
+        let mut i = 3;
+        let mut grund = |id: &str, bnn: &str| {
+            f.b.menue = Some((id.to_owned(), pos2(250.0, 100.0)));
+            let mut knoten = Vec::new();
+            for _ in 0..2 {
+                knoten = bild(&ctx, &mut f, i, Vec::new());
+                i += 1;
+            }
+            let v: Vec<Option<String>> = knoten
+                .iter()
+                .filter(|n| n.role() == Role::MenuItem && n.author_id() == Some(bnn))
+                .map(|n| n.description().map(str::to_owned))
+                .collect();
+            assert_eq!(v.len(), 1, "{id} {bnn}: {v:?}");
+            v[0].clone()
+        };
+        assert_eq!(
+            grund("s-4", "B81").as_deref(),
+            Some(ansicht::woerter::GRUND_NICHT_FORTSETZBAR)
+        );
+        assert_eq!(grund("s-1", "B81"), None);
+        assert_eq!(grund("s-1", "B15"), None);
+        assert_eq!(grund("s-3", "B15").as_deref(), Some("Sitzung ist beendet"));
+    }
+
+    /// „Schließen“ in the foot of the window „Sitzungen“ (B76) closes it and gives the focus back to „+“; without the
+    /// click the window stays open.
+    #[test]
+    fn the_close_button_in_the_foot_closes_the_window_of_sessions() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        f.sitzungen_leer_oeffnen();
+        let mut knoten = Vec::new();
+        for i in 3..6 {
+            knoten = bild_mit_ids(&ctx, &mut f, i, Vec::new());
+        }
+        assert!(f.b.sitzungen.is_some(), "ohne Klick offen");
+        let ziel = knoten
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("B76"))
+            .map(|(id, _)| *id)
+            .expect("Knopf Schließen");
+        let klick = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target_tree: egui::accesskit::TreeId::ROOT,
+            target_node: ziel,
+            data: None,
+        });
+        bild(&ctx, &mut f, 6, vec![klick]);
+        assert!(f.b.sitzungen.is_none(), "nach dem Klick zu");
+        // the wish for the focus stands until the next picture draws „+“
+        assert!(matches!(f.fokus, Some(FokusZiel::Plus)));
+        let knoten = bild_mit_ids(&ctx, &mut f, 7, Vec::new());
+        // that picture uses it up: the focus of the window is on „+“ now
+        assert!(f.fokus.is_none(), "Wunsch verbraucht");
+        let plus = knoten
+            .iter()
+            .find(|(_, n)| n.author_id() == Some("B08"))
+            .map(|(id, _)| *id)
+            .expect("Knopf Neue Sitzung");
+        let im_fokus = ctx
+            .memory(egui::Memory::focused)
+            .map(|id| id.accesskit_id());
+        assert_eq!(im_fokus, Some(plus), "Fokus auf „+“");
+    }
+
+    /// „Beenden“ in the foot of the window „Sitzungen“ can be chosen for a chosen session that has not ended, and not
+    /// for an ended one.
+    #[test]
+    fn the_foot_offers_ending_only_for_a_session_that_has_not_ended() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        f.sitzungen_leer_oeffnen();
+        let mut i = 3;
+        let mut gesperrt = |id: &str| {
+            if let Some(w) = f.b.sitzungen.as_mut() {
+                w.gewaehlt = Some(id.to_owned());
+            }
+            let mut knoten = Vec::new();
+            for _ in 0..2 {
+                knoten = bild(&ctx, &mut f, i, Vec::new());
+                i += 1;
+            }
+            let v: Vec<bool> = knoten
+                .iter()
+                .filter(|n| n.class_name() == Some("sitzung-beenden"))
+                .map(egui::accesskit::Node::is_disabled)
+                .collect();
+            assert_eq!(v.len(), 1, "{id}: {v:?}");
+            v[0]
+        };
+        assert!(!gesperrt("s-1"));
+        assert!(gesperrt("s-3"));
+    }
+
+    /// In the list of the window „Sitzungen“ a running or resting session has a full point, an ended one a hollow
+    /// point.
+    #[test]
+    fn the_list_of_sessions_fills_the_point_of_a_running_session_only() {
+        let ctx = egui::Context::default();
+        let mut f = mit_wahl(&ctx, "s-1");
+        f.sitzungen_leer_oeffnen();
+        let (mut knoten, mut kreise) = (Vec::new(), Vec::new());
+        for i in 3..6 {
+            (knoten, kreise) = bild_mit_kreisen(&ctx, &mut f, i, Vec::new());
+        }
+        let soll = |text: &str| {
+            f.kern
+                .sitzungen
+                .iter()
+                .find(|s| {
+                    option_text(&f.sitzungsname(&s.id), s, f.kern.modellwahl.get(&s.id)) == text
+                })
+                .map(|s| s.laeuft || s.ruhe.is_some())
+        };
+        let mut gesehen = Vec::new();
+        for (_, n) in knoten
+            .iter()
+            .filter(|(_, n)| n.role() == Role::ListBoxOption)
+        {
+            let (Some(text), Some(b)) = (n.label(), n.bounds()) else {
+                continue;
+            };
+            let Some(voll) = soll(text) else {
+                continue;
+            };
+            let innen = |p: Pos2| {
+                (b.x0..=b.x1).contains(&f64::from(p.x)) && (b.y0..=b.y1).contains(&f64::from(p.y))
+            };
+            let gefuellt = kreise
+                .iter()
+                .any(|k| k.fill != Color32::TRANSPARENT && innen(k.center));
+            assert_eq!(gefuellt, voll, "{text}");
+            gesehen.push(voll);
+        }
+        assert!(
+            gesehen.contains(&true) && gesehen.contains(&false),
+            "{gesehen:?}"
+        );
+    }
 }

@@ -1,6 +1,7 @@
 //! The system part of the admin helper. Windows: the submodule `windows`, the only place of the crate with `unsafe`; it
-//! declares the few Win32 calls itself (`advapi32`, `kernel32`, `kernelbase`, `fwpuclnt`, `firewallapi`), the pattern of the
-//! crate `plattform`, so the crate needs no package. Other systems have no admin helper: the program ends with a clear line
+//! declares the few Win32 calls itself (`advapi32`, `kernel32`, `kernelbase`, `fwpuclnt`), the pattern of the crate
+//! `plattform`, so the crate needs no package; `firewallapi` it loads at run time from System32 (alt: a static import of
+//! `firewallapi`). Other systems have no admin helper: the program ends with a clear line
 //! and the exit code [`NICHT_WINDOWS`].
 
 #[cfg(not(windows))]

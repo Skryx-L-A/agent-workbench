@@ -1,0 +1,60 @@
+# Statische Importe der ausgelieferten Windows-Programme (Vertrag windows-einschluss, Nachtrag "DLL-Suche im Dienstweg",
+# Punkt 6). Geprüft von rust/crates/dllsuche/tests/statische_importe.rs: Teil (a) liest die #[link]-Stellen der ausgelieferten
+# Crates und ihrer Pfad-Abhängigkeiten, Teil (b) die Importtabellen (normal und verzögert) der gebauten Programme.
+#
+# Eine Zeile je DLL, Felder mit "|":
+#   knowndlls|<Namen mit Komma>|<Beleg>
+#       Die gemessenen Einträge unter HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\KnownDLLs. Das System lädt sie aus
+#       seinem eigenen Abschnitt, nie aus dem Programmordner.
+#   geschlossen|<dll>|<art>|<programme>|<Beleg>
+#       art knowndll: Die DLL steht in der Zeile knowndlls; programme ist *.
+#       art apiset: Ein Name api-ms-win-* oder ext-ms-win-* ist ein API-Set; das System löst ihn über sein Schema auf, nie als
+#       Datei aus einem Ordner; programme ist *.
+#       art system: nur ntdll.dll; der Kern bildet sie in jeden Prozess ab, bevor ein Import aufgelöst wird; programme ist *.
+#       art block: Der Attrappen-Block (rust/spec/windows-einschluss/vm/dll-attrappen.ps1) legte eine Attrappe dieses Namens in
+#       den Programmordner und zeigte 0 Marken. programme nennt jedes Programm, für das er das zeigte (Dateiname ohne .exe), mit
+#       Komma. Beleg genau "Block <Name> <TT.MM.JJJJ> marken=0".
+#   offen|<dll>|<Zuordnung>|*|<Befund>
+#       Ein Import ohne Beleg, offen bis zur Gegenprobe. Der Test zeigt ihn als offen an und ist dafür nicht rot. Ein offener
+#       Eintrag, den kein Programm mehr importiert, macht Teil (b) rot. Ein Eintrag wird geschlossen erst mit dem Beleg des
+#       Blocks; ohne ihn ist der Test rot.
+#
+# firewallapi.dll steht hier nie: Sie lädt fwbase.dll aus dem Programmordner (Block D, 12.12.2026). Die Dienste laden sie zur
+# Laufzeit mit LOAD_LIBRARY_SEARCH_SYSTEM32.
+#
+# Fremde Programme: lib/bun/bun.exe (bun 1.4.4) und lib/rg/rg.exe tragen DependentLoadFlags 0x0 (gemessen im Lieferbau
+# 12.12.2026). Sie sind bekannte Ausnahmen: fremde Programme, ihr Ordner ist nur für Administratoren schreibbar, und der
+# Attrappen-Block E2 misst sie. Ihre Importe außerhalb der KnownDLLs stehen unten als offen.
+
+knowndlls|kernel32.dll,wow64cpu.dll,wowarmhw.dll,xtajit.dll,advapi32.dll,clbcatq.dll,combase.dll,comdlg32.dll,coml2.dll,difxapi.dll,gdi32.dll,gdiplus.dll,imagehlp.dll,imm32.dll,msctf.dll,msvcrt.dll,normaliz.dll,nsi.dll,ole32.dll,oleaut32.dll,rpcrt4.dll,sechost.dll,setupapi.dll,shcore.dll,shell32.dll,shlwapi.dll,user32.dll,wldap32.dll,wow64.dll,wow64base.dll,wow64con.dll,wow64win.dll,ws2_32.dll,xtajit64.dll,xtajitf.dll,xtajitse.dll,xtajit64se.dll|Block D 12.12.2026, Registry des Grundabbilds (Windows 11 26300)
+
+geschlossen|advapi32.dll|knowndll|*|KnownDLLs
+geschlossen|combase.dll|knowndll|*|KnownDLLs
+geschlossen|gdi32.dll|knowndll|*|KnownDLLs
+geschlossen|imm32.dll|knowndll|*|KnownDLLs
+geschlossen|kernel32.dll|knowndll|*|KnownDLLs
+geschlossen|ole32.dll|knowndll|*|KnownDLLs
+geschlossen|oleaut32.dll|knowndll|*|KnownDLLs
+geschlossen|shell32.dll|knowndll|*|KnownDLLs
+geschlossen|user32.dll|knowndll|*|KnownDLLs
+geschlossen|ws2_32.dll|knowndll|*|KnownDLLs
+geschlossen|api-ms-win-*|apiset|*|API-Set-Schema des Systems
+geschlossen|ext-ms-win-*|apiset|*|API-Set-Schema des Systems
+geschlossen|ntdll.dll|system|*|vom Kern in jeden Prozess abgebildet
+geschlossen|secur32.dll|block|modellweg,wb-halter,werkbank-lauf|Block dll-attrappen 12.12.2026 marken=0
+
+offen|authz.dll|Crate lauf|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|bcrypt.dll|Crate plattform, Crate bruecke, Crate lauf|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|bcryptprimitives.dll|std|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|crypt32.dll|Crate halter, Crate lauf, Crate modellweg|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|fwpuclnt.dll|Crate plattform, Crate plattform-helfer|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|iphlpapi.dll|Crate plattform|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|kernelbase.dll|Crate plattform, Crate plattform-helfer, Crate dienst|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|userenv.dll|Crate plattform, Crate dienst, Crate lauf|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|vcruntime140.dll|C-Laufzeit des Baus x86_64-pc-windows-msvc|*|Importtabelle Lieferbau 12.12.2026; Gegenprobe ausstehend
+offen|dwmapi.dll|Crate fenster|*|Importtabelle Lieferbau 12.12.2026 (Fremd-Crates winit, glutin, accesskit, windows-sys; rust/spec/seite/OBERFLAECHE.md OF14 Punkt 9); verzoegert geladen (dllsuche::bau, crates/fenster/build.rs); Gegenprobe Block ausstehend; Block F3 12.12.2026: 0 Marken, aber ohne Ladenachweis (ETW ImageLoad) mit Ausloeser, darum weiter offen
+geschlossen|opengl32.dll|block|werkbank-fenster|Block F3 12.12.2026 marken=0
+offen|uiautomationcore.dll|Crate fenster|*|Importtabelle Lieferbau 12.12.2026 (Fremd-Crates winit, glutin, accesskit, windows-sys; rust/spec/seite/OBERFLAECHE.md OF14 Punkt 9); verzoegert geladen (dllsuche::bau, crates/fenster/build.rs); Gegenprobe Block ausstehend; Block F3 12.12.2026: 0 Marken, aber ohne Ladenachweis (ETW ImageLoad) mit Ausloeser, darum weiter offen
+offen|uxtheme.dll|Crate fenster|*|Importtabelle Lieferbau 12.12.2026 (Fremd-Crates winit, glutin, accesskit, windows-sys; rust/spec/seite/OBERFLAECHE.md OF14 Punkt 9); verzoegert geladen (dllsuche::bau, crates/fenster/build.rs); Gegenprobe Block ausstehend; Block F3 12.12.2026: 0 Marken, aber ohne Ladenachweis (ETW ImageLoad) mit Ausloeser, darum weiter offen
+offen|dbghelp.dll|fremd: bun 1.4.4 (lib/bun/bun.exe)|*|Importtabelle (verzoegert) Lieferbau 12.12.2026; bekannte Ausnahme: fremdes Programm ohne DependentLoadFlags, Ordner nur Admin; Messung Block E2
+offen|wsock32.dll|fremd: bun 1.4.4 (lib/bun/bun.exe)|*|Importtabelle (verzoegert) Lieferbau 12.12.2026; bekannte Ausnahme: fremdes Programm ohne DependentLoadFlags, Ordner nur Admin; Messung Block E2

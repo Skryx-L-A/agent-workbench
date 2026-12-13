@@ -12,6 +12,8 @@ use std::os::unix::net::UnixStream;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 /// Exit code for a wrong call.
@@ -40,20 +42,41 @@ pub fn leiten(hoerer: &TcpListener, socket: &Path) {
     }
 }
 
-/// One connection: the bytes of the client go to the socket, the bytes of the socket go to the client. A closed
-/// direction is passed on as a closed direction (half close), so a request that ends with the end of the stream still
-/// gets its answer.
+/// One connection: the bytes of the client go to the socket, the bytes of the socket go to the client. The clean end of
+/// the request is passed on as a half close, so a request that ends with the end of the stream still gets its answer.
+///
+/// Only a clean end of the request is passed on as an end. An error of that direction (a reset of the client, a write
+/// to the relay that fails) ends the whole connection instead: a half close would tell the relay that what came was
+/// complete. A Unix stream has no reset, so the relay sees the abort as the end of both directions at once; its read
+/// ends only when the forwarder has closed the socket, and its answer cannot be written. The client always sees the end
+/// of the answer as an end, also after an error: `std` sends no reset on a TCP connection (`set_linger` is not stable),
+/// and closing the socket sends the same end as the half close. The end of the answer ends the connection: once the
+/// relay has closed its writing half, the forwarder stops reading the client, so a client that stays silent holds no
+/// thread and no socket.
 fn verbinden(tcp: TcpStream, socket: &Path) -> io::Result<()> {
     let unix = UnixStream::connect(socket)?;
     let mut tcp_lesen = tcp.try_clone()?;
     let mut unix_schreiben = unix.try_clone()?;
+    // Set before one direction wakes the other: from then on the relay gets no clean end of the request.
+    let ende = Arc::new(AtomicBool::new(false));
+    let ende_hin = Arc::clone(&ende);
     let hin = thread::spawn(move || {
-        let _ = io::copy(&mut tcp_lesen, &mut unix_schreiben);
-        let _ = unix_schreiben.shutdown(Shutdown::Write);
+        let sauber = io::copy(&mut tcp_lesen, &mut unix_schreiben).is_ok();
+        if sauber && !ende_hin.load(Ordering::SeqCst) {
+            let _ = unix_schreiben.shutdown(Shutdown::Write);
+        } else {
+            ende_hin.store(true, Ordering::SeqCst);
+            // Wakes the reading of the relay below without an end for the relay: closing the reading half sends no
+            // end to the other side.
+            let _ = unix_schreiben.shutdown(Shutdown::Read);
+        }
     });
     let (mut unix_lesen, mut tcp_schreiben) = (unix, tcp);
     let _ = io::copy(&mut unix_lesen, &mut tcp_schreiben);
     let _ = tcp_schreiben.shutdown(Shutdown::Write);
+    ende.store(true, Ordering::SeqCst);
+    // Wakes the reading of the client above, after the end of the answer as after an error.
+    let _ = tcp_schreiben.shutdown(Shutdown::Read);
     let _ = hin.join();
     Ok(())
 }

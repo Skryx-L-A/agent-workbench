@@ -1,5 +1,5 @@
-//! Outside tests of version 3 of contract 2: the field `leseklassen`, the switch `ziel_oeffentlich` of a route and the field
-//! `herabstufen`. The case files of `rust/spec/einstellungen` fix the codes; these tests pin the edges and the typed view
+//! Outside tests of version 3 of contract 2: the field `leseklassen`, the switches `ziel_oeffentlich` and `protokoll_pfad_voll`
+//! of a route and the field `herabstufen`. The case files of `rust/spec/einstellungen` fix the codes; these tests pin the edges and the typed view
 //! that a single case cannot cover.
 
 use einstellungen::{Leseebene, Routenart, lesen};
@@ -145,15 +145,30 @@ fn version_1_and_2_know_none_of_the_new_fields() {
             mit_feld[feld] = wert;
             assert_eq!(code(&mit_feld), "einst.schluessel_unbekannt", "{feld}");
         }
-        let mut mit_schalter = datei.clone();
-        mit_schalter["routen"][0]["ziel_oeffentlich"] = json!(false);
-        assert_eq!(code(&mit_schalter), "einst.schluessel_unbekannt");
+        for schalter in ["ziel_oeffentlich", "protokoll_pfad_voll"] {
+            for route in [0, 1] {
+                let mut mit_schalter = datei.clone();
+                mit_schalter["routen"][route][schalter] = json!(false);
+                assert_eq!(
+                    code(&mit_schalter),
+                    "einst.schluessel_unbekannt",
+                    "{schalter}"
+                );
+            }
+        }
     }
     // a file of version 2 has no reading class and no switch
     let datei = gelesen(&zwei);
     assert_eq!(datei.leseklassen(), []);
     assert!(!datei.herabstufen_an());
     assert!(datei.routen().iter().all(|r| !r.ziel_oeffentlich()));
+    assert!(datei.routen().iter().all(|r| !r.protokoll_pfad_voll()));
+    assert!(
+        gelesen(&eins)
+            .routen()
+            .iter()
+            .all(|r| !r.protokoll_pfad_voll())
+    );
 }
 
 #[test]
@@ -355,6 +370,71 @@ fn the_switch_at_a_route_follows_the_rules_of_stage_40() {
             "{wert}"
         );
     }
+}
+
+fn mit_pfad_voll(route: usize, wert: Value) -> Value {
+    let mut datei = basis();
+    datei["routen"][route]["protokoll_pfad_voll"] = wert;
+    datei
+}
+
+#[test]
+fn the_switch_protokoll_pfad_voll_holds_at_every_route_without_a_stage_of_its_own() {
+    // on at the local route only, then at the cloud route only: the view follows the route
+    let lokal = gelesen(&mit_pfad_voll(1, json!(true)));
+    assert!(lokal.routen()[1].protokoll_pfad_voll());
+    assert!(!lokal.routen()[0].protokoll_pfad_voll());
+    let cloud = gelesen(&mit_pfad_voll(0, json!(true)));
+    assert!(cloud.routen()[0].protokoll_pfad_voll());
+    assert!(!cloud.routen()[1].protokoll_pfad_voll());
+    assert_eq!(cloud.routen()[0].art(), Routenart::Cloud);
+    // off and absent are the same
+    for route in [0, 1] {
+        let aus = gelesen(&mit_pfad_voll(route, json!(false)));
+        assert!(aus.routen().iter().all(|r| !r.protokoll_pfad_voll()));
+    }
+    assert!(
+        gelesen(&basis())
+            .routen()
+            .iter()
+            .all(|r| !r.protokoll_pfad_voll())
+    );
+    // the switch changes no other switch of the route
+    let mut beide = mit_oeffentlich(1, json!(true), NAME);
+    beide["routen"][1]["protokoll_pfad_voll"] = json!(true);
+    let beide = gelesen(&beide);
+    assert!(beide.routen()[1].ziel_oeffentlich());
+    assert!(beide.routen()[1].protokoll_pfad_voll());
+    assert!(!lokal.routen()[1].ziel_oeffentlich());
+    assert!(!lokal.routen()[1].eingeschraenktes_token());
+    // the type: only a boolean, at either route
+    for route in [0, 1] {
+        for wert in [
+            json!("ja"),
+            json!("true"),
+            json!(null),
+            json!(1),
+            json!(0),
+            json!([]),
+            json!({}),
+        ] {
+            assert_eq!(
+                code(&mit_pfad_voll(route, wert.clone())),
+                "einst.typ_falsch",
+                "{route} {wert}"
+            );
+        }
+    }
+    // stage 3 before the type, stage 6 before stage 40
+    let mut datei = mit_pfad_voll(1, json!("ja"));
+    datei["routen"][1]["protokoll_pfad"] = json!(true);
+    assert_eq!(code(&datei), "einst.schluessel_unbekannt");
+    let mut datei = mit_pfad_voll(0, json!("ja"));
+    datei["routen"][0]["ziel_oeffentlich"] = json!(true);
+    assert_eq!(code(&datei), "einst.typ_falsch");
+    let mut datei = mit_pfad_voll(0, json!(true));
+    datei["routen"][0]["ziel_oeffentlich"] = json!(true);
+    assert_eq!(code(&datei), "einst.oeffentlich_ohne_name");
 }
 
 #[test]

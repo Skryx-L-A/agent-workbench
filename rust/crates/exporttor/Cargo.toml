@@ -30,10 +30,13 @@ pruefbau = []
 #   stages 13 to 15; already in the graph (`gate` dev-dependency, `rangkern`), same version.
 # unicode-normalization: NFC before the comparison of the block list (contract 9.4); already in the graph (`notiz-kern`), same
 #   version, default features as there.
+# aho-corasick: one pass per form over all values of the block list (stage 12, contract 9.4); already in the graph (`regex`), same
+#   version.
 # formate (path, workspace crate): `sha256_hex` for the target and the content of the log lines; no new package.
 [dependencies]
 serde = { version = "1", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+aho-corasick = "1"
 regex = "1"
 unicode-normalization = "0.1.26"
 formate = { path = "../formate" }

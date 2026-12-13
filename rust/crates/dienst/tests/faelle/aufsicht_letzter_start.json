@@ -202,6 +202,7 @@
     "KIND_PLAN": "{\"*\": {\"modus\": \"marke\", \"sek\": 40, \"text\": \"EINS\"}, \"s-1\": {\"code\": 66, \"grund\": \"lauf.fortsetzung_fehlt\", \"modus\": \"melden\"}, \"s-2\": {\"code\": 0, \"modus\": \"ende\"}}",
     "LC_ALL": "C.UTF-8",
     "PATH": "/usr/bin:/bin",
+    "SystemRoot": "C:\\Windows",
     "TERM": "xterm-256color"
    },
    "groesse": [

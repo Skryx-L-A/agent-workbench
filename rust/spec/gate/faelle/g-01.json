@@ -213,6 +213,148 @@
         "stderr": "wb-gate: gate.aufruf\n"
       },
       "ordner": {}
+    },
+    {
+      "name": "pruefen-pi-mit-ordner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--ordner",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-pi-ohne-huelle",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-pi-huelle-relativ",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "wb-gate.js"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-opencode-mit-huelle",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--huelle",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-pi-mit-melden",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{ordner}",
+        "--melden",
+        "/run/brain/gate.sock"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-opencode-mit-melden",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "opencode",
+        "--konfig",
+        "{ordner}",
+        "--melden",
+        "/run/brain/gate.sock"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
+    },
+    {
+      "name": "pruefen-copilot-mit-konfig",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "copilot",
+        "--konfig",
+        "{ordner}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 64,
+        "stdout": "",
+        "stderr": "wb-gate: gate.aufruf\n"
+      }
     }
   ]
 }

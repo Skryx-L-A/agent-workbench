@@ -17,7 +17,7 @@ use einschluss::konfig_windows::{
     Schutzordner, Wurzeln,
 };
 
-use crate::fehler::Fehler;
+use crate::fehler::{Fehler, Schritt};
 
 /// The name of the enclosure file in the folder of the person (F1).
 pub const NAME: &str = "einschluss.json";
@@ -60,8 +60,8 @@ pub enum Grund {
 impl Grund {
     /// The fault of the program: always `lauf.einschluss_fehlt`, exit 69.
     #[must_use]
-    pub const fn fehler(self) -> Fehler {
-        Fehler::EinschlussFehlt
+    pub fn fehler(self) -> Fehler {
+        Fehler::EinschlussFehlt.im_schritt(Schritt::Einschlussdatei)
     }
 
     /// The code of the contract (`einschluss.*`) for stages 1 to 13; `None` for every other reason.

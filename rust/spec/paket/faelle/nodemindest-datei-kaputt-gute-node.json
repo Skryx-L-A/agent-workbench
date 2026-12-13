@@ -1,0 +1,10 @@
+{
+ "beschreibung": "Gegenprobe zur kaputten Datei: auch eine gute Node bekommt die Warnung, weil nichts geprüft ist",
+ "form": "nodemindest",
+ "datei": "kaputt\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v26.15.0/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

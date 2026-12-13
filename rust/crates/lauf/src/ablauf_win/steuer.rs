@@ -12,7 +12,7 @@
 //! not built here yet: the start ends at them fail closed ([`crate::plattform::luecke`]). This module holds no `unsafe` and no
 //! call of the system; every call goes through the trait.
 
-use crate::fehler::Fehler;
+use crate::fehler::{Fehler, Schritt};
 
 /// The connection to the control pipe of the platform service, whose owner the system named in step 6c.
 pub trait Steuerweg {
@@ -112,18 +112,25 @@ pub fn schritte_6c_6d<S: SteuerSystem>(
     schluessel: &str,
 ) -> Result<(S::Steuer, Projekt), Fehler> {
     if !schluessel_form(schluessel) {
-        return Err(Fehler::EinschlussFehlt);
+        return Err(Fehler::EinschlussFehlt.im_schritt(Schritt::Steuer));
     }
     // step 6c
-    let mut steuer = sys.steuer_oeffnen().ok_or(Fehler::EinschlussFehlt)?;
-    // step 6d: the project at the service (the same effect when it exists), then the profile
+    let mut steuer = sys
+        .steuer_oeffnen()
+        .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Steuer))?;
+    // step 6d: the project at the service (the same effect when it exists), then the profile. The pipe opens with the request:
+    // when the exchange fails (no pipe, busy past the limit, a foreign owner, closed without an answer), the cause is the pipe
+    // of step 6c; a refusal or an answer out of form is 6d
     let antwort = steuer
         .anfrage(projekt_neu_zeile(schluessel).as_bytes())
-        .ok_or(Fehler::EinschlussFehlt)?;
-    let sid = sid_aus_antwort(&antwort).ok_or(Fehler::EinschlussFehlt)?;
-    let projekt = sys.profil(schluessel).ok_or(Fehler::EinschlussFehlt)?;
+        .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Steuer))?;
+    let sid = sid_aus_antwort(&antwort)
+        .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Projekt))?;
+    let projekt = sys
+        .profil(schluessel)
+        .ok_or_else(|| Fehler::EinschlussFehlt.im_schritt(Schritt::Profil))?;
     if !name_form(&projekt.name) || projekt.sid != sid {
-        return Err(Fehler::EinschlussFehlt);
+        return Err(Fehler::EinschlussFehlt.im_schritt(Schritt::Profil));
     }
     Ok((steuer, projekt))
 }

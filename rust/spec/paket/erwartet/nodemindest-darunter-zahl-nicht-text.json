@@ -1,0 +1,6 @@
+{
+ "zeilen": [
+  "werkbank: Warnung: Node 26.9.0 von pi liegt unter der Mindestfassung 26.15.0 der Linie 26; bitte Node aktualisieren"
+ ],
+ "rc": 0
+}

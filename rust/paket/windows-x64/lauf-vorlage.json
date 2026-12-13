@@ -1,0 +1,20 @@
+{
+ "fassung": 1,
+ "einstellungen": "@daten@\\einstellungen.json",
+ "vault": "@daten@\\vault",
+ "protokoll": "@protokoll@",
+ "zustand": "@daten@\\zustand",
+ "laufzeit": "@daten@\\laufzeit",
+ "sitzungen": "@daten@\\sitzungen",
+ "gespraeche": "@daten@\\gespraeche",
+ "heim": "@daten@\\heim",
+ "path": "@windows@\\System32",
+ "programme": {
+  "rangkern": "@installation@\\bin\\rangkern.exe",
+  "modellweg": "@installation@\\bin\\modellweg.exe",
+  "kind": "@installation@\\bin\\wb-dienst.exe",
+  "such_mcp": "@installation@\\bin\\such-mcp.exe"
+ },
+ "schluessel": {},
+ "ca_zulassung": "offen"
+}

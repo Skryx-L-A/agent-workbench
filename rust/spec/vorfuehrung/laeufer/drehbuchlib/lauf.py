@@ -206,6 +206,7 @@ class Zug:
         self.start_marker = None  # Befund der Markerliste in start.json: "ok", "abweichend", "unlesbar" oder None (nicht geprueft)
         self.gesperrt = sum(d.get("anzahl", 0) for d in proto if isinstance(d.get("anzahl"), int))
         self.vorversuche = []  # frueherer Zug derselben Suche, der mit {"error": "protokoll"} endete
+        self.wiederholt = False  # Befehl: dieser Zug ist die Wiederholung eines Zugs ohne RC=<n> (genau eine Wiederholung)
         # ohne Werkzeugergebnis vom Modellweg (Option) bleibt der Terminalverlauf als Quelle des Rueckgabecodes
         self.rc = messen.rueckgabecode(ergebnis if ergebnis is not None else verlauf)
 
@@ -247,6 +248,14 @@ class Zug:
             if isinstance(d, dict) and ("hits" in d or "error" in d):
                 return d
         return None
+
+
+def _diagnose_kein_rc(z):
+    """Ohne Zeile `RC=<n>`: nur Zahlen in die Diagnosedatei (Quelle, Laenge, wie oft `RC=` im Text steht), nie der Text."""
+    t = z.ausgabe() or ""
+    messen.diagnose_notiere("lauf.befehl", "Zug %d: kein RC, Quelle %s, %d Zeichen, RC= %d mal, RC= nicht am Zeilenanfang %d mal" % (
+        z.n, "werkzeug" if z.ergebnis is not None else "verlauf", len(t), t.count("RC="),
+        len(re.findall(r"[^\s`]RC=\d+", t))))
 
 
 class Lauf:
@@ -709,13 +718,16 @@ class Lauf:
         return "ok" if zo and os.path.realpath(ordner) == os.path.realpath(zo) else "abweichend"
 
     def befehl(self, sid, cmd, frist_s=None):
+        """Befehl in der Sitzung. Fehlt die Zeile `RC=<n>` im Ergebnis, wird der Zug genau einmal wiederholt (gleicher Befehl, gleiche
+        Frist); die Diagnose zaehlt den Wiederholversuch. Fehlt der RC auch dann, bleibt `rc` None (Auftrag vom 12.12.2026)."""
         z = self.zug(sid, "befehl", cmd, frist_s=frist_s)
         if z.rc is None:
-            # ohne Zeile `RC=<n>`: nur Zahlen in die Diagnosedatei (Quelle, Laenge, wie oft `RC=` im Text steht), nie der Text
-            t = z.ausgabe() or ""
-            messen.diagnose_notiere("lauf.befehl", "Zug %d: kein RC, Quelle %s, %d Zeichen, RC= %d mal, RC= nicht am Zeilenanfang %d mal" % (
-                z.n, "werkzeug" if z.ergebnis is not None else "verlauf", len(t), t.count("RC="),
-                len(re.findall(r"[^\s`]RC=\d+", t))))
+            _diagnose_kein_rc(z)
+            z2 = self.zug(sid, "befehl", cmd, frist_s=frist_s)
+            z2.wiederholt = True
+            messen.diagnose_notiere("lauf.befehl", "Zug %d: Wiederholung nach fehlendem RC, RC %s" % (
+                z2.n, "da" if z2.rc is not None else "weiter fehlend"))
+            return z2
         return z
 
     def suche(self, sid, art="suche"):

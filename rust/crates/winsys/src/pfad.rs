@@ -129,9 +129,48 @@ pub(crate) fn sun_path(pfad: &str) -> Result<[u8; SUN_PATH], Fehler> {
     Ok(aus)
 }
 
+/// The most UTF-16 units of one name on NTFS.
+pub(crate) const GLIED_MAX: usize = 255;
+
+/// Whether `name` is one segment of a Windows path: no `\`, at most [`GLIED_MAX`] UTF-16 units, and below a drive it gives a path
+/// of the form of [`windows_pfad`]. So it is not empty, not `.` or `..`, holds no `/`, no `:` (no alternate data stream), no
+/// NUL or other control character and no wildcard, and is no device name.
+pub(crate) fn glied_gut(name: &str) -> bool {
+    !name.contains('\\')
+        && name.encode_utf16().count() <= GLIED_MAX
+        && windows_pfad(&format!(r"C:\{name}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One segment passes; an empty one, a dot segment, a separator, a stream and a device name do not.
+    #[test]
+    fn ein_glied_ist_ein_name_ohne_trenner() {
+        let lang = "a".repeat(GLIED_MAX);
+        for gut in ["s-1", "s-12", "gespraeche", "x.json", lang.as_str()] {
+            assert!(glied_gut(gut), "{gut}");
+        }
+        let zu_lang = "a".repeat(GLIED_MAX + 1);
+        for schlecht in [
+            "",
+            ".",
+            "..",
+            r"a\b",
+            "a/b",
+            "a:b",
+            "a::$DATA",
+            "a\u{0}b",
+            "a*",
+            "NUL",
+            "con",
+            "a\u{1}",
+            zu_lang.as_str(),
+        ] {
+            assert!(!glied_gut(schlecht), "{schlecht:?}");
+        }
+    }
 
     /// Paths of the form, and paths without it.
     #[test]

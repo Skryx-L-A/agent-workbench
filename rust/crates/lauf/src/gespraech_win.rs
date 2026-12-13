@@ -1,0 +1,283 @@
+//! The conversation of a session under Windows (contract 1, "Fassung 2: `fortsetzung_von` und Fortsetzen", paragraph "Unter
+//! Windows"): step 5d with the same codes in the same order as under Unix ([`crate::gespraech`]), and step 8, which makes the
+//! folder `<gespraeche>\<sitzung>\` of a new start or renames the folder of the predecessor without replacing anything.
+//!
+//! The order runs against the trait [`GespraechSystem`]: under Windows `sys::windows::Echt` with the calls of `winsys`
+//! (`eigen_oeffnen`, `eigen_anlegen`, `eigen_umbenennen`), in the tests a stand-in. So the order and every code are tested on
+//! every machine. This module holds no `unsafe` and no call of the system. It never removes a conversation.
+//!
+//! Under Windows no harness gets a session option yet (contract 1, "Schritte 6c bis 8c unter Windows", point 6). So every
+//! conversation made here has the key `null`, and step 5d.1 finds no harness that can continue ([`fortsetzbar`]): a continuation
+//! ends there with 69 `lauf.fortsetzung_unmoeglich`, never as a new start without the conversation. Steps 5d.2 to 5d.5 and the
+//! renaming of step 8 are built and tested for the day a harness gets its place of the conversation under Windows.
+
+use std::path::{Path, PathBuf};
+
+use start::{Startdatei, Startform};
+
+use crate::ablauf_win::Oeffnen;
+use crate::fehler::Fehler;
+use crate::gespraech_form::{DATEI, DATEI_MAX, Fortsetzung, Gespraech, ZUSTAND};
+
+/// Why an entry could not be made exclusively.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anlegen {
+    /// An entry of any kind is at the name (`winsys::Fehler::Besteht`).
+    Besteht,
+    /// Every other error.
+    Sonst,
+}
+
+/// Why the folder of the predecessor could not be renamed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Umbenennen {
+    /// An entry of any kind is at the new name.
+    Besteht,
+    /// The old folder is gone.
+    Fehlt,
+    /// Every other error.
+    Sonst,
+}
+
+/// The calls of the system of steps 5d and 8 under Windows.
+pub trait GespraechSystem {
+    /// An open folder of a conversation, held while it lives.
+    type GespraechOrdner;
+
+    /// Opens the own folder `pfad` and checks it on the handle (`winsys::eigen_oeffnen` with `Art::Ordner`): no reparse point,
+    /// owner the own user, a protected list with only the own user and `SYSTEM`, the counterpart of `O_NOFOLLOW` and mode 0700.
+    /// The handle does not share deletion.
+    ///
+    /// # Errors
+    /// The refusal as [`Oeffnen`].
+    fn gespraech_ordner(&self, pfad: &Path) -> Result<Self::GespraechOrdner, Oeffnen>;
+
+    /// Reads at most [`DATEI_MAX`] + 1 bytes of the own file `pfad`, opened and checked like [`Self::gespraech_ordner`] as a
+    /// file (the counterpart of mode 0600). `None` for every refusal and error.
+    fn gespraech_datei(&self, pfad: &Path) -> Option<Vec<u8>>;
+
+    /// `true` only when no entry of any kind is at `pfad`, a link counts too (`std::fs::symlink_metadata` gives `NotFound`).
+    fn gespraech_frei(&self, pfad: &Path) -> bool;
+
+    /// Makes the own folder `pfad` (`winsys::eigen_anlegen` with `Art::Ordner`), never over an existing entry.
+    ///
+    /// # Errors
+    /// The refusal as [`Anlegen`].
+    fn gespraech_ordner_neu(&self, pfad: &Path) -> Result<(), Anlegen>;
+
+    /// Makes the own file `pfad` with `inhalt` (`winsys::eigen_anlegen` with `Art::Datei`, then the bytes), never over an
+    /// existing entry.
+    ///
+    /// # Errors
+    /// The refusal as [`Anlegen`].
+    fn gespraech_datei_neu(&self, pfad: &Path, inhalt: &[u8]) -> Result<(), Anlegen>;
+
+    /// Renames the own folder `alt`, directly inside the held folder `ordner`, to `neu` without replacing anything
+    /// (`winsys::eigen_umbenennen`).
+    ///
+    /// # Errors
+    /// The refusal as [`Umbenennen`].
+    fn gespraech_umbenennen(
+        &self,
+        ordner: &Self::GespraechOrdner,
+        alt: &Path,
+        neu: &str,
+    ) -> Result<(), Umbenennen>;
+}
+
+/// The entry `name` inside the folder `ordner`, by the path rule of Windows (the same on every system). `None` when `ordner` is
+/// no text.
+#[must_use]
+pub fn unter(ordner: &Path, name: &str) -> Option<PathBuf> {
+    Some(crate::konfig_form::datei_windows(ordner.to_str()?, name))
+}
+
+/// Step 5d.1 under Windows: whether the harness can continue. A harness needs an option to continue in the harness table and a
+/// place of its conversation under Windows; no harness has that place yet, so the answer is `false` for every harness.
+#[must_use]
+pub fn fortsetzbar(_harness: &str) -> bool {
+    // the place of the conversation under Windows comes with the Windows form of the harness; until then none continues
+    false
+}
+
+/// What step 5d takes: the folder `gespraeche` of the own configuration, the checked start and step 5d.1.
+#[derive(Debug, Clone, Copy)]
+pub struct Eingabe<'a> {
+    /// `gespraeche` of the own configuration, a Windows path.
+    pub gespraeche: &'a Path,
+    /// The checked start file.
+    pub start: &'a Startdatei,
+    /// Step 5d.1: the harness can continue.
+    pub fortsetzbar: bool,
+}
+
+fn ohne_namen<T>(x: Option<T>) -> Result<T, Fehler> {
+    x.ok_or(Fehler::Intern)
+}
+
+/// The fault of an open of a folder of step 5d: a missing one is `lauf.fortsetzung_fehlt` (66), every other refusal
+/// `lauf.fortsetzung_kaputt` (65).
+fn fortsetzung_von(o: Oeffnen) -> Fehler {
+    match o {
+        Oeffnen::Fehlt => Fehler::FortsetzungFehlt,
+        _ => Fehler::FortsetzungKaputt,
+    }
+}
+
+/// Steps 5d.5 and 5d.6: no entry `sitzung` below `gespraeche`.
+///
+/// # Errors
+/// `lauf.sitzung_belegt` (73) for any entry and when the name cannot be formed (fail closed).
+fn frei<S: GespraechSystem>(sys: &S, gespraeche: &Path, sitzung: &str) -> Result<(), Fehler> {
+    match unter(gespraeche, sitzung) {
+        Some(p) if sys.gespraech_frei(&p) => Ok(()),
+        _ => Err(Fehler::SitzungBelegt),
+    }
+}
+
+/// `gespraech.json` from its bytes: at most [`DATEI_MAX`] bytes in the closed form.
+fn datei_aus(bytes: &[u8]) -> Option<Gespraech> {
+    if u64::try_from(bytes.len()).ok()? > DATEI_MAX {
+        return None;
+    }
+    crate::gespraech_form::lesen_text(bytes)
+}
+
+/// Step 5d.4: harness, working folder, route and customer exactly equal; no comparison of classes.
+fn gleich(g: &Gespraech, start: &Startdatei) -> bool {
+    g.harness == start.harness()
+        && g.arbeitsordner == start.arbeitsordner()
+        && g.route == start.route()
+        && g.kunde.as_deref() == start.kunde()
+}
+
+/// Step 5d under Windows in the order of the contract. Returns `None` for a new start. The folders are held while they are
+/// checked; step 8 opens `gespraeche` again, as under Unix.
+///
+/// # Errors
+/// `lauf.fortsetzung_unmoeglich` (69; 5d.1, 5d.3a), `lauf.fortsetzung_fehlt` (66; 5d.2, also without the folder `gespraeche`),
+/// `lauf.fortsetzung_kaputt` (65; 5d.3, also for a folder `gespraeche` that is a reparse point, foreign or open to others),
+/// `lauf.fortsetzung_fremd` (65; 5d.4), `lauf.sitzung_belegt` (73; 5d.5, and 5d.6 for a new start).
+pub fn pruefen<S: GespraechSystem>(
+    sys: &S,
+    e: &Eingabe<'_>,
+) -> Result<Option<Fortsetzung>, Fehler> {
+    let start = e.start;
+    let Some(alt) = start.fortsetzung_von() else {
+        // 5d.6: only with a usable folder `gespraeche`; without one step 8 makes it or ends with `lauf.intern`
+        if let Ok(_basis) = sys.gespraech_ordner(e.gespraeche) {
+            frei(sys, e.gespraeche, start.sitzung())?;
+        }
+        return Ok(None);
+    };
+    // 5d.1
+    if !e.fortsetzbar {
+        return Err(Fehler::FortsetzungUnmoeglich);
+    }
+    let _basis = sys
+        .gespraech_ordner(e.gespraeche)
+        .map_err(fortsetzung_von)?;
+    // 5d.2 and 5d.3: the folder of the predecessor, then its file
+    let ordner = ohne_namen(unter(e.gespraeche, alt))?;
+    let _ordner = sys.gespraech_ordner(&ordner).map_err(fortsetzung_von)?;
+    let g = sys
+        .gespraech_datei(&ohne_namen(unter(&ordner, DATEI))?)
+        .as_deref()
+        .and_then(datei_aus)
+        .ok_or(Fehler::FortsetzungKaputt)?;
+    // 5d.3a
+    let kennung = g.kennung.clone().ok_or(Fehler::FortsetzungUnmoeglich)?;
+    // 5d.4
+    if !gleich(&g, start) {
+        return Err(Fehler::FortsetzungFremd);
+    }
+    // 5d.5
+    frei(sys, e.gespraeche, start.sitzung())?;
+    Ok(Some(Fortsetzung {
+        alt: alt.to_owned(),
+        kennung,
+    }))
+}
+
+/// Step 8: opens the folder `gespraeche`, made when it does not exist yet (its parent must exist).
+///
+/// # Errors
+/// `lauf.intern` when it cannot be made, or is a reparse point, no folder, foreign or open to others.
+fn basis_fuer_start<S: GespraechSystem>(
+    sys: &S,
+    gespraeche: &Path,
+) -> Result<S::GespraechOrdner, Fehler> {
+    match sys.gespraech_ordner(gespraeche) {
+        Err(Oeffnen::Fehlt) => {
+            // the result of making it does not count: another start may make it at the same time, and whatever is there
+            // afterwards is checked like a folder that was found
+            let _ = sys.gespraech_ordner_neu(gespraeche);
+            sys.gespraech_ordner(gespraeche).map_err(|_| Fehler::Intern)
+        }
+        andere => andere.map_err(|_| Fehler::Intern),
+    }
+}
+
+/// Step 8 under Windows, as the last step before the start of the starter. Returns the old key when it renamed the conversation
+/// of the predecessor, so that [`zurueck`] can rename it back after a fault before the starter.
+/// - Continuing: renames `<gespraeche>\<fortsetzung_von>` to `<gespraeche>\<sitzung>` without replacing anything.
+/// - Every other start: makes `<gespraeche>\<sitzung>` exclusively with `gespraech.json` (`kennung` `null`, as no harness gets a
+///   session option under Windows) and, for version 2, the empty folder `zustand`.
+///
+/// # Errors
+/// `lauf.sitzung_belegt` (73) when the new name exists, `lauf.fortsetzung_fehlt` (66) when the old folder is gone,
+/// `lauf.intern` (70) for every other fault.
+pub fn bereitstellen<S: GespraechSystem>(
+    sys: &S,
+    gespraeche: &Path,
+    start: &Startdatei,
+    fortsetzung: Option<&Fortsetzung>,
+) -> Result<Option<String>, Fehler> {
+    if let Some(f) = fortsetzung {
+        let basis = sys
+            .gespraech_ordner(gespraeche)
+            .map_err(|_| Fehler::Intern)?;
+        let alt = ohne_namen(unter(gespraeche, &f.alt))?;
+        sys.gespraech_umbenennen(&basis, &alt, start.sitzung())
+            .map_err(|u| match u {
+                Umbenennen::Besteht => Fehler::SitzungBelegt,
+                Umbenennen::Fehlt => Fehler::FortsetzungFehlt,
+                Umbenennen::Sonst => Fehler::Intern,
+            })?;
+        return Ok(Some(f.alt.clone()));
+    }
+    let _basis = basis_fuer_start(sys, gespraeche)?;
+    let ordner = ohne_namen(unter(gespraeche, start.sitzung()))?;
+    sys.gespraech_ordner_neu(&ordner).map_err(|a| match a {
+        Anlegen::Besteht => Fehler::SitzungBelegt,
+        Anlegen::Sonst => Fehler::Intern,
+    })?;
+    let g = Gespraech {
+        harness: start.harness().to_owned(),
+        arbeitsordner: start.arbeitsordner().to_owned(),
+        route: start.route().to_owned(),
+        kunde: start.kunde().map(str::to_owned),
+        kennung: None,
+    };
+    sys.gespraech_datei_neu(
+        &ohne_namen(unter(&ordner, DATEI))?,
+        crate::gespraech_form::text(&g).as_bytes(),
+    )
+    .map_err(|_| Fehler::Intern)?;
+    if start.fassung() == 2 {
+        sys.gespraech_ordner_neu(&ohne_namen(unter(&ordner, ZUSTAND))?)
+            .map_err(|_| Fehler::Intern)?;
+    }
+    Ok(None)
+}
+
+/// After a fault before the starter: renames the conversation back from `neu` to `alt`, best effort and without replacing
+/// anything.
+pub fn zurueck<S: GespraechSystem>(sys: &S, gespraeche: &Path, neu: &str, alt: &str) {
+    if let (Ok(basis), Some(pfad)) = (sys.gespraech_ordner(gespraeche), unter(gespraeche, neu)) {
+        let _ = sys.gespraech_umbenennen(&basis, &pfad, alt);
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests;

@@ -1,0 +1,547 @@
+{
+  "fall": "G-55",
+  "titel": "Pruefbefehl pi: Huelle, Pflicht-Hook, Frist und Wirkprobe",
+  "anforderungen": [
+    "A165",
+    "A166"
+  ],
+  "lauf": "ohne Konto",
+  "proben": [
+    {
+      "name": "vollstaendig",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "vollstaendig: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi"
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "",
+        "stderr": "wb-gate: gate.datei\n"
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": null,
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-ist-ordner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 66,
+        "stdout": "",
+        "stderr": "wb-gate: gate.datei\n"
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "art": "ordner"
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-ist-verweis",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.verweis\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "art": "verweis"
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "gate-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi"
+        },
+        "gate": "fehlt",
+        "konfig": null
+      }
+    },
+    {
+      "name": "gate-ist-ordner",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi"
+        },
+        "gate": "ordner",
+        "konfig": null
+      }
+    },
+    {
+      "name": "gate-ist-verweis",
+      "plattform": "posix",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi"
+        },
+        "gate": "verweis",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-zeigt-unter-linux-auf-anderes-programm",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              ": join(hier, \"..\", \"..\", \"werkbank-gate\");",
+              ": join(hier, \"..\", \"..\", \"anderes-programm\");"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-zeigt-unter-windows-auf-anderes-programm",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "? join(hier, \"..\", \"..\", \"..\", \"bin\", \"wb-gate.exe\")",
+              "? join(hier, \"..\", \"..\", \"..\", \"bin\", \"anderes.exe\")"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-gibt-andere-argumente",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "const ARGUMENTE = [\"pruefe\", \"--format\", \"wb\", \"--ereignis\", \"vor\"];",
+              "const ARGUMENTE = [\"pruefe\", \"--format\", \"copilot\", \"--ereignis\", \"vor\"];"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "fassung-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "section 9). Version 5.\n",
+              "section 9).\n"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "fassung-null",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "section 9). Version 5.\n",
+              "section 9). Version 0.\n"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "huelle-von-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "opencode"
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "hook-fehlt",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_fehlt: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "pi.on(\"tool_call\", ",
+              "pi.on(\"session_start\", "
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "frist-30000",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.hook_frist: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "const FRIST_MS = 3000;",
+              "const FRIST_MS = 30000;"
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "kern-ohne-ende",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool_call\ngate.hook_frist: tool_call\ngate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "// ---- end of the core ----\n",
+              ""
+            ]
+          ]
+        },
+        "gate": "programm",
+        "konfig": null
+      }
+    },
+    {
+      "name": "alle-befunde-in-fester-reihenfolge",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefen",
+        "--harness",
+        "pi",
+        "--huelle",
+        "{huelle}"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": ""
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "gate.huelle_ungueltig\ngate.hook_fehlt: tool_call\ngate.hook_frist: tool_call\ngate.hook_wirkt_nicht: tool_call\n",
+        "stderr": ""
+      },
+      "einrichtung": {
+        "harness": "pi",
+        "huelle": {
+          "aus": "pi",
+          "ersetze": [
+            [
+              "section 9). Version 5.\n",
+              "section 9).\n"
+            ],
+            [
+              "pi.on(\"tool_call\", ",
+              "pi.on(\"x\", "
+            ],
+            [
+              "const FRIST_MS = 3000;",
+              "const FRIST_MS = 1;"
+            ]
+          ]
+        },
+        "gate": "fehlt",
+        "konfig": null
+      }
+    }
+  ]
+}

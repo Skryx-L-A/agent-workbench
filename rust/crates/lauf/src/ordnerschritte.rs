@@ -1,4 +1,4 @@
-//! Steps 5 to 5d of "Lauf starten" (contract 1, table "Ablauf vor dem exec") in their Windows form, and step 5c for both
+//! Steps 5 to 5c of "Lauf starten" (contract 1, table "Ablauf vor dem exec") in their Windows form, and step 5c for both
 //! systems. On every system, so that the order and the code of every refusal are tested on every machine.
 //!
 //! Under Windows (decisions of the orchestrator, 01.12.2026, F2, F3, F4 and F8) the steps run against the trait
@@ -15,12 +15,14 @@
 //! - 5b: the mark of the final path of the handle (`winsys::kanonisch` without `\\?\`) through [`crate::marke_win`], related
 //!   with `\` and without regard to case (F2).
 //! - 5c: [`startordner_frei`], the same check as under Unix.
-//! - 5d: a start with `fortsetzung_von` ends with 69, `lauf.fortsetzung_unmoeglich` (F4), until a step of its own after 6b.
+//!
+//! Step 5d follows in [`crate::gespraech_win`] (alt: here, a start with `fortsetzung_von` ended with 69,
+//! `lauf.fortsetzung_unmoeglich`).
 
 use std::path::Path;
 use std::time::Duration;
 
-use crate::fehler::Fehler;
+use crate::fehler::{Fehler, Schritt};
 use crate::marke_regel::Anfrage;
 use crate::marke_win::Ablage;
 
@@ -59,7 +61,7 @@ impl Verweigert {
     #[must_use]
     pub fn fehler(self) -> Fehler {
         match self {
-            Verweigert::Umgelenkt => Fehler::EinschlussFehlt,
+            Verweigert::Umgelenkt => Fehler::EinschlussFehlt.im_schritt(Schritt::Ordner),
             Verweigert::Fehlt => Fehler::OrdnerFehlt,
         }
     }
@@ -93,7 +95,7 @@ pub trait OrdnerSystem {
     fn zufall(&self) -> Option<String>;
 }
 
-/// What steps 5 to 5d take from the start file, the own configuration and the settings (steps 3 and 4 give them).
+/// What steps 5 to 5c take from the start file, the own configuration and the settings (steps 3 and 4 give them).
 #[derive(Debug, Clone, Copy)]
 pub struct Eingabe<'a> {
     /// `arbeitsordner` of the start file, a Windows path (step 4 checked its form).
@@ -110,11 +112,9 @@ pub struct Eingabe<'a> {
     pub zustand: &'a Path,
     /// The folder of the start file (step 5c looks there).
     pub startordner: &'a Path,
-    /// The start file names `fortsetzung_von` (not `null`).
-    pub fortsetzung: bool,
 }
 
-/// What steps 5 to 5d leave for the later steps: the open working folder and its final path without `\\?\`.
+/// What steps 5 to 5c leave for the later steps: the open working folder and its final path without `\\?\`.
 #[derive(Debug)]
 pub struct Ordner<G> {
     /// The open working folder; step 6b takes it (contract windows-einschluss, step 6b).
@@ -132,14 +132,13 @@ pub fn ohne_vorsatz(endpfad: &str) -> Option<&str> {
         .filter(|rest| winpfad::ist_windows_pfad(rest))
 }
 
-/// Steps 5 to 5d under Windows, in the order of the contract with F8 right after step 5, against the system `sys`, with
+/// Steps 5 to 5c under Windows, in the order of the contract with F8 right after step 5, against the system `sys`, with
 /// the time limit `frist` of the lock of the mark ([`crate::marke_win::SPERR_FRIST`] in the program).
 ///
 /// # Errors
 /// 65 `lauf.ordner_fehlt` (5); 69 `lauf.einschluss_fehlt` (a redirection the open of step 5 sees, and F8); 73 `lauf.marker_ordner` (5a); the codes of
 /// [`crate::marke_win::pruefen_und_markieren`] (5b; a final path without the form of a local Windows path and a state
-/// folder that is no own folder are `lauf.ordner_marke_kaputt`, 78); 73 `lauf.startordner_belegt` (5c); 69
-/// `lauf.fortsetzung_unmoeglich` (5d).
+/// folder that is no own folder are `lauf.ordner_marke_kaputt`, 78); 73 `lauf.startordner_belegt` (5c).
 pub fn pruefen<S: OrdnerSystem>(
     sys: &S,
     e: &Eingabe<'_>,
@@ -152,7 +151,7 @@ pub fn pruefen<S: OrdnerSystem>(
         .map_err(Verweigert::fehler)?;
     // F8: right after step 5, before the mark, so a redirected folder never gets one
     if !sys.nicht_umgelenkt(pfad, &griff) {
-        return Err(Fehler::EinschlussFehlt);
+        return Err(Fehler::EinschlussFehlt.im_schritt(Schritt::Ordner));
     }
     // step 5a (F3)
     if e.marker {
@@ -180,10 +179,6 @@ pub fn pruefen<S: OrdnerSystem>(
     drop(ablage);
     // step 5c
     startordner_frei(e.startordner)?;
-    // step 5d (F4)
-    if e.fortsetzung {
-        return Err(Fehler::FortsetzungUnmoeglich);
-    }
     Ok(Ordner { griff, endpfad })
 }
 

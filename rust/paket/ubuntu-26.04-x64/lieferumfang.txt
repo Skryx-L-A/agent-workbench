@@ -54,7 +54,8 @@ programm usr/lib/werkbank/werkbank-gate bin:gate:wb-gate
 # unchanged. Source form eigen:<path below rust/>:<sha256> (contract rust/spec/paket, "Quellenform eigen:"); the exclusion list lifts `*.js`
 # for exactly these targets with `!<target>`. Only the targets listed in bau.py, EIGEN_ZIELE, come in through this form.
 # pi: version 2 of the shell (the line for the pre-run of the start). alt: version 1 with sha256 c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262.
-daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832
+daten usr/lib/werkbank/gate/pi/wb-gate.js eigen:huellen/pi/wb-gate.js:08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989
+daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs eigen:huellen/pi/wb-gate-vorlader.cjs:adb991758d64086736808c0cb04f497d94bebf776972a78940861b09e447954e
 daten usr/lib/werkbank/gate/opencode/wb-gate.js eigen:huellen/opencode/wb-gate.js:a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d
 # The recall shells of pi and opencode around `such-mcp hook recall` (contract rust/spec/brain-hooks, section 4.7; contract gate, E2):
 # own files of the project, shipped unchanged, apart from the shells of the gate. They never decide about a tool call.
@@ -107,5 +108,8 @@ daten usr/share/werkbank/vorgabe/firmenvorgabe.json datei:paket/ubuntu-26.04-x64
 # The template of the policy hook of copilot for the IT (contract gate, section 10; A67): delivered as data, never installed;
 # the IT copies it to /etc/github-copilot/policy.d/ (contract paket, "Anleitung fuer die IT: die Policy-Vorlage fuer copilot setzen").
 daten usr/share/werkbank/vorlage/copilot-policy-wb-gate.json datei:paket/ubuntu-26.04-x64/copilot-policy-wb-gate.json
+# The minimum versions of node per line (contract paket, "Mindestfassung von Node", addendum 10.12.2026): data, not code, so an update raises
+# them without a new build; postinst warns on a lower node of pi, the start of pi reads the same file.
+daten usr/share/werkbank/node-mindest.txt datei:paket/ubuntu-26.04-x64/node-mindest.txt
 daten usr/share/werkbank/sbom.cdx.json erzeugt:sbom
 daten etc/apparmor.d/usr.lib.werkbank.werkbank-einschluss datei:paket/ubuntu-26.04-x64/usr.lib.werkbank.werkbank-einschluss

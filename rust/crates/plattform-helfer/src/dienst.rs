@@ -14,6 +14,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::schluessel::{self, Guid};
 use crate::zeile::{self, Ablehnung, Ergebnis, Sid, Verb};
 
 // One connection and the caller are those of the service frame (`dienstrahmen`), which implements them under Windows; the
@@ -235,6 +236,77 @@ impl Sperren {
     pub fn paar(&self) -> bool {
         self.v4 == SPERREN_JE_SCHICHT && self.v6 == SPERREN_JE_SCHICHT
     }
+}
+
+/// `FWP_SID` of `FWP_DATA_TYPE`: the type of the value of the condition `ALE_PACKAGE_ID`. Taken from the SDK, not measured;
+/// a wrong value would count no block at all, so `SETZE` would answer `ohne_sperre` (fail closed) and the VM block sees it.
+pub const FWP_SID: u32 = 13;
+/// `FWP_UINT32` of `FWP_DATA_TYPE`: the type of the value of the condition `FLAGS`, a number in the union itself. Taken from
+/// the SDK (3 in `windows-sys` 0.61.2), not measured; a wrong value counts no block (fail closed).
+pub const FWP_UINT32: u32 = 3;
+/// `FWP_MATCH_EQUAL` of `FWP_MATCH_TYPE`: the comparison of the package condition of a block.
+pub const VERGLEICH_GLEICH: u32 = 0;
+/// `FWP_MATCH_FLAGS_ALL_SET` of `FWP_MATCH_TYPE` (6 in `windows-sys` 0.61.2): the comparison of the flag condition of a block.
+pub const VERGLEICH_FLAGGEN_ALLE: u32 = 6;
+/// `FWP_CONDITION_FLAG_IS_LOOPBACK`: the value of the flag condition of a block (contract `windows-einschluss`, addendum N1,
+/// point 3, since 10.12.2026). It covers `127.0.0.0/8`, `::1` and every own address of the computer.
+pub const FLAG_IST_LOOPBACK: u32 = 0x0000_0001;
+
+/// One condition of a filter as stage 6 reads it from the engine: its field, its comparison, the type of its value and the
+/// value. The Windows part only copies the structure of the engine into it; [`ist_sperre`] decides on every system.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Bedingung {
+    /// The field (`fieldKey`).
+    pub feld: Guid,
+    /// The comparison (`matchType`).
+    pub vergleich: u32,
+    /// The type of the value (`conditionValue.type`).
+    pub art: u32,
+    /// The value.
+    pub wert: Bedingungswert,
+}
+
+/// The value of a [`Bedingung`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Bedingungswert {
+    /// The SID of a value of the type [`FWP_SID`] as text; `None` when the pointer was null or the SID could not be read.
+    Sid(Option<String>),
+    /// The union of every other type as it stands, eight bytes. A number of the type [`FWP_UINT32`] lies in its low four bytes
+    /// (every Windows target of this workspace is little-endian).
+    Roh(u64),
+}
+
+/// Whether the conditions of a filter are exactly the conditions of a lasting block of `sid`: two, the package condition
+/// (`ALE_PACKAGE_ID`, `FWP_MATCH_EQUAL`, `FWP_SID` on `sid`) and the flag condition (`FLAGS`, `FWP_MATCH_FLAGS_ALL_SET`,
+/// `FWP_UINT32` on exactly `FWP_CONDITION_FLAG_IS_LOOPBACK`), in either order.
+///
+/// A further condition, a second package condition or a second flag condition makes it no block: each would narrow the block
+/// or show a filter the platform service did not lay, so stage 6 does not count it (fail closed; decision of 10.12.2026,
+/// contract `windows-einschluss`, stage 6). The platform service reads a block with the same strictness
+/// (`plattform::wfp::form_von`) and replaces any other own filter before it sends `SETZE`.
+#[must_use]
+pub fn ist_sperre(bedingungen: &[Bedingung], sid: &Sid) -> bool {
+    let [a, b] = bedingungen else {
+        return false;
+    };
+    (paketbedingung(a, sid) && loopback_flagge(b)) || (loopback_flagge(a) && paketbedingung(b, sid))
+}
+
+/// Whether `b` is the package condition of a block of `sid`.
+fn paketbedingung(b: &Bedingung, sid: &Sid) -> bool {
+    b.feld == schluessel::ALE_PACKAGE_ID
+        && b.vergleich == VERGLEICH_GLEICH
+        && b.art == FWP_SID
+        && matches!(&b.wert, Bedingungswert::Sid(Some(t)) if t == sid.as_str())
+}
+
+/// Whether `b` is the loopback flag of a block: `FWP_MATCH_FLAGS_ALL_SET` on exactly `FWP_CONDITION_FLAG_IS_LOOPBACK`, of the
+/// type `FWP_UINT32`; another flag beside it would narrow the block, so it counts not.
+fn loopback_flagge(b: &Bedingung) -> bool {
+    b.feld == schluessel::FLAGS
+        && b.vergleich == VERGLEICH_FLAGGEN_ALLE
+        && b.art == FWP_UINT32
+        && matches!(b.wert, Bedingungswert::Roh(n) if n & 0xffff_ffff == u64::from(FLAG_IST_LOOPBACK))
 }
 
 /// What the system gives for one request: the lasting blocks of a SID, the list of the loopback exceptions, and its write.
@@ -520,6 +592,184 @@ mod tests {
         assert_eq!(zwei.v4 + zwei.v6, SPERREN_JE_SID);
         assert!(!Sperren { v4: 2, v6: 0 }.paar());
         assert_eq!(SPERREN_JE_SCHICHT, 1);
+    }
+
+    fn paket(s: &str) -> Bedingung {
+        Bedingung {
+            feld: schluessel::ALE_PACKAGE_ID,
+            vergleich: VERGLEICH_GLEICH,
+            art: FWP_SID,
+            wert: Bedingungswert::Sid(Some(s.to_owned())),
+        }
+    }
+
+    fn flagge() -> Bedingung {
+        Bedingung {
+            feld: schluessel::FLAGS,
+            vergleich: VERGLEICH_FLAGGEN_ALLE,
+            art: FWP_UINT32,
+            wert: Bedingungswert::Roh(u64::from(FLAG_IST_LOOPBACK)),
+        }
+    }
+
+    /// The check of stage 6 up to this change: a package condition on the SID and a loopback flag anywhere in the list,
+    /// whatever else stood beside them. Only the counter-checks below use it.
+    fn alte_pruefung(bedingungen: &[Bedingung], s: &Sid) -> bool {
+        bedingungen.iter().any(|b| paketbedingung(b, s)) && bedingungen.iter().any(loopback_flagge)
+    }
+
+    /// Exactly the form of a block counts, in either order; a further condition, a doubled condition, or a missing one does
+    /// not. Counter-check: the check up to this change counted the three lists with a further or a doubled condition.
+    #[test]
+    fn nur_die_genaue_form_ist_eine_sperre() {
+        let s = sid(SID);
+        assert!(ist_sperre(&[paket(SID), flagge()], &s));
+        assert!(ist_sperre(&[flagge(), paket(SID)], &s));
+        let weitere = Bedingung {
+            feld: schluessel::IP_REMOTE_ADDRESS,
+            vergleich: VERGLEICH_GLEICH,
+            art: 0x100,
+            wert: Bedingungswert::Roh(0),
+        };
+        let zu_viel = [
+            ("weitere", vec![paket(SID), flagge(), weitere]),
+            ("flagge_doppelt", vec![paket(SID), flagge(), flagge()]),
+            ("paket_doppelt", vec![paket(SID), paket(SID), flagge()]),
+        ];
+        for (name, liste) in &zu_viel {
+            assert!(!ist_sperre(liste, &s), "{name}");
+            assert!(alte_pruefung(liste, &s), "{name}: the old check counted it");
+        }
+        let zu_wenig = [
+            ("ohne_flagge", vec![paket(SID)]),
+            ("ohne_paket", vec![flagge()]),
+            ("leer", vec![]),
+            ("zwei_pakete", vec![paket(SID), paket(SID)]),
+            ("zwei_flaggen", vec![flagge(), flagge()]),
+        ];
+        for (name, liste) in &zu_wenig {
+            assert!(!ist_sperre(liste, &s), "{name}");
+            assert!(!alte_pruefung(liste, &s), "{name}");
+        }
+        // the counter-check of the counter-check: the old check agrees on the exact form
+        assert!(alte_pruefung(&[paket(SID), flagge()], &s));
+    }
+
+    /// Every mark of the package condition on its own: a wrong one makes the list no block. Counter-check: the right one is.
+    #[test]
+    fn jedes_merkmal_der_paketbedingung() {
+        let s = sid(SID);
+        let falsches_paket = [
+            ("andere_sid", paket("S-1-15-2-9-9-9-9-9-9-9")),
+            (
+                "sid_unlesbar",
+                Bedingung {
+                    wert: Bedingungswert::Sid(None),
+                    ..paket(SID)
+                },
+            ),
+            (
+                "feld",
+                Bedingung {
+                    feld: schluessel::FLAGS,
+                    ..paket(SID)
+                },
+            ),
+            (
+                "vergleich",
+                Bedingung {
+                    vergleich: VERGLEICH_FLAGGEN_ALLE,
+                    ..paket(SID)
+                },
+            ),
+            (
+                "art",
+                Bedingung {
+                    art: FWP_UINT32,
+                    ..paket(SID)
+                },
+            ),
+            (
+                "roher_wert",
+                Bedingung {
+                    wert: Bedingungswert::Roh(1),
+                    ..paket(SID)
+                },
+            ),
+        ];
+        for (name, b) in falsches_paket {
+            assert!(!ist_sperre(&[b, flagge()], &s), "paket {name}");
+        }
+        assert!(ist_sperre(&[paket(SID), flagge()], &s));
+    }
+
+    /// Every mark of the flag condition on its own, as `jedes_merkmal_der_paketbedingung`. Counter-check: the high bytes of
+    /// the union lie outside a `FWP_UINT32` and change nothing.
+    #[test]
+    fn jedes_merkmal_der_flagge() {
+        let s = sid(SID);
+        let falsche_flagge = [
+            (
+                "feld",
+                Bedingung {
+                    feld: schluessel::ALE_PACKAGE_ID,
+                    ..flagge()
+                },
+            ),
+            (
+                "vergleich",
+                Bedingung {
+                    vergleich: VERGLEICH_GLEICH,
+                    ..flagge()
+                },
+            ),
+            (
+                "art",
+                Bedingung {
+                    art: FWP_SID,
+                    ..flagge()
+                },
+            ),
+            (
+                "weiteres_flag",
+                Bedingung {
+                    wert: Bedingungswert::Roh(0x3),
+                    ..flagge()
+                },
+            ),
+            (
+                "kein_flag",
+                Bedingung {
+                    wert: Bedingungswert::Roh(0),
+                    ..flagge()
+                },
+            ),
+            (
+                "sid_wert",
+                Bedingung {
+                    wert: Bedingungswert::Sid(Some(SID.to_owned())),
+                    ..flagge()
+                },
+            ),
+        ];
+        for (name, b) in falsche_flagge {
+            assert!(!ist_sperre(&[paket(SID), b], &s), "flagge {name}");
+        }
+        let hoch = Bedingung {
+            wert: Bedingungswert::Roh(0xdead_beef_0000_0001),
+            ..flagge()
+        };
+        assert!(ist_sperre(&[paket(SID), hoch], &s));
+        assert_eq!(
+            (
+                FWP_SID,
+                FWP_UINT32,
+                VERGLEICH_GLEICH,
+                VERGLEICH_FLAGGEN_ALLE,
+                FLAG_IST_LOOPBACK
+            ),
+            (13, 3, 0, 6, 1)
+        );
     }
 
     /// The name of the account whose SID the helper serves.

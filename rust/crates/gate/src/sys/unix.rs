@@ -5,6 +5,7 @@ use std::io::{self, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::{FileTypeExt, MetadataExt};
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 
 /// True when stdout is the null device, or closed. The standard library opens `/dev/null` for a closed stdout before
 /// `main`, so a closed stdout arrives here as the null device; a line written there reaches no one, and the write succeeds.
@@ -31,4 +32,10 @@ pub(crate) fn melden(ort: &str, zeile: &[u8]) {
 /// The device number of a character device, otherwise `None`.
 fn geraet(m: &Metadata) -> Option<u64> {
     m.file_type().is_char_device().then(|| m.rdev())
+}
+
+/// The place of the gate that a shell at `<ordner>/wb-gate.js` starts (contract, section 7a): two parts above the folder of
+/// the shell, `werkbank-gate`; purely lexical, like `join` of the shell. `None` when the folder has no two parts above it.
+pub(crate) fn gate_der_huelle(ordner: &Path) -> Option<PathBuf> {
+    Some(ordner.parent()?.parent()?.join("werkbank-gate"))
 }

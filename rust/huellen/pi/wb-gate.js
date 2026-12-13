@@ -1,10 +1,16 @@
-// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 2.
-// Changes: version 2 writes the line wb-gate: geladen on stderr once when pi lists its models (pre-run of the start); version 1 was the first.
+// wb-gate.js: the shell of pi around the hook program wb-gate (contract rust/spec/gate, section 9). Version 5.
+// Changes: version 5 writes the one-time value of the pre-run into its line, fetched once from the preloader
+// wb-gate-vorlader.cjs (contract rust/spec/start/marke-kanal.md), and closes the channel unread when the preloader did not run;
+// version 4 blocks every call of bash while the settings of pi name shellCommandPrefix or shellPath (code gate.einstellung);
+// version 3 lays the mark of loading for the start under Windows once the handler hangs; version 2 writes the line
+// wb-gate: geladen on stderr once when pi lists its models (pre-run of the start); version 1 was the first.
 // Transport only: the shell builds the line of the format wb (section 3.2), starts wb-gate without a shell and writes the line to its
 // stdin. It allows a call only on exit code 0 with stdout exactly {"entscheidung":"erlaubt"} and a line feed. Everything else blocks:
 // another exit code, another output, a start error, a hang and any error of the shell itself. The deadline of 3000 ms runs from the
 // start of wb-gate on: start, writing stdin, waiting and reading together. After it the shell blocks and ends the child.
-// It reads no file, no environment for the decision and no network, and it never changes the arguments of the call.
+// It reads no file, no environment for the decision and no network, and it never changes the arguments of the call. Before a call
+// of bash it reads the settings pi holds (pi.getSettings(), the settings of the agent folder and of the working folder merged): with
+// shellCommandPrefix or shellPath set, pi would run the command through a program of the settings, so the shell blocks.
 // Place in the package: <lib>/gate/pi/wb-gate.js; wb-gate is <lib>/werkbank-gate (Ubuntu) or <product>/bin/wb-gate.exe (Windows).
 // Start of pi: --no-extensions -e <this file>. pi blocks a call when the handler returns { block: true } or throws.
 
@@ -84,12 +90,68 @@ function frage(text) {
 }
 // ---- end of the core ----
 
-// Proof of loading for the pre-run of the start (contract rust/spec/start): pi --list-models loads this file, and the start goes
-// on only with exactly one such line on stderr. The argument list decides only this line, never a call.
-if (process.argv.includes("--list-models")) process.stderr.write("wb-gate: geladen\n");
+import { closeSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+
+// Proof of loading for the pre-run of the start (contract rust/spec/start/marke-kanal.md): in the pre-run node loads the
+// preloader wb-gate-vorlader.cjs before pi; it holds the one-time value of the pre-run from its channel. The shell fetches it
+// once, right at loading, and writes wb-gate: geladen <value> on stderr; the start goes on only with exactly this line. Without
+// a value (no preloader, no channel, a value of another form, or fetched before) there is no line, and the start ends. The
+// value decides only this line, never a call. Did the preloader not run while the channel is there, the channel would stay
+// open for later code and for every child: the shell closes it unread, and there is no line. Under Linux the channel is always
+// descriptor 8 (MARKE_FD of the start); the shell closes only exactly 8, never another number such as its own stdout or stderr,
+// and for every other value it only removes the variables. Under Windows the channel is a handle; closing it there comes with
+// the reading of the preloader under Windows.
+const MARKE = /^[0-9a-f]{32}$/;
+const KANAL_LINUX = "8";
+const kanal = process.env.WB_GATE_KANAL;
+// the value of the start under Windows (below): taken before the variables go, so no child of pi gets it
+const markeWindows = process.env.WB_GATE_MARKE;
+const holen = globalThis[Symbol.for("wb.gate.marke")];
+const marke = typeof holen === "function" ? holen() : null;
+if (typeof holen !== "function" && kanal === KANAL_LINUX && process.platform === "linux") {
+  try {
+    closeSync(8);
+  } catch {
+    // nothing to close: no line either way
+  }
+}
+delete process.env.WB_GATE_KANAL;
+delete process.env.WB_GATE_MARKE;
+delete process.env.NODE_OPTIONS;
+if (process.argv.includes("--list-models") && typeof marke === "string" && MARKE.test(marke)) {
+  process.stderr.write(`wb-gate: geladen ${marke}\n`);
+}
+
+// Proof of loading for the start under Windows (contract rust/spec/start, there is no pre-run): the start hands a one-time value of
+// 32 lower hex characters in WB_GATE_MARKE and waits for the file wb-gate-<value> with the value as its content in the temp folder of
+// the process. The shell lays it only after pi took the handler, never over an entry that stands. The value decides only this file,
+// never a call; without it, or with another form, there is no file. The shell took the value at loading, before it removed the
+// variable (above).
+function markeLegen() {
+  const wert = markeWindows;
+  if (typeof wert !== "string" || !MARKE.test(wert)) return;
+  try {
+    writeFileSync(join(tmpdir(), `wb-gate-${wert}`), wert, { flag: "wx", mode: 0o600 });
+  } catch {
+    // no mark: the start ends after its deadline
+  }
+}
+
+// True only when the settings pi holds name neither shellCommandPrefix nor shellPath. Any error, a settings value that is no object,
+// and a field with any value (also an empty text) count as set: the call of bash blocks.
+function einstellungGut(pi) {
+  try {
+    const s = pi.getSettings();
+    return s !== null && typeof s === "object" && s.shellCommandPrefix === undefined && s.shellPath === undefined;
+  } catch {
+    return false;
+  }
+}
 
 export default function (pi) {
   pi.on("tool_call", async (event, ctx) => {
+    if (event.toolName === "bash" && !einstellungGut(pi)) return { block: true, reason: "gate.einstellung" };
     let code;
     try {
       code = await frage(zeile("pi", event.toolName, event.input, ctx.cwd));
@@ -98,4 +160,5 @@ export default function (pi) {
     }
     return code === null ? undefined : { block: true, reason: code };
   });
+  markeLegen();
 }

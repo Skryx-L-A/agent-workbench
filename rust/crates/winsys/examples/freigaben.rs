@@ -42,7 +42,7 @@ fn main() -> ExitCode {
                 Ok(sid) => {
                     let ordner = winsys::containerordner(&sid)
                         .map_or_else(|e| format!("{e:?}"), |o| o.display().to_string());
-                    let (r, c) = ergebnis(winsys::freigaben_setzen(&sid, Path::new(arbeit), &p));
+                    let (r, c) = ergebnis(winsys::freigaben_setzen(&sid, Path::new(arbeit), &p, &[]));
                     (
                         format!("SETZEN|ac={}|ordner={ordner}|ergebnis={r}", sid.text()),
                         c,
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
             match winsys::appcontainer_sid(name) {
                 Err(e) => (format!("ENTFERNEN|sid={e:?}"), 70),
                 Ok(sid) => {
-                    let (r, c) = ergebnis(winsys::freigaben_entfernen(&sid, Path::new(arbeit), &p));
+                    let (r, c) = ergebnis(winsys::freigaben_entfernen(&sid, Path::new(arbeit), &p, &[]));
                     (format!("ENTFERNEN|ac={}|ergebnis={r}", sid.text()), c)
                 }
             }

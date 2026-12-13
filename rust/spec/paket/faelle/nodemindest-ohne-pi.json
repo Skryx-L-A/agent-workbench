@@ -1,0 +1,6 @@
+{
+ "beschreibung": "kein pi gefunden: keine Zeile, die Datei wird nicht gelesen (auch kaputt nicht)",
+ "form": "nodemindest",
+ "datei": "kaputt\n",
+ "node": null
+}

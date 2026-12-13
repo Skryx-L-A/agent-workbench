@@ -8,7 +8,10 @@
   "none",
   "--disable-builtin-mcps",
   "--additional-mcp-config",
-  "@<heim>/.copilot/wb-mcp.json"
+  "@<heim>/.copilot/wb-mcp.json",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "eltern_ist_programm": true,
  "suche_gestartet": true,

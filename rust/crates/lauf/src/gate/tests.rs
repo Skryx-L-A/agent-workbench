@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    COPILOT_POLICY_VORLAGE, Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, argv_ergaenzen,
-    copilot_policy_mit_kanal, datei_gut, sha_form_gut, vorlauf_gut,
+    COPILOT_POLICY_VORLAGE, Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, PI_VORLADER_SHA256,
+    argv_ergaenzen, copilot_policy_mit_kanal, datei_gut, marke_wert_gut, sha_form_gut, vorlauf_gut,
 };
 
 fn w(a: &[&str]) -> Vec<String> {
@@ -180,32 +180,75 @@ fn the_pre_run_starts_pi_with_the_shell_offline_and_only_for_the_list_of_models(
 }
 
 #[test]
-fn the_pre_run_passes_only_with_code_0_and_exactly_one_line_of_the_mark() {
-    assert!(vorlauf_gut(Some(0), b"wb-gate: geladen\n"));
-    assert!(vorlauf_gut(Some(0), b"wb-gate: geladen"));
-    assert!(vorlauf_gut(Some(0), b"a\nwb-gate: geladen\nb\n"));
+fn the_pre_run_passes_only_with_code_0_and_exactly_one_line_of_the_mark_with_its_value() {
+    let w = "0123456789abcdef0123456789abcdef";
+    let anderer = "fedcba9876543210fedcba9876543210";
+    let z = |text: &str| text.replace("<w>", w).into_bytes();
+    assert!(vorlauf_gut(Some(0), &z("wb-gate: geladen <w>\n"), w));
+    assert!(vorlauf_gut(Some(0), &z("wb-gate: geladen <w>"), w));
+    assert!(vorlauf_gut(Some(0), &z("a\nwb-gate: geladen <w>\nb\n"), w));
     assert!(
-        !vorlauf_gut(Some(0), b""),
+        vorlauf_gut(Some(0), &z("wb-gate: geladen\nwb-gate: geladen <w>\n"), w),
+        "a line without the value does not count"
+    );
+    assert!(
+        !vorlauf_gut(Some(0), b"", w),
         "no mark: the shell was not loaded"
     );
     assert!(
-        !vorlauf_gut(Some(0), b"Failed to load extension\n"),
+        !vorlauf_gut(Some(0), b"wb-gate: geladen\n", w),
+        "the line of version 2 without a value: anyone could write it"
+    );
+    assert!(
+        !vorlauf_gut(
+            Some(0),
+            format!("wb-gate: geladen {anderer}\n").as_bytes(),
+            w
+        ),
+        "the value of another pre-run"
+    );
+    assert!(
+        !vorlauf_gut(Some(0), b"Failed to load extension\n", w),
         "a load error ends with 0"
     );
     assert!(
-        !vorlauf_gut(Some(0), b"wb-gate: geladen\nwb-gate: geladen\n"),
+        !vorlauf_gut(
+            Some(0),
+            &z("wb-gate: geladen <w>\nwb-gate: geladen <w>\n"),
+            w
+        ),
         "the mark twice"
     );
-    assert!(!vorlauf_gut(Some(1), b"wb-gate: geladen\n"), "code 1");
-    assert!(!vorlauf_gut(None, b"wb-gate: geladen\n"), "a signal");
     assert!(
-        !vorlauf_gut(Some(0), b"x wb-gate: geladen\n"),
+        !vorlauf_gut(Some(1), &z("wb-gate: geladen <w>\n"), w),
+        "code 1"
+    );
+    assert!(
+        !vorlauf_gut(None, &z("wb-gate: geladen <w>\n"), w),
+        "a signal"
+    );
+    assert!(
+        !vorlauf_gut(Some(0), &z("x wb-gate: geladen <w>\n"), w),
         "the mark inside a line"
     );
     assert!(
-        !vorlauf_gut(Some(0), b"wb-gate: geladen \n"),
+        !vorlauf_gut(Some(0), &z("wb-gate: geladen <w> \n"), w),
         "the mark with more"
     );
+    assert!(
+        !vorlauf_gut(Some(0), b"wb-gate: geladen \n", ""),
+        "no value: the start never passes"
+    );
+}
+
+#[test]
+fn a_value_of_the_mark_is_32_lower_case_hex_characters() {
+    assert!(marke_wert_gut("0123456789abcdef0123456789abcdef"));
+    assert!(!marke_wert_gut("0123456789abcdef0123456789abcde"));
+    assert!(!marke_wert_gut("0123456789abcdef0123456789abcdef0"));
+    assert!(!marke_wert_gut("0123456789ABCDEF0123456789abcdef"));
+    assert!(!marke_wert_gut("0123456789abcdef0123456789abcdeg"));
+    assert!(!marke_wert_gut(""));
 }
 
 #[test]
@@ -242,6 +285,43 @@ fn the_sha256_of_the_pi_shell_is_that_of_its_file_and_of_the_lists() {
         assert_eq!(zeilen.len(), 1, "{liste}: {zeilen:?}");
         assert!(zeilen[0].ends_with(&eintrag), "{liste}: {}", zeilen[0]);
     }
+}
+
+/// The sha256 of the preloader of the shell of `pi` is that of its source file and that of its line in the positive list
+/// of the Ubuntu package (`eigen:huellen/pi/wb-gate-vorlader.cjs:<sha256>`); the Windows package has no line yet (its
+/// way through `--preload` of Bun is measured first).
+#[test]
+fn the_sha256_of_the_pi_preloader_is_that_of_its_file_and_of_the_list() {
+    let wurzel = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    let quelle = wurzel
+        .join("huellen")
+        .join("pi")
+        .join("wb-gate-vorlader.cjs");
+    let inhalt = std::fs::read(&quelle).unwrap_or_else(|e| panic!("{}: {e}", quelle.display()));
+    assert_eq!(formate::kette::sha256_hex(&inhalt), PI_VORLADER_SHA256);
+    let eintrag = format!("eigen:huellen/pi/wb-gate-vorlader.cjs:{PI_VORLADER_SHA256}");
+    let pfad = wurzel.join("paket/ubuntu-26.04-x64/lieferumfang.txt");
+    let text = std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+    let zeilen: Vec<&str> = text
+        .lines()
+        .filter(|z| !z.starts_with('#') && z.contains("eigen:huellen/pi/wb-gate-vorlader.cjs:"))
+        .collect();
+    assert_eq!(
+        zeilen,
+        [format!(
+            "daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs {eintrag}"
+        )]
+    );
+}
+
+/// The preloader stands next to the shell of `pi`.
+#[test]
+fn the_preloader_of_pi_stands_next_to_its_shell() {
+    let g = Gate::installation();
+    assert_eq!(
+        g.pi_vorlader(),
+        Path::new("/usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs")
+    );
 }
 
 /// The template of the policy of copilot in this crate is the file of the Linux package byte for byte.
@@ -281,6 +361,48 @@ fn the_policy_with_the_channel_is_the_template_with_the_three_insertions() {
     );
     // the same text with the three insertions taken out again is the template
     assert_eq!(text.replace(einfuegung, ""), COPILOT_POLICY_VORLAGE);
+}
+
+/// Contract `gate`, section 10, "Block `env`": the policy with the report channel keeps the own block `env` of each hook
+/// (`BASH_ENV`, `ENV`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT` empty, `PATH` `/usr/bin:/bin`), and the insertion lands
+/// in `args`, not in `env`.
+#[test]
+fn the_policy_with_the_channel_keeps_the_env_block_of_each_hook() {
+    let text = copilot_policy_mit_kanal();
+    let wert: serde_json::Value =
+        serde_json::from_str(&text).expect("the policy with the channel is JSON");
+    for ereignis in ["sessionStart", "preToolUse", "postToolUse"] {
+        let hook = &wert["hooks"][ereignis][0];
+        let env = hook["env"].as_object().expect(ereignis);
+        let mut namen: Vec<&str> = env.keys().map(String::as_str).collect();
+        namen.sort_unstable();
+        assert_eq!(
+            namen,
+            [
+                "BASH_ENV",
+                "ENV",
+                "LD_AUDIT",
+                "LD_LIBRARY_PATH",
+                "LD_PRELOAD",
+                "PATH"
+            ],
+            "{ereignis}"
+        );
+        for (name, inhalt) in env {
+            let soll = if name == "PATH" { "/usr/bin:/bin" } else { "" };
+            assert_eq!(inhalt.as_str(), Some(soll), "{ereignis} {name}");
+        }
+        assert_eq!(
+            hook["exec"], "/usr/lib/werkbank/werkbank-gate",
+            "{ereignis}"
+        );
+        let args = hook["args"].as_array().expect(ereignis);
+        assert_eq!(
+            args[args.len() - 2..],
+            ["--melden", "/run/brain/gate.sock"],
+            "{ereignis}"
+        );
+    }
 }
 
 /// The sha256 of the recall shell of `pi` is that of its source file and that of its line in both positive lists of the

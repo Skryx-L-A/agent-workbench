@@ -1,4 +1,4 @@
-//! Steps 5 to 5d under Windows against a stand-in of the system: the code of every refusal, the order (F8 right after step 5,
+//! Steps 5 to 5c under Windows against a stand-in of the system: the code of every refusal, the order (F8 right after step 5,
 //! no mark for a redirected folder, no mark with `marker`), the text of the mark from the final path, and step 5c with real
 //! files on every system.
 
@@ -161,7 +161,6 @@ fn eingabe<'a>(zustand: &'a Path, startordner: &'a Path, klassen: &'a [String]) 
         klassen,
         zustand,
         startordner,
-        fortsetzung: false,
     }
 }
 
@@ -370,28 +369,6 @@ fn a_pid_file_next_to_the_start_file_ends_step_5c_with_73_after_the_mark() {
     }
 }
 
-/// F4: a start with `fortsetzung_von` ends with 69 after step 5c.
-#[test]
-fn a_continuation_ends_step_5d_with_69() {
-    let (zustand, start) = (Ordner::neu(), Ordner::neu());
-    let k = klassen();
-    let sys = Attrappe::neu(END, &zustand.0);
-    let mut e = eingabe(&zustand.0, &start.0, &k);
-    e.fortsetzung = true;
-    let f = pruefen(&sys, &e, FRIST).map(|o| o.endpfad);
-    assert_eq!(f, Err(Fehler::FortsetzungUnmoeglich));
-    assert_eq!(
-        f.map_err(|f| (f.exitcode(), f.code())),
-        Err((69, "lauf.fortsetzung_unmoeglich"))
-    );
-    // step 5c comes first
-    std::fs::write(start.0.join("suche.pid"), b"1").expect("pid file");
-    assert_eq!(
-        pruefen(&sys, &e, FRIST).map(|o| o.endpfad),
-        Err(Fehler::StartordnerBelegt)
-    );
-}
-
 #[test]
 fn the_prefix_of_the_final_path_goes_and_only_a_local_windows_path_is_left() {
     assert_eq!(ohne_vorsatz(r"\\?\C:\heim\x"), Some(r"C:\heim\x"));
@@ -437,4 +414,38 @@ fn step_5c_refuses_a_file_a_folder_or_a_link_of_either_name() {
             Err(Fehler::StartordnerBelegt)
         );
     }
+}
+
+/// Both redirections of step 5, the one the open sees and F8, name the step `5.ordner` on standard error and never the path of
+/// the working folder (decision of the orchestrator, 11.12.2026).
+#[test]
+fn a_redirection_of_step_5_names_its_step_and_no_path() {
+    let (zustand, start) = (Ordner::neu(), Ordner::neu());
+    let k = klassen();
+    let e = eingabe(&zustand.0, &start.0, &k);
+    let mut beim_oeffnen = Attrappe::neu(END, &zustand.0);
+    beim_oeffnen.verweigert = Some(Verweigert::Umgelenkt);
+    let mut f8 = Attrappe::neu(END, &zustand.0);
+    f8.umgelenkt = true;
+    for sys in [&beim_oeffnen, &f8] {
+        let zeile = pruefen(sys, &e, FRIST)
+            .err()
+            .map(|f| f.zeile())
+            .unwrap_or_default();
+        assert_eq!(
+            zeile,
+            "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=5.ordner)\n"
+        );
+        assert!(
+            !zeile.contains(ARBEIT) && !zeile.contains('\\'),
+            "{zeile:?}"
+        );
+    }
+    // counter probe: a missing folder keeps its line of 65 without a cause
+    let mut fehlt = Attrappe::neu(END, &zustand.0);
+    fehlt.verweigert = Some(Verweigert::Fehlt);
+    assert_eq!(
+        pruefen(&fehlt, &e, FRIST).err().map(|f| f.zeile()),
+        Some("lauf.ordner_fehlt: Arbeitsordner fehlt oder ist kein Ordner\n".to_owned())
+    );
 }

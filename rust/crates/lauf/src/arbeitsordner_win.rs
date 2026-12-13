@@ -17,7 +17,7 @@
 //! and never names a path or a SID. This module holds no call of the system: every call goes through the trait.
 
 use crate::datenordner::{DatenordnerFehler, Lage, lage};
-use crate::fehler::Fehler;
+use crate::fehler::{Fehler, Schritt};
 use crate::ordnerschritte::{Ordner, OrdnerSystem};
 
 /// The calls of the system step 6b needs under Windows, besides those of step 5 ([`OrdnerSystem`], whose handle it takes).
@@ -55,8 +55,12 @@ pub enum Grund {
 impl Grund {
     /// The fault of the program: always `lauf.einschluss_fehlt`, exit 69.
     #[must_use]
-    pub const fn fehler(self) -> Fehler {
-        Fehler::EinschlussFehlt
+    pub fn fehler(self) -> Fehler {
+        let schritt = match self {
+            Self::Datenordner(_) => Schritt::Datenordner,
+            _ => Schritt::Arbeitsordner,
+        };
+        Fehler::EinschlussFehlt.im_schritt(schritt)
     }
 
     /// The code of the contract for a refusal by the lock of the data folders (`einschluss.pfad_geschuetzt`); `None` otherwise.

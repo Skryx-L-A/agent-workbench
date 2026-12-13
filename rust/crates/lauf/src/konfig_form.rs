@@ -110,7 +110,8 @@ pub struct Programme {
     pub kind: PathBuf,
     /// `such-mcp`, the MCP tool inside the enclosure (copilot).
     pub such_mcp: PathBuf,
-    /// `einschluss-weiter`, the forwarder inside the enclosure.
+    /// `einschluss-weiter`, the forwarder inside the enclosure. Under Windows the key is optional and never used (decision of the
+    /// orchestrator, 11.12.2026: the Windows package delivers no forwarder); without it the field is the empty path.
     pub weiter: PathBuf,
 }
 
@@ -258,6 +259,12 @@ fn gate_lesen(wert: Wert, pfad_gut: fn(&str) -> bool) -> Option<crate::gate::Gat
 /// or missing key, a wrong type, a path that breaks the rule, a harness outside the table, a route that is no key.
 #[must_use]
 pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
+    lesen_mit(bytes, pfad_gut, true)
+}
+
+/// [`lesen_text`], with `programme.weiter` required only when `weiter_pflicht`. Without it and without the key, the field is the
+/// empty path; a key that is there is read by the rule `pfad_gut` as before.
+fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> Option<Konfig> {
     let mut f = Felder::aus(lesen(bytes).ok()?, pfad_gut)?;
     if f.nehmen("fassung")? != Wert::Ganzzahl("1".to_owned()) {
         return None;
@@ -268,7 +275,11 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
         modellweg: p.pfad("modellweg")?,
         kind: p.pfad("kind")?,
         such_mcp: p.pfad("such_mcp")?,
-        weiter: p.pfad("weiter")?,
+        weiter: if weiter_pflicht || p.hat("weiter") {
+            p.pfad("weiter")?
+        } else {
+            PathBuf::new()
+        },
     };
     p.fertig()?;
     let harness = f.karte("harness")?;
@@ -351,9 +362,11 @@ pub fn lesen_text(bytes: &[u8], pfad_gut: fn(&str) -> bool) -> Option<Konfig> {
 
 /// Reads the text of the configuration under Windows: the keys and checks of [`lesen_text`], every path after
 /// `winpfad::ist_windows_pfad` (a drive letter, a colon, a backslash and at least one segment; no share, no device path).
+/// `programme.weiter` is optional: the Windows package delivers no forwarder, and the order of Windows never uses it (decision of the
+/// orchestrator, 11.12.2026). A key that is there is read and checked, so a file of the Linux form still passes. alt: required.
 #[must_use]
 pub fn lesen_text_windows(bytes: &[u8]) -> Option<Konfig> {
-    lesen_text(bytes, winpfad::ist_windows_pfad)
+    lesen_mit(bytes, winpfad::ist_windows_pfad, false)
 }
 
 #[cfg(test)]

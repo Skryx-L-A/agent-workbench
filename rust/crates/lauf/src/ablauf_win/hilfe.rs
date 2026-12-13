@@ -11,7 +11,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use crate::fehler::Fehler;
+use crate::fehler::{Fehler, Schritt};
 
 /// The time limit for the ready line of a helper (contract windows-einschluss, steps 7a and 7b: 10 s).
 pub const BEREIT_FRIST: Duration = Duration::from_secs(10);
@@ -34,10 +34,11 @@ pub trait HilfeSystem {
     /// A helper that runs, held in its job: dropping it ends every process of the job.
     type Hilfe;
 
-    /// Starts `programm` with `args` in a job of its own (`winsys::im_job_starten`): standard input empty, standard error
-    /// discarded, standard output a pipe, an environment that is empty but for `SystemRoot` and `umgebung`. Returns the helper
-    /// and its first line on standard output without the LF, read within `frist` and at most [`ZEILE_MAX`] bytes before the
-    /// LF. On every failure the helper has ended already.
+    /// Starts `programm` with `args` in a job of its own (`winsys::im_job_starten`): standard input empty, or with `eingabe`
+    /// a pipe into which these bytes are written and which is then closed; standard error discarded, standard output a pipe,
+    /// an environment that is empty but for `SystemRoot` and `umgebung`. Returns the helper and its first line on standard
+    /// output without the LF, read within `frist` and at most [`ZEILE_MAX`] bytes before the LF. On every failure the helper
+    /// has ended already.
     ///
     /// # Errors
     /// [`Ausfall`].
@@ -46,6 +47,7 @@ pub trait HilfeSystem {
         programm: &Path,
         args: &[String],
         umgebung: &[(String, String)],
+        eingabe: Option<&[u8]>,
         frist: Duration,
     ) -> Result<(Self::Hilfe, Vec<u8>), Ausfall>;
 
@@ -120,9 +122,10 @@ pub fn starten<S: HilfeSystem>(
     programm: &Path,
     args: &[String],
     umgebung: &[(String, String)],
+    eingabe: Option<&[u8]>,
     form: Bereitform,
 ) -> Result<Gestartet<S::Hilfe>, Ausfall> {
-    let (hilfe, zeile) = sys.hilfe_starten(programm, args, umgebung, BEREIT_FRIST)?;
+    let (hilfe, zeile) = sys.hilfe_starten(programm, args, umgebung, eingabe, BEREIT_FRIST)?;
     let port = bereit_lesen(&zeile, form).ok_or(Ausfall::NichtBereit)?;
     Ok(Gestartet { hilfe, port })
 }
@@ -190,17 +193,23 @@ pub fn suche_starten<S: HilfeSystem>(
     s: &Suche<'_>,
     zufall: Option<&str>,
 ) -> Result<(S::Hilfe, String), Fehler> {
-    let pipe = zufall.and_then(such_pipe).ok_or(Fehler::SucheFehlt)?;
+    let pipe = zufall
+        .and_then(such_pipe)
+        .ok_or_else(|| Fehler::SucheFehlt.im_schritt(Schritt::Suche))?;
     let g = starten(
         sys,
         s.programm,
         &such_argumente(s, &pipe),
         &[],
+        None,
         Bereitform::Ohne,
     )
-    .map_err(|a| match a {
-        Ausfall::Fehlt => Fehler::SucheFehlt,
-        Ausfall::NichtBereit => Fehler::SucheNichtBereit,
+    .map_err(|a| {
+        match a {
+            Ausfall::Fehlt => Fehler::SucheFehlt,
+            Ausfall::NichtBereit => Fehler::SucheNichtBereit,
+        }
+        .im_schritt(Schritt::Suche)
     })?;
     Ok((g.hilfe, pipe))
 }

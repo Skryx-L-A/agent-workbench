@@ -1,6 +1,7 @@
-//! The form of the call (section 2): exactly one of three calls is valid, every other one is `gate.aufruf`.
+//! The form of the call (section 2): exactly one of the calls of the table is valid, every other one is `gate.aufruf`.
 
 use std::ffi::{OsStr, OsString};
+use std::path::{Component, Path};
 
 use crate::eingabe::Format;
 
@@ -38,6 +39,16 @@ pub enum Aufruf {
         /// The place every hook entry must name with `--melden` (section 7), when given.
         melden: Option<String>,
     },
+    /// `pruefen --harness pi --huelle <pfad>` (section 7a).
+    PruefenPi {
+        /// The shell of pi: an absolute path without a part `..`.
+        huelle: OsString,
+    },
+    /// `pruefen --harness opencode --konfig <pfad>` (section 7a).
+    PruefenOpencode {
+        /// The system configuration of opencode.
+        konfig: OsString,
+    },
 }
 
 /// Reads the arguments after the name of the program. `None` is `gate.aufruf`.
@@ -74,20 +85,37 @@ pub fn lesen(argumente: &[OsString]) -> Option<Aufruf> {
             })
         }
         "pruefen" => {
-            let [harness, ordner, melden] = optionen(rest, ["--harness", "--ordner", "--melden"])?;
-            if harness?.to_str()? != "copilot" {
-                return None;
+            let [harness, ordner, melden, huelle, konfig] = optionen(
+                rest,
+                ["--harness", "--ordner", "--melden", "--huelle", "--konfig"],
+            )?;
+            // `--melden` belongs to copilot only: the shells of pi and opencode call the gate without it until after the
+            // pilot (OPEN 14 (c), section 8), so with pi or opencode it is `gate.aufruf` (section 7a).
+            match (harness?.to_str()?, ordner, melden, huelle, konfig) {
+                ("copilot", Some(ordner), melden, None, None) => Some(Aufruf::Pruefen {
+                    ordner: ordner.to_owned(),
+                    melden: match melden {
+                        Some(wert) => Some(ort(wert)?),
+                        None => None,
+                    },
+                }),
+                ("pi", None, None, Some(huelle), None) if fest(huelle) => Some(Aufruf::PruefenPi {
+                    huelle: huelle.to_owned(),
+                }),
+                ("opencode", None, None, None, Some(konfig)) => Some(Aufruf::PruefenOpencode {
+                    konfig: konfig.to_owned(),
+                }),
+                _ => None,
             }
-            Some(Aufruf::Pruefen {
-                ordner: ordner?.to_owned(),
-                melden: match melden {
-                    Some(wert) => Some(ort(wert)?),
-                    None => None,
-                },
-            })
         }
         _ => None,
     }
+}
+
+/// Whether the shell of pi is named by an absolute path without a part `..`: the place of the gate hangs on it (section 7a).
+fn fest(pfad: &OsStr) -> bool {
+    let pfad = Path::new(pfad);
+    pfad.is_absolute() && !pfad.components().any(|c| c == Component::ParentDir)
 }
 
 /// The value of `--melden` (section 2): a text of 2 to 100 bytes that starts with `/`; every other value is `None`, that is
@@ -144,6 +172,15 @@ mod tests {
         })
     }
 
+    /// An absolute path of this system: as given under Unix, on the drive `C:` under Windows.
+    fn absolut(p: &str) -> String {
+        if cfg!(windows) {
+            format!("C:{}", p.replace('/', "\\"))
+        } else {
+            p.to_owned()
+        }
+    }
+
     #[test]
     fn gueltig() {
         assert_eq!(a("--version"), Some(Aufruf::Version));
@@ -177,6 +214,24 @@ mod tests {
         });
         assert_eq!(a("pruefen --harness copilot --ordner /o"), ordner);
         assert_eq!(a("pruefen --ordner /o --harness copilot"), ordner);
+        for p in ["/h/wb-gate.js", "/h/./x.js", "/h..x/..x"] {
+            let p = absolut(p);
+            let soll = Some(Aufruf::PruefenPi {
+                huelle: OsString::from(&p),
+            });
+            assert_eq!(a(&format!("pruefen --harness pi --huelle {p}")), soll);
+            assert_eq!(a(&format!("pruefen --huelle {p} --harness pi")), soll);
+        }
+        let mit_punkten = absolut("/h/../h.js");
+        assert_eq!(
+            a(&format!("pruefen --harness pi --huelle {mit_punkten}")),
+            None
+        );
+        let opencode = Some(Aufruf::PruefenOpencode {
+            konfig: OsString::from("k.json"),
+        });
+        assert_eq!(a("pruefen --harness opencode --konfig k.json"), opencode);
+        assert_eq!(a("pruefen --konfig k.json --harness opencode"), opencode);
     }
 
     #[test]
@@ -214,6 +269,29 @@ mod tests {
             "pruefen --ordner /o",
             "pruefen --harness pi --ordner /o",
             "pruefen --harness opencode --ordner /o",
+            "pruefen --harness pi",
+            "pruefen --harness opencode",
+            "pruefen --harness pi --huelle h.js",
+            "pruefen --harness pi --huelle /h/../h.js",
+            "pruefen --harness pi --huelle /h/..",
+            "pruefen --harness pi --huelle /h.js --konfig /k",
+            "pruefen --harness pi --huelle /h.js --ordner /o",
+            "pruefen --harness pi --huelle /h.js --huelle /h.js",
+            "pruefen --harness opencode --huelle /h.js",
+            "pruefen --harness opencode --konfig /k --ordner /o",
+            "pruefen --harness opencode --konfig /k --huelle /h.js",
+            "pruefen --harness copilot --huelle /h.js",
+            "pruefen --harness copilot --konfig /k",
+            "pruefen --harness copilot --ordner /o --huelle /h.js",
+            "pruefen --harness copilot --ordner /o --konfig /k",
+            "pruefen --harness pi --huelle /h.js --melden /a",
+            "pruefen --melden /a --harness pi --huelle /h.js",
+            "pruefen --harness opencode --konfig /k --melden /a",
+            "pruefen --melden /a --harness opencode --konfig /k",
+            "pruefen --harness pi --melden /a",
+            "pruefen --harness opencode --melden /a",
+            "pruefen --harness claude --huelle /h.js",
+            "pruefen --harness Pi --huelle /h.js",
             "pruefen --harness copilot --ordner /o --ordner /p",
             "pruefen --harness copilot --ordner /o --regeln /r",
             "pruefen --harness copilot --ordner",

@@ -27,8 +27,17 @@ pub(crate) const ARBEIT: Freigabe = Freigabe {
     maske: AENDERN,
     flags: VERERBEN,
 };
-/// A program folder: RX, handed down.
+/// A program folder: RX, handed down. Step 6d never writes it; it checks that the app container gets these rights on the folder
+/// and on what the folder hands down ([`Wer::Geprueft`]). Stand bis 11.12.2026: 6d set this entry per app container SID.
 pub(crate) const PROGRAMM: Freigabe = Freigabe {
+    maske: LESEN_AUSFUEHREN,
+    flags: VERERBEN,
+};
+/// A reading folder ([`plan`]): RX for the app container SID, handed down, `(OI)(CI)`. A folder of the person in its own profile
+/// (the folder `konfig` of a session of `pi` or `opencode`), not of the installation, so "Lauf starten" writes this entry, only
+/// where it is missing, and removing takes it out again: the same entry the program folders got before step 6d checked them
+/// (decision of the orchestrator, 11.12.2026).
+pub(crate) const LESEN: Freigabe = Freigabe {
     maske: LESEN_AUSFUEHREN,
     flags: VERERBEN,
 };
@@ -228,16 +237,25 @@ pub(crate) fn elternordner(arbeitsordner: &str) -> Result<Vec<String>, Fehler> {
 /// point 2, table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Wer {
-    /// The app container SID of the project: the work folder, every program folder, and the folder of the profile of the
-    /// container (`Packages\<Name>`, the parent of the folder of the container). Set and removed with the project.
+    /// The app container SID of the project: the work folder, each reading folder ([`LESEN`]) and the folder of the profile of the container
+    /// (`Packages\<Name>`, the parent of the folder of the container). Set and removed with the project. Stand bis 11.12.2026:
+    /// also every program folder; now [`Wer::Geprueft`].
     Container,
-    /// The capability `werkbankEinschluss`: every other parent of the three chains. "Lauf starten" writes it only when it is
+    /// The capability `werkbankEinschluss`: every other parent of the chains of the work folder, of the reading folders and of
+    /// the folder of the container. "Lauf starten" writes it only when it is
     /// missing; nothing of the project removes it (contract, addendum "Vorprobe V1", "Fälle": "die Einträge der Capability
     /// bleiben"; OPEN 13: the uninstaller).
     Faehigkeit,
     /// The capability on a folder whose entry the installer writes (`C:\`, `C:\Users`): "Lauf starten" only checks that it
     /// stands and never writes it.
     Installer,
+    /// A program folder ([`PROGRAMM`]), or a parent that only the chain of a program folder needs ([`ELTERN`]): "Lauf starten"
+    /// never writes it and never removes anything there. It only checks that the app container, with the capability, gets the
+    /// rights of the entry: on the folder itself, and for [`PROGRAMM`] also on a file and a folder that would be made in it
+    /// (the system decides, `sys::windows`; [`reicht`]). The installer gives the product folder the entries of
+    /// `ALL APPLICATION PACKAGES` and `ALL RESTRICTED APPLICATION PACKAGES`, as Windows does for `C:\Program Files`. Decision of
+    /// the orchestrator, 11.12.2026: the person has no `WRITE_DAC` on the folders of the installation.
+    Geprueft,
 }
 
 /// One folder of the plan: its path, for whom its entry is, and the entry.
@@ -261,6 +279,18 @@ impl Schritt {
     pub(crate) fn vererbt(&self) -> bool {
         self.wer == Wer::Container && self.f.flags != 0
     }
+
+    /// Whether the check of a folder of [`Wer::Geprueft`] also covers what the folder hands down: a new file and a new folder
+    /// in it. Only for an entry with inheritance ([`PROGRAMM`]); a parent ([`ELTERN`]) is checked on itself alone.
+    pub(crate) fn kinder_pruefen(&self) -> bool {
+        self.wer == Wer::Geprueft && self.f.flags & VERERBEN == VERERBEN
+    }
+}
+
+/// Whether the rights `gewaehrt` that the system granted the app container hold every right of the entry `f`. A mask of 0
+/// never suffices (fail closed for an entry without rights).
+pub(crate) fn reicht(gewaehrt: u32, f: Freigabe) -> bool {
+    f.maske != 0 && gewaehrt & f.maske == f.maske
 }
 
 /// An entry of one SID: the SID and the grant.
@@ -275,7 +305,7 @@ fn eigene_alte(container: &Sid) -> [(&Sid, Freigabe); 2] {
 /// What a step does to the list: the entry it puts in, and the entries it takes out. Setting a grant of the container takes out
 /// the old entry it replaces; setting a parent of the capability puts the entry of the capability in and takes out the old
 /// entries of the container there; an installer folder gets nothing put in. Removing takes out the entries of the container
-/// only, never one of the capability.
+/// only, never one of the capability. A folder of [`Wer::Geprueft`] gets nothing in either direction.
 fn ziel<'a>(
     s: &Schritt,
     container: &'a Sid,
@@ -299,6 +329,7 @@ fn ziel<'a>(
         (Wer::Faehigkeit | Wer::Installer, false) | (Wer::Installer, true) => {
             (None, eigene_alte(container).to_vec())
         }
+        (Wer::Geprueft, _) => (None, Vec::new()),
     }
 }
 
@@ -352,16 +383,56 @@ pub(crate) fn installer_ordner(profile: &str) -> Result<Vec<String>, Fehler> {
     Ok(vec![profile.to_owned(), wurzel])
 }
 
+/// The parents of the project roots `wurzeln` on which an administrator writes the entry `(RA,S)` of the capability
+/// (`wb laufordner anlegen`; contract windows-einschluss, addendum "Elternordner einer Projektwurzel"; decision of the
+/// orchestrator, 12.12.2026): every parent of each root, nearest first and each folder once ([`winpfad::pfad_gleich`]), except
+/// a folder of `installer` (`C:\Users` and `C:\`: the installer writes them) and the profile `profil` of the person with every
+/// folder inside it ("Lauf starten" writes those as the person). The roots themselves are not in the list.
+///
+/// # Errors
+/// [`Fehler::Form`] for a root or a profile without the form of [`windows_pfad`].
+pub(crate) fn wurzel_eltern(
+    wurzeln: &[&str],
+    installer: &[String],
+    profil: &str,
+) -> Result<Vec<String>, Fehler> {
+    if !windows_pfad(profil) {
+        return Err(Fehler::Form);
+    }
+    let mut aus: Vec<String> = Vec::new();
+    for w in wurzeln {
+        for p in elternordner(w)? {
+            let installer_ordner = installer.iter().any(|i| winpfad::pfad_gleich(i, &p));
+            let schon = aus.iter().any(|a| winpfad::pfad_gleich(a, &p));
+            if !installer_ordner && !schon && !in_ordner(&p, profil) {
+                aus.push(p);
+            }
+        }
+    }
+    Ok(aus)
+}
+
 /// The plan of the grants of a project with all three chains of the contract (windows-einschluss, addendum "Vorprobe V1",
-/// point 2): every parent of the work folder, of each program folder and of the folder of the container (`containerordner`)
-/// down to the drive root. In the order of the call: the parents of the work folder from the drive root down, then those of each
-/// program folder, then those of the folder of the container; then the program folders, then the work folder.
+/// point 2): every parent of the work folder, of each program folder, of each reading folder and of the folder of the container
+/// (`containerordner`) down to the drive root. In the order of the call: the parents of the work folder from the drive root down,
+/// then those of each program folder, then those of each reading folder, then those of the folder of the container; then the
+/// program folders, then the reading folders, then the work folder.
 ///
 /// - The parent of the folder of the container (`Packages\<Name>`) gets `(RA,S)` for the container ([`Wer::Container`]).
 /// - A parent that `installer` names (by [`winpfad::pfad_gleich`]) is an installer folder ([`Wer::Installer`]).
+/// - A parent that neither the chain of the work folder, nor that of a reading folder, nor that of the folder of the container
+///   holds, so only the chain of a program folder, is checked for `(RA,S)` and never written ([`Wer::Geprueft`]).
 /// - Every other parent gets `(RA,S)` for the capability ([`Wer::Faehigkeit`]).
-/// - A parent that is a work or program folder or lies inside one is left out: the grant of that folder with inheritance
-///   passes it already. A folder that two chains share stands once, at its first place.
+/// - Every program folder is checked for RX with inheritance and never written ([`Wer::Geprueft`], [`PROGRAMM`]).
+/// - Every reading folder gets RX with inheritance for the container ([`Wer::Container`], [`LESEN`]): a folder of the person in
+///   its own profile, written like the work folder (decision of the orchestrator, 11.12.2026). A reading folder that may be the
+///   work folder or a program folder, lies inside one or holds one, is refused (fail closed).
+/// - A parent that is a work or program folder or lies inside one is left out: the grant of the work folder with inheritance,
+///   or the check of the program folder with what it hands down, covers it already. A folder that two chains share stands
+///   once, at its first place.
+///
+/// Stand bis 11.12.2026: every program folder got RX with inheritance for the container ([`Wer::Container`]) and every parent
+/// of its chain `(RA,S)` for the capability, written as the person; under `C:\Program Files` the person may not do that.
 ///
 /// A program folder that may name the work folder is refused, fail closed: the text comparison [`winpfad::pfad_gleich`]
 /// counts two paths as equal under the simple upper-case and the simple lower-case mapping of every character, not only of
@@ -372,18 +443,103 @@ pub(crate) fn installer_ordner(profile: &str) -> Result<Vec<String>, Fehler> {
 /// it (fail closed, never one right more).
 ///
 /// # Errors
-/// [`Fehler::Form`] for a path without the form (a drive root alone included, except in `installer`), and a program folder
-/// that may be the work folder.
+/// [`Fehler::Form`] for a path without the form (a drive root alone included, except in `installer`), a program folder
+/// that may be the work folder, a reading folder that may be, lie inside or hold the work folder, a program folder or another
+/// reading folder (the same reading folder twice included), and a reading folder that lies inside or holds the folder of the
+/// container or holds a folder of `installer`.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the program calls plan_kette; plan is its form with the folder of the container"
+    )
+)]
 pub(crate) fn plan(
     arbeitsordner: &str,
     programmordner: &[&str],
+    leseordner: &[&str],
     containerordner: &str,
     installer: &[&str],
 ) -> Result<Vec<Schritt>, Fehler> {
-    let profil = elternordner(containerordner)?
-        .into_iter()
-        .next()
-        .ok_or(Fehler::Form)?;
+    plan_kette(
+        arbeitsordner,
+        programmordner,
+        leseordner,
+        Kette::Container(containerordner),
+        installer,
+    )
+}
+
+/// The third chain of the plan: the folder of the container, or what stands in for it when the system no longer names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kette<'a> {
+    /// The folder of the container as the system names it (`GetAppContainerFolderPath`): the folder of its profile
+    /// (`Packages\<Name>`) gets the entry of the container, its parents as in [`plan`].
+    Container(&'a str),
+    /// Only for taking the grants out: the system no longer names the folder of the container (its profile is gone, or there
+    /// never was one), but the folder of the profiles of the containers (`Packages` in the local application data of the
+    /// person) is known. That folder and its parents stand as the chain of the container would have them; the folder of the
+    /// profile itself is left out, it went with the profile.
+    Pakete(&'a str),
+    /// Only for taking the grants out: neither is known; the plan holds the chains of the other folders alone.
+    Keine,
+}
+
+/// The answer of `GetAppContainerFolderPath` for a SID without a profile: `HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)`,
+/// 0x80070002 (measured in the VM on 12.12.2026, as the person, with the profile deleted; with the profile the answer was 0). Only
+/// this answer counts as "no profile" ([`kette_fuer`]).
+pub(crate) const OHNE_PROFIL: Fehler = Fehler::Os(-2_147_024_894);
+
+/// The chain of the container for [`plan_kette`] (contract windows-einschluss, addendum of 12.12.2026 "Freigaben ohne Profil";
+/// decision of the orchestrator, 12.12.2026). `container` is the folder of the container as the system names it, `pakete` the
+/// folder `Packages` of the person. Setting the grants needs the folder of the container (fail closed). Taking them out does
+/// not: there more taken out is the safe side, so a folder of the container the system does not name for want of a profile
+/// ([`OHNE_PROFIL`]) falls back to `Packages`, and without that to no chain of the container. Every other error of the
+/// system stays an error, also when taking out. Stand bis 12.12.2026 (decision of the orchestrator): every error fell back.
+///
+/// # Errors
+/// The error of `container` when the grants are set, and when they are taken out and the error is not [`OHNE_PROFIL`].
+pub(crate) fn kette_fuer<'a>(
+    container: Result<&'a str, Fehler>,
+    pakete: Result<&'a str, Fehler>,
+    setzen: bool,
+) -> Result<Kette<'a>, Fehler> {
+    match (container, setzen) {
+        (Ok(c), _) => Ok(Kette::Container(c)),
+        (Err(OHNE_PROFIL), false) => Ok(pakete.map_or(Kette::Keine, Kette::Pakete)),
+        (Err(e), _) => Err(e),
+    }
+}
+
+/// [`plan`] with the third chain as [`Kette`]. With [`Kette::Container`] it is [`plan`]. With [`Kette::Pakete`] the folder
+/// `Packages` and its parents stand where the parents of the folder of the container stand, and no folder of a container
+/// profile is in the plan; a reading folder may neither lie in `Packages` nor hold it. With [`Kette::Keine`] the plan holds the
+/// chains of the work, program and reading folders alone.
+///
+/// # Errors
+/// As [`plan`]; [`Fehler::Form`] also for a folder `Packages` without the form.
+pub(crate) fn plan_kette(
+    arbeitsordner: &str,
+    programmordner: &[&str],
+    leseordner: &[&str],
+    kette: Kette<'_>,
+    installer: &[&str],
+) -> Result<Vec<Schritt>, Fehler> {
+    // the folder that reading folders must keep apart from, the folder of the profile of the container (it gets the entry of
+    // the container), and the parents of the third chain, nearest first
+    let (grenze, profil, kette_eltern) = match kette {
+        Kette::Container(c) => {
+            let eltern = elternordner(c)?;
+            let profil = eltern.first().cloned().ok_or(Fehler::Form)?;
+            (Some(c), Some(profil), eltern)
+        }
+        Kette::Pakete(p) => {
+            let mut eltern = vec![p.to_owned()];
+            eltern.extend(elternordner(p)?);
+            (Some(p), None, eltern)
+        }
+        Kette::Keine => (None, None, Vec::new()),
+    };
     if installer
         .iter()
         .any(|p| !windows_pfad(p) && !winpfad::ist_laufwerkswurzel(p))
@@ -397,9 +553,32 @@ pub(crate) fn plan(
         }
         gewaehrt.push(p);
     }
+    // a reading folder is a folder of the person: neither the work folder, a program folder nor another reading folder, in
+    // none of them and holding none of them; neither in the folder of the container nor holding it; and holding no folder of
+    // the installer (fail closed, finding of the review of 11.12.2026)
+    for l in leseordner {
+        if !windows_pfad(l)
+            || gewaehrt.iter().any(|g| in_ordner(l, g) || in_ordner(g, l))
+            || grenze.is_some_and(|c| in_ordner(c, l) || in_ordner(l, c))
+            || installer.iter().any(|i| in_ordner(i, l))
+        {
+            return Err(Fehler::Form);
+        }
+        gewaehrt.push(l);
+    }
+    // the parents that the chains of the work folder, of each reading folder and of the folder of the container need; only they
+    // are written
+    let mut geschrieben = [elternordner(arbeitsordner)?, kette_eltern.clone()].concat();
+    for l in leseordner {
+        geschrieben.extend(elternordner(l)?);
+    }
+    let mut ketten = gewaehrt
+        .iter()
+        .map(|g| elternordner(g))
+        .collect::<Result<Vec<_>, _>>()?;
+    ketten.push(kette_eltern);
     let mut aus: Vec<Schritt> = Vec::new();
-    for ordner in gewaehrt.iter().copied().chain([containerordner]) {
-        let mut eltern = elternordner(ordner)?;
+    for mut eltern in ketten {
         eltern.reverse();
         for e in eltern {
             let gedeckt = gewaehrt.iter().any(|g| in_ordner(&e, g))
@@ -407,18 +586,26 @@ pub(crate) fn plan(
             if gedeckt {
                 continue;
             }
-            let wer = if winpfad::pfad_gleich(&e, &profil) {
+            let wer = if profil
+                .as_deref()
+                .is_some_and(|p| winpfad::pfad_gleich(&e, p))
+            {
                 Wer::Container
             } else if installer.iter().any(|i| winpfad::pfad_gleich(i, &e)) {
                 Wer::Installer
-            } else {
+            } else if geschrieben.iter().any(|g| winpfad::pfad_gleich(g, &e)) {
                 Wer::Faehigkeit
+            } else {
+                Wer::Geprueft
             };
             aus.push(Schritt::neu(&e, wer, ELTERN));
         }
     }
     for p in programmordner {
-        aus.push(Schritt::neu(p, Wer::Container, PROGRAMM));
+        aus.push(Schritt::neu(p, Wer::Geprueft, PROGRAMM));
+    }
+    for l in leseordner {
+        aus.push(Schritt::neu(l, Wer::Container, LESEN));
     }
     aus.push(Schritt::neu(arbeitsordner, Wer::Container, ARBEIT));
     Ok(aus)
@@ -620,7 +807,7 @@ mod tests {
         assert_eq!(elternordner(r"C:\a\"), Err(Fehler::Form));
         assert_eq!(elternordner("a"), Err(Fehler::Form));
         // the form rules of a program folder, with the folder of a container and the installer folders of the examples below
-        let form = |a: &str, p: &[&str]| plan(a, p, AC, &INSTALLER).map(|_| ());
+        let form = |a: &str, p: &[&str]| plan(a, p, &[], AC, &INSTALLER).map(|_| ());
         assert_eq!(form(r"C:\P\a", &[r"C:\Prog\h", r"D:\n"]), Ok(()));
         assert_eq!(form(r"C:\P\a", &[]), Ok(()));
         assert_eq!(form(r"C:\P\a", &[r"C:\"]), Err(Fehler::Form));
@@ -642,11 +829,20 @@ mod tests {
         assert_eq!(form(r"C:\P\a", &[r"C:\x\"]), Err(Fehler::Form));
         assert_eq!(form(r"C:\", &[]), Err(Fehler::Form));
         // the folder of the container and the installer folders need the form too; an installer folder may be a drive root
-        assert_eq!(plan(r"C:\P\a", &[], r"C:\", &INSTALLER), Err(Fehler::Form));
-        assert_eq!(plan(r"C:\P\a", &[], "AC", &INSTALLER), Err(Fehler::Form));
-        assert_eq!(plan(r"C:\P\a", &[], AC, &["x"]), Err(Fehler::Form));
-        assert_eq!(plan(r"C:\P\a", &[], AC, &[r"C:\P\"]), Err(Fehler::Form));
-        assert_eq!(plan(r"C:\P\a", &[], AC, &[]).map(|_| ()), Ok(()));
+        assert_eq!(
+            plan(r"C:\P\a", &[], &[], r"C:\", &INSTALLER),
+            Err(Fehler::Form)
+        );
+        assert_eq!(
+            plan(r"C:\P\a", &[], &[], "AC", &INSTALLER),
+            Err(Fehler::Form)
+        );
+        assert_eq!(plan(r"C:\P\a", &[], &[], AC, &["x"]), Err(Fehler::Form));
+        assert_eq!(
+            plan(r"C:\P\a", &[], &[], AC, &[r"C:\P\"]),
+            Err(Fehler::Form)
+        );
+        assert_eq!(plan(r"C:\P\a", &[], &[], AC, &[]).map(|_| ()), Ok(()));
     }
 
     /// The grant of window station and desktop: set behind the own entries, taken out exactly; an entry of another SID with the
@@ -887,13 +1083,125 @@ mod tests {
         ]
     }
 
+    /// The folder `Packages` of the person in the examples, the parent of the folder of the profile in [`AC`].
+    const PAKETE: &str = r"C:\Users\b\AppData\Local\Packages";
+
+    /// The chain of the container for setting and for taking out (addendum of 12.12.2026 "Freigaben ohne Profil"): a folder of
+    /// the container the system names is always the chain; setting without it ends with the error of the system (fail closed);
+    /// taking out without it goes on with `Packages`, and without that with no chain of the container.
+    #[test]
+    fn kette_ohne_profil_nur_beim_entfernen() {
+        let os = Err(OHNE_PROFIL);
+        for setzen in [true, false] {
+            assert_eq!(
+                kette_fuer(Ok(AC), Ok(PAKETE), setzen),
+                Ok(Kette::Container(AC))
+            );
+            assert_eq!(
+                kette_fuer(Ok(AC), Err(Fehler::Form), setzen),
+                Ok(Kette::Container(AC))
+            );
+        }
+        // setting needs the folder of the container, whatever `Packages` is
+        assert_eq!(kette_fuer(os, Ok(PAKETE), true), os.map(Kette::Container));
+        assert_eq!(
+            kette_fuer(os, Err(Fehler::Form), true),
+            os.map(Kette::Container)
+        );
+        // taking out: `Packages`, else none
+        assert_eq!(kette_fuer(os, Ok(PAKETE), false), Ok(Kette::Pakete(PAKETE)));
+        assert_eq!(kette_fuer(os, Err(Fehler::Form), false), Ok(Kette::Keine));
+        // 0x80070002 is the measured answer without a profile; every other error stays one, also when taking out
+        assert_eq!(OHNE_PROFIL, Fehler::Os(0x8007_0002_u32.cast_signed()));
+        for anders in [
+            Fehler::Os(0x8007_0005_u32.cast_signed()),
+            Fehler::Os(0x8007_0003_u32.cast_signed()),
+            Fehler::Os(-1),
+            Fehler::Form,
+        ] {
+            for setzen in [true, false] {
+                assert_eq!(
+                    kette_fuer(Err(anders), Ok(PAKETE), setzen),
+                    Err(anders),
+                    "{anders:?} {setzen}"
+                );
+            }
+        }
+    }
+
+    /// The plan with `Packages` in place of the folder of the container is the plan of [`plan`] without the folder of the
+    /// container profile (`Packages\<Name>`): the same parents with the same entries, in the same order, also when a program
+    /// or a reading folder adds a chain. Without a chain of the container only the other chains stand.
+    #[test]
+    fn plan_ohne_containerordner() {
+        let ohne_profil = |p: &[Schritt]| -> Vec<(String, Wer, Freigabe)> {
+            p.iter()
+                .filter(|s| s.pfad != r"C:\Users\b\AppData\Local\Packages\wb.0")
+                .map(|s| (s.pfad.clone(), s.wer, s.f))
+                .collect()
+        };
+        let lang = |p: &[Schritt]| -> Vec<(String, Wer, Freigabe)> {
+            p.iter().map(|s| (s.pfad.clone(), s.wer, s.f)).collect()
+        };
+        for (a, prog, lese) in [
+            (r"C:\P\a", vec![], vec![]),
+            (r"C:\P\a", vec![r"D:\W\node"], vec![]),
+            (
+                r"C:\Users\b\Projekte\x",
+                vec![],
+                vec![r"C:\Users\b\.config\w"],
+            ),
+        ] {
+            let voll = plan(a, &prog, &lese, AC, &INSTALLER).expect("plan");
+            let pakete =
+                plan_kette(a, &prog, &lese, Kette::Pakete(PAKETE), &INSTALLER).expect("plan");
+            assert_eq!(lang(&pakete), ohne_profil(&voll), "{a}");
+            assert!(
+                pakete
+                    .iter()
+                    .any(|s| s.pfad == PAKETE && s.wer == Wer::Faehigkeit),
+                "{a}"
+            );
+            assert_eq!(
+                plan_kette(a, &prog, &lese, Kette::Container(AC), &INSTALLER),
+                Ok(voll),
+                "{a}"
+            );
+        }
+        // no chain of the container: the work folder outside the profile has only its own chain
+        let p = plan_kette(r"C:\P\a", &[], &[], Kette::Keine, &INSTALLER).expect("plan");
+        assert_eq!(
+            kurz(&p),
+            vec![
+                (r"C:\", Wer::Installer, ELTERN),
+                (r"C:\P", Wer::Faehigkeit, ELTERN),
+                (r"C:\P\a", Wer::Container, ARBEIT),
+            ]
+        );
+        // `Packages` without the form, and a reading folder in `Packages`, are refused
+        assert_eq!(
+            plan_kette(r"C:\P\a", &[], &[], Kette::Pakete("Packages"), &INSTALLER),
+            Err(Fehler::Form)
+        );
+        assert_eq!(
+            plan_kette(
+                r"C:\P\a",
+                &[],
+                &[r"C:\Users\b\AppData\Local\Packages\x"],
+                Kette::Pakete(PAKETE),
+                &INSTALLER
+            ),
+            Err(Fehler::Form)
+        );
+    }
+
     /// Each chain alone. The work folder outside the profile: its parents `C:\` (installer) and `C:\P` (capability), then the
     /// chain of the container, then the work folder. A program folder on another drive adds its own chain (`D:\`, `D:\W`); the
     /// chain of the container is the same in every plan.
     #[test]
     fn drei_ketten_einzeln() {
         // the chain of the work folder
-        let p = plan(r"C:\P\a", &[], AC, &INSTALLER).expect("plan");
+        let p = plan(r"C:\P\a", &[], &[], AC, &INSTALLER).expect("plan");
         let mut soll = vec![
             (r"C:\", Wer::Installer, ELTERN),
             (r"C:\P", Wer::Faehigkeit, ELTERN),
@@ -902,22 +1210,23 @@ mod tests {
         soll.push((r"C:\P\a", Wer::Container, ARBEIT));
         assert_eq!(kurz(&p), soll);
 
-        // the chain of a program folder, on another drive: the parents of the work folder first, then its own
-        let p = plan(r"C:\P\a", &[r"D:\W\node"], AC, &INSTALLER).expect("plan");
+        // the chain of a program folder, on another drive: the parents of the work folder first, then its own, which only the
+        // program folder needs and which are only checked, as is the program folder
+        let p = plan(r"C:\P\a", &[r"D:\W\node"], &[], AC, &INSTALLER).expect("plan");
         let mut soll = vec![
             (r"C:\", Wer::Installer, ELTERN),
             (r"C:\P", Wer::Faehigkeit, ELTERN),
-            (r"D:\", Wer::Faehigkeit, ELTERN),
-            (r"D:\W", Wer::Faehigkeit, ELTERN),
+            (r"D:\", Wer::Geprueft, ELTERN),
+            (r"D:\W", Wer::Geprueft, ELTERN),
         ];
         soll.extend(container_kette());
-        soll.push((r"D:\W\node", Wer::Container, PROGRAMM));
+        soll.push((r"D:\W\node", Wer::Geprueft, PROGRAMM));
         soll.push((r"C:\P\a", Wer::Container, ARBEIT));
         assert_eq!(kurz(&p), soll);
 
         // the chain of the container: without it the plan would hold no folder of the profile; counter probe, another folder
         // of the container gives other parents and another folder of the container profile
-        let p = plan(r"C:\P\a", &[], r"E:\Pk\wb.1\AC", &INSTALLER).expect("plan");
+        let p = plan(r"C:\P\a", &[], &[], r"E:\Pk\wb.1\AC", &INSTALLER).expect("plan");
         assert_eq!(
             kurz(&p),
             vec![
@@ -930,13 +1239,111 @@ mod tests {
             ]
         );
         // without installer folders every parent is one of the capability, except the folder of the container profile
-        let p = plan(r"C:\P\a", &[], AC, &[]).expect("plan");
+        let p = plan(r"C:\P\a", &[], &[], AC, &[]).expect("plan");
         assert_eq!(
             p.iter().filter(|s| s.wer == Wer::Installer).count(),
             0,
             "no installer folder"
         );
         assert_eq!(p[0], Schritt::neu(r"C:\", Wer::Faehigkeit, ELTERN));
+    }
+
+    /// A reading folder (the folder `konfig` of a session in the profile of the person) is written like the work folder, only
+    /// with RX: RX with inheritance for the container on itself, `(RA,S)` for the capability on each of its parents, never a
+    /// check as for a program folder. The program folder beside it stays checked, with the parents only its chain needs.
+    #[test]
+    fn ein_leseordner_wird_geschrieben_wie_der_arbeitsordner() {
+        const KONFIG: &str = r"C:\Users\b\AppData\Local\agent-workbench\sitzungen\s-1\konfig";
+        let p = plan(
+            r"C:\Users\b\Projekte\x",
+            &[r"C:\Program Files\Werkbank\lib"],
+            &[KONFIG],
+            AC,
+            &INSTALLER,
+        )
+        .expect("plan");
+        assert_eq!(
+            kurz(&p),
+            vec![
+                (r"C:\", Wer::Installer, ELTERN),
+                (r"C:\Users", Wer::Installer, ELTERN),
+                (r"C:\Users\b", Wer::Faehigkeit, ELTERN),
+                (r"C:\Users\b\Projekte", Wer::Faehigkeit, ELTERN),
+                (r"C:\Program Files", Wer::Geprueft, ELTERN),
+                (r"C:\Program Files\Werkbank", Wer::Geprueft, ELTERN),
+                (r"C:\Users\b\AppData", Wer::Faehigkeit, ELTERN),
+                (r"C:\Users\b\AppData\Local", Wer::Faehigkeit, ELTERN),
+                (
+                    r"C:\Users\b\AppData\Local\agent-workbench",
+                    Wer::Faehigkeit,
+                    ELTERN
+                ),
+                (
+                    r"C:\Users\b\AppData\Local\agent-workbench\sitzungen",
+                    Wer::Faehigkeit,
+                    ELTERN
+                ),
+                (
+                    r"C:\Users\b\AppData\Local\agent-workbench\sitzungen\s-1",
+                    Wer::Faehigkeit,
+                    ELTERN
+                ),
+                (
+                    r"C:\Users\b\AppData\Local\Packages",
+                    Wer::Faehigkeit,
+                    ELTERN
+                ),
+                (
+                    r"C:\Users\b\AppData\Local\Packages\wb.0",
+                    Wer::Container,
+                    ELTERN
+                ),
+                (r"C:\Program Files\Werkbank\lib", Wer::Geprueft, PROGRAMM),
+                (KONFIG, Wer::Container, LESEN),
+                (r"C:\Users\b\Projekte\x", Wer::Container, ARBEIT),
+            ]
+        );
+        // the entry of the reading folder: RX, 0x0012_00A9, with (OI)(CI), written with inheritance like the work folder; by
+        // hand from the list the case of the VM expects on `konfig`, (A;OICI;0x1200a9;;;<SID>)
+        let k = p.iter().find(|s| s.pfad == KONFIG).expect("konfig");
+        assert_eq!((k.f.maske, k.f.flags), (0x0012_00A9, VERERBEN));
+        assert!(k.vererbt() && !k.kinder_pruefen(), "{k:?}");
+        // a reading folder that is the work folder or a program folder, lies inside one or holds one: refused, fail closed
+        for (lese, arbeit) in [
+            (r"C:\P\a", r"C:\P\a"),
+            (r"c:\p\A", r"C:\P\a"),
+            (r"C:\P\a\k", r"C:\P\a"),
+            (r"C:\P", r"C:\P\a"),
+            (r"C:\W\lib\k", r"C:\P\a"),
+            (r"C:\W", r"C:\P\a"),
+            ("k", r"C:\P\a"),
+            // the folder of the container: holding it, lying inside it, or its profile
+            (r"C:\Users\b\AppData\Local", r"C:\P\a"),
+            (r"C:\Users\b\AppData\Local\Packages\wb.0", r"C:\P\a"),
+            (r"C:\Users\b\AppData\Local\Packages\wb.0\AC\k", r"C:\P\a"),
+            // a folder of the installer
+            (r"C:\Users", r"C:\P\a"),
+        ] {
+            assert_eq!(
+                plan(arbeit, &[r"C:\W\lib"], &[lese], AC, &INSTALLER).map(|_| ()),
+                Err(Fehler::Form),
+                "{lese}"
+            );
+        }
+        // the same reading folder twice, also in another spelling, or one inside another: refused like the rest
+        let gross = KONFIG.to_uppercase();
+        let darin = format!(r"{KONFIG}\x");
+        for zweiter in [KONFIG, gross.as_str(), darin.as_str()] {
+            assert_eq!(
+                plan(r"C:\P\a", &[], &[KONFIG, zweiter], AC, &INSTALLER).map(|_| ()),
+                Err(Fehler::Form),
+                "{zweiter}"
+            );
+        }
+        assert_eq!(
+            plan(r"C:\P\a", &[], &[KONFIG], AC, &INSTALLER).map(|_| ()),
+            Ok(())
+        );
     }
 
     /// Shared parents stand once, at their first place, also in another spelling; a parent inside a work or program folder is
@@ -948,6 +1355,7 @@ mod tests {
         let p = plan(
             r"C:\Users\b\Projekte\x",
             &[r"c:\users\B\AppData\Roaming\npm"],
+            &[],
             AC,
             &INSTALLER,
         )
@@ -960,7 +1368,7 @@ mod tests {
                 (r"C:\Users\b", Wer::Faehigkeit, ELTERN),
                 (r"C:\Users\b\Projekte", Wer::Faehigkeit, ELTERN),
                 (r"c:\users\B\AppData", Wer::Faehigkeit, ELTERN),
-                (r"c:\users\B\AppData\Roaming", Wer::Faehigkeit, ELTERN),
+                (r"c:\users\B\AppData\Roaming", Wer::Geprueft, ELTERN),
                 (r"C:\Users\b\AppData\Local", Wer::Faehigkeit, ELTERN),
                 (
                     r"C:\Users\b\AppData\Local\Packages",
@@ -972,7 +1380,7 @@ mod tests {
                     Wer::Container,
                     ELTERN
                 ),
-                (r"c:\users\B\AppData\Roaming\npm", Wer::Container, PROGRAMM),
+                (r"c:\users\B\AppData\Roaming\npm", Wer::Geprueft, PROGRAMM),
                 (r"C:\Users\b\Projekte\x", Wer::Container, ARBEIT),
             ]
         );
@@ -982,29 +1390,39 @@ mod tests {
                 assert!(!winpfad::pfad_gleich(&a.pfad, &b.pfad), "{a:?} {b:?}");
             }
         }
-        // every parent: (RA,S), 0x0010_0080, no inheritance; by hand from the contract
+        // every parent: (RA,S), 0x0010_0080, no inheritance; by hand from the contract. Only the work folder is written with
+        // inheritance; a program folder is checked with what it hands down and never written.
         for s in &p {
             match s.f {
-                f if f == ARBEIT || f == PROGRAMM => assert!(s.vererbt(), "{s:?}"),
+                f if f == ARBEIT => assert!(s.vererbt() && !s.kinder_pruefen(), "{s:?}"),
+                f if f == PROGRAMM => {
+                    assert_eq!(s.wer, Wer::Geprueft, "{s:?}");
+                    assert!(!s.vererbt() && s.kinder_pruefen(), "{s:?}");
+                }
                 f => {
                     assert_eq!((f.maske, f.flags), (0x0010_0080, 0), "{s:?}");
-                    assert!(!s.vererbt(), "{s:?}");
+                    assert!(!s.vererbt() && !s.kinder_pruefen(), "{s:?}");
                 }
             }
         }
         // a program folder inside the work folder: the work folder is no parent of the capability, and stands only as itself
-        let p = plan(r"C:\P\a", &[r"C:\P\a\bin\x"], AC, &INSTALLER).expect("plan");
+        let p = plan(r"C:\P\a", &[r"C:\P\a\bin\x"], &[], AC, &INSTALLER).expect("plan");
         assert!(
             !p.iter()
                 .any(|s| s.f == ELTERN && s.pfad.starts_with(r"C:\P\a"))
         );
         assert_eq!(p.iter().filter(|s| s.pfad == r"C:\P\a").count(), 1);
         assert_eq!(p.iter().filter(|s| s.pfad == r"C:\P").count(), 1);
-        // counter probe: the same program folder beside the work folder gets its parent
-        let p = plan(r"C:\P\a", &[r"C:\P\b\bin\x"], AC, &INSTALLER).expect("plan");
+        // counter probe: the same program folder beside the work folder gets its parent, checked only; the parent it shares
+        // with the work folder stays one of the capability
+        let p = plan(r"C:\P\a", &[r"C:\P\b\bin\x"], &[], AC, &INSTALLER).expect("plan");
         assert!(
             p.iter()
-                .any(|s| s.pfad == r"C:\P\b\bin" && s.wer == Wer::Faehigkeit)
+                .any(|s| s.pfad == r"C:\P\b\bin" && s.wer == Wer::Geprueft)
+        );
+        assert!(
+            p.iter()
+                .any(|s| s.pfad == r"C:\P" && s.wer == Wer::Faehigkeit)
         );
         // the installer folders: the folder of the profiles and the root of its drive
         assert_eq!(
@@ -1017,6 +1435,59 @@ mod tests {
         );
         assert_eq!(installer_ordner(r"C:\"), Err(Fehler::Form));
         assert_eq!(installer_ordner("Users"), Err(Fehler::Form));
+    }
+
+    /// The parents of the project roots that an administrator writes: each parent of a root outside the profile once, nearest
+    /// first; never `C:\` or `C:\Users`, never the profile of the person or a folder in it, never a root itself.
+    #[test]
+    fn wurzel_eltern_ohne_installer_und_profil() {
+        let installer: Vec<String> = INSTALLER.iter().map(|s| (*s).to_owned()).collect();
+        let profil = r"C:\Users\b";
+        assert_eq!(
+            wurzel_eltern(&[r"C:\g3\proj\a1"], &installer, profil),
+            Ok(vec![r"C:\g3\proj".to_owned(), r"C:\g3".to_owned()])
+        );
+        // two roots share their parents; another spelling of the same folder counts once
+        assert_eq!(
+            wurzel_eltern(
+                &[r"C:\g3\proj\a", r"c:\G3\PROJ\b", r"C:\x"],
+                &installer,
+                profil
+            ),
+            Ok(vec![r"C:\g3\proj".to_owned(), r"C:\g3".to_owned()])
+        );
+        // a root in the profile of the person: its parents are the person's, the installer's or none
+        assert_eq!(
+            wurzel_eltern(&[r"C:\Users\b\Projekte\a"], &installer, profil),
+            Ok(Vec::new())
+        );
+        // a folder below the folder of the profiles that is not the profile of the person is written
+        assert_eq!(
+            wurzel_eltern(&[r"C:\Users\Public\p\a"], &installer, profil),
+            Ok(vec![
+                r"C:\Users\Public\p".to_owned(),
+                r"C:\Users\Public".to_owned()
+            ])
+        );
+        // the root of another drive is no folder of the installer
+        assert_eq!(
+            wurzel_eltern(&[r"D:\p\a"], &installer, profil),
+            Ok(vec![r"D:\p".to_owned(), r"D:\".to_owned()])
+        );
+        // a profile whose name begins like a parent does not hide it
+        assert_eq!(
+            wurzel_eltern(&[r"C:\Users\bx\a"], &installer, profil),
+            Ok(vec![r"C:\Users\bx".to_owned()])
+        );
+        assert_eq!(
+            wurzel_eltern(&[r"C:\"], &installer, profil),
+            Err(Fehler::Form)
+        );
+        assert_eq!(
+            wurzel_eltern(&[r"C:\a"], &installer, "b"),
+            Err(Fehler::Form)
+        );
+        assert_eq!(wurzel_eltern(&[], &installer, profil), Ok(Vec::new()));
     }
 
     /// The list of one step, set and removed: the new list, read again.
@@ -1139,11 +1610,6 @@ mod tests {
                 0x0013_01BF,
                 3,
             ),
-            (
-                Schritt::neu(r"C:\W\n", Wer::Container, PROGRAMM),
-                0x0012_00A9,
-                3,
-            ),
         ] {
             let l = liste_lesen(&acl(&[eintrag(ERLAUBT, 0, ALLES, &nutzer()), kap.clone()]))
                 .expect("form");
@@ -1237,5 +1703,92 @@ mod tests {
             setzen(&l, &c, ELTERN),
             umbauen(&l, Some((&c, ELTERN)), &[(&c, ELTERN_RX_ALT)])
         );
+    }
+
+    /// Step 6d writes nothing on a program folder or on a parent that only its chain needs (decision of the orchestrator,
+    /// 11.12.2026): such a step leaves every list as it is, set or removed, also with an old entry of the container or a
+    /// denial there. `C:\` stays an installer folder, and a parent the work folder shares stays one of the capability. Counter
+    /// probe E at the level of the step: the old form of a program folder, a grant of the container, changes the list.
+    #[test]
+    fn programmordner_nur_pruefen() {
+        let c = sid();
+        let k = faehigkeit();
+        let p = plan(
+            r"C:\P\a",
+            &[r"D:\W\node", r"C:\Program Files\Wb\bin"],
+            &[],
+            AC,
+            &INSTALLER,
+        )
+        .expect("plan");
+        let geprueft: Vec<_> = p
+            .iter()
+            .filter(|s| s.wer == Wer::Geprueft)
+            .map(|s| (s.pfad.as_str(), s.f))
+            .collect();
+        assert_eq!(
+            geprueft,
+            vec![
+                (r"D:\", ELTERN),
+                (r"D:\W", ELTERN),
+                (r"C:\Program Files", ELTERN),
+                (r"C:\Program Files\Wb", ELTERN),
+                (r"D:\W\node", PROGRAMM),
+                (r"C:\Program Files\Wb\bin", PROGRAMM),
+            ]
+        );
+        assert!(
+            p.iter()
+                .any(|s| s.pfad == r"C:\" && s.wer == Wer::Installer)
+        );
+        assert!(!p.iter().any(|s| s.f == PROGRAMM && s.wer != Wer::Geprueft));
+        let listen = [
+            acl(&[eintrag(ERLAUBT, 0, ALLES, &nutzer())]),
+            acl(&[eintrag(ERLAUBT, VERERBEN, 0x0012_00A9, &c)]),
+            acl(&[
+                eintrag(VERBOTEN, VERERBEN, 0x0012_00A9, &c),
+                eintrag(ERLAUBT, 0, 0x0010_0080, &c),
+                eintrag(ERLAUBT, 0, 0x0012_00A9, &c),
+            ]),
+        ];
+        for s in p.iter().filter(|s| s.wer == Wer::Geprueft) {
+            for roh in &listen {
+                let l = liste_lesen(roh).expect("form");
+                for setzen_ in [true, false] {
+                    assert_eq!(schritt_liste(&l, s, &c, &k, setzen_), Ok(None), "{s:?}");
+                    assert!(schritt_fertig(&l, s, &c, &k, setzen_), "{s:?}");
+                }
+            }
+        }
+        // counter probe E: the old form of the step writes the entry of the container
+        let alt = Schritt::neu(r"D:\W\node", Wer::Container, PROGRAMM);
+        let l = liste_lesen(&listen[0]).expect("form");
+        assert!(matches!(schritt_liste(&l, &alt, &c, &k, true), Ok(Some(_))));
+        // and the old form of a parent of only a program folder writes the entry of the capability
+        let alt = Schritt::neu(r"D:\W", Wer::Faehigkeit, ELTERN);
+        assert!(matches!(schritt_liste(&l, &alt, &c, &k, true), Ok(Some(_))));
+    }
+
+    /// The rights the system grants must hold every right of the entry: RX is `FILE_GENERIC_READ` and `FILE_EXECUTE`
+    /// (traverse), `(RA,S)` is `FILE_READ_ATTRIBUTES` and `SYNCHRONIZE`. An entry without rights never suffices. Only a program
+    /// folder is checked with what it hands down.
+    #[test]
+    fn reicht_nur_mit_allen_rechten() {
+        assert!(reicht(0x0012_00A9, PROGRAMM));
+        assert!(reicht(0x001F_01FF, PROGRAMM));
+        assert!(!reicht(0x0012_0089, PROGRAMM), "without FILE_EXECUTE");
+        assert!(!reicht(0x0000_0020, PROGRAMM), "traverse alone");
+        assert!(!reicht(0x0010_0080, PROGRAMM));
+        assert!(!reicht(0, PROGRAMM));
+        assert!(reicht(0x0010_0080, ELTERN));
+        assert!(reicht(0x0012_00A9, ELTERN));
+        assert!(!reicht(0x0000_0080, ELTERN), "without SYNCHRONIZE");
+        assert!(!reicht(0x0010_0000, ELTERN));
+        let leer = Freigabe { maske: 0, flags: 0 };
+        assert!(!reicht(u32::MAX, leer));
+        assert!(Schritt::neu(r"C:\W", Wer::Geprueft, PROGRAMM).kinder_pruefen());
+        assert!(!Schritt::neu(r"C:\W", Wer::Geprueft, ELTERN).kinder_pruefen());
+        assert!(!Schritt::neu(r"C:\W", Wer::Container, ARBEIT).kinder_pruefen());
+        assert!(!Schritt::neu(r"C:\W", Wer::Container, PROGRAMM).kinder_pruefen());
     }
 }

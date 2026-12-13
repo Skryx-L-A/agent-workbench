@@ -239,7 +239,7 @@ impl Vorentpacken {
             zeichen(&mut k, &["--setenv", name, wert]);
         }
         zeichen(&mut k, &["--chdir", &heim]);
-        kopf_pruefen(&k, &self.heim, HARNESS_COPILOT, self.system.uid)?;
+        kopf_pruefen(&k, &self.heim, HARNESS_COPILOT, self.system.uid, &[])?;
         umgebung_pruefen(&k, HARNESS_COPILOT)?;
         // the cache folder is the only writable bind
         let schreibbar = k.iter().filter(|a| a.as_str() == "--bind").count();

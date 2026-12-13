@@ -384,6 +384,33 @@ fn firmenvorgabe_legen(w: &Welt, lage: &Value) {
     }
 }
 
+/// Reads the connection of the report up to its end (at most 5 s without a byte) and gives the receipt once when what came
+/// is exactly one valid line, as the service does. Returns what came as text.
+fn dienst_lesen(s: &mut std::os::unix::net::UnixStream) -> String {
+    use std::io::{Read, Write};
+    s.set_nonblocking(false).expect("blocking");
+    s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
+        .expect("timeout");
+    let mut alles = Vec::new();
+    let mut puffer = [0u8; 256];
+    let mut quittiert = false;
+    loop {
+        match s.read(&mut puffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                alles.extend_from_slice(&puffer[..n]);
+                if !quittiert && lauf::meldezeile::zeile_gut(&alles) {
+                    quittiert = true;
+                    let _ = s.write_all(lauf::meldezeile::QUITTUNG);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&alles).into_owned()
+}
+
 /// Builds the world of one case and runs the program. Returns the world, the run and the line of the report, when the
 /// argv has `<meldung>` (the socket of the service, played by the runner).
 fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Option<String>) {
@@ -610,7 +637,8 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
         fs::remove_dir_all(&w.protokoll).expect("remove");
         datei(&w.protokoll, b"KEIN-ORDNER\n", 0o600);
     }
-    // the service of a case with the report: a socket in the root of the world, read after the run
+    // the service of a case with the report: a socket in the root of the world, read beside the run, so that it gives the
+    // receipt of a valid line as the service does (contract `dienst`, section 18, addendum of 11.12.2026)
     let dienst = lage["argv"]
         .as_array()
         .is_some_and(|a| a.iter().any(|x| x == "<meldung>"))
@@ -619,22 +647,28 @@ fn aufbauen_und_laufen(name: &str, lage: &Value) -> (Welt, gemeinsam::Lauf, Opti
             h.set_nonblocking(true).expect("nonblocking");
             h
         });
+    let fertig = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let leser = dienst.map(|h| {
+        let fertig = std::sync::Arc::clone(&fertig);
+        std::thread::spawn(move || {
+            loop {
+                // after the end of the run one last look: a connection that came is still there
+                let zuletzt = fertig.load(std::sync::atomic::Ordering::SeqCst);
+                match h.accept() {
+                    Ok((mut s, _)) => return dienst_lesen(&mut s),
+                    Err(_) if zuletzt => return String::new(),
+                    Err(_) => std::thread::sleep(std::time::Duration::from_millis(10)),
+                }
+            }
+        })
+    });
     let lauf = if befehl {
         w.programm_lauf("werkbank-ordnermarke", &argv, &env)
     } else {
         w.lauf(&argv, &env)
     };
-    let meldung = dienst.map(|h| {
-        use std::io::Read;
-        let mut zeile = String::new();
-        if let Ok((mut s, _)) = h.accept() {
-            s.set_nonblocking(false).expect("blocking");
-            s.set_read_timeout(Some(std::time::Duration::from_secs(5)))
-                .expect("timeout");
-            let _ = s.read_to_string(&mut zeile);
-        }
-        zeile
-    });
+    fertig.store(true, std::sync::atomic::Ordering::SeqCst);
+    let meldung = leser.map(|t| t.join().expect("service"));
     let _ = name;
     (w, lauf, meldung)
 }
@@ -1145,6 +1179,11 @@ fn pruefen(name: &str, fall: &Value, soll: &Value) -> Result<(), String> {
                     unter.iter().all(|z| **z == erlaubt
                         || z.starts_with(&format!("{erlaubt}/"))
                         || paket.as_deref() == Some(z.as_str())
+                        // the links above the package: each a tmpfs of its own (contract start, "Kette über dem Paket")
+                        || (paket
+                            .as_deref()
+                            .is_some_and(|p| p.starts_with(&format!("{z}/")))
+                            && folgt("--tmpfs", z.as_str()))
                         || leer.as_deref() == Some(z.as_str()))
                 ),
                 "true".to_owned(),

@@ -224,6 +224,7 @@ fn form(text: &str, skelett: bool) -> Vergleichstext {
 
 /// The byte offsets of every hit of `nadel` in `heu` with no letter, digit or `_` directly before or after it, in ascending
 /// order. An empty `nadel` never hits.
+#[cfg(test)]
 #[must_use]
 pub fn treffer_wort(heu: &str, nadel: &str) -> Vec<usize> {
     if nadel.is_empty() {
@@ -263,6 +264,7 @@ pub fn literal_bytes(nadel: &[u8]) -> regex::bytes::Regex {
 /// The same for bytes: `nadel` is the literal search of a value in ASCII lower case, `heu` the content in ASCII lower case. A
 /// byte of 0x80 or more counts as no word character, so that a hit next to it stays a hit (fail closed). An empty `nadel`
 /// never hits.
+#[cfg(test)]
 #[must_use]
 pub fn trifft_wort_bytes(heu: &[u8], nadel: &regex::bytes::Regex, laenge: usize) -> bool {
     if laenge == 0 {

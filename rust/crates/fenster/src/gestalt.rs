@@ -878,4 +878,39 @@ mod tests {
         }
         assert!(rot.is_empty(), "{rot:#?}");
     }
+
+    /// Each combination lists the pairs it binds: the text on the ground and the text of the terminal on its ground,
+    /// each once at 4.5:1, and every pair names its ink and its ground.
+    #[test]
+    fn every_combination_lists_the_pairs_it_binds() {
+        for thema in [Thema::Hell, Thema::Dunkel] {
+            for farbsatz in [Farbsatz::Grau, Farbsatz::Blauschwarz] {
+                let wahl = Wahl {
+                    thema,
+                    farbsatz,
+                    terminal: Terminalwahl::WieThema,
+                };
+                let (rollen, term) = (wahl.rollen(true), wahl.terminal(true));
+                let paare = kontrastpaare(rollen, term);
+                for (name, a, b) in [
+                    ("schrift/grund", rollen.schrift, rollen.grund),
+                    ("terminal schrift/grund", term.schrift, term.grund),
+                ] {
+                    let treffer: Vec<&Kontrastpaar> =
+                        paare.iter().filter(|k| k.0 == name).collect();
+                    assert_eq!(treffer.len(), 1, "{thema:?}/{farbsatz:?} {name}");
+                    assert_eq!(
+                        (treffer[0].1, treffer[0].2, treffer[0].4),
+                        (a, b, true),
+                        "{name}"
+                    );
+                    assert!((treffer[0].3 - 4.5).abs() < f64::EPSILON, "{name}");
+                }
+                assert!(
+                    paare.iter().all(|k| k.0.contains('/')),
+                    "{thema:?}/{farbsatz:?}"
+                );
+            }
+        }
+    }
 }

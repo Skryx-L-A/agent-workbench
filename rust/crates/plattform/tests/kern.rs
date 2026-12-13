@@ -87,6 +87,9 @@ struct Probe {
     job_scheitert: bool,
     /// The SID of a project cannot be formed (finding W16: the source `projekt_sid`).
     sid_fehlt: bool,
+    /// The filter engine cannot be opened over handle A (the service `BFE` is stopped or missing): [`System::sperre`] fails
+    /// with the step [`wfp::Schritt::Engine`] before any transaction, as `FwpmEngineOpen0` does in the system part.
+    engine_fehlt: bool,
     /// Every name of a run has its own capability SID (`cap:<name>`); otherwise all runs share [`LAUF_FAEHIG`].
     lauf_streng: bool,
     /// Processes that each new job holds besides the agent (children of the agent).
@@ -153,6 +156,9 @@ struct Filterwelt {
     dynamisch_kaputt: bool,
     /// Starts of a transaction, per handle: (lasting, dynamic).
     beginne: (usize, usize),
+    /// The engine answers success to the add of a filter and keeps nothing (an object that never arrived): only the read back
+    /// in the transaction can see it.
+    verschluckt: bool,
 }
 
 /// One handle of the dummy engine.
@@ -212,6 +218,9 @@ impl Engine for Griff<'_> {
         self.w.angelegt += 1;
         if self.w.scheitert_bei == Some(self.w.angelegt) {
             return Err(0x8032_0001);
+        }
+        if self.w.verschluckt {
+            return Ok(());
         }
         self.w.stand.filter.push((schluessel, filter.clone()));
         Ok(())
@@ -521,6 +530,13 @@ impl System for Probe {
 
     fn sperre(&self, sid: &str) -> Result<(), wfp::Fehler> {
         let sid = sid_von(sid)?;
+        if self.engine_fehlt {
+            // `EPT_S_NOT_REGISTERED`: the code of `FwpmEngineOpen0` while `BFE` is stopped
+            return Err(wfp::Fehler {
+                schritt: wfp::Schritt::Engine,
+                code: 0x6D9,
+            });
+        }
         self.mit_engine(true, |g| wfp::sperre_anlegen(g, &sid).map(|_| ()))
     }
 
@@ -658,7 +674,7 @@ type K = Kern<Probe>;
 const SCHLAF_MAX: Duration = Duration::from_secs(3);
 
 fn kern(p: Probe) -> K {
-    Kern::neu(p, true)
+    Kern::neu(p)
 }
 
 fn wer(sid: &str) -> Aufrufer {
@@ -990,6 +1006,16 @@ fn lage(name: &str) -> Option<(Probe, Vorher, &'static str)> {
             w.sperre(PROJEKT).expect("pair");
             (w, nichts, ICH)
         }
+        // Nachtrag 11.12.2026 "EP3 aufgehoben, fail closed": the engine cannot be opened, or the read back finds no pair
+        "steuer-projekt-neu-engine-fehlt" => {
+            let mut w = w;
+            w.engine_fehlt = true;
+            (w, nichts, ICH)
+        }
+        "steuer-projekt-neu-rueckgelesen-falsch" => {
+            w.engine.lock().expect("engine").verschluckt = true;
+            (w, nichts, ICH)
+        }
         // the lock of the engine stays busy for both attempts
         "steuer-projekt-neu-transaktion-belegt" => {
             w.engine.lock().expect("engine").belegt = 2;
@@ -1086,7 +1112,10 @@ fn nachher(name: &str, k: &K) {
             );
         }
         // nothing of the failed transaction stands, and the helper was not asked
-        "steuer-projekt-neu-filter-halb" | "steuer-projekt-neu-transaktion-belegt" => {
+        "steuer-projekt-neu-filter-halb"
+        | "steuer-projekt-neu-transaktion-belegt"
+        | "steuer-projekt-neu-engine-fehlt"
+        | "steuer-projekt-neu-rueckgelesen-falsch" => {
             let w = s.engine.lock().expect("engine");
             assert!(w.stand.filter.is_empty(), "{name}");
             assert!(!w.stand.provider && !w.stand.sublayer, "{name}");
@@ -1095,6 +1124,13 @@ fn nachher(name: &str, k: &K) {
                 // one attempt and one repetition (point 8)
                 assert_eq!(w.beginne, (2, 0), "{name}");
             }
+            drop(w);
+            assert!(liste.is_empty(), "{name}");
+            assert_eq!(
+                frage(k, &wer(ICH), &start("s-1", AGENT, "50101")),
+                Antwort::Fehler(Code::ProjektUnbekannt),
+                "{name}"
+            );
         }
         "steuer-projekt-neu-sperre-besteht" => {
             assert_eq!(s.sperren(PROJEKT), (1, 1), "{name}: one pair");
@@ -1231,12 +1267,12 @@ fn die_faelle_der_stufen_9_bis_13_durch_den_kern() {
     }
     // 61 cases of the form steuer before the addendum of 30.11.2026, 15 new, 3 of finding W6, 11 of `peer` and 4 of `peer` for
     // children (way (C)), 2 of `PEB.Ldr` (decision of the orchestrator, 01.12.2026), 8 of the addendum of 04.12.2026
-    // "Netzgrenze je AppContainer-SID (Schritt N1)", 1 of its point 19 and 1 of its point 22; of them 33 fail a stage 1 to 8
-    // and 2 are replaced by W6, the other 71 run here, the two of the helper (stages 16 and 17), the eight of the addendum,
-    // the one of the server of the helper pipe and the one of a permission that stays with the dummy engine and the dummy
-    // helper
-    assert_eq!(namen.len(), 106);
-    assert_eq!(gefahren, 71);
+    // "Netzgrenze je AppContainer-SID (Schritt N1)", 1 of its point 19, 1 of its point 22 and 2 of the addendum of 11.12.2026
+    // "EP3 aufgehoben, fail closed"; of them 33 fail a stage 1 to 8 and 2 are replaced by W6, the other 73 run here, the two
+    // of the helper (stages 16 and 17), the eight of the addendum, the one of the server of the helper pipe, the one of a
+    // permission that stays with the dummy engine and the dummy helper, and the two without a whole block
+    assert_eq!(namen.len(), 108);
+    assert_eq!(gefahren, 73);
 }
 
 #[test]
@@ -1327,17 +1363,117 @@ fn sitzung_ohne_person() {
     assert_eq!(frage(&k, &b, &start("s-1", 301, "50301")), Antwort::Ok);
 }
 
+/// EP3 lifted (decision of the orchestrator, 11.12.2026): the core of every build makes the project with its block, and only
+/// then a run can start. (alt: the delivered build refused `projekt_neu` with `dienst.intern` and no run could start.)
 #[test]
-fn ohne_projekt_neu_im_ausgelieferten_bau_kein_lauf() {
-    let k = Kern::neu(welt(), false);
+fn projekt_neu_im_lieferbau_mit_sperre() {
+    let k = Kern::neu(welt());
     let z = format!("{{\"op\":\"projekt_neu\",\"ordner\":\"{O}\"}}\n");
-    // EP3: the delivered build refuses `projekt_neu` until the network limit exists
-    assert_eq!(frage(&k, &wer(ICH), &z), Antwort::Fehler(Code::Intern));
     assert_eq!(
-        frage(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
-        Antwort::Fehler(Code::ProjektUnbekannt)
+        frage(&k, &wer(ICH), &z),
+        Antwort::Projekt {
+            sid: PROJEKT.to_owned()
+        }
     );
-    assert!(k.system().jobs.lock().expect("jobs").is_empty());
+    assert_eq!(k.system().sperren(PROJEKT), (1, 1));
+    assert_eq!(k.system().helfer.lock().expect("helfer").liste, [PROJEKT]);
+    lauf(&k);
+}
+
+/// Fail closed in place of EP3 (decision of the orchestrator, 11.12.2026): every way on which the lasting block of the SID does
+/// not stand whole is a refusal, with no project in the table and without a line to the helper, so no exception. The ways: the
+/// engine cannot be opened (`BFE` stopped), the lasting handle cannot start a transaction, the second filter fails (half pair),
+/// the read back in the transaction finds no pair, and the lock of the engine stays busy. Counter check: without the check of
+/// the result of [`System::sperre`] in `projekt_neu`, or without the read back of `wfp::sperre_anlegen`, a line reaches the
+/// helper and this test is red.
+#[test]
+fn projekt_neu_ohne_sperre_lehnt_ab() {
+    type Stellen = fn(&mut Probe);
+    let wege: [(&str, Stellen, wfp::Schritt); 5] = [
+        (
+            "engine_fehlt",
+            |w| w.engine_fehlt = true,
+            wfp::Schritt::Engine,
+        ),
+        (
+            "dauerhaft_kaputt",
+            |w| w.engine.lock().expect("engine").dauerhaft_kaputt = true,
+            wfp::Schritt::Beginn,
+        ),
+        (
+            "halbes_paar",
+            |w| w.engine.lock().expect("engine").scheitert_bei = Some(2),
+            wfp::Schritt::SperreV6,
+        ),
+        (
+            "rueckgelesen",
+            |w| w.engine.lock().expect("engine").verschluckt = true,
+            wfp::Schritt::Rueckgelesen,
+        ),
+        (
+            "belegt",
+            |w| w.engine.lock().expect("engine").belegt = 2,
+            wfp::Schritt::Beginn,
+        ),
+    ];
+    for (wie, stellen, schritt) in wege {
+        let mut w = welt();
+        stellen(&mut w);
+        let k = kern(w);
+        let (antwort, quelle) = frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O));
+        assert_eq!(antwort, INTERN, "{wie}");
+        assert!(
+            matches!(quelle, Some(Quelle::Engine(f)) if f.schritt == schritt),
+            "{wie}: {quelle:?}"
+        );
+        assert_eq!(k.system().sperren(PROJEKT), (0, 0), "{wie}");
+        let h = k.system().helfer.lock().expect("helfer");
+        assert!(h.zeilen.is_empty(), "{wie}: the helper was asked");
+        assert!(h.liste.is_empty(), "{wie}");
+        drop(h);
+        assert_eq!(
+            frage(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
+            Antwort::Fehler(Code::ProjektUnbekannt),
+            "{wie}"
+        );
+        assert!(k.system().jobs.lock().expect("jobs").is_empty(), "{wie}");
+    }
+}
+
+/// Fail closed after the block: the block stands and the helper does not confirm `SETZE` (no answer, a server of the pipe that
+/// is not the helper, another word). Each is a refusal, and the project does not enter the table.
+#[test]
+fn projekt_neu_ohne_bestaetigung_des_helfers_lehnt_ab() {
+    type Stellen = fn(&mut Helfer);
+    let wege: [(&str, Stellen, Antwort); 3] = [
+        (
+            "gestoppt",
+            |h| h.gestoppt = true,
+            Antwort::Fehler(Code::HelferFehlt),
+        ),
+        (
+            "fremd",
+            |h| h.fremd = true,
+            Antwort::Fehler(Code::HelferFehlt),
+        ),
+        ("ablehnen", |h| h.ablehnen = true, INTERN),
+    ];
+    for (wie, stellen, soll) in wege {
+        let w = welt();
+        stellen(&mut w.helfer.lock().expect("helfer"));
+        let k = kern(w);
+        assert_eq!(frage(&k, &wer(ICH), &projekt_neu(O)), soll, "{wie}");
+        assert_eq!(k.system().sperren(PROJEKT), (1, 1), "{wie}");
+        assert!(
+            k.system().helfer.lock().expect("helfer").liste.is_empty(),
+            "{wie}"
+        );
+        assert_eq!(
+            frage(&k, &wer(ICH), &start("s-1", AGENT, "50101")),
+            Antwort::Fehler(Code::ProjektUnbekannt),
+            "{wie}"
+        );
+    }
 }
 
 #[test]
@@ -1676,12 +1812,18 @@ fn lauf_zustand_wartet_hoechstens_eine_sekunde() {
     );
 }
 
+/// EP3 lifted (decision of the orchestrator, 11.12.2026): `projekt_loeschen` runs in every build and stays fail closed without
+/// the helper: the exception may stand, so stage 17. (alt: the delivered build refused it with `dienst.intern`.)
 #[test]
 fn spaetere_ops_bleiben_fail_closed() {
-    // the delivered build has no helper yet (step N2): `projekt_loeschen` stays fail closed
-    let k = Kern::neu(welt(), false);
+    let w = welt();
+    w.helfer.lock().expect("helfer").gestoppt = true;
+    let k = Kern::neu(w);
     let z = format!("{{\"op\":\"projekt_loeschen\",\"ordner\":\"{O}\"}}\n");
-    assert_eq!(frage(&k, &wer(ICH), &z), Antwort::Fehler(Code::Intern));
+    assert_eq!(
+        frage(&k, &wer(ICH), &z),
+        Antwort::Fehler(Code::AusnahmeBleibt)
+    );
 }
 
 fn peer_tcp(lokal: u16, fern: u16) -> String {
@@ -2703,18 +2845,26 @@ fn intern_vom_helfer_nennt_die_quelle() {
     );
 }
 
-/// Finding W16, source EP3: the delivered build refuses both project ops and says why.
+/// Finding W16 with EP3 lifted (decision of the orchestrator, 11.12.2026): no `dienst.intern` of a project op comes from a
+/// switch of the build any more; a granted `projekt_neu` and `projekt_loeschen` have no source. (alt: the delivered build
+/// refused both with the source `ep3`.)
 #[test]
-fn intern_im_ausgelieferten_bau_nennt_ep3() {
-    let k = Kern::neu(welt(), false);
+fn projekt_ops_ohne_quelle_des_baus() {
+    let k = Kern::neu(welt());
     let loeschen = format!("{{\"op\":\"projekt_loeschen\",\"ordner\":\"{O}\"}}\n");
-    for z in [projekt_neu(O), loeschen] {
-        assert_eq!(
-            frage_mit_quelle(&k, &wer(ICH), &z),
-            (INTERN, Some(Quelle::Ep3)),
-            "{z}"
-        );
-    }
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &projekt_neu(O)),
+        (
+            Antwort::Projekt {
+                sid: PROJEKT.to_owned()
+            },
+            None
+        )
+    );
+    assert_eq!(
+        frage_mit_quelle(&k, &wer(ICH), &loeschen),
+        (Antwort::Ok, None)
+    );
 }
 
 /// The source belongs to one request: a source left by a call without the frame (plain `antworten`) never reaches the next

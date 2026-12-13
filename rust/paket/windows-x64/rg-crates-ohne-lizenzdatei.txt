@@ -1,0 +1,35 @@
+Licence texts of the Rust crates in rg.exe (ripgrep 16.0.0) that ship no licence file in their crate archive
+===============================================================================================================
+
+The collected file crates-licenses.txt holds the licence files of the Rust crates of the Cargo.lock of ripgrep 16.0.0.
+One of these crates carries no licence file in its archive on crates.io; there it names only the licence expression of
+Cargo.toml. For it this file holds the standard text of the licence chosen from that expression (SPDX License List
+3.27.0, https://github.com/spdx/license-list-data, folder text/) with the copyright notice taken from the crate (the
+source is named). The section is the same as the one of the same crate and version in the texts for bun.exe. Where the
+expression offers a choice, MIT is chosen.
+
+=== r-efi 6.0.0 ===
+Licence of Cargo.toml: MIT OR Apache-2.0 OR LGPL-2.1-or-later
+Licence chosen: MIT
+Notice taken from: AUTHORS (section COPYRIGHT)
+
+MIT License
+
+Copyright (C) 2017-2023 Red Hat, Inc.
+Copyright (C) 2019-2023 Microsoft Corporation
+Copyright (C) 2022-2023 David Rheinsberg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+associated documentation files (the "Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial
+portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.

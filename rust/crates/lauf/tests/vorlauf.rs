@@ -80,6 +80,33 @@ fn pi_starts_after_a_pre_run_that_loaded_the_shell() {
     assert!(!letzter.contains(&vorlauf_zustand));
 }
 
+/// The channel of the mark (contract 1, addendum "Kanal der Marke"): only the pre-run carries `WB_GATE_KANAL` with
+/// descriptor 8 and `NODE_OPTIONS` with the preloader next to the shell; the start after it carries neither.
+#[test]
+fn only_the_pre_run_carries_the_channel_of_the_mark_and_the_preloader() {
+    let w = Welt::neu();
+    let lauf = w.lauf(&w.lokal(), &[]);
+    assert_eq!(lauf.exit(), Some(0), "{}", lauf.stderr());
+    let vorlader = format!(
+        "--require {}",
+        w.gate.join("pi/wb-gate-vorlader.cjs").to_string_lossy()
+    );
+    let setenv = |a: &[String], name: &str| -> Vec<String> {
+        a.windows(3)
+            .filter(|f| f[0] == "--setenv" && f[1] == name)
+            .map(|f| f[2].clone())
+            .collect()
+    };
+    let aufrufe = w.bwrap_aufrufe();
+    let (vor, rest): (Vec<_>, Vec<_>) = aufrufe.iter().partition(|(_, a)| vorlauf(a));
+    assert_eq!(vor.len(), 1, "{aufrufe:?}");
+    assert_eq!(setenv(&vor[0].1, "WB_GATE_KANAL"), ["8"]);
+    assert_eq!(setenv(&vor[0].1, "NODE_OPTIONS"), [vorlader]);
+    let start = rest.last().expect("the start");
+    assert!(setenv(&start.1, "WB_GATE_KANAL").is_empty(), "{start:?}");
+    assert!(setenv(&start.1, "NODE_OPTIONS").is_empty(), "{start:?}");
+}
+
 #[test]
 fn a_harness_other_than_pi_has_no_pre_run() {
     let w = Welt::neu();
@@ -100,6 +127,13 @@ fn a_pre_run_without_exactly_one_mark_or_without_code_0_ends_as_harness_missing(
         ("marke doppelt", "wb-gate: geladen\nwb-gate: geladen\n", 0),
         ("code 1", "wb-gate: geladen\n", 1),
         ("marke in einer zeile", "x wb-gate: geladen\n", 0),
+        // the line of version 2 of the shell carries no value: any code of the pre-run could write it
+        ("alte zeile ohne wert", "wb-gate: geladen\n", 0),
+        (
+            "wert eines anderen vorlaufs",
+            "wb-gate: geladen 0123456789abcdef0123456789abcdef\n",
+            0,
+        ),
     ] {
         let w = Welt::neu();
         let args = w.lokal();

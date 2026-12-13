@@ -192,7 +192,26 @@ impl Profil {
             return Err(Fehler::TiocstiOffen);
         }
         self.quellen_pruefen()?;
+        self.ketten_anlegen()?;
         self.probelauf()
+    }
+
+    /// The folders of the links of a chain in the state folder ([`crate::profil::zustand_glieder`]), each after its parent,
+    /// mode 0700: after the check that the state folder is empty and before the test run, since `bwrap` resolves the
+    /// source of a bind before every step. A folder that is there already ends the start.
+    fn ketten_anlegen(&self) -> Result<(), Fehler> {
+        use std::os::unix::fs::DirBuilderExt;
+        for (ordner, _) in crate::profil::zustand_glieder(&self.beschreibung) {
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&ordner)
+                .map_err(|_| {
+                    Fehler::QuelleUnbrauchbar(
+                        "a folder of the chain cannot be made in the state folder",
+                    )
+                })?;
+        }
+        Ok(())
     }
 
     fn bwrap_pruefen(&self) -> Result<(), Fehler> {

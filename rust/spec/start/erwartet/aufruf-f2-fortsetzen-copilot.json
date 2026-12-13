@@ -9,7 +9,10 @@
   "--disable-builtin-mcps",
   "--additional-mcp-config",
   "@<heim>/.copilot/wb-mcp.json",
-  "--resume=6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b"
+  "--resume=6f1c2e3a-4b5d-4e6f-8a7b-9c0d1e2f3a4b",
+  "--excluded-tools",
+  "lsp",
+  "--no-experimental"
  ],
  "stderr": "",
  "suche_gestartet": true,
@@ -26,7 +29,7 @@
  "zustandsordner_beim_start": "gespraech der vorgaengersitzung",
  "harness_zeile": {
   "aktionsname": "lauf.harness",
-  "argv": "copilot --model claude-sonnet-5.5 --reasoning-effort medium --disable-builtin-mcps --additional-mcp-config --resume",
+  "argv": "copilot --model claude-sonnet-5.5 --reasoning-effort medium --disable-builtin-mcps --additional-mcp-config --resume --excluded-tools --no-experimental",
   "effort": "medium",
   "ergebnis": "vor_uebergabe",
   "fassung": 2,

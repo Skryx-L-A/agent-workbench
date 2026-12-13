@@ -245,6 +245,35 @@
     "stderr": "mw.aufruf: Aufruf ungueltig\n",
     "stdout": ""
    }
+  },
+  {
+   "name": "ca_schluessel_eingabe",
+   "beschreibung": "--ca-schluessel - ist unter Linux kein Pfad; unter Windows liest der Ausgang den Schluessel von der Standardeingabe (13.5)",
+   "argv": [
+    "--betriebsart",
+    "kopf-einsetzen",
+    "--socket",
+    "/run/user/1000/wb/s-1/modell.sock",
+    "--socket-rechte",
+    "0600",
+    "--sitzung",
+    "s-1",
+    "--route",
+    "cloud-beispiel",
+    "--protokoll",
+    "/srv/beispiel/.local/state/wb/protokoll",
+    "--zielliste",
+    "/run/user/1000/wb/s-1/zielliste.json",
+    "--ca-schluessel",
+    "-",
+    "--ca-zertifikat",
+    "/run/user/1000/wb/s-1/ca.crt"
+   ],
+   "erwartet": {
+    "exit": 64,
+    "stderr": "mw.aufruf: Aufruf ungueltig\n",
+    "stdout": ""
+   }
   }
  ]
 }

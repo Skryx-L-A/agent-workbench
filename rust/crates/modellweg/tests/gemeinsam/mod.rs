@@ -645,12 +645,44 @@ where
     schreiber.join().expect("harness thread")
 }
 
-/// An answer to the harness, taken apart: status, fields (lower-case names) and body.
+/// An answer to the harness, taken apart: status, fields (lower-case names) and body. A `chunked` body stands here
+/// without its framing; `abgeschlossen` says whether it ended with the last chunk (always `true` for another framing).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Antwort {
     pub status: u16,
     pub kopf: Vec<(String, String)>,
     pub koerper: Vec<u8>,
+    pub abgeschlossen: bool,
+}
+
+/// The data of a `chunked` body and whether the last chunk came. A broken chunk ends the data where it breaks.
+pub fn entstuecken(mut roh: &[u8]) -> (Vec<u8>, bool) {
+    let mut daten = Vec::new();
+    loop {
+        let Some(zeile) = roh.windows(2).position(|w| w == b"\r\n") else {
+            return (daten, false);
+        };
+        let groesse = std::str::from_utf8(&roh[..zeile])
+            .ok()
+            .and_then(|t| usize::from_str_radix(t.split(';').next().unwrap_or(t).trim(), 16).ok())
+            .unwrap_or_else(|| {
+                panic!(
+                    "chunk size line {:?}",
+                    String::from_utf8_lossy(&roh[..zeile])
+                )
+            });
+        roh = &roh[zeile + 2..];
+        if groesse == 0 {
+            return (daten, roh.starts_with(b"\r\n"));
+        }
+        if roh.len() < groesse + 2 {
+            daten.extend_from_slice(&roh[..groesse.min(roh.len())]);
+            return (daten, false);
+        }
+        assert_eq!(&roh[groesse..groesse + 2], b"\r\n", "end of a chunk");
+        daten.extend_from_slice(&roh[..groesse]);
+        roh = &roh[groesse + 2..];
+    }
 }
 
 impl Antwort {
@@ -669,19 +701,29 @@ impl Antwort {
                 let (n, w) = z.split_once(':').expect("field");
                 (n.to_ascii_lowercase(), w.trim().to_owned())
             })
-            .collect();
+            .collect::<Vec<(String, String)>>();
+        let roh = &bytes[ende + 4..];
+        let stueckweise = kopf
+            .iter()
+            .any(|(n, w)| n == "transfer-encoding" && w.eq_ignore_ascii_case("chunked"));
+        let (koerper, abgeschlossen) = if stueckweise {
+            entstuecken(roh)
+        } else {
+            (roh.to_vec(), true)
+        };
         Self {
             status,
             kopf,
-            koerper: bytes[ende + 4..].to_vec(),
+            koerper,
+            abgeschlossen,
         }
     }
 
-    /// The fields without the own framing (`connection`, `content-length`).
+    /// The fields without the own framing (`connection`, `content-length`, `transfer-encoding`).
     pub fn ohne_rahmung(&self) -> Vec<(String, String)> {
         self.kopf
             .iter()
-            .filter(|(n, _)| n != "connection" && n != "content-length")
+            .filter(|(n, _)| n != "connection" && n != "content-length" && n != "transfer-encoding")
             .cloned()
             .collect()
     }

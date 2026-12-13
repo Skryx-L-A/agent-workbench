@@ -1,9 +1,7 @@
 //! The start file (contract section 3, DI1): one JSON object that says everything the service needs. Every error is an exit
-//! code 2 with one line on stderr; nothing is started and nothing is left behind. Under Linux and macOS a start file that others could
-//! write is exit code 6 (`DI1a`, `eigner.rs`).
+//! code 2 with one line on stderr; nothing is started and nothing is left behind. A start file that others could write is exit
+//! code 6 (`DI1a`): under Linux and macOS `eigner.rs`, under Windows the module `startdatei_eigner` of `sys/windows.rs`.
 
-#[cfg(not(unix))]
-use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
@@ -115,12 +113,19 @@ pub struct Lauf {
     /// The duty file of the gate (optional, absolute path, Nachtrag 08.12.2026 "Entwurfsmarkierung"): the service reads the switch
     /// `entwurfsmarkierung` from it at the start of each session. Without it the marking is off (default of A78).
     pub pflichten: Option<String>,
+    /// The folder of the state of the draft marking (optional, absolute path, Nachtrag 08.12.2026 "Entwurfsmarkierung", point 1a):
+    /// one file per session while its child runs and while its working folder is open. With the marking on and without this
+    /// key a session does not start (`entwurf.zustand_fehlt`).
+    pub entwurf: Option<String>,
     /// The most start identifiers the service keeps at once (Nachtrag 29.11.2026, `startkennung.rs`); 256 unless the start file
     /// lowers it (test mode only, 1 to 256).
     pub start_kennungen_max: usize,
     /// How long the service keeps a start identifier in milliseconds (Nachtrag "Die Start-Kennung ist Pflicht"); 300 000 unless the
     /// start file shortens it (test mode only, 1 to 300 000): a test with more than 256 starts lets the identifiers run out.
     pub start_kennungen_frist_ms: u64,
+    /// A test aid only (test mode only, absolute path, Nachtrag "Gespräche unter Windows"): the file `lauf.json` that the service reads
+    /// under Windows for the check of `gespraeche` instead of the one of the package; outside the test mode exit code 2.
+    pub laufkonfig: Option<String>,
 }
 
 /// What the start file says, checked.
@@ -293,7 +298,8 @@ fn text_ok(wert: &Value, laenge_max: usize) -> Option<&str> {
 ///
 /// # Errors
 /// The file is missing, unreadable, larger than [`MAX_START`] bytes, not UTF-8, not JSON, deeper than 128 levels or invalid (2); a
-/// link, not a regular file, or file, folder or a parent not safe by [`eigner::sicher`] (6, Linux and macOS).
+/// link, not a regular file, or file, folder or a parent not safe (6): by `eigner::sicher` under Linux and macOS, by the rule of
+/// `sys/windows.rs` (module `startdatei_eigner`) under Windows.
 pub fn lesen(pfad: &Path) -> Result<Startdatei, StartFehler> {
     #[cfg(unix)]
     {
@@ -306,10 +312,10 @@ pub fn lesen(pfad: &Path) -> Result<Startdatei, StartFehler> {
         }
         Ok(start)
     }
-    #[cfg(not(unix))]
+    // DI1a under Windows (Nachtrag "Eigner der Startdatei unter Windows"): the same order with access lists instead of modes
+    #[cfg(windows)]
     {
-        let datei = File::open(pfad).map_err(|e| nicht_lesbar(&e))?;
-        inhalt_lesen(&datei)
+        crate::sys::startdatei_lesen(pfad)
     }
 }
 
@@ -318,7 +324,7 @@ fn nicht_lesbar(e: &std::io::Error) -> StartFehler {
 }
 
 /// Section 3 for the bytes of `datei`: at most [`MAX_START`] bytes, UTF-8, JSON, depth and every rule (exit code 2).
-fn inhalt_lesen(mut datei: impl Read) -> Result<Startdatei, StartFehler> {
+pub(crate) fn inhalt_lesen(mut datei: impl Read) -> Result<Startdatei, StartFehler> {
     let mut roh = Vec::new();
     (&mut datei)
         .take(MAX_START as u64 + 1)
@@ -545,9 +551,11 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
                 "halter_eingerichtet",
                 "firmendatei",
                 "pflichten",
+                "entwurf",
                 "modellwahl",
                 "start_kennungen_max",
                 "start_kennungen_frist_ms",
+                "laufkonfig",
                 "gate_kanal",
             ]
             .contains(&k.as_str())
@@ -570,11 +578,16 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
     let marker_ordner = lauf_pfad_wahl(karte, "marker_ordner")?;
     let bestand = lauf_pfad_wahl(karte, "bestand")?;
     let gespraeche = lauf_pfad_wahl(karte, "gespraeche")?;
+    let laufkonfig = lauf_pfad_wahl(karte, "laufkonfig")?;
+    if laufkonfig.is_some() && !pruefmodus {
+        return ungueltig("lauf.laufkonfig nur im Pruefmodus");
+    }
     let firmenvorgabe = lauf_pfad_wahl(karte, "firmenvorgabe")?;
     let vorgabe_helfer = lauf_pfad_wahl(karte, "vorgabe_helfer")?;
     let protokoll = lauf_pfad_wahl(karte, "protokoll")?;
     let firmendatei = lauf_pfad_wahl(karte, "firmendatei")?;
     let pflichten = lauf_pfad_wahl(karte, "pflichten")?;
+    let entwurf = lauf_pfad_wahl(karte, "entwurf")?;
     let einschluss_probelauf = datum_wahl(karte, "einschluss_probelauf")?;
     let halter_eingerichtet = datum_wahl(karte, "halter_eingerichtet")?;
     let Some(env) = env_ok(&karte["env"]) else {
@@ -657,8 +670,10 @@ fn lauf_lesen(wert: &Value, pruefmodus: bool) -> Result<Lauf, StartFehler> {
         start_frist_ms,
         modellwahl_heim,
         pflichten,
+        entwurf,
         start_kennungen_max,
         start_kennungen_frist_ms,
+        laufkonfig,
     })
 }
 
@@ -1745,6 +1760,39 @@ mod tests {
             let e = mit_lauf(&|l| l["pflichten"] = schlecht.clone());
             assert!(
                 format!("{e:?}").contains("lauf.pflichten muss ein absoluter Pfad sein"),
+                "{schlecht}: {e:?}"
+            );
+        }
+    }
+
+    /// `lauf.entwurf` (Nachtrag 08.12.2026 "Entwurfsmarkierung", point 1a): optional, an absolute path, nothing else.
+    #[test]
+    fn lauf_entwurf_optional_und_absolut() {
+        let mit_lauf = |f: &dyn Fn(&mut Value)| {
+            ohne_kind(|o| {
+                let mut l = lauf_gut();
+                f(&mut l);
+                o.insert("lauf".into(), l);
+            })
+        };
+        let l = mit_lauf(&|_| {}).expect("ok").lauf.expect("lauf");
+        assert_eq!(l.entwurf, None);
+        let l = mit_lauf(&|l| l["entwurf"] = json!("/var/lib/werkbank/entwurf"))
+            .expect("ok")
+            .lauf
+            .expect("lauf");
+        assert_eq!(l.entwurf.as_deref(), Some("/var/lib/werkbank/entwurf"));
+        assert_eq!(l.pflichten, None, "a key of its own");
+        for schlecht in [
+            json!("relativ"),
+            json!(""),
+            json!(1),
+            json!(null),
+            json!("/a\u{0}b"),
+        ] {
+            let e = mit_lauf(&|l| l["entwurf"] = schlecht.clone());
+            assert!(
+                format!("{e:?}").contains("lauf.entwurf muss ein absoluter Pfad sein"),
                 "{schlecht}: {e:?}"
             );
         }

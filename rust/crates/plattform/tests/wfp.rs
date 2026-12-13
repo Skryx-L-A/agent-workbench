@@ -1216,6 +1216,41 @@ fn die_paketbedingung_braucht_feld_und_wert() {
     }
 }
 
+/// A doubled condition is no form, as in stage 6 of the helper: two package conditions (of the same or of two SIDs) with the
+/// flag, the flag twice beside the package condition, and two package conditions alone. Counter-check: the exact pair is the
+/// flag form.
+#[test]
+fn eine_doppelte_bedingung_ist_keine_form() {
+    let paket = |s: &str| Bedingung {
+        feld: wfp::BEDINGUNG_PAKET,
+        wert: Wert::Paket(sid(s)),
+    };
+    let flagge = Bedingung {
+        feld: wfp::BEDINGUNG_FLAGS,
+        wert: Wert::Flaggen(wfp::FLAG_LOOPBACK),
+    };
+    for schicht in [wfp::SCHICHT_V4, wfp::SCHICHT_V6] {
+        assert_eq!(
+            wfp::form_von(schicht, &[paket(PROJEKT), flagge.clone()]),
+            Some(Form::Flagge)
+        );
+        for (name, liste) in [
+            (
+                "paket_doppelt",
+                vec![paket(PROJEKT), paket(PROJEKT), flagge.clone()],
+            ),
+            (
+                "flagge_doppelt",
+                vec![paket(PROJEKT), flagge.clone(), flagge.clone()],
+            ),
+            ("zwei_pakete", vec![paket(PROJEKT), paket(PROJEKT)]),
+            ("zwei_sids", vec![paket(PROJEKT), paket(ANDERES)]),
+        ] {
+            assert_eq!(wfp::form_von(schicht, &liste), None, "{name}");
+        }
+    }
+}
+
 /// The permission is unchanged: the loopback address of its family, the port and TCP, every match equal, no flag condition,
 /// weight 1000, dynamic. Counter-check: it is no block form, so no count of blocks ever takes it.
 #[test]

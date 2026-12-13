@@ -83,6 +83,9 @@ const RUHEND: &[(&str, u8)] = &[
     ("steuer-projekt-neu-filter-halb", 18),
     ("steuer-projekt-neu-sperre-besteht", 0),
     ("steuer-projekt-neu-transaktion-belegt", 18),
+    // Nachtrag 11.12.2026 "EP3 aufgehoben, fail closed"
+    ("steuer-projekt-neu-engine-fehlt", 18),
+    ("steuer-projekt-neu-rueckgelesen-falsch", 18),
     ("steuer-lauf-start-erlaubnis-halb", 18),
     ("steuer-lauf-ende-erlaubnis-bleibt-fremde", 0),
     ("steuer-projekt-loeschen-sublayer-bleibt", 0),
@@ -165,9 +168,9 @@ fn die_faelle_steuer_stufen_1_bis_8() {
     // and 4097 bytes before the LF), the 15 of the addendum of 30.11.2026 on `lauf_zustand`, the hold time and the person, and
     // the 3 of finding W6, the 11 of `peer` and the 4 of `peer` for children (way (C)) (Nachtrag 01.12.2026), and the 2 of
     // `PEB.Ldr` (decision of the orchestrator, 01.12.2026), and the 8 of the addendum of 04.12.2026 "Netzgrenze je
-    // AppContainer-SID (Schritt N1)", the 1 of its point 19 (the server of the helper pipe) and the 1 of its point 22 (event
-    // 130)
-    assert_eq!(faelle.len(), 106);
+    // AppContainer-SID (Schritt N1)", the 1 of its point 19 (the server of the helper pipe), the 1 of its point 22 (event
+    // 130), and the 2 of the addendum of 11.12.2026 "EP3 aufgehoben, fail closed"
+    assert_eq!(faelle.len(), 108);
     let mut ruhend = BTreeMap::new();
     let mut stufen = BTreeMap::new();
     for (name, roh, code) in &faelle {

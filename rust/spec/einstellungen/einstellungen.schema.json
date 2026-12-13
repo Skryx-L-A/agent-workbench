@@ -2,7 +2,7 @@
  "$schema": "https://json-schema.org/draft/2020-12/schema",
  "$id": "werkbank:einstellungen/fassung-1-bis-3",
  "title": "Einstellungsdatei, Fassung 1 bis 3",
- "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen und herabstufen und der Schalter ziel_oeffentlich an einer lokalen Route (Nachtrag 03.12.2026, herabstufen 04.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
+ "description": "Form der Einstellungsdatei. Fassung 1 ohne ziel, modell und netzziele, Fassung 2 mit beiden und den optionalen Blöcken mcp, harness und effort, Fassung 3 wie Fassung 2 und dazu die optionalen Felder leseklassen und herabstufen der Schalter ziel_oeffentlich an einer lokalen Route und der Schalter protokoll_pfad_voll an jeder Route (Nachtrag 03.12.2026, herabstufen 04.12.2026, protokoll_pfad_voll 10.12.2026). Nicht im Schema: Größe, BOM, doppelte JSON-Schlüssel, doppelte Routenschlüssel und Netzziele, Querverweise (klasse in klassen, Routen und Kunden vorhanden, Freigabe nur für Cloud-Routen), IPv4-Grenzen, Portbereich und Hostregel des Ziels, die Prüfreihenfolge und der Fehlercode. Siehe README.md.",
  "type": "object",
  "additionalProperties": false,
  "required": [
@@ -851,6 +851,10 @@
     },
     "ziel_oeffentlich": {
      "description": "Admin-Schalter, Vorgabe aus (Fassung 3, Entscheid des Orchestrators E2 vom 03.12.2026): true erlaubt dem Modellweg, ein Ziel mit Namen auch dann zu verbinden, wenn der Name auf eine öffentliche Adresse auflöst. Nur an einer lokalen Route, deren Ziel einen Namen trägt (Stufe 40).",
+     "type": "boolean"
+    },
+    "protokoll_pfad_voll": {
+     "description": "Admin-Schalter, Vorgabe aus (Fassung 3, Entscheid des Vertragsinhabers vom 10.12.2026, zu Vertrag 8 OPEN 26): true heißt, „Lauf starten“ reicht dem Modellweg einer Sitzung auf dieser Route --protokoll-pfad-voll weiter, und das Feld pfad der Protokollzeile trägt den ganzen Pfad in den Grenzen von Vertrag 8. Gültig an jeder Route, ohne eigene Stufe.",
      "type": "boolean"
     }
    },

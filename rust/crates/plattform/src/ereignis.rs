@@ -95,8 +95,6 @@ pub enum Quelle {
     Stand,
     /// The helper answered, but not with the expected word.
     Helfer,
-    /// The delivered build makes no project and deletes none until the network limit is measured (EP3, fail closed).
-    Ep3,
 }
 
 impl Quelle {
@@ -113,7 +111,6 @@ impl Quelle {
             Quelle::ProjektSid => "quelle=projekt_sid".to_owned(),
             Quelle::Stand => "quelle=stand".to_owned(),
             Quelle::Helfer => "quelle=helfer".to_owned(),
-            Quelle::Ep3 => "quelle=ep3".to_owned(),
         }
     }
 }
@@ -210,6 +207,22 @@ pub fn erlaubnis_bleibt(anlass: Anlass, rest: usize, fehler: u32) -> Option<Erei
             anlass.text()
         ),
     })
+}
+
+/// The id of the line of a `firewallapi.dll` that cannot be loaded from System32 (contract, addendum "DLL-Suche im Dienstweg",
+/// point 3). It is no refusal and has no stage, so it lies outside 101 to 118, like 130.
+pub const ID_FIREWALLAPI: u32 = 131;
+
+/// The line of event 131: `firewallapi_fehlt code=0x0000007E`, an error, at most once per process (the load is tried once). The
+/// list of the loopback exceptions is then never read, and every request that needs it fails closed. `code` is the Win32 code
+/// of the failed load, or 127 (`ERROR_PROC_NOT_FOUND`) for a missing function.
+#[must_use]
+pub fn firewallapi_fehlt(code: u32) -> Ereignis {
+    Ereignis {
+        id: ID_FIREWALLAPI,
+        schwere: Schwere::Fehler,
+        text: format!("firewallapi_fehlt code=0x{code:08X}"),
+    }
 }
 
 /// The collective line: `dienst.port_fremd unterdrueckt=7 fenster=60s`, or `alle unterdrueckt=7 fenster=60s`.
@@ -401,6 +414,35 @@ mod tests {
             assert_ne!(id(c), ID_ERLAUBNIS_BLEIBT);
         }
         assert!(![ID_STUFE12, ID_VERGIFTET, ID_UNTERDRUECKT].contains(&ID_ERLAUBNIS_BLEIBT));
+    }
+
+    #[test]
+    fn die_zeile_der_fehlenden_firewallapi_traegt_nur_den_code() {
+        assert_eq!(
+            firewallapi_fehlt(126),
+            Ereignis {
+                id: 131,
+                schwere: Schwere::Fehler,
+                text: "firewallapi_fehlt code=0x0000007E".to_owned(),
+            }
+        );
+        assert_eq!(
+            firewallapi_fehlt(127).text,
+            "firewallapi_fehlt code=0x0000007F"
+        );
+        // 131 meets no id of a refusal and no other fixed id
+        for c in Code::ALLE {
+            assert_ne!(id(c), ID_FIREWALLAPI);
+        }
+        assert!(
+            ![
+                ID_STUFE12,
+                ID_VERGIFTET,
+                ID_UNTERDRUECKT,
+                ID_ERLAUBNIS_BLEIBT
+            ]
+            .contains(&ID_FIREWALLAPI)
+        );
     }
 
     #[test]
@@ -660,7 +702,6 @@ mod tests {
             (Quelle::ProjektSid, "projekt_sid"),
             (Quelle::Stand, "stand"),
             (Quelle::Helfer, "helfer"),
-            (Quelle::Ep3, "ep3"),
         ] {
             assert_eq!(
                 zeile_mit(Code::Intern, Some(Op::ProjektNeu), Some(q)),
@@ -706,12 +747,7 @@ mod tests {
                     code: u32::MAX,
                 })
             })
-            .chain([
-                Quelle::ProjektSid,
-                Quelle::Stand,
-                Quelle::Helfer,
-                Quelle::Ep3,
-            ]);
+            .chain([Quelle::ProjektSid, Quelle::Stand, Quelle::Helfer]);
         for q in quellen {
             let t = q.text();
             assert!(t.starts_with("quelle="), "{t}");

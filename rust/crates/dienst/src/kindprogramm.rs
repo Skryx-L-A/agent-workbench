@@ -361,10 +361,76 @@ fn melden(pfad: Option<&str>, p: &serde_json::Value) -> i32 {
         .unwrap_or("lauf.fehler");
     if let Some(pfad) = pfad
         && let Ok(mut s) = crate::sys::UnixStream::connect(pfad)
+        && s.write_all(format!("{code} {grund}\n").as_bytes()).is_ok()
     {
-        let _ = s.write_all(format!("{code} {grund}\n").as_bytes());
+        // like `lauf` after the line of a fault (contract section 18, addendum of 11.12.2026, point 4): wait for the receipt, then
+        // end with the same code, whatever came
+        let _ = quittung_abwarten(
+            |puffer, bleibt| {
+                s.set_read_timeout(Some(bleibt))?;
+                s.read(puffer)
+            },
+            QUITTUNG_FRIST,
+        );
     }
     i32::from(code)
+}
+
+/// The longest wait of the plan `melden` for the receipt, as `QUITTUNG_FRIST` of `lauf` (contract section 18, addendum of
+/// 11.12.2026, point 4). Only the plan `melden` waits; the line `laeuft` of the plans `marke` and `eingabe` never does.
+const QUITTUNG_FRIST: Duration = Duration::from_secs(5);
+
+/// How the wait of [`quittung_abwarten`] ended. The plan ends with the same code in every case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Quittung {
+    /// Exactly [`crate::meldung::QUITTUNG`] came.
+    Da,
+    /// Other bytes came, or more than the receipt in the same read.
+    Falsch,
+    /// The connection ended, or the read failed, before a whole receipt.
+    Ende,
+    /// The time limit passed before a whole receipt.
+    Frist,
+}
+
+/// Waits at most `frist` for the 9 bytes `quittung\n`, the way `lauf` does (`meldezeile::quittung_abwarten`). `lesen(puffer,
+/// bleibt)` reads at most `puffer.len()` bytes and waits at most `bleibt` (`bleibt` is never zero). The buffer holds one byte more
+/// than the receipt, so that a tenth byte in the same read is seen; the wait ends at once after exactly 9 bytes, and as soon as
+/// the bytes so far are no beginning of the receipt.
+fn quittung_abwarten(
+    mut lesen: impl FnMut(&mut [u8], Duration) -> std::io::Result<usize>,
+    frist: Duration,
+) -> Quittung {
+    let soll = crate::meldung::QUITTUNG;
+    let ende = std::time::Instant::now() + frist;
+    let mut puffer = [0_u8; 10];
+    let mut n = 0;
+    loop {
+        if n > soll.len() || !soll.starts_with(&puffer[..n]) {
+            return Quittung::Falsch;
+        }
+        if n == soll.len() {
+            return Quittung::Da;
+        }
+        let bleibt = ende.saturating_duration_since(std::time::Instant::now());
+        if bleibt.is_zero() {
+            return Quittung::Frist;
+        }
+        match lesen(&mut puffer[n..], bleibt) {
+            Ok(0) => return Quittung::Ende,
+            Ok(k) => n += k.min(puffer.len() - n),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Quittung::Frist;
+            }
+            Err(_) => return Quittung::Ende,
+        }
+    }
 }
 
 /// The plan `scheitern` (DI12 point 12): the child writes the files of the session and ends with 78.
@@ -710,6 +776,85 @@ fn umgebung(a: &[String]) {
         .filter(|(k, _)| !AUSGENOMMEN.iter().any(|a| k == a))
         .count();
     schreibe(format!("ANZAHL={anzahl}\r\n").as_bytes());
+}
+
+/// The wait of the plan `melden` for the receipt, on every system (under Windows in the VM set, filter
+/// `kindprogramm::quittung_tests`).
+#[cfg(test)]
+mod quittung_tests {
+    use super::{Quittung, quittung_abwarten};
+    use std::io;
+    use std::time::{Duration, Instant};
+
+    /// A reader that hands out the given reads in turn, then waits out the time limit of the read.
+    fn leser(
+        mut lesungen: Vec<&'static [u8]>,
+    ) -> impl FnMut(&mut [u8], Duration) -> io::Result<usize> {
+        lesungen.reverse();
+        move |puffer, bleibt| {
+            if let Some(b) = lesungen.pop() {
+                let k = b.len().min(puffer.len());
+                puffer[..k].copy_from_slice(&b[..k]);
+                Ok(k)
+            } else {
+                std::thread::sleep(bleibt);
+                Err(io::Error::from(io::ErrorKind::WouldBlock))
+            }
+        }
+    }
+
+    #[test]
+    fn melden_wartet_auf_die_quittung_hoechstens_die_frist() {
+        // with the receipt: at once, also when it comes in parts
+        let t = Instant::now();
+        assert_eq!(
+            quittung_abwarten(leser(vec![&b"quittung\n"[..]]), Duration::from_secs(5)),
+            Quittung::Da
+        );
+        assert_eq!(
+            quittung_abwarten(
+                leser(vec![&b"quit"[..], &b"tung\n"[..]]),
+                Duration::from_secs(5)
+            ),
+            Quittung::Da
+        );
+        assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+        // without the receipt: the end after the time limit, not before
+        let frist = Duration::from_millis(300);
+        let t = Instant::now();
+        assert_eq!(quittung_abwarten(leser(vec![]), frist), Quittung::Frist);
+        assert!(t.elapsed() >= frist, "{:?}", t.elapsed());
+        assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+        // the end of the connection before a whole receipt
+        assert_eq!(
+            quittung_abwarten(leser(vec![&b"quitt"[..], &b""[..]]), Duration::from_secs(5)),
+            Quittung::Ende
+        );
+        // wrong bytes are no receipt: other bytes, a tenth byte in the same read, an upper case letter
+        for falsch in [
+            &b"quittunG\n"[..],
+            &b"quittung\nx"[..],
+            &b"Quittung\n"[..],
+            &b"frei s-1\n"[..],
+            &b"quittung\r\n"[..],
+        ] {
+            let t = Instant::now();
+            assert_eq!(
+                quittung_abwarten(leser(vec![falsch]), Duration::from_secs(5)),
+                Quittung::Falsch,
+                "{falsch:?}"
+            );
+            assert!(t.elapsed() < Duration::from_secs(1), "{falsch:?}");
+        }
+        // a tenth byte in a later read does not count: the wait ended after exactly 9 bytes
+        assert_eq!(
+            quittung_abwarten(
+                leser(vec![&b"quittung\n"[..], &b"x"[..]]),
+                Duration::from_secs(5)
+            ),
+            Quittung::Da
+        );
+    }
 }
 
 #[cfg(all(test, unix))]

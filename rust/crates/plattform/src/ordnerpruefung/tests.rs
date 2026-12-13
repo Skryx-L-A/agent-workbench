@@ -15,12 +15,17 @@ const LAUFWERK: &str = "O:SYG:SYD:PAI(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICIIO;S
 /// `Program Files` as Windows writes it (owner `TrustedInstaller`).
 const PROGRAMME: &str = "O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464G:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464D:PAI(A;;FA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;CIIO;GA;;;S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464)(A;;0x1301bf;;;SY)(A;OICIIO;GA;;;SY)(A;;0x1301bf;;;BA)(A;OICIIO;GA;;;BA)(A;;0x1200a9;;;BU)(A;OICIIO;GXGR;;;BU)(A;OICIIO;GA;;;CO)(A;;0x1200a9;;;AC)(A;OICIIO;GXGR;;;AC)";
 /// The product folder as the system writes its list back (with `AI`).
-const WURZEL: &str =
-    "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)";
+const WURZEL: &str = "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)";
 /// A folder below it, its entries inherited.
-const KIND_ORDNER: &str = "O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)";
+const KIND_ORDNER: &str = "O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)(A;OICIID;0x1200a9;;;AC)(A;OICIID;0x1200a9;;;S-1-15-2-2)";
 /// A file below it, its entries inherited.
-const KIND_DATEI: &str =
+const KIND_DATEI: &str = "O:SYG:SYD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)(A;ID;0x1200a9;;;AC)(A;ID;0x1200a9;;;S-1-15-2-2)";
+/// The lists of the product folder, of a folder and of a file below it before the two entries of the app containers (the
+/// installation of an older version).
+const ALT_WURZEL: &str =
+    "O:BAG:SYD:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)";
+const ALT_ORDNER: &str = "O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)";
+const ALT_DATEI: &str =
     "O:SYG:SYD:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)";
 /// The SID of a person.
 const PERSON: &str = "S-1-5-21-1-2-3-1001";
@@ -575,6 +580,8 @@ fn sids_in_kurzer_form() {
     assert_eq!(sid_kurz("S-1-5-32-545"), "BU");
     assert_eq!(sid_kurz("S-1-3-4"), "OW");
     assert_eq!(sid_kurz("S-1-3-0"), "CO");
+    assert_eq!(sid_kurz("S-1-15-2-1"), "AC");
+    assert_eq!(sid_kurz("S-1-15-2-2"), "S-1-15-2-2");
     assert_eq!(sid_kurz("ba"), "BA");
     assert_eq!(sid_kurz(PERSON), PERSON);
 }
@@ -585,7 +592,7 @@ fn sddl_wird_gelesen() {
     assert_eq!(sd.besitzer.as_deref(), Some("BA"));
     assert_eq!(sd.gruppe.as_deref(), Some("SY"));
     assert_eq!(sd.schalter, vec!["AI".to_owned(), "P".to_owned()]);
-    assert_eq!(sd.aces.len(), 4);
+    assert_eq!(sd.aces.len(), 6);
     assert_eq!(
         sd.aces[3],
         Ace {
@@ -644,7 +651,7 @@ fn die_wurzel_hat_genau_die_liste_des_vertrags() {
     // another order and the long forms of the SIDs and of the mask are the same list
     assert_eq!(
         wurzel_pruefen(
-            "O:S-1-5-32-544G:S-1-5-18D:P(A;CIOI;0x1200a9;;;S-1-3-4)(A;OICI;0x1f01ff;;;S-1-5-32-544)(A;OICI;0x1200a9;;;BU)(A;OICI;FA;;;SY)"
+            "O:S-1-5-32-544G:S-1-5-18D:P(A;OICI;0x1200a9;;;S-1-15-2-2)(A;CIOI;0x1200a9;;;S-1-3-4)(A;OICI;0x1f01ff;;;S-1-5-32-544)(A;OICI;0x1200a9;;;S-1-15-2-1)(A;OICI;0x1200a9;;;BU)(A;OICI;FA;;;SY)"
         ),
         Ok(())
     );
@@ -668,6 +675,16 @@ fn die_wurzel_hat_genau_die_liste_des_vertrags() {
         (ORDNER_RECHTE.replace("D:P", "D:"), "liste"),
         (ORDNER_RECHTE.replace("D:P", "D:PAR"), "liste"),
         (ORDNER_RECHTE.replace("(A;OICI;0x1200a9;;;OW)", ""), "liste"),
+        (ORDNER_RECHTE.replace("(A;OICI;0x1200a9;;;AC)", ""), "liste"),
+        (
+            ORDNER_RECHTE.replace("(A;OICI;0x1200a9;;;S-1-15-2-2)", ""),
+            "liste",
+        ),
+        (
+            ORDNER_RECHTE.replace("0x1200a9;;;AC", "0x1301bf;;;AC"),
+            "liste",
+        ),
+        (ALT_WURZEL.to_owned(), "liste"),
         (format!("{ORDNER_RECHTE}(A;OICI;0x1200a9;;;AU)"), "liste"),
         (
             ORDNER_RECHTE.replace("0x1200a9;;;BU", "0x1301bf;;;BU"),
@@ -689,6 +706,53 @@ fn die_wurzel_hat_genau_die_liste_des_vertrags() {
     ] {
         assert_eq!(wurzel_pruefen(&falsch), Err(grund), "{falsch}");
     }
+}
+
+/// Decision of the orchestrator, 11.12.2026: the entries of the app containers act on the product folder itself (no `IO`) and are
+/// inherited by folders and files; every entry below carries them as inherited ones (`ID`), and none below is protected (`P`).
+#[test]
+fn die_eintraege_der_app_container_wirken_auf_den_ordner_und_werden_geerbt() {
+    let sd = sddl_lesen(ORDNER_RECHTE).expect("read");
+    for sid in ["AC", "S-1-15-2-2"] {
+        let treffer: Vec<&Ace> = sd.aces.iter().filter(|a| a.sid == sid).collect();
+        assert_eq!(
+            treffer,
+            vec![&Ace {
+                art: "A".to_owned(),
+                schalter: vec!["CI".to_owned(), "OI".to_owned()],
+                maske: 0x0012_00A9,
+                sid: sid.to_owned(),
+            }],
+            "{sid}"
+        );
+        // only on what lies below (IO) is another list
+        let nur_darunter = ORDNER_RECHTE.replace(
+            &format!("(A;OICI;0x1200a9;;;{sid})"),
+            &format!("(A;OICIIO;0x1200a9;;;{sid})"),
+        );
+        assert_eq!(wurzel_pruefen(&nur_darunter), Err("liste"), "{sid}");
+        // below: inherited, never explicit, never missing
+        for (kind, ordner, schalter) in [(KIND_ORDNER, true, "OICI"), (KIND_DATEI, false, "")] {
+            let geerbt = format!("(A;{schalter}ID;0x1200a9;;;{sid})");
+            assert!(kind.contains(&geerbt), "{kind}");
+            let explizit = kind.replace(&geerbt, &format!("(A;{schalter};0x1200a9;;;{sid})"));
+            assert_eq!(kind_pruefen(&explizit, ordner), Err("liste"), "{sid}");
+            assert_eq!(
+                kind_pruefen(&kind.replace(&geerbt, ""), ordner),
+                Err("liste"),
+                "{sid}"
+            );
+        }
+    }
+    // no entry below is protected: the list `--angleichen` sets has no P, and a protected folder below is refused
+    for ordner in [true, false] {
+        let t = kind_sddl(ordner).expect("text");
+        assert!(t.starts_with("D:AI("), "{t}");
+    }
+    assert_eq!(
+        kind_pruefen(&KIND_ORDNER.replace("D:AI", "D:PAI"), true),
+        Err("liste")
+    );
 }
 
 #[test]
@@ -718,6 +782,18 @@ fn ein_eintrag_darunter_erbt_nur() {
             false,
             "liste",
         ),
+        (
+            KIND_DATEI.replace("(A;ID;0x1200a9;;;AC)", ""),
+            false,
+            "liste",
+        ),
+        (
+            KIND_DATEI.replace("(A;ID;0x1200a9;;;S-1-15-2-2)", ""),
+            false,
+            "liste",
+        ),
+        (ALT_DATEI.to_owned(), false, "liste"),
+        (ALT_ORDNER.to_owned(), true, "liste"),
         (
             KIND_DATEI.replace("O:SY", &format!("O:{PERSON}")),
             false,
@@ -1206,8 +1282,8 @@ fn pruefen_nimmt_eine_gute_installation_an() {
 
 #[test]
 fn das_soll_der_wurzel_ist_nie_leer() {
-    // fail closed: the list of ORDNER_RECHTE is read and has its four entries; a protected DACL without entries is no match
-    assert_eq!(soll().map(|s| s.len()), Ok(4));
+    // fail closed: the list of ORDNER_RECHTE is read and has its six entries; a protected DACL without entries is no match
+    assert_eq!(soll().map(|s| s.len()), Ok(6));
     assert_eq!(soll_aus("O:BAG:SYD:P"), Err("liste"));
     assert_eq!(soll_aus("O:BAG:SY"), Err("liste"));
     assert_eq!(soll_aus("D:P(A;;FA;;;SY)").map(|s| s.len()), Ok(1));
@@ -1517,6 +1593,15 @@ fn zurueck_nimmt_nur_den_eigenen_leeren_ordner() {
         zurueck(&mut d, &z()),
         Err(fehler(ORT, "liste", 0, Some("")))
     );
+    // the list of an older version (without the entries of the app containers) is another list: `--anlegen` of this build
+    // never made that folder
+    let mut d2 = leer();
+    d2.setzen(AW, ordner_knoten(ALT_WURZEL));
+    assert_eq!(
+        zurueck(&mut d2, &z()),
+        Err(fehler(ORT, "liste", 0, Some("")))
+    );
+    assert_eq!(d2.geloescht, Vec::<String>::new());
     let mut e = leer();
     e.setzen(
         AW,
@@ -1766,12 +1851,12 @@ fn das_ereignis_von_angleichen_nennt_den_pfad() {
 fn die_liste_eines_kindes_ist_die_geerbte_des_ordners() {
     assert_eq!(
         kind_sddl(true),
-        Ok("D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)".to_owned())
+        Ok("D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)(A;CIOIID;0x1200a9;;;AC)(A;CIOIID;0x1200a9;;;S-1-15-2-2)".to_owned())
     );
     assert_eq!(
         kind_sddl(false),
         Ok(
-            "D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)"
+            "D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)(A;ID;0x1200a9;;;AC)(A;ID;0x1200a9;;;S-1-15-2-2)"
                 .to_owned()
         )
     );
@@ -1855,6 +1940,37 @@ fn angleichen_macht_den_baum_nach_dem_upgrade_gleich() {
     assert!(a.als_datei.contains(&format!("{AW}\\bin\\wb.exe")));
     assert!(a.als_datei.contains(&format!("{AW}\\manifest.json")));
     assert!(!a.als_datei.contains(&format!("{AW}\\bin\\alt.exe")));
+}
+
+#[test]
+fn angleichen_gibt_einer_alten_installation_die_neue_liste() {
+    // an upgrade from a version before the two entries of the app containers: every list of the old version, the walk before
+    // passes (owners only), and the folder and every entry below it carry the new lists afterwards
+    let mut a = installiert();
+    for (pfad, _) in alle_listen(&a) {
+        let ordner = a.bei(&pfad).attribute & ATTR_ORDNER != 0;
+        a.bei(&pfad).sddl = if pfad == AW {
+            ALT_WURZEL
+        } else if ordner {
+            ALT_ORDNER
+        } else {
+            ALT_DATEI
+        }
+        .to_owned();
+    }
+    assert_eq!(pruefe(&mut a), Err(fehler(ORT, "liste", 0, Some(""))));
+    assert_eq!(gleiche(&mut a), Ok(()));
+    let listen = alle_listen(&a);
+    assert_eq!(listen[0], (AW.to_owned(), ORDNER_RECHTE.to_owned()));
+    for (pfad, sddl) in &listen[1..] {
+        assert!(
+            sddl.contains("AC)") && sddl.contains("S-1-15-2-2)"),
+            "{pfad} {sddl}"
+        );
+        assert!(!sddl.contains("D:P"), "{pfad} {sddl}");
+        let ordner = a.bei(pfad).attribute & ATTR_ORDNER != 0;
+        assert_eq!(kind_pruefen(sddl, ordner), Ok(()), "{pfad}");
+    }
 }
 
 #[test]

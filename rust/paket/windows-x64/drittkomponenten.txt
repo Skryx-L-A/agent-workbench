@@ -44,6 +44,20 @@ Komponente hat unten einen Eintrag.
   openssl-src. Die Texte stehen unveraendert im Ordner lizenzen\openssl\ (OpenSSL: license.txt; Crate:
   openssl-src-license-mit.txt und openssl-src-license-apache.txt).
 
+=== ripgrep 16.0.0 ===
+
+  Komponente: das Suchprogramm rg.exe (ripgrep 16.0.0), unveraendert aus der Veroeffentlichung des
+  Projekts fuer x86_64-pc-windows-msvc, als eigene Datei lib\rg\rg.exe. opencode und pi rufen es zum
+  Suchen auf. Es enthaelt statisch gebunden PCRE2 10.46 mit SLJIT, die Rust-Standardbibliothek, die
+  Rust-Bibliotheken seiner Cargo.lock und Teile der C-Laufzeit von Microsoft Visual C++.
+  Hersteller: Andrew Gallant und die Autoren von ripgrep (github.com/BurntSushi/ripgrep); PCRE2:
+  Philip Hazel, University of Cambridge, Zoltan Herczeg; Rust: The Rust Project Contributors.
+  Bedingungen: Unlicense oder MIT nach Wahl fuer ripgrep; BSD-3-Clause mit der PCRE2-Ausnahme fuer
+  PCRE2 und BSD-2-Clause fuer SLJIT; MIT oder Apache License 2.0 nach Wahl fuer die
+  Rust-Standardbibliothek; freie Lizenzen fuer die Rust-Bibliotheken. Die Texte stehen im Ordner
+  lizenzen\rg\. Fuer die Teile der C-Laufzeit von Microsoft gelten die Bedingungen von Microsoft
+  wie im Eintrag "Microsoft Visual C++ Runtime".
+
 === Rust-Bibliotheken in den Programmen von Werkbank ===
 
   Die Programme von Werkbank enthalten Rust-Bibliotheken Dritter unter freien Lizenzen. Die

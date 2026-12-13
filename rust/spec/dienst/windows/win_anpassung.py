@@ -4,7 +4,8 @@ Copied into the package by `paket.py`; it runs only under Windows. Standard libr
 - `UnixSocket`: an AF_UNIX stream over ctypes (CPython under Windows has no `socket.AF_UNIX`, measured 25.11.2026 with CPython 3.15),
   with the methods the check client needs (`connect`, `bind` for the entries of the folders before the start); `fileno()` is the SOCKET that `select` takes under Windows.
 - `chmod`: the mode becomes an access list: 0700/0600 (owner only) = a protected list for the own user only (folders also SYSTEM),
-  any other mode = the same list plus `Users:(RX)` (open to others).
+  a mode with a write bit for group or others (`& 022`) = the same list plus `Users:(M)` (writable for others, `DI1a`), any other mode
+  = the same list plus `Users:(RX)` (open to others).
 - `modus`: reads the list back and names the Unix mode it matches ("0700", "0600" or "offen").
 - `lebt`: whether a process still runs (`OpenProcess` and `GetExitCodeProcess`); `os.kill(pid, 0)` ends the process under Windows.
 - `netz_sockets`: the TCP and UDP endpoints of a process from `netstat -ano` (netstat does not show AF_UNIX).
@@ -18,10 +19,18 @@ Copied into the package by `paket.py`; it runs only under Windows. Standard libr
 - `start_fuer_windows`: `lauf.stelle` of a case is written in the Unix form (`ordner`, `erwartet.uid`); under Windows the service reads
   only `{"erwartet": {"sid": <SID of a virtual service account>}}` (contract `stelle`, section 16.11), so the copy gets the SID of
   `NT SERVICE\\wb-stelle` (`dienst_sid`, the rule of `RtlCreateServiceSid`, the same value as `peerkanal::Sid::dienst`).
+- `start_fuer_windows`, `lauf.gespraeche` (contract `dienst`, addendum 10.12.2026 point 3 and 7): under Windows the service takes only
+  the folder of the conversations at its place F1 (`<LocalAppData>\\agent-workbench\\gespraeche`) and only when `lauf.json` names the
+  same place. The copy moves the prepared folder `<base>/gespraeche` to F1 (`gespraeche_nach_f1`), leaves a junction in its place (the
+  check client keeps reading and writing `<base>/gespraeche`), and adds `lauf.laufkonfig` (a test aid of the test mode) with a
+  `lauf.json` in the base folder. F1 exists once per account: a lock file keeps parallel lanes apart until the check client ends.
+  Only in an account without the product: the check client removes F1 only with its own mark next to it, and stops when
+  `agent-workbench` holds anything of the product.
 """
 import ctypes
 import ctypes.wintypes as wt
 import hashlib
+import json
 import os
 import select
 import socket as _socket
@@ -212,7 +221,10 @@ def chmod(pfad, modus):
     rechte = ["/grant:r", "%s:%s(%s)" % (NUTZER, vererbung, eigen)] if eigen else ["/grant:r"]
     if ist_ordner:
         rechte += ["SYSTEM:%s(F)" % vererbung]
-    if modus & 0o077:
+    # ein Schreibbit fuer Gruppe oder andere (& 022) gibt den anderen Aendern (DI1a: 0664 und 0770 sind unsicher), sonst nur Lesen
+    if modus & 0o022:
+        rechte += ["*S-1-5-32-545:%s(M)" % vererbung]
+    elif modus & 0o077:
         rechte += ["*S-1-5-32-545:%s(RX)" % vererbung]
     r = _icacls(pfad, "/inheritance:r", *rechte)
     if r.returncode != 0:
@@ -518,11 +530,165 @@ def dienst_sid(name):
 STELLE_SID = dienst_sid("wb-stelle")
 
 
+# ---------- `lauf.gespraeche` at its place F1 (contract `dienst`, addendum 10.12.2026 point 3 and 7)
+GS_WARTEN = 600          # seconds a lane waits for the lock of F1 (the slowest case with conversations lasts well below)
+_GS_SPERRE = None        # the open lock file; it stays open until the check client ends (one process per case)
+# what the check client itself keeps in `<LocalAppData>\\agent-workbench`: F1, its lock and its mark. Anything else there belongs to an
+# installed product; then the check client stops (it runs only in an account without the product: real conversations stay untouched)
+GS_SPERRE = "gespraeche.sperre"
+GS_MARKE = "gespraeche.wb-pruefclient"
+GS_EIGEN = {"gespraeche", GS_SPERRE, GS_MARKE}
+FOLDERID_PROFILE = "{5E6C858F-0E22-4760-9AFE-EA3317B67173}"
+
+
+class GUID(ctypes.Structure):
+    _fields_ = [("d1", wt.DWORD), ("d2", wt.WORD), ("d3", wt.WORD), ("d4", ctypes.c_ubyte * 8)]
+
+
+def profilordner():
+    """The profile folder of the own account from `SHGetKnownFolderPath(FOLDERID_Profile)`, as `winsys::profilordner` takes it; never
+    from the environment (`USERPROFILE` may differ, and F1 of the check client would then not be the place of the service)."""
+    shell32 = ctypes.WinDLL("shell32", use_last_error=True)
+    ole32 = ctypes.WinDLL("ole32", use_last_error=True)
+    g = GUID()
+    if ole32.CLSIDFromString(ctypes.c_wchar_p(FOLDERID_PROFILE), ctypes.byref(g)) != 0:
+        raise OSError(0, "CLSIDFromString(FOLDERID_Profile)")
+    text = ctypes.c_void_p(0)
+    hr = shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(text))
+    try:
+        if hr != 0 or not text.value:
+            raise OSError(hr, "SHGetKnownFolderPath(FOLDERID_Profile)")
+        return ctypes.wstring_at(text.value)
+    finally:
+        if text.value:
+            ole32.CoTaskMemFree(text)
+
+
+def lokale_appdaten():
+    """`<profile>\\AppData\\Local`, formed as the service forms it (`winsys::lokale_appdaten`): the profile folder of the own account."""
+    return os.path.join(profilordner(), "AppData", "Local")
+
+
+def _gs_fremd(ebene):
+    """The entries of `ebene` that are not the check client's own; empty when the folder is absent."""
+    try:
+        return sorted(set(os.listdir(ebene)) - GS_EIGEN)
+    except FileNotFoundError:
+        return []
+
+
+def _gs_sperren(ebene):
+    """Takes the lock of F1 (`<ebene>\\gespraeche.sperre`, a byte lock with `msvcrt.locking`); waits at most `GS_WARTEN` seconds."""
+    global _GS_SPERRE
+    import msvcrt
+    if _GS_SPERRE is not None:
+        return
+    h = open(os.path.join(ebene, GS_SPERRE), "a+b")
+    ende = time.monotonic() + GS_WARTEN
+    while True:
+        try:
+            h.seek(0)
+            msvcrt.locking(h.fileno(), msvcrt.LK_NBLCK, 1)
+            _GS_SPERRE = h
+            return
+        except OSError:
+            if time.monotonic() >= ende:
+                h.close()
+                raise OSError("F1 der Gespraeche: Sperre nach %d s nicht frei" % GS_WARTEN)
+            time.sleep(0.5)
+
+
+def _gs_weg(pfad, marke):
+    """Removes what a former case of the check client left at F1, and only that: F1 goes only while its mark `marke` lies next to it
+    (the check client sets the mark before it moves a folder to F1). An F1 without the mark is not the check client's: it stops with
+    "F1 gehoert nicht dem Pruefclient" and touches nothing. A link or junction goes as itself (its target stays), a folder with all below."""
+    import shutil
+    if not os.path.lexists(pfad):
+        if os.path.lexists(marke):
+            os.unlink(marke)
+        return
+    if not os.path.isfile(marke):
+        raise OSError("F1 der Gespraeche gehoert nicht dem Pruefclient (keine Marke %s): nichts entfernt" % marke)
+    st = os.lstat(pfad)
+    if os.path.islink(pfad) or getattr(st, "st_reparse_tag", 0):
+        try:
+            os.unlink(pfad)
+        except OSError:
+            os.rmdir(pfad)
+    elif os.path.isdir(pfad):
+        _icacls(pfad, "/grant", "%s:(OI)(CI)(F)" % NUTZER, "/T", "/L", "/C", "/Q")
+        shutil.rmtree(pfad)
+    else:
+        os.unlink(pfad)
+    if os.path.lexists(pfad):
+        raise OSError("F1 der Gespraeche: der Rest %s bleibt" % pfad)
+    os.unlink(marke)
+
+
+def gespraeche_nach_f1(wert):
+    """Moves the folder of the conversations that `lauf.gespraeche` names (`wert`, the Unix form of `<base>/gespraeche`) to F1 and returns
+    `(F1 in the form of the start file, lauf.laufkonfig in the form of the start file)`. The folder keeps its access list (the mode of the
+    case, `chmod`); the owner becomes the own account, and the mode 0700 becomes the protected list of the own SID alone, full
+    (0x1F01FF, inherited by (OI)(CI)), as `winsys::eigen_anlegen` makes it for `lauf`. `<base>/gespraeche` becomes a junction to F1.
+    `lauf.json` in the base folder names F1. Without a prepared folder nothing moves; F1 is then absent, as it is before the first
+    conversation. Only in an account without the product: `agent-workbench` with any entry besides F1, the lock and the mark stops the
+    case before anything is touched."""
+    quelle = os.path.abspath(wert)
+    ebene = os.path.join(lokale_appdaten(), "agent-workbench")
+    f1 = os.path.join(ebene, "gespraeche")
+    marke = os.path.join(ebene, GS_MARKE)
+    fremd = _gs_fremd(ebene)
+    if fremd:
+        raise OSError("%s gehoert einem installierten Produkt (%s): der Pruefclient laeuft nur in einem Konto ohne Produkt"
+                      % (ebene, ", ".join(fremd)))
+    os.makedirs(ebene, exist_ok=True)
+    _gs_sperren(ebene)
+    _gs_weg(f1, marke)
+    if os.path.isdir(quelle) and not os.path.islink(quelle):
+        nur_eigen = modus(quelle) == "0700"
+        with open(marke, "w", encoding="utf-8") as h:
+            h.write("F1 der Gespraeche gehoert dem Pruefclient\n")
+        os.rename(quelle, f1)
+        _, sid = eigenes_konto()
+        for a in (["/setowner", "*" + sid],) + ((["/inheritance:r", "/grant:r", "*%s:(OI)(CI)(F)" % sid], ["/remove:g", "*S-1-5-18"])
+                                                 if nur_eigen else ()):
+            r = _icacls(f1, *a)
+            if r.returncode != 0:
+                raise OSError("icacls %s: Exitcode %d, stdout %r, stderr %r" % (f1, r.returncode, r.stdout.strip(), r.stderr.strip()))
+        r = subprocess.run(["cmd", "/c", "mklink", "/J", quelle, f1], capture_output=True, text=True)
+        if r.returncode != 0 or not os.path.isdir(quelle):
+            raise OSError("mklink /J %s: Exitcode %d, stderr %r" % (quelle, r.returncode, r.stderr.strip()))
+    konfig = os.path.join(os.path.dirname(quelle), "lauf.json")
+    with open(konfig, "w", encoding="utf-8") as h:
+        json.dump({"gespraeche": f1}, h)
+    return unix_pfad(f1), unix_pfad(konfig)
+
+
+def systemroot_setzen(start, wert=None):
+    """Contract `dienst` section 21g: under Windows `lauf.env` and `kind.env` name the Windows folder of the system as `SystemRoot`.
+    Every `env` that is an object gets `SystemRoot` from the own environment (`wert` for the self test); a name that is `SystemRoot`
+    in another case goes first, so the file has exactly one. A value of the case is overwritten (decision of 12.12.2026); the red
+    cases stand in the Rust tests of the service. Returns `start`."""
+    for teil in ("lauf", "kind"):
+        t = start.get(teil) if isinstance(start, dict) else None
+        env = t.get("env") if isinstance(t, dict) else None
+        if isinstance(env, dict):
+            for name in [n for n in env if n.lower() == "systemroot"]:
+                del env[name]
+            env["SystemRoot"] = os.environ["SystemRoot"] if wert is None else wert
+    return start
+
+
 def start_fuer_windows(start):
-    """The start file of a case with `lauf.stelle` in the Windows form: the Unix form (`ordner` and `erwartet.uid`) becomes
+    """The start file of a case in the Windows form. `lauf.stelle`: the Unix form (`ordner` and `erwartet.uid`) becomes
     `{"erwartet": {"sid": STELLE_SID}}`, a `nachweis` stays. Any other form of `lauf.stelle` stays as the case wrote it, so a case that
-    wants an invalid key is still invalid. Returns `start`."""
+    wants an invalid key is still invalid. A text `lauf.gespraeche` without `lauf.laufkonfig` goes to F1 (`gespraeche_nach_f1`).
+    `SystemRoot` in `lauf.env` and `kind.env` from the system (`systemroot_setzen`). Returns `start`."""
+    systemroot_setzen(start)
     lauf = start.get("lauf") if isinstance(start, dict) else None
+    gs = lauf.get("gespraeche") if isinstance(lauf, dict) else None
+    if isinstance(gs, str) and gs.startswith("/") and "laufkonfig" not in lauf:
+        lauf["gespraeche"], lauf["laufkonfig"] = gespraeche_nach_f1(gs)
     st = lauf.get("stelle") if isinstance(lauf, dict) else None
     if isinstance(st, dict) and isinstance(st.get("erwartet"), dict) and set(st["erwartet"]) == {"uid"} and "ordner" in st:
         neu = {"erwartet": {"sid": STELLE_SID}}

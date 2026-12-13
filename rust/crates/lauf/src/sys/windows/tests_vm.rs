@@ -171,7 +171,6 @@ fn eingabe<'a>(
         klassen,
         zustand,
         startordner,
-        fortsetzung: false,
     }
 }
 
@@ -986,6 +985,7 @@ fn vm_22_junction_and_short_name_end_the_chain_in_step_5() {
             &eingabe(pfad, "intern", &k, &zustand, w.pfad()),
             SPERR_FRIST,
             &crate::ablauf_win::Orte::nehmen(&sys),
+            || Ok(None),
         )
         .map(|b| b.schluessel)
     };
@@ -1101,6 +1101,166 @@ fn vm_such_mcp_a_regular_file_is_the_program_and_nothing_else() {
         }
         Err(e) => eprintln!("NICHT GEMESSEN: symbolic link ({e})"),
     }
+}
+
+// ---- Step 8: the files of pi ----------------------------------------------------------------------------------------------
+
+/// An app container SID of the form only, the reader of the cases; no profile is made.
+const LESER: &str = "S-1-15-2-1-2-3-4-5-6-7";
+
+/// Step 8, `summe`: the sha256 of a regular file; nothing for a missing path, a folder and a junction. Counter probe: another
+/// content gives another sum.
+#[test]
+fn vm_pi_summe_reads_a_regular_file_and_no_reparse_point() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let w = Wegwerf::neu("summe");
+    let datei = w.pfad().join("wb-gate.js");
+    std::fs::write(&datei, b"huelle").expect("file of the test");
+    assert_eq!(
+        Echt.summe(&datei),
+        Some(formate::kette::sha256_hex(b"huelle"))
+    );
+    std::fs::write(&datei, b"andere").expect("file of the test");
+    assert_eq!(
+        Echt.summe(&datei),
+        Some(formate::kette::sha256_hex(b"andere"))
+    );
+    assert_eq!(Echt.summe(&w.pfad().join("fehlt.js")), None);
+    let ordner = w.ordner("ordner.js");
+    assert_eq!(Echt.summe(&ordner), None);
+    let j = w.pfad().join("verbindung.js");
+    junction(&j, &ordner);
+    assert_eq!(Echt.summe(&j), None);
+}
+
+/// Step 8, `sitzungsordner_anlegen`: new once, then `Besteht`; a junction at the path is `Besteht` and keeps its target; a
+/// session folder below a junction is `Umgelenkt` and is removed again. Counter probe: the folder made is the own folder of
+/// `winsys::eigen_anlegen`.
+#[test]
+fn vm_pi_the_session_folder_is_new_own_and_not_redirected() {
+    use crate::ablauf_win::sitzung::{Anlage, SitzungSystem};
+    let w = Wegwerf::neu("sitzung");
+    let wurzel = w.ordner("sitzungen");
+    let s = wurzel.join("s-1");
+    assert_eq!(Echt.sitzungsordner_anlegen(&s), Anlage::Neu);
+    drop(winsys::eigen_oeffnen(&s, winsys::Art::Ordner, false).expect("own folder"));
+    assert_eq!(Echt.sitzungsordner_anlegen(&s), Anlage::Besteht);
+    let ziel = w.ordner("ziel");
+    let j = wurzel.join("s-2");
+    junction(&j, &ziel);
+    assert_eq!(Echt.sitzungsordner_anlegen(&j), Anlage::Besteht);
+    assert!(ziel.is_dir());
+    let umweg = w.pfad().join("umweg");
+    junction(&umweg, &wurzel);
+    let unten = umweg.join("s-3");
+    assert_eq!(Echt.sitzungsordner_anlegen(&unten), Anlage::Umgelenkt);
+    assert!(std::fs::symlink_metadata(wurzel.join("s-3")).is_err());
+}
+
+/// Step 8, `leser_anlegen`: the folder and a file with the app container as reader carry exactly the list of
+/// `winsys::eigen_anlegen_mit_leser` and the bytes; a second making fails and keeps the first. Counter probe: the same entries
+/// opened with another reader are refused.
+#[test]
+fn vm_pi_the_files_carry_the_container_as_their_only_reader() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let w = Wegwerf::neu("leser");
+    let leser = winsys::Sid::aus_text(LESER).expect("SID of the test");
+    let anderer = winsys::Sid::aus_text("S-1-15-2-7-6-5-4-3-2-1").expect("SID of the test");
+    let konfig = w.pfad().join("konfig");
+    assert!(Echt.leser_anlegen(&konfig, LESER, None));
+    let datei = konfig.join("models.json");
+    assert!(Echt.leser_anlegen(&datei, LESER, Some(b"{}\n")));
+    assert!(!Echt.leser_anlegen(&datei, LESER, Some(b"fremd")));
+    assert_eq!(std::fs::read(&datei).expect("read"), b"{}\n");
+    drop(
+        winsys::eigen_oeffnen_mit_leser(&konfig, winsys::Art::Ordner, false, &leser)
+            .expect("the list of the folder"),
+    );
+    drop(
+        winsys::eigen_oeffnen_mit_leser(&datei, winsys::Art::Datei, true, &leser)
+            .expect("the list of the file"),
+    );
+    for (p, art) in [(&konfig, winsys::Art::Ordner), (&datei, winsys::Art::Datei)] {
+        assert!(
+            winsys::eigen_oeffnen_mit_leser(p, art, false, &anderer).is_err(),
+            "{}",
+            p.display()
+        );
+    }
+    assert!(!Echt.leser_anlegen(&w.pfad().join("x"), "S-1-5-21-1-2-3-1001", None));
+}
+
+/// `entfernen`: a file and an empty folder go; a folder with contents stays; a junction goes and its target keeps its file.
+#[test]
+fn vm_pi_removing_takes_one_entry_and_never_follows_a_junction() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let w = Wegwerf::neu("entfernen");
+    let datei = w.pfad().join("mcp.json");
+    std::fs::write(&datei, b"{}").expect("file of the test");
+    Echt.entfernen(&datei);
+    assert!(std::fs::symlink_metadata(&datei).is_err());
+    let leer = w.ordner("leer");
+    Echt.entfernen(&leer);
+    assert!(std::fs::symlink_metadata(&leer).is_err());
+    let voll = w.ordner("voll");
+    std::fs::write(voll.join("bleibt"), b"x").expect("file of the test");
+    Echt.entfernen(&voll);
+    assert!(voll.join("bleibt").is_file());
+    let j = w.pfad().join("verbindung");
+    junction(&j, &voll);
+    Echt.entfernen(&j);
+    assert!(std::fs::symlink_metadata(&j).is_err());
+    assert!(voll.join("bleibt").is_file());
+}
+
+/// Step 8, the mark of loading of `pi`: only a regular file with exactly the value counts, and it is removed then; a folder,
+/// a junction to a folder with such a file, another content and a missing file are no mark within the deadline, and they
+/// stay.
+#[test]
+fn vm_pi_only_a_regular_file_with_the_value_is_the_mark() {
+    use crate::ablauf_win::uebergabe::StarterSystem;
+    let wert = "0123456789abcdef0123456789abcdef";
+    let kurz = Duration::from_millis(300);
+    let w = Wegwerf::neu("marke");
+    let marke = w.pfad().join(format!("wb-gate-{wert}"));
+    assert!(!Echt.marke_abwarten(&marke, wert, kurz));
+    std::fs::write(&marke, wert).expect("file of the test");
+    assert!(Echt.marke_abwarten(&marke, wert, kurz));
+    assert!(std::fs::symlink_metadata(&marke).is_err());
+    for anders in [format!("{wert}\n"), wert.to_uppercase(), String::new()] {
+        std::fs::write(&marke, &anders).expect("file of the test");
+        assert!(!Echt.marke_abwarten(&marke, wert, kurz), "{anders:?}");
+        assert!(marke.is_file());
+        std::fs::remove_file(&marke).expect("remove the file");
+    }
+    std::fs::create_dir(&marke).expect("folder of the test");
+    assert!(!Echt.marke_abwarten(&marke, wert, kurz));
+    assert!(marke.is_dir());
+    std::fs::remove_dir(&marke).expect("remove the folder");
+    let ziel = w.ordner("ziel");
+    std::fs::write(ziel.join("x"), wert).expect("file of the test");
+    junction(&marke, &ziel);
+    assert!(!Echt.marke_abwarten(&marke, wert, kurz));
+    assert!(ziel.join("x").is_file());
+}
+
+/// Step 8: a mark that comes during the wait counts; the wait ends at once then, not at the deadline.
+#[test]
+fn vm_pi_a_mark_during_the_wait_counts() {
+    use crate::ablauf_win::uebergabe::StarterSystem;
+    let wert = "fedcba9876543210fedcba9876543210";
+    let w = Wegwerf::neu("marke-spaet");
+    let marke = w.pfad().join(format!("wb-gate-{wert}"));
+    let spaeter = marke.clone();
+    let schreiber = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::write(&spaeter, wert).expect("file of the test");
+    });
+    let t0 = Instant::now();
+    assert!(Echt.marke_abwarten(&marke, wert, Duration::from_secs(10)));
+    assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+    schreiber.join().expect("writer of the test");
+    assert!(std::fs::symlink_metadata(&marke).is_err());
 }
 
 /// Step 8, `eintrag_da`: only a missing path is free; a folder, a file and a junction, also one to a missing target, are

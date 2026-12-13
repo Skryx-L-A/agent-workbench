@@ -23,4 +23,11 @@ erster re crates/lauf/src/kind.rs:156:5: replace einthreadig -> bool with false
 # lauf, `bwrap_halten`: it is reached only once a real enclosure profile is built and the real `bwrap` holds the start;
 # no test of the run without the feature can get there, and with the feature pruefbau the mutant does not build. The
 # function exists only in the test build, so it stays here for good (point 25 of contract start, closed 26.11.2026).
-erster re crates/lauf/src/uebergabe.rs:347:5: replace bwrap_halten -> Fehler with Default::default\(\)
+erster re crates/lauf/src/uebergabe.rs:420:5: replace bwrap_halten -> Fehler with Default::default\(\)
+
+# lauf, `mod windows` of the program `einschluss-loeschen` (`src/bin/einschluss_loeschen.rs`): the calls of winsys behind
+# `cfg(windows)` (`Steuer::anfrage` and the nine methods of `LoeschSystem for Echt`). The gate never compiles them, so no
+# test can fail for a change in them; the order they serve is `src/loeschen_win.rs`, which stays in the run. Their mutants run
+# on the Windows test machine (VM case of einschluss-loeschen).
+# treffer: 24 the 24 mutants of the ten functions of mod windows, measured with cargo mutants --list -p lauf
+gleichwertig re ^crates/lauf/src/bin/einschluss_loeschen.rs:[0-9]+:[0-9]+: replace windows::

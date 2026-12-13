@@ -818,6 +818,11 @@ fn fall_umgebung(welt: &Welt, args: &[String]) -> Urteil {
             ("NODE_EXTRA_CA_CERTS", "/x.pem"),
             ("HTTPS_PROXY", "http://127.0.0.1:1"),
             ("GIT_CONFIG_COUNT", "1"),
+            // the variables that move the configuration of pi and opencode away from the bindings of the enclosure
+            ("PI_CODING_AGENT_DIR", "/srv/fremd/agent"),
+            ("OPENCODE_CONFIG", "/srv/fremd/opencode.json"),
+            ("OPENCODE_CONFIG_DIR", "/srv/fremd"),
+            ("OPENCODE_TEST_MANAGED_CONFIG_DIR", "/srv/fremd"),
         ],
     );
     // PWD is set by bwrap itself; the five variables are the profile's

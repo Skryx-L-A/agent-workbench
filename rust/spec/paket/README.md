@@ -164,6 +164,40 @@ Zwei Programme des deb sind **statisch gelinkt** (`-C target-feature=+crt-static
 | `usr/lib/werkbank/werkbank-einschluss` | `bin:einschluss:werkbank-einschluss` |
 | `usr/lib/werkbank/einschluss-weiter` | `bin:einschluss:einschluss-weiter` |
 
+**such-mcp statisch (Nachtrag 10.12.2026; Entscheid des Orchestrators, 10.12.2026, R1 (a)).** Auch `usr/lib/werkbank/such-mcp` (Quelle
+`bin:such-mcp:such-mcp`) ist statisch gelinkt und steht in `referenz.STATISCH`. Grund: such-mcp läuft im Einschluss und startet mit der
+Umgebung des Agenten; ein dynamisch gelinktes Programm lädt eine Bibliothek aus `LD_PRELOAD`, `LD_LIBRARY_PATH` und Verwandten vor
+`main`, ein statisches hat keinen Lader. Der Code von such-mcp ändert sich nicht; `paket.sh` baut es über `bau.py statisch` im zweiten
+Aufruf mit `+crt-static` (Ausgabe gemessen: `-p einschluss --bin einschluss-weiter -p einschluss --bin werkbank-einschluss -p such-mcp
+--bin such-mcp`), und Schritt 4 prüft den ELF-Kopf wie bei den anderen. Fälle `statisch-gueltig-mit-such-mcp`, `statisch-such-mcp-dynamisch`
+und `statisch-such-mcp-mit-needed`; Bau-Test `test_such_mcp_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht`.
+Gemessen auf einem Linux-Rechner (x86_64) am 10.12.2026 (Kernel 7.2.5, `cargo build --release --locked`): Der dynamische Bau hat
+`PT_INTERP` und `DT_NEEDED` (`libgcc_s.so.1`, `libc.so.6`), der statische ist `static-pie` ohne beides; `bau.py elf_befund` mit
+`statisch_code` ergibt `programm_nicht_statisch` für den dynamischen und nichts für den statischen. Eine Marken-Bibliothek in
+`LD_PRELOAD`, deren Konstruktor eine Datei schreibt, lädt der dynamische Bau (Datei da) und der statische nicht (Datei fehlt);
+Gegenprobe der Marke: `/bin/true` lädt sie. Nur das Prüfprogramm bekommt die Variable (`bash -c 'export …; exec …'`), sonst lädt ein
+dynamisches `timeout` sie selbst.
+
+| Ziel | Quelle |
+|---|---|
+| `usr/lib/werkbank/such-mcp` | `bin:such-mcp:such-mcp` |
+
+**werkbank-gate statisch (Nachtrag 10.12.2026; Entscheid des Orchestrators, 10.12.2026).** Auch `usr/lib/werkbank/werkbank-gate`
+(Quelle `bin:gate:wb-gate`) ist statisch gelinkt und steht in `referenz.STATISCH`. Grund: Das Gate läuft als Hook des Agenten (Policy von
+copilot, Hüllen von pi und opencode) mit dessen Umgebung; ein dynamisch gelinktes Programm lädt eine Bibliothek aus `LD_PRELOAD` vor `main`.
+Der Block `env` der Policy-Vorlage leert diese Variablen für copilot (Vertrag `gate`, Abschnitt 10); der statische Bau gilt auch ohne ihn.
+Das Crate `gate` hängt nur von `serde`, `serde_json` und `frist` ab. `bau.py statisch` gibt jetzt zusätzlich `-p gate --bin wb-gate` aus
+(gemessen am Mac). Gemessen auf einem Linux-Rechner (x86_64) am 11.12.2026 (Kernel 7.2.5, `cargo build --release --locked`, statisch
+mit `+crt-static` und der Liste aus `bau.py statisch`): Der dynamische Bau von `wb-gate` hat `PT_INTERP` und `DT_NEEDED` (`libgcc_s.so.1`,
+`libc.so.6`), der statische ist `static-pie` ohne beides; `bau.py elf_befund` ergibt `programm_nicht_statisch` für den dynamischen und
+nichts für den statischen. Die Marken-Bibliothek in `LD_PRELOAD` lädt der dynamische Bau, der statische nicht; `/bin/true` lädt sie.
+Fälle `statisch-gueltig-mit-gate`, `statisch-gate-dynamisch` und `statisch-gate-mit-needed`; Bau-Test
+`test_gate_dynamisch_stoppt_den_bau_statisch_aus_dem_statischen_ordner_besteht`.
+
+| Ziel | Quelle |
+|---|---|
+| `usr/lib/werkbank/werkbank-gate` | `bin:gate:wb-gate` |
+
 `usr/bin/werkbank-ordnermarke` (Nachtrag 1, Entscheidung zu Vertrag 1 OPEN 13; Quelle `bin:lauf:werkbank-ordnermarke`, `root`, 0755, dynamisch) steht in der Positivliste. Es ist **Pflichtdatei des Manifests** (Entscheidung des Paketeigners 21.11.2026; Quelle im Baum seit dem Merge): ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`. Fehlt die Quelle trotzdem, endet der Bau ohne `--geruest` mit `paket.quelle_fehlt`.
 
 `usr/bin/werkbank-ca-zulassung` (Shell-Skript, `root`, 0755; Quelle `datei:paket/ubuntu-26.04-x64/werkbank-ca-zulassung`) ist ebenfalls **Pflichtdatei des Manifests** (Projektentscheid, 21.11.2026, Nachtrag 1 Punkt 3): Ohne ihn hat der Admin den zweiten Weg zur Zulassung der CA nicht, und die Meldungen des Pakets verweisen auf ihn. Ein Manifest ohne die Datei oder mit anderer `art` als `programm` endet mit `paket.pflichtdatei_fehlt`; `werkbank-pruefen` prüft sie mit (Pflichtdateien des Manifests: jetzt 31 statt 30 für Ubuntu; seit dem Nachtrag Halter 33 mit `werkbank-halter` und `wb-halter.service`). Fälle `manifest-pflichtdatei-linux-ca-zulassung` und `…-andere-art`.
@@ -840,6 +874,79 @@ scheitert, genannt, rc 0“ (`neustart-gescheitert-start-scheitert`) und die Not
 Admin-Felder (gleiche VM): Mit `lauf.groesse` `[150, 45]` und `port` `8765` (mit `json.dumps(indent=1)` geschrieben) und von Hand geändertem `deflate` bleiben nach `dpkg -i` des neuen deb und `dpkg-reconfigure` beide Werte, `deflate` ist wieder `true`, die Dateien `root:root` 0644; die Brücke schreibt nach dem Start den Port `8765` in `port_datei`. Ungültige Werte (`[10, 40]`, `70000`) ergeben die Vorgabe und je eine der festen Journalzeilen. Gegenprobe: `dpkg -i` des deb mit dem `postinst` des Stands vom 21.11.2026 setzt beide Werte auf `[120, 40]` und `0` zurück. Doppelter Schlüssel `ca_zulassung`: `werkbank-pruefen` zeigt `pruef.hinweis_ca_doppelt`.
 
 Fälle `laufkonfig-*` (Form `laufkonfig`, Referenz `laufkonfig`; neu am 21.11.: `prefix-local`, `prefix-npm-global`, `paket-mit-scope`, `node-unter-lokal-bin`, `ordner-genestet-bin` und die acht Fälle `verboten-*`, deren Feld `pruefer_verboten` die Antwort des Prüfmodus nennt (erwartet: das Harness fehlt in der Datei, Feld `abgelehnt_datei` mit dem Inhalt der Zustandsdatei und `journal` mit den festen Zeilen; vor dem Folgeschritt „weich auslassen“ war die Erwartung `postinst_code` 19 ohne Datei); der Rust-Test `tests/programmordner_faelle.rs` hält die echte Regel an diese Liste und prüft, dass jeder erwartete Programmordner sie besteht; geänderte Erwartung von `pi-nvm`, `beide-harness`, `ordner-genestet`: statt des Präfixes die Paketwurzel und der bin-Ordner von node): ohne Harness, pi unter nvm, Copilot unter `/usr/local`, beide, einzelnes Programm unter `/opt`, verschachtelte Ordner, anderer Nutzer, längster Nutzername mit größter uid, drei Fälle der Zulassung, kein Nutzer, Heimordner mit Leerzeichen, relativer Heimordner, Harnesspfad mit Anführungszeichen. Fälle `entfernen-lauf-json-bleibt`, `entfernen-etc-ordner-bleibt` und `entfernen-laufzeitordner-bleibt` belegen, dass `purge` nichts davon zurücklässt.
+
+### Mindestfassung von Node (Nachtrag 10.12.2026; Entscheid des Orchestrators, 10.12.2026)
+
+Das Paket liefert unter Linux keine Node (Z3); pi läuft auf der Node der Firma, copilot auf der Laufzeit seines Herstellers (Grenzen PG-2 und
+PG-3 der Anleitung für die IT). Damit eine bekannte unsichere Node auffällt, nennt eine Datei des Pakets die Mindestfassung je Linie.
+
+**Datei.** Quelle `rust/paket/ubuntu-26.04-x64/node-mindest.txt`, im Paket `/usr/share/werkbank/node-mindest.txt` (`root:root` 0644; Zeile
+`daten usr/share/werkbank/node-mindest.txt datei:paket/ubuntu-26.04-x64/node-mindest.txt` der Positivliste). Die Werte stehen nur dort, nie
+im Code; ein Update des Pakets hebt sie an, ohne dass ein Programm neu gebaut wird. Form, ASCII, Zeilenende LF:
+
+- Eine Zeile `<linie> <mindestfassung>`, ein Leerzeichen dazwischen. `<linie>` ist die Hauptversion, `<mindestfassung>` ist
+  `<linie>.<minor>.<patch>`. Jede Zahl ohne führende Null, höchstens vier Ziffern. Jede Linie höchstens einmal.
+- Zeilen mit `#` vorn und Leerzeilen zählen nicht. Ein Kommentar hinter einem Wert ist ein Formfehler.
+- Jede andere Zeile, ein CR, eine Linie, die nicht zur Hauptversion der Mindestfassung passt, oder eine doppelte Linie machen die
+  **ganze Datei** ungültig; es gibt keine teilweise gelesene Liste. Eine Datei ohne Eintrag ist gültig, dann ist jede Linie unbekannt.
+- Linien ohne Eintrag sind „unbekannt“: Das Paket rät keine Mindestfassung.
+
+Stand 10.12.2026 (Quelle `https://nodejs.org/dist/index.json`, gelesen am 10.12.2026; die drei Fassungen mit `"security": true` und dem
+Datum 2026-12-07):
+
+| Linie | Mindestfassung |
+|---|---|
+| 22 | 22.24.0 |
+| 24 | 24.24.0 |
+| 26 | 26.15.0 |
+
+**postinst (Schritt 2a, Ende; Block `# --- node-mindest begin/end`).** Nach `lauf.json` prüft `postinst` die bei der Suche gefundene Node von pi
+(`LK_PI_NODE`, Abschnitt „lauf.json“). Es sperrt nie: Jeder Weg endet mit 0, jede Zeile geht ins Journal und auf Standardfehler.
+
+| Lage | Zeile |
+|---|---|
+| kein pi gefunden | keine; die Datei wird nicht gelesen |
+| Datei fehlt oder ist ungültig | `werkbank: Warnung: Mindestfassungen von Node nicht lesbar, Node von pi nicht geprueft` |
+| Fassung nicht ermittelt | `werkbank: Fassung der Node von pi nicht ermittelt` (keine Warnung) |
+| Linie ohne Eintrag | `werkbank: Node <a>.<b>.<c> von pi: Linie <a> unbekannt, keine Mindestfassung` |
+| unter der Mindestfassung | `werkbank: Warnung: Node <a>.<b>.<c> von pi liegt unter der Mindestfassung <a>.<m>.<n> der Linie <a>; bitte Node aktualisieren` |
+| gleich oder darüber | keine |
+
+**`postinst` führt keine Node aus** (Entscheid des Orchestrators, 10.12.2026), weder als root noch als Nutzer über `setpriv`: Ein
+Wartungsskript als root startete sonst ein Programm aus einem Ort, den der Nutzer schreiben kann; ein Fehler beim Abgeben der Rechte wäre
+ein Rechteaufstieg, und die Prüfung ist nur eine Warnung. Die Fassung kommt aus Dateien, in dieser Reihenfolge; die erste, die eine Fassung
+`<a>.<b>.<c>` (Zahlen wie oben) ergibt, gilt:
+
+1. **Kopfdatei** `<prefix>/include/node/node_version.h`, `<prefix>` der Ordner über `bin` der Node. Gelesen nur, wenn ihr echter Pfad
+   (`readlink -f`) genau dieser Pfad ist (kein Verweis auf keiner Stufe), sie eine echte Datei ist (keine FIFO), sie und jeder Ordner darüber
+   bis `/` root gehören und für Gruppe und andere nicht schreibbar sind (`ls -ldn`) und sie höchstens 65536 Byte hat. Sonst könnte ein
+   Prozess des Nutzers, etwa ein Agent während `apt upgrade`, die Datei zwischen Prüfung und Lesen gegen eine FIFO tauschen, und `postinst`
+   hinge als root mit der Sperre von dpkg. Unter einem Prefix des Nutzers (nvm, mise) zählt darum nur der Versionsordner. Gelesen werden die Zeilen
+   `#define NODE_MAJOR_VERSION`, `NODE_MINOR_VERSION`, `NODE_PATCH_VERSION` und `NODE_VERSION_IS_RELEASE`; nur mit `IS_RELEASE 1` zählt die
+   Datei (eine Vorabfassung zählt nicht).
+2. **Versionsordner** von nvm (`…/versions/node/v<a>.<b>.<c>/bin/node`) oder mise (`…/installs/node/<a>.<b>.<c>/bin/node`); `v27.0.0-rc.1`
+   hat keine Form und zählt nicht.
+3. **Paket**: nur für `/usr/bin/node` die Fassung des Pakets `nodejs` (`dpkg-query -W -f=${Version} nodejs`), ohne Epoche (`1:`) und ohne
+   Zusatz ab dem ersten Zeichen, das weder Ziffer noch Punkt ist (`22.22.1+dfsg-1ubuntu2` ergibt `22.22.1`).
+
+Ergibt keine Quelle eine Fassung, schreibt `postinst` die Zeile „nicht ermittelt“ ohne Warnung. Verglichen wird als Zahl (`26.9.0` liegt unter
+`26.15.0`). Die verlässliche Prüfung soll der Start von pi machen, der ohnehin als Nutzer mit dieser Node läuft (OPEN 58). Die Node von copilot prüft
+`postinst` nicht (PG-2; die Suche schreibt einem eigenständigen copilot sonst eine fremde Node zu).
+
+**Start von pi (offen, OPEN 58, Empfänger `lauf`).** Vorgesehen: Der Start von pi liest dieselbe Datei in derselben Form und warnt im
+Lauf-Log; die Stelle beschreibt der Vertrag des Laufs. Eine zweite Liste gibt es nicht. Heute liest der Start von pi die Datei nicht; es
+warnt nur `postinst`.
+
+Fälle `nodemindest-*` (Form `nodemindest`, Referenz `referenz.node_mindest_zeilen` mit `referenz.node_fassung`; die erwarteten Zeilen
+ausgeschrieben in `bau-faelle.py`): darunter, gleich, darüber, unbekannte Linie, Datei fehlt, leer, sieben kaputte Formen und eine kaputte
+Datei bei guter Node, kein pi; zur Herkunft der Fassung Kopfdatei, Kopfdatei vor Ordner, Kopfdatei als Verweis (mit und ohne Ordner),
+zu groß, Vorabfassung, nicht root gehörend (mit und ohne Ordner), für andere schreibbarer Ordner, für die Gruppe schreibbarer Prefix, FIFO,
+mise, Ordner einer Vorabfassung, apt, apt mit Epoche, ohne Paket `nodejs`, `dpkg` nur für `/usr/bin/node`.
+`test_bau.py`, Klasse `NodeMindest`, führt den Block von `postinst` in einem nachgebauten Baum gegen jeden Fall aus (Journal und
+Standardfehler; `dpkg-query` als Stellvertreter, der seine Aufrufe zählt; die Node darin gäbe beim Start eine falsche Fassung aus und läuft
+nie). Gegenproben machen je einen Fall rot: ein Vergleich als Text, eine Warnung statt der Zeile „unbekannt“, ein Abbruch bei kaputter
+Datei, eine Kopfdatei über einen Verweis, ohne Größengrenze oder als Vorabfassung, der Ordner vor der Kopfdatei und `dpkg` für jede Node.
+Ein Test hält fest, dass der Block weder `--version` noch `setpriv`, `timeout`, `exec` oder `exit` enthält.
 
 ### Zulassung der CA (Nachtrag 21.11.2026, Projektentscheid)
 
@@ -1658,6 +1765,8 @@ Quelle ist die Liste der bekannten Grenzen im Plan des Pilots; kommt dort eine Z
 | Nr. | Grenze im Pilot | Schließt |
 |---|---|---|
 | PG-1 | Sperrliste, Identitäten und verbotene Trailer sind im Pilot für jedes Konto lesbar; die Trennung kommt mit dem Freigabe-Anker. | Der Freigabe-Anker prüft diese Listen in einem eigenen Dienst; Agenten bekommen dann nur das Urteil, nie die Werte. |
+| PG-2 | copilot läuft auf der Laufzeit seines Herstellers (Nachtrag 10.12.2026, Entscheid des Orchestrators). Das Paket liefert sie nicht, prüft ihre Fassung nicht und hebt sie nicht an; Sicherheitsupdates kommen mit den Updates von copilot. | Nichts im Pilot; die Firma hält copilot aktuell. |
+| PG-3 | pi läuft unter Linux auf der Node der Firma (Nachtrag 10.12.2026, Entscheid des Orchestrators; Z3: das Paket liefert keine Node). Liegt sie unter der Mindestfassung ihrer Linie, warnt `postinst` (der Start von pi erst mit OPEN 58); es sperrt nicht (Abschnitt „Mindestfassung von Node“). | Die Firma spielt die Sicherheitsupdates von Node ein; ein Update des Pakets hebt die Mindestfassungen an. |
 
 ### Ebene `firma` (Nachtrag; Entscheid des Orchestrators, 03.12.2026)
 
@@ -2021,8 +2130,8 @@ Orte nach A73 (Annahme, bis die Bausteine sie bestätigen):
 | Ort | Inhalt | Schreiben dürfen |
 |---|---|---|
 | `%ProgramFiles%\agent-workbench\` | Programme, `manifest.json`, `lizenzen\` | nur Administratoren und SYSTEM; normale Nutzer lesen und führen aus. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3). alt: `%ProgramFiles%\Werkbank\` |
-| `%ProgramData%\agent-workbench\admin\` | Firmenvorgabe `firmenvorgabe.json`, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; Vertrag `regelebenen` nachgezogen). alt: `%ProgramData%\Werkbank\admin\`. Die Datei der Firmenvorgabe darin heißt `firmenvorgabe.json` wie unter Linux (Entscheid des Orchestrators, 03.12.2026). Sie ist auch der Ort der Ebene `firma` von `regelebenen` (OPEN 1; Entscheid des Orchestrators, 03.12.2026), wie unter Linux (Teil A3, „Ebene `firma`“): eine Datei, keine zweite. Die IT legt sie mit einer geschützten Liste ab, mit den Befehlen aus `regelebenen`, Abschnitt 15.12.4 (Windows); Besitzer sind Administratoren oder SYSTEM (Entscheid des Orchestrators, 03.12.2026). Grund: eine Regel für alle Dateien der Ebene; eine falsche Ablage sperrt nur die Werte der Firma. Trägt die Datei nur geerbte Einträge, ist sie `firmenvorgabe.datei_unsicher`, und die Werte der Firma gelten nicht (fail closed). alt: „Liste wie `admin\` (Teil B3, `ADMIN_SDDL`; die Einträge erben sie), Besitzer ist, wer sie anlegt (OPEN 45).“ Einen Schreibhelfer gibt es dort nicht (regelebenen OPEN 26); nur Administratoren und SYSTEM schreiben. Die Besitzerregel für `admin\` und `lauf\<SID>\` bleibt offen (OPEN 45) |
-| `%ProgramData%\agent-workbench\lauf\<SID>\` | je Person (`<SID>` die SID der Person) `lauf.json`, `einschluss.json` und `vorgabe.json` von „Lauf starten“; je Person, damit keine Person die Projektwurzeln einer anderen liest | nur die MSI oder ein Werkzeug der Administratoren schreibt, nie ein Agent; `lauf` liest mit `verwaltet_oeffnen` (Leser: die eigene SID). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Lauf starten unter Windows, F1); ein Name unter Windows (Teil A2 Punkt 3). Wer die Dateien je Person anlegt, ist offen (OPEN 40) |
+| `%ProgramData%\agent-workbench\admin\` | Firmenvorgabe `firmenvorgabe.json`, darin die Einstellungsdatei nach Vertrag 2 | nur Administratoren und SYSTEM; normale Nutzer lesen. Ein Name unter Windows (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3; Vertrag `regelebenen` nachgezogen). alt: `%ProgramData%\Werkbank\admin\`. Die Datei der Firmenvorgabe darin heißt `firmenvorgabe.json` wie unter Linux (Entscheid des Orchestrators, 03.12.2026). Sie ist auch der Ort der Ebene `firma` von `regelebenen` (OPEN 1; Entscheid des Orchestrators, 03.12.2026), wie unter Linux (Teil A3, „Ebene `firma`“): eine Datei, keine zweite. Die IT legt sie mit einer geschützten Liste ab, mit den Befehlen aus `regelebenen`, Abschnitt 15.12.4 (Windows); Besitzer sind Administratoren oder SYSTEM (Entscheid des Orchestrators, 03.12.2026). Grund: eine Regel für alle Dateien der Ebene; eine falsche Ablage sperrt nur die Werte der Firma. Trägt die Datei nur geerbte Einträge, ist sie `firmenvorgabe.datei_unsicher`, und die Werte der Firma gelten nicht (fail closed). alt: „Liste wie `admin\` (Teil B3, `ADMIN_SDDL`; die Einträge erben sie), Besitzer ist, wer sie anlegt (OPEN 45).“ Einen Schreibhelfer gibt es dort nicht (regelebenen OPEN 26); nur Administratoren und SYSTEM schreiben. Die Besitzerregel für `admin\` und `lauf\<SID>\` bleibt offen (OPEN 45). **`harness.json`** (Entscheid des Orchestrators, 11.12.2026): die Harness eines Rechners für `wb laufordner anlegen` (Abschnitt „Laufordner einer Person“, Schritt 6d), Form `{"fassung":1,"harness":{"<name>":"<programm>",…},"programmordner":["<ordner>",…]}`; dieselbe Regel wie `firmenvorgabe.json`: geschützte Liste, Besitzer Administratoren oder SYSTEM, die Befehle von `regelebenen` 15.12.4; trägt sie nur geerbte Einträge, gilt sie als unsicher (fail closed). Sie schreibt ein Administrator von Hand; ein Schreibbefehl gehört nicht zu diesem Nachtrag |
+| `%ProgramData%\agent-workbench\lauf\<SID>\` | je Person (`<SID>` die SID der Person) `lauf.json`, `einschluss.json` und `vorgabe.json` von „Lauf starten“; je Person, damit keine Person die Projektwurzeln einer anderen liest | nur die MSI oder ein Werkzeug der Administratoren schreibt, nie ein Agent; `lauf` liest mit `verwaltet_oeffnen` (Leser: die eigene SID). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Lauf starten unter Windows, F1); ein Name unter Windows (Teil A2 Punkt 3). Die Dateien je Person schreibt `wb laufordner anlegen <konto> --projektwurzel <pfad>` aus den Vorlagen der MSI (Abschnitt „Laufordner einer Person“, Schritt 6; Entscheid des Orchestrators, 11.12.2026; OPEN 40 damit geschlossen). alt: „Wer die Dateien je Person anlegt, ist offen (OPEN 40)“ |
 | `%ProgramData%\agent-workbench\halter\` | Ordner des Halters (A116): `halter.json`, `geheim\`, `protokoll\` (Halter-Vertrag, Abschnitt 2.2a) | nach Halter-Vertrag 2.2a: `halter.json` schreiben nur Administratoren, lesen das Dienstkonto `NT SERVICE\wb-halter`; `geheim\` gehört dem Dienstkonto; die Ebene `%ProgramData%\agent-workbench` gehört den Administratoren oder SYSTEM. Die SDDL setzt der MSI-Bau (Teil B des Paketschritts). Herkunft: Entscheid des Orchestrators, 01.12.2026 (Halter-Vertrag, OPEN 28). alt: `%ProgramData%\Werkbank\halter\`, „nur `NT SERVICE\wb-halter`, lesen nur dieses Konto und SYSTEM“ |
 | `%LOCALAPPDATA%\agent-workbench\` | Nutzerdaten im Profil, darin `anmelden\` mit den Wegwerf-Heimen von `werkbank-anmelden` (Vertrag `anmelden`, Abschnitt 3d) | der Nutzer. Entscheid des Orchestrators, 01.12.2026 (Vertrag `anmelden`, OPEN 12 f): passend zu `%ProgramData%\agent-workbench\` des Halters. alt: `%LOCALAPPDATA%\Werkbank\` |
 | `%ProgramData%\agent-workbench\protokoll\<SID>\` | je Person (`<SID>` die SID der Person) der Ordner der Kette des Kern-Dienstes: `lauf.protokoll` der Startdatei des Dienstes (siehe unten, „Protokoll des Kern-Dienstes unter Windows“); darin liegen `vorgabe-<JJJJ-MM>.jsonl` und `vorgabe.anker.jsonl`. Der Ordner `protokoll\` darüber liegt neben `lauf\` | Besitzer `BUILTIN\Administrators`, geschützte Liste ohne Vererbung von oben: Administratoren und `SYSTEM` voll (`(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)`), die Person `ändern` ohne `WRITE_DAC` und `WRITE_OWNER` (Maske `0x1301bf`, `(A;OICI;0x1301bf;;;<SID>)`) und, als vierter Eintrag, der Dienst `NT SERVICE\wb-modellweg` mit derselben Maske (`(A;OICI;0x1301bf;;;<Dienst-SID>)`, siehe unten); die Dateien darin erben dieselbe Liste. alt: „drei Einträge: Administratoren, `SYSTEM`, die Person“. Die Person schreibt Zeilen, ändert aber die Liste nicht; die Administratoren (die Firma) lesen die Protokolle. Anlegen: `wb laufordner anlegen <konto>` (Abschnitt unten), nie ein Agent und nie der Dienst. Projektentscheid, 05.12.2026. alt: „`%LOCALAPPDATA%\agent-workbench\protokoll\`, nur die Person und `SYSTEM` voll, geschützte Liste; Vorschlag (Auftrag des Orchestrators, 05.12.2026)“ |
@@ -2109,6 +2218,12 @@ macOS kennt kein `apt purge`. Das Paket bringt `/Library/Werkbank/bin/werkbank-e
 | AM-5 | gebautes pkg (jeder Mac) | `pkgutil --expand-full`; Dateimenge mit Manifest und Positivliste vergleichen | Zähler abweichender Dateien: 0 |
 
 Der Mac für die Messung ist offen; das Projekt legt ihn fest. Der Vertrag startet nichts.
+
+### Offen vor der macOS-Fassung
+
+1. Unter macOS startet ein Produktprogramm Kinder nur aus einem Thread, oder es schließt im `pre_exec` alle Deskriptoren über 2
+   (Entscheid des Orchestrators, 10.12.2026; derselbe Satz kommt mit dem Zweig der Werkzeug-Zelle in den Vertrag `gate`, Abschnitt 13a.8).
+2. `fenster`, `akzent.rs:38` (eframe und AppKit): nicht geprüft, offen.
 
 ## Gemeinsam: Manifest, Lieferumfang und Stückliste
 
@@ -2254,6 +2369,14 @@ das die Tabelle nicht nennt, hat das Ziel `x86_64-pc-windows-msvc`; nie umgekehr
   auch mit `--geruest`. Nennt die Tabelle ein anderes
   Ziel, endet der Befehl mit 65 und `paket.ziel_unbekannt`; ist sie nicht lesbar, mit 70 und `paket.ziel_unbekannt`.
 - **`bau.py crt` und der MSI-Bau** (Schritt 7). Abschnitt „Kreuzbau für msvc und C-Laufzeit“, Absatz „Regeln für die gnu-Datei“.
+- **Statische Importe der Stufe** (`bau.py statische-importe`, nach Schritt 6, vor `wxs`; Entscheid des Orchestrators, 12.12.2026).
+  Der Befehl ruft Teil (b) von `rust/crates/dllsuche/tests/statische_importe.rs` mit `WB_WINDOWS_BIN=<stufe>` und `--ignored` auf: die
+  Importtabellen (normal und verzögert) jedes Programms der Zeilen `.exe` der Positivliste, unter `bin\` und `lib\`, gegen die geschlossene
+  Liste des Crates `dllsuche`. Er schreibt genau eine Zeile `statische_importe_rc=<rc> programme=<n> soll=<s>` auf stdout; `n` ist die Zahl
+  der festen Zeile `statische_importe|programme=<n>` des Tests (`-`, wenn sie fehlt oder doppelt ist), `s` die Zahl der Zeilen `.exe` der
+  Positivliste. Grün (0) nur, wenn der Test grün ist, die feste Zeile genau einmal steht und `n` gleich `s` und größer als 0 ist; sonst 65
+  (`paket.importe_rot`, `paket.importe_zeile_fehlt`, `paket.importe_zeile_doppelt`, `paket.importe_zahl`), ohne Stufenordner 66
+  (`paket.importe_stufe_fehlt`). Rot hält die Auslieferung an: ohne 0 entstehen weder `wxs` noch MSI. Eine leere oder halbe Stufe ist nie grün.
 
 `bau.py` lädt die Tabelle aus der Datei neben sich (`LESER_DATEI`) und erst dann, wenn es ein Ziel braucht; `fremd` und `lieferliste`
 laufen ohne sie. Tests: `rust/paket/test_bau.py`, Klassen `Kreuzbau` (Graph je Ziel, `--programme`, die echte Liste), `CrtZielJeProgramm`
@@ -2337,7 +2460,9 @@ Namen. Ein Argument, das kein Unicode ist, gilt als falscher Aufruf.
 | `wb.system` | 70 | `Ein Aufruf des Systems scheiterte.` |
 | `wb.stueckliste_fehlt` | 66 | `Die Stueckliste des Pakets fehlt oder ist nicht lesbar.` (auch über 4 MiB) |
 | `wb.stueckliste_form` | 65 | `Die Stueckliste des Pakets hat eine falsche Form.` |
-| `wb.laufordner_angelegt` | 0 | `Der Laufordner der Person ist angelegt.` (stdout) |
+| `wb.laufordner_angelegt` | 0 | `Der Laufordner der Person ist angelegt.` (stdout), danach je Elternordner von Schritt 7 `wb.elternordner_gesetzt: <pfad>` oder `wb.elternordner_bestand: <pfad>` |
+| `wb.eltern_gesperrt` | 69 | `Das Konto darf die Liste eines Elternordners einer Projektwurzel nicht aendern; kein Eintrag ist geaendert, die Laufdateien sind angelegt.` (Schritt 7, Fehler 5) |
+| `wb.eltern_ordner` | 69 | `Ein Elternordner einer Projektwurzel fehlt, ist umgelenkt oder kein Ordner; kein Eintrag ist geaendert, die Laufdateien sind angelegt.` (Schritt 7) |
 
 **`wb lizenzen`.** Die Datei hat die Form, die `rust/paket/bau.py` (`sbom_schreiben`) schreibt: jede Komponente mit `name`, `version`,
 genau einer Lizenz mit `expression` und `purl` gleich `pkg:cargo/<name>@<version>`; die Herkunft ist dann `crates.io`. Ein doppelter
@@ -2414,6 +2539,101 @@ fester Reihenfolge, jeder endet bei einem Fehler mit seinem Code:
    wird der Protokollordner trotzdem angelegt (eine Person, deren Laufordner älter ist, bekommt ihn mit dem nächsten Aufruf);
    `wb.laufordner_besteht` (73) gilt nur, wenn beide bestehen. Ein bestehender Protokollordner wird geprüft, nie überschrieben: `winsys::protokoll_oeffnen` prüft Besitzer `BA` und genau die vier
    Einträge in dieser Reihenfolge (alt: „drei“); stimmt die Liste, gilt der Ordner als bestehend (`wb.laufordner_besteht`, wenn auch der Laufordner besteht), sonst endet der Befehl mit `wb.protokollordner` (69); ein umgelenkter Ordner ergibt `wb.paketordner_unsicher`, ein anderes Volume `wb.ort_fremd`. alt: „Ein bestehender Protokollordner wird hier nicht geprüft; die Prüfung gehört zum Dienst, der ihn verwendet.“ Die Dateien der Kette (`vorgabe-<JJJJ-MM>.jsonl`, `vorgabe.anker.jsonl`) legt `wb` nicht an: Der Dienst legt sie mit `winsys::protokoll_datei_anlegen` und öffnet sie mit `winsys::protokoll_datei_oeffnen` (Zugriff `Anhaengen` für die Monatsdatei, `Lesen` für frühere Monate, `Sperre` für die Ankerdatei, die auch die Sperre der Quelle ist); jede Datei erbt die vier Einträge des Ordners, hat genau einen Link und gehört der Person, dem Dienst, den Administratoren oder `SYSTEM`; ein Verstoß ergibt dort `Fehler::Fremd`, `Offen` oder `Umgelenkt`. Schritt 5b alt: „Der Befehl legt nur den Laufordner an.“
+
+6. **Die drei Laufdateien (Nachtrag 11.12.2026, Entscheide des Orchestrators, 11.12.2026; OPEN 40 geschlossen).** Der Aufruf ist
+   `wb laufordner anlegen <konto> --projektwurzel <pfad> [--projektwurzel <pfad> …] [--ca-zulassung zugelassen|offen|abgelehnt]`.
+   Die Optionen stehen nach dem Konto, je mit ihrem Wert. Ohne `--projektwurzel` endet der Befehl vor Schritt 2 mit
+   `wb.projektwurzel_fehlt` (64) und legt nichts an. Eine Projektwurzel ohne die Form von `winsys::windows_pfad`, eine doppelte (Vergleich
+   nach Kleinschreibung) oder mehr als 16 ergeben `wb.projektwurzel_form` (64); eine unbekannte Option, eine Option ohne Wert, ein zweites
+   `--ca-zulassung` oder ein anderer Wert ergeben `wb.aufruf` (64). Alles das wird vor Schritt 2 geprüft. alt: `wb laufordner anlegen
+   <konto>` ohne Optionen legte nur die beiden Ordner an und endete mit 0.
+   Nach Schritt 5b, im selben erhöhten Lauf, in dieser Reihenfolge; jeder Schritt endet bei einem Fehler mit seinem Code, und jeder Fehler
+   vor 6f lässt keine Datei zurück:
+   - 6a. Das Profil der Person über `winsys::profil_von(SID)` (`ProfileImagePath` unter `ProfileList`, ohne Umgebung). Ohne Eintrag (die
+     Person hat sich nie angemeldet) `wb.profil_fehlt` (69); ein Profilordner anderer Form, umgelenkt, fehlend oder kein Ordner
+     `wb.ort_fremd`. alt (bis zum Merge von `profil_von`, 11.12.2026): `wb.baustein_fehlt` `(profil)` (69). Die Daten der Person liegen unter `<Profil>\AppData\Local\agent-workbench` (Vertrag `start`,
+     Schritt 3, F1); hat dieser Pfad nicht die Form von `windows_pfad`, `wb.ort_fremd`.
+   - 6b. Der Ordner von Windows (`winsys::windows_ordner`) und der Ordner der Installation aus dem eigenen Programmpfad
+     (`<Installation>\bin\wb.exe`; sonst `wb.ort_fremd`). Jeder der fünf Programmordner `<Installation>`, `\bin`, `\lib`, `\lib\brain` und
+     `\lib\gate` wird mit `winsys::nicht_umgelenkt_oeffnen` geöffnet: Fehlt einer, `wb.paketordner_fehlt`; ist einer umgelenkt (Verweis,
+     Junction, kurzer Name) oder kein Ordner, `wb.paketordner_unsicher`. Geschrieben wird der Endpfad des offenen Ordners der Installation
+     (`winsys::kanonisch` ohne `\\?\`).
+   - 6c. Die Vorlagen `<Installation>\vorlage\lauf\lauf.json` und `vorgabe.json` (Positivliste, Zeilen `daten`). Sie erben die Liste des
+     Produktordners (`ORDNER_RECHTE`; nur `SYSTEM` und die Administratoren schreiben), denn `wb-ordner` verlangt unter dem Produktordner nur
+     geerbte Listen; `winsys::verwaltet_oeffnen` nimmt eine geerbte Liste nicht. `wb` öffnet sie darum mit `winsys::ungefolgt_oeffnen`
+     (kein Reparse-Punkt gefolgt, nicht umgelenkt, Volume des Windows-Ordners, nur Lesen geteilt) und liest Besitzer und Liste am selben
+     Griff mit `winsys::deskriptor`. Das Urteil steht rein in `wb` (`laufdateien::verwaltung_urteil`): Besitzer Administratoren, `SYSTEM`
+     oder `TrustedInstaller`; kein erlaubender Eintrag einer anderen SID gibt ein Recht zum Schreiben, Anhängen, Ändern von Attributen,
+     Löschen, Löschen eines Kindes, Ändern von Liste oder Besitzer, `ACCESS_SYSTEM_SECURITY`, `MAXIMUM_ALLOWED`, `GENERIC_ALL` oder
+     `GENERIC_WRITE`, auch kein nur vererbter Eintrag; ausgenommen ist ein nur vererbter Eintrag von `CREATOR OWNER`. Fehlt eine Vorlage,
+     ist sie umgelenkt oder keine Datei, hat sie keinen Besitzer, eine Liste, die `deskriptor` nicht zerlegt, oder fällt das Urteil durch,
+     `wb.vorlage_unsicher` (69); ein anderes Volume `wb.ort_fremd`. Ein verweigernder Eintrag zählt nie als erlaubend. alt (bis zum Merge
+     von `ungefolgt_oeffnen` und `deskriptor`, 11.12.2026): `wb.baustein_fehlt` `(deskriptor)` (69).
+   - 6d. Die Form der Vorlage von `lauf.json` (sonst `wb.vorlage_form`, 69): ein JSON-Objekt ohne doppelten Schlüssel, höchstens 65536
+     Byte, `fassung` 1, `ca_zulassung` genau `offen` (die Vorlage lässt die CA nie selbst zu), ohne `harness` und ohne `programmordner`.
+     Platzhalter stehen nur am Anfang eines Textes, gefolgt vom Ende oder `\`: `@installation@` (6b), `@daten@` (6a), `@protokoll@`
+     (`<ProgramData>\agent-workbench\protokoll\<SID>`, Schritt 5b) und `@windows@` (6b). Ein Text, der mit `@` beginnt und keinen dieser
+     Platzhalter trägt, ist ein Formfehler; ein `@` im Inneren eines Pfads (`node_modules\@github`) bleibt. Die Vorlage von `vorgabe.json`
+     muss ein JSON-Objekt ohne doppelten Schlüssel sein (höchstens 65536 Byte); `lauf` prüft ihre Form beim Start. Die Vorlagen bleiben
+     unverändert und manifestgleich (Entscheid des Orchestrators, 11.12.2026: sonst bräche `wb-ordner --angleichen` das nächste Upgrade
+     mit `hash` ab). alt: Harness und Harness-Ordner in der Vorlage, von einem Administrator je Rechner eingetragen.
+   - 6d2. Die Harness des Rechners aus `<ProgramData>\agent-workbench\admin\harness.json` (Zeile `admin\` der Tabelle oben), geöffnet mit
+     `winsys::verwaltet_oeffnen_leser` mit den Lesern Person und `BUILTIN\Users` (die Liste von `regelebenen` 15.12.4 gibt den Nutzern
+     `RX`): Besitzer Administratoren oder `SYSTEM`, geschützte Liste ohne geerbten Eintrag, kein Schreibrecht eines anderen Kontos, nicht
+     umgelenkt, Volume des Windows-Ordners; höchstens 65536 Byte. Fehlt sie, `wb.harness_fehlt` (69); ist sie umgelenkt, hat sie einen
+     anderen Besitzer, eine offene oder nur geerbte Liste, `wb.harness_unsicher` (69); anderes Volume `wb.ort_fremd`. Form (sonst
+     `wb.harness_form`, 69): genau die Schlüssel `fassung` (1), `harness` (1 bis 4 Harness aus `claude`, `copilot`, `pi`, `opencode`, je
+     ein Pfad der Form `windows_pfad`, der unter einem der Ordner liegt) und `programmordner` (mindestens einer, Form `windows_pfad`, keiner
+     doppelt, keiner in der Installation, mit den fünf Programmordnern höchstens 16).
+   - 6e. Jeder Ordner aus `programmordner` von `harness.json` vor dem Schreiben (Entscheid des Orchestrators, 11.12.2026, Punkt b):
+     `winsys::ungefolgt_oeffnen` als Ordner (kanonisch, ohne Verweis oder Junction), `winsys::kanonisch` und `winsys::deskriptor`. Das
+     Urteil (`laufdateien::harness_urteil`) ist das von 6c und dazu ein erlaubender Eintrag, der für den Ordner selbst gilt (nicht nur
+     vererbt), mit Lesen und Ausführen (`0x1200a9`, oder `GENERIC_READ` mit `GENERIC_EXECUTE`) für `ALL APPLICATION PACKAGES`
+     (`S-1-15-2-1`) oder `ALL RESTRICTED APPLICATION PACKAGES` (`S-1-15-2-2`). Fällt eine Prüfung durch: `wb.harness_ordner` (69) mit dem
+     Rat, das Harness unter `Program Files` zu installieren. Geschrieben wird der Endpfad. Beispiele: ein Harness im Profil (Besitzer die
+     Person), hinter einer Junction, ohne Recht der AppContainer.
+   - 6f. Die Dateien, in dieser Reihenfolge `lauf.json`, `vorgabe.json`, `einschluss.json`, je mit
+     `winsys::verwaltet_anlegen_mit_leser(pfad, Art::Datei, SID der Person)`: Besitzer die Administratoren, die Person liest nur
+     (`(A;;FA;;;BA)(A;;FA;;;SY)(A;;FR;;;<SID>)`, Antwort a). Der Inhalt steht vor der ersten Datei fest und wird über den Griff geschrieben
+     und mit `FlushFileBuffers` abgeschlossen. `lauf.json` ist die Vorlage mit den Platzhaltern, `ca_zulassung` `offen` oder der Wert der
+     Option (nur `--ca-zulassung zugelassen` lässt zu, fail closed), `harness` aus `harness.json` und `programmordner` = die fünf Ordner der
+     Installation und danach die geprüften Harness-Ordner. `vorgabe.json` ist die Vorlage unverändert (das Erststart-Profil aus Vertrag 2, wie `postinst` unter Linux).
+     `einschluss.json` ist `{"fassung":1,"projektwurzeln":[…],"programmordner":[…],"shell":"powershell"}` mit denselben Programmordnern
+     (höchstens 4096 Byte, sonst `wb.projektwurzel_form`). Eine bestehende Datei wird nie überschrieben: `wb` prüft sie mit
+     `winsys::verwaltet_oeffnen(…, Art::Datei, SID der Person)`; besteht sie die Prüfung, bleibt sie, und die übrigen Dateien werden
+     trotzdem angelegt, sonst endet der Befehl mit `wb.laufdatei_fremd` (69). `wb.laufordner_besteht` (73) gilt nur, wenn beide Ordner und
+     alle drei Dateien schon bestehen. Jeder andere Fehler einer Datei beendet den Befehl mit den Codes von Schritt 5; die folgenden Dateien
+     werden dann nicht versucht. Scheitert das Schreiben nach dem Anlegen, bleibt eine unvollständige Datei der Administratoren stehen
+     (`wb.system`, 70); `lauf` lehnt sie beim Start ab, und ein Administrator entfernt sie (hergeleitet, nicht gemessen).
+   - Gegenprobe zu Bedingung 1: Die Person kann eine der Dateien nicht schreiben (`verwaltet_anlegen_mit_leser` gibt ihr nur `FR`); der
+     VM-Fall versucht es als die Person und erwartet „Zugriff verweigert“.
+   - Der VM-Fall ist zugleich die Abnahme von 6d: Ein Administrator ruft `wb laufordner anlegen`, danach startet die Person einen Lauf aus
+     dem Installationsordner.
+   - **Vorlagen im Paket.** `rust/paket/windows-x64/lieferumfang.txt`: `daten vorlage/lauf/lauf.json datei:paket/windows-x64/lauf-vorlage.json`
+     und `daten vorlage/lauf/vorgabe.json datei:paket/windows-x64/vorgabe-vorlage.json` (byte-gleich zu `spec/einstellungen/erststart.json`, Fall `LaufVorlage`). `bau.py lieferliste` prüft sie (`laufvorlage_fehlt`,
+     `laufvorlage_form`, `laufvorlage_ziel`): je genau eine Zeile `daten`, wenn die Liste eine der beiden nennt (eine Liste ohne beide
+     prüft die Regel nicht, wie die Vorlage des Policy-Hooks; die echte Liste nennt beide, Fall `LaufVorlage`); eine fehlende Quelldatei
+     meldet der Bau als `paket.quelle_fehlt`, nicht diese Prüfung; die Vorlage von `lauf.json` hat `fassung` 1, `ca_zulassung`
+     `offen`, weder `harness` noch `programmordner`, kein `programme.weiter` (das Paket liefert keinen Weiterleiter; `lauf` verlangt den Schlüssel unter Windows nicht mehr,
+     Vertrag `start`, Schritt 3), und jeder Text, der mit `@installation@\` beginnt, nennt ein Ziel der Positivliste oder einen Ordner
+     darüber. So zeigt keine Vorlage auf eine fehlende Datei.
+   - **Offen in Schritt 6.** (1) Ein Schreibbefehl für `harness.json` gehört nicht zu diesem Nachtrag; ein Administrator legt die Datei
+     von Hand mit den Befehlen von `regelebenen` 15.12.4 an. (2) `heim` steht wie im Laufsatz der Abnahme
+     auf `@daten@\heim`; ob `lauf` dort das Profil erwartet, ist nicht geprüft. (3) `vorgabe.json` ist das Erststart-Profil von Linux (Route
+     `copilot`); unter Windows ist die Route mit dem Halter nicht gemessen.
+7. **Elternordner der Projektwurzeln (Entscheid des Orchestrators, 12.12.2026; Vertrag windows-einschluss, Nachtrag „Elternordner
+   einer Projektwurzel“).** Nach den drei Dateien schreibt `wb` über `winsys::wurzel_eltern_setzen` den Eintrag `(RA,S)` der Capability
+   ohne Vererbung auf jeden Elternordner jeder Projektwurzel, außer `C:\`, `C:\Users` (der Installer) und dem Profil der Person mit allem
+   darin („Lauf starten“ schreibt diese als die Person). Die Wurzel selbst gehört nicht dazu. Der Eintrag wird nur geschrieben, wo er
+   fehlt; ein fremder Eintrag bleibt, nur ein alter RX-Eintrag der Capability fällt weg, und jede Liste wird zurückgelesen. Alle Ordner
+   werden vor der ersten Änderung zum Schreiben der Liste geöffnet. Je Ordner steht eine Zeile auf stdout nach
+   `wb.laufordner_angelegt`: `wb.elternordner_gesetzt: <pfad>` oder `wb.elternordner_bestand: <pfad>`.
+   - Fehlt dem Konto das Recht (Fehler 5), endet der Befehl mit `wb.eltern_gesperrt` (69), und kein Eintrag ist geändert. Fehlt ein
+     Elternordner, ist er umgelenkt oder kein Ordner, endet er mit `wb.eltern_ordner` (69). Jeder andere Fehler ist `wb.system` (70). Die
+     Dateien von Schritt 6 bleiben in jedem Fall; der nächste Aufruf schreibt die Einträge.
+   - `wb.laufordner_besteht` (73) gilt nur, wenn beide Ordner, alle drei Dateien und jeder Eintrag dieses Schritts schon bestanden.
+   - Grund (gemessen in der VM am 12.12.2026): Auf Elternordnern einer Projektwurzel außerhalb der Profile darf die Person die Liste
+     nicht ändern; mit nur `(RA)` endete Schritt 6d von `lauf` mit 69 und `os=5`, mit `(RA,S)` lief er durch.
 
 Danach folgt der Zug „Ordner lauf\<SID> halten“.
 
@@ -2712,6 +2932,15 @@ auf 0 gesetzt). Basis sind echte Bauten, wenn `WB_CRT_ECHT_GNU` (ein `modellweg.
 so benannt, wie `cargo` es schreibt) gesetzt sind, sonst synthetische PE32+-Dateien mit den gemessenen Importen. Eine Basis darf schon rot
 sein (der gnu-Bau ohne Load Config); die Mutante fügt den Codes der Basis genau ihren Code hinzu. Fälle der Regeln: Klasse `CrtZielJeProgramm`.
 
+**Verdrängte Zeile (Nachtrag 10.12.2026).** Ein gesetztes `RUSTFLAGS` verdrängt unter einfachem `cargo` die Zeile
+`/DEPENDENTLOADFLAG:0x800` in `rust/.cargo/config.toml`; unter `cargo-xwin` ergänzt es sie (gemessen am 10.12.2026 an
+`such-mcp.exe`: Bau mit `cargo-xwin` 0x800 auch mit `RUSTFLAGS`, einfaches `cargo` mit `RUSTFLAGS` 0x0). Schritt 7 stoppt einen solchen Bau mit
+`crt_ladeflag_falsch`. Fall und Gegenprobe: `test_bau.py`, Klasse `CrtVerdraengteZeile`; echte Bauten über `WB_CRT_ECHT_MSVC_OHNE_SCHALTER`
+(Bau ohne die Zeile, erwartet genau `crt_ladeflag_falsch`) und `WB_CRT_ECHT_MSVC` (Bau mit der Zeile, grün), sonst synthetische Dateien.
+Gemessen am Mac mit den Bauten `such-mcp-rustflags-verdraengt.exe` (sha256 `3305dcc748f2458b9cdd90ad88273490b64a59c1a9734b05e86dd766390e0a6f`)
+und `such-mcp-normal.exe` (`24f70bf5225fdd213e8eead20db897a6f282ef206620de025f4a507e4bae4b45`): beide Tests grün; mit vertauschten
+Dateien rot.
+
 **Herkunft des Merge Modules** (gemessen am 01.12.2026 auf dem Linux-Bauhost; Paketmanifest aus dem Werkzeugordner des
 Kreuzbaus, nur gelesen; das Paket selbst ohne Konto geladen):
 
@@ -2816,7 +3045,8 @@ eingerückte Zeilen auf stderr):
 
 | Befehl | Schritt | Wirkung | Exit |
 |---|---|---|---|
-| `stufen-windows --rust R --bindir B [--bindir-gnu G] --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, für ein Programm mit dem Ziel gnu aus `G/<programm>.exe` (Absatz „Ziel je Programm“; 65 oder 70 mit `ziel_unbekannt`), `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. `--bindir-gnu` ist Pflicht, sobald ein Programm der Positivliste das Ziel gnu hat (65, `bindir_gnu_fehlt`, auch mit `--geruest`, vor dem Stufen). Mit `--geruest` fehlen andere Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`; fehlt aber ein Dienst aus `DIENSTE` (65, `dienst_fehlt`) oder ein eigenes Programm mit der Quelle `bin:` (65, `programm_fehlt`), endet der Bau ohne Stufe (Fail closed im Bau statt 1603 bei der Installation; alt: „Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`“) | 0; 65; 70 ohne SBOM |
+| `stufen-windows --rust R --bindir B [--bindir-gnu G] --stufe S --version V [--fremd F] [--geruest]` | 4 bis 6 | prüft erst die Lieferliste (wie `lieferliste`), stuft genau die Dateien der Positivliste an ihre Ziele (`bin:` aus `B/<programm>.exe`, für ein Programm mit dem Ziel gnu aus `G/<programm>.exe` (Absatz „Ziel je Programm“; 65 oder 70 mit `ziel_unbekannt`), `datei:` aus dem Arbeitsbaum, `erzeugt:sbom` aus den SBOMs von `./gates.sh licenses`, `fremd:` aus `F/<ziel>` mit der sha256 der Zeile) und schreibt `manifest.json` in den Produktordner. Nach dem Kopieren führt `stufen-windows` `bau.py crt` über die Programme aus, wie der MSI-Bau (dieselbe Funktion `crt_pruefen`, dieselben Listen und Programmnamen; Entscheid des Orchestrators, 12.12.2026): ein Problem gibt 65 mit `paket.<code>`, und die Stufe wird entfernt, auch ihr Manifest. Herkunft: `authz.dll` fiel erst im MSI-Bau der VM am 12.12.2026 auf, weil `crt_pruefen` vor der VM nur in `befehl msi` lief. `--bindir-gnu` ist Pflicht, sobald ein Programm der Positivliste das Ziel gnu hat (65, `bindir_gnu_fehlt`, auch mit `--geruest`, vor dem Stufen). Mit `--geruest` fehlen andere Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`; fehlt aber ein Dienst aus `DIENSTE` (65, `dienst_fehlt`) oder ein eigenes Programm mit der Quelle `bin:` (65, `programm_fehlt`), endet der Bau ohne Stufe (Fail closed im Bau statt 1603 bei der Installation; alt: „Mit `--geruest` fehlen Quellen ohne Fehler, die Zeilen `fremd:` bleiben weg, und `bau` ist `test`“) | 0; 65; 70 ohne SBOM |
+| `statische-importe --rust R --stufe S [--cargo C]` | nach 6 | ruft Teil (b) des Tests `statische_importe` mit `WB_WINDOWS_BIN=S` (`C test --locked -p dllsuche --test statische_importe -- --ignored --nocapture` in `R`) und vergleicht seine feste Zeile mit der Zahl der Zeilen `.exe` der Positivliste (Absatz „Statische Importe der Stufe“ oben) | 0; 65; 66 |
 | `wxs --rust R --stufe S --version V --aus DATEI [--geruest]` | 7 (Teil) | schreibt die Quelldatei aus dem gestuften Baum, seinem Manifest und den Schlüsseln von `localdumps.txt` (65, wenn die Liste wie bei `lieferliste` rot ist oder fehlt: `localdumps_fehlt`; Nachtrag Teil B3; alt: „aus dem gestuften Baum und seinem Manifest“). Die Quelldatei installiert jeden Dienst aus `DIENSTE` mit genau einem `ServiceInstall`; sonst 65, `wxs_dienst_fehlt`, und es wird keine Quelldatei geschrieben | 0; 65; 64 |
 | `msi --rust R --stufe S --version V --msm-paket VSIX --ausgabe A --arbeit W [--wix EXE] [--geruest]` | 7 | in dieser Reihenfolge: zuerst die Fassung: `--version` gleich der Fassung des Crates `dienst` aus `crates/dienst/Cargo.toml` oder, bei `version.workspace = true`, aus `[workspace.package]` des Workspace (65, `version_dienst`, auch wenn die Fassung nicht lesbar ist; OPEN 52 (a), Entscheid des Orchestrators, 03.12.2026; alt: ohne diese Prüfung), dann die Zeile von `merge-module.txt` (65 wie `lieferliste`), die sha256 des Pakets und des Merge Modules darin (70, `mergemodul_paket_sha`, `mergemodul_nicht_im_paket`, `mergemodul_sha`; erst danach entpackt er das Modul unverändert nach `W`), Baum und Manifest (65), `crt` über jedes eigene Programm des Baums (65 mit dem Code von `crt`), die Marke der Attrappe in diesen Programmen (65, `attrappe_im_programm`; beide Prüfungen auch mit `--geruest`; Entscheid des Orchestrators, 02.12.2026; alt: „Baum und Manifest (65), die Quelldatei `W/wb.wxs`“), die Quelldatei `W/wb.wxs`; außerhalb von Windows endet er hier mit 127 und `wix_nur_windows`; dann `wix --version` (127, `wix_fehlt` oder `wix_fassung`: die letzte Zeile ist `5.0.2` oder `5.0.2+aa65968c…`), dann `wix build -arch x64 -pdbtype none -intermediatefolder W/zwischen -d Stufe=S -d MergeModul=W/Microsoft_VC143_CRT_x64.msm -o A/wb-<version>-windows-x64-unsigniert.msi W/wb.wxs` (70, `wix_build`) und die Kopie `A/wb-<version>-windows-x64.manifest.json`. Bei Erfolg steht der Pfad der MSI auf stdout | 0; 65; 70; 127 |
 | `msi-tor --rust R --stufe S --version V --tabellen DATEI [--geruest]` | nach 7 | das Tabellentor (unten), mit den Schlüsseln von `localdumps.txt` wie `wxs` | 0; 65 |
@@ -2841,8 +3071,8 @@ oder eine mit anderer sha256 ergibt `wxs_baum`, eine andere Plattform oder Versi
   ein `<MergeRef Id="VCRedist"/>` im einen Feature `Programme`, das auch jede Komponente nennt.
 - **geschützte Liste des Produktordners** (Entscheid des Orchestrators, 05.12.2026, Nachtrag „Liste des Produktordners“ unten): genau
   eine Komponente `ordnerrechte:installfolder` direkt in `INSTALLFOLDER`, ohne Datei und ohne Bedingung, mit genau einem `CreateFolder`
-  und darin genau einem `<PermissionEx Sddl="O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)"/>`. Das ist die einzige eigene
-  Zeile in `CreateFolder` und in `MsiLockPermissionsEx`.
+  und darin genau einem `<PermissionEx Sddl="O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)"/>`. Das ist die einzige eigene
+  Zeile in `CreateFolder` und in `MsiLockPermissionsEx`. alt (bis 11.12.2026): `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)`.
 - **nichts unter `CommonAppDataFolder`** (Entscheid des Orchestrators, 02.12.2026, Punkt 2): kein Ordner, keine Komponente, kein
   `CreateFolder`, kein `PermissionEx`. Die Ebene `agent-workbench\` und darin `lauf\` legt die Custom Action `--einrichten --erst` mit
   ihren Listen beim Anlegen an (Nachtrag „Dienste, Custom Action und Ereignisquellen (Teil B3)“, Punkt 3). Die Listen gelten nach
@@ -2916,7 +3146,7 @@ Text gegen den gestuften Baum; jeder Befund ist rot:
 | `msi_datei_fehlt`, `msi_datei_fremd`, `msi_datei_doppelt` | die eigenen Dateien unter `ProgramFiles64Folder\agent-workbench\` sind nicht genau die des Manifests und `manifest.json`, je einmal |
 | `msi_manifest_nicht_letzt` | `manifest.json` hat nicht die größte Sequenz |
 | `msi_wix_binary`, `msi_wix_datei` | eine Zeile in `Binary` mit einem Namen außerhalb der Liste erlaubter Namen (`BINARY_ERLAUBT`: genau `WbOrdner`, das Programm `wb-ordner` des Nachtrags „Das Programm `wb-ordner`“; Z12, Nachtrag Teil B3) oder eine Datei aus WiX im Produktordner. alt: „`BINARY_ERLAUBT`, leer: keine Custom Action braucht eine Bibliothek“; älter: „eine Zeile in `Binary` (Z12; die eigenen Custom Actions kommen mit B3/B4 und mit ihnen eine Liste erlaubter Namen)“ |
-| `msi_ordnerrechte` | `CreateFolder` hat außer den Zeilen des Merge Modules nicht genau die Zeile `INSTALLFOLDER` mit der Komponente `ordnerrechte:installfolder`, `MsiLockPermissionsEx` nicht genau eine eigene Zeile mit `LockObject` `INSTALLFOLDER`, `Table` `CreateFolder`, `SDDLText` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)` (wortgleich; alt: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`) und leerer Bedingung, oder die Komponente fehlt, liegt nicht in `INSTALLFOLDER` oder hat eine Bedingung (neu, Entscheid des Orchestrators, 05.12.2026) |
+| `msi_ordnerrechte` | `CreateFolder` hat außer den Zeilen des Merge Modules nicht genau die Zeile `INSTALLFOLDER` mit der Komponente `ordnerrechte:installfolder`, `MsiLockPermissionsEx` nicht genau eine eigene Zeile mit `LockObject` `INSTALLFOLDER`, `Table` `CreateFolder`, `SDDLText` `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)` (wortgleich; alt: `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)`, davor `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`) und leerer Bedingung, oder die Komponente fehlt, liegt nicht in `INSTALLFOLDER` oder hat eine Bedingung (neu, Entscheid des Orchestrators, 05.12.2026) |
 | `msi_lauf` | eine eigene Zeile (nicht des Merge Modules) in `CreateFolder` oder in `MsiLockPermissionsEx` außer der Liste des Produktordners, ein eigener Ordner unter `CommonAppDataFolder` oder eine Datei unter `%ProgramData%` (Teil B3: die Ordner legt `--einrichten --erst` an). alt: „die Ebene oder `lauf\` fehlt, hat nicht genau ein `CreateFolder` und genau eine Zeile in `MsiLockPermissionsEx` mit der Liste oben (`SDDLText`; nur das Flag `AI` der DACL zählt nicht), oder eine Datei liegt unter `%ProgramData%`“ |
 | `msi_ordner_aktion` | `Binary` hat nicht genau die Zeile `WbOrdner`, oder `WbOrdnerAnlegen`, `WbOrdnerAnlegenZurueck` und `WbOrdnerPruefen` stehen nicht je einmal an ihrem Platz mit der Bedingung der Erstinstallation (Nachtrag „Das Programm `wb-ordner`“; neu, Entscheid des Orchestrators, 05.12.2026) |
 | `msi_ordner_vorhanden` | `DrLocator` hat nicht genau je eine Zeile `OrdnerEigenSuche` (Pfad `[INSTALLFOLDER]`) und `OrdnerStandardSuche` (Pfad `[ProgramFiles64Folder]agent-workbench`) ohne `Parent` mit der Tiefe 0 (oder leer), oder `LaunchCondition` hat nicht die Bedingung und den Satz des Nachtrags „Liste des Produktordners“ (neu, Entscheid des Orchestrators, 05.12.2026) |
@@ -3347,7 +3577,17 @@ Standardordner: `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;B
 lesen und führen aus; die Einträge gelten vererbt für Unterordner und Dateien, von oben erbt der Ordner nichts (`P`). Besitzer sind die
 Administratoren, Gruppe SYSTEM, wie bei der Ebene unter `%ProgramData%`. `OW` (OWNER RIGHTS) hat nur Lesen und Ausführen; damit verliert
 der Besitzer eines Objekts darunter seine impliziten Rechte READ_CONTROL und WRITE_DAC (Entscheid des Orchestrators, 05.12.2026, OPEN
-05.12.b Punkte 2 und 3). alt: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`, ohne Besitzer und Gruppe. Keine `LaunchCondition` auf `ProgramFiles64Folder`: Administratoren einer Firma dürfen einen eigenen Pfad wählen.
+05.12.b Punkte 2 und 3). alt: `D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)`, ohne Besitzer und Gruppe.
+
+Nachtrag 11.12.2026 (Entscheid des Orchestrators, 11.12.2026, Weg (a)): Die Liste trägt zusätzlich die beiden Einträge, die Windows für
+`C:\Program Files` vorgibt, `(A;OICI;0x1200a9;;;AC)` (ALL APPLICATION PACKAGES) und `(A;OICI;0x1200a9;;;S-1-15-2-2)` (ALL RESTRICTED
+APPLICATION PACKAGES), beide Lesen und Ausführen, vererbt wie die anderen. Die Liste lautet damit
+`O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)(A;OICI;0x1200a9;;;AC)(A;OICI;0x1200a9;;;S-1-15-2-2)`. Grund: Ein eingeschlossener Lauf (AppContainer) führt die Programme
+des Produktordners aus, ohne dass Schritt 6d des Starters dort einen Eintrag je Projekt setzt; als Person darf er das nicht (`P` nimmt den
+Eintrag von `C:\Program Files` weg, `OW` das implizite WRITE_DAC). Jede AppContainer-App des Rechners kann die Programme damit lesen
+und ausführen, wie jede App unter `C:\Program Files`; Daten liegen nicht im Produktordner. `wb-ordner.exe` prüft dieselbe Liste
+(`ORDNER_RECHTE` in `rust/crates/plattform/src/ordnerpruefung.rs`); ein Upgrade von einer Fassung mit der Liste ohne diese Einträge
+setzt sie mit `--angleichen` neu (Fall `angleichen_gibt_einer_alten_installation_die_neue_liste`). alt: `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)`. Keine `LaunchCondition` auf `ProgramFiles64Folder`: Administratoren einer Firma dürfen einen eigenen Pfad wählen.
 
 Form: eine Komponente `ordnerrechte:installfolder` (GUID wie jede Komponente aus ihrem Schlüssel) direkt in `INSTALLFOLDER`, ohne Datei,
 mit `CreateFolder` und `PermissionEx` (Kern von WiX 5, Tabelle `MsiLockPermissionsEx`). Die Aktion `CreateFolders` (3700) setzt die Liste
@@ -3559,8 +3799,9 @@ ohne Liste wird nicht abgebrochen; der Update-Weg bleibt.
    vermeidet ihn für jede Datei, die vor dem Upgrade schon abweicht.
 4. Setzen, von oben nach unten: Der Ordner bekommt `ORDNER_RECHTE` (Besitzer, Gruppe, geschützte Liste). Jeder Eintrag darunter bekommt
    nur die geerbten Einträge aus `ORDNER_RECHTE`, `AI`, nicht geschützt, ohne expliziten Eintrag: Ordner
-   `D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)`, Datei
-   `D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)`. Jeder Ordner kommt vor seinen Einträgen dran:
+   `D:AI(A;CIOIID;0x1f01ff;;;SY)(A;CIOIID;0x1f01ff;;;BA)(A;CIOIID;0x1200a9;;;BU)(A;CIOIID;0x1200a9;;;OW)(A;CIOIID;0x1200a9;;;AC)(A;CIOIID;0x1200a9;;;S-1-15-2-2)`,
+   Datei `D:AI(A;ID;0x1f01ff;;;SY)(A;ID;0x1f01ff;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)(A;ID;0x1200a9;;;AC)(A;ID;0x1200a9;;;S-1-15-2-2)`
+   (alt bis 11.12.2026: je ohne die Einträge für `AC` und `S-1-15-2-2`). Jeder Ordner kommt vor seinen Einträgen dran:
    Ab dem gesetzten Ordner kann Authenticated Users darin nichts mehr anlegen, auch keinen Hardlink. Der Aufruf ist
    `SetKernelObjectSecurity` am offenen Griff (Eintrag relativ zum Griff des Elternordners geöffnet, ohne Folgen eines Umleitungspunkts,
    eine Datei ohne Zugriff auf ihre Daten). Art und Zahl der Namen prüft es an diesem Griff direkt vor dem Setzen erneut; ein Hardlink auf
@@ -3674,7 +3915,8 @@ Windows-VM, 08.12.2026, an der Fassung ohne Schritt 3; die Fälle mit Schritt 3 
   Der Ordner trägt `O:BAG:SYD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)(A;OICI;0x1200a9;;;OW)` (Reihenfolge und `AI`
   ohne Belang). Jeder Unterordner trägt nur `(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1200a9;;;BU)(A;OICIID;0x1200a9;;;OW)`, ohne
   `P`; jede Datei nur `(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;0x1200a9;;;BU)(A;ID;0x1200a9;;;OW)`. Kein Eintrag im Baum nennt AU, auch
-  `bin\wb-gate.exe` und `lib\wb-helfer.exe` nicht.
+  `bin\wb-gate.exe` und `lib\wb-helfer.exe` nicht. Gemessen an der Liste vor dem 11.12.2026; ab dann tragen Ordner, Unterordner und
+  Dateien zusätzlich die Einträge für `AC` und `S-1-15-2-2` (`OICI`, `OICIID`, `ID`; offen für die VM).
 - U-gegen: dasselbe mit der Fassung ohne `WbOrdnerAngleichen`: AU-Ändern wie im Befund.
 - U-abbruch: vor dem Upgrade als Administrator `mklink /J C:\WbAlt\lib\j C:\NutzerZielU` (im Ziel `marke.txt`). Erwartet: Exitcode 71,
   Ereignis 271 mit `wb-ordner --angleichen: 71 ordner.umgelenkt lib/j (Fehler 0)`, msiexec rc 1603, 0.1.0 bleibt installiert, Junction,
@@ -4263,12 +4505,13 @@ in der Positivliste und in der Ausschlussliste; keine bestehende Zeile ändert s
 
 | Datei im Arbeitsbaum | Ziel Ubuntu | Ziel Windows | sha256 |
 |---|---|---|---|
-| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832` |
+| `huellen/pi/wb-gate.js` | `usr/lib/werkbank/gate/pi/wb-gate.js` | `lib/gate/pi/wb-gate.js` | `08f55bd0a1265dff18110f3b4fb3729fd57ea3a3c36941d1186c7d05a5741989` |
 | `huellen/opencode/wb-gate.js` | `usr/lib/werkbank/gate/opencode/wb-gate.js` | `lib/gate/opencode/wb-gate.js` | `a8a3015aee48956ca8f1c276d5e254907b2b803605e58d97c74646b316277b0d` |
 
-Herkunft: eigene Dateien des Projekts, pi in Fassung 2, opencode in Fassung 1 (Kopf der Datei). Fassung 2 der Hülle von pi schreibt
+Herkunft: eigene Dateien des Projekts, pi in Fassung 4, opencode in Fassung 1 (Kopf der Datei). Fassung 2 der Hülle von pi schreibt
 die Zeile für den Vorlauf des Starts (Vertrag `start`, „Ladebeleg der Hülle von `pi`“). alt: „Fassung 1 (Kopf der Datei)“, sha256 von
-pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`. Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
+pi `c3b7b75b77cb6b0b690c010aabe3568f79fd6581d8ea912bb84210e14df27262`. Fassung 3 legt unter Windows die Marke des Ladens (Vertrag gate,
+Abschnitt 9). alt: „pi in Fassung 2“, sha256 von pi `e9d86c7326ca113de1a51aff5678b8ef27958ab7511f5792b93cf218ecaec832`. Fassung 4 sperrt `bash`, solange die Einstellungen von pi `shellCommandPrefix` oder `shellPath` nennen (Vertrag gate, Abschnitt 9). alt: sha256 von pi in Fassung 3 `87b52e19a20fc60233a99fc053586f34f26ba1df703dae286b752e36d614d201`. Die sha256 der Tabelle ist gemessen (`shasum -a 256`); maßgeblich ist
 die Zeile der Positivliste, und der Prüfer vergleicht sie mit der Datei. Ändert sich eine Hülle, ändern sich ihre Zeilen in beiden
 Positivlisten und diese Tabelle.
 
@@ -4298,6 +4541,67 @@ Stufentest von `MsiBau` und die Klasse `Huellen` (G-21 und G-22 gegen die echten
 
 **Startform.** Was „Lauf starten“ unter Windows für pi startet, steht in Vertrag 1, Abschnitt „Plattformen in Fassung 1“, Nachtrag
 „pi unter Windows: Start mit Bun“.
+
+### Geliefertes Suchprogramm ripgrep (Windows, Nachtrag 10.12.2026)
+
+Herkunft: Entscheid des Orchestrators, 10.12.2026 (Punkt a). opencode und pi rufen `rg` mit bloßem Namen auf. Das Paket liefert darum
+eine eigene `rg.exe`. Vorgesehen ist, dass der Startablauf (`lauf`, nicht dieser Vertrag) ihren Ordner vorn in den PATH des Einschlusses
+setzt; so fände der Harness nie eine Datei des Agenten, und er lüde nichts nach. Diesen Schritt gibt es noch nicht (OPEN 59, Empfänger
+`lauf`); bis dahin bleibt `rg.exe` ungenutzt, und pi und opencode finden `rg` über den PATH, den der Agent beeinflusst. Ziel ist `lib/rg/rg.exe` (Entscheid des Orchestrators, 10.12.2026): ein
+eigener Ordner, der nur `rg.exe` enthält, damit der PATH-Eintrag kein anderes Programm des Pakets sichtbar macht; `bin\` bleibt außerhalb.
+Die Datei folgt der Quellenform `fremd:` wie Bun (Abschnitt „Gelieferte Laufzeit Bun für pi (Windows)“): Zeile der Positivliste,
+Verzeichnis, Crates, Lizenztexte unter `lizenzen/rg/`, Prüfer `bau.py fremd`. Kein Binärblob liegt im Repository; der Bau nimmt die Datei
+aus dem Vorrat des Bauhosts und vergleicht die sha256 der Zeile (OPEN 35 c gilt wie für Bun).
+
+**Feste Fassung.** Gemessen am 10.12.2026 am Mac (`curl`, `shasum -a 256`, `unzip`, `strings`; die Datei wurde nicht ausgeführt):
+
+| Angabe | Wert |
+|---|---|
+| Fassung | ripgrep 16.0.0, veröffentlicht am 22.11.2026; die neueste Veröffentlichung ohne Vorabkennung (`https://api.github.com/repos/BurntSushi/ripgrep/releases`) |
+| Archiv | `https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip`, 1 782 487 Byte |
+| sha256 des Archivs | `f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931`, gleich der Datei `ripgrep-16.0.0-x86_64-pc-windows-msvc.zip.sha256` derselben Veröffentlichung und dem Feld `digest` der GitHub-API |
+| Inhalt des Archivs | `rg.exe`, `COPYING`, `LICENSE-MIT`, `UNLICENSE`, `README.md`, `doc/` und `complete/`; das Paket nimmt nur `rg.exe` und die drei Lizenzdateien |
+| sha256 von `rg.exe` | `a140ac0ec5346e6aa59e13bdb09f001237632bafcede54c13b885e08efcecf64`, 4 074 496 Byte |
+| Ziel im Paket | `lib/rg/rg.exe`, Art `programm`, Zeile `fremd:ripgrep:16.0.0:<sha256>` |
+
+Gewählt ist die neueste stabile Fassung. Die Hinweise zu 16.0.0 (`doc/CHANGELOG.md` im Archiv) nennen neue Schalter und Fehlerbehebungen,
+keinen entfernten Schalter (gelesen, nicht an opencode oder pi gemessen).
+
+**Was in `rg.exe` steckt** (gemessen mit `strings` an der Datei): PCRE2 10.46 (`10.46 2025-08-27`, `grep_pcre2::matcher`), gebaut aus
+der Crate `pcre2-sys` 0.2.10 mit dem JIT (SLJIT); die Rust-Standardbibliothek von `rustc/bdf712ee87c22a2b5c60db2e1af8a63e3cfd1a2e`
+(`src/version` 1.102.0); die Rust-Crates der `Cargo.lock` des Tags. Die Datei importiert nur DLLs aus System32 (`KERNEL32`, `USERENV`,
+`dbghelp`, `bcryptprimitives`, `ntdll`, `api-ms-win-core-synch-l1-2-0`) und kein `VCRUNTIME140.dll`: Die C-Laufzeit von Microsoft ist
+statisch gebunden. jemalloc steckt nicht darin; `ripgrep` bindet es nur für musl (`Cargo.toml` des Tags).
+
+**Verzeichnis und Texte.** `fremd-verzeichnis.txt` führt einen Eintrag `P | ripgrep` und vier Teile `T`; `fremd-crates.txt` führt
+54 Crates `C | ripgrep` (Obergrenze nach `Cargo.lock`, mit den Crates von Bau, Test und anderen Zielen) und einen Eintrag `N` (`r-efi`
+6.0.0, Text in `rg-crates-ohne-lizenzdatei.txt`, gleich dem Abschnitt derselben Crate bei Bun). Das Rezept der Crates ist
+`rust/paket/windows-x64/rg-vorrat.py` (nutzt die Funktionen von `bun-vorrat.py`); zwei Läufe ergaben dieselbe sha256 (gemessen).
+
+| Teil | Lizenz | Text unter `lizenzen/rg/` | Quelle |
+|---|---|---|---|
+| ripgrep 16.0.0 mit seinen eigenen Crates | Unlicense OR MIT | `copying`, `license-mit`, `unlicense` | `COPYING`, `LICENSE-MIT`, `UNLICENSE` des Archivs |
+| PCRE2 10.46 | BSD-3-Clause WITH PCRE2-exception | `pcre2-licence.md` (sha256 `9cf7ac69…`) | `https://raw.githubusercontent.com/PCRE2Project/pcre2/pcre2-10.46/LICENCE.md`; die Crate `pcre2-sys` bringt den Text nicht mit (gemessen) |
+| SLJIT (in PCRE2 10.46) | BSD-2-Clause | `pcre2-licence.md` | Dateikopf von `deps/sljit/sljit_src/sljitLir.c`; `LICENCE.md` von PCRE2 nennt das Copyright |
+| Rust-Standardbibliothek | MIT OR Apache-2.0 | `rust-license-mit`, `rust-license-apache` | `https://raw.githubusercontent.com/rust-lang/rust/bdf712ee87c22a2b5c60db2e1af8a63e3cfd1a2e/LICENSE-MIT` und `…/LICENSE-APACHE` (Belegliste der Lizenztexte, sha256 je Datei) |
+| 54 Crates | MIT, Apache-2.0, Unlicense, BSD-3-Clause, Unicode-3.0 oder eine Auswahl daraus | `crates-licenses.txt`, `crates-ohne-lizenzdatei.txt` | je `Cargo.toml` und Lizenzdateien im `.crate`-Archiv (sha256 gleich dem Lock) |
+
+Alle Lizenzen sind Klasse `frei`. Darum braucht der Eintrag `P` weder Hinweis zum Ersetzen noch Quellarchive (`fremd-quellen.txt`
+bleibt ohne Zeile für ripgrep). Neu in `rust/paket/fremd-lizenzen.txt` ist `BSD-3-Clause WITH PCRE2-exception` (Klasse `frei`, Entscheid
+des Orchestrators, 10.12.2026; Grund: die Ausnahme erweitert nur die Rechte der BSD-3-Clause). Ohne diese Zeile ist der Prüfer rot
+(`lizenz_unbekannt`, gemessen). `drittkomponenten.txt` hat einen Eintrag „ripgrep 16.0.0“; er nennt auch die statisch gebundenen Teile der
+C-Laufzeit von Microsoft und verweist auf die Bedingungen im Eintrag „Microsoft Visual C++ Runtime“ (OPEN 56 b).
+
+**Ladeflag und C-Laufzeit gelten nur für eigene Programme** (Entscheid des Orchestrators, 10.12.2026). `bau.py crt` verlangt
+`DependentLoadFlags` 0x800 und den Import von `VCRUNTIME140.dll`; Schritt 7 des MSI-Baus prüft damit nur die Programme der Positivliste mit
+Quelle `bin:` (`lieferprogramme_mit_namen`). Fremde `.exe` (Quelle `fremd:`, heute `bun.exe` und `rg.exe`) sind ausgenommen. Gemessen an
+`rg.exe` (`python3 -I rust/paket/bau.py crt <rg.exe>`, Exit 65): `crt_ladeflag_falsch` mit dem Wert 0x0 und `crt_ohne_vcruntime`. Grund der
+Ausnahme: Die Datei des Herstellers bleibt unverändert (`unveraendert=ja`, sha256 der Veröffentlichung); ein gesetztes Feld wäre eine
+geänderte Datei. Die Importe von `rg.exe` liegen alle in System32; mit SafeDllSearchMode sucht Windows dort vor dem aktuellen Ordner des
+Agenten, und `lib\rg\` ist für Benutzer nur lesbar (hergeleitet, nicht gemessen). Das Restrisiko steht in OPEN 56 a.
+
+**Stückliste und Manifest** wie bei Bun: `lib/rg/rg.exe` steht mit Größe und sha256 in `dateien` des Manifests; die Herkunft
+`github.com/BurntSushi/ripgrep` braucht dieselbe Ausnahme der Referenz wie Bun (OPEN 35 b).
 
 ### Stückliste (A75)
 
@@ -5021,8 +5325,10 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
     keine `*.pdb` liefert.“ (e) **Geschlossen (Entscheid des Orchestrators, 01.12.2026, Teil A2 Punkt 3):** Unter
     Windows gilt ein Name, `agent-workbench`: `%ProgramFiles%\agent-workbench\`, `%ProgramData%\agent-workbench\admin\`, `…\halter\`,
     `…\lauf\<SID>\` und `%LOCALAPPDATA%\agent-workbench\`; der Vertrag `regelebenen` ist nachgezogen. Offen bleiben zwei Stellen
-    außerhalb dieses Vertrags, die den alten Namen noch tragen: Vertrag `start` (`%ProgramFiles%\Werkbank\lib`) und der Code des
-    Fensters, das seine Lage unter `%APPDATA%\Werkbank\fenster.json` merkt (Crate `fenster`, Modul `merken`). alt: „Empfehlung: die
+    außerhalb dieses Vertrags, die den alten Namen noch tragen: Vertrag `start` (`%ProgramFiles%\Werkbank\lib`). Das Fenster merkt
+    seine Lage unter `%LOCALAPPDATA%\agent-workbench\fenster.json` (Crate `fenster`, Modul `merken`; Entscheid des Orchestrators,
+    01.12.2026; Vertrag `seite`, rust/spec/VERTRAEGE.md L8). alt: „und der Code des Fensters, das seine Lage unter
+    `%APPDATA%\Werkbank\fenster.json` merkt (Crate `fenster`, Modul `merken`).“ alt: „Empfehlung: die
     Firmenvorgabe ebenfalls nach `%ProgramData%\agent-workbench\admin\` ziehen […]. Der Produktordner `%ProgramFiles%\Werkbank\` bleibt
     (Vertrag `start` nennt ihn).“ (f) **Merge Module im MSI-Bau (Option B): Quelldatei, Prüfung beider sha256 und Tabellentor festgelegt (Abschnitt „MSI-Bau mit WiX
     5.0.2 (Teil B1b)“, Entscheid des Orchestrators, 01.12.2026); offen bleibt der Lauf in der VM (Bau, Tabellen, AT-15 (a) und (b)).**
@@ -5235,6 +5541,31 @@ python3 -I rust/spec/paket/bau-faelle.py             # Fälle neu erzeugen
 55. **Update-Pfad der Leserliste von `halter\` und `halter.json` (Nachtrag 08.12.2026), offen; Pflicht vor der ersten Auslieferung
     außerhalb der VM.** Kandidat: Setzer am Griff mit Prüfung der alten Liste (plattform oder winsys). Bis dahin endet ein Upgrade
     über eine Installation mit der alten Liste bei `--einrichten` mit 71 (fail closed). Vertrag `modellweg`, OPEN 55.
+
+56. **Geliefertes `rg.exe` (Nachtrag 10.12.2026), offen.** (a) Restrisiko der Ausnahme vom Ladeflag (Abschnitt „Geliefertes
+    Suchprogramm ripgrep (Windows)“): ein späteres `LoadLibrary` von `rg.exe` mit bloßem Namen für eine DLL, die es in System32 nicht gibt,
+    sucht auch im aktuellen Ordner des Agenten. Nicht an `rg.exe` gemessen; der Fall in der Windows-VM (Prozessmonitor oder gepflanzte DLL im
+    Arbeitsordner) steht als Außentest in der Windows-VM aus (Entscheid des Orchestrators, 10.12.2026). (b) `rg.exe` enthält statisch gebundenen Code
+    der C-Laufzeit von Microsoft, gebunden vom Projekt ripgrep. Die Verteilerliste von Visual Studio 2022 nennt keine statische Bibliothek
+    (Abschnitt „Lizenzen der Werkzeuge des Kreuzbaus“); das Muster des Merge Modules passt darum nicht. Der Eintrag in `drittkomponenten.txt`
+    verweist auf die Bedingungen von Microsoft; ob das genügt, ist nicht geprüft (kein Rechtsgutachten).
+57. **Block `env` der Windows-Vorlage für copilot (Nachtrag 10.12.2026), offen.** Die Linux-Vorlage trägt je Hook einen Block `env`
+    (Vertrag `gate`, Abschnitt 10); die Windows-Vorlage `rust/paket/windows-x64/copilot-policy-wb-gate.json` trägt keinen, weil copilot
+    unter Windows noch keine Startform hat. Vorschlag, wenn sie kommt: `PATH` auf `C:\Windows\System32;C:\Windows` und `PATHEXT` auf
+    `.COM;.EXE` festlegen. Grund (hergeleitet, nicht gemessen): Unter Windows gibt es kein `LD_PRELOAD`; `wb-gate.exe` lädt DLLs dank
+    `DependentLoadFlags` 0x800 nur aus System32 (Abschnitt „Kreuzbau für msvc und C-Laufzeit“), `PATH` wirkt also erst, wenn das Gate ein
+    Programm mit bloßem Namen startet. Zu messen dann: ob `env` aus den Einstellungen des Agenten den Hook unter Windows erreicht und ob der
+    eigene Block davor gilt, wie unter Linux.
+58. **Warnung beim Start von pi (Nachtrag 10.12.2026), offen; Empfänger `lauf`.** Der Start von pi soll `node-mindest.txt` lesen und
+    unter der Mindestfassung im Lauf-Log warnen (Abschnitt „Mindestfassung von Node“, PG-3). Heute warnt nur `postinst`; der Code von
+    `lauf` liest die Datei nicht. Form und Pfad: `/usr/share/werkbank/node-mindest.txt`, Zeilen `<linie> <linie>.<minor>.<patch>`.
+59. **PATH für `rg.exe` (Nachtrag 10.12.2026), offen; Empfänger `lauf`.** Der Startablauf soll `lib\rg\` vorn in den PATH des
+    Einschlusses unter Windows setzen (Abschnitt „Geliefertes Suchprogramm ripgrep (Windows)“). Bis dahin liefert das Paket `rg.exe`
+    ungenutzt aus.
+60. **Messprogramm der Konfigorte von copilot (Nachtrag 10.12.2026), offen bis zum Merge des Zweigs der Konfigorte.** Der Block `env`
+    der Linux-Vorlage (Vertrag `gate`, Abschnitt 10) und `test_bau.py` stützen sich auf die Fälle `heim-env-exec`,
+    `heim-env-exec-preload` und `heim-env-exec-schicht` von `rust/spec/start/konfigorte-copilot.py`. Dieses Programm liegt noch nicht in
+    diesem Baum; bis zu seinem Merge ist die Messung hier nicht nachvollziehbar.
 
 ## Quellen für Lizenz- und Formatfragen (Stand 20.11.2026)
 

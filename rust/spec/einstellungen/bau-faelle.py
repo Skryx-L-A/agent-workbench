@@ -968,7 +968,7 @@ fall_effort("effort-vorgabe-wert-gross", "Vorgabe groß geschrieben",
 
 # Fassung 3 (Nachtrag 03.12.2026, Entscheide des Orchestrators E2 und E3; Feld herabstufen, Entscheid vom 04.12.2026): Fassung 2
 # plus das optionale Feld leseklassen, der Admin-Schalter ziel_oeffentlich an einer lokalen Route und das Feld herabstufen
-# (Abschnitt „Fassung 3“). Die Fälle standen bis zum Bau in faelle-ausstehend/ und erwartet-ausstehend/; seit dem Bau stehen sie in
+# (Abschnitt „Fassung 3“); seit dem 10.12.2026 dazu der Admin-Schalter protokoll_pfad_voll an jeder Route. Die Fälle standen bis zum Bau in faelle-ausstehend/ und erwartet-ausstehend/; seit dem Bau stehen sie in
 # faelle/ und erwartet/. Der Fall fassung-3 ist entfallen (ersetzt durch fassung-4 und fassung-3-form-1).
 PSEUDONYM_E = re.compile(r"^ps_[0-9a-f]{32}$")
 PS_A = "ps_" + "0123456789abcdef" * 2
@@ -999,8 +999,18 @@ def oeffentlich(wert, route=1, ziel_wert=NAMENSZIEL, fassung=3):
     return (f3 if fassung == 3 else f2)(setzen)
 
 
+def pfad_voll(wert, route=1, fassung=3):
+    """Datei mit protokoll_pfad_voll an einer Route; fassung 1 nimmt die Form der Fassung 1 (mit)."""
+    def setzen(o):
+        o["routen"][route]["protokoll_pfad_voll"] = wert
+    if fassung == 1:
+        return mit(setzen)
+    return (f3 if fassung == 3 else f2)(setzen)
+
+
 def fassung3_code(datei):
-    """Referenz der Stufen für leseklassen und ziel_oeffentlich; die übrige Datei ist in diesen Fällen gültig."""
+    """Referenz der Stufen für leseklassen, ziel_oeffentlich und protokoll_pfad_voll; die übrige Datei ist in diesen Fällen
+    gültig."""
     fz = datei.get("fassung")
     drei = type(fz) in (int, float) and not isinstance(fz, bool) and fz == 3
     routen = datei["routen"]
@@ -1010,7 +1020,7 @@ def fassung3_code(datei):
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Preis und Kostenauswertung: in keiner Fassung
     if "modellklassen" in datei:
         return "einst.schluessel_unbekannt"                                            # Stufe 3, Datenklassen je Modell: in keiner Fassung
-    if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r for r in routen)):
+    if not drei and ("leseklassen" in datei or any("ziel_oeffentlich" in r or "protokoll_pfad_voll" in r for r in routen)):
         return "einst.schluessel_unbekannt"                                            # Stufe 3
     lks = datei.get("leseklassen", [])
     hs = datei.get("herabstufen")
@@ -1033,6 +1043,8 @@ def fassung3_code(datei):
         return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
     if any("ziel_oeffentlich" in r and not isinstance(r["ziel_oeffentlich"], bool) for r in routen):
         return "einst.typ_falsch"                                                      # Stufe 6
+    if any("protokoll_pfad_voll" in r and not isinstance(r["protokoll_pfad_voll"], bool) for r in routen):
+        return "einst.typ_falsch"                                                      # Stufe 6, keine eigene Stufe
     if "herabstufen" in datei and (not isinstance(hs, dict) or not isinstance(hs["an"], bool)):
         return "einst.typ_falsch"                                                      # Stufe 6 (auch null)
     if fz not in (1, 2, 3):
@@ -1161,6 +1173,31 @@ fall3("ziel-oeffentlich-privat", "Schalter an an einer lokalen Route mit private
 fall3("pseudonym-vor-oeffentlich", "Pseudonym (Stufe 39) geht vor dem Schalter (Stufe 40)",
       f3(lambda o: (o.update(leseklassen=[{"ebene": "nutzer", "wer": "konto-a", "klasse": "intern"}]),
                     o["routen"][0].update(ziel_oeffentlich=True))), "einst.leseklasse_pseudonym")
+
+# Schalter protokoll_pfad_voll (Nachtrag 10.12.2026, Entscheid des Vertragsinhabers; zu Vertrag 8 OPEN 26): ein Wahrheitswert an
+# jeder Route, ohne eigene Stufe
+fall3("gueltig-protokoll-pfad-voll-lokal", "Schalter an an der lokalen Route", pfad_voll(True), None)
+fall3("gueltig-protokoll-pfad-voll-cloud", "Schalter an an einer Cloud-Route mit Ziel kopf-einsetzen",
+      f3(lambda o: o["routen"][0].update(protokoll_pfad_voll=True, netzziele=[
+          {"host": "api.cloud.example", "port": 443, "zugriff": "kopf-einsetzen", "schluessel": True,
+           "pfade": [{"methode": "POST", "pfad": "/chat/completions"}]}])), None)
+fall3("gueltig-protokoll-pfad-voll-ohne-kopf", "Schalter an an einer Cloud-Route ohne Ziel kopf-einsetzen: gültig, ohne eigene "
+      "Stufe; die Route startet nie (Vertrag 1, Schritt 7a0)", pfad_voll(True, route=0), None)
+fall3("gueltig-protokoll-pfad-voll-aus", "Schalter aus an beiden Routen ändert nichts",
+      f3(lambda o: [r.update(protokoll_pfad_voll=False) for r in o["routen"]]), None)
+fall3("gueltig-protokoll-pfad-voll-mit-oeffentlich", "beide Schalter der Fassung 3 an derselben lokalen Route",
+      f3(lambda o: o["routen"][1].update(ziel=NAMENSZIEL, ziel_oeffentlich=True, protokoll_pfad_voll=True)), None)
+fall3("protokoll-pfad-voll-in-fassung-2", "protokoll_pfad_voll gibt es erst in Fassung 3", pfad_voll(True, fassung=2),
+      "einst.schluessel_unbekannt")
+fall3("protokoll-pfad-voll-aus-in-fassung-2", "auch false ist in Fassung 2 ein unbekannter Schlüssel",
+      pfad_voll(False, route=0, fassung=2), "einst.schluessel_unbekannt")
+fall3("protokoll-pfad-voll-in-fassung-1", "protokoll_pfad_voll gibt es erst in Fassung 3", pfad_voll(True, fassung=1),
+      "einst.schluessel_unbekannt")
+fall3("protokoll-pfad-voll-null", "Schalter null", pfad_voll(None), "einst.typ_falsch")
+fall3("protokoll-pfad-voll-text", "Schalter als Text", pfad_voll("ja"), "einst.typ_falsch")
+fall3("protokoll-pfad-voll-zahl", "Schalter als Zahl 1", pfad_voll(1), "einst.typ_falsch")
+fall3("protokoll-pfad-voll-typ-vor-oeffentlich", "Typ des Schalters (Stufe 6) geht vor ziel_oeffentlich an einer Cloud-Route "
+      "(Stufe 40)", f3(lambda o: o["routen"][0].update(ziel_oeffentlich=True, protokoll_pfad_voll="ja")), "einst.typ_falsch")
 
 # Feld herabstufen (Entscheid des Orchestrators, 04.12.2026): ein Objekt mit genau dem Schlüssel an
 def hs(wert, fassung=3):

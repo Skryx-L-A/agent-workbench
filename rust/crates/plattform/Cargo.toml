@@ -19,8 +19,9 @@ path = "src/main.rs"
 # serde and serde_json (both in the graph already, no new package): the strict reader of a request. `serde_json::Value` keeps
 # the last value of a repeated key; the visitor in `src/form.rs` refuses it instead (stage 2, `dienst.json_ungueltig`), the
 # pattern of the crate `datentor`. The answers are written by hand, so that `ok` stands first.
-# `ohne_filter`: the test build of decision EP3. Only with it the service answers `projekt_neu` with success while the network
-# limit (the lasting block of the SID) does not exist yet; the delivered build refuses `projekt_neu` with `dienst.intern`.
+# `ohne_filter`: the test build of the VM tests (name kept from decision EP3, which the orchestrator lifted on 11.12.2026; the
+# package contract forbids the name in a delivered build). It switches only test parts: the seam `WB_PRUEF_NAHT_MS` of the
+# service and the module of the VM tests of step G5. `projekt_neu` and `projekt_loeschen` run in every build, fail closed.
 # `vergiftung_test`: the test build of the measurement of a poisoned lock (decision of the orchestrator, 02.12.2026). Only with it
 # `lauf_zustand` of the session `vergiftung-test` panics under the lock of the state; the delivered build has no such switch.
 [features]
@@ -42,8 +43,12 @@ winsys = { path = "../winsys" }
 # the settings of the stelle that `--einrichten` writes is a file the reader of contract 2 takes.
 [dev-dependencies]
 einstellungen = { path = "../einstellungen" }
+# lauf (path, crate of the workspace; no new package, lauf has no path to this crate): only the VM tests of the protected load
+# path of `pi` (`src/sys/windows/tests_k3_vm.rs`), which take the folder `konfig` and the options of Bun from `lauf::harness` and
+# `lauf::ablauf_win::uebergabe`, so the tests check the form `lauf` uses.
+lauf = { path = "../lauf" }
 
-# dllsuche (path, crate of the workspace without dependencies): the first step of the setup under Windows.
+# dllsuche (path, crate of the workspace without dependencies): the first step of `main` under Windows, for the service and the setup.
 [target.'cfg(windows)'.dependencies]
 dllsuche = { path = "../dllsuche" }
 

@@ -150,13 +150,37 @@ fn rohr() -> (std::fs::File, std::os::fd::OwnedFd) {
 
 /// What the service reads on its end of the report until the connection ends (at most 10 s).
 fn bis_zum_ende(dienst: &UnixStream) -> Vec<u8> {
+    use std::io::Write;
     dienst
         .set_read_timeout(Some(Duration::from_secs(10)))
         .expect("limit");
     let mut alles = Vec::new();
     let mut leser = dienst;
-    leser.read_to_end(&mut alles).expect("read to the end");
-    alles
+    let mut puffer = [0u8; 256];
+    // as the service does: the receipt once when what came is exactly one valid line (contract `dienst`, section 18,
+    // addendum of 11.12.2026), so the program does not wait for its time limit
+    let mut quittiert = false;
+    loop {
+        match leser.read(&mut puffer) {
+            Ok(0) => return alles,
+            Ok(n) => {
+                alles.extend_from_slice(&puffer[..n]);
+                if !quittiert && lauf::meldezeile::zeile_gut(&alles) {
+                    quittiert = true;
+                    let _ = leser.write_all(lauf::meldezeile::QUITTUNG);
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => panic!("read to the end: {e}"),
+        }
+    }
+}
+
+/// The service of the test beside the program: takes the first connection on `hoerer` in a thread of its own and reads it
+/// to its end ([`bis_zum_ende`], with the receipt).
+fn dienst_daneben(hoerer: &std::os::unix::net::UnixListener) -> std::thread::JoinHandle<Vec<u8>> {
+    let h = hoerer.try_clone().expect("listener");
+    std::thread::spawn(move || bis_zum_ende(&annehmen(&h)))
 }
 
 /// What the holding process reads on its end of the pipe until the pipe ends (every writer has run).
@@ -603,19 +627,25 @@ fn the_report_needs_descriptor_4_and_carries_the_line_of_the_first_fault() {
     // with the option and descriptors 3 and 4 free: the line of that fault goes to the service as well
     let hoerer = std::os::unix::net::UnixListener::bind(&sock).expect("socket");
     let mit = [s("--meldung"), sock.display().to_string(), start.clone()];
+    let dienst = dienst_daneben(&hoerer);
     let (st, fehler) = laufen(LAUF, &mit, None, &[]);
     assert_eq!(st.code(), Some(i32::from(unlesbar.exitcode())));
     assert_eq!(fehler, unlesbar.zeile());
-    let v = annehmen(&hoerer);
-    assert_eq!(bis_zum_ende(&v), lauf::meldung::zeile(&unlesbar).as_bytes());
+    assert_eq!(
+        dienst.join().expect("service"),
+        lauf::meldung::zeile(&unlesbar).as_bytes()
+    );
     // with descriptor 4 taken (here by a socket of the test): no place for the hand-over, the report says so
     let (_rest, vier) = UnixStream::pair().expect("pair");
     let fehlt = Fehler::MeldungFehlt;
+    let dienst = dienst_daneben(&hoerer);
     let (st, fehler) = laufen(LAUF, &mit, Some(vier.into()), &[]);
     assert_eq!(st.code(), Some(i32::from(fehlt.exitcode())));
     assert_eq!(fehler, fehlt.zeile());
-    let v = annehmen(&hoerer);
-    assert_eq!(bis_zum_ende(&v), lauf::meldung::zeile(&fehlt).as_bytes());
+    assert_eq!(
+        dienst.join().expect("service"),
+        lauf::meldung::zeile(&fehlt).as_bytes()
+    );
     // descriptor 4 taken but no option: nothing to report, the fault of the start file
     let (_rest, vier) = UnixStream::pair().expect("pair");
     let (st, _) = laufen(LAUF, &[start], Some(vier.into()), &[]);
@@ -835,7 +865,7 @@ fn the_report_hands_its_connection_to_the_holding_process() {
     let pfad = o.0.join("m.sock");
     let dienst = std::os::unix::net::UnixListener::bind(&pfad).expect("bind");
     let mut m = lauf::meldung::Meldung::verbinden(&pfad, None).expect("connect");
-    let mut v = annehmen(&dienst);
+    let v = annehmen(&dienst);
     let hoerer = std::os::unix::net::UnixListener::bind(o.0.join("a.sock")).expect("bind");
     let pid = m
         .halter_starten(Path::new(KIND), hoerer.into())
@@ -844,11 +874,27 @@ fn the_report_hands_its_connection_to_the_holding_process() {
     assert!(pid > 1);
     assert!(m.aktiv());
     m.melden(&Fehler::Intern);
+    // the holding process passes the line on and waits for the receipt with the connection open, then ends and closes it
+    let soll = lauf::meldung::zeile(&Fehler::Intern);
+    let mut zeile = vec![0u8; soll.len()];
     v.set_read_timeout(Some(Duration::from_secs(10)))
         .expect("timeout");
-    let mut alles = Vec::new();
-    v.read_to_end(&mut alles).expect("read");
-    assert_eq!(alles, lauf::meldung::zeile(&Fehler::Intern).as_bytes());
+    (&v).read_exact(&mut zeile).expect("line");
+    assert_eq!(zeile, soll.as_bytes());
+    v.set_read_timeout(Some(Duration::from_millis(300)))
+        .expect("timeout");
+    let mut rest = [0u8; 1];
+    assert!(
+        matches!((&v).read(&mut rest), Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)),
+        "before the receipt the holding process keeps the connection"
+    );
+    std::io::Write::write_all(&mut (&v), lauf::meldezeile::QUITTUNG).expect("receipt");
+    let anfang = Instant::now();
+    assert_eq!(bis_zum_ende(&v), Vec::<u8>::new());
+    assert!(
+        anfang.elapsed() < lauf::meldezeile::QUITTUNG_FRIST,
+        "the holding process ended with the receipt, not after the time limit"
+    );
     // without a report nothing starts
     let mut ohne = lauf::meldung::Meldung::default();
     let leer = std::os::unix::net::UnixListener::bind(o.0.join("b.sock")).expect("bind");

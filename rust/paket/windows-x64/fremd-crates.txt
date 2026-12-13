@@ -197,3 +197,62 @@ C | bun | zerocopy | 0.8.48 | BSD-2-Clause OR Apache-2.0 OR MIT | eed437bf9d6692
 C | bun | zerocopy-derive | 0.8.48 | BSD-2-Clause OR Apache-2.0 OR MIT | 70e3cd084b1788766f53af483dd21f93881ff30d7320490ec3ef7526d203bad4
 C | bun | zeroize | 1.8.2 | Apache-2.0 OR MIT | b97154e67e32c85465826e8bcc1c59429aaaf107c1e4a9e53c8d8ccd5eff88d0
 C | bun | zmij | 1.0.21 | MIT | b8848ee67ecc8aedbaf3e4122217aff892639231befc6a1b58d29fff4c2cabaa
+#
+# Rust crates of rg.exe (ripgrep 16.0.0; upper bound: every registry crate of Cargo.lock of the tag 16.0.0, 54 crates, with the crates
+# of builds, tests and other targets such as tikv-jemallocator for musl). Written by rust/paket/windows-x64/rg-vorrat.py; the supplement of
+# the record N is rust/paket/windows-x64/rg-crates-ohne-lizenzdatei.txt.
+C | ripgrep | aho-corasick | 1.1.5 | Unlicense OR MIT | c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba
+C | ripgrep | anyhow | 1.0.104 | MIT OR Apache-2.0 | 330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470
+C | ripgrep | arbitrary | 1.5.0 | MIT OR Apache-2.0 | 3bc62ac97cc33321f50863d514c3bc38a453947a8f9e781137e47c7401020aed
+C | ripgrep | bstr | 1.14.0 | MIT OR Apache-2.0 | a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214
+C | ripgrep | cc | 1.11.3 | MIT OR Apache-2.0 | 02f0e023adb368345ce0ca6cdfc0f24a06554468d0e8503e14a0841de79bfa69
+C | ripgrep | cfg-if | 1.0.5 | MIT OR Apache-2.0 | 4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600
+C | ripgrep | core_detect | 1.0.0 | MIT OR Apache-2.0 | 7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48
+C | ripgrep | crossbeam-channel | 0.5.17 | MIT OR Apache-2.0 | 98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1
+C | ripgrep | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 | 622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a
+C | ripgrep | crossbeam-epoch | 0.9.21 | MIT OR Apache-2.0 | dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d
+C | ripgrep | crossbeam-utils | 0.8.23 | MIT OR Apache-2.0 | a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6
+C | ripgrep | derive_arbitrary | 1.5.0 | MIT OR Apache-2.0 | 1b034bd7d5f032402a2479444dcc6f74e36a03f31854d41680fb240ef682a1ac
+C | ripgrep | encoding_rs | 0.8.44 | (Apache-2.0 OR MIT) AND BSD-3-Clause | 89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5
+C | ripgrep | encoding_rs_io | 0.1.8 | MIT OR Apache-2.0 | fba3fe847045ecff794b9c138293a80db914678c453ad63fbf0c6a9eb6e00b22
+C | ripgrep | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 | 1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48
+C | ripgrep | getrandom | 0.4.3 | MIT OR Apache-2.0 | 300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099
+C | ripgrep | glob | 0.3.4 | MIT OR Apache-2.0 | e4eba85ea1d0a966a983acd07deee566e67395d2d96b6fb39e62b5a833f1eb0b
+C | ripgrep | itoa | 1.0.19 | MIT OR Apache-2.0 | 3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4
+C | ripgrep | jobserver | 0.1.35 | MIT OR Apache-2.0 | 1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3
+C | ripgrep | lexopt | 0.3.2 | MIT | 803ec87c9cfb29b9d2633f20cba1f488db3fd53f2158b1024cbefb47ba05d413
+C | ripgrep | libc | 0.2.191 | MIT OR Apache-2.0 | 65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a
+C | ripgrep | log | 0.4.35 | MIT OR Apache-2.0 | 5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c
+C | ripgrep | memchr | 2.8.3 | Unlicense OR MIT | cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98
+C | ripgrep | memmap2 | 0.9.12 | MIT OR Apache-2.0 | 6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157
+C | ripgrep | multiversion_no_op | 1.0.0 | Apache-2.0 OR MIT | 743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d
+C | ripgrep | pcre2 | 0.2.11 | Unlicense OR MIT | 9e970b0fcce0c7ee6ef662744ff711f21ccd6f11b7cf03cd187a80e89797fc67
+C | ripgrep | pcre2-sys | 0.2.10 | Unlicense OR MIT | 18b9073c1a2549bd409bf4a32c94d903bb1a09bf845bc306ae148897fa0760a4
+C | ripgrep | pkg-config | 0.3.34 | MIT OR Apache-2.0 | f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548
+C | ripgrep | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | 985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9
+C | ripgrep | quote | 1.0.47 | MIT OR Apache-2.0 | 1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001
+C | ripgrep | r-efi | 6.0.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf
+N | ripgrep | r-efi | 6.0.0
+C | ripgrep | regex | 1.13.2 | MIT OR Apache-2.0 | 9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857
+C | ripgrep | regex-automata | 0.4.19 | MIT OR Apache-2.0 | 41d60ef07df457506a0a1a2073112eb4aae5733dbd2813c3da77d1b0fd441158
+C | ripgrep | regex-syntax | 0.8.12 | MIT OR Apache-2.0 | d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6
+C | ripgrep | rustversion | 1.0.23 | MIT OR Apache-2.0 | cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f
+C | ripgrep | same-file | 1.0.6 | Unlicense OR MIT | 93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502
+C | ripgrep | scopeguard | 1.2.0 | MIT OR Apache-2.0 | 94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49
+C | ripgrep | serde | 1.0.229 | MIT OR Apache-2.0 | 4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba
+C | ripgrep | serde_core | 1.0.229 | MIT OR Apache-2.0 | 67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48
+C | ripgrep | serde_derive | 1.0.229 | MIT OR Apache-2.0 | e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348
+C | ripgrep | serde_json | 1.0.154 | MIT OR Apache-2.0 | e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6
+C | ripgrep | shlex | 2.0.1 | MIT OR Apache-2.0 | f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba
+C | ripgrep | simdutf8 | 0.1.5 | MIT OR Apache-2.0 | e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e
+C | ripgrep | syn | 3.0.10 | MIT OR Apache-2.0 | 4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79
+C | ripgrep | termcolor | 1.4.1 | Unlicense OR MIT | 06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755
+C | ripgrep | textwrap | 0.16.4 | MIT | 6ecfad6c3abc80a577f2b91c1e412ee57e7a060d430b553c1b0c940974ebcd49
+C | ripgrep | tikv-jemalloc-sys | 0.7.1+5.3.1-0-g81034ce1f1373e37dc865038e1bc8eeecf559ce8 | MIT OR Apache-2.0 | 1a2825c78386b4ae0314074867860ba9577875de945f05992c38815cbec327f0
+C | ripgrep | tikv-jemallocator | 0.7.0 | MIT OR Apache-2.0 | 249f09e49ab1609436f34c776e84231bead18d6a955f119f939bdc1d847561bd
+C | ripgrep | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563
+C | ripgrep | walkdir | 2.5.1 | Unlicense OR MIT | b42e295b7452c4604982280d8586001fcad9b8b201cac67bca9771e7a7475403
+C | ripgrep | winapi-util | 0.1.11 | Unlicense OR MIT | c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22
+C | ripgrep | windows-link | 0.2.1 | MIT OR Apache-2.0 | f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5
+C | ripgrep | windows-sys | 0.61.2 | MIT OR Apache-2.0 | ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc
+C | ripgrep | zmij | 1.0.23 | MIT | 29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b

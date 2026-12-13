@@ -8,6 +8,7 @@
 //! (stages 0, 0a, 1, 2, 3 and 4 of 15.12.3, the view of 15.13); those cases stand in [`FUER_DEN_DIENST`]. The line
 //! (`zeile`) of a step `schreiben` is the work of the service and is not compared here.
 
+#![cfg(unix)]
 #![allow(
     clippy::many_single_char_names,
     clippy::case_sensitive_file_extension_comparisons

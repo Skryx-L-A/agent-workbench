@@ -8,6 +8,11 @@ use std::time::Instant;
 
 use crate::{Art, Fehler, Kernabbildfehler, Sid};
 
+/// No CNG: no throw-away CA (fail closed).
+pub(crate) fn wegwerf_ca(_teile: &crate::ca::Teile<'_>) -> Result<crate::ca::WegwerfCa, Fehler> {
+    Err(Fehler::System)
+}
+
 /// No Windows Error Reporting to exclude from: the step refuses (fail closed).
 pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     Err(Kernabbildfehler::WerAusschluss)
@@ -24,6 +29,10 @@ pub(crate) fn localdumps_lesen() -> Result<(u32, Vec<u8>), u32> {
 }
 
 pub(crate) fn verwaltet_oeffnen(_pfad: &Path, _art: Art, _leser: &Sid) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn ungefolgt_oeffnen(_pfad: &Path, _art: Art) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
 
@@ -64,6 +73,10 @@ pub(crate) fn programmdaten() -> Result<std::path::PathBuf, Fehler> {
 }
 
 pub(crate) fn profilordner() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn profil_von(_sid: &Sid) -> Result<std::path::PathBuf, Fehler> {
     Err(Fehler::System)
 }
 
@@ -113,6 +126,10 @@ pub(crate) fn eigen_anlegen_mit_leser(
     _art: Art,
     _leser: &Sid,
 ) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eigen_anlegen_mit_unterordnern(_pfad: &Path, _leser: &Sid) -> Result<File, Fehler> {
     Err(Fehler::System)
 }
 
@@ -186,12 +203,24 @@ pub(crate) fn freigaben(
     _sid: &Sid,
     _arbeitsordner: &Path,
     _programmordner: &[&Path],
+    _leseordner: &[&Path],
     _setzen: bool,
 ) -> Result<(), Fehler> {
     Err(Fehler::System)
 }
 
+pub(crate) fn zertifikatspeicher(_sid: &Sid, _setzen: bool) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
 pub(crate) fn installer_freigaben(_setzen: bool) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn wurzel_eltern(
+    _wurzeln: &[&str],
+    _profil: &str,
+) -> Result<Vec<(String, bool)>, Fehler> {
     Err(Fehler::System)
 }
 
@@ -228,6 +257,10 @@ impl UnixKlient {
 // ---- Part D: the sign-in under Windows ------------------------------------------------------------------------------------------
 
 pub(crate) fn lokale_appdaten() -> Result<std::path::PathBuf, Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn besessen_loeschen(_pfad: &Path) -> Result<(), Fehler> {
     Err(Fehler::System)
 }
 
@@ -275,5 +308,19 @@ pub(crate) fn protokoll_datei_oeffnen(
     _name: &str,
     _zugriff: crate::Zugriff,
 ) -> Result<File, Fehler> {
+    Err(Fehler::System)
+}
+
+/// No console of Windows: 0, the value of a failed call.
+pub(crate) fn konsole_prozesse() -> u32 {
+    0
+}
+
+/// No message window of Windows (fail closed).
+pub(crate) fn meldungsfenster(_titel: &str, _text: &str) -> Result<(), Fehler> {
+    Err(Fehler::System)
+}
+
+pub(crate) fn eigen_umbenennen(_ordner: &File, _alt: &Path, _neu: &str) -> Result<(), Fehler> {
     Err(Fehler::System)
 }

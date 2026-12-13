@@ -35,6 +35,8 @@ pub mod gate;
 pub mod gateway;
 #[cfg(unix)]
 pub mod gespraech;
+pub mod gespraech_form;
+pub mod gespraech_win;
 pub mod harness;
 #[cfg(unix)]
 pub mod kind;
@@ -42,6 +44,7 @@ pub mod kind;
 pub mod konfig;
 pub mod konfig_form;
 pub mod kostenoptionen;
+pub mod loeschen_win;
 #[cfg(unix)]
 pub mod marke;
 pub mod marke_regel;
@@ -49,6 +52,7 @@ pub mod marke_win;
 pub mod meldezeile;
 #[cfg(unix)]
 pub mod meldung;
+pub mod node_mindest;
 pub mod ordnerschritte;
 #[cfg(unix)]
 pub mod paket;

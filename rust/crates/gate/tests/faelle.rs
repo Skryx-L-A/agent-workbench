@@ -13,6 +13,9 @@
 //! runs once more without the pair `--melden <ort>`, and the probe with it may take at most that much longer. With
 //! `erwartet.ort_unberuehrt` the place is checked after the probe: it is still as the test made it (G-54).
 //!
+//! The probes of the check command for pi and opencode (G-55, G-56) lay out an installation below their work folder (field
+//! `einrichtung`): the real shell of `rust/huellen/`, changed only by `ersetze`, and a copy of the built program.
+//!
 //! Not run here, with the reason: probes with `plattform` `ubuntu-vm` or `windows-vm` (G-19, a fresh installation), the
 //! cases of the shells (`huelle`: G-21, G-22; the shells come with their own build step) and G-20 (no file; copilot with an
 //! account). G-23 is the run of this file on Linux and on Windows. `posix` probes run only outside Windows.
@@ -152,6 +155,116 @@ fn regeln(r: &Value, arbeit: &Path) -> Option<PathBuf> {
         andere => panic!("unknown kind of rules {andere}"),
     }
     Some(pfad)
+}
+
+/// The places of a probe with `einrichtung` (section 7a): the shell and the configuration of opencode.
+struct Orte {
+    huelle: PathBuf,
+    konfig: PathBuf,
+}
+
+/// The real shell of `harness` from `rust/huellen/`, next to the case folder.
+fn echte_huelle(harness: &str) -> String {
+    let pfad = ordner()
+        .join("../../../huellen")
+        .join(harness)
+        .join("wb-gate.js");
+    fs::read_to_string(pfad).expect("the shell is readable")
+}
+
+/// Lays out the installation of a probe with `einrichtung` below `arbeit`: the shell at its place, the gate two parts above
+/// its folder (Unix) or in `bin` (Windows), and the configuration of opencode.
+fn einrichtung(e: &Value, arbeit: &Path) -> Orte {
+    let harness = e["harness"].as_str().expect("harness");
+    let (huelle, gate) = if cfg!(windows) {
+        (
+            arbeit
+                .join("lib")
+                .join("gate")
+                .join(harness)
+                .join("wb-gate.js"),
+            arbeit.join("bin").join("wb-gate.exe"),
+        )
+    } else {
+        let lib = arbeit.join("usr").join("lib").join("werkbank");
+        (
+            lib.join("gate").join(harness).join("wb-gate.js"),
+            lib.join("werkbank-gate"),
+        )
+    };
+    fs::create_dir_all(huelle.parent().expect("folder of the shell")).expect("folder");
+    fs::create_dir_all(gate.parent().expect("folder of the gate")).expect("folder");
+    let h = &e["huelle"];
+    if let Some(aus) = h.get("aus") {
+        let mut text = echte_huelle(aus.as_str().expect("harness of the shell"));
+        for paar in h
+            .get("ersetze")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let alt = paar[0].as_str().expect("old");
+            let neu = paar[1].as_str().expect("new");
+            assert_eq!(text.matches(alt).count(), 1, "{alt} once in the shell");
+            text = text.replace(alt, neu);
+        }
+        fs::write(&huelle, text).expect("shell");
+    } else if !h.is_null() {
+        match h["art"].as_str().expect("art") {
+            "ordner" => fs::create_dir(&huelle).expect("folder"),
+            "verweis" => {
+                let echt = arbeit.join("echt.js");
+                fs::write(&echt, echte_huelle(harness)).expect("shell");
+                verweis(&echt, &huelle);
+            }
+            andere => panic!("unknown kind of shell {andere}"),
+        }
+    }
+    match e["gate"].as_str().expect("gate") {
+        "programm" => {
+            // under the lock: a child forked meanwhile would hold the file open for writing, and its start would fail
+            let _start = START.lock().unwrap_or_else(PoisonError::into_inner);
+            fs::copy(programm(), &gate).expect("copy of the program");
+        }
+        "fehlt" => {}
+        "ordner" => fs::create_dir(&gate).expect("folder"),
+        "verweis" => verweis(&programm(), &gate),
+        andere => panic!("unknown kind of gate {andere}"),
+    }
+    let konfig = arbeit.join("etc").join("opencode").join("opencode.json");
+    let k = &e["konfig"];
+    if !k.is_null() {
+        fs::create_dir_all(konfig.parent().expect("folder")).expect("folder");
+        let url = json_text(Path::new(&format!("file://{}", huelle.to_string_lossy())));
+        let text = |k: &Value| {
+            k["text"]
+                .as_str()
+                .expect("text")
+                .replace("{huelle_url}", &url)
+        };
+        match k.get("art").and_then(Value::as_str) {
+            None => fs::write(&konfig, text(k)).expect("configuration"),
+            Some("verweis") => {
+                let echt = arbeit.join("echt.json");
+                fs::write(&echt, text(k)).expect("configuration");
+                verweis(&echt, &konfig);
+            }
+            Some(andere) => panic!("unknown kind of configuration {andere}"),
+        }
+    }
+    Orte { huelle, konfig }
+}
+
+/// A link at `ort` to `ziel` (Unix only; the probes with a link are `posix`).
+fn verweis(ziel: &Path, ort: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(ziel, ort).expect("link");
+    #[cfg(not(unix))]
+    panic!(
+        "a link in a probe that is not posix: {} {}",
+        ziel.display(),
+        ort.display()
+    );
 }
 
 /// The folder of a probe of `pruefen`: `null` is a folder that does not exist. `kanal` replaces `{kanal}` in its files.
@@ -622,6 +735,37 @@ fn ohne_paar(aufruf: &[String]) -> Vec<String> {
     v
 }
 
+/// The places a probe names in its call: the rules file, the folder, the installation (field `einrichtung`) and the place of
+/// the report channel.
+struct Stellen<'a> {
+    regeln: Option<&'a Path>,
+    ordner: &'a Path,
+    orte: Option<&'a Orte>,
+    kanal: Option<&'a str>,
+}
+
+impl Stellen<'_> {
+    /// The argument `a` of the probe `pname` with its placeholder replaced: `{regeln}`, `{ordner}`, `{huelle}`, `{konfig}`
+    /// and `{kanal}`; every other argument as it is.
+    fn argument(&self, a: &str, pname: &str) -> String {
+        let text = |p: &Path| p.to_string_lossy().into_owned();
+        let orte = || self.orte.expect("a probe with einrichtung");
+        match a {
+            "{regeln}" => text(self.regeln.expect("a rules file")),
+            "{ordner}" => text(self.ordner),
+            "{huelle}" => text(&orte().huelle),
+            "{konfig}" => text(&orte().konfig),
+            "{kanal}" => {
+                let Some(ort) = self.kanal else {
+                    panic!("{pname}: {{kanal}} without kanal");
+                };
+                ort.to_owned()
+            }
+            _ => a.to_owned(),
+        }
+    }
+}
+
 /// Runs every probe of the case `name` that runs here; returns the number of probes run.
 fn laufen(name: &str) -> usize {
     let f = fall(name);
@@ -643,26 +787,18 @@ fn laufen(name: &str) -> usize {
         let kanal = kanal(p.get("kanal").map(|k| k.as_str().expect("kanal")), &arbeit);
         let ort = kanal.as_ref().map_or_else(String::new, |k| k.ort.clone());
         let ordner = pruefordner(p.get("ordner"), &arbeit, &ort);
+        let orte = p.get("einrichtung").map(|e| einrichtung(e, &arbeit));
+        let stellen = Stellen {
+            regeln: regeln.as_deref(),
+            ordner: &ordner,
+            orte: orte.as_ref(),
+            kanal: kanal.as_ref().map(|_| ort.as_str()),
+        };
         let aufruf: Vec<String> = p["aufruf"]
             .as_array()
             .expect("call")
             .iter()
-            .map(|a| {
-                let a = a.as_str().expect("argument");
-                match a {
-                    "{regeln}" => regeln
-                        .as_ref()
-                        .expect("a rules file")
-                        .to_string_lossy()
-                        .into_owned(),
-                    "{ordner}" => ordner.to_string_lossy().into_owned(),
-                    "{kanal}" => {
-                        assert!(kanal.is_some(), "{pname}: {{kanal}} without kanal");
-                        ort.clone()
-                    }
-                    _ => a.to_owned(),
-                }
-            })
+            .map(|a| stellen.argument(a.as_str().expect("argument"), &pname))
             .collect();
         let (stdin, offen) = eingabe(&p["stdin"]);
         let ohne_leser = p
@@ -798,4 +934,6 @@ faelle! {
     g52_kanal_pruefbefehl => "g-52",
     g53_kanal_start => "g-53",
     g54_kanal_kein_socket => "g-54",
+    g55_pruefbefehl_pi => "g-55",
+    g56_pruefbefehl_opencode => "g-56",
 }

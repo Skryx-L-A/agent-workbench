@@ -83,6 +83,8 @@ pub enum Eingabe {
     /// cannot close a descriptor in safe code, and `bwrap` passes it on); a file or a `memfd` would still hold the
     /// text there.
     KeinRohr,
+    /// The description carries the channel of the mark, and descriptor [`crate::MARKE_FD`] is not a pipe (or not open).
+    MarkeKeinRohr,
     /// More than [`EINGABE_MAX`] bytes.
     ZuGross,
     /// Not JSON, an unknown key, a missing field or a wrong type.
@@ -136,6 +138,7 @@ impl Abbruch {
             Abbruch::Aufruf | Abbruch::Fehler(Fehler::ArbeitsordnerFehlt) => None,
             Abbruch::Eingabe(Eingabe::NichtLesbar) => Some("eingabe-nicht-lesbar"),
             Abbruch::Eingabe(Eingabe::KeinRohr) => Some("eingabe-kein-rohr"),
+            Abbruch::Eingabe(Eingabe::MarkeKeinRohr) => Some("marke-kein-rohr"),
             Abbruch::Eingabe(Eingabe::ZuGross) => Some("eingabe-zu-gross"),
             Abbruch::Eingabe(Eingabe::Ungueltig) => Some("eingabe-ungueltig"),
             Abbruch::Fehler(f) => Some(f.teil()),
@@ -365,11 +368,45 @@ fn eingabe_holen() -> Result<Vec<u8>, Abbruch> {
     eingabe_lesen_frist(datei, EINGABE_FRIST).map_err(Abbruch::Eingabe)
 }
 
+/// The channel of the mark ([`crate::MARKE_FD`]) is an open pipe, opened for reading only. The starter never reads it;
+/// `bwrap` passes it on. A write end there, such as a copy of the standard output or error of the starter (`8>&2`),
+/// is refused: the preloader would read nothing from it, and the channel would name a descriptor of the starter.
+fn marke_pruefen() -> Result<(), Abbruch> {
+    let ort = format!("/dev/fd/{}", crate::MARKE_FD);
+    let meta = std::fs::metadata(ort).map_err(|_| Abbruch::Eingabe(Eingabe::MarkeKeinRohr))?;
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{}", crate::MARKE_FD))
+        .map_err(|_| Abbruch::Eingabe(Eingabe::MarkeKeinRohr))?;
+    if is_rohr(&meta) && nur_lesend(&info) {
+        Ok(())
+    } else {
+        Err(Abbruch::Eingabe(Eingabe::MarkeKeinRohr))
+    }
+}
+
+/// Whether the text of `/proc/self/fdinfo/<fd>` names a descriptor opened for reading only: its line `flags:` in
+/// octal with the access mode (the lowest two bits) 0, `O_RDONLY`. No such line or another form: no.
+fn nur_lesend(info: &str) -> bool {
+    let mut zeilen = info.lines().filter_map(|z| z.strip_prefix("flags:"));
+    match (zeilen.next(), zeilen.next()) {
+        (Some(wert), None) => {
+            let wert = wert.trim();
+            !wert.is_empty()
+                && wert.bytes().all(|b| (b'0'..=b'7').contains(&b))
+                // the two lowest bits (the access mode) are 0
+                && u32::from_str_radix(wert, 8).is_ok_and(|f| f.trailing_zeros() >= 2)
+        }
+        _ => false,
+    }
+}
+
 /// `start`: read, check, replace. Returns only a refusal.
 fn start() -> Result<std::convert::Infallible, Abbruch> {
     let system = System::vom_host().map_err(Abbruch::Fehler)?;
     let bytes = eingabe_holen()?;
     let profil = profil_bauen(&bytes, system)?;
+    if profil.marke_kanal() {
+        marke_pruefen()?;
+    }
     profil.vorpruefen().map_err(Abbruch::Fehler)?;
     ersetzen(&profil)
 }

@@ -209,11 +209,19 @@ impl Einrichtung {
         }
     }
 
-    /// The names the starter must not set.
+    /// The names the starter must not set. For `opencode` besides `OPENCODE_PURE` the three variables that move its
+    /// configuration away from the read-only places of the enclosure: `OPENCODE_TEST_MANAGED_CONFIG_DIR` replaces
+    /// `/etc/opencode`, `OPENCODE_CONFIG_DIR` adds a folder with plugins, `OPENCODE_CONFIG` adds a file (contract `start`,
+    /// "Konfigurationsorte"). `OPENCODE_CONFIG_CONTENT` is not among them: the starter sets it with a fixed value.
     #[must_use]
     pub fn umgebung_verboten(self) -> &'static [&'static str] {
         match self.harness {
-            Harness::Opencode => &["OPENCODE_PURE"],
+            Harness::Opencode => &[
+                "OPENCODE_PURE",
+                "OPENCODE_TEST_MANAGED_CONFIG_DIR",
+                "OPENCODE_CONFIG_DIR",
+                "OPENCODE_CONFIG",
+            ],
             Harness::Copilot | Harness::Pi => &[],
         }
     }

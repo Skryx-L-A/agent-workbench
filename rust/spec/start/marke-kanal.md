@@ -116,9 +116,37 @@ Soll:
    Einschluss ist derselbe Code (`einschluss_lauf`). alt (Nachtrag „Starter gebaut“, Punkt 3): „ohne vererbte Griffe“; neu: ohne
    vererbte Griffe außer dem Leseende des Kanals.
 3. **Marke.** Die Hülle legt mit dem Wert aus dem Kanal die Datei `wb-gate-<wert>` mit dem Wert als Inhalt im Ordner `Temp` des
-   Agenten, nachdem pi ihren Handler übernommen hat, nie über einen bestehenden Eintrag. „Lauf starten“ wartet darauf wie im
+   Containers, nachdem pi ihren Handler übernommen hat, nie über einen bestehenden Eintrag (`flag: "wx"`).
+   - Der Ordner ist `<Ordner des Containers>\Temp`. „Lauf starten“ bestimmt ihn über `GetAppContainerFolderPath(<SID des
+     Containers>)` und `\Temp`, also `<Profil>\AppData\Local\Packages\<Name des Containers>\AC\Temp`. Der Ordner `TEMP`
+     von „Lauf starten“ selbst ist es nicht.
+   - Im Container zeigen `TEMP`, `TMP` und `os.tmpdir()` dorthin. Gemessen ist das in der VM mit Bun 1.4.4: „Lauf starten“ fand
+     die Marke dort nach 113 bis 125 ms mit gleichem Inhalt.
+   - Der Name der Datei ist je Lauf eindeutig, denn der Wert ist je Lauf neu (`ablauf_win::sitzung::pi_marke`).
+   - Grenze des gemeinsamen Ordners: Einen Container teilen nur Läufe desselben Projekts derselben Person. Der Name des
+     Containers ist `wb.` und die ersten 32 Hexzeichen der SHA-256 über die SID der Person und den Ordnerschlüssel des
+     Arbeitsordners (`winsys::appcontainer_name`). Läufe verschiedener Projekte oder Personen teilen keinen Container und keinen
+     Ordner `Temp`. Fall: `winsys`, Test `feste_werte` (`rust/crates/winsys/src/name.rs`): eine andere Person, ein anderer
+     Name. Ein anderes Projekt gibt einen anderen Ordnerschlüssel und damit einen anderen Namen.
+   - Ein Lauf kann die Marke eines gleichzeitigen Laufs desselben Projekts löschen oder überschreiben. Er kann sie damit nur
+     verhindern, nie fälschen, denn den Wert kennt nur der Kanal des anderen Laufs. Der andere Lauf endet dann fail closed mit
+     69, `lauf.harness_fehlt`.
+   - Nach der Marke löscht „Lauf starten“ die Datei, nicht die Hülle (`marke_abwarten` in `rust/crates/lauf/src/sys/windows.rs`;
+     Vertrag 1, Schritt 8 unter Windows, Punkt 7: „Danach löscht das Programm die Datei.“). Der Wert gilt nach dem Lauf nirgends
+     mehr als Beleg und wird nie wieder verwendet: Jeder Lauf zieht einen neuen, und „Lauf starten“ vergleicht nur mit dem Wert
+     des eigenen Laufs.
+   - alt: „im Ordner `Temp` des Agenten“. „Lauf starten“ wartet darauf wie im
    Ladebeleg unter Windows vorgesehen (Vertrag 1, Schritt 8 unter Windows). Der Wert kommt aus dem Kanal statt aus
    `WB_GATE_MARKE`. Steht der Ladebeleg unter Windows in Vertrag 1 noch nicht, gilt dieser Punkt mit ihm.
+3a. **Voraussetzung: geschützter Ladeweg (Entscheid des Orchestrators, 10.12.2026).** Die Marke belegt das Laden nur, solange der
+   Ladeweg geschützt ist. Unter Windows hat er vier Glieder:
+   1. `--config=<konfig>\bunfig.toml` steht im argv, das „Lauf starten“ setzt (`crate::harness::PI_KONFIGSCHUTZ`).
+   2. `bunfig.toml` mit `preload` legt „Lauf starten“ in `konfig` an. Der Container darf dort nur lesen.
+   3. Der Vorlader steht mit sha256 in der SICHER-Liste, und „Lauf starten“ prüft ihn vor jedem Start von pi.
+   4. Das ausgelieferte `bun.exe` steht mit sha256 im Paket.
+
+   Lädt der Vorlader trotzdem nicht, kann späterer Code im Agenten den Kanal lesen und die Marke legen. Das ist ein Fall der
+   Grenze aus Abschnitt 2. Die Ergänzungen 1 und 2 in Abschnitt 9 (Punkte 6 und 7) engen ihn ein.
 4. **Lesen in Bun (offen, zu messen).** Node und Bun lesen mit `fs.readSync` einen Deskriptor der C-Laufzeit, keinen Griff von
    Windows. Hergeleitete Wege, keiner gemessen:
    - (a) `bun:ffi` mit `ReadFile` und `CloseHandle` aus `kernel32.dll` auf dem Wert des Griffs.
@@ -172,6 +200,86 @@ die Windows-VM; W1 und W2 als Fälle des Starters (Vertrag `dienst`, Abschnitt 2
 3. **Prozess 1 im Einschluss (Linux).** `bwrap` hält als Prozess 1 eine Kopie des Leseendes (Abschnitt 4, Punkt 6). Vor dem
    Lesen der Hülle erreicht ein Prozess im Einschluss sie über `/proc/1/fd/<MARKE_FD>`, soweit `bwrap` das zulässt. Das ist ein
    Fall von Punkt 1. Gemessen ist es nicht.
+
+## 9. Nachtrag: Weg V, der Vorlader (Entscheid des Orchestrators, 10.12.2026)
+
+Stand: **Entscheid des Orchestrators, 10.12.2026; gebaut unter Linux, ungeprüft bis zum Lauf der Tore.** Anlass ist Offen 1:
+Was pi beim `exec` bekommt, erbt jedes Kind, das pi startet, bevor Code der Hülle läuft. Den Deskriptor kann der Anker nicht auf
+close-on-exec setzen, sonst schließt schon das `exec` in pi ihn. Dieser Nachtrag ersetzt in Abschnitt 3 Punkt 4 die Sätze über das
+Lesen durch die Hülle, in Abschnitt 4 Punkt 3 den Satz „`WB_GATE_KANAL` kommt in `ERLAUBTE_VARIABLEN`“ und schließt Offen 1 und 3
+unter Linux. Die Grenze aus Abschnitt 2 gilt unverändert.
+
+1. **Der Vorlader liest, die Hülle holt ab.** Neben der Hülle liegt der Vorlader `wb-gate-vorlader.cjs`
+   (`rust/huellen/pi/wb-gate-vorlader.cjs`, im Paket `usr/lib/werkbank/gate/pi/`). Im Vorlauf lädt node ihn über
+   `NODE_OPTIONS=--require <vorlader>` vor dem Hauptmodul von pi, also bevor pi ein Kind starten kann. Er löscht als Erstes
+   `WB_GATE_KANAL`, `WB_GATE_MARKE` und `NODE_OPTIONS` aus `process.env`. Hat `WB_GATE_KANAL` die Form einer Dezimalzahl, liest er
+   bis zum Dateiende, höchstens 33 Byte, und schließt den Kanal in jedem Fall. Nur genau 32 kleine Hexzeichen mit Dateiende danach
+   sind ein Wert. Das 33. Lesen blockiert nie, denn „Lauf starten“ schließt das Schreibende vor dem Start. alt: „liest sie aus dem
+   Kanal genau 32 Zeichen … Ein 33. Byte liest sie nicht.“ Die Hülle holt den Wert genau einmal über `Symbol.for("wb.gate.marke")`
+   ab; ein zweites Abholen gibt nichts. Ohne Wert schreibt sie keine Marke.
+2. **Nur das Profil setzt `NODE_OPTIONS`.** Die Beschreibung trägt dafür den einen optionalen Schlüssel `marke_vorlader` (Pfad des
+   Vorladers, nur bei `pi`, Dateiname `wb-gate-vorlader.cjs`, absolut und normal, ohne Leer-, Anführungs- und Rückstrichzeichen).
+   Mit ihm setzt das Profil genau `--setenv WB_GATE_KANAL 8` und `--setenv NODE_OPTIONS "--require <vorlader>"`. Beide Variablen
+   stehen nicht in `ERLAUBTE_VARIABLEN`; die Prüfung des Profils lässt sie nur zusammen, je einmal, nur bei `pi` und nur mit
+   diesen Werten zu, sonst `Verboten`. Ein `NODE_OPTIONS` des Aufrufers erreicht den Einschluss nie (`--clearenv`).
+3. **Prüfung des Vorladers.** „Lauf starten“ startet `pi` nur, wenn der Vorlader neben der Hülle eine reguläre Datei ohne Verweis
+   ist und seine sha256 `PI_VORLADER_SHA256` ist (`rust/crates/lauf/src/gate.rs`), wie bei der Hülle. Der Vorlader steht mit
+   sha256 in der Positivliste des Pakets (Vertrag `paket`); unter Windows erst, wenn der Leseweg gemessen ist.
+4. **Deskriptor.** `MARKE_FD` ist 8 (`rust/crates/einschluss/src/profil.rs`), über den Deskriptoren der Daten (6 und 7). Der
+   Starter prüft mit `marke_vorlader`, dass 8 eine Pipe ist, sonst Exit 3 mit dem Teilwort `marke-kein-rohr`.
+5. **Windows.** `--preload` steht nur in der geschützten `bunfig` im Konfigurationsordner; den Leseweg misst W5.
+6. **Ergänzung 1: Die Hülle schließt den Kanal ohne Vorlader (beide Plattformen).** Findet die Hülle keine Abholfunktion
+   (`Symbol.for("wb.gate.marke")`), wohl aber `WB_GATE_KANAL`, schließt sie den Kanal ungelesen.
+   - Unter Linux schließt sie nur bei genau `8` (`MARKE_FD`) den Deskriptor 8 mit `closeSync`. Bei jedem anderen Wert schließt
+     sie nichts und löscht nur die Variablen, so trifft ein falscher Wert nie ihr eigenes stdout oder stderr.
+   - Unter Windows schließt sie mit genau einem `CloseHandle` und fasst den Griff danach nie wieder an.
+
+   In jedem Fall löscht sie die drei Variablen und legt keine Marke; der Start endet mit 69, `lauf.harness_fehlt`. So bleibt der Kanal nur
+   offen, wenn weder Vorlader noch Hülle laden; gegen diesen Fall hilft nur der Ladeweg.
+   - Fall unter Linux: `pi` startet node ohne `NODE_OPTIONS`, also ohne Vorlader (`tests/marke_kanal.rs`). Ein Kind nach der
+     Hülle sieht weder Deskriptor 8 noch eine der Variablen, und der Start endet mit 69.
+   - Stand bis 11.12.2026: „Gegenprobe im selben Lauf: Ein Kind vor der Hülle sieht Deskriptor 8 und `WB_GATE_KANAL=8`; mit
+     Vorlader endet der Start mit 0.“
+   - Gegenprobe im selben Lauf, Stand ab 11.12.2026: pi selbst hält vor der Hülle die Pipe auf Deskriptor 8 und nach der Hülle
+     nicht mehr. Ein Kind vor der Hülle sieht `WB_GATE_KANAL=8`. Mit Vorlader endet der Start mit 0. Grund, gemessen: node
+     v26.8.1 gibt Kindern von `child_process` keinen Deskriptor über 2 weiter, ein Kind kann Deskriptor 8 also nie zeigen. Die
+     Prüfungen am Kind nach der Hülle (kein Deskriptor über 2, keine Variable) bleiben.
+   - Fall mit falschem Wert unter Linux: `WB_GATE_KANAL=2` ohne Vorlader. stderr von pi bleibt offen, Deskriptor 8 bleibt, wie
+     er war, die Variablen sind weg, und der Start endet mit 69.
+   - Unter Windows wird Ergänzung 1 mit dem Leseweg dort gebaut. Die neue sha256 der Hülle steht in beiden Paketen.
+7. **Ergänzung 2: Prüfung vor dem Start unter Windows.** Vor jedem Start von pi prüft „Lauf starten“ die sha256 des Vorladers
+   und den Inhalt von `bunfig.toml` nach dem Anlegen; weicht eines ab, endet der Start wie bei fehlendem Gate. Fall mit
+   abweichender sha256 und mit abweichendem `bunfig.toml`. Unter Linux prüft `gate_bereit` die sha256 des Vorladers schon
+   (`PI_VORLADER_SHA256`).
+8. **Kein Deskriptor des Starters als Kanal.** Der Kanal nennt nie einen Griff oder Deskriptor, den der Starter selbst
+   benutzt. Sonst würde ein falscher Aufruf den Starter seine eigene Ausgabe schließen lassen oder einen Schreibweg zum
+   Kanal machen.
+   - Windows: In Abschnitt 5 Punkt 2 heißt die Prüfung jetzt „eine Dezimalzahl, ein gültiger Griff, `GetFileType` ist
+     `FILE_TYPE_PIPE`, und keiner der Standardgriffe des Starters (stdin, stdout, stderr)“. Ist der Wert gleich
+     `GetStdHandle` für einen davon, endet der Starter mit 69 und `lauf.einschluss_fehlt`. alt: „eine Dezimalzahl, ein
+     gültiger Griff, `GetFileType` ist `FILE_TYPE_PIPE`“.
+   - Linux: `MARKE_FD` ist die Konstante 8 und nie eine Eingabe. Sie ist keiner der Deskriptoren 0 bis 5 und keiner der
+     Daten. Der Starter nimmt auf 8 nur das Leseende einer Pipe (`flags:` in `/proc/self/fdinfo/8` mit Zugriffsart
+     `O_RDONLY`). Eine Kopie seiner Ausgabe, etwa `8>&2`, ist ein Schreibende und endet mit Exit 3 und dem Teilwort
+     `marke-kein-rohr`.
+
+Fälle (Crate `lauf`, `tests/marke_kanal.rs`, echtes `bwrap` und node; `tests/vorlauf.rs`; Crate `einschluss`, Einheitstests
+in `src/profil/tests.rs` und `src/eingabe/tests.rs`, `tests/starter_programm.rs`):
+
+| Bedingung | Fall | Gegenprobe |
+|---|---|---|
+| Pflichtfall | Ein Kind von pi vor der Hülle (Shell und node) sieht keinen Deskriptor über 2, keine der drei Variablen, der node-Kind lädt den Vorlader nicht, `/proc/1/fd/8` gibt 0 Byte; der Start endet mit 0 | pi als Shell-Skript ohne Vorlader: das Kind erbt Deskriptor 8 und `WB_GATE_KANAL=8` und liest 32 Byte; der Start endet mit 69 |
+| 1 | `NODE_OPTIONS` des Aufrufers mit fremdem `--require` läuft nicht, der Start endet mit 0; jeder andere Wert im Profil ist `Verboten` | dieselbe Datei mit node außen läuft |
+| 2 | wie der Pflichtfall (node-Kind) | wie der Pflichtfall |
+| 3 | die alte Zeile ohne Wert und ein fremder Wert enden mit 69 | die Zeile mit dem Wert dieses Vorlaufs: Start 0 |
+| 4 | Code vor der Hülle holt den Wert: keine Marke, 69 | ohne Abholen: Start 0 |
+| 5 | `/proc/1/fd/8` gibt 0 Byte binnen 5 s | – |
+| 6 | sha256 des Vorladers gleich Datei und Positivliste | eine andere sha256: kein Start |
+| Ergänzung 1 (Punkt 6), Linux, Stand bis 11.12.2026: | `pi` ohne Vorlader: ein Kind nach der Hülle ohne Deskriptor 8 und ohne Variable; Start 69 | im selben Lauf ein Kind vor der Hülle mit Deskriptor 8 und `WB_GATE_KANAL=8`; mit Vorlader Start 0 |
+| Ergänzung 1 (Punkt 6), Linux, Stand ab 11.12.2026 | `pi` ohne Vorlader: pi selbst hält nach der Hülle die Pipe nicht mehr auf Deskriptor 8; ein Kind nach der Hülle ohne Deskriptor über 2 und ohne Variable; Start 69 | im selben Lauf hält pi selbst vor der Hülle die Pipe auf Deskriptor 8, und ein Kind vor der Hülle sieht `WB_GATE_KANAL=8`; mit Vorlader Start 0. Grund, gemessen: node v26.8.1 gibt Kindern von `child_process` keinen Deskriptor über 2 weiter |
+| Punkt 8, Linux | Deskriptor 8 ist eine Kopie von stderr des Starters (`8>&2`): Exit 3, `marke-kein-rohr`; `MARKE_FD` liegt außerhalb von 0 bis 5 und der Daten | das Leseende einer Pipe: Start 0 mit dem Wert |
+| Punkt 8, Windows | `WB_GATE_KANAL` nennt stdin, stdout oder stderr des Starters: 69 | ein eigener Pipe-Griff: der Agent erbt ihn |
+
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `pi`.

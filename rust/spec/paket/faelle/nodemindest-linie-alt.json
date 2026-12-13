@@ -1,0 +1,10 @@
+{
+ "beschreibung": "Node 20.19.0: die Linie 20 hat keinen Eintrag: Linie unbekannt (das Paket rät keine Mindestfassung)",
+ "form": "nodemindest",
+ "datei": "# Mindestfassungen von Node je Linie (Vertrag rust/spec/paket, \"Mindestfassung von Node\"). Das Paket liefert unter Linux keine Node;\n# postinst warnt, wenn die bei der Suche der Harness gefundene Node unter der Mindestfassung ihrer Linie liegt (keine Sperre).\n# Form: je Zeile \"<linie> <mindestfassung>\"; <linie> ist die Hauptversion, <mindestfassung> ist <linie>.<minor>.<patch>, nur Ziffern.\n# Zeilen mit \"#\" vorn und Leerzeilen zaehlen nicht. Jede Linie hoechstens einmal.\n# Quelle: Sicherheitsreleases von Node.js; https://nodejs.org/dist/index.json, gelesen am 10.12.2026: 22.24.0, 24.24.0 und 26.15.0,\n# je mit \"security\": true und dem Datum 2026-12-07. Stand 10.12.2026.\n22 22.24.0\n24 24.24.0\n26 26.15.0\n",
+ "node": {
+  "pfad": "/srv/beispiel/heim/nutzer1/.nvm/versions/node/v20.19.0/bin/node",
+  "kopf": null,
+  "dpkg": null
+ }
+}

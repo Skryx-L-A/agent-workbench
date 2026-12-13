@@ -148,7 +148,8 @@ impl KindStart {
     }
 
     /// The child of a session of `Starten` (DI12, section 18): `argv` is exactly `[lauf.programm, "--meldung", <meldung>, <start.json>]`
-    /// (the paths are absolute), the environment exactly `lauf.env`, the working directory `/`. A worker (`worker`: a start with
+    /// (the paths are absolute, under Windows with the drive of the working folder: [`crate::sys::lauf_pfad`]), the environment exactly
+    /// `lauf.env`, the working directory `/`. A worker (`worker`: a start with
     /// `orchestrator`, DI-L1, also after a request on the report path) gets `--worker` right after the path of the report
     /// (Nachtrag "Modellwahl beim Start", point 1; contract 1, "Modell oder Effort beim Worker nicht waehlbar"); no other start does.
     /// With the report channel of the gate (`gate`, section 22 point 3) the pair `--gate-kanal <gate.sock>` comes after that, right
@@ -164,16 +165,16 @@ impl KindStart {
         let mut argv = vec![
             l.programm.clone(),
             "--meldung".to_owned(),
-            meldung.to_string_lossy().into_owned(),
+            crate::sys::lauf_pfad(meldung),
         ];
         if worker {
             argv.push(WORKER.to_owned());
         }
         if let Some(gate) = gate {
             argv.push(crate::gatekanal::OPTION.to_owned());
-            argv.push(gate.to_string_lossy().into_owned());
+            argv.push(crate::sys::lauf_pfad(gate));
         }
-        argv.push(datei.to_string_lossy().into_owned());
+        argv.push(crate::sys::lauf_pfad(datei));
         Some(Self {
             argv,
             env: l.env.clone(),

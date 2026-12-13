@@ -369,7 +369,10 @@ ABGEWIESEN_KAPUTT = {"exit": 78, "stderr": "lauf.ordner_marke_kaputt: Ordnermark
 
 # Seit dem Entscheid des Orchestrators vom 28.11.2026 bekommt copilot immer einen ausdrücklichen Effort; ohne Effort und ohne Vorgabe
 # none, direkt nach dem Modell (Abschnitt „Effort immer ausdrücklich“).
-COP_ARGV = ["copilot", "--model", "claude-sonnet-5.5", "--reasoning-effort", "none", "--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json"]
+# Seit dem Abschnitt „Konfigurationsorte von copilot“ endet das argv von copilot unter Unix mit den Schaltern des
+# Konfigschutzes (alt: Ende nach der MCP-Datei, den Werkzeugen oder der Sitzungsoption).
+COP_SCHUTZ = ["--excluded-tools", "lsp", "--no-experimental"]
+COP_ARGV = ["copilot", "--model", "claude-sonnet-5.5", "--reasoning-effort", "none", "--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json", *COP_SCHUTZ]
 
 AUFRUFE = [
     ("aufruf-ein-argument", "argv ohne Pfad", {"argv": ["<programm>"]},
@@ -557,12 +560,19 @@ AUFRUFE = [
                       {"quelle": "<quelle>", "ziel": "<heim>/.pi/agent/mcp.json"}], "daten": [],
           "argv_beginnt": ["<pi>", "--no-extensions", "-e", "/usr/lib/werkbank/gate/pi/wb-gate.js", "-e"],
           "umgebung_des_harness_fest": {"PI_OFFLINE": "1", "PI_TELEMETRY": "0"}, "zustandsordner_beim_start": "leer"}),
-        ("copilot", "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, daten mit der Policy des Gate, kein PI_OFFLINE",
+        # Seit dem Abschnitt „Konfigurationsorte von copilot“ trägt daten nach der Policy die verwalteten Einstellungen
+        # und dateien die leere MCP-Datei, die leere Datei der Sprachserver und die leere Einstellungsdatei (alt: daten nur
+        # mit der Policy des Gate, dateien nur mit wb-mcp.json).
+        ("copilot", "copilot auf Cloud-Route: kein lokal_weiter, dateien mit wb-mcp.json, daten mit der Policy des Gate und den verwalteten Einstellungen, kein PI_OFFLINE",
          COPILOT, "s-3",
          {"harness": "copilot", "lokal_weiter": None,
-          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.copilot/wb-mcp.json"}],
+          "dateien": [{"quelle": "<quelle>", "ziel": "<heim>/.copilot/wb-mcp.json"},
+                      {"quelle": "<quelle>", "ziel": "<heim>/.copilot/mcp-config.json"},
+                      {"quelle": "<quelle>", "ziel": "<heim>/.copilot/lsp-config.json"},
+                      {"quelle": "<quelle>", "ziel": "<heim>/.copilot/settings.json"}],
           "daten": [{"quelle": "/usr/share/werkbank/vorlage/copilot-policy-wb-gate.json",
-                     "ziel": "/etc/github-copilot/policy.d/wb-gate.json"}],
+                     "ziel": "/etc/github-copilot/policy.d/wb-gate.json"},
+                    {"quelle": "<quelle>", "ziel": "/etc/github-copilot/managed-settings.json"}],
           "umgebung_des_harness_nicht": ["PI_OFFLINE", "PI_TELEMETRY"], "zustandsordner_beim_start": "leer",
           "paket": {"quelle": "<cache>/pkg/<plattform>/<fassung>", "nur_lesend_an": "<heim>/.cache/copilot/pkg/<plattform>/<fassung>"}}),
     ]
@@ -718,7 +728,7 @@ def argv_cop(modell_args=("--model", "claude-sonnet-5.5"), werte=(), effort="non
     zusatz = [x for w in werte for x in ("--allow-tool", w)]
     modell_args = [*modell_args[:2], "--reasoning-effort", effort, *modell_args[2:]]
     return ["copilot", *modell_args, "--disable-builtin-mcps", "--additional-mcp-config",
-            "@<heim>/.copilot/wb-mcp.json", *zusatz]
+            "@<heim>/.copilot/wb-mcp.json", *zusatz, *COP_SCHUTZ]
 
 
 SPERRE_AUTO = {"exit": 69, "stderr": "lauf.modell_auto: Modell mit auto im Namen gesperrt", "suche_gestartet": False,
@@ -1406,7 +1416,7 @@ def harness_argv_f2(start, einst, kennung, fortsetzen):
         argv += [EFFORT_OPTION[h], e]
     if h == "copilot":
         argv += ["--disable-builtin-mcps", "--additional-mcp-config", "@<heim>/.copilot/wb-mcp.json"]
-    return argv + sitzungsoption(h, kennung, fortsetzen)
+    return argv + sitzungsoption(h, kennung, fortsetzen) + (COP_SCHUTZ if h == "copilot" else [])
 
 
 def argv_auszug(h, argv):

@@ -242,6 +242,7 @@ impl Dienst {
             return ablehnen(h, Code::LeckGesperrt);
         }
         let antwortkopf = harness_kopf(kopf.status, inhaltstyp);
+        let gerahmt = mit_koerper(kopf.status);
         let mut leser = KoerperLeser::neu(strom, rest, rahmung);
         let mut sperre = Sperre::neu(&[schluessel]);
         let mut zaehler = self.regeln.zaehler();
@@ -251,6 +252,17 @@ impl Dienst {
             grund: None,
             status: kopf.status,
             tokens,
+        };
+        // A write error towards the harness: its own line with the status of the target, no tokens (section 11). A
+        // tear-down by the own end is no harness abort; its line stays `weitergereicht`.
+        let abriss = |tokens| {
+            if abbruch.gerissen() {
+                return weiter(tokens);
+            }
+            Ausgang {
+                status: kopf.status,
+                ..Ausgang::eigen(Code::HarnessAbriss)
+            }
         };
         loop {
             match leser.teil() {
@@ -274,22 +286,33 @@ impl Dienst {
                     if !kopf_gesendet {
                         kopf_gesendet = true;
                         if h.write_all(&antwortkopf).is_err() {
-                            return weiter(zaehler.ende());
+                            return abriss(zaehler.ende());
                         }
                     }
-                    if h.write_all(&frei).is_err() {
-                        return weiter(zaehler.ende());
+                    if stueck_senden(h, gerahmt, &frei).is_err() {
+                        return abriss(zaehler.ende());
                     }
                 }
                 Ok(None) => {
-                    let rest = sperre.ende();
-                    if !kopf_gesendet {
-                        let _ = h.write_all(&antwortkopf);
+                    // The head if it did not go yet, the held rest and, only at this clean end of the body of the
+                    // target, the last chunk, in one write; a failure of it is a harness abort like any other.
+                    let mut schluss = if kopf_gesendet {
+                        Vec::new()
+                    } else {
+                        antwortkopf.clone()
+                    };
+                    schluss.extend_from_slice(&stueck(gerahmt, &sperre.ende()));
+                    if gerahmt {
+                        schluss.extend_from_slice(b"0\r\n\r\n");
                     }
-                    let _ = h.write_all(&rest);
+                    if h.write_all(&schluss).is_err() {
+                        return abriss(zaehler.ende());
+                    }
                     return weiter(zaehler.ende());
                 }
                 Err(_) => {
+                    // A read error of the target, or its end inside the body: no last chunk, so the harness sees a
+                    // broken answer and not a complete one.
                     if !kopf_gesendet {
                         let _ = h.write_all(&antwortkopf);
                     }
@@ -369,7 +392,9 @@ fn lies_koerper<R: Read>(h: &mut R, mut koerper: Vec<u8>, laenge: u64) -> Option
     (koerper.len() == n).then_some(koerper)
 }
 
-/// The head to the harness: status, `content-type` of the target if it passed, own framing.
+/// The head to the harness: status, `content-type` of the target if it passed, own framing. A body goes `chunked`, so the
+/// harness can tell a complete answer (with the last chunk) from a broken one; an answer without a body (1xx, 204, 304)
+/// has no framing of a body.
 fn harness_kopf(status: u16, inhaltstyp: Option<&[u8]>) -> Vec<u8> {
     let mut v = format!("HTTP/1.1 {status} \r\n").into_bytes();
     if let Some(t) = inhaltstyp {
@@ -377,8 +402,36 @@ fn harness_kopf(status: u16, inhaltstyp: Option<&[u8]>) -> Vec<u8> {
         v.extend_from_slice(t);
         v.extend_from_slice(b"\r\n");
     }
+    if mit_koerper(status) {
+        v.extend_from_slice(b"transfer-encoding: chunked\r\n");
+    }
     v.extend_from_slice(b"Connection: close\r\n\r\n");
     v
+}
+
+/// Whether an answer with this status has a body (RFC 9110, section 6.4.1: never for 1xx, 204 and 304).
+fn mit_koerper(status: u16) -> bool {
+    !(status < 200 || status == 204 || status == 304)
+}
+
+/// Bytes of the body to the harness: one chunk when the answer is `gerahmt`, else as they are; an empty part writes
+/// nothing (an empty chunk would be the last one).
+fn stueck_senden(h: &mut Huelle, gerahmt: bool, bytes: &[u8]) -> std::io::Result<()> {
+    h.write_all(&stueck(gerahmt, bytes))
+}
+
+/// The bytes of [`stueck_senden`]: one chunk when `gerahmt`, else the bytes as they are; nothing for an empty part.
+fn stueck(gerahmt: bool, bytes: &[u8]) -> Vec<u8> {
+    if bytes.is_empty() {
+        return Vec::new();
+    }
+    if !gerahmt {
+        return bytes.to_vec();
+    }
+    let mut stueck = format!("{:x}\r\n", bytes.len()).into_bytes();
+    stueck.extend_from_slice(bytes);
+    stueck.extend_from_slice(b"\r\n");
+    stueck
 }
 
 #[cfg(test)]
@@ -520,11 +573,24 @@ mod tests {
     fn the_head_to_the_harness() {
         assert_eq!(
             harness_kopf(302, None),
-            b"HTTP/1.1 302 \r\nConnection: close\r\n\r\n".to_vec()
+            b"HTTP/1.1 302 \r\ntransfer-encoding: chunked\r\nConnection: close\r\n\r\n".to_vec()
         );
         assert_eq!(
             harness_kopf(200, Some(b"a/b")),
-            b"HTTP/1.1 200 \r\ncontent-type: a/b\r\nConnection: close\r\n\r\n".to_vec()
+            b"HTTP/1.1 200 \r\ncontent-type: a/b\r\ntransfer-encoding: chunked\r\nConnection: close\r\n\r\n"
+                .to_vec()
+        );
+        assert_eq!(
+            harness_kopf(204, None),
+            b"HTTP/1.1 204 \r\nConnection: close\r\n\r\n".to_vec()
+        );
+        assert_eq!(
+            harness_kopf(304, None),
+            b"HTTP/1.1 304 \r\nConnection: close\r\n\r\n".to_vec()
+        );
+        assert_eq!(
+            harness_kopf(199, None),
+            b"HTTP/1.1 199 \r\nConnection: close\r\n\r\n".to_vec()
         );
     }
 }

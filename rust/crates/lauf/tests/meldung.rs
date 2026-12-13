@@ -12,7 +12,7 @@
 
 mod gemeinsam;
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::os::unix::process::ExitStatusExt;
@@ -83,15 +83,24 @@ impl Dienst {
     }
 }
 
-/// Everything until the end of the connection; `None` when it does not end within `frist` (someone still holds it).
+/// Everything until the end of the connection; `None` when it does not end within `frist` (someone still holds it). As the
+/// service does, the test writes the receipt once when what came so far is exactly one valid line (contract `dienst`,
+/// section 18, addendum of 11.12.2026), so a fault does not wait for its time limit.
 fn bis_zum_ende(s: &mut UnixStream, frist: Duration) -> Option<Vec<u8>> {
     s.set_read_timeout(Some(frist)).expect("timeout");
     let mut alles = Vec::new();
     let mut puffer = [0u8; 256];
+    let mut quittiert = false;
     loop {
         match s.read(&mut puffer) {
             Ok(0) => return Some(alles),
-            Ok(n) => alles.extend_from_slice(&puffer[..n]),
+            Ok(n) => {
+                alles.extend_from_slice(&puffer[..n]);
+                if !quittiert && lauf::meldezeile::zeile_gut(&alles) {
+                    quittiert = true;
+                    let _ = s.write_all(lauf::meldezeile::QUITTUNG);
+                }
+            }
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return None,
         }
@@ -153,13 +162,13 @@ fn kontrolle(d: &Dienst) {
 
 /// A `bwrap` whose final call becomes the harness: `sleep`, a child of the program.
 fn schlafender_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 60\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexec sleep 60\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
 /// A `bwrap` whose final call ends with 42.
 fn bwrap_mit_code(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nexit 42\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
@@ -173,7 +182,7 @@ const WEITER: &str = "weiter";
 fn bwrap_mit_code_nach_laeuft(w: &Welt) {
     let weiter = w.wurzel.join(WEITER);
     let skript = format!(
-        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nn=0\nwhile [ ! -e '{}' ] && [ $n -lt {} ]; do sleep 0.05; n=$((n+1)); done\nexit 42\n",
+        "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then exit 0; fi\nn=0\nwhile [ ! -e '{}' ] && [ $n -lt {} ]; do sleep 0.05; n=$((n+1)); done\nexit 42\n",
         weiter.display(),
         FRIST.as_millis() / 50
     );
@@ -183,7 +192,7 @@ fn bwrap_mit_code_nach_laeuft(w: &Welt) {
 /// A `bwrap` that passes the test run of the profile and then takes away its own execute bit: the `exec` of the
 /// trampoline into it fails.
 fn verschwindender_bwrap(w: &Welt) {
-    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo 'wb-gate: geladen' >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then chmod a-x \"$0\"; exit 0; fi\nexit 42\n";
+    let skript = "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\nif [ \"$last\" = --list-models ]; then echo \"wb-gate: geladen $(head -c 32 /dev/fd/8)\" >&2; exit 0; fi\nif [ \"$last\" = /usr/bin/true ]; then chmod a-x \"$0\"; exit 0; fi\nexit 42\n";
     datei(&w.bin.join("bwrap"), skript.as_bytes(), 0o755);
 }
 
@@ -482,7 +491,7 @@ fn a_valid_request_reaches_the_service_and_the_answer_the_agent() {
     let agent = werkzeug(&socket, &["worker", "pi", "qwen3:8b", "medium"]);
     let zeile = b"anfordern worker pi qwen3:8b medium\n";
     assert_eq!(genau(&mut s, zeile.len()).as_deref(), Some(&zeile[..]));
-    std::io::Write::write_all(&mut s, b"frei S-9\nfrei s-9\n").expect("answer");
+    s.write_all(b"frei S-9\nfrei s-9\n").expect("answer");
     let aus = agent.wait_with_output().expect("tool ends");
     assert_eq!(String::from_utf8_lossy(&aus.stdout), "frei s-9\n");
     assert_eq!(aus.status.code(), Some(0));
@@ -490,7 +499,7 @@ fn a_valid_request_reaches_the_service_and_the_answer_the_agent() {
     let agent = werkzeug(&socket, &["worker", "copilot", "gpt-6-luna", "high"]);
     let zeile = b"anfordern worker copilot gpt-6-luna high\n";
     assert_eq!(genau(&mut s, zeile.len()).as_deref(), Some(&zeile[..]));
-    std::io::Write::write_all(&mut s, b"abgelehnt stelle.nein\n").expect("answer");
+    s.write_all(b"abgelehnt stelle.nein\n").expect("answer");
     let aus = agent.wait_with_output().expect("tool ends");
     assert_eq!(
         String::from_utf8_lossy(&aus.stdout),
@@ -523,7 +532,7 @@ fn too_long_and_invalid_lines_never_reach_the_service() {
     ];
     for falsch_zeile in falsch {
         let mut agent = UnixStream::connect(&socket).expect("connect");
-        std::io::Write::write_all(&mut agent, falsch_zeile).expect("write");
+        agent.write_all(falsch_zeile).expect("write");
         agent.set_read_timeout(Some(FRIST)).expect("timeout");
         let mut antwort = Vec::new();
         // the end, or a reset where the holding process closed with bytes of the line still unread
@@ -550,7 +559,7 @@ fn too_long_and_invalid_lines_never_reach_the_service() {
         Some(&zeile[..]),
         "the first line is the valid request"
     );
-    std::io::Write::write_all(&mut s, b"frei s-2\n").expect("answer");
+    s.write_all(b"frei s-2\n").expect("answer");
     assert_eq!(
         agent.wait_with_output().expect("tool").status.code(),
         Some(0)
@@ -583,7 +592,7 @@ fn a_second_request_while_one_is_open_is_refused_and_not_passed_on() {
         still(&mut s, 300),
         "the second request did not reach the service"
     );
-    std::io::Write::write_all(&mut s, b"frei s-3\n").expect("answer");
+    s.write_all(b"frei s-3\n").expect("answer");
     let aus = erster.wait_with_output().expect("tool");
     assert_eq!(String::from_utf8_lossy(&aus.stdout), "frei s-3\n");
     sitzung_beenden(&w, lauf);

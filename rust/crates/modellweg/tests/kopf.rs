@@ -36,7 +36,7 @@ use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
 use openssl::ssl::{SslConnector, SslMethod, SslStream};
-use openssl::x509::extension::BasicConstraints;
+use openssl::x509::extension::{BasicConstraints, SubjectKeyIdentifier};
 use openssl::x509::{X509, X509Extension, X509NameBuilder};
 use serde_json::Value;
 
@@ -99,6 +99,11 @@ fn ca_bauen(hosts: &[&str], pfadlaenge: u32, stunden: u32, grenzen: bool) -> (PK
             .expect("bc"),
     )
     .expect("ext");
+    // the subject key identifier the leaves name as their authority key identifier (section 13.5)
+    let ski = SubjectKeyIdentifier::new()
+        .build(&b.x509v3_context(None, None))
+        .expect("ski");
+    b.append_extension(ski).expect("ext");
     if grenzen {
         let mut wert = String::from("critical");
         for h in hosts {

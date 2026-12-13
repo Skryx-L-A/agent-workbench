@@ -49,3 +49,4 @@ AGPL-3.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | never AGPL
 AGPL-3.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | never AGPL
 LGPL-3.0-only | verboten | Entscheid des Orchestrators 01.12.2026 | | the decision allows LGPL-2.0 and LGPL-2.1 only
 LGPL-3.0-or-later | verboten | Entscheid des Orchestrators 01.12.2026 | | the decision allows LGPL-2.0 and LGPL-2.1 only
+BSD-3-Clause WITH PCRE2-exception | frei | Entscheid des Orchestrators 10.12.2026 | | PCRE2 in rg.exe (ripgrep 16.0.0, PCRE2 10.46, statisch)
