@@ -38,6 +38,8 @@ ohne ihn in ihren Pane zu tippen.
                                                              (gemessen; Exit 1 ohne Pane)
   wb-inbox [-L <socket>] [--pid <n>] status <pane-id>        Zustand laut Register
   wb-inbox [-L <socket>] [--pid <n>] transcript <pane-id>    Pfad der Gespraechsdatei
+  wb-inbox [-L <socket>] [--pid <n>] freigeben <pane-id>     Modellsperre "ohne-antwort" nach Pruefung
+                                                             aufheben (Exit 0 nur bei Neupruefung ok)
   wb-inbox [-L <socket>] codex-queue <pane-id> [--start]     gereihte codex-Nachrichten
                                                              zaehlen / Queue anstossen
   wb-inbox [-L <socket>] dialog <pane-id>                    wartet codex auf einen Trust-Dialog?
@@ -89,8 +91,14 @@ DATEI-INBOX (Protokoll, Version 1). <inbox> ist $WB_INBOX_DIR, sonst
     untaetig ist (das weckt sie), sonst an der naechsten Zuggrenze;
   * raeumt beim Beenden <pid>.json und <pid>/ ab.
   * opencode 2 traegt zusaetzlich "modell" {bestellt, status offen|ok|gesperrt, grund}; `sende`
-    stellt dann nur bei "ok" zu, sonst Exit 10 ohne Datei (MODELLSPERRE, 12.12.2026). Eine
-    opencode-Anmeldung ohne das Feld gilt als gesperrt (Exit 10); pi braucht es nicht.
+    stellt dann nur bei "ok" zu, sonst ohne Datei: Exit 10 bei "gesperrt", Exit 11 bei "offen"
+    (MODELLSPERRE, 12.12.2026). Eine opencode-Anmeldung ohne das Feld gilt als gesperrt (Exit 10);
+    pi braucht es nicht.
+  * FREIGEBEN (12.12.2026): Eine Sperre der Art "ohne-antwort" (ein Zug endete ohne neue Antwortzeile)
+    traegt im Feld "modell" eine Sperrkennung "sperrId". `freigeben <pane>` zeigt Art und Grund,
+    schreibt die Kennung nach <inbox>/<pid>/freigabe und wartet bis WB_INBOX_FREIGABE_FRIST Sekunden
+    (Vorgabe 15) auf das Ergebnis: "modell.freigabe" und den Status der vollen Neupruefung danach.
+    Jede andere Art schreibt es nicht (Exit 3). Exit 0 nur bei "freigegeben" UND Status "ok"; sonst 1.
 `sende` akzeptiert eine Anmeldung nur, wenn der Prozess lebt UND unter dem Pane haengt
 (dieselbe Ahnenreihen-Pruefung wie bei Claude, auf dem richtigen tmux-Server, mit
 --pid-Riegel). Anmeldungen toter Prozesse raeumt es weg. Die Nachricht wird unter
@@ -480,6 +488,9 @@ EXIT_SCHLAEFT = 9
 # Feld (altes Plugin, opencode 1, Rollback) gilt wie "gesperrt" (fail closed, the maintainers); nur
 # andere Harnesses (pi) bleiben ohne das Feld wie bisher.
 EXIT_MODELL_GESPERRT = 10
+# "offen" hat einen eigenen Exitcode (Gegenlese H3, 12.12.2026): pi-worker wiederholt nur bei 11 und
+# haengt damit nicht am Meldungstext. Jeder andere Status als "ok" und "offen" bleibt Exit 10.
+EXIT_MODELL_OFFEN = 11
 
 HIER = os.path.dirname(os.path.realpath(__file__))
 
@@ -2306,6 +2317,92 @@ def cmd_status(pane):
     return 0
 
 
+def _anmeldung_lesen(ordner):
+    try:
+        with open(ordner + ".json", encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def cmd_freigeben(pane):
+    """Eine Modellsperre der Art "ohne-antwort" nach Pruefung aufheben (Gegenlese D1, 12.12.2026).
+
+    Liest die Sperrkennung aus der Anmeldung des Panes, zeigt Art und Grund, schreibt die Kennung
+    nur fuer "ohne-antwort" nach <inbox>/<pid>/freigabe und meldet, was das Plugin daraus macht:
+    modell.freigabe ("freigegeben"/"abgelehnt") und den Status der Neupruefung danach. Kommt in der
+    Frist keine Antwort, entfernt es die Datei wieder; eine spaete Freigabe gibt es dann nicht."""
+    e = empfaenger(pane)
+    if not e:
+        _kein_empfaenger(pane)
+        return 1
+    if e.get("weg") != "datei":
+        fehler("Pane %s hat keine Datei-Inbox (Weg '%s'); eine Modellsperre fuehrt nur die "
+               "Datei-Inbox. Nichts geschrieben." % (pane, e.get("weg") or "-"))
+        return 1
+    ordner = e["adresse"]
+    m = (e.get("anmeldung") or {}).get("modell")
+    if not isinstance(m, dict):
+        fehler("die Anmeldung von PID %d traegt kein Feld 'modell'. Nichts geschrieben." % e["pid"])
+        return 1
+    status, art = str(m.get("status") or ""), str(m.get("art") or "")
+    sys.stdout.write("Befund: %s, Art: %s, bestellt: %s\nGrund: %s\n" % (
+        status or "-", art or "-", m.get("bestellt") or "-", m.get("grund") or "-"))
+    sys.stdout.flush()  # vor jeder Fehlerzeile: der Befund steht zuerst
+    if status != "gesperrt":
+        fehler("PID %d ist nicht gesperrt (Befund '%s'). Nichts geschrieben." % (e["pid"], status or "-"))
+        return 1
+    sperr_id = str(m.get("sperrId") or "")
+    if art != "ohne-antwort" or not sperr_id:
+        fehler("die Sperre der Art '%s' ist nicht freigebbar; sie endet nur mit einem Neustart. "
+               "Nichts geschrieben." % (art or "-"))
+        return 3
+    vorher = str(m.get("freigabe") or "")
+    ziel = os.path.join(ordner, "freigabe")
+    tmp = os.path.join(ordner, ".freigabe.%d.tmp" % os.getpid())
+    try:
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(sperr_id + "\n")
+        os.rename(tmp, ziel)
+    except OSError as err:
+        fehler("Freigabe nicht schreibbar (%s): %s" % (ziel, err))
+        return 1
+    try:
+        frist = float(os.environ.get("WB_INBOX_FREIGABE_FRIST", "") or 15)
+    except ValueError:
+        frist = 15.0
+    ende = time.monotonic() + frist
+    antwort, neu = "", None
+    while time.monotonic() < ende:
+        d = _anmeldung_lesen(ordner)
+        neu = d.get("modell") if d and isinstance(d.get("modell"), dict) else None
+        if neu is not None and str(neu.get("freigabe") or "") != vorher:
+            antwort = str(neu.get("freigabe") or "")
+            # Nach "freigegeben" steht der Status auf "offen", bis die Neupruefung ihn setzt.
+            if " freigegeben: " not in antwort or neu.get("status") != "offen":
+                break
+        time.sleep(0.2)
+    if not antwort:
+        try:
+            os.unlink(ziel)
+        except OSError:
+            pass
+        fehler("das Plugin (PID %d) hat die Freigabe in %g s nicht beantwortet; die Datei ist "
+               "entfernt, nichts freigegeben." % (e["pid"], frist))
+        return 1
+    status = str(neu.get("status") or "")
+    sys.stdout.write("Freigabe: %s\nNeupruefung: %s%s\n" % (
+        antwort, status or "-", (" (%s)" % neu.get("grund")) if neu.get("grund") else ""))
+    sys.stdout.flush()
+    if " freigegeben: " in antwort and status == "ok":
+        return 0
+    if " freigegeben: " in antwort and status == "offen":
+        fehler("die Neupruefung ist in %g s nicht fertig geworden (Befund 'offen')." % frist)
+    return 1
+
+
 def cmd_einrichten(rest):
     """Den Adapter eines Harness an den Ort legen, von dem der Harness ihn laedt.
     Idempotent; eine fremde Datei am Ziel wird nie ueberschrieben."""
@@ -2608,9 +2705,14 @@ def cmd_sende(pane, datei):
                     fehler("NICHT gesendet: das Inbox-Plugin von pid %s hat die Zustellung gesperrt (bestellt %s: %s). "
                            "Keine Datei in der Inbox." % (e["anmeldung"].get("pid"), m.get("bestellt") or "?",
                                                          m.get("grund") or "ohne Grund"))
-                else:
+                elif m.get("status") == "offen":
                     fehler("NICHT gesendet: das Inbox-Plugin von pid %s hat das Modell noch nicht gemessen "
-                           "(Befund '%s', bestellt %s). Keine Datei in der Inbox; spaeter erneut senden."
+                           "(Befund 'offen', bestellt %s). Keine Datei in der Inbox; spaeter erneut senden."
+                           % (e["anmeldung"].get("pid"), m.get("bestellt") or "?"))
+                    return EXIT_MODELL_OFFEN
+                else:
+                    fehler("NICHT gesendet: das Inbox-Plugin von pid %s traegt einen unbekannten Befund '%s' "
+                           "(bestellt %s) und gilt als gesperrt. Keine Datei in der Inbox."
                            % (e["anmeldung"].get("pid"), m.get("status") or "?", m.get("bestellt") or "?"))
                 return EXIT_MODELL_GESPERRT
             return datei_senden(e["anmeldung"], text, klasse, h)
@@ -2781,7 +2883,7 @@ def main(argv):
         return 0
     befehl = argv[0]
     if befehl in ("finde", "status", "transcript", "sende", "wache-notieren", "codex-queue",
-                  "dialog") and len(argv) >= 2:
+                  "dialog", "freigeben") and len(argv) >= 2:
         grund = naht_ablehnung(argv[1])
         if grund:
             fehler("%s Nichts gesendet." % grund)
@@ -2792,6 +2894,8 @@ def main(argv):
         return cmd_status(argv[1])
     if befehl == "transcript" and len(argv) == 2:
         return cmd_transcript(argv[1])
+    if befehl == "freigeben" and len(argv) == 2:
+        return cmd_freigeben(argv[1])
     if befehl == "sende" and len(argv) == 5 and argv[3] == "--tafel-halter":
         # Hinten angehaengt, damit Aufrufer-Attrappen mit festen Positionen ($2 Server, $4 Pane,
         # $5 Datei) unveraendert lesen. Wirkt nur mit wb-tafel als gemessenem Ahnen.
@@ -2837,7 +2941,7 @@ def main(argv):
         return cmd_einrichten(argv[1:])
     if befehl == "wege":
         return cmd_wege(argv[1:])
-    fehler("Aufruf: wb-inbox finde|status|transcript|dialog <pane> "
+    fehler("Aufruf: wb-inbox finde|status|transcript|dialog|freigeben <pane> "
            "| wb-inbox [--absender <klasse>] sende <pane> <textdatei> "
            "| wb-inbox [--absender <klasse>] herkunft <pane> | wb-inbox absender-pane "
            "| wb-inbox wache-notieren <pane> <guard-pid> "

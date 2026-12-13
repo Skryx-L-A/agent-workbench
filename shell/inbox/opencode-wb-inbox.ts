@@ -54,6 +54,21 @@
  *     Angebot. Es gilt die letzte passende Regel: ein nur globales deny hob eine Projektdatei mit
  *     agent.build.permission {subagent: allow, *: allow} auf, das deny je Agent in der Variable nicht.
  *     Die Pruefung der Kindsitzungen bleibt als zweite Linie.
+ *     WERKZEUGSPERRE (Folge D2, 12.12.2026): Unabhaengig von der Zusammenfuehrung der Konfiguration nimmt
+ *     das Plugin "subagent" per ctx.tool.transform aus dem Bestand und laesst seinen Aufruf in
+ *     ctx.tool.hook("execute.before") scheitern; ctx.tool.list() darf es danach nicht mehr melden. Gemessen
+ *     (2.3.2, Schein-Provider, Variable OHNE deny): ohne Werkzeugsperre ging ein Unterauftrag an fake/m1,
+ *     mit ihr bot opencode das Werkzeug nicht an (0 Anfragen an m1); nur mit dem Hook scheiterte der
+ *     Aufruf ("executed": false), ebenfalls 0 Anfragen an m1. Fehlt ctx.tool: gesperrt.
+ *   - das Ziel der Zustellung genau die Sitzung ist, die geprueft wurde (Folge H1): ein Sitzungswechsel
+ *     in der TUI waehrend der Pruefung lenkt den Auftrag nicht um; nur das Zugende dieser Sitzung gibt
+ *     den naechsten frei.
+ * Endet ein Zug ohne neue Antwortzeile (Folge D1), bleibt das gesperrt, aber als Art "ohne-antwort" mit
+ * Sperrkennung: der Hauptagent kann nach Pruefung die Kennung nach <inbox>/<pid>/freigabe schreiben, dann
+ * prueft das Plugin alles neu. Gemessen (2.3.2): ein gescheiterter Zug (HTTP 400) schreibt selbst eine
+ * Antwortzeile mit finish "error" und sperrt nicht. Wirft der prompt-Aufruf (Folge D3), gilt die Datei
+ * als zugestellt, sobald die Sitzungsdatenbank eine neue Nutzerzeile mit ihrem Textanfang zeigt (data.text,
+ * gemessen); sonst geht sie erst nach ZWEIFEL_MS bei untaetiger Sitzung erneut hinaus.
  * NEBENWEG TITEL (gemessen 12.12.2026, 2.3.2, Schein-Provider): Mit small_model fake/m1 ging der erste
  * Auftragstext zur Titelbildung an m1, obwohl fake/m2 bestellt und die Sitzung damit angelegt war.
  * Darum legt das Plugin seine Sitzung mit festem Titel an (dann bildet opencode keinen Titel: 0
@@ -63,7 +78,7 @@
  * und prueft sie; erst danach holt es Dateien ab. Der Befund steht als "modell" {bestellt, status
  * offen|ok|gesperrt, grund, antworten} in der Anmeldung. Bei Abweichung, und wenn es nicht messen
  * kann, stellt es nichts mehr zu und holt keine Datei mehr ab. wb-inbox stellt nur bei "ok" zu
- * (sonst Exit 10), und pi-worker beendet den Worker (fail closed). Das Serverpasswort braucht das Plugin nicht: es spricht
+ * (sonst Exit 10, bei "offen" Exit 11), und pi-worker beendet den Worker (fail closed). Das Serverpasswort braucht das Plugin nicht: es spricht
  * mit dem Server ueber den Plugin-Kontext im selben Prozess.
  *
  * <inbox> ist $WB_INBOX_DIR, sonst ~/.claude/workbench/inbox. Ohne $TMUX_PANE meldet sich
@@ -93,6 +108,12 @@ const ANMELDUNG = path.join(BASIS, `${PID}.json`);
 const ORDNER = path.join(BASIS, String(PID));
 const NEU = path.join(ORDNER, "neu");
 const FERTIG = path.join(ORDNER, "zugestellt");
+// D1: hierher schreibt der Hauptagent nach Pruefung die Sperrkennung einer Sperre "ohne-antwort".
+const FREIGABE = path.join(ORDNER, "freigabe");
+const UNTERAGENT = "subagent";
+// D3: so lange nach einem geworfenen prompt auf die Nutzerzeile warten, bevor die Datei erneut geht.
+// Die Umgebungsvariable dient nur der Pruefsuite; sie aendert keine Pruefung, nur die Wartezeit.
+const ZWEIFEL_MS = Number(process.env.WB_INBOX_ZWEIFEL_MS) > 0 ? Number(process.env.WB_INBOX_ZWEIFEL_MS) : 30000;
 
 // Ein Prozess, ein Beobachter: opencode laedt Plugins je Projektinstanz, die Inbox
 // gehoert aber dem Prozess.
@@ -184,9 +205,6 @@ type Befund = { sitzungen: { id: string; modell: string }[]; antworten: string[]
  *  Datei fehlt, nicht lesbar, oder die Zielsitzung steht nicht in session_v2 (fail closed, Gegenlese
  *  W1 und W3, 12.12.2026; gemessen am Schein-Provider mit 2.3.2: Kindsitzungen tragen parent_id). */
 async function sitzungsBefund(sitzung: string): Promise<Befund | string> {
-  const basis = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
-  const db = path.join(basis, "opencode", "opencode.db");
-  if (!fs.existsSync(db)) return "Sitzungsdatenbank nicht lesbar";
   const lesen = (alle: (sql: string, p: string[]) => any[]): Befund | string => {
     const haupt = alle("select id, model from session_v2 where id = ?", [sitzung]);
     if (haupt.length !== 1) return `Sitzung ${sitzung} steht nicht in session_v2`;
@@ -206,6 +224,15 @@ async function sitzungsBefund(sitzung: string): Promise<Befund | string> {
     const zeilen = alle(`select data from session_message where type = 'assistant' and session_id in (${liste.map(() => "?").join(",")})`, liste);
     return { sitzungen, antworten: zeilen.map((z: any) => refAusJson(z.data, "model") || "unbekannt") };
   };
+  return (await dbLesen(lesen)) ?? "Sitzungsdatenbank nicht lesbar";
+}
+
+/** Die Sitzungsdatenbank von opencode 2.x nur lesend oeffnen (bun:sqlite im Server, sonst node:sqlite);
+ *  undefined, wenn sie fehlt oder nicht lesbar ist. */
+async function dbLesen<T>(lesen: (alle: (sql: string, p: string[]) => any[]) => T): Promise<T | undefined> {
+  const basis = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  const db = path.join(basis, "opencode", "opencode.db");
+  if (!fs.existsSync(db)) return undefined;
   try {
     const { Database } = await import("bun:sqlite" as any);
     const d = new Database(db, { readonly: true });
@@ -216,9 +243,19 @@ async function sitzungsBefund(sitzung: string): Promise<Befund | string> {
       const d = new DatabaseSync(db, { readOnly: true });
       try { return lesen((s, p) => d.prepare(s).all(...p)); } finally { d.close(); }
     } catch {
-      return "Sitzungsdatenbank nicht lesbar";
+      return undefined;
     }
   }
+}
+
+/** D3: Nutzerzeilen einer Sitzung: Anzahl und ob eine davon den Textanfang des Auftrags traegt (als
+ *  JSON-Zeichenkette in data). undefined: Datenbank nicht lesbar. */
+async function nutzerZeilen(sitzung: string, schnipsel: string): Promise<{ anzahl: number; treffer: boolean } | undefined> {
+  const roh = JSON.stringify(schnipsel).slice(1, -1);
+  return dbLesen((alle) => {
+    const z = alle("select data from session_message where type = 'user' and session_id = ?", [sitzung]);
+    return { anzahl: z.length, treffer: z.some((r: any) => String(r.data ?? "").includes(roh)) };
+  });
 }
 
 const SITZUNGSTITEL = "Werkbank-Auftrag";
@@ -297,19 +334,49 @@ const wbInboxV2 = {
     const beschaeftigt = new Set<string>();
     const erledigt = new Set<string>();  // zugestellte Dateien, falls das Verschieben scheitert
     let laeuft = false;
-    // Zug gegeben, sein Ende noch nicht gesehen: dann nichts weiter zustellen (Gegenlese W2).
+    // Zug gegeben, sein Ende noch nicht gesehen: dann nichts weiter zustellen (Gegenlese W2). zugZiel ist
+    // die Sitzung, an die er ging; nur ihr Zugende gibt den naechsten Auftrag frei (H1).
     let offenerZug = false;
-    // Ein Zug der Zielsitzung ist zu Ende gegangen: die naechste Pruefung muss eine neue Antwort sehen (W1).
-    let nachEnde = false;
+    let zugZiel = "";
+    // Je Sitzung: ein Zug ist zu Ende gegangen (wie: succeeded|failed|interrupted), die naechste Pruefung
+    // muss eine neue Antwort sehen (W1); und die Zahl der zuletzt geprueften Antworten (H1: je Sitzung).
+    const nachEnde = new Map<string, string>();
+    const antwortenJe = new Map<string, number>();
+    // D3: prompt warf; ob der Server den Auftrag trotzdem angenommen hat, klaert die Sitzungsdatenbank.
+    let zweifel: { name: string; ziel: string; schnipsel: string; vorher: number; bis: number } | undefined;
     const b0 = bestelltesModell();
-    const pruefung = { bestellt: b0 ? `${b0.providerID}/${b0.modelID}` : "", status: "offen", grund: "", antworten: 0 };
+    const pruefung = { bestellt: b0 ? `${b0.providerID}/${b0.modelID}` : "", status: "offen", grund: "", antworten: 0,
+      art: "", sperrId: "", freigabe: "" };
     const anmelden = () => anmeldungSchreiben(pane, sitzung, !!sitzung && beschaeftigt.has(sitzung), pruefung);
-    const sperren = (grund: string) => {
+    // art "ohne-antwort" (D1) darf der Hauptagent nach Pruefung mit der Sperrkennung freigeben; jede andere
+    // Sperre bleibt bis zum Neustart.
+    const sperren = (grund: string, art = "") => {
       if (pruefung.status === "gesperrt") return;
       pruefung.status = "gesperrt";
       pruefung.grund = grund;
+      pruefung.art = art;
+      if (art === "ohne-antwort") {
+        pruefung.sperrId = crypto.randomUUID();
+        pruefung.grund += `. Nach Pruefung freigeben: Sperrkennung ${pruefung.sperrId} in die Datei ${FREIGABE} schreiben`;
+      }
       anmelden();
     };
+    // D2 (Gegenlese 12.12.2026): Das Werkzeug "subagent" nimmt das Plugin selbst aus dem Werkzeugbestand
+    // (ctx.tool.transform) und laesst seinen Aufruf scheitern (ctx.tool.hook "execute.before"), unabhaengig
+    // davon, in welcher Reihenfolge opencode Projektdatei und Variable zusammenfuehrt. Fehlt eine der
+    // beiden Schnittstellen, sperrt die erste Pruefung (fail closed). Nur fuer Werkbank-Worker (bestelltes
+    // Modell gesetzt): eine opencode-Sitzung eines Menschen im tmux behaelt ihr Werkzeug; ihre Inbox ist
+    // ohne $WB_HARNESS_MODEL ohnehin gesperrt.
+    let werkzeugSperre = "";
+    if (b0) try {
+      if (typeof ctx?.tool?.transform !== "function" || typeof ctx?.tool?.hook !== "function") throw new Error("fehlt");
+      await ctx.tool.transform((t: any) => { try { t.remove(UNTERAGENT); } catch {} });
+      await ctx.tool.hook("execute.before", (t: any) => {
+        if (String(t?.tool ?? "") === UNTERAGENT) throw new Error("wb-inbox: das Werkzeug subagent ist fuer Werkbank-Worker gesperrt");
+      });
+    } catch {
+      werkzeugSperre = "Werkzeugsperre fuer subagent nicht einrichtbar (ctx.tool.transform/hook)";
+    }
     // Die beim Server AUFGELOESTE Konfiguration (alle Quellen zusammengefuehrt: global, OPENCODE_CONFIG,
     // Projekt, Variable): jedes Agentenmodell (Titel, Kompaktierung, Unteragenten) und das Standardmodell
     // muessen das bestellte sein. Gemessen 12.12.2026 (2.3.2): beim setup() ist die Konfiguration noch
@@ -335,6 +402,14 @@ const wbInboxV2 = {
         if (w === null) return `Rechte von Agent ${a?.id ?? a?.name} nicht lesbar`;
         if (w !== "deny") return `Agent ${a?.id ?? a?.name} verbietet subagent nicht (${w || "keine Regel"})`;
       }
+      // D2: das Werkzeug fehlt im Bestand, den der Server nach allen Transformationen meldet.
+      let werkzeuge: any[];
+      try {
+        const l: any = await ctx.tool.list();
+        werkzeuge = Array.isArray(l?.data ?? l) ? (l?.data ?? l) : [];
+      } catch { return "Werkzeugliste nicht lesbar"; }
+      if (!werkzeuge.length) return "Werkzeugliste leer";
+      if (werkzeuge.some((w: any) => String(w?.id ?? w?.name ?? "") === UNTERAGENT)) return "Werkzeug subagent steht trotz Sperre im Bestand";
       let d: any;
       try { d = await ctx.model.default(); } catch { return "Standardmodell nicht lesbar"; }
       const dm = refAus(d?.data ?? d);
@@ -342,18 +417,20 @@ const wbInboxV2 = {
       return "";
     };
 
-    // true nur, wenn Sitzung und alle Antworten belegt das bestellte Modell tragen.
-    const modellPruefen = async (): Promise<boolean> => {
+    // true nur, wenn die Sitzung ziel und alle ihre Antworten belegt das bestellte Modell tragen. Das Ziel
+    // kommt als Argument: geprueft wird genau die Sitzung, an die danach zugestellt wird (Gegenlese H1).
+    const modellPruefen = async (ziel: string): Promise<boolean> => {
       if (pruefung.status === "gesperrt") return false;
       if (!pruefung.bestellt) { sperren("WB_HARNESS_MODEL fehlt"); return false; }
+      if (werkzeugSperre) { sperren(werkzeugSperre); return false; }
       const kf = konfigAbweichung(pruefung.bestellt);
       if (kf) { sperren(kf); return false; }
       const af = await aufgeloestAbweichung();
       if (af === "offen") return false;
       if (af) { sperren(af); return false; }
       let s: any;
-      try { s = await ctx.session.get({ sessionID: sitzung }); } catch { s = undefined; }
-      if (!s) { sperren(`Sitzung ${sitzung} nicht lesbar`); return false; }
+      try { s = await ctx.session.get({ sessionID: ziel }); } catch { s = undefined; }
+      if (!s) { sperren(`Sitzung ${ziel} nicht lesbar`); return false; }
       const ist = refAus(s.model);
       if (ist !== pruefung.bestellt) {
         sperren(`Sitzungsmodell ${ist || "nicht gesetzt"} statt ${pruefung.bestellt}`);
@@ -362,7 +439,7 @@ const wbInboxV2 = {
       // Sitzungsdatenbank: die Zielsitzung muss in session_v2 stehen und dort das bestellte Modell tragen;
       // jede Antwort der Sitzung UND ihrer Kindsitzungen (Unteragenten) stammt vom bestellten Modell; nach
       // jedem Ende eines Zuges gibt es mehr Antworten als zuvor (sonst liest die Pruefung ins Leere).
-      const b = await sitzungsBefund(sitzung);
+      const b = await sitzungsBefund(ziel);
       if (typeof b === "string") { sperren(b); return false; }
       if (b.sitzungen[0].modell !== pruefung.bestellt) {
         sperren(`Sitzungsmodell in session_v2 ${b.sitzungen[0].modell || "nicht gesetzt"} statt ${pruefung.bestellt}`);
@@ -372,15 +449,46 @@ const wbInboxV2 = {
       if (kindFremd) { sperren(`Kindsitzung ${kindFremd.id} traegt ${kindFremd.modell} statt ${pruefung.bestellt}`); return false; }
       const fremd = [...new Set(b.antworten.filter((x) => x !== pruefung.bestellt))];
       if (fremd.length) { sperren(`Antwort von ${fremd.join(", ")} statt ${pruefung.bestellt}`); return false; }
-      if (nachEnde && b.antworten.length <= pruefung.antworten) {
-        sperren(`nach dem Ende des Zuges keine neue Antwort in der Sitzungsdatenbank (${b.antworten.length}, zuvor ${pruefung.antworten})`);
+      // D1: Endet ein Zug ohne neue Antwortzeile (etwa sofort abgebrochen), bleibt das fail closed, aber als
+      // eigene Art: der Hauptagent kann nach Pruefung mit der Sperrkennung freigeben (freigabePruefen).
+      const zuvor = antwortenJe.get(ziel) ?? 0;
+      const ende = nachEnde.get(ziel);
+      if (ende && b.antworten.length <= zuvor) {
+        sperren(`nach dem Ende des Zuges (${ende}) keine neue Antwort in der Sitzungsdatenbank (${b.antworten.length}, zuvor ${zuvor})`,
+          "ohne-antwort");
         return false;
       }
-      nachEnde = false;
+      nachEnde.delete(ziel);
+      antwortenJe.set(ziel, b.antworten.length);
       pruefung.antworten = b.antworten.length;
       pruefung.status = "ok";
       anmelden();
       return true;
+    };
+
+    // D1: Freigabe einer Sperre "ohne-antwort". Nur die passende Sperrkennung in FREIGABE hebt sie auf; danach
+    // prueft das Plugin alles erneut (Konfiguration, Sitzung, jede Antwort und Kindsitzung), nur der Zaehler
+    // beginnt beim heutigen Stand. Jede andere Sperre und jede falsche Kennung bleibt gesperrt; die Datei
+    // wird in jedem Fall entfernt, das Ergebnis steht in pruefung.freigabe.
+    const freigabePruefen = () => {
+      let inhalt: string;
+      try { inhalt = fs.readFileSync(FREIGABE, "utf8").trim(); } catch { return; }
+      try { fs.rmSync(FREIGABE, { force: true }); } catch {}
+      const zeit = new Date().toISOString();
+      if (pruefung.status !== "gesperrt" || pruefung.art !== "ohne-antwort" || !pruefung.sperrId) {
+        pruefung.freigabe = `${zeit} abgelehnt: diese Sperre ist nicht freigebbar`;
+      } else if (inhalt !== pruefung.sperrId) {
+        pruefung.freigabe = `${zeit} abgelehnt: falsche Sperrkennung`;
+      } else {
+        pruefung.freigabe = `${zeit} freigegeben: ${pruefung.grund.split(". Nach Pruefung")[0]}`;
+        pruefung.status = "offen";
+        pruefung.grund = "";
+        pruefung.art = "";
+        pruefung.sperrId = "";
+        nachEnde.clear();
+        antwortenJe.clear();
+      }
+      anmelden();
     };
 
     const hauptsitzung = async (id: string) => {
@@ -415,7 +523,7 @@ const wbInboxV2 = {
       if (laeuft || pruefung.status !== "offen") return;
       laeuft = true;
       try {
-        if (await sitzungSichern()) await modellPruefen();
+        if (await sitzungSichern()) await modellPruefen(sitzung);
       } catch {
         // naechster Takt
       } finally {
@@ -431,19 +539,41 @@ const wbInboxV2 = {
       if (laeuft) return;
       laeuft = true;
       try {
+        // D3: Ein prompt-Aufruf warf. Hat der Server ihn doch angenommen (Nutzerzeile mit dem Textanfang
+        // und mehr Nutzerzeilen als vorher), gilt die Datei als zugestellt. Sonst wird sie erst nach Ablauf
+        // der Frist und nur bei untaetiger Sitzung erneut gegeben. Bis dahin geht nichts weiter hinaus.
+        if (zweifel) {
+          const z = zweifel;
+          const n = await nutzerZeilen(z.ziel, z.schnipsel);
+          if (n && n.treffer && n.anzahl > z.vorher) {
+            erledigt.add(z.name);
+            ablegen(z.name);
+            zweifel = undefined;
+          } else if (Date.now() > z.bis && !beschaeftigt.has(z.ziel)) {
+            zweifel = undefined;
+            if (zugZiel === z.ziel) { offenerZug = false; zugZiel = ""; }
+          }
+          return;
+        }
         if (pruefung.status === "gesperrt" || offenerZug) return;
         if (sitzung && beschaeftigt.has(sitzung)) return;
         const f = naechsteDatei(erledigt);
         if (!f) return;
         if (!(await sitzungSichern())) return;
+        // H1: das Ziel steht ab hier fest; ein Sitzungswechsel in der TUI waehrend der Pruefung trifft es nicht.
+        const ziel = sitzung;
         // Vor JEDER Zustellung: Konfiguration, Sitzungsmodell und alle bisherigen Antworten (fail closed).
-        if (!(await modellPruefen())) return;
-        if (beschaeftigt.has(sitzung)) return;
+        if (!(await modellPruefen(ziel))) return;
+        if (beschaeftigt.has(ziel)) return;
+        const schnipsel = f.text.slice(0, 200);
+        const vorher = (await nutzerZeilen(ziel, schnipsel))?.anzahl ?? 0;
         offenerZug = true;
+        zugZiel = ziel;
         try {
-          await ctx.session.prompt({ sessionID: sitzung, text: f.text, delivery: "queue" });
+          await ctx.session.prompt({ sessionID: ziel, text: f.text, delivery: "queue" });
         } catch {
-          offenerZug = false;  // nicht gegeben: die Datei bleibt in neu/, naechster Takt
+          // Nicht belegt gegeben: die Datei bleibt in neu/; ob der Server sie doch hat, klaert der naechste Takt.
+          zweifel = { name: f.name, ziel, schnipsel, vorher, bis: Date.now() + ZWEIFEL_MS };
           return;
         }
         erledigt.add(f.name);
@@ -456,8 +586,8 @@ const wbInboxV2 = {
     };
 
     const abholen = () => {
-      // Gesperrt: keine Datei mehr abholen; sie bleibt in neu/ liegen.
-      if (pruefung.status === "gesperrt") return;
+      // Gesperrt: keine Datei mehr abholen; sie bleibt in neu/ liegen. Nur eine Freigabe (D1) kann es aufheben.
+      if (pruefung.status === "gesperrt") { freigabePruefen(); return; }
       if (pruefung.status === "offen") { void vorpruefen(); return; }
       void zustellen();
     };
@@ -476,13 +606,15 @@ const wbInboxV2 = {
           else if (e.type === "session.execution.succeeded" || e.type === "session.execution.failed"
             || e.type === "session.execution.interrupted") { beschaeftigt.delete(id); zugEnde = true; }
           else continue;
-          if (id === sitzung) {
-            if (zugEnde) nachEnde = true;
+          // Die aktuelle Zielsitzung und die Sitzung des offenen Zuges (H1: sie koennen sich unterscheiden).
+          if (id === sitzung || id === zugZiel) {
+            if (zugEnde) nachEnde.set(id, e.type.slice("session.execution.".length));
             anmelden();
             // Nach jeder Antwort: stammt sie vom bestellten Modell? Sonst keine weitere Zustellung.
-            if (!beschaeftigt.has(id)) await modellPruefen();
-            // Erst nach dem Ende UND der Pruefung danach darf der naechste Auftrag hinaus (W2).
-            if (zugEnde) offenerZug = false;
+            if (!beschaeftigt.has(id)) await modellPruefen(id);
+            // Erst nach dem Ende UND der Pruefung danach darf der naechste Auftrag hinaus (W2), und nur das
+            // Ende des Zuges, der den Auftrag bekam (H1).
+            if (zugEnde && id === zugZiel) { offenerZug = false; zugZiel = ""; }
           }
         }
       } catch {}

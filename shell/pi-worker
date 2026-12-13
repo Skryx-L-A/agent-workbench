@@ -2096,26 +2096,38 @@ elif [ "$ENGINE" = registry ]; then
   case "$(rfield model)" in opencode/*|opencode-opencode-*) ZEN_MODELL=1 ;; esac
   case "$MODEL" in opencode-opencode-*) ZEN_MODELL=1 ;; esac
   if [ "$RHARNESS" = opencode ]; then
-    case "$ZEN_MODELL" in
-      1)
-        # DATENKLASSE (decision 2026-12-12, regeln/vergabe.md 3d): Nur Klasse A startet.
-        # Quelle ist "datenKlasse" in models.default.json NEBEN diesem Skript (realpath), dieselbe
-        # Quelle wie wb-gegenlesen-frei; keine Umgebungsvariable lenkt sie um. Fehlt der Eintrag,
-        # das Feld oder ist es nicht "A": kein Pane, kein Probeaufruf.
-        DATENKLASSE="$(/usr/bin/python3 - "$(dirname "$(/usr/bin/python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")/models.default.json" "$(rfield model)" <<'PY'
+    # DATENKLASSE (decision 2026-12-12, regeln/vergabe.md 3d): Nur Klasse A startet.
+    # Quelle ist "datenKlasse" in models.default.json NEBEN diesem Skript (realpath), dieselbe
+    # Quelle wie wb-gegenlesen-frei; keine Umgebungsvariable lenkt sie um. Der Riegel haengt am
+    # Eintrag, nicht nur an der Zen-Kennung (Gegenlese H2, 12.12.2026): er greift fuer jedes
+    # Zen-Modell, jedes Modell mit Feld "datenKlasse" und jedes freie Modell ("-free" am Ende oder
+    # ":free" in Kennung oder modelRef), auch ohne Feld. Fehlt dann der Eintrag, das Feld oder ist
+    # es nicht "A": kein Pane, kein Probeaufruf. Ist die Vorlage nicht lesbar, sind Zen- und freie Modelle
+    # gesperrt; ein anderes Modell startet wie vor H2 (sonst saehe jeder opencode-Worker ohne die Datei
+    # neben pi-worker, etwa in Testkopien, eine Klassensperre; gemessen in test-pi-worker-inbox-routing).
+    KLASSE_ZEILE="$(/usr/bin/python3 - "$(dirname "$(/usr/bin/python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")/models.default.json" "$(rfield model)" "$MODEL" <<'PY'
 import json, sys
+ref, mid = sys.argv[2], sys.argv[3]
+frei = any(x.endswith("-free") or ":free" in x for x in (ref, mid) if x)
 try:
     reg = json.load(open(sys.argv[1], encoding="utf-8"))
 except Exception:
-    print("-"); sys.exit(0)
-k = [m.get("datenKlasse") for m in reg.get("models") or [] if isinstance(m, dict) and m.get("modelRef") == sys.argv[2]]
-print(k[0] if len(k) == 1 and k[0] in ("A", "B") else "-")
+    print("%s -" % ("ja" if frei else "nein")); sys.exit(0)
+e = [m for m in reg.get("models") or [] if isinstance(m, dict) and m.get("modelRef") == ref]
+feld = len(e) == 1 and "datenKlasse" in e[0]
+k = e[0].get("datenKlasse") if len(e) == 1 else None
+print("%s %s" % ("ja" if (frei or feld) else "nein", k if k in ("A", "B") else "-"))
 PY
 )"
-        if [ "$DATENKLASSE" != A ]; then
-          echo "FEHLER: '$(rfield model)' ist fuer Worker gesperrt: Datenklasse $([ "$DATENKLASSE" = - ] && echo "unbekannt (kein datenKlasse-Eintrag)" || echo "$DATENKLASSE"). Nur Klasse A startet (regeln/vergabe.md 3d) -- kein Spawn." >&2
-          exit 1
-        fi
+    KLASSE_PFLICHT="${KLASSE_ZEILE%% *}"; DATENKLASSE="${KLASSE_ZEILE##* }"
+    if [ -n "$ZEN_MODELL" ] || [ "$KLASSE_PFLICHT" != nein ]; then
+      if [ "$DATENKLASSE" != A ]; then
+        echo "FEHLER: '$(rfield model)' ist fuer Worker gesperrt: Datenklasse $([ "$DATENKLASSE" = - ] && echo "unbekannt (kein datenKlasse-Eintrag)" || echo "$DATENKLASSE"). Nur Klasse A startet (regeln/vergabe.md 3d) -- kein Spawn." >&2
+        exit 1
+      fi
+    fi
+    case "$ZEN_MODELL" in
+      1)
         PROBE_BIN="${PI_WORKER_PROBE_BIN:-$HOME/.local/bin/wb-gegenlesen-frei}"
         if [ ! -x "$PROBE_BIN" ]; then
           echo "FEHLER: opencode-Worker mit freiem Modell '$(rfield model)' ohne Probe: $PROBE_BIN fehlt -- kein Spawn." >&2
@@ -3922,22 +3934,22 @@ if [ "$ZUSTELLWEG" = socket ]; then
   } > "$INBOX_DATEI" 2>/dev/null
   INBOX_SENDE_GRUND="$(inbox_am_pane "$WB_INBOX" sende "$pane" "$INBOX_DATEI" 2>&1)"
   INBOX_SENDE_RC=$?
-  # Exit 10 (opencode 2, MODELLSPERRE 12.12.2026): Das Plugin misst gleich nach dem Start; solange
-  # sein Befund "offen" ist, stellt wb-inbox nicht zu. Bis PI_WORKER_MODELL_FRIST erneut senden.
-  # "gesperrt" wird nicht wiederholt: die Modellpruefung unten beendet den Worker dann.
-  if [ "$INBOX_SENDE_RC" -eq 10 ]; then
+  # Exit 10/11 (opencode 2, MODELLSPERRE 12.12.2026): Das Plugin misst gleich nach dem Start; solange
+  # sein Befund "offen" ist, stellt wb-inbox nicht zu und endet mit 11. Nur 11 wird bis
+  # PI_WORKER_MODELL_FRIST wiederholt; die Schleife haengt am Exitcode, nicht am Meldungstext
+  # (Gegenlese H3). 10 ("gesperrt") wird nicht wiederholt: die Modellpruefung unten beendet den Worker.
+  if [ "$INBOX_SENDE_RC" -eq 10 ] || [ "$INBOX_SENDE_RC" -eq 11 ]; then
     MODELL_SENDE_ENDE=$((SECONDS + ${PI_WORKER_MODELL_FRIST:-45}))
-    while [ "$INBOX_SENDE_RC" -eq 10 ] && [[ "$INBOX_SENDE_GRUND" == *"noch nicht gemessen"* ]] \
-          && [ "$SECONDS" -lt "$MODELL_SENDE_ENDE" ]; do
+    while [ "$INBOX_SENDE_RC" -eq 11 ] && [ "$SECONDS" -lt "$MODELL_SENDE_ENDE" ]; do
       sleep 1
       INBOX_SENDE_GRUND="$(inbox_am_pane "$WB_INBOX" sende "$pane" "$INBOX_DATEI" 2>&1)"
       INBOX_SENDE_RC=$?
     done
-    if [ "$INBOX_SENDE_RC" -eq 10 ] && [ "${RHARNESS:-}" = opencode ]; then
+    if { [ "$INBOX_SENDE_RC" -eq 10 ] || [ "$INBOX_SENDE_RC" -eq 11 ]; } && [ "${RHARNESS:-}" = opencode ]; then
       MODELL_BESTELLT="$(rfield model 2>/dev/null)"
       modell_abweichung "${MODELL_BESTELLT:-?}" \
-        "$([[ "$INBOX_SENDE_GRUND" == *gesperrt* ]] && echo "gesperrt durch das Plugin" || echo "nicht messbar")" \
-        "wb-inbox (Exit 10, nichts zugestellt): $(printf '%s' "$INBOX_SENDE_GRUND" | tail -1)"
+        "$([ "$INBOX_SENDE_RC" -eq 10 ] && echo "gesperrt durch das Plugin" || echo "nicht messbar")" \
+        "wb-inbox (Exit $INBOX_SENDE_RC, nichts zugestellt): $(printf '%s' "$INBOX_SENDE_GRUND" | tail -1)"
     fi
   fi
   # Exit 6 (nur codex, 09.10.2026): gereiht, aber ein Zug laeuft -- aufgenommen ist
