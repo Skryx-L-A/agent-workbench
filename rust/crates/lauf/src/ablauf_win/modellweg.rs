@@ -335,7 +335,8 @@ pub fn ausgang_argumente(
 /// # Errors
 /// `lauf.einschluss_fehlt` (69) for every fault (contract windows-einschluss, step 7b): a route that is not a cloud route, a
 /// target list out of bounds, a ticket out of form, a folder of the exit, mark or file that cannot be made new, no CA, a missing
-/// program, a key that cannot be written into the standard input, no ready line with a port.
+/// program, a key that cannot be written into the standard input, no ready line with a port. An exit that ended before its
+/// ready line adds its exit code to the place `bereit` ([`stelle_nach_ende`]).
 pub fn ausgang_starten<S: HilfeSystem + AusgangSystem>(
     sys: &S,
     a: &Ausgang<'_>,
@@ -416,11 +417,12 @@ fn ausgang_im_ordner<S: HilfeSystem + AusgangSystem>(
         Some(&ca.schluessel),
         Bereitform::MitPort,
     )
-    .map_err(|a| {
-        stelle(match a {
-            Ausfall::Fehlt => "programm",
-            Ausfall::NichtBereit => "bereit",
-        })
+    .map_err(|a| match a {
+        Ausfall::Fehlt => stelle("programm"),
+        Ausfall::NichtBereit => stelle("bereit"),
+        // the exit ended before its ready line (in step 3 it refuses fail closed, e.g. without a holder): its exit code is the
+        // cause; its standard error stays discarded
+        Ausfall::Beendet(rc) => stelle_nach_ende("bereit", rc),
     })?;
     let port = g.port.ok_or_else(|| stelle("bereit"))?;
     Ok((g.hilfe, port, std::mem::take(&mut ca.zertifikat)))
@@ -430,7 +432,9 @@ fn ausgang_im_ordner<S: HilfeSystem + AusgangSystem>(
 /// 7b"; decision of the orchestrator, 12.12.2026): the route is no cloud route; a target in the subdomain form, no target or too
 /// many; the ticket out of form; the folder of the exit, its mark, the target list, the CA, the file of its certificate; the
 /// program missing; no ready line with a port within the limit (also a key that cannot be written into the standard input, since
-/// the start of the helper reports that as no ready line). The word goes after `stelle=` in the line; the code stays 69.
+/// the start of the helper reports that as no ready line). The word goes after `stelle=` in the line; the code stays 69. An exit
+/// that ended before its ready line adds `rc=<exit code>` after `stelle=bereit` (decision of the orchestrator, 12.12.2026); an
+/// exit that still ran at the limit does not.
 pub const AUSGANG_STELLEN: [&str; 10] = [
     "route",
     "ziele",
@@ -448,6 +452,13 @@ pub const AUSGANG_STELLEN: [&str; 10] = [
 pub(crate) fn stelle(wort: &'static str) -> Fehler {
     debug_assert!(AUSGANG_STELLEN.contains(&wort), "{wort}");
     Fehler::EinschlussFehlt.an_stelle(Schritt::Ausgang, wort)
+}
+
+/// 69 `lauf.einschluss_fehlt` in step 7b of a cloud route at the place `wort` of [`AUSGANG_STELLEN`], where the exit ended with
+/// the exit code `rc` before its ready line: `stelle=<wort>, rc=<rc>` in the line. Only the number, never its standard error.
+pub(crate) fn stelle_nach_ende(wort: &'static str, rc: u32) -> Fehler {
+    debug_assert!(AUSGANG_STELLEN.contains(&wort), "{wort}");
+    Fehler::EinschlussFehlt.an_stelle_mit_rc(Schritt::Ausgang, wort, Some(rc))
 }
 
 /// The copy of the CA certificate for the harness in the folder of the app container: `<container>\wb-ca-<sitzung>.pem`. The

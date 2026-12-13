@@ -713,6 +713,57 @@ fn every_fault_of_the_exit_names_its_place() {
     }
 }
 
+/// The exit that ends before its ready line (contract windows-einschluss, addendum "Stelle in Schritt 7b"; decision of the
+/// orchestrator, 12.12.2026): the place `bereit` carries its exit code after `rc=`, the code stays 69 and its folder goes. An
+/// exit that still ran at the limit keeps the line of before. A key that cannot be written into the standard input names the
+/// exit code of an exit that ended, of one that still runs not. The line carries no path, no ticket and no key.
+#[test]
+fn an_exit_that_ends_before_its_ready_line_names_its_exit_code() {
+    let e = einst();
+    let anfang =
+        "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=7b.ausgang, stelle=bereit";
+    let faelle = [
+        // ended before its ready line, as the exit in its step 3 without a holder (75) or after a refusal (78); also a key that
+        // could not be written because the exit had ended
+        (Ausfall::Beendet(75), format!("{anfang}, rc=75)\n")),
+        (Ausfall::beim_ende(Some(78)), format!("{anfang}, rc=78)\n")),
+        // a crash of Windows, as the unsigned number
+        (
+            Ausfall::beim_ende(Some(-1_073_741_819)),
+            format!("{anfang}, rc=3221225477)\n"),
+        ),
+        // ran up to the limit without a ready line and without an end, or still ran after a key that could not be written
+        (Ausfall::NichtBereit, format!("{anfang})\n")),
+        (Ausfall::beim_ende(None), format!("{anfang})\n")),
+    ];
+    for (ausfall, soll) in faelle {
+        let s = Ausgangsattrappe {
+            hilfe: Attrappe {
+                antwort: Err(ausfall),
+                ..Attrappe::mit("")
+            },
+            ..Ausgangsattrappe::mit("")
+        };
+        let f = ausgang_starten(&s, &ausgang(&e, "cloud-beispiel"))
+            .err()
+            .expect("a fault");
+        assert_eq!((f.exitcode(), f.zeile()), (69, soll), "{ausfall:?}");
+        assert_eq!(f, Fehler::EinschlussFehlt);
+        assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
+        for nie in [SCHEIN, PROGRAMM, SITZUNGEN, r"C:\"] {
+            assert!(!f.zeile().contains(nie), "{nie}");
+        }
+        assert!(!f.zeile().contains("schluessel der attrappe"));
+        // the key went into the standard input, and the folder of the exit is gone
+        assert_eq!(
+            *s.hilfe.eingaben.borrow(),
+            [Some(CA_SCHLUESSEL.to_vec())],
+            "{ausfall:?}"
+        );
+        assert_eq!(s.liegt(), Ausgangsattrappe::leer(), "{ausfall:?}");
+    }
+}
+
 /// The end of a session leaves nothing: the session folder with its list, its certificate and its mark, and the copy of the CA
 /// in the folder of the container go; before the end they lie there, and the held mark cannot be removed.
 #[test]

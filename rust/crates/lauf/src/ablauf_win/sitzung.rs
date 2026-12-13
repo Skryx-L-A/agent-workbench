@@ -465,6 +465,9 @@ pub struct Eingabe<'a> {
     pub projekt: &'a Projekt,
     /// The final path of the working folder of step 5, the folder of the starter and of the agent.
     pub arbeitsordner: &'a str,
+    /// The folder key of step 6b, 64 lower-case hex characters: the field `<ordner>` of the starter in the form `geerbt`
+    /// (contract `dienst`, section 21a point 5, Nachtrag 30.11.2026, point 2), never the path of the working folder.
+    pub ordnerschluessel: &'a str,
     /// The program folders of the enclosure file of step 6a, the folders of `PATH`.
     pub programmordner: &'a [String],
     /// Step 4b: the model of the start thinks (`route_pruefung::Geprueft::denkt`); the provider file of `pi` says so.
@@ -760,10 +763,12 @@ where
     if let Some(m) = &marke {
         umgebung.push((super::uebergabe::MARKE_VARIABLE.to_owned(), m.wert.clone()));
     }
+    // the field `<ordner>` of the form `geerbt` is the folder key of step 6b (64 lower-case hex characters); the starter refuses a
+    // path with exit 64 `wb-dienst: Starter: Aufruf` (measured in the VM on 13.12.2026 with the path of the working folder)
     let argv = super::uebergabe::starter_argv(
         &k.programme.kind,
         &e.projekt.name,
-        e.arbeitsordner,
+        e.ordnerschluessel,
         start.sitzung(),
         &[port],
         &agent,

@@ -455,6 +455,7 @@ fn vorbereiten<S: WinSystem>(
             route,
             projekt: &projekt,
             arbeitsordner: &bis.ordner.endpfad,
+            ordnerschluessel: &bis.schluessel,
             programmordner: &bis.einschluss.datei.programmordner,
             denkt: geprueft.denkt,
             marke: marke.as_deref(),

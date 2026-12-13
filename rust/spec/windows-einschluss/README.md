@@ -3461,6 +3461,35 @@ Der Anhang nennt keinen Pfad, keinen Schein und keinen Schlüssel. Trägt der Fe
 Ursache ist die nächste am System. Herkunft: In der VM am 12.12.2026 endete ein Lauf der Person in 7b mit 69 ohne Stelle; die
 zehn möglichen Ursachen ließen sich aus der Zeile nicht unterscheiden.
 
+Ergänzung (Entscheid des Orchestrators, 12.12.2026): Endet der Ausgang vor seiner Bereitzeile von selbst, nennt die Zeile
+seinen Exitcode nach der Stelle: ` (schritt=7b.ausgang, stelle=bereit, rc=<exitcode>)`. Der Exitcode steht als vorzeichenlose
+Zahl von Windows (ein Absturz mit `0xC0000005` etwa als `rc=3221225477`). Der Schlüssel `rc` ist derselbe wie für den Exitcode
+eines Hilfsprogramms in Schritt 6a (`lauf.paket_teil`); `code` bezeichnet in der Zeile schon den `lauf.*`-Code. Code 69,
+`lauf.einschluss_fehlt` und der Text vor dem Anhang bleiben. Herkunft: In der VM lehnte der Ausgang in seinem Schritt 3 fail
+closed ab (`schluessel.vorhanden` ohne eingerichteten Halter) und endete; `lauf` meldete nur 69 mit `stelle=bereit`.
+
+1. **Wann ein Exitcode steht.** Endet die Standardausgabe vor einer Bereitzeile (oder bricht sie die Form einer Zeile), wartet
+   der Start höchstens `ENDE_NACHFRIST` (1 s), nie über die Frist von 10 s hinaus, auf das Ende des Ausgangs. Ebenso nach
+   einem Schlüssel, der sich nicht in die Standardeingabe schreiben lässt, weil das lesende Ende zu ist. Läuft die Frist ohne
+   Bereitzeile ab, fragt der Start nur einmal, ob der Ausgang schon beendet ist. Hat er geendet, steht `rc=`; läuft er noch,
+   bleibt die Zeile wie bisher (` (schritt=7b.ausgang, stelle=bereit)`), und der Job beendet ihn.
+2. **Nur die Zahl.** Die Standardfehlerausgabe des Ausgangs bleibt verworfen. Der Ausgang gibt dort zwar feste Codes aus
+   (`mw.halter_fehlt` und andere); sie zu lesen, bräuchte eine Pipe, die der Start die ganze Sitzung lang leeren müsste, sonst
+   blockiert oder scheitert jede spätere Zeile des Ausgangs. Darum steht kein Wort und kein Text des Ausgangs in der Zeile,
+   also kein Pfad und kein Geheimnis. Der Exitcode unterscheidet die Fälle des Schritts 3 grob (75 für einen fehlenden Dienst-
+   oder Halterteil und eine Frist, 78 für eine Ablehnung, ein unechtes Gegenüber oder einen Fehler).
+3. **Andere Helfer.** Der Suchprozess (7a) und der Modellweg einer lokalen Route (7b) behalten ihre Zeilen; ihr Ende vor der
+   Bereitzeile bleibt dort „nicht bereit“ ohne Exitcode.
+4. **Bau.** `Ausfall::Beendet(u32)`, `Ausfall::beim_ende`, `nachfrist` und `ENDE_NACHFRIST` in
+   `rust/crates/lauf/src/ablauf_win/hilfe.rs` (rein); das Warten auf das Ende (`ende_abwarten`, `try_wait` alle 10 ms) in
+   `rust/crates/lauf/src/sys/windows.rs`; die Zeile über `Fehler::an_stelle_mit_rc` in `rust/crates/lauf/src/fehler.rs`.
+5. **Fälle** (Rust, Attrappe der reinen Schicht): `an_exit_that_ends_before_its_ready_line_names_its_exit_code` in
+   `lauf/src/ablauf_win/modellweg/tests.rs` (Ende mit 75 und 78, Absturz, Frist ohne Ende, Schlüssel nicht schreibbar bei
+   laufendem Ausgang), `a_helper_without_a_ready_line_gives_its_exit_code_only_when_it_has_ended` in
+   `lauf/src/ablauf_win/hilfe/tests.rs`, der Fall „7b exit ended before its ready line“ in
+   `every_fault_of_exit_69_names_its_step_and_no_path` (`lauf/src/ablauf_win/tests.rs`) und
+   `the_annex_keeps_its_place_number_and_second_line` in `lauf/src/fehler.rs`. In der VM ist der Weg nicht gemessen (OPEN 38).
+
 ## Nachtrag 12.12.2026: Zertifikatsspeicher der Person (Schritt 6d)
 
 Entscheid des Orchestrators, 12.12.2026. Grund (gemessen in der VM am 12.12.2026): `copilot` endete im AppContainer bei jeder
@@ -3559,7 +3588,24 @@ Profile gehören dem Admin. Die Person darf dort den Eintrag `(RA,S)` der Capabi
    oder die Wurzel später entstand, endet 6d mit 69 (fail closed, Fall `aufruf-rechte-elternordner-gesperrt`).
 5. **Fälle.** `winsys` `freigabe.rs` (`wurzel_eltern_ohne_installer_und_profil`: Auswahl der Ordner, zwei Wurzeln, andere Schreibweise,
    Wurzel im Profil, anderes Laufwerk, Profil mit gleichem Anfang, Form) und `werkbank-pruefen` `an earlier branch.rs` (Reihenfolge nach den
-   Dateien, eine Zeile je Ordner, jeder Code, 73 nur ohne neuen Eintrag) sowie `wb.rs` (Zuordnung der Fehler). In der VM nicht gemessen.
+   Dateien, eine Zeile je Ordner, jeder Code, 73 nur ohne neuen Eintrag) sowie `wb.rs` (Zuordnung der Fehler). In der VM gemessen am
+   13.12.2026 (OPEN 33). alt: „In der VM nicht gemessen.“
+
+## Nachtrag 13.12.2026: Ordnerschlüssel an den Starter (Schritt 8)
+
+Entscheid des Orchestrators, 13.12.2026, nach einem Befund in der VM: Ein Lauf mit `opencode` auf einer lokalen Route kam durch 7b
+und bis zum Aufruf des Starters in Schritt 8. Der Starter endete mit Exit 64 und der Zeile `wb-dienst: Starter: Aufruf`, und „Lauf
+starten“ meldete den Sitzungsordner als stehen geblieben (gemessen am 13.12.2026). Ursache: Das Feld `<ordner>` der Form `geerbt`
+(Vertrag `dienst`, Abschnitt 21a Punkt 5, Nachtrag 30.11.2026, Punkt 2) trug den Pfad des Arbeitsordners. Der Vertrag und der Starter
+verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` in `lauf_start`.
+
+1. **Wert.** `<ordner>` ist der Ordnerschlüssel aus Schritt 6b, derselbe, mit dem 6c und 6d das Projekt anlegen
+   (`winsys::ordner_schluessel_von`, 64 kleine Hexzeichen). Der Pfad des Arbeitsordners geht nie in dieses Feld.
+2. **Fälle.** `rust/crates/lauf/src/ablauf_win/tests.rs`: `the_starter_gets_the_folder_key_of_6b_and_not_the_path` prüft die Form
+   der Felder wie der Starter; die Läufe mit `opencode` und `copilot` erwarten den Schlüssel an dieser Stelle. Gegenprobe: mit dem
+   Pfad sind diese Fälle rot.
+3. **Stand.** Gebaut am 13.12.2026; in der VM nicht gemessen. Bis 13.12.2026 kam kein Lauf unter Windows bis zum Starter: `copilot`
+   endete in 7b am Ausgang.
 
 ## OPEN
 
@@ -3750,10 +3796,12 @@ Profile gehören dem Admin. Die Person darf dort den Eintrag `(RA,S)` der Capabi
     schreibt keine Programmordner mehr. Ein Programmordner, den nicht der Installer anlegt, braucht darum einen Eintrag für
     ALL APPLICATION PACKAGES oder ALL RESTRICTED APPLICATION PACKAGES mit `(OI)(CI)` und RX, sonst endet 6d mit 69,
     `lauf.programmordner_gesperrt`. Wer ihn setzt, ist offen.
-33. **Firmenwurzel außerhalb der Profile** (Entscheid des Orchestrators, 12.12.2026). Stand 12.12.2026 abends: Der Admin-Schritt
-    ist gebaut, als Schritt 7 von `wb laufordner anlegen` (Nachtrag „Elternordner einer Projektwurzel“); „gebaut ist das noch nicht“
-    unten ist der Stand davor. Offen bleiben die Messung in der VM und eine Wurzel, die nach dem Aufruf entsteht: Sie braucht einen
-    neuen Aufruf. Ohne Admin-Schritt endet 6d mit 69
+33. **Firmenwurzel außerhalb der Profile** (Entscheid des Orchestrators, 12.12.2026). Stand 13.12.2026: in der VM gemessen. Nach dem
+    Entfernen der Einträge der Capability auf `C:\g3` und `C:\g3\proj` meldete `wb laufordner anlegen` für beide
+    `wb.elternordner_gesetzt`, die Listen trugen danach `(RA,S)` ohne Vererbung, und ein zweiter Aufruf meldete `wb.elternordner_bestand`.
+    Offen bleibt nur eine Wurzel, die nach dem Aufruf entsteht: Sie braucht einen neuen Aufruf. Stand 12.12.2026 abends: Der
+    Admin-Schritt ist gebaut, als Schritt 7 von `wb laufordner anlegen` (Nachtrag „Elternordner einer Projektwurzel“); „gebaut ist das
+    noch nicht“ unten ist der Stand davor. Ohne Admin-Schritt endet 6d mit 69
     (fail closed): Die Elternordner einer Projektwurzel außerhalb der Profile gehören dem Admin, und die Person darf dort den
     Eintrag `(RA,S)` der Capability nicht schreiben (Fall `aufruf-rechte-elternordner-gesperrt`). Gemessen in der VM am
     12.12.2026: 6d endete mit `os=5`, solange auf `C:\g3` und `C:\g3\proj` nur `(RA)` stand. Den Eintrag soll der Admin-Schritt
@@ -3764,13 +3812,32 @@ Profile gehören dem Admin. Die Person darf dort den Eintrag `(RA,S)` der Capabi
     https-Modellziel auf (native-tls über schannel). Nicht gemessen: dieser Aufruf unter Windows mit Attrappen im
     Programmordner. Der Attrappen-Block misst für `werkbank-lauf` nur den Start ohne Attrappen (kein Abbruch des Helfers). Offen bleibt ein Block mit einer
     Route mit https-Modellziel.
-35. **Zertifikatsspeicher: `My` aus dem Container** (Nachtrag 12.12.2026 „Zertifikatsspeicher der Person“). Der Beleg „Öffnen
-    von My aus dem Container verweigert“ mit tragender Kontrolle CA steht aus (Nachblock). Ebenso nicht gemessen: das Setzen und
-    Entfernen dieses Baus in der VM samt der Prüfung der Schlüssel darunter, etwa unter `Root\ProtectedRoots`.
+35. **Zertifikatsspeicher: `My` aus dem Container, geschlossen** (Nachtrag 12.12.2026 „Zertifikatsspeicher der Person“;
+    Entscheid des Orchestrators, 13.12.2026: so richtig, weniger Zugriff). alt: „Der Beleg „Öffnen von My aus dem Container
+    verweigert“ mit tragender Kontrolle CA steht aus (Nachblock). Ebenso nicht gemessen: das Setzen und Entfernen dieses Baus in
+    der VM samt der Prüfung der Schlüssel darunter, etwa unter `Root\ProtectedRoots`.“ Gemessen in der VM am 12.12.2026 mit
+    dem Lieferbau dieses Baus:
+    - Aus dem AppContainer, mit `NtOpenKey` ohne Kindprozess: Das Öffnen von `My`, `Request`, `AddressBook` und dem
+      Elternschlüssel endete mit `0xC0000022`. Die Kontrolle `CA` war lesbar (`0x00000000`).
+    - Setzen: Nach Schritt 6d trugen die 6 vorhandenen Speicher den Eintrag `(A;CI;KR;;;<Paket>)`, vererbt an 18 von 19
+      Schlüsseln darunter.
+    - Entfernen: Nach dem Rückbau, `--schluessel` und dem Entfernen stand der Eintrag auf 0 von 19 Schlüsseln. Elternschlüssel,
+      `My`, `Request` und `AddressBook` blieben unverändert.
+    - `Root\ProtectedRoots` erbt den Eintrag nicht; die Weitergabe als Person endete dort zweimal mit `0xC0000022`. `copilot`
+      braucht ihn nicht: 8 von 9 Ketten wurden gebaut.
+    Offen bleibt nur die Lesart des Schutzes von `ProtectedRoots` (Punkt 37).
 36. **Exit 101 von `einschluss-loeschen --schluessel`** (Nachtrag 12.12.2026 „Panik und Reihenfolge des Rückbaus“). Die
     Ursache ist nicht gefunden. Die Datei der Umleitung entstand nicht, obwohl cmd.exe sie vor dem Start des Programms anlegt;
     ob das Programm überhaupt lief, ist offen. Ein Lauf mit festgehaltener stderr klärt es: Mit diesem Bau steht dann
     `loeschen.panik: ort=…` und Exit 70 `stelle=panik`, oder der Code kommt nicht vom Programm.
+37. **Zertifikatsspeicher: Lesart des Schutzes von `Root\ProtectedRoots`** (aus Punkt 35; Nachtrag 12.12.2026
+    „Zertifikatsspeicher der Person“, Punkt 4). Die Messung der Sicherheitsbeschreibung von `ProtectedRoots` las kein
+    geschütztes Bit. Das Produkt beendete 6d trotzdem mit ok. Nach `darunter_fertig` hätte ein ungeschützter Schlüssel ohne
+    Erbe aber zu `Zurueckgelesen` geführt. Eine der beiden Lesarten stimmt also nicht. Eine Messung mit roher SDDL klärt,
+    welche.
+38. **Exitcode des Ausgangs in der VM** (Nachtrag 12.12.2026 „Stelle in Schritt 7b“, Ergänzung). Nicht gemessen: ein Ausgang,
+    der in der VM vor seiner Bereitzeile endet (etwa Schritt 3 ohne eingerichteten Halter), mit `rc=` in der Zeile von `lauf`,
+    und ein Ausgang, der bis zur Frist läuft, ohne `rc=`.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-stelle`.

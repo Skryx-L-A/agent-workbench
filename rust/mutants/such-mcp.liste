@@ -1,0 +1,10 @@
+# Exclusions of the mutation gate for the crate such-mcp (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+
+# such-mcp, `src/pipe.rs`: the file is compiled on every system (`pub mod pipe;` in `src/lib.rs` has no `cfg`), and its pure
+# function `name_ok` stays in the run. Only the module `tausch` stands behind `cfg(windows)` (`src/pipe.rs:24`); the Linux gate
+# never compiles it (decision of 25.11.2026). The module `tausch` in `src/suche.rs` is the Unix one and stays in the run. The
+# pattern is anchored by file and module; its line treffer holds the count, so a new mutant in the module makes the gate red.
+# alt: until 10.12.2026 the pattern stood in `.cargo/mutants.toml`, where no count saw it.
+# treffer: 14 every mutant of the Windows module tausch in src/pipe.rs (austausch and eigene_sid)
+gleichwertig re ^crates/such-mcp/src/pipe.rs:[0-9]+:[0-9]+: .*tausch::

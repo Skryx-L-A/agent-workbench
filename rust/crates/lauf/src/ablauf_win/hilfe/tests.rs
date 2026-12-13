@@ -5,8 +5,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use super::{
-    Ausfall, BEREIT_FRIST, Bereitform, HilfeSystem, Suche, bereit_lesen, starten, such_argumente,
-    such_pipe, suche_starten,
+    Ausfall, BEREIT_FRIST, Bereitform, ENDE_NACHFRIST, HilfeSystem, OhneZeile, Suche, bereit_lesen,
+    nachfrist, starten, such_argumente, such_pipe, suche_starten,
 };
 use crate::fehler::Fehler;
 
@@ -257,8 +257,10 @@ fn the_codes_of_step_7a() {
         suche_starten(&s, &suche(), Some(ZUFALL)).err(),
         Some(Fehler::SucheFehlt)
     );
+    // a search process that ended before its ready line is no readiness, as before; its exit code goes into no line
     for antwort in [
         Err(Ausfall::NichtBereit),
+        Err(Ausfall::Beendet(3)),
         Ok(br#"{"bereit":true,"port":1}"#.to_vec()),
     ] {
         let s = Attrappe {
@@ -267,11 +269,47 @@ fn the_codes_of_step_7a() {
             zufall: None,
             antwort,
         };
+        let f = suche_starten(&s, &suche(), Some(ZUFALL)).err();
+        assert_eq!(f, Some(Fehler::SucheNichtBereit));
         assert_eq!(
-            suche_starten(&s, &suche(), Some(ZUFALL)).err(),
-            Some(Fehler::SucheNichtBereit)
+            f.map(|f| f.zeile()).as_deref(),
+            Some("lauf.suche_nicht_bereit: Suche nicht bereit (schritt=7a.suche)\n")
         );
     }
     assert_eq!(Fehler::SucheFehlt.exitcode(), 69);
     assert_eq!(Fehler::SucheNichtBereit.exitcode(), 69);
+}
+
+/// Without a ready line the start asks for the end of the helper (contract windows-einschluss, addendum "Stelle in Schritt 7b"):
+/// after a key that cannot be written into its standard input and after an end of its output up to [`ENDE_NACHFRIST`], never
+/// past the limit; after the limit only once. A helper that has ended gives its exit code as the unsigned number of Windows; one
+/// that still runs, or gives no code, is no readiness as before.
+#[test]
+fn a_helper_without_a_ready_line_gives_its_exit_code_only_when_it_has_ended() {
+    let ms = Duration::from_millis;
+    // a key that cannot be written: the reading end is closed, the exit has ended or ends now
+    assert_eq!(
+        nachfrist(OhneZeile::Schreiben, BEREIT_FRIST),
+        ENDE_NACHFRIST
+    );
+    assert_eq!(
+        nachfrist(OhneZeile::Schreiben, Duration::ZERO),
+        ENDE_NACHFRIST
+    );
+    // the output ended before the limit: never past the limit
+    assert_eq!(nachfrist(OhneZeile::Ende, BEREIT_FRIST), ENDE_NACHFRIST);
+    assert_eq!(nachfrist(OhneZeile::Ende, ms(300)), ms(300));
+    assert_eq!(nachfrist(OhneZeile::Ende, Duration::ZERO), Duration::ZERO);
+    // the limit passed: only the question whether it has ended by then
+    assert_eq!(nachfrist(OhneZeile::Frist, BEREIT_FRIST), Duration::ZERO);
+    assert!(ENDE_NACHFRIST < BEREIT_FRIST);
+    // the end by its exit code
+    assert_eq!(Ausfall::beim_ende(Some(75)), Ausfall::Beendet(75));
+    assert_eq!(Ausfall::beim_ende(Some(0)), Ausfall::Beendet(0));
+    assert_eq!(Ausfall::beim_ende(Some(-1)), Ausfall::Beendet(u32::MAX));
+    assert_eq!(
+        Ausfall::beim_ende(Some(-1_073_741_819)),
+        Ausfall::Beendet(0xC000_0005)
+    );
+    assert_eq!(Ausfall::beim_ende(None), Ausfall::NichtBereit);
 }

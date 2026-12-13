@@ -1,0 +1,8 @@
+# Exclusions of the mutation gate for the crate rangkern (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+
+# rangkern, `portable_key` (`src/stamp.rs`): the stamp of a platform without `ctime`, built only under `cfg(not(unix))`, so on
+# the Linux gate no test can fail for its mutant (decision of 18.11.2026, README.md, section of rangkern: the exception stands
+# only together with the Windows check of rangkern, requirement A61). Anchored by function; it matches exactly one mutant.
+# alt: until 10.12.2026 the bare word `portable_key` stood in `.cargo/mutants.toml`, unanchored and uncounted, for every crate.
+gleichwertig re ^crates/rangkern/src/stamp.rs:[0-9]+:[0-9]+: replace portable_key -> Key with Default::default\(\)$

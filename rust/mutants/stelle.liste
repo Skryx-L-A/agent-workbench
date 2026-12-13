@@ -1,0 +1,14 @@
+# Exclusions of the mutation gate for the crate stelle (gates.sh, gate mutants, reads every mutants/*.liste).
+# Format and rules: mutants/README.md. One entry per line: <list> <kind> <pattern>.
+# alt: until 10.12.2026 both entries stood in `.cargo/mutants.toml`, where no count saw them.
+
+# stelle (27.11.2026): `main` of `werkbank-stelle` for systems without Unix (`src/bin/werkbank-stelle.rs`, line 24) is never
+# compiled by the Linux gate; the Unix `main` stays in the run (`tests/programm.rs`). Not equivalent; the list `gleichwertig`
+# leaves a mutant out of both runs, and the format has no list for a platform.
+gleichwertig re ^crates/stelle/src/bin/werkbank-stelle.rs:24:5: replace main -> ExitCode with Default::default\(\)$
+
+# stelle (27.11.2026): `huelle::vorgabe::lesen` opens the real `/` (line 74). In the user namespace of the gate `/` and `/var`
+# belong to the overflow account, so no default below them passes, and the case of a read from `/` cannot run there; the
+# mutant "always `None`" would survive. The walk itself (`lesen_ab`) and the parts of the path (`teile`) stay in the run with
+# their cases below a folder of the own user; the other mutants of `lesen` stay too.
+gleichwertig re ^crates/stelle/src/huelle/vorgabe.rs:74:5: replace lesen -> Option<Vec<u8>> with None$

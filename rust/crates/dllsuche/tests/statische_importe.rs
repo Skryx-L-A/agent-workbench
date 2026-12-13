@@ -375,11 +375,11 @@ fn gegenprobe_ein_eintrag_ohne_beleg_ist_rot() {
     let mit = |zeile: &str| liste_lesen(&format!("{text}\n{zeile}\n"));
     // a library slips from open into closed without the block
     let ohne = text.replacen(
-        "offen|uxtheme.dll|Crate fenster|*|",
-        "geschlossen|uxtheme.dll|block|werkbank-fenster|",
+        "offen|uiautomationcore.dll|Crate fenster|*|",
+        "geschlossen|uiautomationcore.dll|block|werkbank-fenster|",
         1,
     );
-    assert!(ohne != text, "Vorlage uxtheme fehlt");
+    assert!(ohne != text, "Vorlage uiautomationcore fehlt");
     assert!(liste_lesen(&ohne).is_err());
     // closed with the block, but without 0 marks, without date, or for all programs
     assert!(mit("geschlossen|x1.dll|block|wb|Block E 12.12.2026 marken=2").is_err());
@@ -402,7 +402,18 @@ fn gegenprobe_ein_eintrag_ohne_beleg_ist_rot() {
         l.urteil("wb", "api-ms-win-core-synch-l1-2-0.dll"),
         Urteil::Geschlossen
     );
-    assert_eq!(l.urteil("werkbank-fenster", "uxtheme.dll"), Urteil::Offen);
+    assert_eq!(
+        l.urteil("werkbank-fenster", "uiautomationcore.dll"),
+        Urteil::Offen
+    );
+    for dll in ["dwmapi.dll", "uxtheme.dll"] {
+        assert_eq!(
+            l.urteil("werkbank-fenster", dll),
+            Urteil::Geschlossen,
+            "{dll}"
+        );
+        assert_eq!(l.urteil("wb-dienst", dll), Urteil::Rot, "{dll}");
+    }
     assert_eq!(
         l.urteil("werkbank-fenster", "opengl32.dll"),
         Urteil::Geschlossen
@@ -642,7 +653,7 @@ fn teil_b_die_importtabellen_der_ausgelieferten_programme_stehen_auf_der_liste()
 fn gegenprobe_teil_b_eine_kuenstliche_importtabelle_mit_fremder_dll_ist_rot() {
     let pe = kuenstliches_pe(
         &["KERNEL32.dll", "fwbase.dll"],
-        &["uxtheme.dll", "fwpolicyiomgr.dll"],
+        &["uiautomationcore.dll", "fwpolicyiomgr.dll"],
     );
     let namen = pe_importe(&pe).expect("pe");
     assert_eq!(
@@ -651,7 +662,7 @@ fn gegenprobe_teil_b_eine_kuenstliche_importtabelle_mit_fremder_dll_ist_rot() {
             "fwbase.dll",
             "fwpolicyiomgr.dll",
             "kernel32.dll",
-            "uxtheme.dll"
+            "uiautomationcore.dll"
         ]
     );
     let (rot, offen) = pruefen(&die_liste(), &[("werkbank-fenster".to_owned(), namen)]);
@@ -662,7 +673,7 @@ fn gegenprobe_teil_b_eine_kuenstliche_importtabelle_mit_fremder_dll_ist_rot() {
             "werkbank-fenster: fwpolicyiomgr.dll"
         ]
     );
-    assert_eq!(offen, ["werkbank-fenster: uxtheme.dll"]);
+    assert_eq!(offen, ["werkbank-fenster: uiautomationcore.dll"]);
     // only known DLLs: green; a file that is no PE: an error, never an empty list
     let gruen = pe_importe(&kuenstliches_pe(&["kernel32.dll"], &[])).expect("pe");
     assert_eq!(
@@ -708,14 +719,14 @@ fn gegenprobe_teil_b_eine_verzoegert_gebaute_dll_in_der_normalen_tabelle_ist_rot
             "werkbank-fenster: opengl32.dll verzoegert gebaut, steht aber in der normalen Importtabelle"
         ]
     );
-    // the rule holds only for the program of the call; it closes no entry: uxtheme, delayed as well, stays open
+    // the rule holds only for the program of the call; it closes no entry: uiautomationcore, delayed as well, stays open
     let fremd = verzoegert_aber_normal(&aufrufe, "wb-plattform", &normal);
     assert!(
         fremd.is_empty(),
         "Regel greift bei fremdem Programm: {fremd:?}"
     );
     assert_eq!(
-        die_liste().urteil("werkbank-fenster", "uxtheme.dll"),
+        die_liste().urteil("werkbank-fenster", "uiautomationcore.dll"),
         Urteil::Offen
     );
 }

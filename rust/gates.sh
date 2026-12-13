@@ -127,6 +127,14 @@ tools_prepare() {
   fi
   TOOLS_ORT="$ort"
   unset RUSTUP_TOOLCHAIN CARGO RUSTC RUSTDOC RUSTFMT RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_INSTALL_ROOT CARGO_BUILD_RUSTC
+  # The config forms of the same tools (cargo reference, environment variables and config: build.rustc-wrapper,
+  # build.rustc-workspace-wrapper, build.rustdoc), the target (build.target) and, for every target, its linker and the
+  # runner that starts each test program (target.<tuple>.linker and .runner). test_parallel sets its own runner per call.
+  unset CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTDOC CARGO_BUILD_TARGET
+  local v
+  for v in $(compgen -e); do
+    case "$v" in CARGO_TARGET_*_LINKER|CARGO_TARGET_*_RUNNER) unset "$v" ;; esac
+  done
   export RUSTUP_HOME="$ort/rustup" CARGO_HOME="$ort/cargo" RUSTUP_AUTO_INSTALL=0
   PATH="$ort/cargo/bin:$ort/tools/bin:$PATH"
   export PATH
@@ -958,7 +966,11 @@ gate_notices() {
 #   `rust/`, or in quotes on a line that builds a path. When no crate names the file or a folder above it, every
 #   security crate runs (fail closed). Cargo.lock, Cargo.toml, gates.sh, deny.toml, rust-toolchain*, everything below
 #   .cargo/ and everything below crates/ that no crate of `cargo metadata` owns select every security crate at once,
-#   whatever a crate names. Files outside this folder are not in the copy that cargo-mutants tests, so they select
+#   whatever a crate names. One exception for Cargo.lock: when its diff against the merge base changes nothing but the
+#   entries of the `dependencies` lists of workspace packages (packages without a `source` line), each entry a workspace
+#   package, and no version, checksum or other line, it selects the crates whose list changed, like a change of their own
+#   files (with the crates that use them); any other change of Cargo.lock, or a diff the plan cannot read, selects every
+#   security crate as before (fail closed). Files outside this folder are not in the copy that cargo-mutants tests, so they select
 #   nothing. A changed list of exclusions mutants/<folder>.liste selects the crate of that folder, in full (a list
 #   with no crate of its name selects every security crate).
 # - The base is meant as a fork point: the change is the working tree against `git merge-base HEAD <base>`, so newer
@@ -1038,7 +1050,8 @@ MUTANTS_TIMEOUT_BEGRUENDET=(
 )
 
 # argv: cargo metadata (JSON), then `alle` or a file with the changed paths (relative to this folder), then
-# MUTANTS_PFLICHT. Prints FEHLT <crate> per unknown security crate, LISTE <crate> per report crate, then
+# MUTANTS_PFLICHT, then the diff of Cargo.lock (`git diff -U0`) and the Cargo.lock of the merge base (both empty when there
+# is none: a changed Cargo.lock then selects every security crate). Prints FEHLT <crate> per unknown security crate, LISTE <crate> per report crate, then
 # WAHL <crate> <reason> per crate to run: security crates in the order of MUTANTS_PFLICHT, then report crates; last
 # TOR <gate> <reason> per gate of this file that reads a changed file without a crate reader (TORLESER below).
 MUTANTS_PLAN_PY='import json, os, re, sys
@@ -1069,6 +1082,90 @@ def immer_alle(f):
     if f.startswith(".cargo/") or f.startswith("crates/") or name in ("Cargo.toml", "Cargo.lock"):
         return True
     return "/" not in f and (name in ("gates.sh", "deny.toml") or name.startswith("rust-toolchain"))
+# Cargo.lock (see the header): the workspace packages whose dependency list is the only thing the diff changes, or None
+# (every security crate runs). Each hunk of the diff (-U0) lies inside the list of one package, in the old and in the new
+# file; its lines are entries of a workspace package; the package has no source and is a crate of cargo metadata.
+LOCK_EINTRAG = re.compile(r" \"([A-Za-z0-9_-]+)\",")
+def lock_lesen(zeilen):
+    # Per line: the package whose dependency list holds it (opening line included), and the names of the packages
+    # without source; None when a list does not close.
+    lage, pakete, ohne_quelle, paket, offen = [None] * len(zeilen), [], set(), None, False
+    for i, z in enumerate(zeilen):
+        if offen:
+            if z == "]":
+                offen = False
+            else:
+                lage[i] = paket
+        elif z == "[[package]]":
+            paket = {}
+            pakete.append(paket)
+        elif z.startswith("["):
+            paket = None
+        elif paket is not None and z == "dependencies = [":
+            offen = True
+            lage[i] = paket
+        elif paket is not None and re.fullmatch(r"[a-z]+ = .*", z):
+            paket.setdefault(z.split(" = ")[0], z.split(" = ", 1)[1].strip("\""))
+    if offen:
+        return None
+    for p in pakete:
+        if "source" not in p and "name" in p:
+            ohne_quelle.add(p["name"])
+    return lage, ohne_quelle
+def lock_kanten(diffpfad, altpfad):
+    try:
+        diff = open(diffpfad, encoding="utf-8").read().splitlines()
+        alt = open(altpfad, encoding="utf-8").read().splitlines()
+        neu = open(os.path.join(root, "Cargo.lock"), encoding="utf-8").read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    la, ln = lock_lesen(alt), lock_lesen(neu)
+    if la is None or ln is None:
+        return None
+    kopf = ["diff --git a/Cargo.lock b/Cargo.lock", None, "--- a/Cargo.lock", "+++ b/Cargo.lock"]
+    if len(diff) < 5 or not re.fullmatch(r"index [0-9a-f]+\.\.[0-9a-f]+( 100644)?", diff[1]) or diff[0] != kopf[0] or diff[2:4] != kopf[2:4]:
+        return None
+    kanten, i = set(), 4
+    while i < len(diff):
+        h = re.fullmatch(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@.*", diff[i])
+        if not h:
+            return None
+        s, n, t, m = int(h.group(1)), int(h.group(2) or 1), int(h.group(3)), int(h.group(4) or 1)
+        weg, dazu = diff[i + 1:i + 1 + n], diff[i + 1 + n:i + 1 + n + m]
+        i += 1 + n + m
+        if [z[:1] for z in weg] != ["-"] * n or [z[:1] for z in dazu] != ["+"] * m:
+            return None
+        # The package in each file: for removed or added lines the list that holds them all, for an empty side the list
+        # that holds the line before the gap (git counts the gap after line s, or t).
+        seiten = []
+        for zeilen, (lage, namen), start, zahl, teil in ((alt, la, s, n, weg), (neu, ln, t, m, dazu)):
+            nummern = range(start - 1, start - 1 + zahl) if zahl else [start - 1]
+            if min(nummern) < 0 or max(nummern) >= len(zeilen):
+                return None
+            if [zeilen[k] for k in nummern][:zahl] != [z[1:] for z in teil]:
+                return None
+            pakete = set(id(lage[k]) if lage[k] is not None else None for k in nummern)
+            if len(pakete) != 1 or None in pakete:
+                return None
+            for z in teil:
+                e = LOCK_EINTRAG.fullmatch(z[1:])
+                if not e or e.group(1) not in namen:
+                    return None
+            seiten.append(lage[nummern[0]])
+        pa, pn = seiten
+        if pa.get("name") != pn.get("name") or pa.get("version") != pn.get("version") or "source" in pa or "source" in pn:
+            return None
+        name = pn.get("name")
+        if name not in crates:
+            return None
+        kanten.add(name)
+    return kanten or None
+kanten = None
+if len(sys.argv) > 5 and sys.argv[4] and sys.argv[5]:
+    try:
+        kanten = lock_kanten(sys.argv[4], sys.argv[5])
+    except Exception:
+        kanten = None
 grund = {}
 # A reason that runs a crate in full (gate_mutants reads these prefixes) always wins over a reason that limits it to the
 # diff, whatever the order of the changed files; between two reasons of the same kind the first one stays.
@@ -1090,6 +1187,10 @@ for f in open(mode, encoding="utf-8").read().splitlines():
             waehle(n, "exclusion list changed: " + f)
         if not eigen and alle is None:
             alle = "shared file changed: " + f + " (no crate of this name)"
+        continue
+    if f == "Cargo.lock" and kanten is not None:
+        for n in sorted(kanten):
+            waehle(n, "changed: Cargo.lock (dependency list of " + n + ")")
         continue
     treffer = [n for n, d in crates.items() if f.startswith(d + "/")]
     for n in treffer:
@@ -1240,7 +1341,17 @@ mutants_plan() {
     MUTANTS_GABEL="$gabel"
     echo "gates.sh: mutants: base $basis, merge base ${gabel:0:12}, $(grep -c . "$tmp/changed") changed files below rust/"
   fi
-  if ! python3 -I -c "$MUTANTS_PLAN_PY" "$tmp/meta.json" "$mode" "$MUTANTS_PFLICHT" > "$tmp/plan" 2> "$tmp/plan.err"; then
+  # A changed Cargo.lock: its diff (-U0, the same fixed options as mutants_diff) and its state at the merge base, for the
+  # exception of the dependency lists (MUTANTS_PLAN_PY). Either one missing: empty names, and every security crate runs.
+  local lock_diff="" lock_alt=""
+  if [ -n "$MUTANTS_GABEL" ] && grep -qxF Cargo.lock "$tmp/changed" \
+      && git diff --no-ext-diff --no-color --no-textconv --src-prefix=a/ --dst-prefix=b/ --no-renames --relative -U0 \
+        "$MUTANTS_GABEL" -- Cargo.lock > "$tmp/lock.diff" 2> /dev/null \
+      && git show "$MUTANTS_GABEL:./Cargo.lock" > "$tmp/lock.alt" 2> /dev/null; then
+    lock_diff="$tmp/lock.diff"
+    lock_alt="$tmp/lock.alt"
+  fi
+  if ! python3 -I -c "$MUTANTS_PLAN_PY" "$tmp/meta.json" "$mode" "$MUTANTS_PFLICHT" "$lock_diff" "$lock_alt" > "$tmp/plan" 2> "$tmp/plan.err"; then
     echo "gates.sh: cargo metadata cannot be read: $(tail -n 1 "$tmp/plan.err")" >&2
     return 1
   fi
@@ -1358,7 +1469,7 @@ mutants_diff_namen() {
   local pargs=()
   for c in "$@"; do pargs+=(-p "$c"); done
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/gates-namen.XXXXXX")" || return 1
-  if ! cargo mutants "${pargs[@]}" --list-files --json > "$tmp/liste.json" 2> "$tmp/liste.err"; then
+  if ! mutants_cargo "" "${pargs[@]}" --list-files --json > "$tmp/liste.json" 2> "$tmp/liste.err"; then
     echo "gates.sh: mutants: cargo mutants --list-files failed ($(tail -n 1 "$tmp/liste.err")); the names of the diff cannot be checked (fail closed)" >&2
     rc=1
   elif ! python3 -I -c "$MUTANTS_NAMEN_PY" "$diff" "$tmp/liste.json" > "$tmp/neu" 2>&1; then
@@ -1372,13 +1483,32 @@ mutants_diff_namen() {
   return "$rc"
 }
 
+# The Python for mutants_code_zeilen: it reads .cargo/mutants.toml with tomllib, so it must be Python 3.11 or later
+# (/usr/bin/python3 of macOS is older). The first of python3, python3.14, python3.13, python3.12 and python3.11 on PATH
+# that imports tomllib; printed as its path. None: a message that names tomllib, and 1 (the caller is red, not silent).
+mutants_python() {
+  local p pfad
+  for p in python3 python3.14 python3.13 python3.12 python3.11; do
+    pfad="$(command -v "$p" 2> /dev/null)" || continue
+    if "$pfad" -I -c "import tomllib" > /dev/null 2>&1; then
+      printf '%s\n' "$pfad"
+      return 0
+    fi
+  done
+  echo "gates.sh: mutants: no tomllib: no python3, python3.14, python3.13, python3.12 or python3.11 on PATH imports tomllib (Python 3.11 or later); the exclude_globs of .cargo/mutants.toml cannot be read, so the changed lines of code cannot be counted (fail closed)" >&2
+  return 1
+}
+
 # Counts the changed lines of code of crate $1 in the diff $2: added lines in a .rs file below the folder of the crate, outside
 # the exclude_globs of .cargo/mutants.toml, that are not blank, not a comment, not an attribute, not a `use` or `mod` line and
 # not only brackets or punctuation. Prints the number (0 when the crate cannot be found: the caller then treats it as changed).
 # Two kinds of lines no Linux build can test do not count either (see win_bereiche and sichtbar below): lines of a fn, impl,
-# mod or block behind exactly `#[cfg(windows)]`, and a line that only changes its visibility.
+# mod or block behind exactly `#[cfg(windows)]`, and a line that only changes its visibility. A removed `#[cfg(...)]` or
+# `#[cfg_attr(...)]` counts the item it carried as changed code (cfg_item_zeilen below).
 mutants_code_zeilen() {
-  cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c '
+  local py
+  py="$(mutants_python)" || return 1
+  cargo metadata --no-deps --format-version 1 2>/dev/null | "$py" -I -c '
 import fnmatch, json, os, re, subprocess, sys
 crate, patch = sys.argv[1], sys.argv[2]
 gabel = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -1410,13 +1540,15 @@ for p in meta.get("packages", []):
                           and set(t.get("kind", [])) & {"lib", "bin", "proc-macro", "cdylib", "dylib", "rlib", "staticlib"})
 if ordner is None:
     print(-1); sys.exit(0)
+import tomllib
 globs = []
 try:
-    import tomllib
     with open(".cargo/mutants.toml", "rb") as f:
         globs = tomllib.load(f).get("exclude_globs", [])
-except Exception:
+except FileNotFoundError:
     pass
+except Exception:
+    print(-1); sys.exit(0)
 CFG_TEST = re.compile(r"#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]")
 zerlegt = {}
 rein = {}
@@ -1742,8 +1874,9 @@ def diff_zeilen():
             neu = z[6:] if z.startswith("+++ b/") else None
         elif z.startswith("@@"):
             kopfteil = False
-            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)", z)
-            anr, nnr = (int(m.group(1)), int(m.group(2))) if m else (-1, -1)
+            m = re.match(r"@@ -(\d+)(?:,\d+)? \+(\d+)(,0 )?", z)
+            # A hunk without new lines (+t,0) names the line before the gap; nnr is then the line after it.
+            anr, nnr = (int(m.group(1)), int(m.group(2)) + (1 if m.group(3) else 0)) if m else (-1, -1)
         elif kopfteil:
             pass
         elif z.startswith("-") or z.startswith("+") or z.startswith(" "):
@@ -1902,6 +2035,101 @@ def sichtbar():
                 nnr += 1
     schliessen()
     return aus
+def zaehlen(datei, hier, roh):
+    # Counts the line hier of datei (its text roh in the diff) as changed code, unless it lies in an area that is no code here.
+    global n
+    pfad = os.path.normpath(datei)
+    if (pfad, hier) in gezaehlt:
+        return  # a section added under another name of the same file (src/../tests/x.rs): the line counts once
+    gezaehlt.add((pfad, hier))
+    bereiche, ganz, grund, zweifel_datei = info(pfad)
+    if grund is None:
+        if hier < 1:
+            grund = "the diff has no line number here"
+        else:
+            zz = zerlegen(pfad)
+            text = zz[0].split("\n")
+            if hier > len(text) or text[hier - 1] != roh:
+                grund = "the diff does not fit the file (line " + str(hier) + ")"
+    if grund is None and (ganz or any(a <= hier <= e for a, e in bereiche)):
+        return
+    if grund is None and any(a <= hier <= e for a, e in win_bereiche(pfad)):
+        return
+    if grund is None and (pfad, hier) in nur_sichtbar:
+        return
+    if grund is None:
+        grund = zweifel_datei
+    n += 1
+    if len(stellen) < 3:
+        stellen.append(datei + ":" + str(hier))
+    if grund is not None and len(zweifel) < 3 and not any(x.startswith(datei + ": ") for x in zweifel):
+        zweifel.append(datei + ": " + grund)
+# A removed attribute #[cfg(...)] or #[cfg_attr(...)] changes what is compiled without an added line of code: a removed
+# #[cfg(windows)] or #[cfg(test)] makes its item built, and mutated, under Linux. So the item it carried counts as changed
+# code: its lines in the file of the diff, from the line after the removed attribute to the end of the item (the closing
+# brace of its first brace at the same depth, or its first semicolon there, or the closing bracket around it), with the
+# same filters as an added line; for an inner attribute #![cfg(...)] the whole file. A line of a comment or literal is no attribute (read at the merge base, comments and the
+# brackets of literals blanked). In doubt every code line of the file counts (fail closed): no merge base, a file that
+# cannot be read as Rust source there or in the diff, a removed line that does not fit the file at the merge base.
+CFG_ATTR = re.compile(r"^\s*#\s*(!?)\s*\[\s*cfg(_attr)?\s*\(")
+def cfg_item_zeilen():
+    aus = []
+    for art, p, anr, q, nnr, text in diff_zeilen():
+        if art != "-" or not p or not q or not q.endswith(".rs") or not im_crate(q):
+            continue
+        if any(fnmatch.fnmatch(q, g) for g in globs):
+            continue
+        a = alt_laden(p)
+        if a is not None and 0 < anr <= len(a[0]) and a[0][anr - 1] == text:
+            code_alt = zerlegt["alt:" + p][1].split("\n")
+            m = CFG_ATTR.match(code_alt[anr - 1])
+            if not m:
+                continue
+            # An inner attribute #![cfg(...)] carries the whole file (or module): the whole file counts.
+            zweifel_item = bool(m.group(1))
+        elif CFG_ATTR.match(text):
+            zweifel_item = True
+        else:
+            continue
+        zz = zerlegen(q)
+        if zz is None or zweifel_item or nnr < 1 or nnr > len(zz[4]):
+            if zz is None:
+                try:
+                    zeilen_q = open(q, encoding="utf-8", errors="replace").read().split("\n")
+                except OSError:
+                    continue
+            else:
+                zeilen_q = zz[0].split("\n")
+            aus += [(q, i + 1, roh) for i, roh in enumerate(zeilen_q) if not leer.match(roh)]
+            continue
+        s, code, vor, paar, zeilen = zz
+        k = zeilen[nnr - 1]
+        while k < len(code) and code[k].isspace():
+            k += 1
+        d, ende = vor[k] if k < len(code) else 0, len(code) - 1
+        j = k
+        while j < len(code):
+            ch = code[j]
+            if ch == "#" and code[j + 1:j + 2] == "[" and (j + 1) in paar:
+                j = paar[j + 1] + 1
+                continue
+            if vor[j] == d and ch == "{" and j in paar:
+                ende = paar[j]
+                break
+            if vor[j] == d and ch in ";,":
+                ende = j
+                break
+            if vor[j] == d and ch in "}])":
+                ende = j
+                break
+            j += 1
+        erste, letzte = zeile(zz, k), zeile(zz, ende)
+        zeilen_q = s.split("\n")
+        code_q = code.split("\n")
+        treffer = [(q, i, zeilen_q[i - 1]) for i in range(erste, letzte + 1) if not leer.match(code_q[i - 1])]
+        # An item without such a line (a declaration `mod x;`) still counts with its first line.
+        aus += treffer or [(q, erste, zeilen_q[erste - 1])]
+    return aus
 if modus == "riegel":
     entfernt, hinzu, zweifel_r = riegel_zaehlen()
     if entfernt > hinzu:
@@ -1936,32 +2164,9 @@ for z in open(patch, encoding="utf-8", errors="replace"):
         nr += 1
     if not z.startswith("+") or leer.match(z[1:]):
         continue
-    pfad = os.path.normpath(datei)
-    if (pfad, hier) in gezaehlt:
-        continue  # a section added under another name of the same file (src/../tests/x.rs): the line counts once
-    gezaehlt.add((pfad, hier))
-    bereiche, ganz, grund, zweifel_datei = info(pfad)
-    if grund is None:
-        if hier < 1:
-            grund = "the diff has no line number here"
-        else:
-            zz = zerlegen(pfad)
-            text = zz[0].split("\n")
-            if hier > len(text) or text[hier - 1] != z[1:].rstrip("\n"):
-                grund = "the diff does not fit the file (line " + str(hier) + ")"
-    if grund is None and (ganz or any(a <= hier <= e for a, e in bereiche)):
-        continue
-    if grund is None and any(a <= hier <= e for a, e in win_bereiche(pfad)):
-        continue
-    if grund is None and (pfad, hier) in nur_sichtbar:
-        continue
-    if grund is None:
-        grund = zweifel_datei
-    n += 1
-    if len(stellen) < 3:
-        stellen.append(datei + ":" + str(hier))
-    if grund is not None and len(zweifel) < 3 and not any(x.startswith(datei + ": ") for x in zweifel):
-        zweifel.append(datei + ": " + grund)
+    zaehlen(datei, hier, z[1:].rstrip("\n"))
+for datei, hier, roh in cfg_item_zeilen():
+    zaehlen(datei, hier, roh)
 print(n)
 if n:
     print(", ".join(stellen) + ("; counted as code in doubt: " + "; ".join(zweifel) if zweifel else ""))
@@ -2008,6 +2213,35 @@ mutants_umgebung() {
   fi
 }
 
+# Every call of cargo-mutants of the gate (the runs, --list, --list-files and the counting calls of mutants_muster_pruefen):
+# `cargo mutants "$@"` under `env -i` with a fixed list. cargo-mutants 27.1.0 hands its whole environment to cargo and to the
+# tests (src/process.rs, .envs() without env_clear), so RUSTFLAGS, CARGO_PROFILE_*, CARGO_TARGET_*_RUNNER, CARGO_ALIAS_*, a
+# test seam or any other variable of the caller would change what is built and tested. The list: PATH (with the tool
+# folder of tools_prepare first), HOME, TMPDIR when set, RUSTUP_HOME, CARGO_HOME and RUSTUP_AUTO_INSTALL=0 (tools_prepare: the
+# toolchain of the tool folder, never a download), LANG and LC_ALL fixed to C.UTF-8; CARGO_BUILD_JOBS and WB_TEST_JOBS only
+# when set (the reduced load of the gate runner on the build machine sets them: cargo reads CARGO_BUILD_JOBS, WB_TEST_JOBS
+# is the number of test programs of ./gates.sh test; both change the speed, not the result); LAUF_TEST_WEITER only in the
+# second run of lauf, from MUTANTS_WEITER (never from the environment of the caller): tests/einschluss.rs and tests/paket.rs
+# of lauf read it. CARGO_PROFILE_DEV_DEBUG=0 only for a crate of MUTANTS_OHNE_DEBUG and only here (not for cargo test, clippy
+# or the other gates). $1 is the crate of the call (empty for a call over several crates, such as --list-files), then the
+# arguments for cargo-mutants.
+MUTANTS_WEITER=""
+# The crates whose calls of cargo-mutants build without debug info (CARGO_PROFILE_DEV_DEBUG=0): their builds write about a
+# third to disk. A crate joins this list only with its own measurement: the md5 of its sorted lists caught, missed and
+# unviable of a full run, equal with and without debug info. Every other crate runs with full debug info.
+MUTANTS_OHNE_DEBUG="frist anmelden"
+mutants_cargo() {
+  local crate="$1" mehr=()
+  shift
+  case " $MUTANTS_OHNE_DEBUG " in *" $crate "*) if [ -n "$crate" ]; then mehr+=("CARGO_PROFILE_DEV_DEBUG=0"); fi ;; esac
+  if [ -n "${TMPDIR+x}" ]; then mehr+=("TMPDIR=$TMPDIR"); fi
+  if [ -n "${CARGO_BUILD_JOBS+x}" ]; then mehr+=("CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"); fi
+  if [ -n "${WB_TEST_JOBS+x}" ]; then mehr+=("WB_TEST_JOBS=$WB_TEST_JOBS"); fi
+  if [ -n "$MUTANTS_WEITER" ]; then mehr+=("LAUF_TEST_WEITER=$MUTANTS_WEITER"); fi
+  env -i PATH="$PATH" HOME="${HOME:-}" RUSTUP_HOME="${RUSTUP_HOME:-}" CARGO_HOME="${CARGO_HOME:-}" RUSTUP_AUTO_INSTALL=0 \
+    LANG=C.UTF-8 LC_ALL=C.UTF-8 ${mehr[@]+"${mehr[@]}"} cargo mutants "$@"
+}
+
 # One run: $1 crate, $2 output folder, $3 mode (run|list), then the arguments for cargo-mutants. Returns its exit code.
 mutants_one() {
   local crate="$1" out="$2" mode="$3"
@@ -2015,11 +2249,11 @@ mutants_one() {
   # cargo-mutants does not create the parent of its output folder, and target/ may not exist yet.
   mkdir -p "$out" || return
   if [ "$mode" = list ]; then
-    cargo mutants -p "$crate" --no-shuffle "$@" --list > "$out/liste.txt" || return
+    mutants_cargo "$crate" -p "$crate" --no-shuffle "$@" --list > "$out/liste.txt" || return
     echo "gates.sh: list: $crate $out $(grep -c . "$out/liste.txt") mutants"
     return 0
   fi
-  cargo mutants -p "$crate" --no-shuffle --jobs "$MUTANTS_JOBS" "$@" --output "$out"
+  mutants_cargo "$crate" -p "$crate" --no-shuffle --jobs "$MUTANTS_JOBS" "$@" --output "$out"
 }
 
 # Counts the TIMEOUTs of the run in $1 that count as caught: each one is in MUTANTS_TIMEOUT_BEGRUENDET, and the log of its
@@ -2500,7 +2734,7 @@ mutants_muster_pruefen() {
     done < "$datei"
     [ -s "$tmp/muster" ] || continue
     # --list comes first here: a run of the mode list puts it last, so a run of a crate without exclusions differs from this call.
-    if ! cargo mutants --list -p "$crate" --no-shuffle > "$tmp/alle" 2> "$tmp/fehler" < /dev/null; then
+    if ! mutants_cargo "$crate" --list -p "$crate" --no-shuffle > "$tmp/alle" 2> "$tmp/fehler" < /dev/null; then
       echo "gates.sh: mutants: $datei: cargo mutants --list -p $crate failed ($(tail -n 1 "$tmp/fehler")); its patterns cannot be counted (fail closed)" >&2
       rc=1
       continue
@@ -2515,7 +2749,7 @@ mutants_muster_pruefen() {
           rc=1
           continue ;;
       esac
-      if ! cargo mutants --list -p "$crate" --no-shuffle --exclude-re "$muster" > "$tmp/ohne" 2> "$tmp/fehler" < /dev/null; then
+      if ! mutants_cargo "$crate" --list -p "$crate" --no-shuffle --exclude-re "$muster" > "$tmp/ohne" 2> "$tmp/fehler" < /dev/null; then
         echo "gates.sh: mutants: $datei:$nr: cargo mutants --list -p $crate with the pattern failed ($(tail -n 1 "$tmp/fehler")); the pattern cannot be counted (fail closed): $muster" >&2
         rc=1
         continue
@@ -2574,10 +2808,29 @@ gate_mutants_muster() {
 # carriage return, or a line `# treffer:` that is not `# treffer: <n> <reason>` with a number from 2 to 999999 (at most six
 # digits, so the shell can compare it) and a reason, or
 # that does not stand directly above an entry of the kind `re` (mutants_muster_pruefen counts it).
+# Red as well, with the line: `.cargo/mutants.toml` holds anything but its exclude_globs. cargo-mutants applies that file in every
+# run, and no count of mutants_muster_pruefen sees it (its lists are made with that file); any other key (exclude_re, examine_re,
+# examine_globs, skip_calls, or one of a later version) could leave out mutants. So the file may hold only comments, empty lines,
+# the line `exclude_globs = [`, lines of one glob each as `"<glob>",` in double quotes without a backslash, and the line `]`;
+# every other line is red. A pattern on the names belongs in mutants/<crate>.liste, where the gate counts it. A file that cannot
+# be read is red too (fail closed). The exclude_globs stay: whole files that only another platform compiles (mutants/README.md).
 mutants_listen_lesen() {
-  local datei crate nr zeile wahl rest art muster opt rc=0 ort zahl grund ausnahme
+  local datei crate nr zeile wahl rest art muster opt rc=0 ort zahl grund ausnahme toml_zeilen toml_rc toml_treffer
   ort="$(mutants_listen_ort)"
   [ "$ort" = mutants ] || echo "gates.sh: mutants: lists from WB_MUTANTS_LISTEN=$ort (test seam, WB_TESTUMGEBUNG=1)"
+  if [ -e .cargo/mutants.toml ]; then
+    toml_zeilen="$(grep -n -v -E '^[[:space:]]*(#|$)' .cargo/mutants.toml)"; toml_rc=$?
+    if [ "$toml_rc" -gt 1 ]; then
+      echo "gates.sh: mutants: .cargo/mutants.toml cannot be read; its patterns cannot be checked (fail closed)" >&2; rc=1
+    else
+      toml_treffer="$(printf '%s\n' "$toml_zeilen" | grep -v -E '^[0-9]+:(exclude_globs = \[|[[:space:]]*"[^"\\]+",|\])$')"
+      if [ -n "$toml_treffer" ]; then
+        echo "gates.sh: mutants: .cargo/mutants.toml holds a line that is neither a comment nor part of exclude_globs (one glob per line as \"<glob>\", without a backslash); another key could leave out mutants that no count sees; move a pattern on the names to mutants/<crate>.liste (mutants/README.md):" >&2
+        printf '%s\n' "$toml_treffer" | sed 's/^/gates.sh: mutants:   .cargo\/mutants.toml:/' >&2
+        rc=1
+      fi
+    fi
+  fi
   for datei in "$ort"/*.liste; do
     [ -f "$datei" ] || continue
     crate="$(basename "$datei" .liste)"
@@ -2802,8 +3055,14 @@ gate_mutants() {
         mutants_keep 1
         continue
       fi
-      weiter="${CARGO_TARGET_DIR:-target}/debug/einschluss-weiter"
-      case "$weiter" in /*) ;; *) weiter="$HERE/$weiter" ;; esac
+      # The target folder as cargo itself takes it (`cargo metadata`, target_directory): CARGO_TARGET_DIR,
+      # CARGO_BUILD_TARGET_DIR or build.target-dir of a config file, else target/. Not read from one variable only: the
+      # program would be looked for in target/ while cargo built it elsewhere (an old program there would be tested).
+      weiter="$(cargo metadata --no-deps --format-version 1 2> /dev/null | python3 -I -c "import json, sys; print(json.load(sys.stdin)[\"target_directory\"])")" || weiter=""
+      case "$weiter" in
+        /*) weiter="$weiter/debug/einschluss-weiter" ;;
+        *) weiter="the target folder (cargo metadata names none)/debug/einschluss-weiter" ;;
+      esac
       if [ ! -x "$weiter" ]; then
         mutants_pflicht_result "$crate" "target/mutants/$crate" "$code_erst" "" "${DARGS[0]:+diff}" || mutants_keep "$?"
         echo "gates.sh: mutants: security crate lauf with the feature pruefbau red: $weiter is missing after the build" >&2
@@ -2814,7 +3073,7 @@ gate_mutants() {
     fi
     # The variable stands only in the subshell of this one run.
     beginn_naht="$(date +%s)"
-    ( if [ -n "$weiter" ]; then export LAUF_TEST_WEITER="$weiter"; fi
+    ( MUTANTS_WEITER="$weiter"
       mutants_one "$crate" "target/mutants-naht/$crate" "$mode" --features pruefbau ${gleichwertig[@]+"${gleichwertig[@]}"} ${testhilfe[@]+"${testhilfe[@]}"} ${naht_extra[@]+"${naht_extra[@]}"} ${DARGS[@]+"${DARGS[@]}"} ) || code=$?
     if [ "$mode" = list ]; then
       [ "$code" -eq 0 ] || rc="$code"

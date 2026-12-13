@@ -176,7 +176,7 @@ Punkt 4 ist in dieser Fassung **nicht** erfüllt: Ticketkern und Modellproxy des
 | Sicherheitsregel | Mutanten heute | Fundstelle | Art |
 |---|---|---|---|
 | Gesamtbau | `cargo mutants --workspace`, grün erst mit mindestens einem gefangenen Mutanten | `gates.sh:504-519` | Werkzeug, ohne Katalog |
-| Ausnahme des Mutationstors | `exclude_re = ["portable_key"]`, offen bis zur Windows-Prüfung | `.cargo/mutants.toml:5`, `README.md:187-194` | Ausnahme mit Bedingung |
+| Ausnahme des Mutationstors | Eintrag `portable_key` in `mutants/rangkern.liste`, offen bis zur Windows-Prüfung (bis 10.12.2026 `exclude_re` in `.cargo/mutants.toml`) | `mutants/rangkern.liste`, `README.md:196-202` | Ausnahme mit Bedingung |
 | Lecksperre im Modellweg (WebSocket, Umgebung, Schlüsselsuche, Zählung) | M-W1 bis M-W7, M-Z0 bis M-Z4, M-F1a bis M-F1c, M-S1 bis M-S4 über `BAU_MUTANT=<Name>` | `spec/modellweg/README.md:629-692`, `spec/modellweg/bau-faelle.mjs:60-63` | Handmutanten im **Erzeuger**, nicht im Crate |
 | Lecksperre, Gegenprobe E5 | Mutanten 1 bis 5 (Einbindung und Pfadliste) | `spec/modellweg/README.md:642-650` | Außentest, Linux |
 | Ordnermarke des Protokolls | M-O1 bis M-O3 über `ORDNERMARKE_MUTANT=O1|O2|O3` | `spec/protokollzeile/README.md:411`, `spec/protokollzeile/bau-faelle.mjs:145-169` | Handmutanten im **Erzeuger** |
@@ -363,4 +363,4 @@ und jede geschlossene Stelle einen Katalogeintrag trägt.
    Code liegt nicht in den Crates dieses Vertrags.
 5. **Ausnahme `AUS-SUCHE-BAUM`:** geschlossen, Ja (Entscheid des Orchestrators, 03.12.2026; Abschnitt B4). alt: „braucht ein Ja.“
 6. **`portable_key`** bleibt eine Ausnahme des Mutationstors, bis die Windows-Prüfung von `rangkern` sie
-   deckt (`README.md:187-194`). Der Katalog führt sie nicht als Eintrag.
+   deckt (`README.md:196-202`). Der Katalog führt sie nicht als Eintrag.

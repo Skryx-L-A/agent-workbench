@@ -19,14 +19,56 @@ pub const BEREIT_FRIST: Duration = Duration::from_secs(10);
 /// The longest ready line without its LF that is read; a longer line is no readiness.
 pub const ZEILE_MAX: usize = 256;
 
+/// The longest wait for the end of a helper whose standard output ended before a ready line, or into whose standard input the
+/// bytes could not be written ([`nachfrist`]): a process that ends closes its pipes as it ends, so its exit code is there at
+/// once; a helper that still runs after it is no readiness as before.
+pub const ENDE_NACHFRIST: Duration = Duration::from_secs(1);
+
 /// Why a helper did not become ready.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ausfall {
     /// The program is missing.
     Fehlt,
-    /// No ready line within the limit: the program ended, wrote nothing, a line over [`ZEILE_MAX`], or the start of the job
-    /// failed.
+    /// No ready line within the limit, and no end of the helper seen: it wrote nothing, a line over [`ZEILE_MAX`], or the
+    /// start of the job failed.
     NichtBereit,
+    /// The helper ended before its ready line, with this exit code (the unsigned number of Windows). Only the number: its
+    /// standard error stays discarded (contract windows-einschluss, addendum "Stelle in Schritt 7b").
+    Beendet(u32),
+}
+
+impl Ausfall {
+    /// The failure of a helper without a ready line by its end: [`Ausfall::Beendet`] with the exit code `code` when it has
+    /// ended, [`Ausfall::NichtBereit`] when it still runs or gives no code.
+    #[must_use]
+    pub fn beim_ende(code: Option<i32>) -> Ausfall {
+        code.map_or(Ausfall::NichtBereit, |c| {
+            Ausfall::Beendet(c.cast_unsigned())
+        })
+    }
+}
+
+/// How the start of a helper missed its ready line, for the wait for its end ([`nachfrist`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OhneZeile {
+    /// The bytes of `eingabe` could not be written into its standard input (the reading end is closed).
+    Schreiben,
+    /// Its standard output ended or broke the form of a line ([`erste_zeile`] gave `None`) before the limit.
+    Ende,
+    /// The limit passed without a line.
+    Frist,
+}
+
+/// How long the start waits for the end of a helper that missed its ready line in the way `wie`, with `rest` left of the limit
+/// for the ready line: up to [`ENDE_NACHFRIST`] after a failed write or an end of its output, never past the limit; nothing
+/// after the limit, which only asks whether it has ended by then. The helper is ended with its job afterwards in every case.
+#[must_use]
+pub fn nachfrist(wie: OhneZeile, rest: Duration) -> Duration {
+    match wie {
+        OhneZeile::Schreiben => ENDE_NACHFRIST,
+        OhneZeile::Ende => rest.min(ENDE_NACHFRIST),
+        OhneZeile::Frist => Duration::ZERO,
+    }
 }
 
 /// The calls of the system of steps 7a and 7b.
@@ -38,7 +80,8 @@ pub trait HilfeSystem {
     /// a pipe into which these bytes are written and which is then closed; standard error discarded, standard output a pipe,
     /// an environment that is empty but for `SystemRoot` and `umgebung`. Returns the helper and its first line on standard
     /// output without the LF, read within `frist` and at most [`ZEILE_MAX`] bytes before the LF. On every failure the helper
-    /// has ended already.
+    /// has ended already; one that ended by itself before its ready line, seen within [`nachfrist`], is
+    /// [`Ausfall::Beendet`] with its exit code.
     ///
     /// # Errors
     /// [`Ausfall`].
@@ -115,8 +158,8 @@ pub struct Gestartet<H> {
 /// [`BEREIT_FRIST`].
 ///
 /// # Errors
-/// [`Ausfall::Fehlt`] for a missing program; [`Ausfall::NichtBereit`] for no ready line or a line out of form (the helper is
-/// ended then, its job closed).
+/// [`Ausfall::Fehlt`] for a missing program; [`Ausfall::Beendet`] for a helper that ended before its ready line;
+/// [`Ausfall::NichtBereit`] for no ready line or a line out of form (the helper is ended then, its job closed).
 pub fn starten<S: HilfeSystem>(
     sys: &S,
     programm: &Path,
@@ -207,7 +250,7 @@ pub fn suche_starten<S: HilfeSystem>(
     .map_err(|a| {
         match a {
             Ausfall::Fehlt => Fehler::SucheFehlt,
-            Ausfall::NichtBereit => Fehler::SucheNichtBereit,
+            Ausfall::NichtBereit | Ausfall::Beendet(_) => Fehler::SucheNichtBereit,
         }
         .im_schritt(Schritt::Suche)
     })?;

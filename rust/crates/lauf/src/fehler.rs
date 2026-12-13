@@ -357,6 +357,20 @@ impl Fehler {
     /// windows-einschluss, addendum "Stelle in Schritt 7b"). A fault that carries a cause already keeps it.
     #[must_use]
     pub fn an_stelle(self, schritt: Schritt, stelle: &'static str) -> Fehler {
+        self.an_stelle_mit_rc(schritt, stelle, None)
+    }
+
+    /// This fault at the place `stelle` of the step `schritt` as with [`Fehler::an_stelle`], and with `rc` the exit code of the
+    /// helper that ended there before its ready line (contract windows-einschluss, addendum "Stelle in Schritt 7b"). The exit
+    /// code is a number only, never a byte of the output of the helper; the code and the text of the line stay. A fault that
+    /// carries a cause already keeps it.
+    #[must_use]
+    pub fn an_stelle_mit_rc(
+        self,
+        schritt: Schritt,
+        stelle: &'static str,
+        rc: Option<u32>,
+    ) -> Fehler {
         match self {
             Fehler::MitUrsache(_) => self,
             fehler => Fehler::MitUrsache(Box::new(Verursacht {
@@ -365,6 +379,7 @@ impl Fehler {
                     schritt,
                     os: None,
                     stelle: Some(stelle),
+                    rc,
                 },
             })),
         }
@@ -382,6 +397,7 @@ impl Fehler {
                     schritt,
                     os,
                     stelle: None,
+                    rc: None,
                 },
             })),
         }
@@ -532,17 +548,24 @@ pub struct Ursache {
     pub os: Option<u32>,
     /// The place within the step, a fixed word of `[a-z_]` ([`Fehler::an_stelle`]).
     pub stelle: Option<&'static str>,
+    /// The exit code of the helper that ended at the place before its ready line ([`Fehler::an_stelle_mit_rc`]), as the
+    /// unsigned number of Windows. It goes only with a place.
+    pub rc: Option<u32>,
 }
 
 impl Ursache {
-    /// The annex of the line: ` (schritt=<kennung>)`, ` (schritt=<kennung>, os=<nummer>)` or
-    /// ` (schritt=<kennung>, stelle=<wort>)`.
+    /// The annex of the line: ` (schritt=<kennung>)`, ` (schritt=<kennung>, os=<nummer>)`,
+    /// ` (schritt=<kennung>, stelle=<wort>)` or ` (schritt=<kennung>, stelle=<wort>, rc=<exitcode>)`. The key `rc` is the one
+    /// of the exit code of a helper in this file ([`Fehler::PaketEntpacken`]); `code` would be the `lauf.*` code of the line.
     #[must_use]
     pub fn text(self) -> String {
-        match (self.os, self.stelle) {
-            (Some(n), _) => format!(" (schritt={}, os={n})", self.schritt.kennung()),
-            (None, Some(s)) => format!(" (schritt={}, stelle={s})", self.schritt.kennung()),
-            (None, None) => format!(" (schritt={})", self.schritt.kennung()),
+        match (self.os, self.stelle, self.rc) {
+            (Some(n), _, _) => format!(" (schritt={}, os={n})", self.schritt.kennung()),
+            (None, Some(s), Some(rc)) => {
+                format!(" (schritt={}, stelle={s}, rc={rc})", self.schritt.kennung())
+            }
+            (None, Some(s), None) => format!(" (schritt={}, stelle={s})", self.schritt.kennung()),
+            (None, None, _) => format!(" (schritt={})", self.schritt.kennung()),
         }
     }
 }
@@ -877,6 +900,33 @@ mod tests {
             f.zeile()
         );
         assert_eq!(f.clone().im_schritt(Schritt::Harness).zeile(), f.zeile());
+        // the exit code of a helper that ended before its ready line follows the place; the code and the text stay
+        let g = Fehler::EinschlussFehlt.an_stelle_mit_rc(Schritt::Ausgang, "bereit", Some(75));
+        assert_eq!(
+            g.zeile(),
+            "lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=7b.ausgang, stelle=bereit, rc=75)\n"
+        );
+        assert_eq!((g.exitcode(), g.code()), (69, f.code()));
+        assert_eq!(g, Fehler::EinschlussFehlt);
+        assert_eq!(
+            Fehler::EinschlussFehlt
+                .an_stelle_mit_rc(Schritt::Ausgang, "bereit", None)
+                .zeile(),
+            f.zeile()
+        );
+        assert_eq!(
+            f.clone()
+                .an_stelle_mit_rc(Schritt::Ausgang, "bereit", Some(1))
+                .zeile(),
+            f.zeile()
+        );
+        let lang =
+            Fehler::EinschlussFehlt.an_stelle_mit_rc(Schritt::Ausgang, "bereit", Some(u32::MAX));
+        assert!(
+            lang.zeile().is_ascii() && lang.zeile().len() <= 200,
+            "{}",
+            lang.zeile()
+        );
         assert_eq!(
             Fehler::EinschlussFehlt
                 .im_schritt(Schritt::Suche)
@@ -927,7 +977,8 @@ mod tests {
             Some(Ursache {
                 schritt: Schritt::Suche,
                 os: Some(2),
-                stelle: None
+                stelle: None,
+                rc: None
             })
         );
         assert_eq!(Fehler::SucheFehlt.ursache(), None);

@@ -2,43 +2,11 @@
 # another platform is not compiled on the machine that runs the gate, so no test can fail for a change
 # in it, and its mutants would always survive. The Windows build is checked by the cross build
 # (`rust-gates-<linux-host>.sh <worktree> windows`) and, later, by the Windows test machine.
-exclude_re = [
-  "portable_key",
-  # such-mcp, `src/pipe.rs`: the file is compiled on every system (`pub mod pipe;` in `src/lib.rs` has no `cfg`), and its
-  # pure function `name_ok` stays in the run. Only the module `tausch` stands behind `cfg(windows)` (`src/pipe.rs:24`);
-  # its 14 mutants are left out by this pattern (decision of 25.11.2026). The module `tausch` in `src/suche.rs` is the
-  # Unix one and stays in the run.
-  '^crates/such-mcp/src/pipe.rs:[0-9]+:[0-9]+: .*tausch::',
-  # peerkanal: the files are compiled on every system, but these functions stand behind `cfg(windows)`: the method
-  # `Verbindung::prozess_griff` (`src/lib.rs:269`, it returns a `BorrowedHandle`), `VerbindungKern::prozess_roh`
-  # (`src/ablauf.rs:564`) and the `impl JobBezug` with `neu` and `oeffnen` (`src/vorgabe.rs:87`). Their 6 mutants are left
-  # out by these patterns (decision of 25.11.2026); the rest of the three files stays in the run. A pattern with a line
-  # that no longer fits leaves its mutant in the run, which then reports it as missed (the run fails closed).
-  '^crates/peerkanal/src/lib.rs:270:9: replace Verbindung::prozess_griff ',
-  '^crates/peerkanal/src/ablauf.rs:566:9: replace VerbindungKern<P>::prozess_roh ',
-  '^crates/peerkanal/src/vorgabe.rs:(92|100):9: replace JobBezug::(neu|oeffnen) ',
-  # peerkanal, Unix side (27.11.2026): code that the Linux gate never compiles. In `src/lib.rs` the branches behind
-  # `cfg(not(unix))` of `Server::anlegen_mit`, `verbinden` and `verbinden_ohne_hallo` (each `!cfg!(windows)`); in `src/unix.rs`
-  # the function `messen` for macOS (`LOCAL_PEERCRED`, line 62) and for other Unix systems (line 77). Their 6 mutants are left
-  # out; the macOS function runs in the tests on the Mac (the case of the own client and the case without a uid).
-  '^crates/peerkanal/src/lib.rs:(96:16|317:12|344:12): delete ! in ',
-  '^crates/peerkanal/src/unix.rs:(63|78):5: replace messen ',
-  # stelle (27.11.2026): `main` of `werkbank-stelle` for systems without Unix (`src/bin/werkbank-stelle.rs`, line 24) is
-  # never compiled by the Linux gate; the Unix `main` stays in the run (`tests/programm.rs`).
-  '^crates/stelle/src/bin/werkbank-stelle.rs:24:5: replace main ',
-  # stelle (27.11.2026): `huelle::vorgabe::lesen` opens the real `/` (line 74). In the user namespace of the gate `/` and
-  # `/var` belong to the overflow account, so no default below them passes, and the case of a read from `/` cannot run
-  # there; the mutant "always `None`" would survive. The walk itself (`lesen_ab`) and the parts of the path (`teile`) stay
-  # in the run with their cases below a folder of the own user; the other mutants of `lesen` stay too.
-  '^crates/stelle/src/huelle/vorgabe.rs:74:5: replace lesen -> Option<Vec<u8>> with None$',
-  # plattform (05.12.2026): `src/sys/ordner_windows.rs` is the Windows part of the program `wb-ordner`, a whole file included
-  # only behind `#[cfg(windows)]`, and only by `#[path]` from `src/ordnerpruefung.rs`, which `src/bin/wb-ordner.rs` includes by
-  # `#[path]` (never from `src/sys/mod.rs`, so it stays out of the library and of `wb-plattform.exe`). cargo-mutants names the
-  # file over that path (`crates/plattform/src/bin/../sys/ordner_windows.rs`), so a glob of `src/sys` would not match it; this
-  # pattern takes both spellings. The Linux gate never compiles it; its mutants run on the Windows test machine before every
-  # delivery under Windows. The pure part `src/ordnerpruefung.rs` stays in the run.
-  '^crates/plattform/src/(bin/\.\./)?sys/ordner_windows\.rs:',
-]
+# The exclusions by the name of a mutant (one function, one replacement) stand in `mutants/<crate>.liste`, where the gate counts
+# every pattern before any run (mutants/README.md). This file holds only whole files, as `exclude_globs`, one glob per line as
+# `"<glob>",` without a backslash; the gate is red for every other line that is no comment (`exclude_re`, `skip_calls`, any other
+# key), because no count would see what it leaves out. alt: until
+# 10.12.2026 nine patterns stood here as `exclude_re`, among them the bare word `portable_key` for every crate.
 # For the same reason the modules `src/sys/windows.rs` are left out: they stand behind `cfg(windows)` and are never compiled
 # under Linux (decision of 25.11.2026). Their mutants run on the Windows test machine, before every delivery under Windows
 # (open point in the contracts dienst and bruecke, section of the platforms).
@@ -61,10 +29,19 @@ exclude_re = [
 # all systems stands in files of the Linux run (`anlauf.rs`, `betriebsart/kopf_einsetzen/ausgang.rs` and `weg.rs`). Its
 # mutants run on the Windows test machine before every delivery under Windows (decision of the orchestrator, 05.12.2026).
 # Only this path, no wider glob.
+# `crates/plattform/src/sys/ordner_windows.rs` is the Windows part of the program `wb-ordner`, a whole file included only behind
+# `#[cfg(windows)]`, and only by `#[path]` from `src/ordnerpruefung.rs`, which `src/bin/wb-ordner.rs` includes by `#[path]`
+# (never from `src/sys/mod.rs`, so it stays out of the library and of `wb-plattform.exe`). cargo-mutants names the file over
+# that path (`crates/plattform/src/bin/../sys/ordner_windows.rs`), and the glob takes that name as written; the second glob
+# takes the plain name, should the file once be included from `src/sys`. The Linux gate never compiles it; its mutants run on
+# the Windows test machine before every delivery under Windows (decision of 05.12.2026). The pure part `src/ordnerpruefung.rs`
+# stays in the run. alt: until 10.12.2026 a pattern `exclude_re` on both names.
 exclude_globs = [
   "crates/*/src/sys/windows.rs",
   "crates/plattform/src/sys/einrichten_windows.rs",
   "crates/plattform/src/sys/wfp_windows.rs",
   "crates/plattform/src/sys/helfer_windows.rs",
   "crates/modellweg/src/sys/start_windows.rs",
+  "crates/plattform/src/bin/../sys/ordner_windows.rs",
+  "crates/plattform/src/sys/ordner_windows.rs",
 ]

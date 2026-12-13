@@ -92,8 +92,14 @@ it.
   the mutants of its own crate only, and a pattern with `|` on its top level could else leave out the mutants of another
   crate in its run without being counted.
 - A changed file in this folder selects the crate of its name for `WB_MUTANTS_BASIS`, in full.
-- The exclusions of `.cargo/mutants.toml` (code behind `cfg(windows)` and `rangkern serve`) stay there: cargo-mutants
-  reads that file itself.
+- `.cargo/mutants.toml` holds only whole files that another platform compiles, as `exclude_globs`; cargo-mutants reads that
+  file itself in every run. The gate allows there only comments, empty lines, the line `exclude_globs = [`, lines of one glob
+  each as `"<glob>",` in double quotes without a backslash, and the line `]`. Every other line is red before any count and any
+  run, with its number: another key (`exclude_re`, `examine_re`, `examine_globs`, `skip_calls`, or one of a later version) could
+  leave out mutants that no count sees, because the lists of the count are made with that file. A pattern on the names belongs
+  in the list of its crate, where it is counted. A file that cannot be read is red.
+  alt: until 10.12.2026 the file also held nine patterns `exclude_re` (`portable_key` without an anchor, for every crate); they
+  stand in `peerkanal.liste`, `stelle.liste`, `such-mcp.liste` and `rangkern.liste`, the one of `ordner_windows.rs` is a glob.
 
 ## lauf with the feature `pruefbau` outside the gate
 

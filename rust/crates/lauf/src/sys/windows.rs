@@ -554,6 +554,10 @@ impl crate::ablauf_win::hilfe::HilfeSystem for Echt {
 /// of the CA for the exit; the pipe holds them, so the write does not wait for the helper), standard error discarded,
 /// standard output a pipe whose first line a thread reads within `frist`. When the limit passes, the job is dropped and ends
 /// the helper; the thread then reads the end of the pipe and ends too. A failed write ends the helper with its job.
+///
+/// Without a ready line the start asks for the end of the helper before it drops the job ([`ende_abwarten`] within
+/// [`crate::ablauf_win::hilfe::nachfrist`]): a helper that ended by itself is [`crate::ablauf_win::hilfe::Ausfall::Beendet`]
+/// with its exit code (contract windows-einschluss, addendum "Stelle in Schritt 7b"). Its standard error stays discarded.
 fn hilfe_starten(
     programm: &Path,
     args: &[String],
@@ -561,9 +565,10 @@ fn hilfe_starten(
     eingabe: Option<&[u8]>,
     frist: std::time::Duration,
 ) -> Result<(Hilfe, Vec<u8>), crate::ablauf_win::hilfe::Ausfall> {
-    use crate::ablauf_win::hilfe::{Ausfall, erste_zeile};
+    use crate::ablauf_win::hilfe::{Ausfall, OhneZeile, erste_zeile, nachfrist};
     use std::io::Write;
     use std::process::Stdio;
+    use std::time::Instant;
     let system = winsys::windows_ordner().map_err(|_| Ausfall::NichtBereit)?;
     let mut befehl = std::process::Command::new(programm);
     befehl
@@ -585,18 +590,52 @@ fn hilfe_starten(
     if let Some(bytes) = eingabe {
         // the bytes, then the end: dropping the writing end closes the pipe, so the helper reads its end
         let mut ein = job.kind().stdin.take().ok_or(Ausfall::NichtBereit)?;
-        ein.write_all(bytes)
-            .and_then(|()| ein.flush())
-            .map_err(|_| Ausfall::NichtBereit)?;
+        if ein.write_all(bytes).and_then(|()| ein.flush()).is_err() {
+            drop(ein);
+            let bis = Instant::now() + nachfrist(OhneZeile::Schreiben, frist);
+            return Err(ende_abwarten(&mut job, bis));
+        }
     }
     let aus = job.kind().stdout.take().ok_or(Ausfall::NichtBereit)?;
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = tx.send(erste_zeile(aus));
     });
+    let frist_ende = Instant::now() + frist;
     match rx.recv_timeout(frist) {
         Ok(Some(zeile)) => Ok((Hilfe { _job: job }, zeile)),
-        _ => Err(Ausfall::NichtBereit),
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(ende_abwarten(
+            &mut job,
+            Instant::now() + nachfrist(OhneZeile::Frist, frist),
+        )),
+        // the output ended or broke the form of a line before the limit
+        Ok(None) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            let jetzt = Instant::now();
+            let rest = frist_ende.saturating_duration_since(jetzt);
+            Err(ende_abwarten(
+                &mut job,
+                jetzt + nachfrist(OhneZeile::Ende, rest),
+            ))
+        }
+    }
+}
+
+/// The failure of a helper without a ready line by its end: asks for the end of the process of `job` every 10 ms up to `bis`
+/// (at least once) and gives [`crate::ablauf_win::hilfe::Ausfall::Beendet`] with its exit code when it has ended, else
+/// `NichtBereit`. Never reads its output; the caller drops the job afterwards, which ends a helper that still runs.
+fn ende_abwarten(
+    job: &mut winsys::HilfsJob,
+    bis: std::time::Instant,
+) -> crate::ablauf_win::hilfe::Ausfall {
+    use crate::ablauf_win::hilfe::Ausfall;
+    loop {
+        match job.kind().try_wait() {
+            Ok(Some(status)) => return Ausfall::beim_ende(status.code()),
+            Ok(None) if std::time::Instant::now() < bis => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => return Ausfall::NichtBereit,
+        }
     }
 }
 

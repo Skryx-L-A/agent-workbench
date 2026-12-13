@@ -3369,12 +3369,41 @@ fn freigaben_ruf_konfig() -> String {
     format!("freigaben {AC_SID} {ARBEIT} {ARBEIT_PROGRAMM} lesen={KONFIG_T} ordner=zu")
 }
 
-/// The argv of the starter of an `opencode` start of the test: the form `geerbt` with the name of 6d, the working folder, the
+/// The argv of the starter of an `opencode` start of the test: the form `geerbt` with the name of 6d, the folder key of 6b, the
 /// session and the port of the model path, then the agent.
 fn starter_argv_soll() -> String {
+    let ordner = ordnerschluessel_soll();
     format!(
-        "{KIND} --starter geerbt --einschluss {AC_NAME} {ARBEIT} s-1 40001 -- {OPENCODE} --model wb-lokal/qwen3:8b"
+        "{KIND} --starter geerbt --einschluss {AC_NAME} {ordner} s-1 40001 -- {OPENCODE} --model wb-lokal/qwen3:8b"
     )
+}
+
+/// The folder key of the working folder of the test ([`ARBEIT`]), as step 6b gives it (`winsys::ordner_schluessel`).
+fn ordnerschluessel_soll() -> String {
+    winsys::ordner_schluessel(ARBEIT).expect("key of the working folder")
+}
+
+/// The field `<ordner>` of the starter is the folder key of 6b in the form the starter checks (contract `dienst`, section 21a
+/// point 5, Nachtrag 30.11.2026, point 2: 64 lower-case hex characters), never the path of the working folder: with the path the
+/// starter ended with exit 64 `wb-dienst: Starter: Aufruf` in the VM on 13.12.2026. The other fields keep the form there.
+#[test]
+fn the_starter_gets_the_folder_key_of_6b_and_not_the_path() {
+    let soll = starter_argv_soll();
+    let w: Vec<&str> = soll.split(' ').collect();
+    let hex = |s: &str, n: usize| {
+        s.len() == n
+            && s.bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    };
+    assert_eq!(&w[1..4], ["--starter", "geerbt", "--einschluss"]);
+    assert!(
+        w[4].strip_prefix("wb.").is_some_and(|h| hex(h, 32)),
+        "{soll}"
+    );
+    assert!(hex(w[5], 64), "{soll}");
+    assert_ne!(w[5], ARBEIT);
+    assert_eq!(w[6], "s-1");
+    assert_eq!(w[8], "--");
 }
 
 /// The program of the search tool of the configuration of the test ([`konfig_text`]).
@@ -4848,6 +4877,18 @@ fn every_fault_of_exit_69_names_its_step_and_no_path() {
             format!("{einschluss} (schritt=7b.ausgang, stelle=ordner)\n"),
         ),
         (
+            "7b exit ended before its ready line",
+            Box::new(|| {
+                let mut s = Attrappe::bis_zum_starter(&copilot());
+                mit_copilot(&mut s);
+                s.hilfen
+                    .insert(MODELLWEG.to_owned(), Err(Ausfall::Beendet(75)));
+                s
+            }),
+            // the exit code of the exit after the place (addendum "Stelle in Schritt 7b")
+            format!("{einschluss} (schritt=7b.ausgang, stelle=bereit, rc=75)\n"),
+        ),
+        (
             "8 copy of the CA",
             Box::new(|| {
                 let mut s = Attrappe::bis_zum_starter(&copilot());
@@ -4969,7 +5010,8 @@ fn copilot_on_a_cloud_route_runs_through_the_exit_to_the_starter() {
     let port = 40001;
     assert!(
         starter.starts_with(&format!(
-            "starter {KIND} --starter geerbt --einschluss {AC_NAME} {ARBEIT} s-1 {port} -- {COPILOT_PROGRAMM} --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps in "
+            "starter {KIND} --starter geerbt --einschluss {AC_NAME} {} s-1 {port} -- {COPILOT_PROGRAMM} --model claude-sonnet-5.5 --reasoning-effort none --disable-builtin-mcps in ",
+            ordnerschluessel_soll()
         )),
         "{starter}"
     );
