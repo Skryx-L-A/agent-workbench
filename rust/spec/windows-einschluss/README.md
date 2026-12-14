@@ -3250,6 +3250,40 @@ TrustedInstaller. Dann endete 6d mit Fehler 5 und 69, und nach einer Installatio
    Regeln für AppContainer. Ein Token des Containers bräuchte einen Aufruf außerhalb der dokumentierten Schnittstelle.
    Folge: Auch ein Eintrag für die AppContainer-SID selbst oder für die Capability genügt, etwa ein alter Eintrag aus einem
    Lauf vor dieser Änderung. Die Prüfung misst, was der Container bekommt, nicht wer den Eintrag gesetzt hat.
+   - **Nachtrag 13.12.2026: `S-1-15-2-2` allein (Entscheid des Orchestrators, 13.12.2026).** Gemessen in der Windows-VM am
+     13.12.2026: Ein Eintrag mit RX nur für ALL RESTRICTED APPLICATION PACKAGES (`S-1-15-2-2`) lässt einen echten normalen
+     App-Container-Prozess eine Datei lesen. Dieselbe Prüfung mit AuthZ wertet einen solchen Eintrag allein als nicht
+     ausreichend, auf dem Programmordner wie auf einem Elternordner. Ein Eintrag für ALL APPLICATION PACKAGES allein genügt
+     ihr. Die Prüfung ist hier strenger als das System und schlägt geschlossen fehl (`Fehler::NichtFreigegeben`, 69
+     `lauf.programmordner_gesperrt`). Kein Weg des Produkts braucht den Eintrag für `S-1-15-2-2` allein: Das Paket schreibt
+     ihn zusammen mit dem für ALL APPLICATION PACKAGES (`ORDNER_RECHTE` in `paket/bau.py` und
+     `crates/plattform/src/ordnerpruefung.rs`), und `C:\Program Files` trägt beide. Ein Programmordner außerhalb der
+     Installation (Punkt 32 „Programmordner außerhalb der Installation“) braucht darum den Eintrag für ALL APPLICATION PACKAGES. alt (Punkt 1 und 2):
+     „Es genügt ein erlaubender Eintrag mit `(OI)(CI)` für ALL APPLICATION PACKAGES (`S-1-15-2-1`, `AC`) oder ALL RESTRICTED
+     APPLICATION PACKAGES (`S-1-15-2-2`).“ und „RX für ALL APPLICATION PACKAGES oder ALL RESTRICTED APPLICATION PACKAGES
+     genügt“. Seither genügt für die Prüfung nur der Eintrag für ALL APPLICATION PACKAGES; einer für `S-1-15-2-2` allein
+     nicht. Fälle: `gemessene_listen_der_installation`, `programmordner_pruefung_mit_gegenproben`
+     (`crates/winsys/src/sys/windows.rs`).
+   - **Nachtrag 13.12.2026: Verbote liest die Prüfung selbst (Entscheid des Orchestrators, 13.12.2026).** Gemessen in der
+     Windows-VM am 13.12.2026: Ein verweigernder Eintrag `(D;OICI;WP;;;AC)` neben einem erlaubenden für die
+     AppContainer-SID ließ die Prüfung mit AuthZ zustimmen; AuthZ wertete das Verbot im Paketteil nicht aus. Punkt 1 gilt
+     weiter. Darum liest Schritt 6d die Liste jedes geprüften Ordners zusätzlich selbst. Steht darin ein verweigernder
+     Eintrag für ALL APPLICATION PACKAGES, ALL RESTRICTED APPLICATION PACKAGES, die AppContainer-SID oder die Capability,
+     scheitert die Prüfung, gleich was AuthZ gewährt. Das gilt mit jeden Rechten und jeden Flags, also auch für einen
+     geerbten Eintrag und einen, der nur vererbt wird. Ein verweigernder Eintrag mit Bedingung zählt nach seiner SID, ein
+     verweigernder Objekteintrag immer. Folge: 69, `lauf.programmordner_gesperrt` mit dem Ort. Grund: Ein solcher Eintrag
+     zeigt, dass der Verwalter dem Container etwas verbieten wollte; der Start soll dann sichtbar anhalten. alt (Punkt 3):
+     „Die Prüfung misst, was der Container bekommt, nicht wer den Eintrag gesetzt hat.“ Seither misst sie das und lehnt
+     zusätzlich jedes Verbot für den Container ab. Gemessen in der Windows-VM am 13.12.2026 für das Lesen: Ein echter
+     App-Container-Prozess las mit `type` eine Datei, deren Ordner ein verweigerndes Leserecht (`0x1200a9`) für die eigene
+     AppContainer-SID neben einem erlaubenden für ALL APPLICATION PACKAGES trug; ebenso mit Verbot für ALL APPLICATION
+     PACKAGES neben einem Erlauben der AppContainer-SID. Ohne erlaubenden Eintrag las er nicht. Kontrolle ohne Container:
+     Dasselbe Leseverbot für die Benutzer-SID hielt ein Standardkonto und das messende Konto ab. Das System setzt ein
+     Leseverbot für den Paketteil neben einem Erlauben also nicht durch, für eine Benutzer-SID schon. Offen ist das
+     Ausführen: Der Container startete das Programm trotz Verbot von `X` für ALL APPLICATION PACKAGES oder die eigene SID,
+     aber ein Standardkonto ohne Container startete es auch trotz Verbot von `X` für seine Benutzer-SID; diese Kontrolle
+     trägt nicht, die Ursache ist nicht gemessen. Fälle: `verbot_fuer_den_container` (`crates/winsys/src/freigabe.rs`), `gemessene_listen_der_installation`,
+     `programmordner_pruefung_mit_gegenproben` (`crates/winsys/src/sys/windows.rs`).
 4. **Fehler.** Bekommt der Container auf einem dieser Ordner seine Rechte nicht, endet Schritt 6d mit 69,
    `lauf.programmordner_gesperrt`, Grund `Programmordner fuer den Einschluss nicht freigegeben` (in `winsys`
    `Fehler::NichtFreigegeben`). Jeder andere Fehler der Prüfung ist 69, `lauf.einschluss_fehlt`. Alle Ordner werden geprüft,

@@ -1073,6 +1073,24 @@ fn beschreibung_mit_kanal(
     crate::testhilfe::Ordner,
     Result<einschluss::Beschreibung, Fehler>,
 ) {
+    beschreibung_mit_lage(
+        name,
+        harness,
+        |l| l.gate_kanal = kanal.map(Path::to_path_buf),
+        vorher,
+    )
+}
+
+/// [`beschreibung_von`] with the checked start changed by `anpassen` before `vorher` changes the world.
+fn beschreibung_mit_lage(
+    name: &str,
+    harness: &str,
+    anpassen: impl FnOnce(&mut Lage),
+    vorher: impl FnOnce(&Path),
+) -> (
+    crate::testhilfe::Ordner,
+    Result<einschluss::Beschreibung, Fehler>,
+) {
     let o = crate::testhilfe::Ordner::neu(name);
     let w = o.0.clone();
     let mut l = if harness == "opencode" {
@@ -1090,7 +1108,7 @@ fn beschreibung_mit_kanal(
         };
         lage(&w, harness, route, None)
     };
-    l.gate_kanal = kanal.map(Path::to_path_buf);
+    anpassen(&mut l);
     vorher(&w);
     let umgebung = Umgebung {
         namen: Vec::new(),
@@ -1650,6 +1668,115 @@ fn a_start_without_its_search_tool_ends_as_harness_missing_and_makes_no_session(
     assert!(such_mcp_bereit(fehlt, "claude"));
     for harness in ["pi", "opencode", "copilot"] {
         assert!(!such_mcp_bereit(fehlt, harness), "{harness}");
+    }
+}
+
+/// A case of the fixed version of `opencode`: the name of the case and the change of the world.
+type FassungFall = (&'static str, fn(&Path));
+
+/// The fixed version of `opencode` (contract 1, section opencode; decision of the orchestrator, 13.12.2026): the start checks
+/// the sha256 of the program against the fixed sum. Red against the state before: without the key of the test build the sum is
+/// the real one of 1.19.5, the small program of the world has another one, and the start ends in step 8 with 69
+/// `lauf.harness_fehlt` (`schritt=8.opencode_fassung`) without a session folder; before, it started. The same holds with the
+/// key for a program of the same length with one other byte, a link to the right program, a program the group may write, a
+/// program that cannot be read, and a file larger than the limit. Counter probes: the right program 0755 and 0700 starts.
+#[test]
+fn opencode_starts_only_with_the_program_of_its_fixed_sum() {
+    use std::os::unix::fs::PermissionsExt;
+    fn modus(w: &Path, m: u32) {
+        std::fs::set_permissions(w.join("bin/opencode"), std::fs::Permissions::from_mode(m))
+            .expect("mode");
+    }
+    let zeile = "lauf.harness_fehlt: Harness nicht startbar (schritt=8.opencode_fassung)\n";
+    let (o, b) = beschreibung_mit_lage(
+        "fassung-echt",
+        "opencode",
+        |l| l.konfig.gate.opencode_sha256 = None,
+        |_| {},
+    );
+    let f = b
+        .map(|_| ())
+        .expect_err("another program than that of the fixed sum");
+    assert_eq!((f.exitcode(), f.zeile()), (69, zeile.to_owned()));
+    assert!(!o.0.join("sitzungen/s-4").exists(), "no session folder");
+    let faelle: [FassungFall; 5] = [
+        ("ein anderes Byte bei gleicher Laenge", |w| {
+            let anders = KIND.replacen("sleep 30", "sleep 31", 1);
+            assert_eq!(anders.len(), KIND.len());
+            programm_schreiben(&w.join("bin/opencode"), &anders);
+        }),
+        ("Verweis auf das richtige Programm", |w| {
+            let p = w.join("bin/opencode");
+            std::fs::rename(&p, w.join("bin/opencode-echt")).expect("rename");
+            std::os::unix::fs::symlink(w.join("bin/opencode-echt"), &p).expect("link");
+        }),
+        ("fuer die Gruppe schreibbar", |w| modus(w, 0o775)),
+        ("nicht lesbar", |w| modus(w, 0o311)),
+        ("groesser als die Grenze", |w| {
+            let p = w.join("bin/opencode");
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&p)
+                .expect("open")
+                .set_len(crate::gate::OPENCODE_MAX + 1)
+                .expect("length");
+        }),
+    ];
+    for (i, (fall, vorher)) in faelle.iter().enumerate() {
+        let (o, b) = beschreibung_von(&format!("fassung-nein-{i}"), "opencode", *vorher);
+        let f = b.map(|_| ()).expect_err(fall);
+        assert_eq!((f.exitcode(), f.zeile()), (69, zeile.to_owned()), "{fall}");
+        assert!(
+            !o.0.join("sitzungen/s-4").exists(),
+            "{fall}: no session folder"
+        );
+    }
+    let gut: [fn(&Path); 2] = [|_| {}, |w| modus(w, 0o700)];
+    for (i, vorher) in gut.into_iter().enumerate() {
+        let (o, b) = beschreibung_von(&format!("fassung-ja-{i}"), "opencode", vorher);
+        assert_eq!(b.map(|b| b.harness), Ok("opencode".to_owned()));
+        assert!(o.0.join("sitzungen/s-4").is_dir(), "the session folder");
+    }
+    // the check alone: the fixed sum against the program and the same program with one other byte at the same length
+    let o = crate::testhilfe::Ordner::neu("fassung-allein");
+    let p = o.0.join("opencode");
+    programm_schreiben(&p, KIND);
+    let soll = formate::kette::sha256_hex(KIND.as_bytes());
+    assert!(opencode_fassung_gut(&p, &soll));
+    assert!(!opencode_fassung_gut(&p, crate::gate::OPENCODE_SHA256));
+    programm_schreiben(&p, &KIND.replacen("sleep 30", "sleep 31", 1));
+    assert!(!opencode_fassung_gut(&p, &soll));
+    assert!(!opencode_fassung_gut(&o.0.join("fehlt"), &soll));
+}
+
+/// The sum of a stream (`strom_summe`): the sha256 of the bytes in pieces of 1 MiB, the same as the sha256 of all bytes at once,
+/// also over the border of a piece; one byte more than the limit gives none, and one other byte at the same length another sum.
+#[test]
+fn the_sum_of_a_stream_is_the_sha256_of_its_bytes_up_to_the_limit() {
+    assert_eq!(
+        strom_summe(&b"abc"[..], 3).as_deref(),
+        Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    );
+    for laenge in [0usize, 1, 1 << 20, (1 << 20) + 1, 3 * (1 << 20) + 5] {
+        let daten: Vec<u8> = (0..laenge)
+            .map(|i| u8::try_from(i % 251).expect("byte"))
+            .collect();
+        let max = u64::try_from(laenge).expect("length");
+        assert_eq!(
+            strom_summe(&daten[..], max),
+            Some(formate::kette::sha256_hex(&daten)),
+            "{laenge}"
+        );
+        if laenge > 0 {
+            assert_eq!(strom_summe(&daten[..], max - 1), None, "{laenge}");
+            let mut anders = daten.clone();
+            anders[laenge / 2] ^= 1;
+            assert_ne!(
+                strom_summe(&anders[..], max),
+                strom_summe(&daten[..], max),
+                "{laenge}"
+            );
+        }
     }
 }
 
@@ -2372,19 +2499,29 @@ fn step_6_refuses_a_system_without_the_enclosure_before_any_child_exists() {
     assert_eq!(kinder.spuren.0, Vec::<PathBuf>::new());
 }
 
-/// The world `w` with the harness `opencode` in the own configuration.
+/// The world `w` with the harness `opencode` in the own configuration. Its program is the small program [`KIND`]; the key
+/// `opencode_sha256` of the test build names its sha256, so the check of the fixed version passes (`opencode_fassung_gut`).
 fn welt_opencode(w: &Path) -> PathBuf {
     let konfig = welt(w);
     programm_schreiben(&w.join("bin/opencode"), KIND);
     let text = std::fs::read_to_string(&konfig).expect("configuration");
-    let mit = text.replacen(
-        r#""harness":{"#,
-        &format!(
-            r#""harness":{{"opencode":"{}","#,
-            w.join("bin/opencode").display()
-        ),
-        1,
-    );
+    let mit = text
+        .replacen(
+            r#""harness":{"#,
+            &format!(
+                r#""harness":{{"opencode":"{}","#,
+                w.join("bin/opencode").display()
+            ),
+            1,
+        )
+        .replacen(
+            r#""gate":{"#,
+            &format!(
+                r#""gate":{{"opencode_sha256":"{}","#,
+                formate::kette::sha256_hex(KIND.as_bytes())
+            ),
+            1,
+        );
     schreiben(&konfig, &mit, 0o600);
     konfig
 }

@@ -28,7 +28,7 @@ gleichwertig re ^crates/winsys/src/liste.rs:(340:38|340:56|383:9|384:9|385:9|386
 # treffer: 5 the five `|` of the constant `ELTERN_VERBOTEN` in one line
 gleichwertig re ^crates/winsys/src/liste.rs:(402:14|402:30|402:48|402:69|402:87): replace \| with \^$
 # treffer: 11 the eleven `|` of the constant `LESER_VERBOTEN` (twelve flags), one per line
-gleichwertig re ^crates/winsys/src/leser.rs:(33:5|34:5|35:5|36:5|37:5|38:5|39:5|40:5|41:5|42:5|43:5): replace \| with \^$
+gleichwertig re ^crates/winsys/src/leser.rs:(35:5|36:5|37:5|38:5|39:5|40:5|41:5|42:5|43:5|44:5|45:5): replace \| with \^$
 gleichwertig re ^crates/winsys/src/verwaltet.rs:21:39: replace \| with \^$
 
 # winsys, four public functions whose answer outside Windows is the fixed answer of `src/sys/ohne.rs`: `wer_ausschliessen` and
@@ -43,3 +43,10 @@ gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace wer_ausschliess
 gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace pfad_gleich_ordinal -> bool with false$
 gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace prozess_lebt -> Option<bool> with None$
 gleichwertig re ^crates/winsys/src/lib.rs:[0-9]+:[0-9]+: replace konsolenereignis -> Option<u32> with None$
+
+# winsys, `lesen` in `src/sys/beschreibung.rs`: one read of the descriptor of a file under Windows, left out of the mutation run by
+# `#[cfg_attr(unix, mutants::skip)]` (the attribute is never active, `unix` and `windows` exclude each other; cargo-mutants reads
+# it from the source). The gate runs on Linux, where no target compiles the function, so no test there can fail for a change in
+# it; its test runs on the Windows test machine. An entry `skip` names the place of every `mutants::skip` in a security crate
+# (mutants/README.md); the line moves with the file, and the gate is red before any run when the entry no longer fits.
+gleichwertig skip crates/winsys/src/sys/beschreibung.rs:32

@@ -1134,6 +1134,11 @@ fn beschreibung_bauen(
     {
         return Err(Fehler::HarnessFehlt);
     }
+    if harness_name == einschluss::HARNESS_OPENCODE
+        && !opencode_fassung_gut(programm, k.gate.opencode_soll())
+    {
+        return Err(Fehler::HarnessFehlt.im_schritt(crate::fehler::Schritt::OpencodeFassung));
+    }
     let sitzung = k.sitzungen.join(lage.start.sitzung());
     let konfig_ordner = sitzung.join("konfig");
     // the folder of a session is made once: a session that ran before (or was refused after this step) has it already
@@ -1299,6 +1304,78 @@ fn such_mcp_bereit(such_mcp: &Path, harness: &str) -> bool {
     ]
     .contains(&harness)
         || datei_ohne_verweis_gut(such_mcp, true)
+}
+
+/// Step 8, the fixed version of `opencode` (contract 1, section opencode; decision of the orchestrator, 13.12.2026): the program
+/// `programm` is opened once, without following a link and without blocking (`O_NOFOLLOW | O_NONBLOCK`). On that open descriptor
+/// it is a file after [`crate::gate::datei_gut`] (regular, owned by root or the own user, writable for no group and no other user,
+/// executable for its owner) of at most [`crate::gate::OPENCODE_MAX`] bytes, and the sha256 of exactly that descriptor
+/// ([`strom_summe`]) is `soll`, the fixed sum of [`crate::gate::Gate::opencode_soll`]. The rule of the owner guards the time
+/// between this check and the start: only root or the own user can write the file. `false` for every fault.
+fn opencode_fassung_gut(programm: &Path, soll: &str) -> bool {
+    use rustix::fs::{Mode, OFlags};
+    use std::io::Read;
+    use std::os::unix::fs::MetadataExt;
+    let Ok(fd) = rustix::fs::open(
+        programm,
+        OFlags::NOFOLLOW
+            .union(OFlags::NONBLOCK)
+            .union(OFlags::CLOEXEC),
+        Mode::empty(),
+    ) else {
+        return false;
+    };
+    let datei = std::fs::File::from(fd);
+    let eigen = rustix::process::geteuid().as_raw();
+    datei.metadata().is_ok_and(|m| {
+        crate::gate::datei_gut(m.file_type().is_file(), m.mode(), m.uid(), eigen, true)
+            && m.len() <= crate::gate::OPENCODE_MAX
+    }) && strom_summe(
+        datei.take(crate::gate::OPENCODE_MAX + 1),
+        crate::gate::OPENCODE_MAX,
+    )
+    .is_some_and(|s| s == soll)
+}
+
+/// The sha256 in lower-case hex of what `quelle` gives, at most `max` bytes: read in pieces of 1 MiB into a buffer of its own and
+/// hashed piece by piece by openssl (`openssl::sha::Sha256`, with the SHA instructions of the CPU), so the content never stands
+/// in memory as a whole. Measured on the Linux test machine (contract 1, section opencode): 127 to 129 ms for the 214386864 bytes
+/// of the program of 1.19.5, against 1.1 s of the own sha256 of the product. `None` for a read error and for more than `max`
+/// bytes. Linux only: lauf has openssl on Linux only (Cargo.toml); the other systems take the sum below.
+#[cfg(target_os = "linux")]
+fn strom_summe(mut quelle: impl std::io::Read, max: u64) -> Option<String> {
+    let mut summe = openssl::sha::Sha256::new();
+    let mut puffer = vec![0u8; 1 << 20];
+    let mut gelesen = 0u64;
+    loop {
+        let n = match quelle.read(&mut puffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        gelesen = gelesen.saturating_add(u64::try_from(n).ok()?);
+        if gelesen > max {
+            return None;
+        }
+        summe.update(puffer.get(..n)?);
+    }
+    let mut hex = String::with_capacity(64);
+    for b in summe.finish() {
+        hex.push(char::from(b"0123456789abcdef"[usize::from(b >> 4)]));
+        hex.push(char::from(b"0123456789abcdef"[usize::from(b & 15)]));
+    }
+    Some(hex)
+}
+
+/// The same sum outside Linux, where lauf has no openssl (Cargo.toml): at most `max` bytes of `quelle` read once
+/// ([`crate::konfig_form::begrenzt_lesen`]) and hashed by the own sha256 of the product ([`formate::kette::sha256_hex`]),
+/// like [`huelle_summe`]. The program then stands in memory once; the own sha256 took 1.1 s for the 214386864 bytes of the
+/// program of 1.19.5. `None` for a read error and for more than `max` bytes.
+#[cfg(not(target_os = "linux"))]
+fn strom_summe(quelle: impl std::io::Read, max: u64) -> Option<String> {
+    crate::konfig_form::begrenzt_lesen(quelle, max)
+        .map(|inhalt| formate::kette::sha256_hex(&inhalt))
 }
 
 /// The sha256 of the shell at `pfad` in lower-case hex, read without following a link and at most

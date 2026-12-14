@@ -1282,3 +1282,254 @@ fn vm_such_mcp_only_a_missing_dot_opencode_is_free() {
     std::fs::remove_dir(&ziel).expect("remove the target");
     assert!(Echt.eintrag_da(&heim));
 }
+
+// ---- Step 8: the job of the starter and the hold file of the session folder (decision of the orchestrator, 13.12.2026) -------
+
+/// The variable that makes [`vm_hilfe_starter_halten`] the second process of [`vm_starter_endet_mit_lauf`].
+const STARTER_VARIABLE: &str = "LAUF_VM_STARTER";
+/// The variable that makes [`vm_hilfe_agent_starten`] the starter of [`vm_hilfe_starter_halten`].
+const AGENT_VARIABLE: &str = "LAUF_VM_AGENT";
+/// The variable that makes [`vm_hilfe_halter_halten`] the second process of [`vm_verwaiste_sitzung_geht_beim_naechsten_start`]:
+/// the path of the hold file.
+const HALTER_VARIABLE: &str = "LAUF_VM_HALTER";
+
+/// The test program with the one ignored case `name`, as a second process.
+fn zweiter_prozess(name: &str) -> Command {
+    let mut c = Command::new(std::env::current_exe().expect("own test program"));
+    c.args([
+        "--ignored",
+        "--exact",
+        &format!("sys::windows::tests_vm::{name}"),
+        "--nocapture",
+        "--test-threads=1",
+    ]);
+    c
+}
+
+/// Reads the lines of `aus` in a thread of its own until the pipe ends and sends each word after one of `marken` (also behind
+/// the head of libtest on the same line) as `(mark, word)`.
+fn marken_lesen(
+    aus: std::process::ChildStdout,
+    marken: &'static [&'static str],
+) -> (
+    std::sync::mpsc::Receiver<(String, String)>,
+    std::thread::JoinHandle<()>,
+) {
+    let (melden, gemeldet) = std::sync::mpsc::channel();
+    let leser = std::thread::spawn(move || {
+        for z in std::io::BufReader::new(aus).lines().map_while(Result::ok) {
+            let mut w = z.split_whitespace().rev();
+            if let (Some(wert), Some(marke)) = (w.next(), w.next())
+                && marken.contains(&marke)
+            {
+                let _ = melden.send((marke.to_owned(), wert.to_owned()));
+            }
+        }
+    });
+    (gemeldet, leser)
+}
+
+/// Whether the process `pid` has ended within `frist`, asked every 50 ms (`winsys::prozess_lebt`; no answer counts as living).
+fn endet_binnen(pid: u32, frist: Duration) -> bool {
+    let bis = Instant::now() + frist;
+    loop {
+        if winsys::prozess_lebt(pid) == Some(false) {
+            return true;
+        }
+        if Instant::now() >= bis {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The starter of [`vm_hilfe_starter_halten`], not a test of its own: with [`AGENT_VARIABLE`] set it starts `PING.EXE` as its
+/// child (the agent of the case, in the job of the starter as every child), writes `agent <pid>` on a line of its own and waits
+/// for the child.
+#[test]
+#[ignore = "the starter of vm_starter_endet_mit_lauf; vm_hilfe_starter_halten starts it"]
+fn vm_hilfe_agent_starten() {
+    let Some(system) = std::env::var_os("SystemRoot") else {
+        return;
+    };
+    if std::env::var_os(AGENT_VARIABLE).is_none() {
+        return;
+    }
+    let mut ping = Command::new(Path::new(&system).join(r"System32\PING.EXE"))
+        .args(["-n", "60", "127.0.0.1"])
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("the agent of the case");
+    let mut aus = std::io::stdout().lock();
+    writeln!(aus, "\nagent {}", ping.id()).expect("stdout");
+    aus.flush().expect("stdout");
+    drop(aus);
+    let _ = ping.wait();
+}
+
+/// The second process of [`vm_starter_endet_mit_lauf`], not a test of its own: with [`STARTER_VARIABLE`] set it plays `lauf` and
+/// starts the starter through [`Echt`] (`starter_starten`, the way of step 8): the test program as [`vm_hilfe_agent_starten`].
+/// It writes `starter <pid>` on a line of its own and holds the starter until its standard input ends.
+#[test]
+#[ignore = "the second process of vm_starter_endet_mit_lauf; that case starts it"]
+fn vm_hilfe_starter_halten() {
+    use crate::ablauf_win::uebergabe::StarterSystem;
+    if std::env::var_os(STARTER_VARIABLE).is_none() {
+        return;
+    }
+    let programm = std::env::current_exe().expect("own test program");
+    let mut argv = vec![programm.to_str().expect("path in UTF-8").to_owned()];
+    argv.extend(
+        [
+            "--ignored",
+            "--exact",
+            "sys::windows::tests_vm::vm_hilfe_agent_starten",
+            "--nocapture",
+            "--test-threads=1",
+        ]
+        .map(str::to_owned),
+    );
+    let system = std::env::var("SystemRoot").expect("SystemRoot");
+    let umgebung = [
+        (AGENT_VARIABLE.to_owned(), "1".to_owned()),
+        ("SystemRoot".to_owned(), system),
+    ];
+    let mut starter = Echt
+        .starter_starten(&argv, &std::env::temp_dir(), &umgebung)
+        .expect("the starter in its job");
+    let mut aus = std::io::stdout().lock();
+    writeln!(aus, "\nstarter {}", starter.kind().id()).expect("stdout");
+    aus.flush().expect("stdout");
+    drop(aus);
+    let mut rest = String::new();
+    let _ = std::io::stdin().read_line(&mut rest);
+    Echt.starter_beenden(&mut starter);
+}
+
+/// Step 8 (decision of the orchestrator, 13.12.2026; in the VM on 13.12.2026 the starter and opencode outlived a hard end of
+/// `lauf` by more than 5 s): a second process plays `lauf` and starts the starter through [`Echt`]; the starter starts an agent.
+/// Once both run, the second process ends hard (`TerminateProcess`); within 1 s the starter and the agent have ended, with no
+/// service that closes a job. Counter probe: both lived before the end of the second process. Without the job of the starter
+/// (a plain `spawn`) both outlive it, as in the VM.
+#[test]
+#[allow(clippy::print_stderr)]
+fn vm_starter_endet_mit_lauf() {
+    let mut zweiter = zweiter_prozess("vm_hilfe_starter_halten")
+        .env(STARTER_VARIABLE, "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("second process");
+    let (gemeldet, leser) = marken_lesen(
+        zweiter.stdout.take().expect("stdout of the second process"),
+        &["starter", "agent"],
+    );
+    let mut pids = std::collections::BTreeMap::new();
+    let bis = Instant::now() + HILFE_FRIST;
+    while pids.len() < 2 {
+        let rest = bis.saturating_duration_since(Instant::now());
+        let Ok((marke, wert)) = gemeldet.recv_timeout(rest) else {
+            let _ = zweiter.kill();
+            let _ = zweiter.wait();
+            panic!(
+                "vm_starter_endet_mit_lauf: no starter and agent within {HILFE_FRIST:?}: {pids:?}"
+            );
+        };
+        pids.insert(marke, wert.parse::<u32>().expect("a pid"));
+    }
+    let (starter, agent) = (pids["starter"], pids["agent"]);
+    assert_eq!(
+        winsys::prozess_lebt(starter),
+        Some(true),
+        "the starter runs"
+    );
+    assert_eq!(winsys::prozess_lebt(agent), Some(true), "the agent runs");
+    zweiter.kill().expect("hard end of the second process");
+    let _ = zweiter.wait();
+    let t0 = Instant::now();
+    let starter_weg = endet_binnen(starter, Duration::from_secs(1));
+    let agent_weg = endet_binnen(agent, Duration::from_secs(1));
+    eprintln!(
+        "vm_starter_endet_mit_lauf: GEMESSEN starter_weg={starter_weg} agent_weg={agent_weg} nach {} ms",
+        t0.elapsed().as_millis()
+    );
+    assert!(starter_weg, "the starter outlived lauf");
+    assert!(agent_weg, "the agent outlived lauf");
+    // the pipe of the second process ends with the starter and the agent
+    leser.join().expect("reader of the second process");
+}
+
+/// The second process of [`vm_verwaiste_sitzung_geht_beim_naechsten_start`], not a test of its own: with [`HALTER_VARIABLE`] set
+/// it makes the hold file through [`Echt`] (`halter_anlegen`), writes [`MARKE_GEHALTEN`] on a line of its own and holds the
+/// file until its standard input ends.
+#[test]
+#[ignore = "the second process of vm_verwaiste_sitzung_geht_beim_naechsten_start; that case starts it"]
+fn vm_hilfe_halter_halten() {
+    use crate::ablauf_win::sitzung::SitzungSystem;
+    let Some(pfad) = std::env::var_os(HALTER_VARIABLE) else {
+        return;
+    };
+    let halter = Echt
+        .halter_anlegen(Path::new(&pfad))
+        .expect("the hold file");
+    let mut aus = std::io::stdout().lock();
+    writeln!(aus, "\n{MARKE_GEHALTEN} 1").expect("stdout");
+    aus.flush().expect("stdout");
+    drop(aus);
+    let mut rest = String::new();
+    let _ = std::io::stdin().read_line(&mut rest);
+    drop(halter);
+}
+
+/// The match at each start (decision of the orchestrator, 13.12.2026; in the VM the session folder of a hard end stayed, and a
+/// second start of the same session ended with 73): a second process plays `lauf` and holds the hold file of `s-2`. While it
+/// lives the check says `Belegt`, and the match leaves `s-2`. After its hard end the check says `Tot` within 5 s, and the match
+/// removes `s-2` with all below it. Counter probes: `s-3` without a hold file stays (`Unklar`), and so does the folder of an
+/// exit (`s-4+ausgang`), whose name has no form of a session.
+#[test]
+fn vm_verwaiste_sitzung_geht_beim_naechsten_start() {
+    use crate::ablauf_win::sitzung::{HALTEDATEI, Haltezustand, SitzungSystem, verwaiste_raeumen};
+    let w = Wegwerf::neu("abgleich");
+    let sitzungen = w.eigen("sitzungen");
+    let s2 = w.eigen(r"sitzungen\s-2");
+    let s3 = w.eigen(r"sitzungen\s-3");
+    let ausgang = w.eigen(r"sitzungen\s-4+ausgang");
+    std::fs::write(s2.join("rest.txt"), b"x").expect("file of the test");
+    let halt = s2.join(HALTEDATEI);
+    assert_eq!(Echt.halter_pruefen(&halt), Haltezustand::Unklar);
+    let mut zweiter = zweiter_prozess("vm_hilfe_halter_halten")
+        .env(HALTER_VARIABLE, &halt)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("second process");
+    let (gemeldet, leser) = marken_lesen(
+        zweiter.stdout.take().expect("stdout of the second process"),
+        &[MARKE_GEHALTEN],
+    );
+    if gemeldet.recv_timeout(HILFE_FRIST).is_err() {
+        let _ = zweiter.kill();
+        let _ = zweiter.wait();
+        panic!(
+            "vm_verwaiste_sitzung: the second process did not write `{MARKE_GEHALTEN}` within {HILFE_FRIST:?}"
+        );
+    }
+    assert_eq!(Echt.halter_pruefen(&halt), Haltezustand::Belegt);
+    verwaiste_raeumen(&Echt, &sitzungen);
+    assert!(s2.is_dir(), "a held session folder stays");
+    zweiter.kill().expect("hard end of the second process");
+    let _ = zweiter.wait();
+    leser.join().expect("reader of the second process");
+    let bis = Instant::now() + Duration::from_secs(5);
+    while Echt.halter_pruefen(&halt) != Haltezustand::Tot {
+        assert!(
+            Instant::now() < bis,
+            "the hold file stays held after the end"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    verwaiste_raeumen(&Echt, &sitzungen);
+    assert!(!s2.exists(), "the session folder of the ended start goes");
+    assert!(s3.is_dir(), "a session folder without a hold file stays");
+    assert!(ausgang.is_dir(), "the folder of an exit stays");
+}

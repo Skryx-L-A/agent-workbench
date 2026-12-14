@@ -421,13 +421,20 @@ pub fn starter_befehl(
 
 /// The start of the starter: the calls of the system step 8 needs.
 pub trait StarterSystem {
-    /// The started process of the starter.
+    /// The started process of the starter, held in its job: dropping it ends every process of the job.
     type Starter;
 
     /// Starts `argv[0]` with the arguments `argv[1..]` in the folder `ordner` and an environment that is empty but for
     /// `umgebung`; the agent gets both from the starter (contract `dienst`, section 21a point 5, "Ablauf"). Standard input,
     /// output and error are those of this program: the agent talks to the person in the same terminal. `None` for every
     /// error and for an empty `argv`.
+    ///
+    /// The starter starts suspended in a job of its own with `KILL_ON_JOB_CLOSE` and without a way out, nested in the job this
+    /// program inherited, and goes on only once it is in it (`winsys::im_job_starten`, as the helpers of steps 7a and 7b). Only
+    /// this program holds the handle of the job; the agent the starter makes comes into the job too. When this program ends,
+    /// also hard, the system closes the handle and ends the starter and the agent, whether or not the service closes the job
+    /// of the session (decision of the orchestrator, 13.12.2026). A starter that cannot be laid into its job ends before it
+    /// ran: `None`.
     fn starter_starten(
         &self,
         argv: &[String],
@@ -435,7 +442,8 @@ pub trait StarterSystem {
         umgebung: &[(String, String)],
     ) -> Option<Self::Starter>;
 
-    /// Waits for the end of the starter and gives its exit code. `None` when there is none.
+    /// Waits for the end of the starter and gives its exit code. `None` when there is none. The job of the starter closes
+    /// afterwards: a process of it that is still there ends.
     fn starter_warten(&self, starter: Self::Starter) -> Option<i32>;
 
     /// Waits at most `frist` for the mark of loading at `pfad`: a regular file, opened without following a reparse point, whose

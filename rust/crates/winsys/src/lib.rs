@@ -51,6 +51,8 @@
 //!
 //! - [`wegwerf_ca`]: the throw-away CA of a cloud session, an ephemeral P-256 key pair of CNG and the certificate of [`ca`]
 //!   (contract `modellweg`, 17a.10; decision of the orchestrator, 11.12.2026).
+//! - [`sha256_strom`]: the sha256 of a stream through CNG, piece by piece (the program of `opencode` before each start; decision of
+//!   the orchestrator, 13.12.2026).
 //!
 //! Part C, the core image step of a program that holds a secret (contract windows-einschluss, point "Kernabbild unter Windows"):
 //! - [`kernabbild_abschirmen`] with the reasons of [`Kernabbildfehler`], the same codes as in `wb-dienst` and `wb-bruecke`.
@@ -134,6 +136,24 @@ pub use sys::ladeconfig;
 #[cfg(windows)]
 pub use sys::prozess_signalisiert;
 pub use sys::umgebung::umgebung_entfernen;
+
+/// The sha256 of what `quelle` gives, at most `max` bytes, as 64 lower-case hex digits: read in pieces of 1 MiB into a buffer of
+/// its own and hashed piece by piece by CNG (`BCryptHashData` on the pseudo handle of SHA-256), so the content never stands in
+/// memory as a whole (decision of the orchestrator, 13.12.2026: the program of `opencode`, about 200 MB, before each start). The
+/// caller hands over a file it opened and keeps open, so the file it checks is the file it holds.
+///
+/// # Errors
+/// [`Fehler::ZuLang`] when `quelle` gives more than `max` bytes; [`Fehler::Os`] with the status of CNG or the error number of a
+/// read; [`Fehler::System`] outside Windows.
+pub fn sha256_strom(quelle: &mut impl std::io::Read, max: u64) -> Result<String, Fehler> {
+    let digest = sys::sha256_strom(quelle, max)?;
+    let mut hex = String::with_capacity(64);
+    for b in digest {
+        hex.push(char::from(b"0123456789abcdef"[usize::from(b >> 4)]));
+        hex.push(char::from(b"0123456789abcdef"[usize::from(b & 15)]));
+    }
+    Ok(hex)
+}
 
 /// Overwrites every byte of `puffer` with 0 so that the compiler keeps the writes (one volatile write per byte, then a compiler
 /// fence): for a secret before its buffer is freed. Built on every system.
@@ -375,6 +395,10 @@ pub fn ordner_oeffnen(pfad: &Path) -> Result<File, Fehler> {
 /// ([`windows_ordner`]), judged at the open handle by the volume name of the mount manager (`GetFinalPathNameByHandleW` with
 /// `VOLUME_NAME_GUID`; decision of the orchestrator, 02.12.2026): a drive prepared elsewhere carries the administrators and
 /// `SYSTEM` as on every machine, and a mount point on the way may keep the DOS path.
+/// A holder that has the entry open for writing without sharing keeps this open out for every token. A holder that only reads
+/// without sharing keeps out a standard account, not a token with the backup right enabled, since the open uses backup
+/// semantics (measured in the Windows VM on 13.12.2026; such a token reads every file anyway, decision of the orchestrator,
+/// 13.12.2026).
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
@@ -392,6 +416,10 @@ pub fn verwaltet_oeffnen(pfad: &Path, art: Art, leser: &Sid) -> Result<File, Feh
 /// ([`nicht_umgelenkt`]). A file is opened to read its data and with `READ_CONTROL`, a folder with `FILE_TRAVERSE` and
 /// `READ_CONTROL`. The handle shares only reading, never writing or deletion; so the entry cannot be changed, renamed or deleted
 /// while it is held.
+/// A holder that has the entry open for writing without sharing keeps this open out for every token. A holder that only reads
+/// without sharing keeps out a standard account, not a token with the backup right enabled, since the open uses backup
+/// semantics (measured in the Windows VM on 13.12.2026; such a token reads every file anyway, decision of the orchestrator,
+/// 13.12.2026).
 ///
 /// # Errors
 /// [`Fehler::Form`] for a path without the form of [`windows_pfad`] (on every system); [`Fehler::System`] outside Windows;
@@ -1319,6 +1347,83 @@ pub fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(), Fehl
 mod tests {
     use super::*;
 
+    /// A reader that gives at most `stueck` bytes per call: the stream reaches CNG in many pieces.
+    #[cfg(windows)]
+    struct Stueckweise<R> {
+        innen: R,
+        stueck: usize,
+    }
+
+    #[cfg(windows)]
+    impl<R: std::io::Read> std::io::Read for Stueckweise<R> {
+        fn read(&mut self, puffer: &mut [u8]) -> std::io::Result<usize> {
+            let n = puffer.len().min(self.stueck);
+            self.innen.read(&mut puffer[..n])
+        }
+    }
+
+    /// The sha256 of a stream: outside Windows `System` (fail closed); under Windows the vectors of FIPS 180-4, one million `a`
+    /// in one piece and in pieces of 7 bytes, and the limit: one byte more than `max` refuses with `ZuLang`, exactly `max`
+    /// passes.
+    #[test]
+    fn sha256_strom_vektoren_stuecke_und_grenze() {
+        #[cfg(not(windows))]
+        assert_eq!(sha256_strom(&mut &b"abc"[..], 3), Err(Fehler::System));
+        #[cfg(windows)]
+        {
+            use std::io::Read;
+            assert_eq!(
+                sha256_strom(&mut &b""[..], 0).as_deref(),
+                Ok("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+            );
+            assert_eq!(
+                sha256_strom(&mut &b"abc"[..], 3).as_deref(),
+                Ok("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+            );
+            assert_eq!(
+                sha256_strom(
+                    &mut &b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"[..],
+                    56
+                )
+                .as_deref(),
+                Ok("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+            );
+            let million = "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0";
+            assert_eq!(
+                sha256_strom(&mut std::io::repeat(b'a').take(1_000_000), 1_000_000).as_deref(),
+                Ok(million)
+            );
+            let mut stueckweise = Stueckweise {
+                innen: std::io::repeat(b'a').take(1_000_000),
+                stueck: 7,
+            };
+            assert_eq!(
+                sha256_strom(&mut stueckweise, 1_000_000).as_deref(),
+                Ok(million)
+            );
+            // more than one piece of 1 MiB: 3 MiB and 5 bytes of `a` against the same bytes in pieces of 7
+            let lang = 3 * (1 << 20) + 5;
+            let ganz = sha256_strom(&mut std::io::repeat(b'a').take(lang), lang);
+            let mut stueckweise = Stueckweise {
+                innen: std::io::repeat(b'a').take(lang),
+                stueck: 7,
+            };
+            assert!(ganz.is_ok());
+            assert_eq!(sha256_strom(&mut stueckweise, lang), ganz);
+            assert_eq!(
+                sha256_strom(&mut std::io::repeat(b'a').take(1_000_000), 999_999),
+                Err(Fehler::ZuLang)
+            );
+            // one other byte at the same length gives another sum
+            let mut anders = vec![b'a'; 1_000_000];
+            anders[500_000] = b'b';
+            assert_ne!(
+                sha256_strom(&mut &anders[..], 1_000_000).as_deref(),
+                Ok(million)
+            );
+        }
+    }
+
     /// A title or a text with NUL is refused before the call, on every system; outside Windows the window is `System` and the
     /// console has no process.
     #[test]
@@ -1404,6 +1509,18 @@ mod tests {
     /// system call, on every system; outside Windows the rest is `System`.
     #[test]
     fn umbenennen_verlangt_pfadform_und_ein_glied() {
+        // a folder as a stand-in handle: under Windows `File::open` opens no folder (Os 3 in the VM on 13.12.2026), so there it is
+        // opened with backup semantics, as the tests of `sys::windows` open the temp folder
+        #[cfg(windows)]
+        let ordner = {
+            use std::os::windows::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(konst::FILE_FLAG_BACKUP_SEMANTICS)
+                .open(std::env::temp_dir())
+                .expect("a folder as a stand-in handle")
+        };
+        #[cfg(not(windows))]
         let ordner = File::open(std::env::temp_dir()).expect("a folder as a stand-in handle");
         let gut = Path::new(r"C:\Users\beispiel\gespraeche\s-1");
         for p in [r"\\?\C:\x\s-1", r"C:\x\s-1:strom", "s-1", ""] {

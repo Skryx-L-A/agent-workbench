@@ -130,6 +130,37 @@ fn the_wait_for_ready_is_a_key_of_the_test_build_only_and_has_bounds() {
     }
 }
 
+/// The key `opencode_sha256` of `gate` exists in the test build only (`cfg(test)`, feature `pruefbau`; the delivered build has
+/// neither the field nor the key and refuses it as unknown) and wants the form of a sha256; without it the fixed sum of the code
+/// holds.
+#[test]
+fn the_sum_of_opencode_is_a_key_of_the_test_build_only() {
+    let gate = |dazu: &str| {
+        format!(
+            r#"{{"programm":"C:\\G\\gate.exe","copilot_policy":"C:\\G\\p.json","pi":"C:\\G\\pi.js","pi_sha256":"{}","opencode":"C:\\G\\oc.js"{dazu}}}"#,
+            "0".repeat(64)
+        )
+    };
+    let lesen = |g: &str| lesen_text_windows(text(None, None, Some(("gate", g))).as_bytes());
+    let ohne = lesen(&gate("")).expect("valid");
+    assert_eq!(ohne.gate.opencode_sha256, None);
+    assert_eq!(ohne.gate.opencode_soll(), crate::gate::OPENCODE_SHA256);
+    let eins = "1".repeat(64);
+    let mit = lesen(&gate(&format!(r#","opencode_sha256":"{eins}""#))).expect("test build");
+    assert_eq!(mit.gate.opencode_soll(), eins);
+    for falsch in [
+        r#""1""#.to_owned(),
+        format!(r#""{}""#, "A".repeat(64)),
+        format!(r#""{}""#, "1".repeat(65)),
+        "1".to_owned(),
+    ] {
+        assert!(
+            lesen(&gate(&format!(r#","opencode_sha256":{falsch}"#))).is_none(),
+            "{falsch}"
+        );
+    }
+}
+
 #[test]
 fn every_missing_key_is_refused() {
     for (k, _) in FELDER {

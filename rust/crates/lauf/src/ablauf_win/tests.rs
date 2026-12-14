@@ -202,8 +202,10 @@ struct Attrappe {
     pruefungen: Spur,
     /// Step 8, `pi`: the files other than the search tool that are not there ([`super::sitzung::SitzungSystem::programm_da`]).
     fehlt: Vec<String>,
-    /// Step 8, `pi`: the sha256 of each file by its path; a path missing here has none.
+    /// Step 8, `pi` and `opencode`: the sha256 of each file by its path; a path missing here has none.
     summen: BTreeMap<String, String>,
+    /// Step 8, `opencode`: the opens of its program ([`super::sitzung::SitzungSystem::programm_oeffnen`]).
+    griffe: Spur,
     /// Step 8, `pi`: what making the session folder gives.
     anlage: super::sitzung::Anlage,
     /// Step 8, `pi`: the entry whose making fails ([`super::sitzung::SitzungSystem::leser_anlegen`]).
@@ -221,6 +223,26 @@ struct Attrappe {
     /// [`Attrappe::sitzung`] (`ordner`, `marke`, `ca`, `loeschen`) or by the name of its file (`zielliste.json`, `ca.crt`,
     /// `.pem`); `None`: every call succeeds.
     ausgang: Option<&'static str>,
+    /// The match at each start: the session folders below `sitzungen` that stand already, by name, with what the check of their
+    /// hold file gives; such a folder stands until its tree is removed ([`Attrappe::dateien`], `baum`).
+    alte: BTreeMap<String, super::sitzung::Haltezustand>,
+    /// Step 8: whether making the hold file of the session folder fails.
+    halter_fehlt: bool,
+    /// The calls of the hold file and of the match, apart from [`Attrappe::dateien`], so the order of the other calls stays.
+    abgleich: Spur,
+}
+
+impl Attrappe {
+    /// Whether the session folder `pfad` is one of [`Attrappe::alte`] whose tree was not removed yet.
+    fn alt_steht(&self, pfad: &str) -> bool {
+        let name = pfad.rsplit('\\').next().unwrap_or_default();
+        self.alte.contains_key(name)
+            && !self
+                .dateien
+                .borrow()
+                .iter()
+                .any(|z| z.starts_with(&format!("baum {pfad} ")))
+    }
 }
 
 /// The open folder of the person of the stand-in: it writes its close into [`Attrappe::halt`].
@@ -290,7 +312,12 @@ impl Attrappe {
             summen: BTreeMap::from([
                 (HUELLE.to_owned(), crate::gate::PI_HUELLE_SHA256.to_owned()),
                 (RECALL.to_owned(), crate::gate::PI_RECALL_SHA256.to_owned()),
+                (
+                    OPENCODE.to_owned(),
+                    crate::gate::OPENCODE_WINDOWS_SHA256.to_owned(),
+                ),
             ]),
+            griffe: Spur::default(),
             anlage: super::sitzung::Anlage::Neu,
             leser_fehlt: None,
             konfig_freigabe: true,
@@ -298,6 +325,9 @@ impl Attrappe {
             marke_da: true,
             baum_weg: true,
             ausgang: None,
+            alte: BTreeMap::new(),
+            halter_fehlt: false,
+            abgleich: Spur::default(),
         }
     }
 
@@ -3195,6 +3225,14 @@ impl super::sitzung::SitzungSystem for Attrappe {
         self.summen.get(&p).cloned()
     }
 
+    fn programm_oeffnen(&self, pfad: &Path) -> Option<(super::sitzung::Programmgriff, String)> {
+        let p = pfad.display().to_string();
+        self.griffe.borrow_mut().push(format!("griff {p}"));
+        self.summen
+            .get(&p)
+            .map(|s| (super::sitzung::Programmgriff::attrappe(), s.clone()))
+    }
+
     /// A folder that the exit of step 7b made at the same path ([`super::modellweg::AusgangSystem::ordner_anlegen`]) stands
     /// already, as on the disk.
     fn sitzungsordner_anlegen(&self, pfad: &Path) -> super::sitzung::Anlage {
@@ -3202,10 +3240,38 @@ impl super::sitzung::SitzungSystem for Attrappe {
         self.dateien
             .borrow_mut()
             .push(format!("sitzungsordner {p}"));
-        if self.sitzung.borrow().contains(&format!("ordner {p}")) {
+        if self.sitzung.borrow().contains(&format!("ordner {p}")) || self.alt_steht(&p) {
             return super::sitzung::Anlage::Besteht;
         }
         self.anlage
+    }
+
+    fn halter_anlegen(&self, pfad: &Path) -> Option<super::sitzung::Haltegriff> {
+        self.abgleich
+            .borrow_mut()
+            .push(format!("halter {}", pfad.display()));
+        (!self.halter_fehlt).then(super::sitzung::Haltegriff::attrappe)
+    }
+
+    /// The state of [`Attrappe::alte`] by the name of the folder of the hold file; a folder missing there is
+    /// [`super::sitzung::Haltezustand::Unklar`].
+    fn halter_pruefen(&self, pfad: &Path) -> super::sitzung::Haltezustand {
+        self.abgleich
+            .borrow_mut()
+            .push(format!("pruefen {}", pfad.display()));
+        // a Windows path: `\` is no separator of `Path` under Linux
+        let p = pfad.display().to_string();
+        p.rsplit('\\')
+            .nth(1)
+            .and_then(|n| self.alte.get(n).copied())
+            .unwrap_or(super::sitzung::Haltezustand::Unklar)
+    }
+
+    fn sitzungsordner_namen(&self, pfad: &Path) -> Option<Vec<String>> {
+        self.abgleich
+            .borrow_mut()
+            .push(format!("namen {}", pfad.display()));
+        Some(self.alte.keys().cloned().collect())
     }
 
     fn leser_anlegen(&self, pfad: &Path, sid: &str, inhalt: Option<&[u8]>) -> bool {
@@ -4104,6 +4170,75 @@ fn an_entry_at_dot_opencode_in_the_folder_of_the_container_ends_an_opencode_star
     );
 }
 
+/// The fixed version of `opencode` under Windows (contract 1, section opencode; decision of the orchestrator, 13.12.2026): step 8
+/// opens the program of the configuration once and wants the sha256 `crate::gate::OPENCODE_WINDOWS_SHA256` of exactly that
+/// handle. Red against the state before: with another sum, or when the program cannot be opened as a regular file within the
+/// limit (no sum), the start ends with 69 `lauf.harness_fehlt` (`schritt=8.opencode_fassung`) before the places and before any
+/// file; both helpers end. Counter probe: the right program starts, opened exactly once. `pi` and `copilot` open no program.
+/// The sum itself (one other byte at the same length gives another sum) is tested in `winsys` under Windows.
+#[test]
+fn opencode_starts_only_with_the_program_of_its_fixed_sum_under_windows() {
+    let faelle: [Fall<'_>; 2] = [
+        ("summe anders", &|s| {
+            s.summen
+                .insert(OPENCODE.to_owned(), crate::gate::OPENCODE_SHA256.to_owned());
+        }),
+        ("nicht zu oeffnen", &|s| {
+            s.summen.remove(OPENCODE);
+        }),
+    ];
+    for (name, anpassen) in faelle {
+        let mut s = Attrappe::bis_zum_starter(&opencode());
+        anpassen(&mut s);
+        let f = lauf(&s, &os(&["--meldung", sockel(), START]), ["PATH"]);
+        assert_eq!(
+            (f.exitcode(), f.zeile()),
+            (
+                69,
+                "lauf.harness_fehlt: Harness nicht startbar (schritt=8.opencode_fassung)\n"
+                    .to_owned()
+            ),
+            "{name}"
+        );
+        assert_eq!(
+            s.sitzung(),
+            [
+                freigaben_ruf(ARBEIT_PROGRAMM),
+                format!("fenster {AC_SID}"),
+                such_ruf(),
+                modellweg_ruf(),
+                format!("{MODELLWEG} zu"),
+                format!("{RANGKERN} zu"),
+            ],
+            "{name}"
+        );
+        assert_eq!(s.dateien(), Vec::<String>::new(), "{name}");
+        assert_eq!(
+            s.griffe.borrow().clone(),
+            [format!("griff {OPENCODE}")],
+            "{name}"
+        );
+        assert_eq!(
+            s.spur().last().map(String::as_str),
+            Some("zeile 69 lauf.harness_fehlt\n"),
+            "{name}"
+        );
+    }
+    let s = Attrappe::bis_zum_starter(&opencode());
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    assert_eq!(s.griffe.borrow().clone(), [format!("griff {OPENCODE}")]);
+    for (harness, gerufen) in [("opencode", true), ("pi", false), ("copilot", false)] {
+        let s = Attrappe::neu(b"{}");
+        assert_eq!(
+            super::sitzung::opencode_fassung_pruefen(&s, harness, Path::new(OPENCODE))
+                .map(|g| g.is_some()),
+            Ok(gerufen),
+            "{harness}"
+        );
+        assert_eq!(s.griffe.borrow().len(), usize::from(gerufen), "{harness}");
+    }
+}
+
 // ---- Step 8: pi, its files outside the folder of the container and its gate ----------------------------------------------
 
 fn anbieter_soll() -> String {
@@ -4655,6 +4790,224 @@ fn a_failed_removal_of_the_session_folder_is_reported() {
     assert_eq!(
         super::sitzung::rest_zeile(Path::new(SITZUNG_T)),
         format!("lauf: session folder stays: {SITZUNG_T}\n")
+    );
+}
+
+/// The folder of the sessions of the test, the parent of [`SITZUNG_T`].
+const SITZUNGEN_T: &str = r"C:\heim\beispiel\AppData\Local\agent-workbench\sitzungen";
+
+/// The lines of [`Attrappe::dateien`] without their ` nach <n>`, for cases where the number of calls before does not count.
+fn ohne_nach(v: Vec<String>) -> Vec<String> {
+    v.into_iter()
+        .map(|z| z.split(" nach ").next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+/// The hold file (decision of the orchestrator, 13.12.2026): a start of `pi` or `opencode` makes `lauf.halt` in its session
+/// folder right after the folder and before anything else, after the match of the folders below `sitzungen`. Without it the
+/// start ends with 70 `lauf.intern` before the starter, and the session folder goes again (fail closed: a hard end would leave a
+/// folder no later start may remove).
+#[test]
+fn the_session_folder_gets_its_hold_file_first() {
+    use super::sitzung::HALTEDATEI;
+    for text in [pi(), opencode()] {
+        let s = Attrappe::bis_zum_starter(&text);
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        assert_eq!(
+            *s.abgleich.borrow(),
+            [
+                format!("namen {SITZUNGEN_T}"),
+                format!(r"halter {SITZUNG_T}\{HALTEDATEI}")
+            ]
+        );
+        let s = Attrappe {
+            halter_fehlt: true,
+            ..Attrappe::bis_zum_starter(&text)
+        };
+        assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::Intern);
+        assert_eq!(
+            ohne_nach(s.dateien()),
+            [
+                format!("sitzungsordner {SITZUNG_T}"),
+                format!("entfernen {SITZUNG_T}"),
+                format!("baum {SITZUNG_T}"),
+            ]
+        );
+        assert!(!s.sitzung().iter().any(|z| z.starts_with("starter ")));
+    }
+}
+
+/// The match at each start (decision of the orchestrator, 13.12.2026; in the VM on 13.12.2026 the session folder of a hard end of
+/// `lauf` stayed): the session folders `s-1` and `s-7` of ended starts (their hold files open with no sharing, `Tot`) go with
+/// all below them before the new folder is made, and the start runs. Counter probes: held folders (`Belegt`) are starts that
+/// run; the start ends with 73 and removes nothing. An unclear state (`Unklar`) removes nothing either and names each folder on
+/// standard error. Without the match (the stand before) the first start ends with 73 as well. The stand-in has no conversation:
+/// in the product a second start of the same name still ends with 73 in step 5d.6, since the conversation of the ended start
+/// stays for a continuation and the match never removes it.
+#[test]
+fn a_session_folder_of_a_hard_end_goes_at_the_next_start() {
+    use super::sitzung::Haltezustand;
+    let alte = |t| BTreeMap::from([("s-1".to_owned(), t), ("s-7".to_owned(), t)]);
+    let s7 = format!(r"{SITZUNGEN_T}\s-7");
+    for text in [pi(), opencode()] {
+        let s = Attrappe {
+            alte: alte(Haltezustand::Tot),
+            ..Attrappe::bis_zum_starter(&text)
+        };
+        assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+        let dateien = ohne_nach(s.dateien());
+        assert_eq!(
+            dateien[..5],
+            [
+                format!("entfernen {SITZUNG_T}"),
+                format!("baum {SITZUNG_T}"),
+                format!("entfernen {s7}"),
+                format!("baum {s7}"),
+                format!("sitzungsordner {SITZUNG_T}"),
+            ]
+        );
+        assert!(
+            dateien[5..].iter().all(|z| !z.starts_with("rest ")),
+            "{dateien:?}"
+        );
+    }
+    let s = Attrappe {
+        alte: alte(Haltezustand::Belegt),
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::SitzungBelegt);
+    assert_eq!(s.dateien(), [format!("sitzungsordner {SITZUNG_T}")]);
+    let s = Attrappe {
+        alte: alte(Haltezustand::Unklar),
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    assert_eq!(lauf(&s, &os(&[START]), ["PATH"]), Fehler::SitzungBelegt);
+    assert_eq!(
+        ohne_nach(s.dateien()),
+        [
+            format!("rest {SITZUNG_T}"),
+            format!("rest {s7}"),
+            format!("sitzungsordner {SITZUNG_T}"),
+        ]
+    );
+}
+
+/// The match comes first in step 8 (decision of the orchestrator, 13.12.2026; in the VM on 13.12.2026 a start refused at
+/// `8.opencode_cache` left the folder of an ended start): a start refused by a check of step 8 still removes the session folder
+/// `s-7` of an ended start, before the check. Cases: `opencode` with a full bin of its cache (69, `8.opencode_cache`), `pi`
+/// without its search tool (69, the first check of step 8). The match runs before the check, so its calls come first.
+#[test]
+fn a_start_refused_in_step_8_still_clears_the_folders_of_ended_starts() {
+    use super::sitzung::Haltezustand;
+    let s7 = format!(r"{SITZUNGEN_T}\s-7");
+    let alte = || BTreeMap::from([("s-7".to_owned(), Haltezustand::Tot)]);
+    let cache = Attrappe {
+        alte: alte(),
+        cache_bin_leer: false,
+        ..Attrappe::bis_zum_starter(&opencode())
+    };
+    let such = Attrappe {
+        alte: alte(),
+        such_mcp: false,
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    for (s, fehler) in [
+        (&cache, Fehler::EinschlussFehlt),
+        (&such, Fehler::HarnessFehlt),
+    ] {
+        assert_eq!(lauf(s, &os(&[START]), ["PATH"]), fehler);
+        assert_eq!(
+            ohne_nach(s.dateien()),
+            [format!("entfernen {s7}"), format!("baum {s7}")]
+        );
+        assert!(!s.sitzung().iter().any(|z| z.starts_with("starter ")));
+    }
+}
+
+/// The match takes only names with the form of a session: the folder of an exit (`s-4+ausgang`), a name with a capital and a
+/// name with a dot first are never checked, whatever their state. Of the sessions, the held `s-2` stays without a line, the
+/// unclear `s-3` stays with one, the ended `s-6` goes; then the start of `s-1` runs.
+#[test]
+fn the_match_takes_only_folders_of_sessions() {
+    use super::sitzung::{HALTEDATEI, Haltezustand};
+    let s = Attrappe {
+        alte: BTreeMap::from(
+            [
+                (".x", Haltezustand::Tot),
+                ("S-5", Haltezustand::Tot),
+                ("s-2", Haltezustand::Belegt),
+                ("s-3", Haltezustand::Unklar),
+                ("s-4+ausgang", Haltezustand::Tot),
+                ("s-6", Haltezustand::Tot),
+            ]
+            .map(|(n, t)| (n.to_owned(), t)),
+        ),
+        ..Attrappe::bis_zum_starter(&pi())
+    };
+    assert_eq!(super::lauf(&s, &os(&[START]), ["PATH"]), Ende::Agent(0));
+    let ordner = |n: &str| format!(r"{SITZUNGEN_T}\{n}");
+    assert_eq!(
+        ohne_nach(s.dateien())[..4],
+        [
+            format!("rest {}", ordner("s-3")),
+            format!("entfernen {}", ordner("s-6")),
+            format!("baum {}", ordner("s-6")),
+            format!("sitzungsordner {SITZUNG_T}"),
+        ]
+    );
+    assert_eq!(
+        s.abgleich.borrow()[..4],
+        [
+            format!("namen {SITZUNGEN_T}"),
+            format!(r"pruefen {}\{HALTEDATEI}", ordner("s-2")),
+            format!(r"pruefen {}\{HALTEDATEI}", ordner("s-3")),
+            format!(r"pruefen {}\{HALTEDATEI}", ordner("s-6")),
+        ]
+    );
+}
+
+/// The form of a session name in the match: lower-case letters and digits first, then also `.`, `_` and `-`, at most 64 bytes.
+#[test]
+fn the_form_of_a_session_name() {
+    use super::sitzung::sitzungsname;
+    let lang = "a".repeat(64);
+    for gut in ["s-1", "a", "0.x_y-z", lang.as_str()] {
+        assert!(sitzungsname(gut), "{gut}");
+    }
+    let zu_lang = "a".repeat(65);
+    for schlecht in [
+        "",
+        ".x",
+        "-x",
+        "_x",
+        "S-1",
+        "s-4+ausgang",
+        "s 1",
+        "s\\1",
+        "ä",
+        zu_lang.as_str(),
+    ] {
+        assert!(!sitzungsname(schlecht), "{schlecht}");
+    }
+}
+
+/// [`super::sitzung::raeumen`] closes the hold of the session folder first, so the hold file can go with the folder.
+#[test]
+fn raeumen_closes_the_hold_of_the_session_folder() {
+    let s = Attrappe::bis_zum_starter(&pi());
+    let h = super::sitzung::Harnessordner {
+        konfig: KONFIG_T.to_owned(),
+        teile: vec![SITZUNG_T.to_owned()],
+        halter: RefCell::new(Some(super::sitzung::Haltegriff::attrappe())),
+    };
+    super::sitzung::raeumen(&s, &h);
+    assert!(h.halter.borrow().is_none());
+    assert_eq!(
+        ohne_nach(s.dateien()),
+        [
+            format!("entfernen {SITZUNG_T}"),
+            format!("baum {SITZUNG_T}")
+        ]
     );
 }
 

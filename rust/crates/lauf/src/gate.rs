@@ -58,6 +58,20 @@ pub const PI_RECALL: &str = "/usr/lib/werkbank/brain/pi/wb-recall.js";
 /// (contract `paket`; a test compares both).
 pub const PI_RECALL_SHA256: &str =
     "f6ad281e4ab7e320600da9047bca62bc5faefd3a728fe1d685908a38911a82ca";
+/// The sha256 of the program of `opencode` under Linux in lower-case hex: `package/bin/opencode` of the npm package
+/// `opencode-linux-x64` 1.19.5, the fixed version of contract `start`, section opencode (decision of the operator, 27.11.2026).
+/// Before each start of `opencode` step 8 compares the program of the configuration with it (decision of the orchestrator,
+/// 13.12.2026). It stands in the code and never in the configuration, so the program cannot be exchanged silently.
+pub const OPENCODE_SHA256: &str =
+    "7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c";
+/// The sha256 of the program of `opencode` under Windows in lower-case hex: `opencode.exe` of the npm package
+/// `opencode-windows-x64` 1.19.5 (contract `start`, section opencode; decision of the orchestrator, 13.12.2026), compared like
+/// [`OPENCODE_SHA256`].
+pub const OPENCODE_WINDOWS_SHA256: &str =
+    "d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa";
+/// The largest program of `opencode` that is read for its sha256; a larger file is not the program of the fixed version (both
+/// are about 200 MB).
+pub const OPENCODE_MAX: u64 = 512 << 20;
 /// The built-in MCP support of `pi`, loaded explicitly after `--no-extensions` (contract 4, the search tool of the
 /// session; the server comes from the file `.pi/agent/mcp.json` of the home).
 pub const PI_MCP: &str = "builtin:mcp";
@@ -92,6 +106,10 @@ pub struct Gate {
     pub opencode_huelle: PathBuf,
     /// The recall shell of `pi`, `None` for none; its sha256 must be [`PI_RECALL_SHA256`].
     pub pi_recall: Option<PathBuf>,
+    /// Test build only (`cfg(test)`, feature `pruefbau`): the sha256 its own small programs of `opencode` have (key
+    /// `opencode_sha256` of `gate`), `None` for [`OPENCODE_SHA256`]. The delivered build has neither the field nor the key.
+    #[cfg(any(test, feature = "pruefbau"))]
+    pub opencode_sha256: Option<String>,
 }
 
 impl Gate {
@@ -105,7 +123,20 @@ impl Gate {
             pi_sha256: PI_HUELLE_SHA256.to_owned(),
             opencode_huelle: PathBuf::from(OPENCODE_HUELLE),
             pi_recall: Some(PathBuf::from(PI_RECALL)),
+            #[cfg(any(test, feature = "pruefbau"))]
+            opencode_sha256: None,
         }
+    }
+
+    /// The sha256 the program of `opencode` must have under Linux: [`OPENCODE_SHA256`]. Only the test build takes the value of
+    /// the key `opencode_sha256` instead, for its own small programs; the delivered build has no other value.
+    #[must_use]
+    pub fn opencode_soll(&self) -> &str {
+        #[cfg(any(test, feature = "pruefbau"))]
+        if let Some(s) = self.opencode_sha256.as_deref() {
+            return s;
+        }
+        OPENCODE_SHA256
     }
 
     /// The preloader of the shell of `pi`: [`VORLADER_NAME`] in the folder of the shell (contract 1, addendum "Kanal der

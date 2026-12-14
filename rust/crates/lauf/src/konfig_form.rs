@@ -233,7 +233,8 @@ impl Felder {
     }
 }
 
-/// The key `gate`: the files of the gate, every path by the rule `pfad_gut`, `pi_recall` optional.
+/// The key `gate`: the files of the gate, every path by the rule `pfad_gut`, `pi_recall` optional; in the test build also the
+/// optional key `opencode_sha256` ([`crate::gate::Gate::opencode_soll`]), which the delivered build refuses as unknown.
 fn gate_lesen(wert: Wert, pfad_gut: fn(&str) -> bool) -> Option<crate::gate::Gate> {
     let mut g = Felder::aus(wert, pfad_gut)?;
     let gate = crate::gate::Gate {
@@ -247,6 +248,16 @@ fn gate_lesen(wert: Wert, pfad_gut: fn(&str) -> bool) -> Option<crate::gate::Gat
         // optional: without the key the start of pi has no recall shell
         pi_recall: if g.hat("pi_recall") {
             Some(g.pfad("pi_recall")?)
+        } else {
+            None
+        },
+        // test build only: the sha256 of its own small programs of opencode; the delivered build refuses the key as unknown
+        #[cfg(any(test, feature = "pruefbau"))]
+        opencode_sha256: if g.hat("opencode_sha256") {
+            Some(
+                g.text("opencode_sha256")
+                    .filter(|t| crate::gate::sha_form_gut(t))?,
+            )
         } else {
             None
         },

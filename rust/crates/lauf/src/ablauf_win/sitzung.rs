@@ -74,10 +74,29 @@ pub trait SitzungSystem {
     /// the open handle to be a regular file; at most `crate::gate::HUELLE_MAX` bytes. `None` for every error.
     fn summe(&self, pfad: &Path) -> Option<String>;
 
+    /// Step 8, `opencode`: opens the program `pfad` for reading, without following a reparse point and with the share mode
+    /// read only, so nobody may write, rename or delete it while it is open; checks on the open handle that it is a regular
+    /// file of at most `crate::gate::OPENCODE_MAX` bytes, and gives the open file with the sha256 of exactly that handle in
+    /// lower-case hex (`winsys::sha256_strom`). `None` for every error.
+    fn programm_oeffnen(&self, pfad: &Path) -> Option<(Programmgriff, String)>;
+
     /// Step 8, `pi` and `opencode`: makes the session folder `pfad` new, never over an existing entry, with the own user as owner and only
     /// entry (`winsys::eigen_anlegen`), and checks on the open handle that no folder on its way is redirected
     /// (`winsys::nicht_umgelenkt`).
     fn sitzungsordner_anlegen(&self, pfad: &Path) -> Anlage;
+
+    /// Step 8: makes the hold file `pfad` ([`HALTEDATEI`]) in the new session folder, never over an existing entry, with the own
+    /// user as owner and only entry (`winsys::eigen_anlegen`), and gives it open: the handle reads and writes and shares only
+    /// reading, never writing or deletion, and is not inherited. `None` for every error.
+    fn halter_anlegen(&self, pfad: &Path) -> Option<Haltegriff>;
+
+    /// The match of [`verwaiste_raeumen`]: opens the hold file `pfad` for reading with no sharing at all and without following
+    /// a reparse point, and closes it again at once ([`Haltezustand`]).
+    fn halter_pruefen(&self, pfad: &Path) -> Haltezustand;
+
+    /// The match of [`verwaiste_raeumen`]: the names of the entries of the folder `pfad`, without `.` and `..` and without names
+    /// that are not Unicode. `None` when the folder cannot be read.
+    fn sitzungsordner_namen(&self, pfad: &Path) -> Option<Vec<String>>;
 
     /// Step 8, `pi` and `opencode`: makes the folder `pfad` (`inhalt` `None`) or the file `pfad` with the bytes `inhalt`, new, never over an
     /// existing entry, with the own user as owner and the app container `sid` as its only reader
@@ -134,23 +153,70 @@ pub const PI_ANBIETER_DATEI: &str = "models.json";
 /// The MCP file of `pi` in [`KONFIG_ORDNER`], read by `pi` from `PI_CODING_AGENT_DIR`.
 pub const PI_MCP_DATEI: &str = "mcp.json";
 
+/// The hold file in the session folder (`<sitzungen>\<sitzung>\lauf.halt`): the start makes it right after the session folder and
+/// holds it open, sharing neither writing nor deletion, until it removes the folder or ends ([`SitzungSystem::halter_anlegen`]).
+/// The system closes the handle with the end of the process, also a hard one; a later start that can open the file with no
+/// sharing at all knows that the start of that folder has ended ([`verwaiste_raeumen`]). The container has no entry on it.
+pub const HALTEDATEI: &str = "lauf.halt";
+
+/// The hold file of a session folder, open while the start runs ([`HALTEDATEI`]); dropping it closes the handle.
+#[derive(Debug)]
+pub struct Haltegriff {
+    /// The open file; it is only held, never read or written.
+    _datei: Option<std::fs::File>,
+}
+
+impl Haltegriff {
+    /// The hold of the open file `datei`.
+    #[must_use]
+    pub fn offen(datei: std::fs::File) -> Self {
+        Self {
+            _datei: Some(datei),
+        }
+    }
+
+    /// A hold without a file, for the stand-ins of the tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn attrappe() -> Self {
+        Self { _datei: None }
+    }
+}
+
+/// What the check of the hold file of a session folder found ([`SitzungSystem::halter_pruefen`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Haltezustand {
+    /// The file opened for reading with no sharing at all, is a regular file and no reparse point: no handle is open on it, so
+    /// the start that made it has ended.
+    Tot,
+    /// The open failed with a sharing violation: a start holds the file.
+    Belegt,
+    /// Every other result: the file is missing, is no regular file or a reparse point, or another error (fail closed).
+    Unklar,
+}
+
 /// The entries a start of `pi` or `opencode` made under `<sitzungen>`, in the order they were made; [`raeumen`] removes them
-/// backwards.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// backwards. The hold file ([`HALTEDATEI`]) is no part: it goes with the session folder once its hold is closed.
+#[derive(Debug)]
 pub struct Harnessordner {
     /// The folder of the files: `PI_CODING_AGENT_DIR` of `pi`, `XDG_CONFIG_HOME` of `opencode`.
     pub konfig: String,
     /// The entries made, first the session folder.
     pub teile: Vec<String>,
+    /// The open hold file of the session folder; [`raeumen`] closes it first. `None` once closed, and for a folder of an ended
+    /// start ([`verwaiste_raeumen`]).
+    pub halter: std::cell::RefCell<Option<Haltegriff>>,
 }
 
-/// Removes the entries of `h` backwards (files, then [`KONFIG_ORDNER`], then the session folder), then the session folder with
+/// Closes the hold of `h` ([`HALTEDATEI`]), then removes the entries of `h` backwards (files, then [`KONFIG_ORDNER`], then the session folder), then the session folder with
 /// what is left below it ([`SitzungSystem::sitzung_entfernen`]): the folders the container made in a `konfig` with lock folders
 /// keep `konfig` and the session folder otherwise. A fault of a removal changes no code; when the removal of the session folder
 /// fails, its line goes to standard error ([`rest_melden`]). After a fault in step 8 once the session folder exists (no process of
 /// the container ran yet), and after the end of the starter only when no process of the job of the run can live any more
 /// (`uebergabe::uebergeben`).
 pub fn raeumen<S: SitzungSystem>(sys: &S, h: &Harnessordner) {
+    // the hold closes first: a file held without shared deletion cannot go, and the folder with it
+    drop(h.halter.take());
     for t in h.teile.iter().rev() {
         sys.entfernen(Path::new(t));
     }
@@ -170,10 +236,100 @@ pub fn rest_melden<S: SitzungSystem>(sys: &S, h: &Harnessordner) {
     }
 }
 
+/// Whether `name` has the form of a session (`^[a-z0-9][a-z0-9._-]{0,63}$`, as the start file and the starter take it); the
+/// folder of the exit of a cloud route (`<sitzung>+ausgang`, [`super::modellweg`]) and every other entry have another form.
+#[must_use]
+pub fn sitzungsname(name: &str) -> bool {
+    let b = name.as_bytes();
+    let erlaubt = |c: &u8| c.is_ascii_lowercase() || c.is_ascii_digit();
+    b.first().is_some_and(erlaubt)
+        && b.len() <= 64
+        && b.iter()
+            .all(|c| erlaubt(c) || matches!(*c, b'.' | b'_' | b'-'))
+}
+
+/// The match at each start (decision of the orchestrator, 13.12.2026): removes every session folder below `sitzungen` whose start
+/// has ended without removing it (a hard end of `lauf`): only an entry with the form of a session ([`sitzungsname`]) counts, and
+/// only when its hold file opens with no sharing at all ([`Haltezustand::Tot`]); then [`raeumen`] removes the folder with all
+/// below it, or names it on standard error when that fails. A held file ([`Haltezustand::Belegt`]) is a start that runs, and
+/// its folder stays without a line. Every other state ([`Haltezustand::Unklar`]: no hold file, a reparse point, another error)
+/// leaves the folder and names it on standard error (fail closed). A folder that cannot be listed changes nothing. Once the
+/// hold of a start is closed no process of its run lives any more: the starter and the agent lie in the job of that start,
+/// which closes with it ([`super::uebergabe::StarterSystem::starter_starten`]).
+pub fn verwaiste_raeumen<S: SitzungSystem>(sys: &S, sitzungen: &Path) {
+    let (Some(namen), Some(wurzel)) = (sys.sitzungsordner_namen(sitzungen), sitzungen.to_str())
+    else {
+        return;
+    };
+    for name in namen.iter().filter(|n| sitzungsname(n)) {
+        let ordner = format!(r"{wurzel}\{name}");
+        match sys.halter_pruefen(Path::new(&format!(r"{ordner}\{HALTEDATEI}"))) {
+            Haltezustand::Tot => raeumen(
+                sys,
+                &Harnessordner {
+                    konfig: format!(r"{ordner}\{KONFIG_ORDNER}"),
+                    teile: vec![ordner],
+                    halter: std::cell::RefCell::new(None),
+                },
+            ),
+            Haltezustand::Belegt => {}
+            Haltezustand::Unklar => sys.rest_melden(Path::new(&ordner)),
+        }
+    }
+}
+
 /// The line of [`rest_melden`] for the session folder `pfad`, with LF.
 #[must_use]
 pub fn rest_zeile(pfad: &Path) -> String {
     format!("lauf: session folder stays: {}\n", pfad.display())
+}
+
+/// The program of `opencode`, held open from its check ([`opencode_fassung_pruefen`]) to the end of the start: while the handle
+/// is open, nobody may write, rename or delete the file (share mode read only), so the starter starts the file that was checked
+/// (decision of the orchestrator, 13.12.2026).
+#[derive(Debug)]
+pub struct Programmgriff {
+    /// The open file; it is only held, never read again, and closes when the hold ends.
+    _datei: Option<std::fs::File>,
+}
+
+impl Programmgriff {
+    /// The hold of the open file `datei`.
+    #[must_use]
+    pub fn offen(datei: std::fs::File) -> Self {
+        Self {
+            _datei: Some(datei),
+        }
+    }
+
+    /// A hold without a file, for the stand-ins of the tests.
+    #[cfg(test)]
+    #[must_use]
+    pub fn attrappe() -> Self {
+        Self { _datei: None }
+    }
+}
+
+/// Step 8, the fixed version of `opencode` under Windows (contract 1, section opencode; decision of the orchestrator,
+/// 13.12.2026): the program `programm` of the configuration, opened once ([`SitzungSystem::programm_oeffnen`]), must have the
+/// sha256 `crate::gate::OPENCODE_WINDOWS_SHA256`. The open file comes back and stays open up to the end of the start, so the
+/// file that was checked is the file the starter starts. Every other harness: no check, `None`.
+///
+/// # Errors
+/// 69 `lauf.harness_fehlt` (`schritt=8.opencode_fassung`) when the program cannot be opened or read, is no regular file, is
+/// larger than the limit or has another sha256.
+pub fn opencode_fassung_pruefen<S: SitzungSystem>(
+    sys: &S,
+    harness: &str,
+    programm: &Path,
+) -> Result<Option<Programmgriff>, Fehler> {
+    if harness != einschluss::HARNESS_OPENCODE {
+        return Ok(None);
+    }
+    match sys.programm_oeffnen(programm) {
+        Some((griff, summe)) if summe == crate::gate::OPENCODE_WINDOWS_SHA256 => Ok(Some(griff)),
+        _ => Err(Fehler::HarnessFehlt.im_schritt(Schritt::OpencodeFassung)),
+    }
 }
 
 /// Step 8, the gate of `pi` under Windows (contract `gate`, section 8; contract 1, "Einrichtung des Gate"): the gate program
@@ -319,10 +475,19 @@ pub fn harnessordner_anlegen<S: SitzungSystem>(
         Anlage::Umgelenkt => return Err(Fehler::EinschlussFehlt),
         Anlage::Fehler => return Err(Fehler::Intern),
     }
+    // the hold file first, before anything else in the folder: without it a hard end would leave a folder no later start may
+    // remove ([`verwaiste_raeumen`]), so the start ends here (fail closed)
+    let halter = sys.halter_anlegen(Path::new(&format!(r"{sitzung}\{HALTEDATEI}")));
+    let ohne_halter = halter.is_none();
     let mut h = Harnessordner {
         konfig: konfig.clone(),
         teile: vec![sitzung],
+        halter: std::cell::RefCell::new(halter),
     };
+    if ohne_halter {
+        raeumen(sys, &h);
+        return Err(Fehler::Intern);
+    }
     let schutz = crate::harness::konfigschutz(d.harness);
     let mut weiter = || -> Result<(), Fehler> {
         let angelegt = if schutz.is_some_and(|s| s.sperrordner) {
@@ -576,6 +741,8 @@ pub struct Gestartet<H, M> {
     /// `pi`: the mark of loading of the shell of its gate ([`pi_marke`]), for which the start waits after the start of the
     /// starter.
     pub marke: Option<super::uebergabe::Marke>,
+    /// `opencode`: its program, open since its check ([`opencode_fassung_pruefen`]); the start holds it while the starter runs.
+    pub opencode_programm: Option<Programmgriff>,
 }
 
 /// Step 7b: the model path of a local route ([`super::modellweg::modellweg_starten`]) or the exit of a cloud route
@@ -652,7 +819,8 @@ where
 /// [`super::modellweg::schein_ziehen`], [`super::modellweg::modellweg_starten`] and [`super::modellweg::ausgang_starten`] (69
 /// `lauf.einschluss_fehlt`, also for a route of another kind and when the copy of the CA cannot be made in step 8); in step 8
 /// 69 `lauf.harness_fehlt` for a harness without a program in the configuration or without a form under Windows or without its
-/// search tool ([`such_mcp_pruefen`]), for `pi` also without its gate ([`pi_gate_pruefen`]); 69 `lauf.einschluss_fehlt` when
+/// search tool ([`such_mcp_pruefen`]), for `pi` also without its gate ([`pi_gate_pruefen`]), for `opencode` with another
+/// program than that of its fixed sum ([`opencode_fassung_pruefen`], `schritt=8.opencode_fassung`); 69 `lauf.einschluss_fehlt` when
 /// the places of the system cannot be read or the home of `opencode` holds a `.opencode` ([`opencode_heim_pruefen`]) or `pi`
 /// has no randomness for its mark ([`pi_marke`]) or the own program path has no product folder (the folder
 /// `lib\rg` at the front of `PATH`, [`super::uebergabe::rg_ordner`]); for `pi` and `opencode` the codes of [`harnessordner_anlegen`]
@@ -704,6 +872,7 @@ where
                 reste,
                 harnessordner: s8.harnessordner,
                 marke: s8.marke,
+                opencode_programm: s8.opencode_programm,
             })
         }
         Err(fehler) => {
@@ -728,6 +897,8 @@ struct Schritt8 {
     harnessordner: Option<Harnessordner>,
     /// `pi`: the mark of loading of the shell of its gate.
     marke: Option<super::uebergabe::Marke>,
+    /// `opencode`: its program, open since its check.
+    opencode_programm: Option<Programmgriff>,
 }
 
 /// Step 8: the argv of the agent and of the starter and the environment with the session port `port` of the model path and the
@@ -751,6 +922,9 @@ where
     use start::Startform;
     let start = e.start;
     let k = e.konfig;
+    // the match at each start, for every harness, first in step 8 (decision of the orchestrator, 13.12.2026): the folders of
+    // ended starts go before any check of step 8, so a start refused there clears them too
+    verwaiste_raeumen(sys, &k.sitzungen);
     let harness = start.harness();
     let effort = start::effort(start, e.einst);
     such_mcp_pruefen(sys, harness, &k.programme.such_mcp)?;
@@ -760,6 +934,8 @@ where
         .harness
         .get(harness)
         .ok_or_else(|| Fehler::HarnessFehlt.im_schritt(Schritt::Harness))?;
+    // the program of opencode: its fixed sum, checked on the handle that stays open up to the end of the start
+    let opencode_programm = opencode_fassung_pruefen(sys, harness, programm)?;
     let agent = super::uebergabe::agent_argv(&super::uebergabe::Agent {
         harness,
         programm,
@@ -846,5 +1022,6 @@ where
         ca_kopie,
         harnessordner,
         marke,
+        opencode_programm,
     })
 }

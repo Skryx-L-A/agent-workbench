@@ -17,6 +17,13 @@ pub const ORDNERMARKE: &str = env!("CARGO_BIN_EXE_werkbank-ordnermarke");
 pub const KIND: &str = env!("CARGO_BIN_EXE_werkbank-lauf-kind");
 pub const ATTRAPPE: &str = env!("CARGO_BIN_EXE_lauf-attrappe");
 
+/// The sha256 of [`ATTRAPPE`], the program of `opencode` of every world: the key `opencode_sha256` of the test build names it,
+/// so the check of the fixed version of opencode passes for this small program. Read once per test program.
+pub fn attrappe_sha256() -> &'static str {
+    static SUMME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SUMME.get_or_init(|| formate::kette::sha256_hex(&fs::read(ATTRAPPE).expect("the stand-in")))
+}
+
 static ZAEHLER: AtomicU32 = AtomicU32::new(0);
 
 /// The version of the stand-in package of the cloud harness: never the version of the real CLI, so a folder of the test
@@ -360,8 +367,9 @@ impl Welt {
             None => ohne,
         };
         let pi_sha256 = &self.pi_sha256;
+        let oc = attrappe_sha256();
         let text = format!(
-            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"{pi_sha256}\",\"opencode\":\"{}\"}}{bwrap}{ohne}}}",
+            "{{\"fassung\":1,\"einstellungen\":\"{}\",\"vault\":\"{}\",\"protokoll\":\"{}\",\"zustand\":\"{}\",\"laufzeit\":\"{}\",\"sitzungen\":\"{}\",\"gespraeche\":\"{}\",\"heim\":\"{}\",\"path\":\"/usr/bin:/bin\",\"programme\":{{\"rangkern\":\"{}\",\"modellweg\":\"{}\",\"kind\":\"{}\",\"such_mcp\":\"{}\",\"weiter\":\"{}\"}},\"harness\":{{{harness}}},\"programmordner\":[\"{}\"],\"schluessel\":{{\"lokal-beispiel\":\"{}\",\"cloud-beispiel\":\"{}\"}},\"ca_zulassung\":\"{ca_zulassung}\",\"gate\":{{\"programm\":\"{}\",\"copilot_policy\":\"{}\",\"pi\":\"{}\",\"pi_sha256\":\"{pi_sha256}\",\"opencode\":\"{}\",\"opencode_sha256\":\"{oc}\"}}{bwrap}{ohne}}}",
             s(&self.einstellungen),
             s(&self.vault),
             s(&self.protokoll),

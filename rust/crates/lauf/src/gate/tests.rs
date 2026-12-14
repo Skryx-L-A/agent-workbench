@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use super::{
-    COPILOT_POLICY_VORLAGE, Gate, PI_HUELLE_SHA256, PI_RECALL_SHA256, PI_VORLADER_SHA256,
-    argv_ergaenzen, copilot_policy_mit_kanal, datei_gut, marke_wert_gut, sha_form_gut, vorlauf_gut,
+    COPILOT_POLICY_VORLAGE, Gate, OPENCODE_SHA256, OPENCODE_WINDOWS_SHA256, PI_HUELLE_SHA256,
+    PI_RECALL_SHA256, PI_VORLADER_SHA256, argv_ergaenzen, copilot_policy_mit_kanal, datei_gut,
+    marke_wert_gut, sha_form_gut, vorlauf_gut,
 };
 
 fn w(a: &[&str]) -> Vec<String> {
@@ -17,6 +18,7 @@ fn probe() -> Gate {
         pi_sha256: "0".repeat(64),
         opencode_huelle: PathBuf::from("/g/opencode/wb-gate.js"),
         pi_recall: Some(PathBuf::from("/g/brain/pi/wb-recall.js")),
+        opencode_sha256: None,
     }
 }
 
@@ -312,6 +314,37 @@ fn the_sha256_of_the_pi_preloader_is_that_of_its_file_and_of_the_list() {
             "daten usr/lib/werkbank/gate/pi/wb-gate-vorlader.cjs {eintrag}"
         )]
     );
+}
+
+/// The fixed sums of the program of `opencode` (decision of the orchestrator, 13.12.2026): the Linux sum is the one the package
+/// takes for its search of the program (`LK_OPENCODE_SHA256` and `LK_OPENCODE_BASELINE_SHA256` of `postinst`, both the same in
+/// 1.19.5), and both sums stand in contract `start`, section opencode. Without the key of the test build the installation and a
+/// configuration want the Linux sum; only the test build takes another one.
+#[test]
+fn the_fixed_sums_of_opencode_are_those_of_the_package_and_of_the_contract() {
+    let wurzel = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..");
+    for s in [OPENCODE_SHA256, OPENCODE_WINDOWS_SHA256] {
+        assert!(sha_form_gut(s), "{s}");
+    }
+    assert_ne!(OPENCODE_SHA256, OPENCODE_WINDOWS_SHA256);
+    let pfad = wurzel.join("paket/ubuntu-26.04-x64/postinst");
+    let text = std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+    for name in ["LK_OPENCODE_SHA256", "LK_OPENCODE_BASELINE_SHA256"] {
+        let zeile = format!("{name}={OPENCODE_SHA256}");
+        assert_eq!(text.lines().filter(|z| *z == zeile).count(), 1, "{name}");
+    }
+    let pfad = wurzel.join("spec/start/README.md");
+    let text = std::fs::read_to_string(&pfad).unwrap_or_else(|e| panic!("{}: {e}", pfad.display()));
+    for s in [OPENCODE_SHA256, OPENCODE_WINDOWS_SHA256] {
+        assert!(text.contains(&format!("`{s}`")), "{s}");
+    }
+    assert_eq!(Gate::installation().opencode_soll(), OPENCODE_SHA256);
+    assert_eq!(probe().opencode_soll(), OPENCODE_SHA256);
+    let eigen = Gate {
+        opencode_sha256: Some("1".repeat(64)),
+        ..probe()
+    };
+    assert_eq!(eigen.opencode_soll(), "1".repeat(64));
 }
 
 /// The preloader stands next to the shell of `pi`.

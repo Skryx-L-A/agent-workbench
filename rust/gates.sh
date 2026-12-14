@@ -1112,11 +1112,20 @@ def lock_lesen(zeilen):
         if "source" not in p and "name" in p:
             ohne_quelle.add(p["name"])
     return lage, ohne_quelle
+def lf_zeilen(text):
+    # Split at the line feed only, as git counts lines: splitlines() also splits at a form feed, \x1c to \x1e, \x85 and the
+    # separators of Unicode, so one such character in a file would shift every line number after it (a hunk would then hold other
+    # lines than git names). A carriage return stays at the end of its line: a file with CRLF then fails to match, and every
+    # security crate runs in full (fail closed). No empty last element after the final line feed.
+    z = text.split("\n")
+    if z and z[-1] == "":
+        z.pop()
+    return z
 def lock_kanten(diffpfad, altpfad):
     try:
-        diff = open(diffpfad, encoding="utf-8").read().splitlines()
-        alt = open(altpfad, encoding="utf-8").read().splitlines()
-        neu = open(os.path.join(root, "Cargo.lock"), encoding="utf-8").read().splitlines()
+        diff = lf_zeilen(open(diffpfad, encoding="utf-8", newline="").read())
+        alt = lf_zeilen(open(altpfad, encoding="utf-8", newline="").read())
+        neu = lf_zeilen(open(os.path.join(root, "Cargo.lock"), encoding="utf-8", newline="").read())
     except (OSError, UnicodeDecodeError):
         return None
     la, ln = lock_lesen(alt), lock_lesen(neu)
@@ -1323,7 +1332,7 @@ mutants_plan() {
     echo "gates.sh: python3 not found (see README.md, section Tools)" >&2
     return 127
   fi
-  if ! cargo metadata --no-deps --format-version 1 --locked > "$tmp/meta.json" 2> "$tmp/meta.err"; then
+  if ! mutants_cargo_ziel metadata --no-deps --format-version 1 --locked > "$tmp/meta.json" 2> "$tmp/meta.err"; then
     echo "gates.sh: cargo metadata failed: $(tail -n 1 "$tmp/meta.err")" >&2
     return 1
   fi
@@ -1508,7 +1517,7 @@ mutants_python() {
 mutants_code_zeilen() {
   local py
   py="$(mutants_python)" || return 1
-  cargo metadata --no-deps --format-version 1 2>/dev/null | "$py" -I -c '
+  mutants_cargo_ziel metadata --no-deps --format-version 1 2>/dev/null | "$py" -I -c '
 import fnmatch, json, os, re, subprocess, sys
 crate, patch = sys.argv[1], sys.argv[2]
 gabel = sys.argv[3] if len(sys.argv) > 3 else ""
@@ -2198,6 +2207,10 @@ MUTANTS_JOBS=1
 # test can start the program of another job, so a mutant that does not build counts as caught (measured with four jobs).
 # Red (1) then. With one job the variables stay allowed. The test seam WB_MUTANTS_JOBS (only with WB_TESTUMGEBUNG=1, a
 # number from 1 to 9) sets the number of jobs, so the suite can check the refusal.
+# Red as well (1), with the path: a file `config.toml` or `config` in CARGO_HOME, or `.cargo/config.toml` or `.cargo/config` in a
+# parent folder of the working folder or of TMPDIR (or /tmp), each resolved with `cd -P`. alt: until 13.12.2026 cargo read such
+# files without a word, and only the variables of the caller were removed. Red as well: a CARGO_TARGET_DIR or CARGO_BUILD_TARGET_DIR
+# that is no absolute path (mutants_cargo_ziel hands them to the build of einschluss-weiter and to cargo metadata).
 mutants_umgebung() {
   unset CARGO_MUTANTS_JOBS
   if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${WB_MUTANTS_JOBS:-}" ]; then
@@ -2211,6 +2224,28 @@ mutants_umgebung() {
     echo "gates.sh: mutants: $MUTANTS_JOBS jobs with CARGO_TARGET_DIR or CARGO_BUILD_TARGET_DIR set: every job would build into that one folder and a test could start the program of another job (fail closed); unset both, or run one job" >&2
     return 1
   fi
+  # The config files of cargo outside rust/.cargo (mutants_listen_lesen checks that one): cargo reads CARGO_HOME/config.toml and
+  # CARGO_HOME/config, and `.cargo/config.toml` and `.cargo/config` of every parent folder of the working folder; cargo-mutants
+  # builds in a copy below TMPDIR (or /tmp), so the parents of that folder count too. Each file found is red, with its path.
+  local f cfg_rc=0
+  # CARGO_TARGET_DIR and CARGO_BUILD_TARGET_DIR reach the build of einschluss-weiter and cargo metadata (mutants_cargo_ziel): only as
+  # an absolute path, so both calls take the same folder whatever their working folder is. Else red.
+  for f in CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR; do
+    case "${!f:-}" in
+      '' | /*) ;;
+      *) echo "gates.sh: mutants: $f=${!f} is not an absolute path; the build of einschluss-weiter and cargo metadata take it, so it must name the same folder for both (red)" >&2; cfg_rc=1 ;;
+    esac
+  done
+  if [ -n "${CARGO_HOME:-}" ]; then
+    for f in "$CARGO_HOME/config.toml" "$CARGO_HOME/config"; do
+      if [ -e "$f" ] || [ -L "$f" ]; then
+        echo "gates.sh: mutants: $f exists; cargo reads it in every run of cargo-mutants and it could change what is built and tested (red)" >&2; cfg_rc=1
+      fi
+    done
+  fi
+  mutants_config_ordner .. || cfg_rc=1
+  mutants_config_ordner "${TMPDIR:-/tmp}" || cfg_rc=1
+  [ "$cfg_rc" -eq 0 ] || return 1
 }
 
 # Every call of cargo-mutants of the gate (the runs, --list, --list-files and the counting calls of mutants_muster_pruefen):
@@ -2228,18 +2263,45 @@ mutants_umgebung() {
 MUTANTS_WEITER=""
 # The crates whose calls of cargo-mutants build without debug info (CARGO_PROFILE_DEV_DEBUG=0): their builds write about a
 # third to disk. A crate joins this list only with its own measurement: the md5 of its sorted lists caught, missed and
-# unviable of a full run, equal with and without debug info. Every other crate runs with full debug info.
+# unviable of a full run, equal with and without debug info. The measurement stands in mutants/README.md (section Debug info 0, a
+# line per crate), and mutants_listen_lesen is red for a crate of this list without that line. Every other crate runs with full debug info.
 MUTANTS_OHNE_DEBUG="frist anmelden"
 mutants_cargo() {
   local crate="$1" mehr=()
   shift
   case " $MUTANTS_OHNE_DEBUG " in *" $crate "*) if [ -n "$crate" ]; then mehr+=("CARGO_PROFILE_DEV_DEBUG=0"); fi ;; esac
+  if [ -n "$MUTANTS_WEITER" ]; then mehr+=("LAUF_TEST_WEITER=$MUTANTS_WEITER"); fi
+  mutants_cargo_fest ${mehr[@]+"${mehr[@]}"} -- mutants "$@"
+}
+
+# Every other call of cargo in the mutation gates under the same fixed list: the build of einschluss-weiter and each
+# `cargo metadata` (the plan, the lines of code, the seam, the target folder). Without it they would inherit RUSTFLAGS,
+# CARGO_ENCODED_RUSTFLAGS, CARGO_BUILD_RUSTFLAGS and CARGO_PROFILE_* (tools_prepare removes neither), and the program that lauf
+# runs would be built with other flags than the gate takes. The target folder is the one exception: CARGO_TARGET_DIR and
+# CARGO_BUILD_TARGET_DIR go, when set, to the build and to cargo metadata alone (not to cargo-mutants), so the program lies where
+# cargo metadata names it; they change the place, not the result. mutants_umgebung allows only an absolute path there.
+# $@ are the arguments for cargo.
+mutants_cargo_ziel() {
+  local mehr=()
+  if [ -n "${CARGO_TARGET_DIR:-}" ]; then mehr+=("CARGO_TARGET_DIR=$CARGO_TARGET_DIR"); fi
+  if [ -n "${CARGO_BUILD_TARGET_DIR:-}" ]; then mehr+=("CARGO_BUILD_TARGET_DIR=$CARGO_BUILD_TARGET_DIR"); fi
+  mutants_cargo_fest ${mehr[@]+"${mehr[@]}"} -- "$@"
+}
+
+# `cargo "$@"` under `env -i` with the fixed list of mutants_cargo. Before `--` come the further assignments NAME=VALUE of the
+# caller (mutants_cargo and mutants_cargo_ziel add their own), after it the arguments for cargo.
+mutants_cargo_fest() {
+  local mehr=()
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    mehr+=("$1")
+    shift
+  done
+  [ "$#" -gt 0 ] && shift
   if [ -n "${TMPDIR+x}" ]; then mehr+=("TMPDIR=$TMPDIR"); fi
   if [ -n "${CARGO_BUILD_JOBS+x}" ]; then mehr+=("CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"); fi
   if [ -n "${WB_TEST_JOBS+x}" ]; then mehr+=("WB_TEST_JOBS=$WB_TEST_JOBS"); fi
-  if [ -n "$MUTANTS_WEITER" ]; then mehr+=("LAUF_TEST_WEITER=$MUTANTS_WEITER"); fi
   env -i PATH="$PATH" HOME="${HOME:-}" RUSTUP_HOME="${RUSTUP_HOME:-}" CARGO_HOME="${CARGO_HOME:-}" RUSTUP_AUTO_INSTALL=0 \
-    LANG=C.UTF-8 LC_ALL=C.UTF-8 ${mehr[@]+"${mehr[@]}"} cargo mutants "$@"
+    LANG=C.UTF-8 LC_ALL=C.UTF-8 ${mehr[@]+"${mehr[@]}"} cargo "$@"
 }
 
 # One run: $1 crate, $2 output folder, $3 mode (run|list), then the arguments for cargo-mutants. Returns its exit code.
@@ -2564,7 +2626,7 @@ print("GEZAEHLT\t%d\t%d" % (n, len(verfehlt)))'
 # pruefbau (output folder $3); $4 and $5 are the starts of the two runs (seconds since 1970). Prints the lines of
 # MUTANTS_NAHT_PY; returns 1 when the results cannot be compared (then nothing counts).
 mutants_naht_gefangen() {
-  cargo metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c "$MUTANTS_NAHT_PY" "$@"
+  mutants_cargo_ziel metadata --no-deps --format-version 1 2>/dev/null | python3 -I -c "$MUTANTS_NAHT_PY" "$@"
 }
 
 # The result of the run of a security crate: $1 crate, $2 output folder, $3 exit code of the run, $4 label, $5 `diff` when
@@ -2691,23 +2753,6 @@ mutants_listen_ort() {
   fi
 }
 
-# Checks every entry of the kind `re` of the lists of the crates $@, in every list (erster, gleichwertig, testhilfe): its
-# pattern must match exactly one mutant of its crate, a pattern anchored by line and column as well as one anchored by the
-# function (`[0-9]+:[0-9]+` in place of line and column). Else a pattern by function leaves out a second mutant of the same
-# kind without a word, and a pattern by line that no longer fits leaves out nothing (decisions of the orchestrator,
-# 10.12.2026). The only exception is a line `# treffer: <n> <reason>` directly above the entry (mutants/README.md): the
-# pattern must then match exactly <n> mutants, so the exception stays fail closed too; mutants_listen_lesen checks its form.
-# Entries of the kind `datei` are not counted. The count uses cargo-mutants itself, so the semantics are its own
-# (`--exclude-re`, a Rust regex searched in `<file>:<line>:<column>: <description>`): the mutants of `cargo mutants --list -p
-# <crate>` without any exclusion of the lists, less those of the same list with the one pattern as `--exclude-re`. Neither
-# a feature nor the diff limits the list; `.cargo/mutants.toml` applies, as in every run, except for a pattern on a file that
-# one of its exclude_globs leaves out (mutants_muster_datei_ausgeschlossen): cargo-mutants lists no mutant of such a file, so
-# that pattern is counted against a second pair of lists, made with `--no-config` (at most once per crate, and only when a
-# pattern needs it); its line says `(counted without .cargo/mutants.toml: excluded file)`. alt: until now every pattern was
-# counted with the file, and a pattern on an excluded file matched 0 mutants and was always red. Prints one line per pattern.
-# Red (1), with file, line, pattern, count and the mutants matched: a pattern that matches another number of mutants than
-# it must. Red as well, fail closed: a list of cargo-mutants that cannot be made, and a list with the pattern that is no part
-# of the list without it. The lists are read and checked by mutants_listen_lesen first.
 # The globs of the exclude_globs of .cargo/mutants.toml, one per line (the form that mutants_listen_lesen allows: one glob per
 # line as `"<glob>",`); nothing without the file. Returns 1 when the file cannot be read.
 mutants_toml_globs() {
@@ -2734,6 +2779,23 @@ mutants_muster_datei_ausgeschlossen() {
   return 1
 }
 
+# Checks every entry of the kind `re` of the lists of the crates $@, in every list (erster, gleichwertig, testhilfe): its
+# pattern must match exactly one mutant of its crate, a pattern anchored by line and column as well as one anchored by the
+# function (`[0-9]+:[0-9]+` in place of line and column). Else a pattern by function leaves out a second mutant of the same
+# kind without a word, and a pattern by line that no longer fits leaves out nothing (decisions of the orchestrator,
+# 10.12.2026). The only exception is a line `# treffer: <n> <reason>` directly above the entry (mutants/README.md): the
+# pattern must then match exactly <n> mutants, so the exception stays fail closed too; mutants_listen_lesen checks its form.
+# Entries of the kind `datei` are not counted. The count uses cargo-mutants itself, so the semantics are its own
+# (`--exclude-re`, a Rust regex searched in `<file>:<line>:<column>: <description>`): the mutants of `cargo mutants --list -p
+# <crate>` without any exclusion of the lists, less those of the same list with the one pattern as `--exclude-re`. Neither
+# a feature nor the diff limits the list; `.cargo/mutants.toml` applies, as in every run, except for a pattern on a file that
+# one of its exclude_globs leaves out (mutants_muster_datei_ausgeschlossen): cargo-mutants lists no mutant of such a file, so
+# that pattern is counted against a second pair of lists, made with `--no-config` (at most once per crate, and only when a
+# pattern needs it); its line says `(counted without .cargo/mutants.toml: excluded file)`. alt: until now every pattern was
+# counted with the file, and a pattern on an excluded file matched 0 mutants and was always red. Prints one line per pattern.
+# Red (1), with file, line, pattern, count and the mutants matched: a pattern that matches another number of mutants than
+# it must. Red as well, fail closed: a list of cargo-mutants that cannot be made, and a list with the pattern that is no part
+# of the list without it. The lists are read and checked by mutants_listen_lesen first.
 mutants_muster_pruefen() {
   local ort tmp crate datei nr zeile rest art muster n soll erwartet rc=0 nc nc_stand nc_arg hinweis ganz_sortiert
   ort="$(mutants_listen_ort)"
@@ -2863,6 +2925,80 @@ gate_mutants_muster() {
   mutants_muster_pruefen ${crates[@]+"${crates[@]}"}
 }
 
+# The globs that `.cargo/mutants.toml` may hold as exclude_globs, whole files that only another platform compiles (mutants/README.md).
+# cargo-mutants applies the file in every run and no count of mutants_muster_pruefen sees what a glob leaves out of its lists, so a
+# new glob changes this line and with it gates.sh: every security crate then runs in full, and the change gets its review.
+# Every line of the toml must equal one entry; a star stands only in `crates/*/src/sys/windows.rs` (mutants_listen_lesen checks
+# the list itself: no `**`, `?` or `[` anywhere, no other star). Words, split at blanks; no entry holds one.
+MUTANTS_GLOBS="crates/*/src/sys/windows.rs crates/plattform/src/sys/einrichten_windows.rs crates/plattform/src/sys/wfp_windows.rs crates/plattform/src/sys/helfer_windows.rs crates/modellweg/src/sys/start_windows.rs crates/plattform/src/bin/../sys/ordner_windows.rs crates/plattform/src/sys/ordner_windows.rs"
+
+# The lines that `.cargo/config.toml` may hold besides comments and empty lines. cargo reads that file, a file `config` of the
+# same name without the ending, and the same two files in every parent folder and in CARGO_HOME in every run of cargo-mutants (the
+# counts, `--list` and the runs): a `[build]`, `[env]`, a `rustc-wrapper`, a `runner` or a `linker` of such a file would change what
+# is built and tested, as RUSTFLAGS would (mutants_cargo removes the variables). So the file holds only the target of the Windows
+# package (a line of its own), and mutants_listen_lesen, mutants_config_ordner and mutants_umgebung look for the others.
+MUTANTS_CONFIG_ZEILEN=('[target.x86_64-pc-windows-msvc]' 'rustflags = ["-C", "link-arg=/DEPENDENTLOADFLAG:0x800"]')
+
+# Red (1) with its path for every file `.cargo/config.toml` or `.cargo/config` in the folder $1 and in each of its parents up to /;
+# $1 is resolved with `cd -P` first, and a folder that cannot be resolved is red (fail closed).
+mutants_config_ordner() {
+  local d f rc=0
+  d="$(cd -P "$1" 2> /dev/null && pwd -P)" || { echo "gates.sh: mutants: the folder $1 cannot be resolved; the cargo config files above it cannot be looked for (fail closed)" >&2; return 1; }
+  while :; do
+    for f in "$d/.cargo/config.toml" "$d/.cargo/config"; do
+      if [ -e "$f" ] || [ -L "$f" ]; then
+        echo "gates.sh: mutants: $f exists; cargo reads it in every run of cargo-mutants and it could change what is built and tested (red)" >&2; rc=1
+      fi
+    done
+    [ "$d" = / ] && break
+    d="$(dirname "$d")"
+  done
+  return "$rc"
+}
+
+# A `mutants::skip` leaves a function out of every run of cargo-mutants and out of every count, so in a security crate it needs an
+# entry that names its place (`gleichwertig skip crates/<crate>/<file>:<line>`, the reason in the comment line above; mutants/README.md).
+# argv: the entries of mutants_listen_lesen, each `crate TAB list file TAB line number TAB place`. Python reads every .rs file below
+# crates/<c>/ of every crate and looks for `mutants`, `::` and `skip` with blanks
+# or line breaks between (the attribute, also within `cfg_attr`, also in a comment: fail closed). Red (1), with the place: a match
+# in a security crate without an entry, an entry whose place carries no match, a file that cannot be read.
+MUTANTS_SKIP_PY='import os, re, sys
+pflicht = os.environ["MUTANTS_PFLICHT_LISTE"].split()
+eintraege = [e.split("\t") for e in sys.argv[1:]]
+crates = sorted(c for c in os.listdir("crates") if os.path.isdir(os.path.join("crates", c)))
+treffer = set()
+rot = False
+for crate in crates:
+    for ordner, unter, dateien in os.walk(os.path.join("crates", crate)):
+        unter[:] = sorted(u for u in unter if u != "target")
+        for name in sorted(dateien):
+            if not name.endswith(".rs"):
+                continue
+            pfad = os.path.join(ordner, name)
+            try:
+                text = open(pfad, encoding="utf-8").read()
+            except (OSError, UnicodeDecodeError) as fehler:
+                print("gates.sh: mutants: %s cannot be read (%s); its mutants::skip cannot be looked for (fail closed)" % (pfad, type(fehler).__name__), file=sys.stderr)
+                rot = True
+                continue
+            for m in re.finditer(r"mutants\s*::\s*skip", text):
+                treffer.add("%s:%d" % (pfad, text.count("\n", 0, m.start()) + 1))
+genannt = set(e[3] for e in eintraege)
+for ort in sorted(treffer):
+    crate = ort.split("/")[1]
+    if crate in pflicht and ort not in genannt:
+        print("gates.sh: mutants: %s: mutants::skip in the security crate %s has no entry `gleichwertig skip %s` in mutants/%s.liste (red)" % (ort, crate, ort, crate), file=sys.stderr)
+        rot = True
+for crate, liste, nr, ort in eintraege:
+    if ort not in treffer:
+        print("gates.sh: mutants: %s:%s: the entry skip names %s, which carries no mutants::skip (red)" % (liste, nr, ort), file=sys.stderr)
+        rot = True
+sys.exit(1 if rot else 0)
+'
+mutants_skip_pruefen() {
+  MUTANTS_PFLICHT_LISTE="$MUTANTS_PFLICHT" python3 -I -c "$MUTANTS_SKIP_PY" "$@"
+}
+
 # Reads every mutants/<crate>.liste into the array ausschluss of the caller (its scope, extended by name), four elements per
 # entry: crate, list, option, pattern; mutants_ausschluesse takes the entries of one crate from it. One entry per line, `<list> <kind> <pattern>`; `#` starts a comment line, empty lines are
 # skipped (mutants/README.md). Red (1), with file and line: a file whose name is no crate folder below crates/, an unknown
@@ -2876,10 +3012,35 @@ gate_mutants_muster() {
 # the line `exclude_globs = [`, lines of one glob each as `"<glob>",` in double quotes without a backslash, and the line `]`;
 # every other line is red. A pattern on the names belongs in mutants/<crate>.liste, where the gate counts it. A file that cannot
 # be read is red too (fail closed). The exclude_globs stay: whole files that only another platform compiles (mutants/README.md).
+# Red as well, with the line: a glob of the toml that is not one entry of MUTANTS_GLOBS, and an entry of MUTANTS_GLOBS with `**`,
+# `?` or `[` or with a star outside `crates/*/src/sys/windows.rs`. alt: until 13.12.2026 every line `"<glob>",` was allowed.
+# Red as well, with the line: an entry of the kind `skip` outside the list gleichwertig or without a comment line directly above
+# it, and what mutants_skip_pruefen finds (a `mutants::skip` of a security crate without an entry, an entry without its place).
+# Red as well, with the line: a line of `.cargo/config.toml` that is neither a comment, an empty line nor one of MUTANTS_CONFIG_ZEILEN,
+# a file `.cargo/config`, and a `.cargo/config.toml` that cannot be read (mutants_umgebung looks for the other config files).
 mutants_listen_lesen() {
   local datei crate nr zeile wahl rest art muster opt rc=0 ort zahl grund ausnahme toml_zeilen toml_rc toml_treffer
+  local ohne_debug=() globliste=() g g_fehl g_nr g_glob g_ok toml_globs skip_e=() vor vor_neu cfg_zeilen cfg_rc cfg_z cfg_ok
   ort="$(mutants_listen_ort)"
   [ "$ort" = mutants ] || echo "gates.sh: mutants: lists from WB_MUTANTS_LISTEN=$ort (test seam, WB_TESTUMGEBUNG=1)"
+  IFS=' ' read -r -a globliste <<< "$MUTANTS_GLOBS"
+  for g in ${globliste[@]+"${globliste[@]}"}; do
+    g_fehl=0
+    case "$g" in
+      *'**'* | *'?'* | *'['*) g_fehl=1 ;;
+      *'*'*) [ "$g" = 'crates/*/src/sys/windows.rs' ] || g_fehl=1 ;;
+    esac
+    if [ "$g_fehl" -eq 1 ]; then
+      echo "gates.sh: mutants: MUTANTS_GLOBS of gates.sh holds the glob \"$g\"; a star may stand only in crates/*/src/sys/windows.rs, and \`**\`, \`?\` and \`[\` nowhere (red)" >&2; rc=1
+    fi
+  done
+  # Every crate of MUTANTS_OHNE_DEBUG needs its measurement in mutants/README.md: a line `- <crate>: caught <n> <md5>, missed <n>, unviable <n> <md5>`.
+  IFS=' ' read -r -a ohne_debug <<< "$MUTANTS_OHNE_DEBUG"
+  for g in ${ohne_debug[@]+"${ohne_debug[@]}"}; do
+    if ! grep -q -E "^- $g: .*caught [0-9]+ [0-9a-f]{32}.*missed [0-9]+.*unviable [0-9]+ [0-9a-f]{32}" mutants/README.md 2> /dev/null; then
+      echo "gates.sh: mutants: the crate $g stands in MUTANTS_OHNE_DEBUG without its measurement in mutants/README.md (a line \`- $g: caught <n> <md5>, missed <n>, unviable <n> <md5>\`, md5 of the sorted lists, equal with and without debug info) (red)" >&2; rc=1
+    fi
+  done
   if [ -e .cargo/mutants.toml ]; then
     toml_zeilen="$(grep -n -v -E '^[[:space:]]*(#|$)' .cargo/mutants.toml)"; toml_rc=$?
     if [ "$toml_rc" -gt 1 ]; then
@@ -2891,6 +3052,38 @@ mutants_listen_lesen() {
         printf '%s\n' "$toml_treffer" | sed 's/^/gates.sh: mutants:   .cargo\/mutants.toml:/' >&2
         rc=1
       fi
+      toml_globs="$(printf '%s\n' "$toml_zeilen" | sed -n 's/^\([0-9][0-9]*\):[[:space:]]*"\([^"\\]*\)",$/\1 \2/p')"
+      while read -r g_nr g_glob; do
+        [ -n "$g_nr" ] || continue
+        g_ok=0
+        for g in ${globliste[@]+"${globliste[@]}"}; do
+          [ "$g" = "$g_glob" ] && g_ok=1
+        done
+        if [ "$g_ok" -eq 0 ]; then
+          echo "gates.sh: mutants: .cargo/mutants.toml:$g_nr: the glob \"$g_glob\" is not one of MUTANTS_GLOBS of gates.sh; a new glob changes gates.sh and gets its review (mutants/README.md)" >&2; rc=1
+        fi
+      done <<< "$toml_globs"
+    fi
+  fi
+  # .cargo/config.toml: cargo reads it in every run (MUTANTS_CONFIG_ZEILEN); a file `config` of the older name is red as it is.
+  if [ -e .cargo/config ] || [ -L .cargo/config ]; then
+    echo "gates.sh: mutants: .cargo/config exists (the older name of config.toml); cargo reads it in every run of cargo-mutants (red)" >&2; rc=1
+  fi
+  if [ -e .cargo/config.toml ]; then
+    cfg_zeilen="$(grep -n -v -E '^[[:space:]]*(#|$)' .cargo/config.toml)"; cfg_rc=$?
+    if [ "$cfg_rc" -gt 1 ]; then
+      echo "gates.sh: mutants: .cargo/config.toml cannot be read; what cargo would read from it cannot be checked (fail closed)" >&2; rc=1
+    else
+      while IFS= read -r cfg_z; do
+        [ -n "$cfg_z" ] || continue
+        cfg_ok=0
+        for g in "${MUTANTS_CONFIG_ZEILEN[@]}"; do
+          [ "${cfg_z#*:}" = "$g" ] && cfg_ok=1
+        done
+        if [ "$cfg_ok" -eq 0 ]; then
+          echo "gates.sh: mutants: .cargo/config.toml:${cfg_z%%:*}: a line that is neither a comment nor one of MUTANTS_CONFIG_ZEILEN of gates.sh; cargo reads the file in every run of cargo-mutants (red)" >&2; rc=1
+        fi
+      done <<< "$cfg_zeilen"
     fi
   fi
   for datei in "$ort"/*.liste; do
@@ -2903,8 +3096,10 @@ mutants_listen_lesen() {
     fi
     nr=0
     ausnahme=""
+    vor=""; vor_neu=""
     while IFS= read -r zeile || [ -n "$zeile" ]; do
       nr=$((nr + 1))
+      vor="$vor_neu"; vor_neu="$zeile"
       case "$zeile" in *$'\r'*) echo "gates.sh: mutants: $datei:$nr: carriage return" >&2; rc=1; ausnahme=""; continue ;; esac
       wahl="${zeile%% *}"; rest="${zeile#* }"; art="${rest%% *}"; muster="${rest#* }"
       # The line treffer stands directly above an entry of the kind `re`.
@@ -2931,10 +3126,24 @@ mutants_listen_lesen() {
         crates/"$crate"/* | '^crates/'"$crate"/*) ;;
         *) echo "gates.sh: mutants: $datei:$nr: the pattern does not start with crates/$crate/" >&2; rc=1; continue ;;
       esac
+      if [ "$art" = skip ]; then
+        # An entry that names the place of a `mutants::skip` (mutants_skip_pruefen): no exclusion of cargo-mutants, so it never
+        # reaches the array ausschluss. The place is `crates/<crate>/<file>:<line>` (the check of its form is the comparison with
+        # the places found), the list is gleichwertig, and a comment line with the reason stands directly above.
+        if [ "$wahl" != gleichwertig ]; then
+          echo "gates.sh: mutants: $datei:$nr: the kind skip belongs in the list gleichwertig" >&2; rc=1; continue
+        fi
+        case "$vor" in
+          '#'*[![:space:]#]*) ;;
+          *) echo "gates.sh: mutants: $datei:$nr: the entry skip has no reason: a comment line must stand directly above it" >&2; rc=1 ;;
+        esac
+        skip_e+=("$crate"$'\t'"$datei"$'\t'"$nr"$'\t'"$muster")
+        continue
+      fi
       case "$art" in
         re) opt=--exclude-re ;;
         datei) opt=--exclude ;;
-        *) echo "gates.sh: mutants: $datei:$nr: unknown kind '$art' (re, datei)" >&2; rc=1; continue ;;
+        *) echo "gates.sh: mutants: $datei:$nr: unknown kind '$art' (re, datei, skip)" >&2; rc=1; continue ;;
       esac
       case "$wahl" in
         erster | gleichwertig | testhilfe) ausschluss+=("$crate" "$wahl" "$opt" "$muster") ;;
@@ -2945,6 +3154,7 @@ mutants_listen_lesen() {
       echo "gates.sh: mutants: $datei:$ausnahme: the line treffer does not stand directly above an entry of the kind re" >&2; rc=1
     fi
   done
+  mutants_skip_pruefen ${skip_e[@]+"${skip_e[@]}"} || rc=1
   return "$rc"
 }
 
@@ -3111,7 +3321,7 @@ gate_mutants() {
     weiter=""
     case "$crate" in lauf) naht_extra=(--test-package lauf --test-package einschluss) ;; esac
     if [ "$crate" = lauf ] && [ "$mode" != list ]; then
-      if ! cargo build --locked -p einschluss --bin einschluss-weiter; then
+      if ! mutants_cargo_ziel build --locked -p einschluss --bin einschluss-weiter; then
         mutants_pflicht_result "$crate" "target/mutants/$crate" "$code_erst" "" "${DARGS[0]:+diff}" || mutants_keep "$?"
         echo "gates.sh: mutants: security crate lauf with the feature pruefbau red: cargo build of einschluss-weiter failed" >&2
         mutants_keep 1
@@ -3120,7 +3330,7 @@ gate_mutants() {
       # The target folder as cargo itself takes it (`cargo metadata`, target_directory): CARGO_TARGET_DIR,
       # CARGO_BUILD_TARGET_DIR or build.target-dir of a config file, else target/. Not read from one variable only: the
       # program would be looked for in target/ while cargo built it elsewhere (an old program there would be tested).
-      weiter="$(cargo metadata --no-deps --format-version 1 2> /dev/null | python3 -I -c "import json, sys; print(json.load(sys.stdin)[\"target_directory\"])")" || weiter=""
+      weiter="$(mutants_cargo_ziel metadata --no-deps --format-version 1 2> /dev/null | python3 -I -c "import json, sys; print(json.load(sys.stdin)[\"target_directory\"])")" || weiter=""
       case "$weiter" in
         /*) weiter="$weiter/debug/einschluss-weiter" ;;
         *) weiter="the target folder (cargo metadata names none)/debug/einschluss-weiter" ;;

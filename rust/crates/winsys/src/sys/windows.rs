@@ -484,7 +484,9 @@ pub(crate) fn eigen_anlegen(pfad: &Path, art: Art) -> Result<File, Fehler> {
 /// its data, a folder with `FILE_TRAVERSE` ([`haltend`]); so the sharing counts for both. The volume comes before "not
 /// redirected": a drive letter that the logon session moved to another volume makes every path redirected, and only
 /// [`Fehler::Volume`] names that case (decision of the orchestrator, 02.12.2026, condition 2). alt: "not redirected" first. Both
-/// refusals come before any byte is read.
+/// refusals come before any byte is read. A holder that writes without sharing keeps the open out for every token; a holder that
+/// only reads without sharing does not keep out a token with the backup right enabled, which opens with backup semantics
+/// (measured in the VM on 13.12.2026; such a token reads every file anyway, decision of the orchestrator, 13.12.2026).
 fn verwaltet_mit(
     pfad: &Path,
     art: Art,
@@ -496,7 +498,8 @@ fn verwaltet_mit(
 }
 
 /// The way of [`verwaltet_mit`] without its judgement of owner and list: form, no reparse point followed and the entry none,
-/// art, volume of the folder of Windows, not redirected.
+/// art, volume of the folder of Windows, not redirected. The handle shares reading only; the sharing of a holder counts as in
+/// [`verwaltet_mit`] (a reading holder does not keep out a token with the backup right enabled).
 pub(crate) fn ungefolgt_oeffnen(pfad: &Path, art: Art) -> Result<File, Fehler> {
     pfad::form(pfad)?;
     let lesen = if art == Art::Datei {
@@ -2465,6 +2468,10 @@ struct Pruefer {
     _verwalter: Verwalter,
     _sids: (Vec<u32>, Vec<u32>),
     token: OwnedHandle,
+    /// The app container SID and the capability, for the denials that step 6d reads itself
+    /// ([`freigabe::verbot_fuer_container`]).
+    container: Sid,
+    faehigkeit: Sid,
 }
 
 impl Pruefer {
@@ -2532,6 +2539,8 @@ impl Pruefer {
             _verwalter: verwalter,
             _sids: (c, k),
             token,
+            container: sid.clone(),
+            faehigkeit: faehigkeit.clone(),
         })
     }
 
@@ -2659,12 +2668,21 @@ fn container_darf(pruefer: &Pruefer, griff: &File, s: &freigabe::Schritt) -> Res
     beschreibung_darf(pruefer, beschreibung_ganz(griff)?, s)
 }
 
-/// As [`container_darf`], on the descriptor `sd` of the folder (self-relative, aligned).
+/// As [`container_darf`], on the descriptor `sd` of the folder (self-relative, aligned). A denying entry for the container
+/// in the list of the folder ([`freigabe::verbot_fuer_container`]) refuses it before the access check, whatever that check
+/// grants (decision of the orchestrator, 13.12.2026); a new file and a new folder take their denials from that list.
 fn beschreibung_darf(
     pruefer: &Pruefer,
     sd: Vec<u32>,
     s: &freigabe::Schritt,
 ) -> Result<bool, Fehler> {
+    let bytes: Vec<u8> = sd.iter().flat_map(|w| w.to_ne_bytes()).collect();
+    let verbot = liste::beschreibung_lesen(&bytes)?.liste.is_some_and(|l| {
+        freigabe::verbot_fuer_container(&l, &pruefer.container, &pruefer.faehigkeit)
+    });
+    if verbot {
+        return Ok(false);
+    }
     let mut beschreibungen = Vec::with_capacity(3);
     if s.kinder_pruefen() {
         beschreibungen.push(pruefer.kind(&sd, true)?);
@@ -3647,8 +3665,8 @@ pub(crate) fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(
     umbenennen_mit(ordner, alt, neu, RENAME_POSIX)
 }
 
-/// [`eigen_umbenennen`] with the flags `flags` of `FILE_RENAME_INFORMATION_EX`; the tests call it with `REPLACE_IF_EXISTS` as the
-/// counter probe. The new name is relative to the handle of the held folder (`NtSetInformationFile` with
+/// [`eigen_umbenennen`] with the flags `flags` of `FILE_RENAME_INFORMATION_EX`: opens and checks the old folder, then
+/// [`umbenennen_griff`]. The new name is relative to the handle of the held folder (`NtSetInformationFile` with
 /// `FileRenameInformationEx` and `RootDirectory`), never a path: `SetFileInformationByHandle` makes a full path of a name before it
 /// calls the system and then refuses the root handle with it (`ERROR_INVALID_PARAMETER`, measured in the VM), and a full path
 /// would pass the folders above the held one again.
@@ -3658,8 +3676,6 @@ pub(crate) fn eigen_umbenennen(ordner: &File, alt: &Path, neu: &str) -> Result<(
 /// [`Fehler::Form`] for a name the buffer cannot carry; [`Fehler::Besteht`] when the new name exists
 /// (`STATUS_OBJECT_NAME_COLLISION`); [`Fehler::Os`] with the `NTSTATUS` of any other refusal.
 fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<(), Fehler> {
-    use windows_sys::Wdk::Storage::FileSystem::{FileRenameInformationEx, NtSetInformationFile};
-    use windows_sys::Win32::Foundation::STATUS_OBJECT_NAME_COLLISION;
     let quelle = OpenOptions::new()
         .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
@@ -3675,6 +3691,19 @@ fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<()
         Some((eltern, _)) if gleich_ordinal(eltern, &oben) => {}
         _ => return Err(Fehler::Umgelenkt),
     }
+    umbenennen_griff(ordner, &quelle, neu, flags)
+}
+
+/// The call of [`umbenennen_mit`] on the open handle `quelle` (opened with `DELETE`), with no check of its own: `quelle` gets the
+/// name `neu` relative to the handle of the held folder `ordner`, with the flags `flags` of `FILE_RENAME_INFORMATION_EX`. The
+/// tests call it with a file as `quelle` for the counter probe with `REPLACE_IF_EXISTS`, since a folder never replaces a file.
+///
+/// # Errors
+/// [`Fehler::Form`] for a name the buffer cannot carry; [`Fehler::Besteht`] when the new name exists
+/// (`STATUS_OBJECT_NAME_COLLISION`); [`Fehler::Os`] with the `NTSTATUS` of any other refusal.
+fn umbenennen_griff(ordner: &File, quelle: &File, neu: &str, flags: u32) -> Result<(), Fehler> {
+    use windows_sys::Wdk::Storage::FileSystem::{FileRenameInformationEx, NtSetInformationFile};
+    use windows_sys::Win32::Foundation::STATUS_OBJECT_NAME_COLLISION;
     let name: Vec<u16> = neu.encode_utf16().collect();
     let laenge = name.len().checked_mul(2).ok_or(Fehler::Form)?;
     // `FILE_RENAME_INFORMATION_EX` (64 bit), built as `nt_info_setzen` of the service builds it: the flags (`u32`) at 0, the root
@@ -3706,13 +3735,13 @@ fn umbenennen_mit(ordner: &File, alt: &Path, neu: &str, flags: u32) -> Result<()
         return Err(Fehler::Form);
     }
     let mut status = IO_STATUS_BLOCK::default();
-    // SAFETY: `quelle` is a valid synchronous handle opened with `DELETE`; `puffer` holds at least `groesse` bytes (checked above),
+    // SAFETY: `quelle` is a valid synchronous handle opened with `DELETE` (the contract of this function); `puffer` holds at least `groesse` bytes (checked above),
     // is aligned to 8 and holds a `FILE_RENAME_INFORMATION_EX` of 64 bit with the flags `flags`, the valid handle of the held folder
     // `ordner` as the root and the name of `laenge` bytes within the buffer; `puffer`, `status` and both handles live for the call.
     // The system only reads the buffer and writes only the status block.
     let rc = unsafe {
         NtSetInformationFile(
-            roh(&quelle),
+            roh(quelle),
             &raw mut status,
             puffer.as_ptr().cast(),
             groesse,
@@ -3766,6 +3795,19 @@ mod tests {
             .status()
             .expect("icacls");
         assert!(st.success(), "icacls {args:?}");
+    }
+
+    /// Whether the backup right (`SeBackupPrivilege`) is enabled in the token of this process, as `whoami /priv` reports it (the
+    /// state in English, as in the VM; any other answer counts as not enabled).
+    fn sicherungsrecht_aktiv() -> bool {
+        let aus = Command::new("whoami")
+            .args(["/priv", "/fo", "csv", "/nh"])
+            .output()
+            .expect("whoami");
+        String::from_utf8_lossy(&aus.stdout).lines().any(|z| {
+            let felder: Vec<&str> = z.split(',').map(|f| f.trim().trim_matches('"')).collect();
+            felder.first() == Some(&"SeBackupPrivilege") && felder.last() == Some(&"Enabled")
+        })
     }
 
     fn junction(link: &Path, ziel: &Path) {
@@ -3940,6 +3982,7 @@ mod tests {
     /// reading only. Counter probes: a relative path (`Form`), a missing entry (`Fehlt`), a junction as the entry and on the way
     /// (`Umgelenkt`), the other art (`Art`), a file held without sharing (`Os` 32).
     #[test]
+    #[allow(clippy::print_stderr)]
     fn ungefolgt_oeffnen_und_deskriptor_mit_gegenproben() {
         let o = ordner();
         let eigen = eigene_sid().expect("own SID");
@@ -3997,16 +4040,37 @@ mod tests {
             ungefolgt_oeffnen(&link.join("vorlage.txt"), Art::Datei).err(),
             Some(Fehler::Umgelenkt)
         );
-        let gesperrt = OpenOptions::new()
+        // a holder that writes without sharing keeps out the open, for a standard account as for an elevated one with the
+        // backup right (measured in the VM on 13.12.2026): what `verwaltet_oeffnen` relies on
+        let halter_schreibt = OpenOptions::new()
             .read(true)
+            .write(true)
             .share_mode(0)
             .open(&datei)
-            .expect("exclusive");
+            .expect("exclusive writer");
         assert_eq!(
             ungefolgt_oeffnen(&datei, Art::Datei).err(),
             Some(Fehler::Os(32))
         );
-        drop(gesperrt);
+        drop(halter_schreibt);
+        // a holder that only reads without sharing keeps out a standard account; a token with the backup right enabled passes
+        // it with backup semantics (measured in the VM on 13.12.2026; such a token reads every file anyway)
+        let halter_liest = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&datei)
+            .expect("exclusive reader");
+        let r = ungefolgt_oeffnen(&datei, Art::Datei).err();
+        let sicherung = sicherungsrecht_aktiv();
+        eprintln!(
+            "ungefolgt_oeffnen: GEMESSEN lesender Halter, sicherungsrecht_aktiv={sicherung}: {r:?}"
+        );
+        if sicherung {
+            assert_eq!(r, None, "a reading holder, backup right enabled");
+        } else {
+            assert_eq!(r, Some(Fehler::Os(32)), "a reading holder, no backup right");
+        }
+        drop(halter_liest);
 
         std::fs::remove_dir(&link).expect("junction");
         std::fs::remove_file(&datei).expect("file");
@@ -5497,6 +5561,7 @@ mod tests {
     /// Further: RX without inheritance, or for files only, is not enough for a program folder; `(RA,S)` is enough for a parent
     /// and not for a program folder.
     #[test]
+    #[allow(clippy::print_stderr)]
     fn programmordner_pruefung_mit_gegenproben() {
         let o = ordner();
         let p = o.join("programm");
@@ -5544,29 +5609,45 @@ mod tests {
         assert_eq!(sechs_d(&programm), Ok(()));
         assert_eq!(sechs_d(&eltern), Ok(()));
 
-        // C: a denial for ALL APPLICATION PACKAGES, the container SID or the capability beside the allowing entry
-        for verboten in [
-            ac.to_owned(),
-            format!("*{}", sid.text()),
-            format!("*{}", k.text()),
+        // C: a denial for ALL APPLICATION PACKAGES, the container SID or the capability beside an allowing entry of ANOTHER SID.
+        // `icacls /deny` also takes the denied rights out of an explicit grant of the same SID (in the VM on 13.12.2026 the
+        // grant of ALL APPLICATION PACKAGES lost X and stayed without it after `/remove:d`), so a denial beside a grant of its
+        // own SID would refuse without the denial itself counting. Each case writes the list it judges.
+        icacls(&p, &["/remove:g", ac]);
+        let container = format!("*{}", sid.text());
+        let faehigkeit = format!("*{}", k.text());
+        for (erlaubt, verboten) in [
+            (container.as_str(), ac),
+            (ac, container.as_str()),
+            (ac, faehigkeit.as_str()),
         ] {
+            icacls(&p, &["/grant", &format!("{erlaubt}:(OI)(CI)(RX)")]);
+            assert!(darf(&programm), "allowed by {erlaubt}");
             icacls(&p, &["/deny", &format!("{verboten}:(OI)(CI)(X)")]);
-            assert!(!darf(&programm), "C: {verboten}");
+            let r = darf(&programm);
+            eprintln!(
+                "programmordner: GEMESSEN C erlaubt={erlaubt} verboten={verboten} darf={r} liste={}",
+                liste_text(&p)
+            );
+            assert!(!r, "C: {verboten} beside {erlaubt}");
             assert_eq!(
                 sechs_d(&programm),
                 Err(Fehler::NichtFreigegeben),
-                "C: {verboten}"
+                "C: {verboten} beside {erlaubt}"
             );
-            icacls(&p, &["/remove:d", &verboten]);
+            icacls(&p, &["/remove:d", verboten]);
             assert!(darf(&programm), "without the denial: {verboten}");
+            icacls(&p, &["/remove:g", erlaubt]);
         }
-        icacls(&p, &["/remove:g", ac]);
         assert!(!darf(&programm));
 
-        // A: ALL RESTRICTED APPLICATION PACKAGES, RX with inheritance
+        // ALL RESTRICTED APPLICATION PACKAGES alone, RX with inheritance: the access check (AuthZ) refuses it for a normal app
+        // container, while the system itself grants reading through it (measured in the VM on 13.12.2026 with a real app
+        // container process). The check is stricter than the system here, which fails closed; no step of the product relies on
+        // such an entry alone (the package writes it together with `AC`)
         icacls(&p, &["/grant", &format!("{lpac}:(OI)(CI)(RX)")]);
-        assert!(darf(&programm));
-        assert_eq!(sechs_d(&programm), Ok(()));
+        assert!(!darf(&programm));
+        assert_eq!(sechs_d(&programm), Err(Fehler::NichtFreigegeben));
         icacls(&p, &["/remove:g", lpac]);
 
         // RX on the folder alone: enough for a parent, not for a program folder
@@ -5632,7 +5713,10 @@ mod tests {
     ///   the same list without the entries of `AC` and `S-1-15-2-2` does not.
     /// - The product folder and its `bin` as the package writes them today (without `AC`) do not pass; with the entries of the
     ///   new package (`(A;OICI;0x1200a9;;;AC)` and `(A;OICI;0x1200a9;;;S-1-15-2-2)`, in `bin` inherited) they pass as program
-    ///   folder and as parent. Either entry alone is enough.
+    ///   folder and as parent. The entry of `AC` alone is enough. The entry of `S-1-15-2-2` alone is not for the access check
+    ///   (`AuthZ`), while the system itself grants a normal app container reading through it (measured in the VM on 13.12.2026
+    ///   with a real app container process): the check is stricter than the system there and fails closed. No step of the product
+    ///   relies on that entry alone; the package writes both.
     #[test]
     fn gemessene_listen_der_installation() {
         const TI: &str = "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464";
@@ -5673,7 +5757,7 @@ mod tests {
         }
         let ac = "(A;OICI;0x1200a9;;;AC)";
         let arap = "(A;OICI;0x1200a9;;;S-1-15-2-2)";
-        for zusatz in [format!("{ac}{arap}"), ac.to_owned(), arap.to_owned()] {
+        for zusatz in [format!("{ac}{arap}"), ac.to_owned()] {
             let produkt_neu = format!("{produkt}{zusatz}");
             let bin_neu = format!("{bin}{}", zusatz.replace("OICI;", "OICIID;"));
             assert!(darf(&produkt_neu, &eltern), "product folder with {zusatz}");
@@ -5683,6 +5767,41 @@ mod tests {
             );
             assert!(darf(&bin_neu, &programm), "bin with {zusatz}");
         }
+        // a denial for the container beside a grant: refused before the access check, the list of the Windows VM of 13.12.2026
+        // (`(D;OICI;WP;;;AC)` beside the grant of the container SID) among them; the access check alone granted it. Counter
+        // probe: the same denial for another user denies nothing the container needs here.
+        let eigen = format!("(A;OICI;0x1200a9;;;{})", sid.text());
+        for verbot in [
+            "(D;OICI;WP;;;AC)".to_owned(),
+            "(D;OICI;WP;;;S-1-15-2-2)".to_owned(),
+            format!("(D;OICI;WP;;;{})", sid.text()),
+            format!("(D;OICI;WP;;;{})", k.text()),
+            "(D;OICIIO;WP;;;AC)".to_owned(),
+        ] {
+            for erlaubt in [eigen.as_str(), ac] {
+                let text =
+                    format!("O:BAG:SYD:P{verbot}{erlaubt}(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
+                assert!(!darf(&text, &eltern), "{text}");
+                assert!(!darf(&text, &programm), "{text}");
+            }
+        }
+        for erlaubt in [eigen.as_str(), ac] {
+            let text = format!(
+                "O:BAG:SYD:P(D;OICI;WP;;;S-1-5-21-1-2-3-1234){erlaubt}(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)"
+            );
+            assert!(darf(&text, &eltern), "{text}");
+            let ohne = format!("O:BAG:SYD:P{erlaubt}(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
+            assert!(darf(&ohne, &programm), "{ohne}");
+        }
+        // `S-1-15-2-2` alone: refused by the check (stricter than the system, see above)
+        let produkt_arap = format!("{produkt}{arap}");
+        let bin_arap = format!("{bin}{}", arap.replace("OICI;", "OICIID;"));
+        assert!(!darf(&produkt_arap, &eltern), "product folder with {arap}");
+        assert!(
+            !darf(&produkt_arap, &programm),
+            "product folder with {arap}"
+        );
+        assert!(!darf(&bin_arap, &programm), "bin with {arap}");
     }
 
     /// The entries of `s` on `l` that are not inherited.
@@ -8275,11 +8394,28 @@ mod tests_umbenennen {
         }
         assert_eq!(std::fs::read(basis.join("datei")).expect("file"), b"datei");
         assert!(voll.join("x").is_file());
-        // the counter probe: with REPLACE_IF_EXISTS the file at the target goes
-        let r = umbenennen_mit(&griff, &alt, "datei", RENAME_POSIX | ERSETZEN);
+        // the counter probe on the same call with a valid source: a file replaces the file at the target with
+        // REPLACE_IF_EXISTS and only with it, so the flags decide. A folder never replaces a file (the folder `s-2` onto `datei`
+        // gave 0xC0000003 in the VM on 13.12.2026), so the source is a file of the held folder.
+        let quelle_pfad = basis.join("quelle");
+        std::fs::write(&quelle_pfad, b"quelle").expect("source file");
+        let quelle = OpenOptions::new()
+            .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | SYNCHRONIZE | DELETE)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(&quelle_pfad)
+            .expect("source handle");
+        let ohne = umbenennen_griff(&griff, &quelle, "datei", RENAME_POSIX);
+        eprintln!("winsys: GEMESSEN gegenprobe ohne ersetzen {ohne:?}");
+        assert_eq!(ohne, Err(Fehler::Besteht));
+        assert_eq!(std::fs::read(basis.join("datei")).expect("file"), b"datei");
+        let r = umbenennen_griff(&griff, &quelle, "datei", RENAME_POSIX | ERSETZEN);
         eprintln!("winsys: GEMESSEN gegenprobe ersetzen {r:?}");
         assert_eq!(r, Ok(()));
-        assert!(basis.join(r"datei\gespraech.json").is_file());
+        drop(quelle);
+        assert_eq!(std::fs::read(basis.join("datei")).expect("file"), b"quelle");
+        assert!(!quelle_pfad.exists());
+        assert!(alt.join("gespraech.json").is_file());
         let _ = std::fs::remove_dir(basis.join("j"));
         drop(griff);
         let _ = std::fs::remove_dir_all(&basis);
@@ -8302,7 +8438,12 @@ mod tests_umbenennen {
         std::fs::create_dir(&offen).expect("folder with inherited list");
         let r = eigen_umbenennen(&griff, &offen, "s-9");
         assert!(matches!(r, Err(Fehler::Offen | Fehler::Fremd)), "{r:?}");
-        assert_eq!(eigen_umbenennen(&griff, &alt, r"x\s-9"), Err(Fehler::Form));
+        // a name with two segments: the check of one segment is in the public `crate::eigen_umbenennen` (`pfad::glied_gut`),
+        // before this layer; called here without it the system answered with 0xC000003A (in the VM on 13.12.2026)
+        assert_eq!(
+            crate::eigen_umbenennen(&griff, &alt, r"x\s-9"),
+            Err(Fehler::Form)
+        );
         let fremd = woanders.join("s-5");
         drop(eigen_anlegen(&fremd, Art::Ordner).expect("own folder elsewhere"));
         assert_eq!(

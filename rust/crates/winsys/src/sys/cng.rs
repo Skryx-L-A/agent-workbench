@@ -3,6 +3,10 @@
 //! SHA-256 digest. The certificate itself is pure DER ([`crate::ca`]). Windows only; together with `windows.rs`,
 //! `beschreibung.rs`, `umgebung.rs` and `ladeconfig.rs` the only place of the crate with `unsafe`. Seven `unsafe` blocks, each
 //! with a `SAFETY` comment that names the check of the status and the length of every buffer.
+//!
+//! The sha256 of a stream ([`sha256_strom`], decision of the orchestrator, 13.12.2026: the program of `opencode` before each
+//! start): a hash object of CNG on the pseudo handle of SHA-256, fed piece by piece from a buffer of its own. Four more `unsafe`
+//! blocks with their `SAFETY` comments.
 
 use std::ptr;
 
@@ -11,6 +15,10 @@ use windows_sys::Win32::Security::Cryptography::{
     BCRYPT_ECDSA_PRIVATE_P256_MAGIC, BCRYPT_KEY_HANDLE, BCryptCloseAlgorithmProvider,
     BCryptDestroyKey, BCryptExportKey, BCryptFinalizeKeyPair, BCryptGenerateKeyPair,
     BCryptOpenAlgorithmProvider, BCryptSignHash,
+};
+use windows_sys::Win32::Security::Cryptography::{
+    BCRYPT_HASH_HANDLE, BCRYPT_SHA256_ALG_HANDLE, BCryptCreateHash, BCryptDestroyHash,
+    BCryptFinishHash, BCryptHashData,
 };
 
 use crate::Fehler;
@@ -153,4 +161,90 @@ pub(crate) fn wegwerf_ca(teile: &Teile<'_>) -> Result<WegwerfCa, Fehler> {
     let ca = bauen(teile, &punkt, &geheim, |d| paar.signieren(d));
     super::nullen(&mut geheim);
     ca
+}
+
+/// The size of a piece that [`sha256_strom`] reads and hands to CNG at once.
+const STUECK: usize = 1 << 20;
+
+/// A hash object of SHA-256 of CNG. Dropping it destroys the object.
+struct Sha256 {
+    griff: BCRYPT_HASH_HANDLE,
+}
+
+impl Drop for Sha256 {
+    fn drop(&mut self) {
+        if !self.griff.is_null() {
+            // SAFETY: `griff` is the hash object that `BCryptCreateHash` gave this value and nobody else holds; it is destroyed
+            // once, here. The status is ignored: nothing is left to do with an object that cannot be destroyed.
+            let _ = unsafe { BCryptDestroyHash(self.griff) };
+        }
+    }
+}
+
+impl Sha256 {
+    /// A new hash object on the pseudo handle `BCRYPT_SHA256_ALG_HANDLE` (Windows 10 and later), its memory kept by CNG.
+    fn neu() -> Result<Self, Fehler> {
+        let mut h = Sha256 {
+            griff: ptr::null_mut(),
+        };
+        // SAFETY: `h.griff` is a valid place for one handle; the algorithm is the pseudo handle of SHA-256 of windows-sys, which
+        // needs no open provider; no buffer for the object (null, length 0: CNG keeps its memory), no secret (null, length 0),
+        // flags 0. The status is checked below before the handle is used; on an error the handle stays null and `Drop` does
+        // not destroy it.
+        let st = unsafe {
+            BCryptCreateHash(
+                BCRYPT_SHA256_ALG_HANDLE,
+                &raw mut h.griff,
+                ptr::null_mut(),
+                0,
+                ptr::null(),
+                0,
+                0,
+            )
+        };
+        status(st)?;
+        Ok(h)
+    }
+
+    /// Hashes the bytes of `stueck`, at most [`STUECK`] long.
+    fn daten(&mut self, stueck: &[u8]) -> Result<(), Fehler> {
+        let laenge = u32::try_from(stueck.len()).map_err(|_| Fehler::ZuLang)?;
+        // SAFETY: `self.griff` is a hash object of `neu` that is not finished; the input is `stueck` with its own length, which
+        // fits in `u32` (checked above); CNG only reads it; flags 0. The status is checked below.
+        let st = unsafe { BCryptHashData(self.griff, stueck.as_ptr(), laenge, 0) };
+        status(st)
+    }
+
+    /// The digest of the bytes hashed so far; the object is finished then and ends with the value.
+    fn ende(self) -> Result<[u8; 32], Fehler> {
+        let mut digest = [0u8; 32];
+        // SAFETY: `self.griff` is a hash object of `neu` that is not finished; the output is `digest` with exactly 32 bytes, the
+        // length of a digest of SHA-256, and that length is passed; flags 0. The status is checked below; `Drop` destroys the
+        // object after this call.
+        let st = unsafe { BCryptFinishHash(self.griff, digest.as_mut_ptr(), 32, 0) };
+        status(st)?;
+        Ok(digest)
+    }
+}
+
+/// The sha256 of what `quelle` gives, at most `max` bytes: read in pieces of [`STUECK`] into a buffer of its own and hashed
+/// piece by piece, so the content never stands in memory as a whole.
+pub(crate) fn sha256_strom(quelle: &mut dyn std::io::Read, max: u64) -> Result<[u8; 32], Fehler> {
+    let mut h = Sha256::neu()?;
+    let mut puffer = vec![0u8; STUECK];
+    let mut gelesen = 0u64;
+    loop {
+        let n = match quelle.read(&mut puffer) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.raw_os_error().map_or(Fehler::System, Fehler::Os)),
+        };
+        gelesen = gelesen.saturating_add(u64::try_from(n).map_err(|_| Fehler::ZuLang)?);
+        if gelesen > max {
+            return Err(Fehler::ZuLang);
+        }
+        h.daten(puffer.get(..n).ok_or(Fehler::ZuLang)?)?;
+    }
+    h.ende()
 }

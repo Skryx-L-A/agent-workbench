@@ -175,6 +175,59 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   Entwicklungsrechner (gelesen, ohne Schlüssel); ein Start damit ist noch nicht gemessen (OPEN 8).
 - **opencode** (Entscheid des Betreibers, 27.11.2026; feste Fassung `opencode-ai` 1.19.5, Programm `opencode-linux-x64` 1.19.5 mit
   sha256 `7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c`; Messung im Abschnitt „opencode: Messung und Startform“).
+  Unter Windows gilt dieselbe Fassung (Entscheid des Orchestrators, 13.12.2026): Programm `opencode.exe` aus dem npm-Paket
+  `opencode-windows-x64` 1.19.5 mit sha256 `d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa`; das Paket enthält
+  nur dieses Programm und eine `package.json` (`os` `win32`, `cpu` `x64`). Grund: Die Startform mit `--model` ist für 1.19.5
+  gemessen; das Programm 2.3.2 für Windows kennt die Option nicht und endet mit „Unrecognized flag: --model“ (gemessen in der VM am
+  13.12.2026). Die Messungen unter Windows weiter unten liefen mit 2.3.2; jede trägt den Vermerk „mit 1.19.5 zu messen“, bis
+  eine Messung mit 1.19.5 sie bestätigt oder ersetzt. Mit 1.19.5 gemessen sind bisher der Start über den Starter bis in den
+  Agenten und der Cache (Abschnitt Schritt 8, Punkt 11, „Messung mit 1.19.5“). Vor jedem Start prüft der Start die Summe des
+  Programms (Absatz „Summe des Programms vor jedem Start“ gleich hier; alt: „Ob der Start die Summe des Programms vor dem Start
+  prüft, regelt OPEN 52.“). alt: „Für Windows nennt der Vertrag keine feste Fassung“ (stillschweigend; gelesen und gemessen wurde 2.3.2).
+
+  **Summe des Programms vor jedem Start (Entscheid des Orchestrators, 13.12.2026; schließt OPEN 52).** Vor jedem Start von
+  opencode vergleicht Schritt 8 die sha256 des Programms aus `harness.opencode` der Konfiguration mit der festen Summe der
+  Plattform: unter Linux `7df4e4136301f16589b0f30bf91a61380fca5f8ef22dd36570f5ebe1d4ec802c` (`lauf::gate::OPENCODE_SHA256`), unter
+  Windows `d7b473388cb62555970e400ce54cdfb6d6573608beea6f8fdf382cd1a698a3fa` (`lauf::gate::OPENCODE_WINDOWS_SHA256`). Beide Summen
+  stehen im Code und nicht in der Konfiguration: Ein Admin kann das Programm nicht still tauschen. Weicht die Summe ab, fehlt das
+  Programm, lässt es sich nicht lesen, ist es keine reguläre Datei oder größer als 512 MiB (`lauf::gate::OPENCODE_MAX`), endet der
+  Start mit 69 `lauf.harness_fehlt` und der Ursache `schritt=8.opencode_fassung` (fail closed). Unter Linux entsteht dann kein
+  Sitzungsordner; unter Windows endet der Start vor den Orten und vor jeder Datei, die Helfer enden. Gewählt ist der bestehende
+  Code statt eines neuen Namens: Ohne das Programm der festen Fassung ist der Harness nicht startbar (A165). Die Kennung
+  unterscheidet den Fall, und die Liste der Codes des Dienstes bleibt gleich.
+  - **Linux, Nachweis über den Ort.** Der Start öffnet das Programm einmal mit `O_NOFOLLOW | O_NONBLOCK`. Auf diesem Deskriptor
+    gilt die Regel des Gate-Programms (`lauf::gate::datei_gut`: reguläre Datei, kein Verweis, Besitzer root oder der eigene
+    Nutzer, für Gruppe und andere nicht schreibbar, für den Besitzer ausführbar), und genau dieser Deskriptor wird gelesen
+    (`ablauf::opencode_fassung_gut`). Gestartet wird über den Pfad: Den offenen Deskriptor kann der Einschluss heute nicht
+    übernehmen. Gegen einen Tausch zwischen Prüfung und Start schützt darum der Ort: Nur root oder der eigene Nutzer darf die
+    Datei schreiben. Ein Verweis als Programm endet jetzt mit 69; vorher folgte die Prüfung `ausfuehrbar` dem Verweis. `postinst`
+    trägt den echten Pfad ein (Vertrag `paket`). Grenze: Der Ordner über dem Programm wird nicht geprüft. Wer dort schreiben darf,
+    kann den Eintrag zwischen Prüfung und Start ersetzen.
+  - **Windows, offener Griff.** Der Start öffnet das Programm einmal zum Lesen, ohne einem Reparse-Punkt zu folgen und mit der
+    Freigabe nur Lesen (`FILE_SHARE_READ`). Auf dem Griff ist es eine reguläre Datei ohne Reparse-Punkt; die Summe kommt aus genau
+    diesem Griff (`winsys::sha256_strom`, CNG im Strom). Der Griff bleibt offen, bis der Starter endet
+    (`ablauf_win::sitzung::Gestartet`, Feld `opencode_programm`). Solange er offen ist, kann niemand die Datei schreiben,
+    umbenennen oder löschen; der Starter startet also die geprüfte Datei. Hergeleitet aus den Regeln der Freigabe unter Windows,
+    nicht gemessen: Ob der Starter das Programm neben dem offenen Griff startet und ob ein Umbenennen eines Ordners darüber
+    scheitert, misst der nächste VM-Block.
+  - **Kosten je Start.** Linux, gemessen am 13.12.2026 auf dem Linux-Baurechner (i5-12600K, Last 10 bis 11 auf 16 Kernen), mit dem
+    Programm 1.19.5 (214386864 Byte, Seiten im Cache), je 5 Läufe: 127 bis 129 ms mit `openssl::sha::Sha256` im Strom (Puffer
+    1 MiB, die Datei steht nie ganz im Speicher). openssl ist schon Abhängigkeit von `lauf` unter Linux; `Cargo.lock` bleibt gleich.
+    Zum Vergleich: Die eigene sha256 des Produkts (`formate::kette::sha256_hex`) brauchte 1100 bis 1135 ms und las die Datei ganz
+    in den Speicher; unter Linux wird sie für das Programm nicht genutzt. Unter macOS hat `lauf` kein openssl; dort rechnet
+    `strom_summe` mit der eigenen sha256 (Nachtrag 14.12.2026, Entscheid des Orchestrators). Der Start endet unter macOS aber
+    schon in Schritt 6 (Abschnitt „Plattformen in Fassung 1“), Schritt 8 läuft dort also nur in den Tests. Windows: hergeleitet, nicht gemessen. CNG nutzt wie openssl die
+    SHA-Befehle der CPU, die Dauer liegt also vermutlich in derselben Größenordnung. Gemessen wird die Dauer der Summe im nächsten
+    VM-Block.
+  - **Testnaht.** Nur der Prüfbau (`cfg(test)`, Feature `pruefbau`) nimmt für seine eigenen kleinen Programme eine andere Summe aus
+    dem Schlüssel `gate.opencode_sha256` (`lauf::gate::Gate::opencode_soll`). Der ausgelieferte Bau hat weder Feld noch Schlüssel und
+    lehnt die Konfiguration mit dem Schlüssel als unbekannt ab. Fälle: `opencode_starts_only_with_the_program_of_its_fixed_sum` und
+    `the_sum_of_a_stream_is_the_sha256_of_its_bytes_up_to_the_limit` (`crates/lauf/src/ablauf/tests.rs`),
+    `opencode_starts_only_with_the_program_of_its_fixed_sum_under_windows` (`crates/lauf/src/ablauf_win/tests.rs`),
+    `the_fixed_sums_of_opencode_are_those_of_the_package_and_of_the_contract` (`crates/lauf/src/gate/tests.rs`),
+    `the_sum_of_opencode_is_a_key_of_the_test_build_only` (`crates/lauf/src/konfig_form/tests.rs`) und
+    `sha256_strom_vektoren_stuecke_und_grenze` (`crates/winsys/src/lib.rs`, die Werte nur unter Windows).
+
   Vor dem exec schreibt das Programm die Konfigurationsdatei nach `<sitzungen>/<sitzung>/konfig/opencode.json`, Modus 0600; der
   Einschluss bindet sie nur lesend als `<heim>/.opencode-sitzung/config/opencode/opencode.json` ein:
 
@@ -224,7 +277,8 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
     Projekts stehen in der Konfiguration, auch wenn die Datei unter `XDG_CONFIG_HOME` beide auf `false` setzt; sie steht vor dem Projekt.
   - Gelesen im Programmtext von 1.19.5 und 2.3.2: Ohne Eintrag startet kein Sprachserver und kein Formatierer („all LSPs are
     disabled“, „all formatters are disabled“). Im Windows-Bau 2.3.2 liest `Config.load` in dieser Reihenfolge: global,
-    `OPENCODE_CONFIG`, Ordner, Projekt, `OPENCODE_CONFIG_CONTENT`, Systemordner. Unter Windows nicht gemessen.
+    `OPENCODE_CONFIG`, Ordner, Projekt, `OPENCODE_CONFIG_CONTENT`, Systemordner. Unter Windows nicht gemessen; mit 1.19.5 zu
+    messen (die Windows-Fassung ist seit dem 13.12.2026 1.19.5).
   - Die Datei unter `XDG_CONFIG_HOME` hält allein nicht gegen das Projekt; sie wirkt gegen die Orte vor ihr. Die Schichten 1 und 2
     halten je allein.
   - `OPENCODE_CONFIG_CONTENT` steht nicht in `umgebung_verboten` des Gates (Vertrag `gate`, 13a.3): Der Starter setzt die Variable
@@ -270,7 +324,10 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   | `opencode.json`, `opencode.jsonc` und `.opencode\opencode.json` im Arbeitsordner | `OPENCODE_DISABLE_PROJECT_CONFIG=1` in der Umgebung des Agenten, derselbe Schalter wie unter Unix | `opencode_reads_no_configuration_of_the_working_folder` (`crates/lauf/src/ablauf_win/uebergabe/tests.rs`), `opencode_gets_the_search_of_the_session_with_its_pipe_as_its_only_mcp_server` (`crates/lauf/src/ablauf_win/tests.rs`) | gemessen mit opencode 2.3.2, VM-Fall `win-arbeit-ohne-schalter`: Ohne Schalter lädt opencode die Projektdatei, ihr zweiter Server startet. Der Eintrag `such-mcp` kommt aber aus `OPENCODE_CONFIG_CONTENT`. Die Gegenprobe ist in dieser Fassung nicht rot (Absatz „Messung in der Windows-VM“). alt: „vorbereitet, nicht gemessen: VM-Fall `win-arbeit-ohne-schalter`“ |
   | `<Ordner des Containers>\.opencode` | Prüfung vor dem Start in Schritt 8: Steht dort irgendein Eintrag oder lässt er sich nicht lesen, endet ein Start von `opencode` mit 69, `lauf.einschluss_fehlt`, nach den Orten und vor dem Starter; die Helfer enden (`ablauf_win::sitzung::opencode_heim_pruefen`, `SitzungSystem::eintrag_da` ohne Folgen eines Verweises; nur „fehlt“ gilt als frei) | `an_entry_at_dot_opencode_in_the_folder_of_the_container_ends_an_opencode_start` (`crates/lauf/src/ablauf_win/tests.rs`) | gemessen mit opencode 2.3.2: Im VM-Fall `win-heim-basis` lädt opencode `<Ordner des Containers>\.opencode\opencode.json` nicht, kein fremder Server startet; die Gegenprobe ist in dieser Fassung nicht rot. `win-heim-mass` ist auf der Ebene der Funktion gemessen (`vm_such_mcp_only_a_missing_dot_opencode_is_free` in `crates/lauf/src/sys/windows/tests_vm.rs` grün in der VM), ein ganzer Start mit 69 nicht. alt: „vorbereitet, nicht gemessen: VM-Fälle `win-heim-mass` (69) und `win-heim-basis` (ohne Prüfung gewinnt der fremde Server)“ |
 
-  **Messung in der Windows-VM (opencode 2.3.2, `@opencode/cli-windows-x64`).** Gemessen in einem Wegwerf-Klon der Windows-VM mit
+  **Messung in der Windows-VM (opencode 2.3.2, `@opencode/cli-windows-x64`; mit 1.19.5 zu messen).** Die Windows-Fassung des
+  Produkts ist seit dem 13.12.2026 1.19.5 (Abschnitt opencode oben). Alles in diesem Absatz und in der Tabelle davor, was „gemessen
+  mit opencode 2.3.2“ heißt, gilt für 1.19.5 erst nach einer eigenen Messung; bis dahin ist es für die Produktfassung hergeleitet.
+  Gemessen in einem Wegwerf-Klon der Windows-VM mit
   einer Attrappe des Programms der Wissenssuche und einer Attrappe des Modells, `opencode run` mit der Konfiguration aus
   `ablauf_win::uebergabe::opencode_konfig`:
   - Für `such-mcp` startet in jeder Lage genau das Programm aus `OPENCODE_CONFIG_CONTENT`, mit `--socket \\.\pipe\wb-such-<32 Hex>`
@@ -347,14 +404,15 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
   startet, misst der VM-Block zu K1.
 
   Offen unter Windows: opencode 2.3.2 nimmt `rg.exe` zuerst aus `PATH`, dann aus `<Ordner des Containers>\.cache\opencode\bin`
-  (gelesen im Windows-Bau; `XDG_CACHE_HOME` fehlt dort). Der Ordner ist schreibbar und bleibt von Start zu Start. Eine Maßnahme ist
+  (gelesen im Windows-Bau; `XDG_CACHE_HOME` fehlt dort; mit 1.19.5 zu messen). Der Ordner ist schreibbar und bleibt von Start zu Start. Eine Maßnahme ist
   noch nicht entschieden; der Fall gehört in den VM-Block.
 
   **Wege zu einem Programm ohne Shell (Vorgabe des Orchestrators, 10.12.2026).** Jede Zeile ist ein Weg, auf dem `pi` oder
   `opencode` ein Programm aus einer Konfiguration startet, die der Agent schreiben kann, ohne dass das Gate einen Aufruf eines
   Werkzeugs sieht. Ein Weg, den der Start nicht schließt, steht als Grenze im Vertrag `gate`, Abschnitt 13a.8. „Gemessen“ heißt:
   im Wegwerf-Heim mit einer Marke je Fall; „hergeleitet“ heißt: nur im Programmtext gelesen. Fassungen: pi 1.6.1 und 1.7.0,
-  opencode 1.19.5 (Linux) und 2.3.2 (Windows).
+  opencode 1.19.5 (Linux) und 2.3.2 (Windows; die Windows-Fassung ist seit dem 13.12.2026 1.19.5, die Windows-Zeilen sind mit
+  1.19.5 zu messen).
 
   `pi`:
 
@@ -1861,7 +1919,7 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    endet pi am nur lesbaren `sessions` (gemessen). Fall `the_bin_folder_of_pi_lies_in_its_read_only_konfig`.
 11. **rg aus dem Produkt (Entscheid des Orchestrators, 10.12.2026).** opencode sucht für `grep` und `glob` `rg.exe` im `PATH`,
    sonst in `<Cache>\bin\rg.exe`; ohne `XDG_CACHE_HOME` liegt der Cache in `<AC-Ordner>\.cache\opencode`, den der Agent
-   schreibt (gelesen im Programm 2.3.2 für Windows, nicht gemessen). pi sucht `rg` nach seinem `bin` im `PATH` (Punkt 10). Das
+   schreibt (gelesen im Programm 2.3.2 für Windows, nicht gemessen; mit 1.19.5 zu messen). pi sucht `rg` nach seinem `bin` im `PATH` (Punkt 10). Das
    Paket liefert `rg.exe` allein in `<Produktordner>\lib\rg`. Erste Schicht: Dieser Ordner steht im `PATH` jedes Harness unter
    Windows an erster Stelle (`ablauf_win::uebergabe::rg_ordner`, aus dem Pfad des eigenen Programms wie im Absatz „Suchprogramm rg
    unter Windows“; Fall `the_path_of_the_container_begins_with_the_rg_of_the_product`).
@@ -1890,6 +1948,15 @@ Container nur liest. Schritt 8 für `pi`, in dieser Reihenfolge (`ablauf_win::si
    `mit_schreiber_anlegen` (winsys, nur Windows). Ob opencode damit startet und ob ein Schreibversuch in `bin` scheitert, misst die
    nächste Messung in der VM. Trägt opencode es nicht, fällt der Bau auf die erste Schicht allein mit dieser Prüfung
    zurück. alt: „Zweite Schicht für opencode: … den leeren Ordner `cache`, ebenso nur lesbar“ ohne Schreibordner.
+   **Messung mit 1.19.5 (13.12.2026).** Gemessen in der VM mit opencode für Windows 1.19.5 (Programm mit der Summe aus dem
+   Abschnitt opencode), gestartet von „Lauf starten“ über den Starter im Container, mit dem Lieferbau dieses Stands:
+   - opencode startet mit dieser Form und läuft im Container, ohne `EPERM` und ohne Fehler zur Option `--model`.
+   - Rechte, zurückgelesen: `cache` und `cache\opencode\bin` haben eine geschützte Liste, der Container hat dort nur Lesen; `bin`
+     ist leer. `cache\opencode` hat eine geschützte Liste mit `0x1200af` für den Container auf dem Ordner und `0x1301bf` vererbt
+     (`OICIIO`); darin liegt nur `bin`.
+   - Gegenprobe der Prüfung: Mit einer Datei in `<AC-Ordner>\.cache\opencode\bin` endet der Start mit 69 `lauf.einschluss_fehlt`
+     und `schritt=8.opencode_cache`; es entsteht kein Sitzungsordner.
+   Nicht gemessen: ein Schreibversuch des Containers in `bin`; das Ergebnis dazu bleibt aus den Rechten hergeleitet.
 
 Räumen (Fassung nach dem Gegenlesen, Entscheid des Orchestrators, 10.12.2026): Das Programm räumt nach jedem Fehler ab dem
 Sitzungsordner (vor dem Starter lief kein Prozess des Containers), nach einem Starter, der nicht entstand, und nach dem Ende des
@@ -1931,6 +1998,70 @@ Wer liegengebliebene Sitzungsordner später räumt, nimmt denselben Weg über de
 des Jobs und das Löschen über den Griff sind zwei Schichten; keine ersetzt die andere. Hergeleitet, nicht gemessen: Endet der
 Starter von außen (etwa durch Strg+C) mit einem anderen Code als 125, räumt das Programm, auch wenn der Job noch einen Prozess
 hat; dann schützt allein das Löschen über den Griff.
+
+Nachtrag 13.12.2026, Ende von `lauf` und Abgleich der Sitzungsordner (Entscheid des Orchestrators, 13.12.2026):
+
+- **Befund (gemessen in der Windows-VM am 13.12.2026).** Ein Testskript startete `lauf` von Hand in einem eigenen Job
+  mit `KILL_ON_JOB_CLOSE`, ohne den Dienst. Nach dem harten Ende von `lauf` (`Stop-Process -Force`) waren Such-Prozess und
+  Modellweg nach 1 s beendet; Starter und opencode lebten nach 1 s und nach 5 s noch. Erst nach dem Ende des Starters war
+  opencode nach 1 s beendet. Gelesen: Die Helfer liegen in je einem eigenen Job von `lauf` (`ablauf_win::hilfe`); Starter und Agent
+  lagen nur im geerbten Job des Aufrufers. Im Produkt beendet der Dienst den Aufräum-Job der Sitzung, sobald der Starter der
+  Form mit pid endet, und der endet mit `lauf` (Vertrag `dienst`, Abschnitt 21a Punkt 5; `jobs_nach_starterende`); das Testskript
+  umging den Dienst. Den Sitzungsordner eines harten Endes räumte niemand, und ein zweiter Start derselben Sitzung endete mit 73,
+  `lauf.sitzung_belegt`.
+- **Messung mit Weg 1 und Weg 2 (Windows-VM, 13.12.2026, Stand vor dem Vorziehen des Abgleichs).** Nach dem harten Ende von
+  `lauf` waren Starter, Helfer und opencode nach 1 s beendet, im Job des Testskripts wie beim Start von Hand ohne Job (kein
+  124). Ein späterer Start mit anderem Namen räumte den Sitzungsordner des harten Endes; die Haltedatei ließ sich 17 s bis 32 s
+  nach dem Ende ohne Freigabe öffnen, und der Restart Manager nannte keinen Halter. Ein zweiter Start desselben Namens endete
+  weiter mit 73, und zwar in Schritt 5d.6, vor Schritt 8: Das Gespräch `gespraeche\<sitzung>` des beendeten Starts stand noch.
+  Ein Start, den die Prüfung des Caches von opencode in Schritt 8 ablehnte, räumte nicht, weil der Abgleich damals erst nach
+  den Prüfungen von Schritt 8 lief.
+- **Soll.** Endet `lauf` auf irgendeinem Weg, auch hart, enden Starter und Agent spätestens 1 s danach, unabhängig davon, ob ein
+  Dienst einen Job schließt. Der Sitzungsordner eines solchen Endes geht beim nächsten Start mit beliebigem Namen, auch wenn
+  eine Prüfung von Schritt 8 diesen Start ablehnt. Das Gespräch des beendeten Starts bleibt.
+- **Weg 1: der Starter im Job von `lauf`.** Schritt 8 startet den Starter wie die Helfer der Schritte 7a und 7b
+  (`winsys::im_job_starten`): angehalten, in einem eigenen leeren Job mit `KILL_ON_JOB_CLOSE` ohne `BREAKAWAY_OK` und ohne
+  `SILENT_BREAKAWAY_OK`, verschachtelt in den Job, den `lauf` erbt; erst wenn der Starter im Job liegt und die Grenzen
+  zurückgelesen sind, läuft er weiter. Den Griff des Jobs hält nur `lauf` (nicht vererbbar). Den Agenten erzeugt der Starter als
+  Kind ohne `CREATE_BREAKAWAY_FROM_JOB`, er liegt darum im selben Job; der Job des Laufs des Plattformdienstes wird bei
+  `lauf_start` unter diesem Job verschachtelt. Endet `lauf`, schließt das System den Griff, und Starter und Agent enden. Nach
+  dem Ende des Starters schließt `lauf` den Job sofort; was dann noch darin liegt, endet (`ablauf_win::uebergabe::StarterSystem`).
+  Die Prüfung des Starters in der Form `geerbt` (Vertrag `dienst`, Abschnitt 21a Punkt 5, Nachtrag 30.11.2026, Punkt 4) findet
+  diesen Job als innersten Job und besteht. Im Produkt bleibt der Aufräum-Job der Sitzung darüber; beide Schichten wirken.
+- **Weg 2: Abgleich beim nächsten Start.** Gleich nach dem Sitzungsordner legt Schritt 8 bei `pi` und `opencode` die Haltedatei
+  `lauf.halt` darin an (`winsys::eigen_anlegen`: neu, nur die Person, der Container hat keinen Eintrag) und hält sie offen. Der
+  Griff liest und schreibt und teilt nur das Lesen, nie Schreiben oder Löschen. Ohne Haltedatei endet der Start mit 70,
+  `lauf.intern`, und der Sitzungsordner geht wieder. `raeumen` schließt den Griff zuerst, dann geht die Datei mit dem Ordner. Jeder
+  Start prüft als Erstes in Schritt 8, für jeden Harness, alle Einträge unter `sitzungen`
+  (`ablauf_win::sitzung::verwaiste_raeumen`): vor jeder Prüfung dieses Schritts (Suchprogramm, Tor von `pi`, Fassung, Heim und
+  Cache von opencode) und vor dem eigenen Sitzungsordner. So räumt auch ein Start, den eine dieser Prüfungen ablehnt. Es zählen nur Namen in der Form einer Sitzung (`^[a-z0-9][a-z0-9._-]{0,63}$`); der
+  Ordner des Ausgangs (`<sitzung>+ausgang`) zählt nie. Lässt sich die Haltedatei ohne jede Freigabe zum Lesen öffnen, ohne einem
+  Reparse-Punkt zu folgen, und ist sie eine reguläre Datei, ist der Start dieses Ordners beendet: Der Ordner geht mit allem
+  darunter über `raeumen` (`winsys::besessen_loeschen`). Scheitert das Öffnen mit `ERROR_SHARING_VIOLATION`, läuft der Start noch,
+  und der Ordner bleibt ohne Zeile. Jeder andere Ausgang (keine Haltedatei, ein Reparse-Punkt, ein anderer Fehler) lässt den
+  Ordner liegen, und eine Zeile `lauf: session folder stays: <pfad>` geht auf stderr (fail closed). Sicher ist das Räumen, weil
+  mit dem Griff der Haltedatei auch der Job von `lauf` geschlossen ist: Kein Prozess des Laufs lebt dann noch (Weg 1).
+  Das Gespräch `gespraeche\<sitzung>` eines beendeten Starts räumt der Abgleich nie; es bleibt, damit es fortgesetzt werden kann.
+  Ein Sitzungsname gilt darum einmal: Ein zweiter Start desselben Namens endet weiter in Schritt 5d.6 mit 73,
+  `lauf.sitzung_belegt`, und legt nichts an.
+- **Grenzen.** Ein Sitzungsordner aus der Zeit vor diesem Nachtrag hat keine Haltedatei; er bleibt mit einer Zeile bei jedem
+  Start, und ein Start derselben Sitzung endet weiter mit 73. Endet `lauf` hart zwischen dem Anlegen des Sitzungsordners und
+  dem der Haltedatei, bleibt der Ordner ebenso. Ein gleichzeitiger Start in genau diesem Fenster bekommt beim Abgleich eine
+  überflüssige Zeile für den fremden Ordner, räumt ihn aber nicht. Ein anderes Programm, das die Haltedatei kurz offen hält
+  (etwa ein Virenscanner), verschiebt das Räumen auf einen späteren Start. Den Ausgangsordner einer Cloud-Route räumt weiter
+  `modellweg::verwaiste_raeumen`. Folge von Weg 1: Die Prüfung aus Punkt 4 des Nachtrags 30.11.2026 im Vertrag `dienst` fängt einen
+  von Hand gestarteten `lauf` ohne Job nicht mehr ab (vorher 124, `wb-dienst: Starter: kein Job`); der Agent endet dann trotzdem mit
+  `lauf`. Gemessen sind Weg 1 und Weg 2 mit dem Testskript (Punkt „Messung“ oben). Nicht gemessen: das Räumen durch einen in
+  Schritt 8 abgelehnten Start, und die VM-Fälle `vm_starter_endet_mit_lauf` und
+  `vm_verwaiste_sitzung_geht_beim_naechsten_start` (`crates/lauf/src/sys/windows/tests_vm.rs`) liefen noch nicht.
+- **Fälle.** `the_session_folder_gets_its_hold_file_first`,
+  `a_session_folder_of_a_hard_end_goes_at_the_next_start` (Gegenproben: gehalten 73 ohne Räumen, unklar 73 mit Zeilen; die
+  Attrappe hat kein Gespräch), `a_start_refused_in_step_8_still_clears_the_folders_of_ended_starts` (Cache von opencode voll,
+  Suchprogramm von `pi` fehlt), `the_match_takes_only_folders_of_sessions`, `the_form_of_a_session_name`,
+  `raeumen_closes_the_hold_of_the_session_folder` (`crates/lauf/src/ablauf_win/tests.rs`).
+- alt (Absatz „Grenze“ oben): „Wer liegengebliebene Sitzungsordner später räumt, nimmt denselben Weg über den Griff …“ Seit
+  diesem Nachtrag räumt sie der Abgleich beim nächsten Start auf diesem Weg; nach 125, ohne Code und ohne Marke bleibt der Ordner
+  bis zum nächsten Start liegen, denn mit dem Ende von `lauf` ist auch seine Haltedatei frei.
 
 Abweichung von Unix (Entscheid des Orchestrators, 10.12.2026, K3; alt: K1, „Der Agentenordner ist ganz nur lesbar“): Unter Unix
 ist `.pi/agent` schreibbar bis auf die zwei Dateien. Unter Windows endete pi mit ganz nur lesbarem `konfig` (gemessen: `EPERM`
@@ -2174,7 +2305,8 @@ liefert, ` (schritt=<kennung>, os=<nummer>)`. Beispiel: `lauf.einschluss_fehlt: 
 os=5)`. Die Kennung ist ein fester Wert aus dem Code (`lauf::fehler::Schritt`): die Nummer des Schritts, ein Punkt und der Teil
 des Schritts, aus `[a-z0-9._]`. Es gibt `5.ordner`, `6a.einschlussdatei`, `6b.arbeitsordner`, `6b.datenordner`, `6c.steuer`,
 `6d.projekt`, `6d.profil`, `6d.freigabe`, `6d.fenster`, `7a.suche`, `7b.schein`, `7b.modellweg`, `7b.ausgang`, `8.harness`,
-`8.plaetze`, `8.opencode`, `8.opencode_cache` (seit 13.12.2026) und `8.ca_kopie`. Die Nummer ist die Win32- oder Winsock-Nummer (`winsys::Fehler::Os`), dezimal; heute
+`8.plaetze`, `8.opencode`, `8.opencode_cache` (seit 13.12.2026), `8.opencode_fassung` (seit 13.12.2026, als einzige Kennung auch
+unter Linux: Absatz „Summe des Programms vor jedem Start“ im Punkt **opencode**) und `8.ca_kopie`. Die Nummer ist die Win32- oder Winsock-Nummer (`winsys::Fehler::Os`), dezimal; heute
 liefern sie nur `6d.freigabe` und `1.meldung.os`, die übrigen Aufrufe des Systems geben sie nicht bis `lauf` weiter. alt: „heute
 liefert sie nur `6d.freigabe`“.
 
@@ -4098,6 +4230,20 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     Node von copilot vor den von pi in `path`.
 
 ### Erledigt
+
+52. **opencode: feste Fassung erzwungen: geschlossen (13.12.2026).** Vor jedem Start von opencode vergleicht Schritt 8 die sha256
+    des Programms mit der festen Summe der Plattform aus dem Code, fail closed mit 69 `lauf.harness_fehlt` und
+    `schritt=8.opencode_fassung` (Absatz „Summe des Programms vor jedem Start“ im Punkt **opencode**). Weg gegen Tausch: unter Linux
+    der Nachweis über den Ort (`gate::datei_gut` auf dem Deskriptor, der gelesen wird), unter Windows der offene Griff mit der
+    Freigabe nur Lesen bis zum Ende des Starters. Kosten: Linux gemessen 127 bis 129 ms je Start (openssl im Strom); Windows
+    hergeleitet, gemessen wird im nächsten VM-Block. alt: „opencode: feste Fassung nicht erzwungen (13.12.2026). Der Vertrag legt
+    opencode unter Linux und Windows auf 1.19.5 fest (Abschnitt opencode, mit den Summen beider Programme). Gelesen im Code: Unter
+    Linux prüft Schritt 8 für opencode nur, dass das Programm des Gates eine reguläre Datei ohne Verweis mit passendem Besitzer ist
+    (`ablauf.rs`, `gate_bereit`); unter Windows startet `agent_argv` das Programm der Konfiguration ohne Prüfung
+    (`ablauf_win/uebergabe.rs`). Eine Summe prüft der Start nur für pi. Ein anderes opencode startet also ohne Meldung. Vorgabe
+    (Entscheid des Orchestrators, 13.12.2026): Vor jedem Start prüft der Start die sha256 des Programms gegen die feste Summe der
+    Plattform aus dem Code, fail closed mit eigenem Code; die Summe steht nicht in der Konfiguration; Prüfung und Start sind gegen
+    einen Tausch dazwischen abgesichert; die Kosten der Summe je Start sind gemessen. Noch nicht gebaut.“
 
 47. **Zweiter Such-Prozess bei wiederholter Sitzung: geschlossen (03.12.2026; gefunden 01.12.2026, Fund 14 der Prüfrunde vom 01.12.2026).** Die Zusage „kein zweiter
     Such-Prozess für dieselbe Sitzung“ (Abschnitt „Lebensdauer des Such-Prozesses“, Punkt 5) hält ein Lauf in sich. Ein zweiter Lauf

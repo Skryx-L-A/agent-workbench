@@ -15,7 +15,7 @@ mod windows;
 mod cng;
 
 #[cfg(windows)]
-pub(crate) use cng::wegwerf_ca;
+pub(crate) use cng::{sha256_strom, wegwerf_ca};
 
 #[cfg(windows)]
 #[allow(

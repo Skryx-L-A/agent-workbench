@@ -293,6 +293,41 @@ pub(crate) fn reicht(gewaehrt: u32, f: Freigabe) -> bool {
     f.maske != 0 && gewaehrt & f.maske == f.maske
 }
 
+/// `ACCESS_DENIED_CALLBACK_ACE_TYPE`: a denying entry with a condition; its mask and its SID stand where those of a plain
+/// denying entry stand.
+const VERBOTEN_BEDINGT: u8 = 0x0A;
+/// `ACCESS_DENIED_OBJECT_ACE_TYPE` and `ACCESS_DENIED_CALLBACK_OBJECT_ACE_TYPE`: denying entries whose SID stands behind
+/// optional object types.
+const VERBOTEN_OBJEKT: [u8; 2] = [0x06, 0x0C];
+
+/// Whether the list holds a denying entry that names the app container: for `ALL APPLICATION PACKAGES` (`S-1-15-2-1`), `ALL
+/// RESTRICTED APPLICATION PACKAGES` (`S-1-15-2-2`), the SID `container` or the capability `faehigkeit`, with any rights and
+/// any flags (own, inherited, only handed down). A denying entry with a condition counts by its SID, one whose SID does not
+/// read counts as such an entry, and so does every denying entry of an object type, whose SID this crate does not read
+/// (fail closed).
+///
+/// Step 6d refuses a program folder and a parent with such an entry, whatever the access check grants (contract
+/// windows-einschluss, addendum "Programmordner nur prüfen", point 1; decision of the orchestrator, 13.12.2026): the access
+/// check judged a denial for `ALL APPLICATION PACKAGES` beside a grant of the container SID as no denial (measured in the
+/// Windows VM on 13.12.2026), and a denial of the administrator shall stop the start where it can be seen.
+pub(crate) fn verbot_fuer_container(l: &Liste, container: &Sid, faehigkeit: &Sid) -> bool {
+    let trifft = |s: &Sid| s == container || s == faehigkeit || paketgruppe(s);
+    l.eintraege.iter().any(|e| match e.typ {
+        VERBOTEN => e.sid.as_ref().is_some_and(trifft),
+        VERBOTEN_BEDINGT => e
+            .roh
+            .get(8..)
+            .and_then(Sid::am_anfang)
+            .is_none_or(|s| trifft(&s)),
+        t => VERBOTEN_OBJEKT.contains(&t),
+    })
+}
+
+/// Whether `s` is `ALL APPLICATION PACKAGES` (`S-1-15-2-1`) or `ALL RESTRICTED APPLICATION PACKAGES` (`S-1-15-2-2`).
+fn paketgruppe(s: &Sid) -> bool {
+    s.autoritaet() == 15 && matches!(s.unter().as_slice(), [2, 1 | 2])
+}
+
 /// An entry of one SID: the SID and the grant.
 pub(crate) type Paar<'a> = (&'a Sid, Freigabe);
 
@@ -633,6 +668,92 @@ mod tests {
 
     fn stelle(l: &Liste) -> usize {
         einfuegestelle(&l.eintraege.iter().collect::<Vec<_>>())
+    }
+
+    /// A denying entry for `ALL APPLICATION PACKAGES`, `ALL RESTRICTED APPLICATION PACKAGES`, the container SID or the
+    /// capability counts, with any rights and flags, also behind a grant and inherited; the list of the Windows VM of
+    /// 13.12.2026 (`(D;OICI;WP;;;AC)` beside the grant of the container) is one. Counter probes: grants alone, a denial for
+    /// another container, another capability, the users and everyone, and a type that is no entry of a SID count not.
+    #[test]
+    fn verbot_fuer_den_container() {
+        let (c, k) = (sid(), faehigkeit());
+        let alle = Sid::aus_text("S-1-15-2-1").expect("form");
+        let eingeschraenkt = Sid::aus_text("S-1-15-2-2").expect("form");
+        let erlaubt = [
+            eintrag(ERLAUBT, VERERBEN, 0x0012_00A9, &c),
+            eintrag(ERLAUBT, VERERBEN, 0x0012_00A9, &alle),
+            eintrag(ERLAUBT, 0, ALLES, &nutzer()),
+        ];
+        let mit = |zusatz: Vec<Vec<u8>>| {
+            let mut e = zusatz;
+            e.extend(erlaubt.iter().cloned());
+            liste_lesen(&acl(&e)).expect("form")
+        };
+        // the list of the Windows VM: `(D;OICI;WP;;;AC)(A;OICI;0x1200a9;;;<container>)`
+        assert!(verbot_fuer_container(
+            &mit(vec![eintrag(VERBOTEN, VERERBEN, 0x20, &alle)]),
+            &c,
+            &k
+        ));
+        for s in [&alle, &eingeschraenkt, &c, &k] {
+            for flags in [0, VERERBEN, VERERBEN | 0x08, GEERBT | VERERBEN] {
+                for maske in [0x20, 0x0012_00A9, 0] {
+                    let l = mit(vec![eintrag(VERBOTEN, flags, maske, s)]);
+                    assert!(
+                        verbot_fuer_container(&l, &c, &k),
+                        "{s:?} {flags} {maske:#x}"
+                    );
+                }
+            }
+            // behind the grants too
+            let mut e = erlaubt.to_vec();
+            e.push(eintrag(VERBOTEN, 0, 0x20, s));
+            assert!(verbot_fuer_container(
+                &liste_lesen(&acl(&e)).expect("form"),
+                &c,
+                &k
+            ));
+            // with a condition: by its SID
+            assert!(verbot_fuer_container(
+                &mit(vec![eintrag(VERBOTEN_BEDINGT, 0, 0x20, s)]),
+                &c,
+                &k
+            ));
+        }
+        // denying entries of an object type: fail closed
+        for t in VERBOTEN_OBJEKT {
+            assert!(verbot_fuer_container(
+                &mit(vec![vec![t, 0, 8, 0, 0x20, 0, 0, 0]]),
+                &c,
+                &k
+            ));
+        }
+        // counter probes
+        assert!(!verbot_fuer_container(&mit(vec![]), &c, &k));
+        let andere = [
+            Sid::aus_text("S-1-15-2-1-2-3-4-5-6-8").expect("form"),
+            Sid::aus_text("S-1-15-3-1024-1-2-3-4-5-6-7-9").expect("form"),
+            Sid::aus_text("S-1-15-2-3").expect("form"),
+            Sid::aus_text("S-1-5-32-545").expect("form"),
+            Sid::aus_text("S-1-1-0").expect("form"),
+            fremd(),
+        ];
+        for s in &andere {
+            assert!(
+                !verbot_fuer_container(&mit(vec![eintrag(VERBOTEN, VERERBEN, 0x20, s)]), &c, &k),
+                "{s:?}"
+            );
+            assert!(
+                !verbot_fuer_container(&mit(vec![eintrag(VERBOTEN_BEDINGT, 0, 0x20, s)]), &c, &k),
+                "{s:?}"
+            );
+        }
+        // an entry of another type (an allowing entry with a condition, 0x09) names no denial
+        assert!(!verbot_fuer_container(
+            &mit(vec![eintrag(0x09, 0, 0x20, &c)]),
+            &c,
+            &k
+        ));
     }
 
     /// The entry comes in front of the first inherited entry; the rest stays byte for byte; a second set changes nothing.

@@ -13,6 +13,11 @@ pub(crate) fn wegwerf_ca(_teile: &crate::ca::Teile<'_>) -> Result<crate::ca::Weg
     Err(Fehler::System)
 }
 
+/// No CNG: no sha256 of a stream (fail closed).
+pub(crate) fn sha256_strom(_quelle: &mut dyn std::io::Read, _max: u64) -> Result<[u8; 32], Fehler> {
+    Err(Fehler::System)
+}
+
 /// No Windows Error Reporting to exclude from: the step refuses (fail closed).
 pub(crate) fn kernabbild_abschirmen() -> Result<(), Kernabbildfehler> {
     Err(Kernabbildfehler::WerAusschluss)

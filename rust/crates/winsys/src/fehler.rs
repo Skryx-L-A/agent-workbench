@@ -29,7 +29,7 @@ pub enum Fehler {
     Form,
     /// The time limit passed.
     Frist,
-    /// A line is longer than its limit, or bytes follow its LF.
+    /// A line is longer than its limit, or bytes follow its LF; or a stream is longer than its limit ([`crate::sha256_strom`]).
     ZuLang,
     /// The connection ended before a whole line.
     Ende,

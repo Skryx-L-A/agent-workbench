@@ -18,8 +18,8 @@ One entry per line:
     feature, keeps these mutants.
   - `gleichwertig`: equivalent mutants, left out of both runs.
   - `testhilfe`: test help that is never delivered, left out of every run.
-- `<kind>` is `re` (passed as `--exclude-re`, a regular expression on the name of the mutant) or `datei` (passed as
-  `--exclude`, a glob on the file).
+- `<kind>` is `re` (passed as `--exclude-re`, a regular expression on the name of the mutant), `datei` (passed as
+  `--exclude`, a glob on the file) or `skip` (no exclusion; it names the place of a `mutants::skip`, see below).
 - `<pattern>` is the rest of the line, spaces included, without quotes. It starts with `crates/<crate>/` of its own
   file (or `^crates/<crate>/`). A pattern of the kind `re` may stand for the line and the column
   (`crates/<crate>/src/main.rs:[0-9]+:[0-9]+: replace seam -> Option<PathBuf> with None$`); it is then anchored by
@@ -113,8 +113,63 @@ it.
   run, with its number: another key (`exclude_re`, `examine_re`, `examine_globs`, `skip_calls`, or one of a later version) could
   leave out mutants that no count sees, because the lists of the count are made with that file. A pattern on the names belongs
   in the list of its crate, where it is counted. A file that cannot be read is red.
+  Each glob must also be one entry of `MUTANTS_GLOBS` in `gates.sh` (a list of words, seven entries). A glob that is not an
+  entry is red with its line, before any count and any run. So a new glob changes `gates.sh`, which selects every security
+  crate in full and gets its review. The gate checks the list itself: a star only in `crates/*/src/sys/windows.rs`, and `**`,
+  `?` and `[` nowhere.
+  alt: until 13.12.2026 every line `"<glob>",` was allowed, and a glob such as `crates/anmelden/src/*.rs` could leave out the
+  mutants of a whole crate without any count seeing it.
   alt: until 10.12.2026 the file also held nine patterns `exclude_re` (`portable_key` without an anchor, for every crate); they
   stand in `peerkanal.liste`, `stelle.liste`, `such-mcp.liste` and `rangkern.liste`, the one of `ordner_windows.rs` is a glob.
+- cargo reads its config files in every run of cargo-mutants (the counts, `--list` and the runs), and a `[build]`, `[env]`,
+  `rustc-wrapper`, `runner` or `linker` there would change what is built and tested, as `RUSTFLAGS` would (the gate removes
+  the variables; `mutants_cargo`). So `rust/.cargo/config.toml` holds only comments, empty lines and the two lines of
+  `MUTANTS_CONFIG_ZEILEN` in `gates.sh` (the target of the Windows package); every other line is red with its number. The gate
+  is red with the path as well when one of these exists: the older name `config` in `rust/.cargo/`, `config.toml` or `config` in
+  `CARGO_HOME` (the tool folder), `.cargo/config.toml` or `.cargo/config` in a parent folder of `rust/` up to `/`, and the
+  same in `TMPDIR` (or `/tmp`) and its parents, where cargo-mutants builds its copy (all paths resolved with `cd -P`). So an
+  install below a home folder with `~/.cargo/config.toml` is red. Red before any count and any run.
+  alt: until 13.12.2026 cargo read such files without a word.
+- Every call of cargo in the mutation gates runs under `env -i` with one fixed list of variables (`PATH`, `HOME`, `RUSTUP_HOME`,
+  `CARGO_HOME`, `RUSTUP_AUTO_INSTALL`, `LANG`, `LC_ALL`, and `TMPDIR`, `CARGO_BUILD_JOBS`, `WB_TEST_JOBS` when set): the calls of
+  cargo-mutants, the build of `einschluss-weiter` and every `cargo metadata`. So `RUSTFLAGS`, `CARGO_ENCODED_RUSTFLAGS`,
+  `CARGO_BUILD_RUSTFLAGS` and `CARGO_PROFILE_*` of the caller reach none of them. `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR`
+  go, when set, to the build of `einschluss-weiter` and to `cargo metadata` alone, so the program lies where `cargo metadata`
+  names it; they must be absolute paths, else the gate is red before any call of cargo.
+  alt: until 13.12.2026 the build of `einschluss-weiter` and `cargo metadata` inherited the environment of the caller.
+
+## `mutants::skip` in a security crate
+
+An attribute `mutants::skip` (also within `cfg_attr`) leaves a function out of every run of cargo-mutants and out of every
+count, and no pattern sees it. So each place in a security crate (`MUTANTS_PFLICHT` in `gates.sh`) needs an entry in the
+list of its crate:
+
+```
+# the reason: why no test of the gate can fail for a change in this function
+gleichwertig skip crates/<crate>/<file>:<line>
+```
+
+The entry stands in the list `gleichwertig`, names the line of the attribute, and a comment line with the reason stands
+directly above it. The gate looks in every `.rs` file below `crates/` for `mutants`, `::` and `skip` (blanks and line breaks
+between are allowed; a match in a comment counts too) before any count and any run. It is red, with the place, for a match
+in a security crate without an entry, for an entry whose line carries no match (a line that has moved), for an entry
+outside `gleichwertig` and for an entry without its comment line. In a crate that is no security crate the attribute needs
+no entry. The kind `skip` is no exclusion: it is never passed to cargo-mutants and never counted.
+alt: until 13.12.2026 the gate did not look for the attribute, and a `mutants::skip` in a security crate left a function
+out of the gate without a word.
+
+## Debug info 0 (`MUTANTS_OHNE_DEBUG`)
+
+The calls of cargo-mutants of the crates in `MUTANTS_OHNE_DEBUG` (`gates.sh`) build with `CARGO_PROFILE_DEV_DEBUG=0`: their
+builds write about a third less to disk. A crate joins that list only with its own measurement: the md5 of its sorted lists
+`caught`, `missed` and `unviable` of a full run, equal with and without debug info. The measurement stands here, one line per
+crate that starts with `- <crate>: ` and holds `caught <n> <md5>`, `missed <n>` (and its md5 when the list is not empty) and
+`unviable <n> <md5>`. The gate is red before any count and any run for a crate of the list without such a line. The state of the
+measurement is described, never a commit: cargo-mutants 27.1.0, development with the package of the mutation environment, 12.12.2026.
+
+- frist: caught 48 e1143b941c0763aad404a38d051251f3, missed 0, unviable 28 079ee21b64c7658cea1926234a878747
+- anmelden: caught 341 7abc270fad32674a27d0c772ec3ff096, missed 183 7f073130bec8a22afcd808ce1de4c6d2, unviable 39 a1564d9860bf0af02027a394cd60bda6
+  (the first run, without the feature `pruefbau`; the second run with it: caught 526 2fcd6d0816699ec503eba06bbc72027e, missed 0, unviable 39)
 
 ## lauf with the feature `pruefbau` outside the gate
 

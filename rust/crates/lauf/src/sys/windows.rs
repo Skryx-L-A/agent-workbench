@@ -640,29 +640,31 @@ fn ende_abwarten(
 }
 
 impl crate::ablauf_win::uebergabe::StarterSystem for Echt {
-    type Starter = std::process::Child;
+    type Starter = winsys::HilfsJob;
 
+    /// The starter in a job of its own that only this program holds (`winsys::im_job_starten`): suspended, laid into the job,
+    /// checked, then on. Its standard handles stay those of this program.
     fn starter_starten(
         &self,
         argv: &[String],
         ordner: &Path,
         umgebung: &[(String, String)],
-    ) -> Option<std::process::Child> {
-        crate::ablauf_win::uebergabe::starter_befehl(argv, ordner, umgebung)?
-            .spawn()
-            .ok()
+    ) -> Option<winsys::HilfsJob> {
+        let mut befehl = crate::ablauf_win::uebergabe::starter_befehl(argv, ordner, umgebung)?;
+        winsys::im_job_starten(&mut befehl).ok()
     }
 
-    fn starter_warten(&self, mut starter: std::process::Child) -> Option<i32> {
-        starter.wait().ok()?.code()
+    /// Waits for the starter, then drops its job: what is left in it ends.
+    fn starter_warten(&self, mut starter: winsys::HilfsJob) -> Option<i32> {
+        starter.kind().wait().ok()?.code()
     }
 
     fn marke_abwarten(&self, pfad: &Path, wert: &str, frist: std::time::Duration) -> bool {
         marke_abwarten(pfad, wert, frist)
     }
 
-    fn starter_beenden(&self, starter: &mut std::process::Child) {
-        let _ = starter.kill();
+    fn starter_beenden(&self, starter: &mut winsys::HilfsJob) {
+        let _ = starter.kind().kill();
     }
 }
 
@@ -719,8 +721,29 @@ impl crate::ablauf_win::sitzung::SitzungSystem for Echt {
         summe(pfad)
     }
 
+    fn programm_oeffnen(
+        &self,
+        pfad: &Path,
+    ) -> Option<(crate::ablauf_win::sitzung::Programmgriff, String)> {
+        programm_oeffnen(pfad)
+    }
+
     fn sitzungsordner_anlegen(&self, pfad: &Path) -> crate::ablauf_win::sitzung::Anlage {
         sitzungsordner_anlegen(pfad)
+    }
+
+    fn halter_anlegen(&self, pfad: &Path) -> Option<crate::ablauf_win::sitzung::Haltegriff> {
+        winsys::eigen_anlegen(pfad, winsys::Art::Datei)
+            .ok()
+            .map(crate::ablauf_win::sitzung::Haltegriff::offen)
+    }
+
+    fn halter_pruefen(&self, pfad: &Path) -> crate::ablauf_win::sitzung::Haltezustand {
+        halter_pruefen(pfad)
+    }
+
+    fn sitzungsordner_namen(&self, pfad: &Path) -> Option<Vec<String>> {
+        eintraege(pfad)
     }
 
     fn leser_anlegen(&self, pfad: &Path, sid: &str, inhalt: Option<&[u8]>) -> bool {
@@ -760,6 +783,30 @@ const OHNE_UMLENKUNG: u32 = 0x0020_0000;
 /// a regular file that is no reparse point; at most [`crate::gate::HUELLE_MAX`] bytes.
 fn summe(pfad: &Path) -> Option<String> {
     regulaer_lesen(pfad, crate::gate::HUELLE_MAX).map(|inhalt| formate::kette::sha256_hex(&inhalt))
+}
+
+/// The program `pfad` of `opencode` with the sha256 of its content (step 8; decision of the orchestrator, 13.12.2026): opened for
+/// reading without following a reparse point (std only) and with the share mode read only, so that nobody may write, rename or
+/// delete the file while the handle is open; on the open handle a regular file that is no reparse point, of at most
+/// [`crate::gate::OPENCODE_MAX`] bytes; the sha256 of exactly that handle through CNG in pieces (`winsys::sha256_strom`). The
+/// handle goes back with the sum and stays open up to the end of the start. `None` otherwise.
+fn programm_oeffnen(pfad: &Path) -> Option<(crate::ablauf_win::sitzung::Programmgriff, String)> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    let datei = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(winsys::konst::FILE_SHARE_READ)
+        .custom_flags(OHNE_UMLENKUNG)
+        .open(pfad)
+        .ok()?;
+    let m = datei.metadata().ok()?;
+    if !m.is_file() || m.file_attributes() & REPARSE != 0 || m.len() > crate::gate::OPENCODE_MAX {
+        return None;
+    }
+    let summe = winsys::sha256_strom(&mut &datei, crate::gate::OPENCODE_MAX).ok()?;
+    Some((
+        crate::ablauf_win::sitzung::Programmgriff::offen(datei),
+        summe,
+    ))
 }
 
 /// The content of the file `pfad`, at most `max` bytes: opened without following a reparse point (std only), and on the open
@@ -957,13 +1004,43 @@ impl crate::ablauf_win::modellweg::AusgangSystem for Echt {
     }
 
     fn eintraege(&self, pfad: &Path) -> Option<Vec<String>> {
-        let mut namen = Vec::new();
-        for eintrag in std::fs::read_dir(pfad).ok()? {
-            if let Some(name) = eintrag.ok()?.file_name().to_str() {
-                namen.push(name.to_owned());
-            }
+        eintraege(pfad)
+    }
+}
+
+/// The names of the entries of the folder `pfad` that are Unicode, without `.` and `..`; `None` when the folder or an entry
+/// cannot be read.
+fn eintraege(pfad: &Path) -> Option<Vec<String>> {
+    let mut namen = Vec::new();
+    for eintrag in std::fs::read_dir(pfad).ok()? {
+        if let Some(name) = eintrag.ok()?.file_name().to_str() {
+            namen.push(name.to_owned());
         }
-        Some(namen)
+    }
+    Some(namen)
+}
+
+/// `ERROR_SHARING_VIOLATION`: another handle is open on the file with an access the open does not share.
+const FREIGABE_VERLETZT: i32 = 32;
+
+/// The hold file `pfad` of a session folder (`crate::ablauf_win::sitzung::HALTEDATEI`): opened for reading with no sharing at all
+/// and without following a reparse point (std only), and closed again at once. The open succeeds only while no other handle is
+/// open on the file; the hold of a running start reads and writes, so its open makes this one fail with a sharing violation.
+fn halter_pruefen(pfad: &Path) -> crate::ablauf_win::sitzung::Haltezustand {
+    use crate::ablauf_win::sitzung::Haltezustand;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    match std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .custom_flags(OHNE_UMLENKUNG)
+        .open(pfad)
+    {
+        Ok(datei) => match datei.metadata() {
+            Ok(m) if m.is_file() && m.file_attributes() & REPARSE == 0 => Haltezustand::Tot,
+            _ => Haltezustand::Unklar,
+        },
+        Err(e) if e.raw_os_error() == Some(FREIGABE_VERLETZT) => Haltezustand::Belegt,
+        Err(_) => Haltezustand::Unklar,
     }
 }
 

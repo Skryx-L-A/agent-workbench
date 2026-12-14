@@ -24,7 +24,9 @@
 //!   "gate": {"programm": str, "copilot_policy": str, "pi": str, "pi_sha256": str, "opencode": str, "pi_recall": str} }
 //!                              optional: the files of the gate and the sha256 of the shell of pi (64 digits of lower-case
 //!                              hex); without the key those of the installation ([`crate::gate`]); inside it `pi_recall`
-//!                              (the recall shell of pi) is optional, without it pi starts without recall
+//!                              (the recall shell of pi) is optional, without it pi starts without recall; only in the
+//!                              test build also `opencode_sha256` (str), the sha256 of its own programs of opencode
+//!                              (the delivered build refuses the key; it compares with `gate::OPENCODE_SHA256`)
 //! ```
 //!
 //! The keys and their checks stand in [`crate::konfig_form`], on every system; this module adds the Unix rule for a path
