@@ -1,0 +1,9 @@
+{
+ "exit": 69,
+ "stderr": "lauf.git_zweig_fremd: Zweig im Worktree des Menschen ausgecheckt\nlauf.git_zweig: main\nlauf.git_worktree: /srv/beispiel/mensch",
+ "suche_gestartet": false,
+ "konfig_fehlt": [
+  "branch.main.remote",
+  "werkbank.projekt.zweig"
+ ]
+}

@@ -88,7 +88,7 @@ class SystemBwrap(unittest.TestCase):
         self.assertEqual(l["system_bwrap"], "unbekannt")
 
     def test_form_kennt_das_feld(self):
-        d = {"fassung": 2, "art": "probelauf-ergebnis", "beginn": "2026-11-20T10:00:00Z", "ende": "2026-11-20T10:01:00Z",
+        d = {"fassung": 3, "suche": {"E4-lokal": None, "E4-cloud": None}, "art": "probelauf-ergebnis", "beginn": "2026-11-20T10:00:00Z", "ende": "2026-11-20T10:01:00Z",
              "versionen": {"paket": "1", "laeufer": "1", "copilot_cli": "1", "ubuntu": "26.04", "kernel": "7"}, "copilot_starts": 0, "cloud_eingaben": 0, "umfang": "voll", "kennzeichnung": None, "s1_gegenprobe": {"weg": None, "neue_sitzungen": None, "neue_kinder": None},
              "browser": "pruefclient", "ca": {"cli_nimmt_an": None, "ausgang": None}, "system_bwrap": "ubuntu", "ubuntu_profil": "geladen", "voraussetzung": "konfiguration.fehlt",
              "schritte": [{"schritt": s, "bestanden": False, "fehlercode": s.lower() + ".nicht-gelaufen", "dauer_ms": 0, "offen": []} for s in probelauf.SCHRITTE],
@@ -160,7 +160,7 @@ class UbuntuProfil(unittest.TestCase):
 
 def _form_datei():
     """Eine gueltige Ergebnisdatei (Form), mit dem Lagefeld `ubuntu_profil`."""
-    return {"fassung": 2, "art": "probelauf-ergebnis", "beginn": "2026-11-20T10:00:00Z", "ende": "2026-11-20T10:01:00Z",
+    return {"fassung": 3, "suche": {"E4-lokal": None, "E4-cloud": None}, "art": "probelauf-ergebnis", "beginn": "2026-11-20T10:00:00Z", "ende": "2026-11-20T10:01:00Z",
             "versionen": {"paket": "1", "laeufer": "1", "copilot_cli": "1", "ubuntu": "26.04", "kernel": "7"}, "copilot_starts": 0, "cloud_eingaben": 0, "umfang": "voll", "kennzeichnung": None, "s1_gegenprobe": {"weg": None, "neue_sitzungen": None, "neue_kinder": None},
             "browser": "pruefclient", "ca": {"cli_nimmt_an": None, "ausgang": None}, "system_bwrap": "ubuntu",
             "ubuntu_profil": "geladen", "voraussetzung": "konfiguration.fehlt",

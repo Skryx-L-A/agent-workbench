@@ -9,7 +9,7 @@ use crate::eingabe::{Datei, DateiArt, Eingabe, Seite, ist_ref_ohne_zweig};
 use crate::fund::{Art, Fund};
 use crate::geheimnis;
 use crate::identitaet;
-use crate::kennzeichnung::{erste_zeile_ist_marke, kennzeichnung_indiziert};
+use crate::kennzeichnung::{kennzeichnung_indiziert, marke_zeile};
 use crate::optionen::Optionen;
 use crate::pflichten::Pflichten;
 use crate::sperrliste;
@@ -78,7 +78,7 @@ pub struct Entscheid {
 }
 
 impl Entscheid {
-    fn abgelehnt(code: Code, funde: Vec<Fund>) -> Self {
+    pub(crate) fn abgelehnt(code: Code, funde: Vec<Fund>) -> Self {
         let anzahl = funde.len();
         let weitere = anzahl.saturating_sub(MAX_FUNDE);
         let mut funde = funde;
@@ -95,7 +95,7 @@ impl Entscheid {
         }
     }
 
-    fn ohne_funde(ergebnis: Ergebnis, freigabe: Option<String>) -> Self {
+    pub(crate) fn ohne_funde(ergebnis: Ergebnis, freigabe: Option<String>) -> Self {
         Self {
             ergebnis,
             code: None,
@@ -176,18 +176,24 @@ fn a152(eingabe: &Eingabe, optionen: &Optionen) -> Option<Code> {
     None
 }
 
-/// Stage 17: a file whose first line is the draft marking.
+/// Stage 17: a file with the draft marking in one of its first five lines (`kennzeichnung::marke_zeile`); the finding names that
+/// line. A file that is not UTF-8 is never read for it.
 fn entwuerfe(dateien: &[(usize, &Datei)]) -> Vec<Fund> {
     dateien
         .iter()
         .filter(|(_, d)| d.art != DateiArt::Geloescht)
-        .filter(|(_, d)| {
-            d.inhalt
-                .as_deref()
-                .and_then(|b| std::str::from_utf8(b).ok())
-                .is_some_and(erste_zeile_ist_marke)
+        .filter_map(|(i, d)| {
+            let text = std::str::from_utf8(d.inhalt.as_deref()?).ok()?;
+            let zeile = marke_zeile(text)?;
+            Some(Fund::in_aenderung(
+                Code::Entwurf,
+                *i,
+                &d.pfad,
+                Some(zeile),
+                Art::Entwurf,
+                None,
+            ))
         })
-        .map(|(i, d)| Fund::in_aenderung(Code::Entwurf, *i, &d.pfad, Some(1), Art::Entwurf, None))
         .collect()
 }
 
@@ -885,23 +891,28 @@ mod tests {
             entscheide(&e, &an(), Some(pf.as_bytes()), &[]).ergebnis,
             Ergebnis::Erlaubt
         );
-        // The draft marking: first line only, and only with both switches on.
+        // The draft marking: one of the first five lines, and only with both switches on.
         let md = datei("docs/b.md", "Entwurf, KI-unterstützt\nErgebnis\n");
         let e = push(
             "feature/x",
             vec![
                 md,
-                datei("docs/c.md", "Ergebnis\nEntwurf, KI-unterstützt\n"),
+                datei("notizen/c.md", "1\n2\n3\n4\n5\nEntwurf, KI-unterstützt\n"),
                 datei("d.bin", "Entwurf, KI-unterstützt\n"),
+                datei("notizen/e.md", "Ergebnis\n\n# Entwurf, KI-unterstützt\n"),
             ],
         );
         let r = entscheide(&e, &an(), Some(pf.as_bytes()), &[]);
-        assert_eq!((r.code, r.funde.len()), (Some(Code::Entwurf), 2));
+        assert_eq!((r.code, r.funde.len()), (Some(Code::Entwurf), 3));
         assert_eq!(
             (r.funde[0].aenderung, r.funde[0].zeile, r.funde[0].art),
             (Some(0), Some(1), Art::Entwurf)
         );
         assert_eq!(r.funde[1].aenderung, Some(2));
+        assert_eq!(
+            (r.funde[2].aenderung, r.funde[2].zeile, r.funde[2].art),
+            (Some(3), Some(3), Art::Entwurf)
+        );
         for (sperrt, markierung) in [(false, true), (true, false), (false, false)] {
             let pf = format!(
                 r#"{{"entwurf_sperrt":{sperrt},"entwurfsmarkierung":{markierung},"fassung":1,"ki_kennzeichnung":{{}}}}"#

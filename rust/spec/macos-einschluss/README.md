@@ -416,6 +416,28 @@ kostet gemessen 0,013 bis 0,015 s (Messlauf 1, 10 Starts von `/usr/bin/true`; oh
 Vorher prüft der Starter `/usr/bin/sandbox-exec`: fester Pfad, nach `realpath` derselbe, Eigentümer root, für andere nicht
 schreibbar (`SeatbeltFremd`); fehlt es, `SeatbeltFehlt`.
 
+### Git-Ordner eines verknüpften Worktrees (Entscheid des Orchestrators, 14.12.2026; zu messen in M-1)
+
+Grundlage: Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“. Das Profil oben gibt den gemeinsamen Git-Ordner
+nicht frei; git scheitert dann in einem verknüpften Worktree (hergeleitet wie unter Linux ohne Bindung: `not a git repository`).
+macOS behält keinen Lauf mit dem Einschluss (Schritt 6 endet außer unter Linux mit `lauf.einschluss_fehlt`), darum gibt es heute
+nichts zu schützen. Für einen späteren Bau gilt, zu messen in M-1:
+
+- Freigabe `(allow file-read* file-write* (subpath "<git>"))` nach den Freigaben des Arbeitsordners, und dahinter eine Sperrzeile:
+  `(deny file-write* (literal "<arbeitsordner>/.git") (literal "<git>/config") (literal "<git>/config.worktree") (subpath
+  "<git>/hooks") (subpath "<git>/info") (subpath "<git>/modules") (literal "<git>/worktrees/<name>/config.worktree") (literal
+  "<git>/worktrees/<name>/commondir") (literal "<git>/worktrees/<name>/gitdir"))`. Eine spätere `deny` schlägt eine frühere
+  `allow` (gemessen, Abschnitt „Profil“). `<git>/hooks`, `<git>/info`, `<git>/modules` und `<git>/config.worktree` sind der Weg
+  zum Menschen außerhalb des Einschlusses (Befund E11). Der gemeinsame Git-Ordner ist nackt, der Mensch arbeitet in einem eigenen
+  verknüpften Worktree (Vertrag `start`); dessen Zustand unter `<git>/worktrees/<mensch>/` braucht dieselbe Sperre wie
+  `worktrees/` selbst (folgender Punkt).
+- Offen und entscheidend, zu messen in M-1: ob Seatbelt das Umbenennen von `<git>/worktrees/<name>` und das Anlegen unter
+  `<git>/worktrees/` sperren kann. Seatbelt kennt keine Einhängepunkte; ein Verbot auf der Datei schützt nicht vor dem Umbenennen
+  ihres Ordners. Kann es das nicht, gilt die Bindung unter macOS nicht, und ein Projekt mit Ausfuhrtor startet unter macOS nicht.
+- Messung M-1: Wegwerf-Repo mit verknüpftem Worktree unter `sandbox-exec` mit der Freigabe und der Sperrzeile; Angriffe: Datei
+  `.git` umschreiben, `commondir` umlenken, Verwaltungsordner umbenennen und neu anlegen, `worktree add`,
+  `git config --worktree --remove-section core`, ein Hook in `<git>/hooks`; danach ein Commit, der den Hook laufen lassen muss.
+
 ### Ablauf in „Lauf starten“ unter macOS
 
 Schritte 1 bis 5 und die stderr-Zeile gelten wie in Vertrag 1. Schritte 6 bis 8:
@@ -607,6 +629,9 @@ python3 -I rust/spec/macos-einschluss/bau-faelle.py   # Schema und Fälle neu er
 9. **git auf einem Mac nur mit Xcode.** Gemessen ist `git` nur mit den Command Line Tools unter `/Library/Developer/CommandLineTools`
    (Messlauf 3). Mit nur `Xcode.app` scheiterten alle gemessenen Freigaben (V2 bis V6). Der Schreibschutz des Ordners der Command
    Line Tools ist hergeleitet (die Regel nennt nur Lesen); der Schreibversuch wurde an `Xcode.app` gemessen.
+10. **Git-Ordner eines verknüpften Worktrees unter macOS** (14.12.2026). Das Profil gibt ihn nicht frei. Fehlerbild mit einer
+    Freigabe ohne Schutz der Ordner: Der Agent benennt `<git>/worktrees/<name>` um und baut einen Verwaltungsordner ohne Hookpfad; ein
+    Commit läuft ohne Hook. Entscheidet M-1 (Abschnitt „Git-Ordner eines verknüpften Worktrees“).
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain`.

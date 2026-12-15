@@ -150,7 +150,7 @@ class E4CloudKontrolle(Werkstatt):
         self.assertEqual(s["E4-cloud"]["fehlercode"], "e4-cloud.kontrolle_blind")
         self.assertFalse(s["E4-cloud"]["bestanden"])
         self.assertIn("e4-cloud.kontrolle_blind", s["E4-cloud"]["offen"])
-        self.assertEqual(probelauf.pruefe_form(d), [], "die Datei bleibt Fassung 2 und geschlossen")
+        self.assertEqual(probelauf.pruefe_form(d), [], "die Datei bleibt Fassung 3 und geschlossen")
         self.assertNotEqual(rc, 0)
         self.assertIsNone(s["S1"]["fehlercode"], "nur der Schritt mit dem blinden Messweg bekommt den Code")
 
@@ -186,7 +186,7 @@ class E4CloudKontrolleProc(Werkstatt):
         self.assertEqual(s["E4-cloud"]["fehlercode"], "e4-cloud.nur_attrappe")
         self.assertNotIn("e4-cloud.kontrolle_blind", s["E4-cloud"]["offen"])
         self.assertTrue(any(z.startswith("  E4-cloud teile: ") and z.endswith(", 0 rot") for z in text.splitlines()), "kein roter Teil")
-        self.assertEqual(d["fassung"], 2)
+        self.assertEqual(d["fassung"], 3)
         self.assertEqual(probelauf.pruefe_form(d), [])
 
     def test_knapp_blind_fester_code_nie_gruen(self):

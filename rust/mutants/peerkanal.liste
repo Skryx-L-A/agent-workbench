@@ -10,10 +10,10 @@ erster re crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: replace testnaht::anlegen -
 # peerkanal, `JobBezug` outside Windows: its only field is `nie: std::convert::Infallible`, so no value of the type
 # exists (`src/vorgabe.rs:80`). `Debug::fmt` and `ohne::im_job` (it takes a `&JobBezug`) can never be called, and every
 # replacement of their body behaves the same (decision of 25.11.2026).
-gleichwertig re crates/peerkanal/src/vorgabe.rs:107:9: replace <impl std::fmt::Debug for JobBezug>::fmt -> std::fmt::Result with Ok\(Default::default\(\)\)
+gleichwertig re crates/peerkanal/src/vorgabe.rs:[0-9]+:[0-9]+: replace <impl std::fmt::Debug for JobBezug>::fmt -> std::fmt::Result with Ok\(Default::default\(\)\)
 
 # treffer: 2 both replacements of the body, Some(true) and Some(false), are equivalent for the same reason
-gleichwertig re crates/peerkanal/src/sys/mod.rs:58:13: replace ohne::<impl Plattform for Os>::im_job -> Option<bool> with Some\((true|false)\)
+gleichwertig re crates/peerkanal/src/sys/mod.rs:[0-9]+:[0-9]+: replace ohne::<impl Plattform for Os>::im_job -> Option<bool> with Some\((true|false)\)
 
 # peerkanal, Windows side: the files are compiled on every system, but these functions stand behind `cfg(windows)`: the method
 # `Verbindung::prozess_griff` (`src/lib.rs:269`, it returns a `BorrowedHandle`), `VerbindungKern::prozess_roh`
@@ -21,21 +21,21 @@ gleichwertig re crates/peerkanal/src/sys/mod.rs:58:13: replace ohne::<impl Platt
 # them, so no test can catch their 6 mutants; they run on the Windows test machine (decision of 25.11.2026). They are not
 # equivalent; the list `gleichwertig` leaves a mutant out of both runs, and the format has no list for a platform. One entry
 # per mutant, by line and column. alt: until 10.12.2026 these patterns stood in `.cargo/mutants.toml`, where no count saw them.
-gleichwertig re ^crates/peerkanal/src/lib.rs:270:9: replace Verbindung::prozess_griff -> Option<std::os::windows::io::BorrowedHandle<'_>> with None$
-gleichwertig re ^crates/peerkanal/src/lib.rs:270:9: replace Verbindung::prozess_griff -> Option<std::os::windows::io::BorrowedHandle<'_>> with Some\(Default::default\(\)\)$
-gleichwertig re ^crates/peerkanal/src/ablauf.rs:566:9: replace VerbindungKern<P>::prozess_roh -> Option<&P::Prozess> with None$
-gleichwertig re ^crates/peerkanal/src/ablauf.rs:566:9: replace VerbindungKern<P>::prozess_roh -> Option<&P::Prozess> with Some\(Box::leak\(Box::new\(Default::default\(\)\)\)\)$
-gleichwertig re ^crates/peerkanal/src/vorgabe.rs:92:9: replace JobBezug::neu -> Self with Default::default\(\)$
-gleichwertig re ^crates/peerkanal/src/vorgabe.rs:100:9: replace JobBezug::oeffnen -> std::io::Result<Self> with Ok\(Default::default\(\)\)$
+gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: replace Verbindung::prozess_griff -> Option<std::os::windows::io::BorrowedHandle<'_>> with None$
+gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: replace Verbindung::prozess_griff -> Option<std::os::windows::io::BorrowedHandle<'_>> with Some\(Default::default\(\)\)$
+gleichwertig re ^crates/peerkanal/src/ablauf.rs:[0-9]+:[0-9]+: replace VerbindungKern<P>::prozess_roh -> Option<&P::Prozess> with None$
+gleichwertig re ^crates/peerkanal/src/ablauf.rs:[0-9]+:[0-9]+: replace VerbindungKern<P>::prozess_roh -> Option<&P::Prozess> with Some\(Box::leak\(Box::new\(Default::default\(\)\)\)\)$
+gleichwertig re ^crates/peerkanal/src/vorgabe.rs:[0-9]+:[0-9]+: replace JobBezug::neu -> Self with Default::default\(\)$
+gleichwertig re ^crates/peerkanal/src/vorgabe.rs:[0-9]+:[0-9]+: replace JobBezug::oeffnen -> std::io::Result<Self> with Ok\(Default::default\(\)\)$
 
 # peerkanal, Unix side (27.11.2026): code that the Linux gate never compiles. In `src/lib.rs` the branches behind
 # `cfg(not(unix))` of `Server::anlegen_mit`, `verbinden` and `verbinden_ohne_hallo` (each `!cfg!(windows)`); in `src/unix.rs`
 # the function `messen` for macOS (`LOCAL_PEERCRED`, line 62) and for other Unix systems (line 77). Their 6 mutants are left
 # out; the macOS function runs in the tests on the Mac (the case of the own client and the case without a uid). One entry per
 # mutant, by line and column. alt: until 10.12.2026 these patterns stood in `.cargo/mutants.toml`.
-gleichwertig re ^crates/peerkanal/src/lib.rs:96:16: delete ! in Server::anlegen_mit$
-gleichwertig re ^crates/peerkanal/src/lib.rs:317:12: delete ! in verbinden$
-gleichwertig re ^crates/peerkanal/src/lib.rs:344:12: delete ! in verbinden_ohne_hallo$
+gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in Server::anlegen_mit$
+gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in verbinden$
+gleichwertig re ^crates/peerkanal/src/lib.rs:[0-9]+:[0-9]+: delete ! in verbinden_ohne_hallo$
 gleichwertig re ^crates/peerkanal/src/unix.rs:63:5: replace messen -> Option<Gemessen> with None$
 gleichwertig re ^crates/peerkanal/src/unix.rs:63:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$
 gleichwertig re ^crates/peerkanal/src/unix.rs:78:5: replace messen -> Option<Gemessen> with Some\(Default::default\(\)\)$

@@ -1428,3 +1428,52 @@ fn the_socket_of_the_gate_stands_fixed_at_its_guest_path_and_only_with_the_field
     assert_eq!((status, aus.as_str()), (Some(5), ""), "{fehler}");
     assert_eq!(fehler, mit_teil(5, "quelle-unbrauchbar"));
 }
+
+/// The starter with the git folder of a real linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees"): it
+/// starts the harness. A worktree whose files no longer name each other, a missing configuration of the main worktree
+/// and a missing folder `hooks`, `info` or `modules` end with 5 before any `bwrap`; the start never makes them.
+#[test]
+fn a_real_linked_worktree_starts_and_a_broken_one_ends_with_5() {
+    let welt = Welt::neu();
+    let g = welt.git_anlegen();
+    let mut b = welt.beschreibung_git(&g);
+    b.argv = vec![
+        welt.attrappe_gast(),
+        "harness".to_owned(),
+        "kennung".to_owned(),
+    ];
+    let text = beschreibung_schreiben(&b);
+    let laeuft = |was: &str| {
+        let (status, aus, fehler) = starter(&welt, &START, &Fd3::Text(&text), &[]);
+        assert_eq!(status, Some(0), "{was}: stderr {fehler:?}");
+        assert!(
+            aus.starts_with("kennung: OK einschluss-attrappe-marker-"),
+            "{was}: {aus}"
+        );
+    };
+    let abgewiesen = |was: &str| {
+        let (status, aus, fehler) = starter(&welt, &START, &Fd3::Text(&text), &[]);
+        assert_eq!(status, Some(5), "{was}: stderr {fehler:?}");
+        assert_eq!(aus, "", "{was}");
+        assert_eq!(fehler, mit_teil(5, "quelle-unbrauchbar"), "{was}");
+    };
+    laeuft("as laid out");
+    fs::write(g.verwaltung.join("commondir"), "/tmp/x\n").expect("file");
+    abgewiesen("commondir names another folder");
+    fs::write(g.verwaltung.join("commondir"), "../..\n").expect("file");
+    fs::remove_file(g.git.join("config.worktree")).expect("remove");
+    abgewiesen("configuration of the main worktree missing");
+    assert!(
+        !g.git.join("config.worktree").exists(),
+        "the starter made the file"
+    );
+    fs::write(g.git.join("config.worktree"), "[core]\n\tbare = true\n").expect("file");
+    for name in ["hooks", "info", "modules"] {
+        let beiseite = welt.wurzel.join(format!("{name}-alt"));
+        fs::rename(g.git.join(name), &beiseite).expect("rename");
+        abgewiesen(&format!("folder {name} missing"));
+        assert!(!g.git.join(name).exists(), "the starter made {name}");
+        fs::rename(&beiseite, g.git.join(name)).expect("rename");
+    }
+    laeuft("restored");
+}

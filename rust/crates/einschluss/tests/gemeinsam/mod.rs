@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 use einschluss::{
-    Beschreibung, COPILOT_PLATZHALTER, Cloud, GAST_WEITER, Profil, System, Umgebung, Verteilung,
-    Zustand,
+    Beschreibung, COPILOT_PLATZHALTER, Cloud, GAST_WEITER, GitOrdner, Profil, System, Umgebung,
+    Verteilung, Zustand,
 };
 
 pub const ATTRAPPE: &str = env!("CARGO_BIN_EXE_einschluss-attrappe");
@@ -330,6 +330,7 @@ impl Welt {
                 "kennung".to_owned(),
             ],
             marke_vorlader: None,
+            git: None,
             system: System::vom_host().expect("host system"),
         }
     }
@@ -501,4 +502,171 @@ pub fn skript_schreiben(ziel: &Path, text: &str) {
     // As in `ordner`: the scripts run on Linux only; elsewhere this helper is built but never called.
     #[cfg(unix)]
     fs::set_permissions(ziel, fs::Permissions::from_mode(0o755)).expect("mode");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees")
+
+/// The line the stand-in hook `pre-commit` writes to standard error each time it runs.
+pub const HOOK_COMMIT: &str = "HOOK-PRE-COMMIT-LIEF";
+/// The line the stand-in hook `pre-push` writes to standard error each time it runs.
+pub const HOOK_PUSH: &str = "HOOK-PRE-PUSH-LIEF";
+/// The name of the admin folder of the working folder below `<git>/worktrees` (git names it after the working folder).
+pub const GIT_NAME: &str = "arbeit";
+
+/// The name of the linked worktree of the human below `<git>/worktrees`.
+pub const MENSCH_NAME: &str = "mensch";
+
+/// The fixed bytes of `<admin folder>/config.worktree` that the start writes: the hook path of the session, and `gc`
+/// without the expiry of reflogs and `repack` without `update-server-info`. Without the last two `gc` writes an error
+/// line for each worktree of the human and `repack` one for `info/refs` (both bound read-only; measured).
+pub fn sitzungs_konfig(hookordner: &Path) -> String {
+    format!(
+        "[core]\n\thooksPath = {}\n[gc]\n\treflogExpire = never\n\treflogExpireUnreachable = never\n[repack]\n\tupdateServerInfo = false\n",
+        hookordner.display()
+    )
+}
+
+/// A bare common git folder with a linked worktree of the human and one of the agent in the throw-away world, laid out
+/// as the start wants it.
+pub struct GitWelt {
+    /// The linked worktree of the human: never bound into the enclosure.
+    pub mensch: PathBuf,
+    /// The bare common git folder `<root>/repo.git`; `core.bare=true` stands in its `config.worktree`.
+    pub git: PathBuf,
+    /// The admin folder of the working folder, `<git>/worktrees/arbeit`.
+    pub verwaltung: PathBuf,
+    /// The folder of the stand-in hooks: a program folder of the description, named by `core.hooksPath`.
+    pub hooks: PathBuf,
+    /// The stand-in server: a bare repository, the remote `origin`.
+    pub ziel: PathBuf,
+}
+
+/// Runs git of the host in `ordner` with nothing of the configuration of this host (no system or global file) and
+/// asserts that it succeeds; gives its standard output.
+pub fn git_aussen(ordner: &Path, args: &[&str]) -> String {
+    let aus = Command::new("/usr/bin/git")
+        .arg("-C")
+        .arg(ordner)
+        .args(args)
+        .env_clear()
+        .env("PATH", "/usr/bin")
+        .env("HOME", "/dev/null")
+        .env("LANG", "C")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("git of the host starts");
+    assert!(
+        aus.status.success(),
+        "git {args:?} in {}: {}",
+        ordner.display(),
+        String::from_utf8_lossy(&aus.stderr)
+    );
+    String::from_utf8_lossy(&aus.stdout).into_owned()
+}
+
+impl Welt {
+    /// Makes the working folder of the world the linked worktree `arbeit` (branch `agent`) of the bare git folder
+    /// `<root>/repo.git`, beside the linked worktree `<root>/mensch` of the human (branch `main`); the remote `origin` is
+    /// the bare `<root>/ziel.git`. As the start wants it: `core.bare=true` in `<git>/config.worktree` and not in
+    /// `<git>/config` (with `extensions.worktreeConfig` the shared file holds for every worktree), the keys of the session
+    /// in `<git>/config`, the fixed bytes of [`sitzungs_konfig`] in the admin folder, and `hooks`, `info` and `modules`
+    /// as folders. The two stand-in hooks write their line and refuse unless `WB_TEST_ERLAUBT=1`.
+    pub fn git_anlegen(&self) -> GitWelt {
+        let w = &self.wurzel;
+        fs::remove_dir_all(&self.arbeit).expect("the plain working folder goes");
+        let hooks = ordner(&w.join("hooks"), 0o755);
+        for (name, marke) in [("pre-commit", HOOK_COMMIT), ("pre-push", HOOK_PUSH)] {
+            skript_schreiben(
+                &hooks.join(name),
+                &format!(
+                    "#!/bin/sh\necho {marke} >&2\n[ \"$WB_TEST_ERLAUBT\" = 1 ] && exit 0\nexit 1\n"
+                ),
+            );
+        }
+        let saat = w.join("saat");
+        let git = w.join("repo.git");
+        let ziel = w.join("ziel.git");
+        let mensch = w.join(MENSCH_NAME);
+        let text = |p: &Path| p.to_string_lossy().into_owned();
+        git_aussen(w, &["init", "-q", "-b", "main", &text(&saat)]);
+        fs::write(saat.join("a"), "a\n").expect("file");
+        git_aussen(&saat, &["add", "a"]);
+        git_aussen(
+            &saat,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t",
+                "commit",
+                "-q",
+                "-m",
+                "init",
+            ],
+        );
+        git_aussen(w, &["init", "-q", "--bare", &text(&ziel)]);
+        git_aussen(&saat, &["push", "-q", &text(&ziel), "main"]);
+        git_aussen(w, &["clone", "-q", "--bare", &text(&ziel), &text(&git)]);
+        fs::remove_dir_all(&saat).expect("the seed goes");
+        for (schluessel, wert) in [
+            ("user.name", "t"),
+            ("user.email", "t"),
+            ("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"),
+            ("extensions.worktreeConfig", "true"),
+            ("branch.autoSetupMerge", "false"),
+            ("push.default", "current"),
+            ("push.autoSetupRemote", "false"),
+        ] {
+            git_aussen(&git, &["config", schluessel, wert]);
+        }
+        git_aussen(&git, &["config", "--unset", "core.bare"]);
+        fs::write(git.join("config.worktree"), "[core]\n\tbare = true\n")
+            .expect("configuration of the bare folder");
+        git_aussen(&git, &["fetch", "-q", "origin"]);
+        git_aussen(&git, &["worktree", "add", "-q", &text(&mensch), "main"]);
+        git_aussen(
+            &git,
+            &[
+                "worktree",
+                "add",
+                "-q",
+                &text(&self.arbeit),
+                "-b",
+                "agent",
+                "main",
+            ],
+        );
+        git_aussen(&git, &["config", "branch.agent.remote", "origin"]);
+        git_aussen(&git, &["config", "branch.agent.merge", "refs/heads/main"]);
+        git_aussen(&git, &["config", "branch.main.remote", "origin"]);
+        git_aussen(&git, &["config", "branch.main.merge", "refs/heads/main"]);
+        let verwaltung = git.join("worktrees").join(GIT_NAME);
+        fs::write(verwaltung.join("config.worktree"), sitzungs_konfig(&hooks))
+            .expect("configuration of the worktree");
+        for name in ["info", "modules"] {
+            if !git.join(name).is_dir() {
+                ordner(&git.join(name), 0o700);
+            }
+        }
+        GitWelt {
+            mensch,
+            git,
+            verwaltung,
+            hooks,
+            ziel,
+        }
+    }
+
+    /// The description of the world with the git folder of `g` and its folder of hooks as a program folder.
+    pub fn beschreibung_git(&self, g: &GitWelt) -> Beschreibung {
+        let mut b = self.beschreibung();
+        b.programmordner.push(g.hooks.clone());
+        b.git = Some(GitOrdner {
+            ordner: g.git.clone(),
+            name: GIT_NAME.to_owned(),
+        });
+        b
+    }
 }

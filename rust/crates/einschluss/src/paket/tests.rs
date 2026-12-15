@@ -469,6 +469,7 @@ fn sitzung_muster() -> Beschreibung {
         geschuetzt: vec![PathBuf::from("/var/lib/wb")],
         argv: vec!["/srv/beispiel/heim/.npm-global/bin/copilot".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(1000),
     }
 }

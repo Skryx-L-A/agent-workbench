@@ -994,6 +994,118 @@ for name, ordner, text in (
     fall(name, "Windows: der Hook-Befehl liegt nicht unter dem Installationsordner (" + text + ")", "pruefbefehl", lage,
          {}, {"exit": 1, "codes": ["anker.hook_ungebunden"]})
 
+# ------------------------------------------------------------------ Pflichten des Orchestrator-Kontos
+# Entscheid des Vertragsinhabers vom 14.12.2026 (README 6.1, 9.4, OPEN 11): Pflichten 1 bis 3 unter Linux. Ohne
+# `einrichtung.konto` ist das Konto so gemessen wie in `konto()` ohne Änderung.
+
+
+def konto(**anders):
+    eigen = {"besitzer": "orchestrator", "lesbar": ["orchestrator"], "schreibbar": ["orchestrator"], "verweis": False,
+             "vorfahren": "ok"}
+    k = {"gruppen": ["orchestrator"], "heim": dict(eigen), "laufordner": dict(eigen),
+         "eingang": {"besitzer": "anker", "lesbar": ["anker", "orchestrator"], "schreibbar": ["anker", "orchestrator"],
+                     "verweis": False, "vorfahren": "ok"}}
+    k.update(anders)
+    return k
+
+
+def eigen_mit(**anders):
+    return dict(konto()["heim"], **anders)
+
+
+def eingang_mit(**anders):
+    return dict(konto()["eingang"], **anders)
+
+
+UNGEMESSEN = {"besitzer": "", "lesbar": ["alle"], "schreibbar": ["alle"], "verweis": True, "vorfahren": "fehlt"}
+
+
+def konto_fall(name, text, k, codes, plattform="linux"):
+    lage = basis(plattform)
+    lage["einrichtung"]["konto"] = k
+    fall(name, text, "pruefbefehl", lage, {}, {"exit": 1 if codes else 0, "codes": codes})
+
+
+ADMIN = ["anker.konto_admin"]
+LESBAR = ["anker.konto_lesbar"]
+SCHREIBBAR = ["anker.konto_schreibbar"]
+konto_fall("pruefbefehl-konto-sauber", "Orchestrator-Konto ohne Admin-Gruppe, Heim und Laufordner nur für das Konto, "
+           "Eingang schreiben nur Dienst und Orchestrator", konto(), [])
+konto_fall("pruefbefehl-konto-admin", "Pflicht 1: das Orchestrator-Konto ist in der Gruppe sudo",
+           konto(gruppen=["orchestrator", "sudo"]), ADMIN)
+for g in ("wheel", "admin", "root", "adm"):
+    konto_fall("pruefbefehl-konto-gruppe-" + g, "Pflicht 1: das Orchestrator-Konto ist in der Gruppe " + g,
+               konto(gruppen=["orchestrator", g]), ADMIN)
+konto_fall("pruefbefehl-konto-gruppe-aehnlich", "Pflicht 1: Gruppen mit ähnlichem Namen stehen nicht in der "
+           "geschlossenen Liste", konto(gruppen=["orchestrator", "sudoers", "admins", "wheel2", "adm-x"]), [])
+konto_fall("pruefbefehl-konto-gruppen-ungemessen", "Pflicht 1: die Gruppen des Kontos sind nicht gemessen",
+           konto(gruppen=None), ADMIN)
+konto_fall("pruefbefehl-konto-gruppen-leer", "Pflicht 1: die Liste der Gruppen ist leer (getgrouplist nennt immer "
+           "die erste Gruppe)", konto(gruppen=[]), ADMIN)
+konto_fall("pruefbefehl-konto-gruppe-ohne-namen", "Pflicht 1: eine Gruppe des Kontos hat keinen Namen",
+           konto(gruppen=["orchestrator", "gid:27"]), ADMIN)
+konto_fall("pruefbefehl-konto-heim-lesbar", "Pflicht 2: das Heim des Kontos ist für alle lesbar",
+           konto(heim=eigen_mit(lesbar=["orchestrator", "alle"])), LESBAR)
+konto_fall("pruefbefehl-konto-heim-gruppe", "Pflicht 2: das Heim des Kontos ist für eine Gruppe lesbar",
+           konto(heim=eigen_mit(lesbar=["orchestrator", "gruppe:1000"])), LESBAR)
+konto_fall("pruefbefehl-konto-heim-acl-person", "Pflicht 2: eine ACL gibt der Person Lesen im Heim",
+           konto(heim=eigen_mit(lesbar=["orchestrator", "person"])), LESBAR)
+konto_fall("pruefbefehl-konto-heim-schreibbar", "Pflicht 2: das Heim des Kontos ist für die Person schreibbar",
+           konto(heim=eigen_mit(schreibbar=["orchestrator", "person"])), LESBAR)
+konto_fall("pruefbefehl-konto-heim-besitzer", "Pflicht 2: das Heim gehört der Person",
+           konto(heim=eigen_mit(besitzer="person")), LESBAR)
+konto_fall("pruefbefehl-konto-heim-verweis", "Pflicht 2: das Heim ist ein Verweis", konto(heim=eigen_mit(verweis=True)),
+           LESBAR)
+konto_fall("pruefbefehl-konto-heim-vorfahr", "Pflicht 2: ein Ordner über dem Heim ist für die Person schreibbar",
+           konto(heim=eigen_mit(vorfahren="person")), LESBAR)
+konto_fall("pruefbefehl-konto-heim-fehlt", "Pflicht 2: das Heim ist nicht gemessen", konto(heim=dict(UNGEMESSEN)),
+           LESBAR)
+konto_fall("pruefbefehl-konto-laufordner-schreibbar", "Pflicht 3: der Laufordner des Kontos ist für alle schreibbar",
+           konto(laufordner=eigen_mit(schreibbar=["orchestrator", "alle"])), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-laufordner-lesbar", "Pflicht 3: der Laufordner des Kontos ist für eine Gruppe lesbar",
+           konto(laufordner=eigen_mit(lesbar=["orchestrator", "gruppe:1000"])), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-laufordner-fehlt", "Pflicht 3: der Laufordner ist nicht gemessen",
+           konto(laufordner=dict(UNGEMESSEN)), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-person", "Pflicht 3: eine ACL gibt der Person Schreiben im Eingang",
+           konto(eingang=eingang_mit(schreibbar=["anker", "orchestrator", "person"])), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-alle", "Pflicht 3: der Eingang ist für alle schreibbar",
+           konto(eingang=eingang_mit(schreibbar=["anker", "orchestrator", "alle"])), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-besitzer", "Pflicht 3: der Eingang gehört dem Orchestrator, nicht dem Dienst",
+           konto(eingang=eingang_mit(besitzer="orchestrator")), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-verweis", "Pflicht 3: der Eingang ist ein Verweis",
+           konto(eingang=eingang_mit(verweis=True)), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-vorfahr", "Pflicht 3: ein Ordner über dem Eingang ist nicht root-eigen",
+           konto(eingang=eingang_mit(vorfahren="person")), SCHREIBBAR)
+konto_fall("pruefbefehl-konto-eingang-root", "Pflicht 3: root schreibt im Eingang; das ist erlaubt",
+           konto(eingang=eingang_mit(schreibbar=["anker", "orchestrator", "system"])), [])
+konto_fall("pruefbefehl-konto-eingang-lesbar", "Pflicht 3: Lesen im Eingang ist keine Pflicht des Kontos",
+           konto(eingang=eingang_mit(lesbar=["anker", "orchestrator", "alle"])), [])
+konto_fall("pruefbefehl-konto-alle-drei", "Pflichten 1 bis 3 zugleich verletzt, die Codes sortiert",
+           konto(gruppen=["wheel"], heim=eigen_mit(lesbar=["alle"]), eingang=eingang_mit(schreibbar=["person"])),
+           ["anker.konto_admin", "anker.konto_lesbar", "anker.konto_schreibbar"])
+lage = basis()
+lage["einrichtung"]["hook_befehl"] = "werkbank-gate"
+lage["einrichtung"]["konto"] = konto(gruppen=["sudo"])
+fall("pruefbefehl-konto-und-hook", "Hook ungebunden und Orchestrator-Konto in sudo: beide Befunde", "pruefbefehl", lage,
+     {}, {"exit": 1, "codes": ["anker.hook_ungebunden", "anker.konto_admin"]})
+lage = basis()
+lage["einrichtung"]["konto"] = konto(prozesse="ungemessen")
+fall("pruefbefehl-konto-prozesse-ungemessen", "Pflicht 1: die Gruppen der laufenden Prozesse des Kontos sind nicht "
+     "lesbar (hidepid): ein Vermerk, kein Befund", "pruefbefehl", lage, {},
+     {"exit": 0, "codes": [], "vermerke": ["vermerk.konto_prozesse_ungemessen"]})
+lage = basis()
+lage["einrichtung"]["konto"] = konto(gruppen=["orchestrator", "sudo"], prozesse="ungemessen")
+fall("pruefbefehl-konto-prozesse-ungemessen-admin", "Pflicht 1: Prozesse nicht lesbar und das Konto in sudo: Befund "
+     "und Vermerk", "pruefbefehl", lage, {},
+     {"exit": 1, "codes": ["anker.konto_admin"], "vermerke": ["vermerk.konto_prozesse_ungemessen"]})
+for plattform in ("macos", "windows"):
+    konto_fall("pruefbefehl-konto-nicht-gebaut-" + plattform, "Die Prüfung der Pflichten ist unter " + plattform
+               + " nicht gebaut: eigener Code, nie grün", "nicht_gebaut", ["anker.konto_nicht_gebaut"], plattform)
+for code in ("anker.stamm_rechte", "anker.stamm_ungueltig"):
+    konto_fall("pruefbefehl-konto-" + code.split(".")[1].replace("_", "-"), "Der Ankerstamm ist nicht lesbar oder "
+               "ungültig: das Konto ist unbekannt, der Prüfbefehl meldet den Code des Ankerstamms", {"stamm": code},
+               [code])
+
 # ------------------------------------------------------------------ Außentests
 
 
@@ -1126,6 +1238,20 @@ MUTANTEN = [
     ("M-A55", "Abbruch eines Scheins, der nichts gesetzt hat, ändert die Teile", ["abbrechen-ohne-teile"]),
     ("M-A56", "Abweichung von bestaetigt_teile meldet anker.mensch_noetig statt anker.teile_ausstehend",
      ["bestaetigen-schein-abgelaufen-teile", "bestaetigen-ankerteile-zurueckgesetzt", "zurueck-bestaetigt-anders"]),
+    ("M-A57", "Prüfbefehl prüft die Gruppen des Orchestrator-Kontos nicht", ["pruefbefehl-konto-admin"]),
+    ("M-A58", "nicht gemessene, leere oder namenlose Gruppen gelten als frei",
+     ["pruefbefehl-konto-gruppen-ungemessen", "pruefbefehl-konto-gruppen-leer", "pruefbefehl-konto-gruppe-ohne-namen"]),
+    ("M-A59", "Prüfbefehl prüft das Heim des Orchestrator-Kontos nicht",
+     ["pruefbefehl-konto-heim-lesbar", "pruefbefehl-konto-heim-acl-person", "pruefbefehl-konto-heim-fehlt"]),
+    ("M-A60", "Laufordner des Kontos nur auf Schreiben geprüft, nicht nach R-KONTO",
+     ["pruefbefehl-konto-laufordner-lesbar"]),
+    ("M-A61", "Schreiber des Eingangs nicht geprüft",
+     ["pruefbefehl-konto-eingang-person", "pruefbefehl-konto-eingang-alle"]),
+    ("M-A62", "nicht gebaute Prüfung der Pflichten gilt als grün",
+     ["pruefbefehl-konto-nicht-gebaut-macos", "pruefbefehl-konto-nicht-gebaut-windows"]),
+    ("M-A63", "Prüfbefehl verschweigt, dass die Prozesse des Kontos nicht gemessen sind",
+     ["pruefbefehl-konto-prozesse-ungemessen", "pruefbefehl-konto-prozesse-ungemessen-admin"]),
+    ("M-A64", "nicht gemessene Prozesse des Kontos gelten als Befund", ["pruefbefehl-konto-prozesse-ungemessen"]),
 ]
 
 

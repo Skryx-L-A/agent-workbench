@@ -32,6 +32,7 @@ use traeger::Kind;
 
 use crate::dienst::Dienst;
 use crate::fehler::StartFehler;
+use crate::markenkanal::{self, Kanal};
 use crate::markerdatei::{DATEI_MAX, inhalt_lesen, ungueltig};
 use crate::meldung::Meldung;
 use crate::sitzung::{KindStart, Sitzung};
@@ -260,7 +261,6 @@ unsafe extern "system" {
 
 #[link(name = "kernel32")]
 unsafe extern "system" {
-    #[cfg(feature = "pruefbau")]
     fn GetStdHandle(nummer: u32) -> *mut c_void;
     #[cfg(feature = "pruefbau")]
     fn GetConsoleMode(griff: *mut c_void, modus: *mut u32) -> i32;
@@ -342,6 +342,8 @@ unsafe extern "system" {
     fn GetExitCodeProcess(prozess: *mut c_void, code: *mut u32) -> i32;
     fn SetDefaultDllDirectories(verzeichnisse: u32) -> i32;
     fn CloseHandle(griff: *mut c_void) -> i32;
+    fn GetHandleInformation(griff: *mut c_void, flags: *mut u32) -> i32;
+    fn GetFileType(griff: *mut c_void) -> u32;
     fn LocalFree(speicher: *mut c_void) -> *mut c_void;
     fn GetFileInformationByHandleEx(
         griff: *mut c_void,
@@ -1710,11 +1712,10 @@ pub(crate) fn datei_anlegen_eigen(pfad: &Path, inhalt: &[u8]) -> io::Result<()> 
     Ok(())
 }
 
-/// `STD_INPUT_HANDLE` and `STD_OUTPUT_HANDLE` (-10 and -11 as `DWORD`).
-#[cfg(feature = "pruefbau")]
+/// `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE` and `STD_ERROR_HANDLE` (-10, -11 and -12 as `DWORD`).
 const STD_EINGABE: u32 = 0xFFFF_FFF6;
-#[cfg(feature = "pruefbau")]
 const STD_AUSGABE: u32 = 0xFFFF_FFF5;
+const STD_FEHLER: u32 = 0xFFFF_FFF4;
 
 /// The fixed child programs of the tests (test build): the counterpart of `stty raw -echo`. The input of the console gives every
 /// character at once, without echo and without the processing of Ctrl+C (`ENABLE_LINE_INPUT`, `ENABLE_ECHO_INPUT`,
@@ -1916,6 +1917,9 @@ const EINSCHLUSS_ZEILE: &[u8] = b"lauf.einschluss_fehlt: Einschluss nicht verfue
 /// `windows-einschluss`; `lauf` names its steps 5 to 8 without a letter after the number, so the identifiers never meet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Schritt8 {
+    /// `WB_GATE_KANAL` names no pipe of the starter (Nachtrag "Kanal der Marke", `rust/spec/start/marke-kanal.md`, section 5 point
+    /// 2; [`markenkanal::pruefen`]). Only with the variable; without it this way never ends the starter.
+    Kanal,
     /// The SID of the account of the platform service ([`plattform_sid`]).
     Plattform,
     /// The entry of the platform service on the starter itself ([`selbst_freigeben`]).
@@ -1943,7 +1947,8 @@ enum Schritt8 {
 impl Schritt8 {
     /// Every step, in the order of the starter.
     #[cfg_attr(not(test), allow(dead_code))]
-    const ALLE: [Schritt8; 10] = [
+    const ALLE: [Schritt8; 11] = [
+        Schritt8::Kanal,
         Schritt8::Plattform,
         Schritt8::Selbst,
         Schritt8::Lauf,
@@ -1959,6 +1964,7 @@ impl Schritt8 {
     /// The fixed identifier of the line: the step, a dot and the part, only `[a-z0-9._]`.
     const fn kennung(self) -> &'static str {
         match self {
+            Schritt8::Kanal => "8a.kanal",
             Schritt8::Plattform => "8a.plattform",
             Schritt8::Selbst => "8a.selbst",
             Schritt8::Lauf => "8a.lauf",
@@ -2040,6 +2046,12 @@ const CREATE_SUSPENDED: u32 = 0x4;
 const EXTENDED_STARTUPINFO_PRESENT: u32 = 0x0008_0000;
 /// `PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES`.
 const ATTRIBUT_SICHERHEIT: usize = 0x0002_0009;
+/// `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`: the only handles a child made with `bInheritHandles` 1 inherits.
+const ATTRIBUT_GRIFFE: usize = 0x0002_0002;
+/// `FILE_TYPE_PIPE` of `GetFileType`.
+const FILE_TYPE_PIPE: u32 = 3;
+/// `HANDLE_FLAG_INHERIT` of `GetHandleInformation`.
+const HANDLE_FLAG_INHERIT: u32 = 0x1;
 /// `INFINITE` of `WaitForSingleObject`.
 const UNENDLICH: u32 = 0xFFFF_FFFF;
 /// How long the starter waits for the end of a program it ended (in ms); past it, the clean-up job ends the program after the
@@ -2360,6 +2372,9 @@ struct Schalter {
     beenden_scheitert: bool,
     /// Taking `PROCESS_VM_READ` of the platform service back fails (decision of the orchestrator, 01.12.2026, point 3 b).
     entzug_scheitert: bool,
+    /// With a channel of the marker the agent is made with `bInheritHandles` 1 but without `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, so it
+    /// inherits every inheritable handle of the starter (counter check of case W1, `rust/spec/start/marke-kanal.md`, section 7).
+    ohne_griffliste: bool,
     /// Another control pipe, owned by the own user (the dummy of the tests).
     pipe: Option<String>,
 }
@@ -2383,13 +2398,19 @@ impl Schalter {
             alte_vorgabe: an("alte_vorgabe"),
             beenden_scheitert: an("beenden_scheitert"),
             entzug_scheitert: an("entzug_scheitert"),
+            ohne_griffliste: markenkanal::ohne_griffliste(),
             pipe: std::env::var("WB_PRUEF_STEUER_PIPE").ok(),
         }
     }
 
     #[cfg(not(feature = "pruefbau"))]
     fn lesen() -> Self {
-        Self::default()
+        // the delivered build knows no switch; the counter check of W1 goes through the same function as in the test build, which
+        // there reads nothing and says `false` (case `markenkanal::tests::ohne_pruefbau_kein_schalter`)
+        Self {
+            ohne_griffliste: markenkanal::ohne_griffliste(),
+            ..Self::default()
+        }
     }
 }
 
@@ -2455,6 +2476,11 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         let _ = io::stderr().write_all(&einschluss_zeile(schritt, os));
         EINSCHLUSS_FEHLT
     };
+    // the channel of the marker (Nachtrag "Kanal der Marke", section 5 point 2): checked before the steps of the enclosure, so a
+    // wrong channel ends the starter before the agent comes to be
+    let Some(kanal) = kanal_lesen() else {
+        return fehlt(Schritt8::Kanal, None);
+    };
     let pipe = schalter.pipe.as_deref().unwrap_or(STEUER_PIPE);
     let plattform = match plattform_sid(schalter) {
         Ok(p) => p,
@@ -2477,14 +2503,16 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
             return fehlt(Schritt8::Lauf, os_nummer(&e));
         }
     };
-    let agent = match Angehalten::erzeugen(
+    let agent = match erzeugen_mit_kanal(
         argv,
-        Some((
+        (
             &lauf.appcontainer,
             &plattform,
             !schalter.ohne_beschreibung,
             (!schalter.ohne_lauf_faehigkeit).then_some(teile.name.as_str()),
-        )),
+        ),
+        kanal,
+        schalter.ohne_griffliste,
     ) {
         Ok(a) => a,
         Err(e) => {
@@ -2553,6 +2581,78 @@ fn einschluss_lauf(lauf: &StarterLauf, argv: &[String], schalter: &Schalter) -> 
         code
     } else {
         CODE_EINSCHLUSS
+    }
+}
+
+/// The channel of the marker from the environment of the starter ([`markenkanal::pruefen`]); `None` when `WB_GATE_KANAL` names no
+/// pipe of the starter (the record of the test build goes to [`diagnose`]). Without the variable it asks the system nothing and gives
+/// [`Kanal::Keiner`], so the start stays as before.
+fn kanal_lesen() -> Option<Kanal> {
+    markenkanal::pruefen(
+        std::env::var_os(markenkanal::VARIABLE).as_deref(),
+        standardgriffe,
+        griff_art,
+    )
+    .inspect_err(|e| diagnose("kanal", e))
+    .ok()
+}
+
+/// The suspended agent in the enclosure `einschluss` with the plan of `kanal` ([`Angehalten::erzeugen_mit`]). The starter closes its
+/// copy of the read end once `CreateProcessW` has run, also when the agent was never made; it never reads from it. On the early ways
+/// out between the check and this call (`8a.plattform`, `8a.selbst`, `8a.lauf`) the end of the starter process closes the handle.
+fn erzeugen_mit_kanal(
+    argv: &[String],
+    einschluss: (&str, &[u8], bool, Option<&str>),
+    kanal: Kanal,
+    ohne_liste: bool,
+) -> io::Result<Angehalten> {
+    let agent = Angehalten::erzeugen_mit(
+        argv,
+        Some(einschluss),
+        &markenkanal::plan(kanal, ohne_liste),
+    );
+    griff_schliessen(kanal);
+    agent
+}
+
+/// What the system says about the handle `wert` of the starter (section 5 point 2 of the Nachtrag "Kanal der Marke"): whether it is
+/// open, whether its type is a pipe, and whether it carries `HANDLE_FLAG_INHERIT`. The decision stays in [`markenkanal::pruefen`].
+fn griff_art(wert: usize) -> markenkanal::Art {
+    let griff: *mut c_void = std::ptr::with_exposed_provenance_mut(wert);
+    let mut flags: u32 = 0;
+    // SAFETY: `GetHandleInformation` only reads the handle table of this process; for a value that is no open handle it fails with
+    // `ERROR_INVALID_HANDLE` and touches nothing; `flags` lives for the call.
+    if unsafe { GetHandleInformation(griff, &raw mut flags) } == 0 {
+        return markenkanal::Art::Ungueltig;
+    }
+    // SAFETY: `griff` is an open handle of this process (checked right above); `GetFileType` only asks for its type.
+    if unsafe { GetFileType(griff) } == FILE_TYPE_PIPE {
+        markenkanal::Art::Pipe {
+            vererbbar: flags & HANDLE_FLAG_INHERIT != 0,
+        }
+    } else {
+        markenkanal::Art::Andere
+    }
+}
+
+/// The values of the standard handles of the starter (stdin, stdout, stderr) for [`markenkanal::pruefen`]: the channel must be none
+/// of them, else [`griff_schliessen`] would close one the starter still writes to. A missing handle gives null or
+/// `INVALID_HANDLE_VALUE`, values that never pass as a channel.
+fn standardgriffe() -> [usize; 3] {
+    [STD_EINGABE, STD_AUSGABE, STD_FEHLER].map(|nummer| {
+        // SAFETY: `GetStdHandle` only reads the standard handles from the parameters of this process and takes a fixed constant.
+        unsafe { GetStdHandle(nummer) }.expose_provenance()
+    })
+}
+
+/// Closes the copy of the read end in the starter; nothing without a channel.
+fn griff_schliessen(kanal: Kanal) {
+    if let Kanal::Griff(wert) = kanal {
+        // SAFETY: the handle was checked as an open pipe of this process by `griff_art`, nothing else of the starter holds or uses it,
+        // and it is closed once, here.
+        if unsafe { CloseHandle(std::ptr::with_exposed_provenance_mut(wert)) } == 0 {
+            diagnose("kanal_schliessen", &io::Error::last_os_error());
+        }
     }
 }
 
@@ -3373,13 +3473,30 @@ impl Angehalten {
     /// capability of the workbench and the one of its run (way "Capability je Lauf", decision of the orchestrator, 01.12.2026; none
     /// without a name, only for the VM tests), and its security descriptor is [`agent_sddl`]: the own user and `SYSTEM` all, the
     /// platform service only [`AGENT_RECHTE_PLATTFORM`], the app container nothing (contract `windows-einschluss`, step 8a,
-    /// Nachtrag 01.12.2026).
-    // the parts of the enclosure must live until `CreateProcessW` returns, so they stand in one function
-    #[allow(clippy::too_many_lines)]
+    /// Nachtrag 01.12.2026). No handle is inherited.
     fn erzeugen(
         argv: &[String],
         einschluss: Option<(&str, &[u8], bool, Option<&str>)>,
     ) -> io::Result<Self> {
+        Self::erzeugen_mit(argv, einschluss, &markenkanal::plan(Kanal::Keiner, false))
+    }
+
+    /// [`Self::erzeugen`] with the plan of the channel of the marker (Nachtrag "Kanal der Marke", section 5 point 2): in the enclosure
+    /// the attribute list gets `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` with the handles of `plan` beside `SECURITY_CAPABILITIES`, and
+    /// `bInheritHandles` is that of `plan`. Without the enclosure no handle is inherited, whatever `plan` says.
+    // the parts of the enclosure must live until `CreateProcessW` returns, so they stand in one function
+    #[allow(clippy::too_many_lines)]
+    fn erzeugen_mit(
+        argv: &[String],
+        einschluss: Option<(&str, &[u8], bool, Option<&str>)>,
+        plan: &markenkanal::Plan,
+    ) -> io::Result<Self> {
+        // the array of `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`; it lives until `CreateProcessW` has returned
+        let griffe: Vec<*mut c_void> = plan
+            .griffe()
+            .iter()
+            .map(|g| std::ptr::with_exposed_provenance_mut(*g))
+            .collect();
         let programm = breit(argv.first().map_or("", String::as_str));
         let mut zeile = befehlszeile(argv);
         // SAFETY: an all-zero `STARTUPINFOW`/`STARTUPINFOEXW` is valid (null pointers, no flags); `cb` is set right after.
@@ -3458,19 +3575,29 @@ impl Angehalten {
             let mut groesse: usize = 0;
             // SAFETY: the first call with a null list only asks for the size (it fails with `ERROR_INSUFFICIENT_BUFFER`).
             unsafe {
-                InitializeProcThreadAttributeList(std::ptr::null_mut(), 1, 0, &raw mut groesse)
+                InitializeProcThreadAttributeList(
+                    std::ptr::null_mut(),
+                    plan.attribute(),
+                    0,
+                    &raw mut groesse,
+                )
             };
             liste = vec![0_u64; groesse.div_ceil(8).max(1)];
             // SAFETY: `liste` has at least `groesse` bytes, aligned to 8, and lives until after `DeleteProcThreadAttributeList`.
             if unsafe {
-                InitializeProcThreadAttributeList(liste.as_mut_ptr().cast(), 1, 0, &raw mut groesse)
+                InitializeProcThreadAttributeList(
+                    liste.as_mut_ptr().cast(),
+                    plan.attribute(),
+                    0,
+                    &raw mut groesse,
+                )
             } == 0
             {
                 return Err(io::Error::last_os_error());
             }
             mit_liste = true;
-            // SAFETY: the list is initialised for one attribute; `faehigkeiten` has the layout of `SECURITY_CAPABILITIES` and lives
-            // until after `CreateProcessW` (the list keeps only its address).
+            // SAFETY: the list is initialised for `plan.attribute()` attributes, this is the first; `faehigkeiten` has the layout of
+            // `SECURITY_CAPABILITIES` and lives until after `CreateProcessW` (the list keeps only its address).
             let gesetzt = unsafe {
                 UpdateProcThreadAttribute(
                     liste.as_mut_ptr().cast(),
@@ -3488,6 +3615,32 @@ impl Angehalten {
                 unsafe { DeleteProcThreadAttributeList(liste.as_mut_ptr().cast()) };
                 return Err(fehler);
             }
+            if !griffe.is_empty() {
+                // SAFETY: the list is initialised for `plan.attribute()` attributes (2 with handles, `markenkanal::plan`), this is the
+                // second; `griffe` is an array of `HANDLE` of exactly the given size and lives until after `CreateProcessW` (the list
+                // keeps only its address); each handle is an open pipe of this process checked by `griff_art` (a handle that is
+                // not inheritable makes `CreateProcessW` fail, it never widens what is inherited).
+                let gesetzt = unsafe {
+                    UpdateProcThreadAttribute(
+                        liste.as_mut_ptr().cast(),
+                        0,
+                        ATTRIBUT_GRIFFE,
+                        griffe.as_ptr().cast(),
+                        size_of_val(griffe.as_slice()),
+                        std::ptr::null_mut(),
+                        std::ptr::null_mut(),
+                    )
+                };
+                if gesetzt == 0 {
+                    let fehler = io::Error::last_os_error();
+                    // SAFETY: the list was initialised above and is deleted once.
+                    unsafe { DeleteProcThreadAttributeList(liste.as_mut_ptr().cast()) };
+                    return Err(io::Error::new(
+                        fehler.kind(),
+                        format!("Griffliste: {fehler}"),
+                    ));
+                }
+            }
             start.liste = liste.as_mut_ptr().cast();
             start.start.cb = u32::try_from(size_of::<StartInfoEx>()).unwrap_or(0);
             flags |= EXTENDED_STARTUPINFO_PRESENT;
@@ -3500,21 +3653,24 @@ impl Angehalten {
             pid: 0,
             faden_id: 0,
         };
+        // `bInheritHandles` only in the enclosure, where the list holds the handles (section 5 point 2 of the Nachtrag)
+        let erben = mit_liste && plan.erben();
         let sicherheit: *const c_void = if attribute.beschreibung.is_null() {
             std::ptr::null()
         } else {
             (&raw const attribute).cast()
         };
         // SAFETY: `programm` and `zeile` end with NUL and `zeile` is writable; `start` has the layout of `STARTUPINFOEXW` with `cb` of
-        // the form in use; the descriptor, the SID and the list live until after the call; no handle is inherited, the environment and
-        // the folder are those of the starter; `info` lives for the call.
+        // the form in use; the descriptor, the SID, the list and `griffe` live until after the call; a handle is inherited only in the
+        // enclosure with a plan that says so, and then only the handles of the list (none but the read end of the channel, except
+        // for the counter check of the test build); the environment and the folder are those of the starter; `info` lives for the call.
         let ok = unsafe {
             CreateProcessW(
                 programm.as_ptr(),
                 zeile.as_mut_ptr(),
                 sicherheit,
                 std::ptr::null(),
-                0,
+                i32::from(erben),
                 flags,
                 std::ptr::null(),
                 std::ptr::null(),

@@ -18,7 +18,7 @@ gleichwertig re crates/halter/src/antwortform.rs:[0-9]+:[0-9]+: replace Sammler:
 # halter, `<impl Write for Tcp>::flush`: the body is `(&self.s).flush()` of a `TcpStream`, and std flushes a TCP
 # socket as `Ok(())` without a call, so `Ok(())` is the same (measured: the mutant is missed in the run over the diff of
 # the change to frist, every other mutant of the wrapper is caught).
-gleichwertig re crates/halter/src/ziel.rs:111:9: replace <impl Write for Tcp>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]
+gleichwertig re crates/halter/src/ziel.rs:[0-9]+:[0-9]+: replace <impl Write for Tcp>::flush -> io::Result<[(][)]> with Ok[(][(][)][)]
 
 # halter, the functions of `mod windows` in `src/main.rs` (the service run on the frame: `melden`, `journal`, `Journal::write`,
 # `Stopsignal::gesetzt`, `Halter::laufen`, `lauf`, `dienen`, `pipe`): they stand behind `cfg(windows)` and are never compiled on the

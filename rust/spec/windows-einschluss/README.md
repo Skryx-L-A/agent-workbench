@@ -215,7 +215,9 @@ Windows kennt kein exec. Der Starter bleibt darum als Elternprozess bestehen, bi
 Exitcode zurück. Die Prüfreihenfolge der Schritte ist fest. Jeder Fehler in 6a bis 8b ergibt die eine stderr-Zeile
 `lauf.einschluss_fehlt: Einschluss nicht verfuegbar` nach Vertrag 1. Vor ihrem Zeilenende steht die Ursache
 ` (schritt=<kennung>)` oder ` (schritt=<kennung>, os=<nummer>)` (Entscheid des Orchestrators, 11.12.2026, Vertrag 1 „Ursache bei 69“).
-Der Starter nennt für die Schritte 8a und 8b je Weg eine feste Kennung: `8a.plattform`, `8a.selbst`, `8a.lauf`, `8a.erzeugen`,
+Der Starter nennt für die Schritte 8a und 8b je Weg eine feste Kennung: `8a.kanal` (`WB_GATE_KANAL` nennt keine Pipe des
+Starters; nur mit der Variablen, geprüft vor allen anderen Wegen; Nachtrag „Kanal der Marke“, `rust/spec/start/marke-kanal.md`,
+Abschnitt 5 Punkt 2), `8a.plattform`, `8a.selbst`, `8a.lauf`, `8a.erzeugen`,
 `8a.token`, `8a.vorgabe`, `8a.verengen`, `8b.steuer` (der Austausch von `lauf_start` über die Steuer-Pipe scheitert, auch weil der
 Plattformdienst nicht läuft; dann fehlt die Pipe und die Zeile trägt `os=2`), `8b.steuer_besitzer` (der Besitzer der Steuer-Pipe ist
 fremd oder nicht lesbar: ein Zeichen für eine besetzte Pipe, das nie wie ein Dienst aussehen darf, der nicht läuft; Entscheid des Projekts,
@@ -3279,10 +3281,29 @@ TrustedInstaller. Dann endete 6d mit Fehler 5 und 69, und nach einer Installatio
      AppContainer-SID neben einem erlaubenden für ALL APPLICATION PACKAGES trug; ebenso mit Verbot für ALL APPLICATION
      PACKAGES neben einem Erlauben der AppContainer-SID. Ohne erlaubenden Eintrag las er nicht. Kontrolle ohne Container:
      Dasselbe Leseverbot für die Benutzer-SID hielt ein Standardkonto und das messende Konto ab. Das System setzt ein
-     Leseverbot für den Paketteil neben einem Erlauben also nicht durch, für eine Benutzer-SID schon. Offen ist das
-     Ausführen: Der Container startete das Programm trotz Verbot von `X` für ALL APPLICATION PACKAGES oder die eigene SID,
-     aber ein Standardkonto ohne Container startete es auch trotz Verbot von `X` für seine Benutzer-SID; diese Kontrolle
-     trägt nicht, die Ursache ist nicht gemessen. Fälle: `verbot_fuer_den_container` (`crates/winsys/src/freigabe.rs`), `gemessene_listen_der_installation`,
+     Leseverbot für den Paketteil neben einem Erlauben also nicht durch, für eine Benutzer-SID schon. Ausführen, gemessen
+     in der Windows-VM am 14.12.2026 für Konten mit eigenem Token (Entscheid des Orchestrators, 14.12.2026): Ein Verbot von
+     `X` für die Benutzer-SID hielt ein Standardkonto und das messende Konto ab. `CreateFileW` mit dem Ausführrecht und ein
+     Start über `Process.Start` endeten mit Fehler 5, ein Start über `cmd` meldete „Access is denied.“, und es entstand kein
+     Prozess; ohne das Verbot gelang derselbe Start. Ausführverbot gemessen (14.12.2026, Entscheid des Orchestrators,
+     14.12.2026): wirkt, wenn das Konto selbst startet; wirkt nicht bei einem erhöhten Erzeuger und nicht im Container für
+     AC oder die Container-SID neben einem Erlauben. Im Einzelnen: Startete ein erhöhter Erzeuger das Programm für das Konto
+     oder mit dem Token eines Containers (`CreateProcessW`), lief es trotz Verbot (sein Exitcode 42); startete das Konto es
+     selbst über `cmd`, blieb der Start mit „Access is denied.“ aus. Im Container lief es trotz Verbot von `X` für ALL
+     APPLICATION PACKAGES oder die eigene SID neben einem Erlauben; ohne erlaubenden Eintrag startete es nicht.
+     Hergeleitet: Das System öffnet das Programm mit dem Token des Erzeugers. Kein Schutz darf auf Ausführ-ACEs für das
+     Zielkonto oder den Container beruhen. Das Produkt tut das nicht (geprüft im Code am 14.12.2026): Kein erhöhter Teil
+     startet ein Programm für ein anderes Konto oder einen Container; der Plattformdienst, der Admin-Helfer und der Halter
+     starten außerhalb ihrer Tests nur Fäden. Den Agenten erzeugt der Starter als Prozess der Person im App-Container
+     (`Angehalten::erzeugen` in `crates/dienst/src/sys/windows.rs`). Schritt 6d verlangt ein Erlauben von RX und lehnt
+     jedes Verbot für den Container ab (oben); Ausführen im eigenen Arbeitsordner kann der Container ohnehin
+     (`rust/spec/start/README.md`, „Ablauf vor dem exec“, Punkt 5). Ungültig sind die Ausführfälle
+     der Messung vom 13.12.2026 (Standardkonto und Container, je mit Verbot von `X`): Sie werteten den Exitcode 5 als
+     gelungenen Start, und `cmd` meldet einen verweigerten Start mit demselben Wert 5 (`ERROR_ACCESS_DENIED`). Ein
+     Erfolgscode einer Messung fällt darum nie mit einem Win32-Fehlercode zusammen. alt: „Offen ist das Ausführen: Der
+     Container startete das Programm trotz Verbot von `X` für ALL APPLICATION PACKAGES oder die eigene SID, aber ein
+     Standardkonto ohne Container startete es auch trotz Verbot von `X` für seine Benutzer-SID; diese Kontrolle trägt
+     nicht, die Ursache ist nicht gemessen.“ Fälle: `verbot_fuer_den_container` (`crates/winsys/src/freigabe.rs`), `gemessene_listen_der_installation`,
      `programmordner_pruefung_mit_gegenproben` (`crates/winsys/src/sys/windows.rs`).
 4. **Fehler.** Bekommt der Container auf einem dieser Ordner seine Rechte nicht, endet Schritt 6d mit 69,
    `lauf.programmordner_gesperrt`, Grund `Programmordner fuer den Einschluss nicht freigegeben` (in `winsys`
@@ -3641,6 +3662,40 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
 3. **Stand.** Gebaut am 13.12.2026; in der VM nicht gemessen. Bis 13.12.2026 kam kein Lauf unter Windows bis zum Starter: `copilot`
    endete in 7b am Ausgang.
 
+## Nachtrag 14.12.2026: Git-Ordner eines verknüpften Worktrees (W3; Entscheid des Orchestrators, 14.12.2026)
+
+Grundlage: Vertrag `start`, Abschnitt „Git-Ordner eines verknüpften Worktrees“. Unter Windows gibt es keine Einhängepunkte; die
+Rechte an Ordnern und Dateien ersetzen die Bindungen. Jede Regel hier ist eine Annahme, zu messen in M-2 (Wegwerf-VM, Standardkonto,
+Git für Windows, eigenes AppContainer-Profil). Bis M-2 gemessen und Schritt 6d gebaut ist, gibt Schritt 6d den Git-Ordner nicht
+frei, und ein Projekt mit Ausfuhrtor startet unter Windows nicht (fail closed; OPEN 39).
+
+1. **Ordner des Git-Ordners ohne `DELETE`.** Für `<git>` und `<git>\worktrees\<name>` gibt Schritt 6d der AppContainer-SID am Ordner
+   `(RD,WD,AD,REA,WEA,X,RA,WA,S)`, an Dateien vererbt `(OI)(IO)M` und an Ordnern vererbt `(CI)(IO)(RD,WD,AD,REA,WEA,X,RA,WA,S)`. Der
+   Container bekommt an keinem Ordner des Git-Ordners `DELETE`, nie `FILE_DELETE_CHILD`, nie `WRITE_DAC` und nie `WRITE_OWNER`. Grund:
+   Mit `DELETE` an `worktrees\<name>` benennt der Container den Verwaltungsordner um und baut einen neuen ohne Hookpfad; mit
+   `FILE_DELETE_CHILD` ersetzt er jede Datei des Ordners, auch eine mit Verbot auf der Datei. Zu messen in M-2.
+2. **Kein Anlegen unter `worktrees\`.** `<git>\worktrees` bekommt eine geschützte Liste mit nur `(OI)(CI)RX` für den Container.
+   `git worktree add` scheitert damit, und kein neuer Verwaltungsordner entsteht. Zu messen in M-2.
+3. **Die Dateien des Hookpfads und die Wege zum Menschen nur lesend.** `<arbeitsordner>\.git`, `<git>\config`,
+   `<git>\worktrees\<name>\config.worktree`, `commondir` und `gitdir` bekommen je eine geschützte Liste mit `F` für die Person und
+   SYSTEM und nur `RX` für den Container. Ebenso `<git>\config.worktree` und die Ordner `<git>\hooks`, `<git>\info` und
+   `<git>\modules` (dort `(OI)(CI)RX`): Weg zum Menschen außerhalb des Einschlusses (Befund E11; `info` und `modules` nach dem
+   Entscheid des Orchestrators, 14.12.2026, Vertrag `start`). Der gemeinsame Git-Ordner ist nackt, und der Mensch arbeitet in einem
+   eigenen verknüpften Worktree, dessen Verwaltungsordner unter `worktrees\` liegt (Punkt 2). Zu messen in M-2.
+4. **Sperrdateien (Befund E8).** git legt `<datei>.lock` an und entfernt sie nach dem Ersetzen oder nach dem Scheitern. Besitz gibt
+   dem Container nur `READ_CONTROL` und `WRITE_DAC`, nie `DELETE`; ein Eintrag `CREATOR OWNER` wird beim Anlegen zur SID der Person
+   und gilt nicht für den Container (hergeleitet). Darum trägt jeder schreibbare Ordner des Git-Ordners den vererbten Eintrag
+   `(OI)(IO)M` für die AppContainer-SID: Die eigene Sperrdatei entfernt der Container damit, und kein Ordner bekommt `DELETE`. Ohne
+   den Eintrag bleibt `config.lock` liegen, und jede folgende `git config` scheitert an der Sperre (gemessen 10.12.2026, Nachtrag
+   „Eigene Einträge mit einem Leser“, Punkt 7, für die Sperrdatei von pi). Zu messen in M-2 für git: Sperrdatei in einem Ordner nur mit
+   `CREATOR OWNER` (bleibt sie, ist „git löscht als Besitzer“ widerlegt) und `git config --worktree` mit dem vererbten Eintrag (die
+   Sperrdatei ist danach weg).
+5. **Normaler Ablauf.** Commit, Zweig, `fetch`, Push mit erlaubendem Hook, `gc`, `stash` und `checkout -b` ohne Verfolgung gelingen;
+   `push -u`, `branch --set-upstream-to`, `config user.name` und `remote add` scheitern; `git send-pack` erreicht das Ziel ohne Hook
+   (Grenze: der Server, A160). Zu messen in M-2, mit der Frage, ob git für Windows nach einem verweigerten Ersetzen in einer PTY
+   auf eine Eingabe wartet („Should I try again? (y/n)“); das hinge einen Lauf auf.
+6. **Code.** `winsys` setzt diese Listen nicht. Der Bau folgt erst nach M-2, weil jede Regel oben eine Annahme ist.
+
 ## OPEN
 
 1. **Interaktive Sitzung (`WinSta0`).** Alle Messungen liefen in Session 0. Ob die Freigabe auf Fensterstation und Desktop
@@ -3868,10 +3923,15 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
     - `Root\ProtectedRoots` erbt den Eintrag nicht; die Weitergabe als Person endete dort zweimal mit `0xC0000022`. `copilot`
       braucht ihn nicht: 8 von 9 Ketten wurden gebaut.
     Die Lesart des Schutzes von `ProtectedRoots` klärt Punkt 37.
-36. **Exit 101 von `einschluss-loeschen --schluessel`** (Nachtrag 12.12.2026 „Panik und Reihenfolge des Rückbaus“). Die
-    Ursache ist nicht gefunden. Die Datei der Umleitung entstand nicht, obwohl cmd.exe sie vor dem Start des Programms anlegt;
-    ob das Programm überhaupt lief, ist offen. Ein Lauf mit festgehaltener stderr klärt es: Mit diesem Bau steht dann
-    `loeschen.panik: ort=…` und Exit 70 `stelle=panik`, oder der Code kommt nicht vom Programm.
+36. **Exit 101 von `einschluss-loeschen --schluessel`: geschlossen** (Nachtrag 12.12.2026 „Panik und Reihenfolge des
+    Rückbaus“). alt: „Die Ursache ist nicht gefunden. Die Datei der Umleitung entstand nicht, obwohl cmd.exe sie vor dem Start
+    des Programms anlegt; ob das Programm überhaupt lief, ist offen.“ Geklärt am 14.12.2026 aus dem Code und dem Protokoll der
+    VM-Messung: `einschluss-loeschen` lief in dieser Messung nie. Der Exit 101 kam von einer Panik eines Prüfwerkzeugs der
+    Messung, nicht vom Produkt. Ursache war eine Namenskollision im Messsatz: Das Hilfsskript, das einen Befehl als SYSTEM
+    startet, schrieb seinen eigenen Aufruf in dieselbe Befehlsdatei, die `einschluss-loeschen` starten sollte. Darum entstand
+    auch die Datei der Umleitung nicht. Der Bau erreicht über diese Bedingung keinen falschen Weg. Der Fänger aus dem Nachtrag
+    (Exit 70 `stelle=panik`) bleibt unabhängig davon bestehen; ein echter Lauf von `einschluss-loeschen` mit festgehaltener
+    stderr steht in der nächsten Messung des Rückbaus ohnehin an.
 37. **Zertifikatsspeicher: Lesart des Schutzes von `Root\ProtectedRoots`, geschlossen** (aus Punkt 35; Nachtrag 12.12.2026
     „Zertifikatsspeicher der Person“, Punkt 4). alt: „Die Messung der Sicherheitsbeschreibung von `ProtectedRoots` las kein
     geschütztes Bit. Das Produkt beendete 6d trotzdem mit ok. Eine der beiden Lesarten stimmt also nicht.“ Gemessen am
@@ -3888,6 +3948,10 @@ verlangen dort 64 kleine Hexzeichen; der Starter schickt den Wert als `ordner` i
 38. **Exitcode des Ausgangs in der VM** (Nachtrag 12.12.2026 „Stelle in Schritt 7b“, Ergänzung). Nicht gemessen: ein Ausgang,
     der in der VM vor seiner Bereitzeile endet (etwa Schritt 3 ohne eingerichteten Halter), mit `rc=` in der Zeile von `lauf`,
     und ein Ausgang, der bis zur Frist läuft, ohne `rc=`.
+39. **Git-Ordner eines verknüpften Worktrees unter Windows** (Nachtrag 14.12.2026, W3). Die Rechte des Nachtrags sind Annahmen und
+    nicht gebaut. Fehlerbild ohne sie: Der Container benennt `worktrees\<name>` um oder ersetzt `config.worktree`, und ein Commit läuft
+    ohne Hook; oder eine Sperrdatei bleibt liegen, und jede folgende `git config` scheitert. Entscheidet M-2. Bis dahin startet ein
+    Projekt mit Ausfuhrtor unter Windows nicht.
 
 <!-- vom Bauvorgang angefuegt -->
 > Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `agent-workbench` `brain` `pi` `wb-stelle`.

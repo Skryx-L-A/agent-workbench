@@ -4,6 +4,7 @@
 //!
 //! - [`endpunkt`]: the Unix socket of the service, the peer measured by the kernel, the client.
 //! - [`programme`]: the three programs and the check command.
+//! - `konto` (Linux only): the own account of the orchestrator for the check command (section 9.4).
 //!
 //! Every place comes from [`crate::orte`] under [`Orte::fest`], the root `/` with root as uid 0. `Orte::unter` puts the
 //! same places under another folder with another account in the role of root; it is built for the tests of this crate
@@ -11,6 +12,8 @@
 //! it.
 
 pub mod endpunkt;
+#[cfg(target_os = "linux")]
+pub mod konto;
 pub mod programme;
 
 use std::fs::File;
@@ -106,8 +109,9 @@ impl Orte {
 
 /// The groups whose members count as the person (proposal, OPEN of the contract): they can become root, or read the
 /// logs of the system (`adm`). Every other account that is not root is "another account". Grants outside the groups
-/// (`sudoers`, polkit, `doas`) the core cannot read safely; the setup checks them (section 3.1).
-pub const ADMIN_GRUPPEN: [&str; 5] = ["sudo", "wheel", "admin", "root", "adm"];
+/// (`sudoers`, polkit, `doas`) the core cannot read safely; the setup checks them (section 3.1). The same list as duty 1
+/// of the check command ([`crate::pruefbefehl::ADMIN_GRUPPEN`]).
+pub const ADMIN_GRUPPEN: [&str; 5] = crate::pruefbefehl::ADMIN_GRUPPEN;
 
 /// The name of `uid` in the user database, or `uid:<n>` if it has none.
 #[must_use]
@@ -221,6 +225,17 @@ fn modus_von(st: &Stat) -> u32 {
 pub fn vorfahren_ok(orte: &Orte, pfad: &Path) -> bool {
     orte.vorfahren(pfad)
         .all(|a| lstat(a).is_ok_and(|st| vorfahr_ok(st.st_mode, st.st_uid, orte.root_uid)))
+}
+
+/// The form of a place the check command takes from the user database (section 9.4): an absolute path from `/`
+/// without an empty part, `.` or `..`, so also without `/` at the end. The kernel follows a link at the end of `…/` or
+/// `…/.` even with `lstat`; a place of another form is not measurable.
+#[must_use]
+pub fn pfad_form_ok(pfad: &str) -> bool {
+    pfad.strip_prefix('/').is_some_and(|rest| {
+        rest.split('/')
+            .all(|teil| !teil.is_empty() && teil != "." && teil != "..")
+    })
 }
 
 /// The permission bits of `pfad` (`0o7777` at most), without following a link; `None` if it cannot be measured.

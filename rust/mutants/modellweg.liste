@@ -9,9 +9,9 @@ gleichwertig re crates/modellweg/src/tunnel.rs:459:45: replace && with [|][|] in
 gleichwertig re crates/modellweg/src/tunnel.rs:459:58: replace && with [|][|] in Tunnel::weiterreichen
 gleichwertig re crates/modellweg/src/tunnel.rs:467:33: replace == with != in Tunnel::weiterreichen
 # modellweg, `Tunnel::weiterreichen`: `komprimiert` only skips a lock over no keys, which holds nothing back, and the target here is never bound.
-gleichwertig re crates/modellweg/src/tunnel.rs:506:29: replace == with != in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:506:51: replace && with [|][|] in Tunnel::weiterreichen
-gleichwertig re crates/modellweg/src/tunnel.rs:506:54: delete ! in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:508:29: replace == with != in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:508:51: replace && with [|][|] in Tunnel::weiterreichen
+gleichwertig re crates/modellweg/src/tunnel.rs:508:54: delete ! in Tunnel::weiterreichen
 # modellweg, b64: the operands of `|` share no bits, so `|` -> `^` gives the same value.
 gleichwertig re crates/modellweg/src/b64.rs:37:26: replace [|] with [|^] in dekodieren
 gleichwertig re crates/modellweg/src/b64.rs:57:13: replace [|] with [|^] in kodieren

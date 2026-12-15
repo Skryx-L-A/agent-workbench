@@ -37,6 +37,23 @@
   },
   {
    "name": "nicht-erste-zeile",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/b.md",
+     "zeile": 2,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "sechste-zeile",
    "rc": 0,
    "entscheidung": "erlaubt",
    "code": null,

@@ -88,6 +88,7 @@ fn befehle_der_faelle() {
     assert_eq!(
         befehlsfaelle,
         [
+            "g-commit-no-verify",
             "g-erlaubt",
             "g-git-config-env",
             "g-hookpfad",

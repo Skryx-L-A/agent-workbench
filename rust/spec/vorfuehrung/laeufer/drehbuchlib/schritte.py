@@ -34,6 +34,7 @@ class Schritt:
         self.code_offen = None  # eigener Code, wenn der Schritt offen ist
         self.code_fest = None  # fester Fehlercode fuer die Ergebnisdatei, wenn der Schritt an einer bekannten Bedingung scheitert
         self.uebersprungen = False
+        self.suche = None  # Urteil und Zahlen der Hauptsuche nach dem genauen Schluessel (nur E4-lokal und E4-cloud)
         ANGELEGT.append(self)  # damit ablauf bei einer Ausnahme die schon vermerkten Teile behaelt (Abschluss 21.11.)
 
     def haupt(self, name, ok, **werte):
@@ -65,7 +66,7 @@ class Schritt:
         return {"schritt": self.kennung, "name": self.name, "ergebnis": self.ergebnis(), "gegenprobe": self.gegenprobe(),
                 "messwerte": self.messwerte, "gegenprobe_messwerte": self.gegenwerte, "offen": self.offen,
                 "teile": [{"art": a, "name": n, "ok": ok} for a, n, ok in self.teile], "fehler": self.fehler,
-                "code_fest": self.code_fest, "code_rot": self.code_rot, "code_offen": self.code_offen}
+                "code_fest": self.code_fest, "code_rot": self.code_rot, "code_offen": self.code_offen, "suche": self.suche}
 
 
 def _kopf(kennung, was, code):
@@ -1038,6 +1039,9 @@ def gebundene_ziele(zielliste):
         return None
 
 
+SUCHE_ZAHLEN = ("dateien", "nicht_lesbar", "treffer", "uebersprungen")  # die Zahlen von `messen.suche_auswerten`
+
+
 def _suche_route(L, s, art, quelle_option, quelle, ins, schluessel_datei_fuer_verweis, programm, kennung, nach_suche=None, uebersprungen=1):
     """Eine Suche je Route und die Gegenprobe mit dem Verweis. Ergaenzt den Schritt `s` (E4-lokal oder E4-cloud). `uebersprungen` ist die Zahl, die die Gegenprobe erwartet (lokal 1, cloud die Zahl der gebundenen Ziele). `nach_suche(art)` laeuft
     nach der Suche UND nach ihrer Gegenprobe, auch wenn die Gegenprobe mit einer Ausnahme endet: Die Gegenprobe ruft die Suche noch einmal
@@ -1055,6 +1059,7 @@ def _suche_route(L, s, art, quelle_option, quelle, ins, schluessel_datei_fuer_ve
 
 def _suche_werten(s, art, art_, zahlen, quelle_option, quelle, schluessel_datei_fuer_verweis, programm, kennung, frist, uebersprungen=1):
     """Urteil der Suche und die Gegenprobe mit dem Verweis (Teil von `_suche_route`)."""
+    s.suche = dict({n: None for n in SUCHE_ZAHLEN}, art=art_, **{n: zahlen[n] for n in SUCHE_ZAHLEN if zahlen})
     w = {"suche_%s_art" % art: art_}
     if zahlen:
         w.update({"suche_%s_%s" % (art, n): v for n, v in zahlen.items()})

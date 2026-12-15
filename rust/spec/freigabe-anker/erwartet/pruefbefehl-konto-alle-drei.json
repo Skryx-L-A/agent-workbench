@@ -1,0 +1,8 @@
+{
+ "exit": 1,
+ "codes": [
+  "anker.konto_admin",
+  "anker.konto_lesbar",
+  "anker.konto_schreibbar"
+ ]
+}

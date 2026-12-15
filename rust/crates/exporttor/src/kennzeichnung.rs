@@ -3,6 +3,7 @@
 //! `kennzeichnung` is the one function behind stage 16 of the gate and behind the check of the gate before a commit.
 
 use serde_json::{Map, Value};
+use unicode_normalization::UnicodeNormalization as _;
 
 use crate::code::Code;
 use crate::eingabe::{Datei, DateiArt};
@@ -93,25 +94,47 @@ pub fn markiere(an: bool, abgenommen: bool, text: &str) -> String {
     }
 }
 
-/// True when the first line of a file is the draft marking, alone or behind one comment character (`//`, `#`, `--`, `;`, `*`,
-/// `/*`, `<!--`) with its closing (`*/`, `-->`). Stage 17 uses it.
+/// How many lines at the top of a file stage 17 searches for the draft marking.
+const MARKE_ZEILEN: usize = 5;
+
+/// What may stand before the marking in its line, besides white space, in any number and order. The longer sign comes first when
+/// a shorter one is its start (`///` and `//!` before `//`, `/*!` before `/*`).
+const VORSPANN: [&str; 13] = [
+    "///", "//!", "//", "/*!", "/*", "<!--", "--", "#", ";", "%", "*", ">", "'",
+];
+
+/// What may stand behind the marking in its line, besides white space: one closing sign of a comment.
+const SCHLUSS: [&str; 2] = ["-->", "*/"];
+
+/// True when the line holds exactly the draft marking: behind white space and signs of a comment or of markup, and followed only
+/// by white space or one closing sign.
+fn zeile_ist_marke(zeile: &str) -> bool {
+    let mut rest = zeile.trim_start();
+    while let Some(weiter) = VORSPANN.iter().find_map(|v| rest.strip_prefix(v)) {
+        rest = weiter.trim_start();
+    }
+    rest.strip_prefix(MARKE).is_some_and(|nach| {
+        let nach = nach.trim();
+        nach.is_empty() || SCHLUSS.contains(&nach)
+    })
+}
+
+/// The number (from 1) of the first of the first five lines of a file that is the draft marking, or `None`. Before the
+/// comparison a byte order mark at the start falls away, the line is brought to NFC, and `CRLF` counts as `LF`. Stage 17 uses it.
+#[must_use]
+pub fn marke_zeile(text: &str) -> Option<usize> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    text.split('\n')
+        .take(MARKE_ZEILEN)
+        .position(|zeile| zeile_ist_marke(&zeile.nfc().collect::<String>()))
+        .map(|i| i + 1)
+}
+
+/// True when one of the first five lines of a file is the draft marking (see [`marke_zeile`]); before the line stand only white
+/// space and signs of a comment or of markup, behind it only white space or a closing sign (`*/`, `-->`).
 #[must_use]
 pub fn erste_zeile_ist_marke(text: &str) -> bool {
-    let zeile = text
-        .split('\n')
-        .next()
-        .unwrap_or("")
-        .trim_end_matches('\r')
-        .trim();
-    let ohne_anfang = ["<!--", "/*", "//", "--", "#", ";", "*"]
-        .iter()
-        .find_map(|m| zeile.strip_prefix(m))
-        .unwrap_or(zeile);
-    let ohne_ende = ["-->", "*/"]
-        .iter()
-        .find_map(|m| ohne_anfang.strip_suffix(m))
-        .unwrap_or(ohne_anfang);
-    ohne_ende.trim() == MARKE
+    marke_zeile(text).is_some()
 }
 
 /// Who calls the acceptance. The caller is measured by the stage that serves the call, never read from a result.
@@ -399,19 +422,169 @@ mod tests {
             "#Entwurf, KI-unterstützt\n",
         ] {
             assert!(erste_zeile_ist_marke(t), "{t:?}");
+            assert_eq!(marke_zeile(t), Some(1), "{t:?}");
         }
         for t in [
             "",
-            "Ergebnis.\nEntwurf, KI-unterstützt\n",
-            "\nEntwurf, KI-unterstützt\n",
+            "Ergebnis.\n\n\n\n\nEntwurf, KI-unterstützt\n",
             "Entwurf, KI-unterstützt später\n",
             "Vorab Entwurf, KI-unterstützt\n",
             "entwurf, ki-unterstützt\n",
             "Entwurf, KI-unterstuetzt\n",
-            "/// Entwurf, KI-unterstützt\n",
             "x # Entwurf, KI-unterstützt\n",
         ] {
             assert!(!erste_zeile_ist_marke(t), "{t:?}");
+        }
+    }
+
+    /// The marking behind every sign of the lead-in, one by one, and behind a run of them.
+    #[test]
+    fn jedes_zeichen_des_vorspanns_zaehlt() {
+        for v in [
+            "///", "//!", "//", "/*!", "/*", "/**", "<!--", "--", "#", "##", "######", ";", "%",
+            "*", ">", "'", "# #", "> >", "/// *", " \t ", "//  #  ;",
+        ] {
+            for t in [
+                format!("{v} {MARKE}"),
+                format!("{v}{MARKE}"),
+                format!("{v} {MARKE}\nx\n"),
+                format!("{v} {MARKE}  \r\nx\r\n"),
+            ] {
+                assert_eq!(marke_zeile(&t), Some(1), "{t:?}");
+            }
+        }
+        for v in [
+            "x", "!", "?", "\"", "`", "=", "x #", "- ", "/ /", "<!-", "\u{200b}",
+        ] {
+            let t = format!("{v} {MARKE}\n");
+            assert_eq!(marke_zeile(&t), None, "{t:?}");
+        }
+    }
+
+    /// Behind the marking only white space or one closing sign may stand.
+    #[test]
+    fn hinter_der_marke_nur_leerraum_oder_ein_schlusszeichen() {
+        for nach in [
+            "",
+            " ",
+            "\t ",
+            "\r",
+            "-->",
+            " -->",
+            "*/",
+            " */ ",
+            "\t-->\t\r",
+        ] {
+            let t = format!("<!-- {MARKE}{nach}\n");
+            assert_eq!(marke_zeile(&t), Some(1), "{t:?}");
+        }
+        for nach in [
+            ".", " x", "x", "--> x", "*/ */", "-->-->", "/", " ->", "*", " --", "? ", "-->*/",
+        ] {
+            let t = format!("<!-- {MARKE}{nach}\n");
+            assert_eq!(marke_zeile(&t), None, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn die_marke_steht_in_den_ersten_fuenf_zeilen() {
+        let m = format!("# {MARKE}");
+        for stelle in 1..=5 {
+            let mut zeilen: [String; 7] = std::array::from_fn(|_| "x".to_owned());
+            zeilen[stelle - 1] = m.clone();
+            let t = zeilen.join("\n");
+            assert_eq!(marke_zeile(&t), Some(stelle), "{t:?}");
+            assert!(erste_zeile_ist_marke(&t));
+        }
+        for stelle in [6, 7, 100] {
+            let mut zeilen = vec!["x".to_owned(); stelle];
+            zeilen[stelle - 1] = m.clone();
+            let t = zeilen.join("\n");
+            assert_eq!(marke_zeile(&t), None, "{stelle}");
+            assert!(!erste_zeile_ist_marke(&t));
+        }
+        // the first of two marks is the one named
+        let t = format!("x\n{m}\ny\n{m}\n");
+        assert_eq!(marke_zeile(&t), Some(2));
+        // lines are cut at LF only; a lone CR does not count as a line
+        let t = format!("a\rb\r{m}\n");
+        assert_eq!(marke_zeile(&t), None);
+        // a blank line is a line
+        assert_eq!(marke_zeile(&format!("\n\n\n\n{MARKE}\n")), Some(5));
+        assert_eq!(marke_zeile(&format!("\n\n\n\n\n{MARKE}\n")), None);
+    }
+
+    #[test]
+    fn vorspann_bom_shebang_und_front_matter() {
+        // a byte order mark at the start of the text
+        assert_eq!(marke_zeile(&format!("\u{feff}{MARKE}\nx")), Some(1));
+        assert_eq!(marke_zeile(&format!("\u{feff}# {MARKE}\nx")), Some(1));
+        assert_eq!(marke_zeile(&format!("\u{feff}\u{feff}{MARKE}\nx")), None);
+        // a byte order mark inside the text is no lead-in
+        assert_eq!(marke_zeile(&format!("x\n\u{feff}{MARKE}\n")), None);
+        assert_eq!(marke_zeile(&format!("# \u{feff}{MARKE}\n")), None);
+        // heading and doc comment
+        assert_eq!(marke_zeile(&format!("## {MARKE}\nx")), Some(1));
+        assert_eq!(marke_zeile(&format!("/// {MARKE}\nx")), Some(1));
+        assert_eq!(marke_zeile(&format!("//! {MARKE}\nx")), Some(1));
+        // a shebang line, then the marking
+        assert_eq!(
+            marke_zeile(&format!("#!/usr/bin/env python3\n# {MARKE}\nx = 1\n")),
+            Some(2)
+        );
+        // front matter, the marking in line 4
+        assert_eq!(
+            marke_zeile(&format!("---\ntitel: a\n---\n<!-- {MARKE} -->\n# A\n")),
+            Some(4)
+        );
+    }
+
+    #[test]
+    fn nfc_und_crlf() {
+        // the marking written with the umlaut as two code points
+        let nfd = "Entwurf, KI-unterstu\u{308}tzt";
+        assert_ne!(nfd, MARKE);
+        assert_eq!(marke_zeile(nfd), Some(1));
+        assert_eq!(marke_zeile(&format!("# {nfd}\n")), Some(1));
+        assert_eq!(marke_zeile(&format!("x\n// {nfd} */\n")), Some(2));
+        assert_eq!(marke_zeile("Entwurf, KI-unterstu\u{308}tzt\r\nx"), Some(1));
+        // the plain `u` is another text
+        assert_eq!(marke_zeile("Entwurf, KI-unterstutzt\n"), None);
+        assert!(
+            unicode_normalization::UnicodeNormalization::nfc(MARKE).eq(MARKE.chars()),
+            "the constant is in NFC"
+        );
+        // CRLF counts as LF, in every line
+        assert_eq!(
+            marke_zeile(&format!("a\r\nb\r\n# {MARKE}\r\nc\r\n")),
+            Some(3)
+        );
+        assert_eq!(marke_zeile(&format!("# {MARKE} -->\r\n")), Some(1));
+        assert_eq!(marke_zeile(&format!("{MARKE}\r")), Some(1));
+    }
+
+    #[test]
+    fn die_marke_mitten_im_satz_zaehlt_nicht() {
+        for t in [
+            "siehe Entwurf, KI-unterstützt hier\n",
+            "# siehe Entwurf, KI-unterstützt\n",
+            "Das ist ein Entwurf, KI-unterstützt\n",
+            "Entwurf, KI-unterstützt hier\n",
+            "x\ny\nsiehe Entwurf, KI-unterstützt hier\n",
+            "- Entwurf, KI-unterstützt\n",
+            "1. Entwurf, KI-unterstützt\n",
+            "\"Entwurf, KI-unterstützt\"\n",
+        ] {
+            assert_eq!(marke_zeile(t), None, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn markiere_und_marke_zeile_passen_zusammen() {
+        for t in ["", "Ergebnis.\n", "# Titel\n\ntext\n"] {
+            let m = markiere(true, false, t);
+            assert_eq!(marke_zeile(&m), Some(1), "{m:?}");
+            assert_eq!(marke_zeile(&markiere(true, true, &m)), None, "{t:?}");
         }
     }
 

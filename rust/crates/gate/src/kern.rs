@@ -357,11 +357,17 @@ mod tests {
                     ("git push --no-verify origin main", P::NoVerify),
                     ("git push origin $ZWEIG", P::Unklar),
                     ("sudo git push --no-verify", P::NoVerify),
+                    ("git commit -n -m Beispiel", P::CommitNoVerify),
+                    ("git commit --no-verify", P::CommitNoVerify),
+                    ("sudo git commit -an -m Beispiel", P::CommitNoVerify),
                 ] {
                     assert_eq!(c(b), Entscheidung::Abgelehnt(Code::Push(code)), "{n}: {b}");
                 }
                 assert_eq!(c("git push origin main"), ERLAUBT, "{n}");
                 assert_eq!(c("git status"), ERLAUBT, "{n}");
+                assert_eq!(c("git commit -m \"-n\""), ERLAUBT, "{n}");
+                assert_eq!(c("git commit --amend"), ERLAUBT, "{n}");
+                assert_eq!(c("git log -n 3"), ERLAUBT, "{n}");
                 assert_eq!(c("sudo git status"), GESPERRT, "{n}");
                 assert_eq!(c("su -c 'git push origin main'"), GESPERRT, "{n}");
             }

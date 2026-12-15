@@ -1,0 +1,68 @@
+{
+ "exec": "pi",
+ "eltern_ist_programm": true,
+ "stderr": "",
+ "datei_fehlt": "/srv/beispiel/git-spur",
+ "bindungen_nach_arbeitsordner": [
+  [
+   "--ro-bind",
+   "/srv/beispiel/projekt/.git",
+   "/srv/beispiel/projekt/.git"
+  ],
+  [
+   "--bind",
+   "/srv/beispiel/repo.git",
+   "/srv/beispiel/repo.git"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/worktrees",
+   "/srv/beispiel/repo.git/worktrees"
+  ],
+  [
+   "--bind",
+   "/srv/beispiel/repo.git/worktrees/projekt",
+   "/srv/beispiel/repo.git/worktrees/projekt"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/config",
+   "/srv/beispiel/repo.git/config"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/hooks",
+   "/srv/beispiel/repo.git/hooks"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/config.worktree",
+   "/srv/beispiel/repo.git/config.worktree"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/info",
+   "/srv/beispiel/repo.git/info"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/modules",
+   "/srv/beispiel/repo.git/modules"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/worktrees/projekt/config.worktree",
+   "/srv/beispiel/repo.git/worktrees/projekt/config.worktree"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/worktrees/projekt/commondir",
+   "/srv/beispiel/repo.git/worktrees/projekt/commondir"
+  ],
+  [
+   "--ro-bind",
+   "/srv/beispiel/repo.git/worktrees/projekt/gitdir",
+   "/srv/beispiel/repo.git/worktrees/projekt/gitdir"
+  ]
+ ]
+}

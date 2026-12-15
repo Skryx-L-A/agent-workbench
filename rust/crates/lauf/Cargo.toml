@@ -88,6 +88,12 @@ rustix = { version = "1", features = ["fs", "process", "pipe", "event", "std", "
 #   first two on and ends by the signal of the starter (contract 1, "Lebensdauer"). `std` has no signal handler and
 #   `unsafe` is forbidden. Already in Cargo.lock as a direct dependency of dienst, same version.
 signal-hook = "=0.4.6"
+# exporttor (path, crate of the workspace; no new package: its dependencies serde, serde_json, aho-corasick, regex,
+#   unicode-normalization and formate are in Cargo.lock already, its Windows dependency dllsuche is one of this crate): step 6g
+#   lets the trampoline call `einrichtung-pruefen` of the export gate through its public interface
+#   (`exporttor::programm::Anschluss`, `exporttor::hook::Gebaut`) in a cleared environment (`src/git_ordner.rs`). Unix only,
+#   like the module; read for Linux and macOS, and the Windows build does not take it.
+exporttor = { path = "../exporttor" }
 
 # openssl 0.10 (Apache-2.0): the throw-away CA of a cloud session with name constraints (contract 1, contract 8
 # section 12). Already in the graph on Linux below modellweg and native-tls, so no new dependency; the CA exists on

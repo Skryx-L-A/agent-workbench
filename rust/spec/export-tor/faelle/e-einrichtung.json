@@ -1,5 +1,5 @@
 {
- "beschreibung": "Startpruefung: Hookordner nicht schreibbar, pre-push vorhanden, core.hooksPath zeigt dorthin",
+ "beschreibung": "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath zeigt dorthin",
  "anforderungen": [
   "A84"
  ],
@@ -66,6 +66,21 @@
    ],
    "aufbau_schritt": [
     "Hookordner ohne pre-push"
+   ]
+  },
+  {
+   "name": "pre-commit-fehlt",
+   "aufruf": [
+    "einrichtung-pruefen",
+    "--hookordner",
+    "{hookordner}",
+    "--repo",
+    "{repo}",
+    "--konto",
+    "{agent}"
+   ],
+   "aufbau_schritt": [
+    "Hookordner ohne pre-commit"
    ]
   },
   {

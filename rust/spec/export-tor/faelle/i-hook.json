@@ -123,6 +123,7 @@
   {
    "name": "merge-fremder-commit",
    "weg": "hook",
+   "am_remote": 1,
    "eingabe": {
     "fassung": 1,
     "seite": "push",

@@ -25,11 +25,15 @@ pub const GRENZE: usize = 67_108_864;
 /// The most bytes of the options file, the duty file and the file of used approvals.
 pub const DATEI_GRENZE: usize = 16 * 1024 * 1024;
 
-/// The two calls that need the repository and the account: the hook `pre-push` (contract section 13.3) and the start check
-/// (section 13.4). They are not part of the core; the program calls them through this interface.
+/// The calls that need the repository and the account: the hooks `pre-push` and `pre-commit` (contract section 13.3), the start
+/// check (section 13.4) and the command `push` (13.6). They are not part of the core; the program calls them through this
+/// interface.
 pub trait Anschluss {
     /// `hook pre-push <remote-name> <remote-url>`: builds the input from the repository and decides. `stdin` carries the refs.
     fn hook_pre_push(&self, remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Ausgang;
+
+    /// `hook pre-commit`: the marking of AI content (A77) over the staged files of the repository of the current folder.
+    fn hook_pre_commit(&self) -> Ausgang;
 
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
     fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang;
@@ -38,13 +42,17 @@ pub trait Anschluss {
     fn push(&self, aufruf: &PushAufruf) -> Ausgang;
 }
 
-/// A connection without the two calls, for the tests of the core: both refuse with `et.intern` (rc 70). The program uses
+/// A connection without these calls, for the tests of the core: each refuses with `et.intern` (rc 70). The program uses
 /// [`crate::hook::Gebaut`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NichtGebaut;
 
 impl Anschluss for NichtGebaut {
     fn hook_pre_push(&self, _remote: &OsStr, _url: &OsStr, _stdin: &mut dyn Read) -> Ausgang {
+        Ausgang::fehler(Code::Intern)
+    }
+
+    fn hook_pre_commit(&self) -> Ausgang {
         Ausgang::fehler(Code::Intern)
     }
 
@@ -208,6 +216,7 @@ pub fn ausgang_von(
             stdin,
         ),
         Aufruf::HookPrePush { remote, url } => anschluss.hook_pre_push(&remote, &url, &mut stdin),
+        Aufruf::HookPreCommit => anschluss.hook_pre_commit(),
         Aufruf::EinrichtungPruefen {
             hookordner,
             repo,
@@ -555,6 +564,15 @@ mod tests {
             }
         }
 
+        fn hook_pre_commit(&self) -> Ausgang {
+            self.0.borrow_mut().push("vor-commit".to_owned());
+            Ausgang {
+                rc: 6,
+                stdout: "c\n".to_owned(),
+                stderr: String::new(),
+            }
+        }
+
         fn einrichtung_pruefen(&self, hookordner: &Path, repo: &Path, konto: &OsStr) -> Ausgang {
             self.0.borrow_mut().push(format!(
                 "einrichtung {} {} {}",
@@ -632,12 +650,19 @@ mod tests {
             &b"nie gelesen"[..],
         );
         assert_eq!((r.rc, r.stdout.as_str()), (5, "p\n"));
+        let r = ausgang_von(
+            &a(&[OsStr::new("hook"), OsStr::new("pre-commit")]),
+            &at,
+            &b"nie gelesen"[..],
+        );
+        assert_eq!((r.rc, r.stdout.as_str()), (6, "c\n"));
         assert_eq!(
             *at.0.borrow(),
             [
                 "hook origin u refs",
                 "einrichtung h r k",
-                "push /h /r https://h.example/x.git HEAD refs/heads/x"
+                "push /h /r https://h.example/x.git HEAD refs/heads/x",
+                "vor-commit"
             ]
         );
     }
@@ -645,6 +670,7 @@ mod tests {
     #[test]
     fn nicht_gebaut_lehnt_ab() {
         for args in [
+            a(&[OsStr::new("hook"), OsStr::new("pre-commit")]),
             a(&[
                 OsStr::new("hook"),
                 OsStr::new("pre-push"),

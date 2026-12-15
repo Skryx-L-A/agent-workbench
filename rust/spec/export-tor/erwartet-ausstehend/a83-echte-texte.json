@@ -1,0 +1,38 @@
+{
+ "seite": "export",
+ "schritte": [
+  {
+   "name": "export",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.frage_an_person",
+   "funde": null,
+   "zaehlung": {
+    "gruppe_frage": {
+     "aenderungen": [
+      0,
+      1,
+      2
+     ],
+     "mindestens": 3
+    },
+    "gruppe_normal": {
+     "aenderungen": [
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+     ],
+     "hoechstens": 0
+    }
+   }
+  }
+ ],
+ "gemessen": [
+  "Gruppe frage: 3 von 3 treffen heute; Gruppe normal: 7 von 7 treffen heute, erwartet ist kein Treffer",
+  "Der Fall ist heute rot und wartet auf den Entscheid ueber den Regelvorschlag (OPEN 9)"
+ ]
+}

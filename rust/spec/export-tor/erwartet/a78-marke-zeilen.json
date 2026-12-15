@@ -1,0 +1,181 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "bom",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "doppeltes-kreuz",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/a.md",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "doc-kommentar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/a.rs",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "shebang-zeile-1",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "src/a.sh",
+     "zeile": 2,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "front-matter-zeile-4",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/b.md",
+     "zeile": 4,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "zeile-5",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/c.md",
+     "zeile": 5,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "zeile-6-nicht",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "nfd",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/d.md",
+     "zeile": 1,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "crlf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.entwurf",
+   "funde": [
+    {
+     "stufe": "et.entwurf",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "doku/e.md",
+     "zeile": 2,
+     "art": "entwurf",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "mitten-im-satz",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "text-hinter-der-marke",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "kein-utf8-wie-bisher",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "markierung-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Die Funde nennen die Zeile der Marke (1 bis 5), nicht stets 1",
+  "kein-utf8-wie-bisher: Eine Datei, die kein UTF-8 ist, liest Stufe 17 nicht; sie bleibt wie bisher ohne Fund",
+  "markierung-aus: Mit entwurfsmarkierung false gibt es keine Stufe 17"
+ ]
+}

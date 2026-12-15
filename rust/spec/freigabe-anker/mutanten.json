@@ -425,6 +425,69 @@
     "bestaetigen-ankerteile-zurueckgesetzt",
     "zurueck-bestaetigt-anders"
    ]
+  },
+  {
+   "id": "M-A57",
+   "aenderung": "Prüfbefehl prüft die Gruppen des Orchestrator-Kontos nicht",
+   "faengt": [
+    "pruefbefehl-konto-admin"
+   ]
+  },
+  {
+   "id": "M-A58",
+   "aenderung": "nicht gemessene, leere oder namenlose Gruppen gelten als frei",
+   "faengt": [
+    "pruefbefehl-konto-gruppen-ungemessen",
+    "pruefbefehl-konto-gruppen-leer",
+    "pruefbefehl-konto-gruppe-ohne-namen"
+   ]
+  },
+  {
+   "id": "M-A59",
+   "aenderung": "Prüfbefehl prüft das Heim des Orchestrator-Kontos nicht",
+   "faengt": [
+    "pruefbefehl-konto-heim-lesbar",
+    "pruefbefehl-konto-heim-acl-person",
+    "pruefbefehl-konto-heim-fehlt"
+   ]
+  },
+  {
+   "id": "M-A60",
+   "aenderung": "Laufordner des Kontos nur auf Schreiben geprüft, nicht nach R-KONTO",
+   "faengt": [
+    "pruefbefehl-konto-laufordner-lesbar"
+   ]
+  },
+  {
+   "id": "M-A61",
+   "aenderung": "Schreiber des Eingangs nicht geprüft",
+   "faengt": [
+    "pruefbefehl-konto-eingang-person",
+    "pruefbefehl-konto-eingang-alle"
+   ]
+  },
+  {
+   "id": "M-A62",
+   "aenderung": "nicht gebaute Prüfung der Pflichten gilt als grün",
+   "faengt": [
+    "pruefbefehl-konto-nicht-gebaut-macos",
+    "pruefbefehl-konto-nicht-gebaut-windows"
+   ]
+  },
+  {
+   "id": "M-A63",
+   "aenderung": "Prüfbefehl verschweigt, dass die Prozesse des Kontos nicht gemessen sind",
+   "faengt": [
+    "pruefbefehl-konto-prozesse-ungemessen",
+    "pruefbefehl-konto-prozesse-ungemessen-admin"
+   ]
+  },
+  {
+   "id": "M-A64",
+   "aenderung": "nicht gemessene Prozesse des Kontos gelten als Befund",
+   "faengt": [
+    "pruefbefehl-konto-prozesse-ungemessen"
+   ]
   }
  ]
 }

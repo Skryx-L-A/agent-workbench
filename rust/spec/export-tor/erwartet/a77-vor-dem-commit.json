@@ -1,0 +1,109 @@
+{
+ "seite": "commit",
+ "schritte": [
+  {
+   "name": "ohne-kennzeichnung",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/ohne.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "mit-kennzeichnung",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "commit-a",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/a.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "commit-pfad",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.kennzeichnung_fehlt",
+   "funde": [
+    {
+     "stufe": "et.kennzeichnung_fehlt",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "notizen/a.md",
+     "zeile": null,
+     "art": "doku",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "index-zaehlt",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "regel-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "anderer-kunde",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "ohne-sitzung",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "hook-json-schreibbar",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hookordner_schreibbar",
+   "funde": []
+  },
+  {
+   "name": "pflichten-fehlt",
+   "rc": 66,
+   "entscheidung": "abgelehnt",
+   "code": "et.pflichten_ungueltig",
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "Nach jeder Ablehnung bleibt HEAD unveraendert; nach rc 0 steht ein neuer Commit auf HEAD",
+  "src/lib.rs ist Quelltext und kein Ort der Regel; notizen/mit.md traegt den Text"
+ ]
+}

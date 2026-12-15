@@ -2197,16 +2197,38 @@ mutants_is_naht() {
   return 1
 }
 
-# The number of jobs of cargo-mutants in each run of the gate, set here only; mutants_one passes it as --jobs, so a
-# CARGO_MUTANTS_JOBS of the caller does not count (cargo-mutants reads it when --jobs is missing).
+# The number of jobs of cargo-mutants for a crate without an entry in MUTANTS_JOBS_JE_CRATE, set here only. mutants_one passes
+# the number of mutants_jobs_waehlen as --jobs, so a CARGO_MUTANTS_JOBS of the caller does not count (cargo-mutants reads it
+# when --jobs is missing). alt: "The number of jobs of cargo-mutants in each run of the gate, set here only".
 MUTANTS_JOBS=1
+
+# The crates that may run with more than one job, as <crate>:<jobs>:<need in MiB>. Measured on the build machine (16 cores,
+# 31 GiB) in the mutation environment on 11. and 14.12.2026 (mutants/README.md, section Jobs): with four jobs the md5 of the sorted
+# lists caught, missed and unviable equal those of one job. The need is the highest sum of the RSS of all processes of the run
+# with four jobs (shared pages count twice), rounded to a tenth of a GiB (decision of 14.12.2026); dienst measured 5.14 GiB with
+# full debug info and at most 4.69 GiB with debug info 0, as the gate runs it. alt: "..., an upper bound (shared pages count
+# twice)". Every other crate runs with MUTANTS_JOBS. An entry that is not <crate>:<2 to 9>:<need> gives one job.
+MUTANTS_JOBS_JE_CRATE="frist:4:1229 anmelden:4:2765 dienst:4:5223"
+# More than one job only when, right before the run, MemAvailable minus the need of the crate stays above MUTANTS_JOBS_FREI_KIB
+# (8 GiB) and `some avg10` of the IO pressure is at most MUTANTS_JOBS_IO_MAX. Otherwise one job: either value not readable (a Mac
+# has no /proc), a target folder set, or a crate without an entry. mutants_jobs_waehlen writes the choice and its reason in the log.
+MUTANTS_JOBS_FREI_KIB=8388608
+MUTANTS_JOBS_IO_MAX=50
+# The lowest time limit of a test of cargo-mutants (--minimum-test-timeout, seconds) in every run. cargo-mutants takes five times
+# the time of the tests of its baseline, at least 20 s. Crates with tests of 1 to 3 s got 20 s, and a mutant caught in 0.12 s
+# ended as TIMEOUT after 49.7 s while the IO pressure of the machine stood at 96 % (measured 11.12.2026, anmelden with four jobs).
+# The limit changes no caught or missed mutant, only when a run counts as TIMEOUT (measured for anmelden with four jobs; derived
+# for the other crates). alt: "(measured: equal lists with and without it)".
+MUTANTS_MIN_TEST_TIMEOUT=60
 
 # Before the first call of cargo-mutants of a gate (also the counting calls of mutants_muster_pruefen): removes
 # CARGO_MUTANTS_JOBS from the environment. More than one job runs only without a shared target folder: with CARGO_TARGET_DIR
 # or CARGO_BUILD_TARGET_DIR set, every job builds into that one folder (cargo-mutants 27.1.0 does not separate it), and a
 # test can start the program of another job, so a mutant that does not build counts as caught (measured with four jobs).
 # Red (1) then. With one job the variables stay allowed. The test seam WB_MUTANTS_JOBS (only with WB_TESTUMGEBUNG=1, a
-# number from 1 to 9) sets the number of jobs, so the suite can check the refusal.
+# number from 1 to 9) sets the number of jobs of every crate, so the suite can check the refusal; mutants_jobs_waehlen then
+# takes that number without its checks. Without the seam the jobs of MUTANTS_JOBS_JE_CRATE fall to one job when a target
+# folder is set (mutants_jobs_waehlen), so this refusal acts on the seam alone.
 # Red as well (1), with the path: a file `config.toml` or `config` in CARGO_HOME, or `.cargo/config.toml` or `.cargo/config` in a
 # parent folder of the working folder or of TMPDIR (or /tmp), each resolved with `cd -P`. alt: until 13.12.2026 cargo read such
 # files without a word, and only the variables of the caller were removed. Red as well: a CARGO_TARGET_DIR or CARGO_BUILD_TARGET_DIR
@@ -2218,6 +2240,7 @@ mutants_umgebung() {
       [1-9]) MUTANTS_JOBS="$WB_MUTANTS_JOBS" ;;
       *) echo "gates.sh: mutants: WB_MUTANTS_JOBS=$WB_MUTANTS_JOBS is no number from 1 to 9 (test seam)" >&2; return 1 ;;
     esac
+    MUTANTS_JOBS_NAHT=1
     echo "gates.sh: mutants: $MUTANTS_JOBS jobs from WB_MUTANTS_JOBS (test seam, WB_TESTUMGEBUNG=1)"
   fi
   if [ "$MUTANTS_JOBS" -gt 1 ] && [ -n "${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}" ]; then
@@ -2263,9 +2286,11 @@ mutants_umgebung() {
 MUTANTS_WEITER=""
 # The crates whose calls of cargo-mutants build without debug info (CARGO_PROFILE_DEV_DEBUG=0): their builds write about a
 # third to disk. A crate joins this list only with its own measurement: the md5 of its sorted lists caught, missed and
-# unviable of a full run, equal with and without debug info. The measurement stands in mutants/README.md (section Debug info 0, a
-# line per crate), and mutants_listen_lesen is red for a crate of this list without that line. Every other crate runs with full debug info.
-MUTANTS_OHNE_DEBUG="frist anmelden"
+# unviable, equal with and without debug info, of a full run or of the shards its line names as compared with and without debug
+# info (dienst: a full run takes hours).
+# alt: "of a full run". The measurement stands in mutants/README.md (section Debug info 0, a line per crate), and
+# mutants_listen_lesen is red for a crate of this list without that line. Every other crate runs with full debug info.
+MUTANTS_OHNE_DEBUG="frist anmelden dienst"
 mutants_cargo() {
   local crate="$1" mehr=()
   shift
@@ -2304,6 +2329,93 @@ mutants_cargo_fest() {
     LANG=C.UTF-8 LC_ALL=C.UTF-8 ${mehr[@]+"${mehr[@]}"} cargo "$@"
 }
 
+# Set by mutants_umgebung when the test seam WB_MUTANTS_JOBS gives the number of jobs (then mutants_jobs_waehlen checks nothing).
+MUTANTS_JOBS_NAHT=""
+# The number of jobs of the next run, set by mutants_jobs_waehlen.
+MUTANTS_JOBS_LAUF=1
+
+# The files that mutants_jobs_waehlen and mutants_swap_lesen read: $1 is meminfo, io or cgroup. The test seams WB_MUTANTS_MEMINFO,
+# WB_MUTANTS_IO_DRUCK and WB_MUTANTS_CGROUP (a folder that stands for the cgroup of the gate) replace them only while
+# WB_TESTUMGEBUNG=1. They exist for the previous implementation alone, so its cases see the same values on a Mac
+# (no /proc) and on Linux. The cgroup comes from the line `0::<path>` of /proc/self/cgroup (cgroup v2), else it is empty.
+mutants_proc_ort() {
+  local var std
+  case "$1" in
+    meminfo) var=WB_MUTANTS_MEMINFO; std=/proc/meminfo ;;
+    io) var=WB_MUTANTS_IO_DRUCK; std=/proc/pressure/io ;;
+    *) var=WB_MUTANTS_CGROUP; std="$(sed -n 's|^0::\(/.*\)$|/sys/fs/cgroup\1|p' /proc/self/cgroup 2> /dev/null)" ;;
+  esac
+  if [ "${WB_TESTUMGEBUNG:-}" = "1" ] && [ -n "${!var:-}" ]; then printf '%s\n' "${!var}"; else printf '%s\n' "$std"; fi
+}
+
+# Sets MUTANTS_JOBS_LAUF for the run of the crate $1 and writes one line with the choice and its reason. The jobs of
+# MUTANTS_JOBS_JE_CRATE count only when no target folder is set, MemAvailable and the IO pressure are readable, MemAvailable
+# minus the need stays above MUTANTS_JOBS_FREI_KIB and the IO pressure is at most MUTANTS_JOBS_IO_MAX; else one job (fail safe).
+mutants_jobs_waehlen() {
+  local crate="$1" eintrag soll=1 bedarf=0 ma io grund="" mem_text io_text gefunden=""
+  MUTANTS_JOBS_LAUF="$MUTANTS_JOBS"
+  if [ -n "$MUTANTS_JOBS_NAHT" ]; then
+    echo "gates.sh: mutants: jobs $crate: $MUTANTS_JOBS (WB_MUTANTS_JOBS, test seam)"
+    return 0
+  fi
+  for eintrag in $MUTANTS_JOBS_JE_CRATE; do
+    case "$eintrag" in "$crate":*) soll="${eintrag#*:}"; bedarf="${soll#*:}"; soll="${soll%%:*}"; gefunden="$eintrag" ;; esac
+  done
+  # Every number here goes into the arithmetic of bash: no leading zero (bash reads it as octal, 08 stops the whole command) and
+  # at most nine digits for the need, sixteen for MemAvailable and eighteen for a swap file (no overflow).
+  if [ -n "$gefunden" ] && ! [[ "$gefunden" =~ ^[a-z_-]+:[2-9]:[1-9][0-9]{0,8}$ ]]; then
+    echo "gates.sh: mutants: jobs $crate: $MUTANTS_JOBS (entry $gefunden of MUTANTS_JOBS_JE_CRATE malformed)"
+    return 0
+  fi
+  if [ "$soll" -le 1 ]; then
+    echo "gates.sh: mutants: jobs $crate: $MUTANTS_JOBS (no entry in MUTANTS_JOBS_JE_CRATE)"
+    return 0
+  fi
+  ma="$(awk '/^MemAvailable:/ {print $2; exit}' "$(mutants_proc_ort meminfo)" 2> /dev/null)"
+  io="$(awk '/^some / {for (i = 2; i <= NF; i++) if ($i ~ /^avg10=/) {sub(/^avg10=/, "", $i); print $i; exit}}' "$(mutants_proc_ort io)" 2> /dev/null)"
+  [[ "$ma" =~ ^(0|[1-9][0-9]{0,15})$ ]] || ma=""
+  [[ "$io" =~ ^[0-9]+([.][0-9]+)?$ ]] || io=""
+  if [ -n "$ma" ]; then mem_text="MemAvailable $((ma / 1024)) MiB"; else mem_text="MemAvailable not readable"; fi
+  if [ -n "$io" ]; then io_text="io some avg10 $io"; else io_text="io pressure not readable"; fi
+  if [ -n "${CARGO_TARGET_DIR:-}${CARGO_BUILD_TARGET_DIR:-}" ]; then grund="CARGO_TARGET_DIR or CARGO_BUILD_TARGET_DIR set (the gate hands neither to cargo-mutants; a second guard, should that change)"; fi
+  if [ -z "$grund" ] && [ -z "$ma" ]; then grund="MemAvailable not readable"; fi
+  if [ -z "$grund" ] && [ -z "$io" ]; then grund="io pressure not readable"; fi
+  if [ -z "$grund" ] && ! [ "$((ma - bedarf * 1024))" -gt "$MUTANTS_JOBS_FREI_KIB" ]; then grund="MemAvailable minus need not above $((MUTANTS_JOBS_FREI_KIB / 1048576)) GiB"; fi
+  if [ -z "$grund" ] && ! awk -v w="$io" -v m="$MUTANTS_JOBS_IO_MAX" 'BEGIN {exit !(w + 0 <= m + 0)}'; then grund="io pressure above $MUTANTS_JOBS_IO_MAX"; fi
+  if [ -z "$grund" ]; then
+    MUTANTS_JOBS_LAUF="$soll"
+    grund="checks passed"
+  fi
+  echo "gates.sh: mutants: jobs $crate: $MUTANTS_JOBS_LAUF ($grund; $mem_text, need $bedarf MiB, $io_text)"
+}
+
+# Prints the file $1 (memory.swap.current or memory.swap.peak, in bytes) of the cgroup of the gate in KiB; returns 1 when it
+# cannot be read.
+mutants_swap_lesen() {
+  local ort wert
+  ort="$(mutants_proc_ort cgroup)"
+  [ -n "$ort" ] || return 1
+  wert="$(cat "$ort/$1" 2> /dev/null)" || return 1
+  [[ "$wert" =~ ^(0|[1-9][0-9]{0,17})$ ]] || return 1
+  printf '%s\n' "$((wert / 1024))"
+}
+
+# One line after each run: the swap of the cgroup of the gate, memory.swap.current before and after the run and memory.swap.peak.
+# It is a record without a threshold and changes no result. The cgroup can hold other processes than the gate, and its peak
+# counts from its start: on the build machine it is the whole login session (measured: session-<n>.scope), and a user cannot
+# reset memory.peak or memory.swap.peak (Permission denied), so the number is an upper bound for the run.
+# $1 crate, $2 memory.swap.current before the run (empty: not readable).
+mutants_swap_beleg() {
+  local nach peak ort
+  ort="$(mutants_proc_ort cgroup)"
+  if [ -n "$2" ] && nach="$(mutants_swap_lesen memory.swap.current)"; then
+    if peak="$(mutants_swap_lesen memory.swap.peak)"; then peak="$peak KiB"; else peak="not readable"; fi
+    echo "gates.sh: mutants: swap $1: cgroup $ort: memory.swap.current $2 KiB before, $nach KiB after the run, memory.swap.peak $peak"
+  else
+    echo "gates.sh: mutants: swap $1: not readable (memory.swap.current of the cgroup ${ort:-unknown}); the result stays as it is"
+  fi
+}
+
 # One run: $1 crate, $2 output folder, $3 mode (run|list), then the arguments for cargo-mutants. Returns its exit code.
 mutants_one() {
   local crate="$1" out="$2" mode="$3"
@@ -2315,7 +2427,12 @@ mutants_one() {
     echo "gates.sh: list: $crate $out $(grep -c . "$out/liste.txt") mutants"
     return 0
   fi
-  mutants_cargo "$crate" -p "$crate" --no-shuffle --jobs "$MUTANTS_JOBS" "$@" --output "$out"
+  local swap_vor rc=0
+  mutants_jobs_waehlen "$crate"
+  swap_vor="$(mutants_swap_lesen memory.swap.current)" || swap_vor=""
+  mutants_cargo "$crate" -p "$crate" --no-shuffle --jobs "$MUTANTS_JOBS_LAUF" --minimum-test-timeout "$MUTANTS_MIN_TEST_TIMEOUT" "$@" --output "$out" || rc=$?
+  mutants_swap_beleg "$crate" "$swap_vor"
+  return "$rc"
 }
 
 # Counts the TIMEOUTs of the run in $1 that count as caught: each one is in MUTANTS_TIMEOUT_BEGRUENDET, and the log of its
@@ -2779,6 +2896,92 @@ mutants_muster_datei_ausgeschlossen() {
   return 1
 }
 
+# Where the line of a marker `// mutants: <name>` stands in the file $2: prints `<ok> <all> <line> <total>`. <ok> counts the lines
+# that hold nothing but the comment `// mutants: <name>` (blanks around it are allowed, a third slash is not), <all> the places of
+# the words `mutants: <name>` anywhere in the file (a longer name does not count), <line> the number of the last line of the
+# first kind, <total> the number of lines of the file. Returns 1 when the file cannot be read.
+mutants_marke_suchen() {
+  awk -v n="$1" '
+    BEGIN { tok = "mutants: " n; ok = 0; alle = 0; z = 0 }
+    {
+      t = $0
+      while ((p = index(t, tok)) > 0) {
+        nach = substr(t, p + length(tok), 1)
+        if (nach == "" || nach !~ /[a-z0-9_]/) alle++
+        t = substr(t, p + length(tok))
+      }
+      if ($0 ~ ("^[ \t]*// mutants: " n "[ \t\r]*$")) { ok++; z = NR }
+    }
+    END { print ok, alle, z, NR }' "$2"
+}
+
+# Resolves the markers `{<name>}` and `{<name>+<k>}` of the pattern $3, the entry in line $2 of the list $1, and prints the pattern
+# that goes to cargo-mutants (counting and run alike). A marker is `{` + a name of the signs a-z, 0-9 and _ that starts with a
+# letter or `_` (so `{3}` and `{2,4}` stay quantifiers) + optionally `+` and a whole number k from 1 to 20 + `}`. The file is the
+# file part of the pattern (as mutants_muster_datei_ausgeschlossen reads it: after a leading `^`, up to the first `:`, `\.` as `.`);
+# in it the comment `// mutants: <name>` stands in its own line, and the marker becomes the number of the line below it, or of the
+# line k further down. A marker is always one line, whatever a line `# treffer` says (that counts mutants only); more lines come
+# from more markers. A pattern without a marker is printed as it is. Red (1, fail closed, with list, line and marker, nothing
+# printed): the file part holds a regex sign or the file cannot be read; a marker stands behind `\`, `\x`, `\p`, `\P` or `\u` (a
+# regex escape such as `\p{greek}`); the lookup returns no numbers; the marker is missing, stands in the file more than once, stands
+# outside of a comment of its own (also in addition to a good one) or has no line below it; k is outside 1..20 or its target stands
+# behind the end of the file; the target line is empty or a comment (`//`, `/*`, `*`, `*/`) (mutants/README.md).
+mutants_marken_aufloesen() {
+  local liste="$1" nr="$2" rest="$3" aus="" re='\{([a-z_][a-z0-9_]*)(\+([0-9]+))?\}' esc='\\[xpPu]?\{[a-z_][a-z0-9_]*(\+[0-9]+)?\}'
+  local zahlen='^[0-9]+$' leer='^[[:space:]]*$' kommentar='^[[:space:]]*(//|/\*|\*([[:space:]]|/|$))'
+  local marke name vers erste teil info ok alle zeile gesamt ziel inh
+  [[ "$3" =~ $re ]] || { printf '%s\n' "$3"; return 0; }
+  erste="${BASH_REMATCH[0]}"
+  if [[ "$3" =~ $esc ]]; then
+    echo "gates.sh: mutants: $liste:$nr: the marker stands behind a backslash escape (${BASH_REMATCH[0]}): it cannot be told from a regex escape (fail closed)" >&2
+    return 1
+  fi
+  teil="${3#^}"; teil="${teil%%:*}"; teil="${teil//\\./.}"
+  case "$teil" in
+    '' | *'['* | *'('* | *'*'* | *'+'* | *'?'* | *'|'* | *'{'* | *'\'*)
+      echo "gates.sh: mutants: $liste:$nr: the pattern holds a marker {...}, but its file part holds a regex sign; the marker cannot be resolved (fail closed): $3" >&2
+      return 1 ;;
+  esac
+  if [ ! -f "$teil" ] || [ ! -r "$teil" ]; then
+    echo "gates.sh: mutants: $liste:$nr: the pattern holds the marker $erste, but the file $teil cannot be read (fail closed)" >&2
+    return 1
+  fi
+  while [[ "$rest" =~ $re ]]; do
+    marke="${BASH_REMATCH[0]}"; name="${BASH_REMATCH[1]}"; vers="${BASH_REMATCH[3]}"
+    if [ -n "$vers" ]; then
+      case "$vers" in
+        [1-9] | [1-9][0-9]) [ "$vers" -le 20 ] ;;
+        *) false ;;
+      esac || { echo "gates.sh: mutants: $liste:$nr: the offset of the marker $marke is outside 1..20 (fail closed)" >&2; return 1; }
+    fi
+    info="$(mutants_marke_suchen "$name" "$teil")" \
+      || { echo "gates.sh: mutants: $liste:$nr: the marker $marke cannot be looked up in $teil (fail closed)" >&2; return 1; }
+    read -r ok alle zeile gesamt <<< "$info" || return 1
+    if ! [[ "$ok" =~ $zahlen && "$alle" =~ $zahlen && "$zeile" =~ $zahlen && "$gesamt" =~ $zahlen ]]; then
+      echo "gates.sh: mutants: $liste:$nr: the lookup of the marker $marke in $teil returned no line numbers (fail closed)" >&2; return 1
+    fi
+    if [ "$ok" -eq 0 ] && [ "$alle" -eq 0 ]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke is missing: no line '// mutants: $name' in $teil" >&2; return 1
+    elif [ "$ok" -gt 1 ]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke stands $ok times in $teil: '// mutants: $name' must stand once" >&2; return 1
+    elif [ "$alle" -ne "$ok" ]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke stands outside of a comment of its own in $teil ('// mutants: $name' alone in its line)" >&2; return 1
+    elif [ "$zeile" -ge "$gesamt" ]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke is the last line of $teil: no line below it" >&2; return 1
+    fi
+    ziel=$((zeile + 1 + ${vers:-0}))
+    if [ "$ziel" -gt "$gesamt" ]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke has its target line $ziel behind the end of $teil ($gesamt lines) (fail closed)" >&2; return 1
+    fi
+    inh="$(sed -n "${ziel}p" "$teil")" || return 1
+    if [[ "$inh" =~ $leer ]] || [[ "$inh" =~ $kommentar ]]; then
+      echo "gates.sh: mutants: $liste:$nr: the marker $marke has its target line $ziel in $teil empty or a comment (fail closed)" >&2; return 1
+    fi
+    aus="$aus${rest%%"$marke"*}$ziel"; rest="${rest#*"$marke"}"
+  done
+  printf '%s\n' "$aus$rest"
+}
+
 # Checks every entry of the kind `re` of the lists of the crates $@, in every list (erster, gleichwertig, testhilfe): its
 # pattern must match exactly one mutant of its crate, a pattern anchored by line and column as well as one anchored by the
 # function (`[0-9]+:[0-9]+` in place of line and column). Else a pattern by function leaves out a second mutant of the same
@@ -2825,6 +3028,8 @@ mutants_muster_pruefen() {
       esac
       rest="${zeile#* }"; art="${rest%% *}"; muster="${rest#* }"
       if [ "$art" = re ]; then
+        # A marker {<name>} becomes the line number before anything is counted; the count and the run see the same pattern.
+        muster="$(mutants_marken_aufloesen "$datei" "$nr" "$muster")" || { rc=1; erwartet=1; continue; }
         nc=0
         if mutants_muster_datei_ausgeschlossen "$muster" "$tmp/globs"; then nc=1; fi
         printf '%s\t%s\t%s\t%s\n' "$nr" "$erwartet" "$nc" "$muster" >> "$tmp/muster" \
@@ -3141,7 +3346,9 @@ mutants_listen_lesen() {
         continue
       fi
       case "$art" in
-        re) opt=--exclude-re ;;
+        re) opt=--exclude-re
+            # A marker {<name>} becomes the line number here too: the run gets the pattern that was counted.
+            muster="$(mutants_marken_aufloesen "$datei" "$nr" "$muster")" || { rc=1; continue; } ;;
         datei) opt=--exclude ;;
         *) echo "gates.sh: mutants: $datei:$nr: unknown kind '$art' (re, datei, skip)" >&2; rc=1; continue ;;
       esac
@@ -3471,8 +3678,8 @@ vertraege_lauf() {
   # versions of Node: bau-faelle.py of paket writes the file into its cases nodemindest-*, and the values stand only in the
   # product file (contract paket, "Mindestfassung von Node"; Zug 44 on 12.12.2026 was red without it in the copy).
   local vt_ein
-  for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt; do
-    mkdir -p "$VT_TMP/kopie/rust/${vt_ein%/*}" && cp "$root/rust/$vt_ein" "$VT_TMP/kopie/rust/$vt_ein" || {
+  for vt_ein in paket/ubuntu-26.04-x64/node-mindest.txt crates/modellweg/src; do
+    mkdir -p "$VT_TMP/kopie/rust/${vt_ein%/*}" && cp -R "$root/rust/$vt_ein" "$VT_TMP/kopie/rust/$vt_ein" || {
       echo "gates.sh: vertraege: input of a builder missing: rust/$vt_ein. Red, not skipped." >&2
       rm -rf -- "$VT_TMP"
       return 64

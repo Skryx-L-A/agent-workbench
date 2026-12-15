@@ -141,6 +141,44 @@
    }
   },
   {
+   "name": "sechste-zeile",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "push",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": "feature/x",
+     "hauptzweig": "main"
+    },
+    "commits": [
+     {
+      "hash": "1111111111111111111111111111111111111111",
+      "nachricht": "Beispielaenderung",
+      "autor": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      },
+      "committer": {
+       "name": "Mira Muster",
+       "mail": "mira.muster@example.invalid"
+      }
+     }
+    ],
+    "aenderungen": [
+     {
+      "pfad": "doku/b.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Ergebnis des Laufs.\nErgebnis des Laufs.\nErgebnis des Laufs.\nErgebnis des Laufs.\nErgebnis des Laufs.\nEntwurf, KI-unterstützt\n"
+      }
+     }
+    ],
+    "freigabe": null
+   }
+  },
+  {
    "name": "schalter-aus",
    "pflichten": {
     "entwurf_sperrt": true,

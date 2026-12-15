@@ -14,7 +14,7 @@ use anker::dienst::{self, Eingang, Peer, Umgebung};
 use anker::json::{kanon, sha_wert};
 use anker::nachweis::{Behauptung, Geraetepruefung, WebAuthnEd25519, aus_hex};
 use anker::orte::{self, System, Wert};
-use anker::pruefbefehl::{self, Einrichtung};
+use anker::pruefbefehl::{self, Einrichtung, Konto, Kontolage};
 use anker::rechte::{Konten, KontoArt, Rechte};
 use anker::signatur::{Ed25519, Ed25519Signierer, Signierer, Verifizierer};
 use anker::stamm::{self, Ablage, Geraet};
@@ -642,13 +642,58 @@ pub fn rechne(fall: &Value, krypto: Krypto) -> (Value, Option<Value>) {
                 hook_befehl: e["hook_befehl"].as_str().unwrap_or("").to_owned(),
                 system: platt.system,
                 installationsordner: e["installationsordner"].as_str().unwrap_or("").to_owned(),
+                konto: kontolage(e.get("konto"), &fu["lage"]["stamm"]),
             };
             let erg = pruefbefehl::pruefen(&[OsString::from("pruefen")], &ein, &ModellKonten);
             let codes: Vec<&str> = erg.codes.iter().map(|c| c.text()).collect();
-            (json!({"exit": erg.exit, "codes": codes}), None)
+            let mut aus = json!({"exit": erg.exit, "codes": codes});
+            // notes only where there are some (README 11.1), so the older expectations keep their form
+            if !erg.vermerke.is_empty() {
+                aus["vermerke"] = json!(erg.vermerke);
+            }
+            (aus, None)
         }
         anders => panic!("program {anders}"),
     }
+}
+
+/// The account of the orchestrator of a case (section 11.1): `"nicht_gebaut"`, `{"stamm": <code>}` or the measured
+/// account (`"prozesse": "ungemessen"` for processes not measured); without `einrichtung.konto` the account is measured
+/// clean.
+pub fn kontolage(v: Option<&Value>, stamm: &Value) -> Kontolage {
+    let name = text(&stamm["orchestrator_konto"]).to_owned();
+    let anker = text(&stamm["anker_konto"]).to_owned();
+    let Some(v) = v else {
+        let eigen = json!({"besitzer": name, "lesbar": [name], "schreibbar": [name]});
+        return Kontolage::Gemessen(Box::new(Konto {
+            gruppen: Some(vec![name.clone()]),
+            prozesse_gemessen: true,
+            heim: rechte(&eigen),
+            laufordner: rechte(&eigen),
+            eingang: rechte(
+                &json!({"besitzer": anker, "lesbar": [anker, name], "schreibbar": [anker, name]}),
+            ),
+            name,
+            anker,
+        }));
+    };
+    if v == "nicht_gebaut" {
+        return Kontolage::NichtGebaut;
+    }
+    if let Some(c) = v.get("stamm") {
+        return Kontolage::Stamm(anker::codes::Code::aus_text(text(c)).expect("code"));
+    }
+    Kontolage::Gemessen(Box::new(Konto {
+        name,
+        anker,
+        gruppen: v["gruppen"]
+            .as_array()
+            .map(|g| g.iter().map(|x| text(x).to_owned()).collect()),
+        prozesse_gemessen: v.get("prozesse") != Some(&json!("ungemessen")),
+        heim: rechte(&v["heim"]),
+        laufordner: rechte(&v["laufordner"]),
+        eingang: rechte(&v["eingang"]),
+    }))
 }
 
 /// Runs every case except `aussen` with `k`; returns the names that differ, with expectation and result.

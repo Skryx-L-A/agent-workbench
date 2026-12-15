@@ -26,7 +26,12 @@
 //! **Inheritance.** A filter survives `fork` and `exec` and cannot be removed; every child and every child of a child carries it. Further
 //! filters can only narrow it. `PR_SET_NO_NEW_PRIVS` is inherited as well and cannot be taken back.
 //!
-//! **Systems.** Only Linux on `x86_64` and `aarch64` has the functions [`installieren`], [`programm_bytes`] and [`sperre_bauen`]; on every
+//! **Second lock: no children.** The module [`kinder`] holds a separate lock with its own function ([`kinder_sperren`]) and its
+//! own reasons ([`KinderAbbruch`]): `fork`, `vfork`, `execve`, `execveat`, `io_uring_setup` and `clone` without `CLONE_THREAD` are
+//! refused with `EPERM`, `clone3` gets `ENOSYS`, threads keep starting. The model path installs it after its last `execve` (contract of the
+//! model path, section 3a, duty 5). The two locks do not depend on each other.
+//!
+//! **Systems.** Only Linux on `x86_64` and `aarch64` has the functions [`installieren`], [`programm_bytes`], [`sperre_bauen`], [`kinder_programme`] and [`kinder_sperren`]; on every
 //! other target they do not exist, so a build cannot silently run without the lock. What macOS and Windows need instead is part of their own
 //! contracts, not of this crate. The decision table [`verweigert`] is pure and exists everywhere.
 
@@ -139,6 +144,25 @@ mod sperre;
 pub use sperre::{
     ARCH_AUDIT, BEFEHL_BYTES, PRLIMIT_NUMMERN, SETZEN_NUMMERN, installieren, programm_bytes,
     sperre_bauen, ziel_arch,
+};
+
+pub mod kinder;
+
+pub use kinder::{Kindantwort, Kindaufruf, KinderAbbruch};
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+mod kinder_linux;
+
+#[cfg(all(
+    target_os = "linux",
+    any(target_arch = "x86_64", target_arch = "aarch64")
+))]
+pub use kinder_linux::{
+    CLONE_NUMMERN, CLONE3_NUMMERN, URING_NUMMERN, VERBOTEN_NUMMERN, kinder_programme,
+    kinder_sperren,
 };
 
 #[cfg(test)]

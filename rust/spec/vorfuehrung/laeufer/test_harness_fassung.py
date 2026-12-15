@@ -139,8 +139,8 @@ class KeinStartDesHarness(Basis):
         self.assertFalse(os.path.exists(marken), "der Laeufer hat ein Programm des Harness gestartet (Marke da); rc=%s" % p.returncode)
         with open(ergebnis, encoding="utf-8") as f:
             d = json.load(f)
-        self.assertEqual(d["fassung"], 2)
-        self.assertEqual(sorted(d["versionen"]), ["copilot_cli", "kernel", "laeufer", "paket", "ubuntu"], "Feld und Fassung 2 bleiben")
+        self.assertEqual(d["fassung"], 3)
+        self.assertEqual(sorted(d["versionen"]), ["copilot_cli", "kernel", "laeufer", "paket", "ubuntu"], "Feld bleibt, Fassung 3")
         self.assertEqual(d["versionen"]["copilot_cli"], "0.0.88", "der Wert kommt aus package.json, nicht aus einem Start")
 
 

@@ -29,13 +29,17 @@ PUSH = ["et.aufruf", "et.vorgabe_ungueltig", "et.eingabe_gross", "et.eingabe", "
 HOOK = ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.ziel_nicht_eingetragen"]
 INHALT = ["et.agentendatei", "et.sperrliste", "et.geheimnis", "et.schluesselpfad", "et.frage_an_person",
           "et.kennzeichnung_fehlt", "et.entwurf", "et.identitaet", "et.trailer"]
-GATE = ["gate.push_git_config_env", "gate.push_hookpfad", "gate.push_no_verify", "gate.push_unklar"]
+GATE = ["gate.push_git_config_env", "gate.push_hookpfad", "gate.push_no_verify", "gate.push_unklar",
+        "gate.commit_no_verify"]
 CODES = {
     "push": PUSH + HOOK,
     "export": [c for c in PUSH if c not in ("et.zweig_gesperrt", "et.freigabe_ungueltig", "et.freigabe_verbraucht",
                                             "et.zweig_modell", "et.ticket_fehlt", "et.agentendatei", "et.projekt_unbekannt",
                                             "et.identitaet", "et.trailer")],
     "einrichtung": ["et.aufruf", "et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.intern"],
+    # Hook pre-commit (13.3, A77 vor dem Commit): die Pruefung von hook.json wie pre-push, dann nur Stufe 16.
+    "commit": ["et.hook_fehlt", "et.hookordner_schreibbar", "et.hookpfad_falsch", "et.pflichten_ungueltig", "et.eingabe",
+               "et.eingabe_gross", "et.kennzeichnung_fehlt", "et.intern"],
     "vorgabe": ["et.vorgabe_ungueltig", "et.pflichten_ungueltig"],
     "kennzeichnung": ["et.kennzeichnung_fehlt"],
     "markierung": [],
@@ -45,7 +49,7 @@ CODES = {
     "mensch": ["et.aufruf", "et.eingabe", "et.mensch_fehlt", "et.push_gescheitert"] + [c for c in PUSH + HOOK
                                                                                         if c != "et.aufruf"],
 }
-PROGRAMM = {"push", "export", "einrichtung", "mensch"}
+PROGRAMM = {"push", "export", "einrichtung", "mensch", "commit"}
 RC = {"et.aufruf": 64, "et.vorgabe_ungueltig": 66, "et.pflichten_ungueltig": 66, "et.eingabe_gross": 65,
       "et.eingabe": 65, "et.intern": 70}
 OHNE_FALL = {"et.intern"}  # Panik: Test gegen das gebaute Programm (README, Ausgabe), keine Falldatei.
@@ -289,8 +293,13 @@ def funde_pruefen(name, fall, schritt, erw, fehler):
     if "weitere" in erw and len(funde) != 100:
         fehler.append(f"{name}/{erw['name']}: weitere nur bei genau 100 Funden")
     eingabe = schritt.get("eingabe") or {}
-    aend = eingabe.get("aenderungen") or (schritt.get("funktion") or {}).get("dateien") or []
+    aend = eingabe.get("aenderungen") or (schritt.get("funktion") or {}).get("dateien") or schritt.get("gestagt") or []
     commits = eingabe.get("commits") or []
+    # Commits, die schon am Remote liegen, zaehlt der Hook nicht als neu, solange die Abfrage gelingt (13.3). Geht der Push
+    # nach main, schliesst der alte Hash der Zeile sie auch ohne Antwort aus.
+    ziel = (eingabe.get("ziel") or {}).get("zweig")
+    if schritt.get("am_remote") and (not schritt.get("abfrage_scheitert") or ziel == "main"):
+        commits = commits[schritt["am_remote"]:]
     liste = sperrliste(fall, schritt)
     vorher = None
     for f in funde:

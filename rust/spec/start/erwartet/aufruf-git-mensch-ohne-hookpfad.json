@@ -1,0 +1,5 @@
+{
+ "exit": 69,
+ "stderr": "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: /srv/beispiel/mensch\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /srv/beispiel/ausfuhrtor/hooks --repo /srv/beispiel/mensch --hookpfad-setzen",
+ "suche_gestartet": false
+}

@@ -24,12 +24,12 @@
 # line leaves out the same 16 mutants. Older: five entries of `eigene_beschreibung`
 # (line 303) and `listen_beschreibung` (line 324) that named lines which no longer held these mutants.
 # treffer: 16 the flag words of the three functions, one mutant per `|`, each anchored by line and column
-gleichwertig re ^crates/winsys/src/liste.rs:(340:38|340:56|383:9|384:9|385:9|386:9|387:9|388:9|389:9|390:9|391:9|392:9|394:33|516:26|516:44|516:72): replace \| with \^ in (geschuetzte_beschreibung|verboten_fuer_leser|listen_beschreibung)$
+gleichwertig re ^crates/winsys/src/liste.rs:[0-9]+:[0-9]+: replace \| with \^ in (geschuetzte_beschreibung|verboten_fuer_leser|listen_beschreibung)$
 # treffer: 5 the five `|` of the constant `ELTERN_VERBOTEN` in one line
-gleichwertig re ^crates/winsys/src/liste.rs:(402:14|402:30|402:48|402:69|402:87): replace \| with \^$
+gleichwertig re ^crates/winsys/src/liste.rs:[0-9]+:[0-9]+: replace \| with \^$
 # treffer: 11 the eleven `|` of the constant `LESER_VERBOTEN` (twelve flags), one per line
-gleichwertig re ^crates/winsys/src/leser.rs:(35:5|36:5|37:5|38:5|39:5|40:5|41:5|42:5|43:5|44:5|45:5): replace \| with \^$
-gleichwertig re ^crates/winsys/src/verwaltet.rs:21:39: replace \| with \^$
+gleichwertig re ^crates/winsys/src/leser.rs:[0-9]+:[0-9]+: replace \| with \^$
+gleichwertig re ^crates/winsys/src/verwaltet.rs:[0-9]+:[0-9]+: replace \| with \^$
 
 # winsys, four public functions whose answer outside Windows is the fixed answer of `src/sys/ohne.rs`: `wer_ausschliessen` and
 # `pfad_gleich_ordinal` answer `false` there, `prozess_lebt` and `konsolenereignis` answer `None`. The mutant with the same

@@ -42,6 +42,7 @@ fn muster() -> Beschreibung {
         geschuetzt: vec!["/srv/beispiel/vault".into()],
         argv: vec!["/srv/beispiel/bin/h".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(1000),
     }
 }

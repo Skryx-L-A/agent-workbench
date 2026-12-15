@@ -54,6 +54,7 @@ signal-hook = "0.4"
 # the system library. Measured with cargo-deny on 20.11.2026: no licence outside the list.
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = "0.10"
+kernsperre = { path = "../kernsperre" } # section 3a, duty 5: the lock "no children" after the emptying of duty 3 (crate of the workspace, no new package)
 
 # openssl 0.10 for Windows with OpenSSL built from source (feature `vendored`, the package `openssl-src`, licence field
 # "MIT/Apache-2.0", the built OpenSSL itself Apache-2.0): mode 2 under Windows uses the same TLS server, SNI callback and

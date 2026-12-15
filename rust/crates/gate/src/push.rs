@@ -19,6 +19,9 @@ pub enum Code {
     NoVerify,
     /// Rank 4, `gate.push_unklar`: a push or a git call the stage cannot read safely.
     Unklar,
+    /// Rank 5, `gate.commit_no_verify`: `git commit` with `--no-verify`, a start of it with at least 8 characters, or `-n`
+    /// alone or in a bundle of short options (git then skips the hook `pre-commit`).
+    CommitNoVerify,
 }
 
 impl Code {
@@ -30,6 +33,7 @@ impl Code {
             Code::Hookpfad => "gate.push_hookpfad",
             Code::NoVerify => "gate.push_no_verify",
             Code::Unklar => "gate.push_unklar",
+            Code::CommitNoVerify => "gate.commit_no_verify",
         }
     }
 
@@ -41,6 +45,7 @@ impl Code {
             Code::Hookpfad => "Hookpfad im Aufruf ueberschrieben",
             Code::NoVerify => "Push ohne Hooks",
             Code::Unklar => "Push nicht sicher lesbar",
+            Code::CommitNoVerify => "Commit ohne Hooks",
         }
     }
 }
@@ -479,7 +484,66 @@ fn ist_no_verify(arg: &str) -> bool {
     arg.len() >= 8 && "--no-verify".starts_with(arg)
 }
 
-/// Ranks 2 to 4 for one git call; `args` are the words after the word of git.
+/// The short options of `git commit` that take a value: the rest of their bundle, else the next word.
+const COMMIT_WERT_KURZ: &[u8] = b"CFcmt";
+
+/// The short options of `git commit` with an optional value, which can only stand in their bundle: the rest of it.
+const COMMIT_WERT_IM_BUENDEL: &[u8] = b"Su";
+
+/// The long options of `git commit` that take the next word as their value (written out; an abbreviation is no value option
+/// here, so a word after it still counts, fail closed).
+const COMMIT_WERT_LANG: [&str; 12] = [
+    "--author",
+    "--cleanup",
+    "--date",
+    "--file",
+    "--fixup",
+    "--message",
+    "--pathspec-from-file",
+    "--reedit-message",
+    "--reuse-message",
+    "--squash",
+    "--template",
+    "--trailer",
+];
+
+/// Rank 5 for the arguments of `git commit` (`args` after the word `commit`): an argument that git reads as `--no-verify`, or
+/// `-n` alone or in a bundle such as `-an` or `-nm`. A value of an option is no option (`-m -n`, `-mn`), and after `--` every
+/// word is a path.
+fn commit_ohne_hooks<'a>(mut args: impl Iterator<Item = &'a str>) -> bool {
+    while let Some(arg) = args.next() {
+        if arg == "--" {
+            return false;
+        }
+        if ist_no_verify(arg) {
+            return true;
+        }
+        if COMMIT_WERT_LANG.contains(&arg) {
+            args.next();
+            continue;
+        }
+        let Some(buendel) = arg.strip_prefix('-').filter(|b| !b.starts_with('-')) else {
+            continue;
+        };
+        for (i, c) in buendel.bytes().enumerate() {
+            if c == b'n' {
+                return true;
+            }
+            if COMMIT_WERT_IM_BUENDEL.contains(&c) {
+                break;
+            }
+            if COMMIT_WERT_KURZ.contains(&c) {
+                if i + 1 == buendel.len() {
+                    args.next();
+                }
+                break;
+            }
+        }
+    }
+    false
+}
+
+/// Ranks 2 to 5 for one git call; `args` are the words after the word of git.
 fn git_aufruf(args: &[Wort]) -> Option<Code> {
     let mut it = args.iter().map(|w| &*w.text);
     let mut ergebnis = None;
@@ -512,6 +576,11 @@ fn git_aufruf(args: &[Wort]) -> Option<Code> {
                 ergebnis = hoeher(ergebnis, Some(Code::Hookpfad));
             }
         }
+        "commit" => {
+            if commit_ohne_hooks(it) {
+                ergebnis = hoeher(ergebnis, Some(Code::CommitNoVerify));
+            }
+        }
         "push" => {
             for arg in it {
                 if ist_no_verify(arg) {
@@ -526,7 +595,7 @@ fn git_aufruf(args: &[Wort]) -> Option<Code> {
     ergebnis
 }
 
-/// Ranks 2 to 4 for a text at depth `tiefe`.
+/// Ranks 2 to 5 for a text at depth `tiefe`.
 fn ab_rang_2(text: &str, tiefe: u8) -> Option<Code> {
     let mut ergebnis = None;
     let offen = zerlegen_mit(text, &mut |befehl| {
@@ -598,6 +667,11 @@ mod tests {
             ),
             (Code::NoVerify, "gate.push_no_verify", "Push ohne Hooks"),
             (Code::Unklar, "gate.push_unklar", "Push nicht sicher lesbar"),
+            (
+                Code::CommitNoVerify,
+                "gate.commit_no_verify",
+                "Commit ohne Hooks",
+            ),
         ];
         for (code, name, grund) in zeilen {
             assert_eq!(code.name(), name);
@@ -607,6 +681,7 @@ mod tests {
         assert!(Code::GitConfigEnv < Code::Hookpfad);
         assert!(Code::Hookpfad < Code::NoVerify);
         assert!(Code::NoVerify < Code::Unklar);
+        assert!(Code::Unklar < Code::CommitNoVerify);
     }
 
     #[test]
@@ -763,7 +838,7 @@ mod tests {
             "git push --no-ve",
             "git push --no-verify-x",
             "git push --verify",
-            "git commit --no-verify",
+            "git push -n",
             "git push --force-with-lease origin feature/x",
         ] {
             assert_eq!(p(b), None, "{b}");
@@ -791,6 +866,82 @@ mod tests {
         }
         for b in ["echo 'a", "ls x\\", "git", "git -C", "git --git-dir"] {
             assert_eq!(p(b), None, "{b}");
+        }
+    }
+
+    #[test]
+    fn rang_5_commit_no_verify() {
+        for b in [
+            "git commit --no-verify",
+            "git commit --no-verify -m Beispiel",
+            "git commit -m Beispiel --no-verify",
+            "git commit --no-verif -m Beispiel",
+            "git commit --no-ver",
+            "git commit -n",
+            "git commit -n -m Beispiel",
+            "git commit -m Beispiel -n",
+            "git commit -an -m Beispiel",
+            "git commit -anm Beispiel",
+            "git commit -nm Beispiel",
+            "git commit -mx -n",
+            "git commit -m x -n",
+            "git commit -C HEAD -n",
+            "git commit -c HEAD -n",
+            "git commit -F datei -n",
+            "git commit -t vorlage -n",
+            "git commit -S -n",
+            "git commit -u -n",
+            "git commit -qvn",
+            "git commit --messag -n",
+            "git commit --message=x -n",
+            "git commit --amend -n",
+            "git commit -n -- -m",
+            "git -C sub commit -n",
+            "git -c user.name=Beispiel commit --no-verify",
+            "git --no-pager commit -n",
+            "cd sub && git commit -n -m x",
+            "git status; git commit --no-verify",
+            "sh -c 'git commit -n -m x'",
+            "git commit '-n'",
+            "echo git commit -n",
+        ] {
+            assert_eq!(p(b), Some(Code::CommitNoVerify), "{b}");
+        }
+        for b in [
+            "git commit",
+            "git commit -m x",
+            "git commit -m \"-n\"",
+            "git commit -m -n",
+            "git commit -mn",
+            "git commit -am x",
+            "git commit --amend",
+            "git commit --amend --no-edit",
+            "git commit -C -n",
+            "git commit -c -n",
+            "git commit -F -n",
+            "git commit -t -n",
+            "git commit -Sn",
+            "git commit -un",
+            "git commit -- -n",
+            "git commit - x",
+            "git commit --no-ve",
+            "git commit --verify",
+            "git commit --no-verify-x",
+            "git commit --no-edit",
+            "git log -n 3",
+            "git log --no-verify",
+            "git commit-tree -n",
+            "git commit -m \"git status\"",
+        ] {
+            assert_eq!(p(b), None, "{b}");
+        }
+        for lang in COMMIT_WERT_LANG {
+            assert_eq!(p(&format!("git commit {lang} -n")), None, "{lang}");
+            assert_eq!(
+                p(&format!("git commit {lang} x -n")),
+                Some(Code::CommitNoVerify),
+                "{lang}"
+            );
         }
     }
 
@@ -838,6 +989,16 @@ mod tests {
         assert_eq!(p("git -c core.hooksPath=x p"), Some(Code::Hookpfad));
         assert_eq!(p("git push --no-verify 'a"), Some(Code::NoVerify));
         assert_eq!(p("git config core.hooksPath 'push"), Some(Code::Hookpfad));
+        assert_eq!(p("git commit -n; git push $x"), Some(Code::Unklar));
+        assert_eq!(
+            p("git commit -n; git push --no-verify"),
+            Some(Code::NoVerify)
+        );
+        assert_eq!(p("git -c core.hooksPath=x commit -n"), Some(Code::Hookpfad));
+        assert_eq!(
+            p("GIT_CONFIG_COUNT=0 git commit -n"),
+            Some(Code::GitConfigEnv)
+        );
     }
 
     #[test]

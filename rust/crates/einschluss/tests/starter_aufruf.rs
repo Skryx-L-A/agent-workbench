@@ -66,6 +66,7 @@ fn ohne_arbeitsordner() -> String {
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::vom_host().expect("host system"),
     };
     beschreibung_schreiben(&b)

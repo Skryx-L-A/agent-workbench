@@ -1,5 +1,6 @@
 //! The calls that need the repository and the account (contract section 13): the hook `pre-push` (13.3) and the start check
-//! `einrichtung-pruefen` (13.4); the command `push` of a human (13.6) is in [`crate::mensch`] and builds its git calls here.
+//! `einrichtung-pruefen` (13.4); the command `push` of a human (13.6) is in [`crate::mensch`] and builds its git calls here, the
+//! hook `pre-commit` (A77 before the commit) in [`crate::vorcommit`].
 //!
 //! **Where the hook finds its files (build note of 13.3).** The hook folder holds, next to `pre-push`, the file `hook.json` that
 //! the product writes. It names the account of the agent and the absolute paths of the options, the duty file, the file of the
@@ -45,6 +46,10 @@ pub struct Gebaut;
 impl Anschluss for Gebaut {
     fn hook_pre_push(&self, remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Ausgang {
         hook(remote, url, stdin).unwrap_or_else(Ausgang::fehler)
+    }
+
+    fn hook_pre_commit(&self) -> Ausgang {
+        crate::vorcommit::hook_pre_commit(Path::new("."))
     }
 
     fn push(&self, aufruf: &PushAufruf) -> Ausgang {
@@ -108,9 +113,12 @@ pub(crate) fn rechte(pfad: &Path) -> Option<(u32, u32)> {
     }
 }
 
+/// The files of the hook folder that the start check and every run of a hook check: the two hooks and `hook.json`.
+pub const HOOK_DATEIEN: [&str; 3] = ["pre-push", "pre-commit", HOOK_JSON];
+
 /// The hook folder, resolved, after the checks of the first two rows of 13.4 for `konto`: the folder, every folder above it
-/// (whoever may rename a parent can put another folder in its place), `pre-push` and `hook.json` with the folder each of them
-/// resolves into. `Err(et.hook_fehlt)` when an entry is missing or `pre-push` or `hook.json` is no file,
+/// (whoever may rename a parent can put another folder in its place), each file of [`HOOK_DATEIEN`] with the folder it
+/// resolves into. `Err(et.hook_fehlt)` when an entry is missing or one of the files is no file,
 /// `Err(et.hookordner_schreibbar)` when one is writable for the account or its rights cannot be read.
 pub(crate) fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, Code> {
     let ordner = std::fs::canonicalize(hookordner).map_err(|_| Code::HookFehlt)?;
@@ -118,7 +126,7 @@ pub(crate) fn ordner_pruefen(hookordner: &Path, konto: u32) -> Result<PathBuf, C
         return Err(Code::HookFehlt);
     }
     let mut zu_pruefen: Vec<(PathBuf, bool)> = vec![(ordner.clone(), false)];
-    for name in ["pre-push", HOOK_JSON] {
+    for name in HOOK_DATEIEN {
         let datei = std::fs::canonicalize(ordner.join(name)).map_err(|_| Code::HookFehlt)?;
         if !datei.is_file() {
             return Err(Code::HookFehlt);
@@ -410,8 +418,8 @@ pub(crate) struct HookDatei {
     pub(crate) konto: u32,
     fremde_ziele: bool,
     optionen: PathBuf,
-    pflichten: PathBuf,
-    sitzung: Option<PathBuf>,
+    pub(crate) pflichten: PathBuf,
+    pub(crate) sitzung: Option<PathBuf>,
     freigabe: Option<PathBuf>,
     verbraucht: Option<PathBuf>,
     entwurf: Option<PathBuf>,
@@ -493,7 +501,7 @@ pub(crate) fn unter(pfad: &Path, baum: &Path) -> bool {
 }
 
 /// A file that may be missing: `Ok(None)` when it does not exist, `Err` when it exists and cannot be read in full.
-fn wahlweise_lesen(pfad: Option<&PathBuf>) -> Result<Option<Vec<u8>>, Code> {
+pub(crate) fn wahlweise_lesen(pfad: Option<&PathBuf>) -> Result<Option<Vec<u8>>, Code> {
     let Some(p) = pfad else {
         return Ok(None);
     };
@@ -504,7 +512,7 @@ fn wahlweise_lesen(pfad: Option<&PathBuf>) -> Result<Option<Vec<u8>>, Code> {
 }
 
 /// The session: `{"projekt": <schluessel>, "kunde": <schluessel> | null}`.
-fn sitzung_lesen(roh: &[u8]) -> Option<(String, Option<String>)> {
+pub(crate) fn sitzung_lesen(roh: &[u8]) -> Option<(String, Option<String>)> {
     let wert = crate::json::lesen(roh).ok()?;
     let o = objekt(&wert, &["projekt", "kunde"], &[])?;
     let projekt = o["projekt"].as_str().filter(|s| schluessel_gueltig(s))?;
@@ -561,8 +569,7 @@ fn ref_zeilen(text: &str) -> Option<Vec<RefZeile>> {
 }
 
 /// What the hook knows about the remote and the session for every line.
-struct Lage<'a> {
-    remote: &'a str,
+struct Lage {
     /// The URL the core checks: for ssh the host after `ssh -G` (see [`pruef_url`]).
     pruef_url: String,
     projekt: Option<String>,
@@ -570,22 +577,46 @@ struct Lage<'a> {
     freigabe: Value,
     /// The branch HEAD of the remote points to; `None` when the remote does not name it.
     hauptzweig: Option<String>,
+    /// The commits of this repository that a ref of the remote points to, as the remote names its refs (contract 13.3, OPEN
+    /// 21); empty when the remote did not answer (fail closed: every pushed commit counts as new).
+    am_remote: Vec<String>,
 }
 
-/// The branch HEAD of the remote points to, as the remote says it (`git ls-remote --symref`), never from a local ref. git runs
-/// in `ausserhalb`, a folder of the product outside every repository, so no `url.<…>.insteadOf` of the agent leads the query to
-/// another remote than the push (contract 13.3). Only https and ssh are asked; over ssh only when `befehl`, the ssh program
-/// git takes for the push, is one trusted program without arguments: an argument such as `-o HostName` could lead the push
-/// to another host than the query, and an argument of the agent must not run with the rights of a human. `None` otherwise
-/// (the pushed branch then counts as the main branch, fail closed).
-fn hauptzweig_lesen(url: &str, ausserhalb: &Path, befehl: Option<&[String]>) -> Option<String> {
+/// The refs of the remote as the remote says it (`git ls-remote --symref`), never from a local ref: the text of the answer.
+/// git runs in `ausserhalb`, a folder of the product outside every repository, so no `url.<…>.insteadOf` of the agent leads
+/// the query to another remote than the push (contract 13.3). Only https and ssh are asked; over ssh only when `befehl`, the
+/// ssh program git takes for the push, is one trusted program without arguments: an argument such as `-o HostName` could lead
+/// the push to another host than the query, and an argument of the agent must not run with the rights of a human. `None`
+/// otherwise and when the query fails (then the pushed branch counts as the main branch and every pushed commit as new, fail
+/// closed).
+fn remote_lesen(url: &str, ausserhalb: &Path, befehl: Option<&[String]>) -> Option<String> {
     let ssh = match abfrage_weg(url, befehl)? {
         Abfrage::Https => None,
         Abfrage::Ssh(programm) => Some(programm),
     };
-    let args = [os("ls-remote"), os("--symref"), os(url), os("HEAD")];
+    let args = [os("ls-remote"), os("--symref"), os(url)];
     let befehl = git_befehl(Ort::Ausserhalb(ausserhalb), Ebenen::Fest, ssh, &args);
-    let text = String::from_utf8(ausfuehren(befehl, None)?).ok()?;
+    String::from_utf8(ausfuehren(befehl, None)?).ok()
+}
+
+/// One query of the remote (see [`remote_lesen`]) for its main branch and for the commits of this repository its refs point to;
+/// without an answer neither (fail closed).
+fn remote_befragen(
+    url: &str,
+    ausserhalb: &Path,
+    befehl: Option<&[String]>,
+) -> (Option<String>, Vec<String>) {
+    let antwort = remote_lesen(url, ausserhalb, befehl);
+    let am_remote = antwort
+        .as_deref()
+        .and_then(remote_hashes)
+        .and_then(|h| lokale_commits(&h))
+        .unwrap_or_default();
+    (antwort.as_deref().and_then(hauptzweig_aus), am_remote)
+}
+
+/// The branch HEAD of the remote points to, from the answer of [`remote_lesen`].
+fn hauptzweig_aus(text: &str) -> Option<String> {
     text.lines().find_map(|z| {
         z.strip_prefix("ref: refs/heads/")?
             .strip_suffix("\tHEAD")
@@ -593,26 +624,71 @@ fn hauptzweig_lesen(url: &str, ausserhalb: &Path, befehl: Option<&[String]>) -> 
     })
 }
 
-/// The hashes of the remote-tracking refs of the remote `name` (`refs/remotes/<name>/…`); none for a name that is no plain
-/// remote name (a URL, for example).
-fn tracking_refs(name: &str) -> Option<Vec<String>> {
-    if !schlichter_name(name) {
-        return Some(Vec::new());
+/// The hashes the remote names in the answer of [`remote_lesen`] for `HEAD`, `refs/heads/…` and `refs/tags/…` (also the line
+/// `…^{}` of a peeled tag), each once: lines `<hash>` TAB `<ref>`, besides the lines `ref: …` of a symbolic ref. Lines of
+/// another namespace (`refs/pull/…` of forks, `refs/changes/…`, `refs/merge-requests/…`, anything else) bound nothing and
+/// are ignored, not refused: a commit that hangs only there is a commit nobody of this history decided on (contract 13.3).
+/// `None` when a line has another form (the answer is unreadable, fail closed), also a line that is ignored.
+fn remote_hashes(text: &str) -> Option<BTreeSet<String>> {
+    let mut hashes = BTreeSet::new();
+    for z in text.lines() {
+        if z.starts_with("ref: ") {
+            continue;
+        }
+        let (hash, name) = z.split_once('\t')?;
+        if !hash_form(hash) || name.is_empty() {
+            return None;
+        }
+        if name == "HEAD" || name.starts_with("refs/heads/") || name.starts_with("refs/tags/") {
+            hashes.insert(hash.to_owned());
+        }
     }
-    let aus = git(
-        None,
-        &[
-            os("for-each-ref"),
-            os("--format=%(objectname)"),
-            OsStr::new(&format!("refs/remotes/{name}/")),
-        ],
-        false,
-    )?;
-    let text = String::from_utf8(aus).ok()?;
-    Some(text.lines().map(str::to_owned).collect())
+    Some(hashes)
 }
 
-/// The way [`hauptzweig_lesen`] asks the remote.
+/// Of `hashes`, those that are a commit in this repository (`git cat-file --batch-check`); an object the repository does
+/// not have, or that is no commit, bounds nothing. `None` when git fails or answers in another form.
+fn lokale_commits(hashes: &BTreeSet<String>) -> Option<Vec<String>> {
+    if hashes.is_empty() {
+        return Some(Vec::new());
+    }
+    let eingabe: String = hashes.iter().flat_map(|h| [h.as_str(), "\n"]).collect();
+    let args = [
+        os("cat-file"),
+        os("--batch-check=%(objectname) %(objecttype)"),
+    ];
+    let ort = Ort::Repo {
+        ordner: None,
+        ohne_repo_variablen: false,
+    };
+    let aus = ausfuehren(
+        git_befehl(ort, Ebenen::Fest, None, &args),
+        Some(eingabe.into_bytes()),
+    )?;
+    check_commits(&String::from_utf8(aus).ok()?, hashes)
+}
+
+/// The answer of `git cat-file --batch-check` in the form of [`lokale_commits`]: one line per asked hash, in order,
+/// `<hash> <type>` or `<hash> missing`; the hashes of the commits.
+fn check_commits(text: &str, hashes: &BTreeSet<String>) -> Option<Vec<String>> {
+    let zeilen: Vec<&str> = text.lines().collect();
+    if zeilen.len() != hashes.len() {
+        return None;
+    }
+    let mut commits = Vec::new();
+    for (z, h) in zeilen.iter().zip(hashes) {
+        let (hash, art) = z.split_once(' ')?;
+        if hash != h {
+            return None;
+        }
+        if art == "commit" {
+            commits.push(hash.to_owned());
+        }
+    }
+    Some(commits)
+}
+
+/// The way [`remote_lesen`] asks the remote.
 #[derive(Debug, PartialEq, Eq)]
 enum Abfrage<'a> {
     Https,
@@ -620,7 +696,7 @@ enum Abfrage<'a> {
     Ssh(&'a str),
 }
 
-/// How [`hauptzweig_lesen`] asks the remote at `url`; `None` when it does not ask (another kind of URL, or ssh without
+/// How [`remote_lesen`] asks the remote at `url`; `None` when it does not ask (another kind of URL, or ssh without
 /// exactly one program in `befehl`).
 fn abfrage_weg<'a>(url: &str, befehl: Option<&'a [String]>) -> Option<Abfrage<'a>> {
     match (ssh_teile(url), befehl) {
@@ -634,15 +710,6 @@ fn abfrage_weg<'a>(url: &str, befehl: Option<&'a [String]>) -> Option<Abfrage<'a
 pub(crate) fn ist_https(url: &str) -> bool {
     url.get(..8)
         .is_some_and(|s| s.eq_ignore_ascii_case("https://"))
-}
-
-/// A plain remote name: not empty, not starting with `.` or `-`, only ASCII letters, digits, `.`, `_` and `-`.
-fn schlichter_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.starts_with(['.', '-'])
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
 }
 
 /// Whether the object `hash` is a commit in this repository.
@@ -731,15 +798,24 @@ fn tag_lesen(hash: &str, text: &str) -> Option<(String, Value, String)> {
 }
 
 /// The new commits from old to new (`git log` with the raw forms of author, committer and message), and the commits at their
-/// border (the commits the remote already has, from which the trees are compared).
+/// border (the commits the remote already has, from which the trees are compared). The commits of `ausser` go to git on
+/// stdin (`--stdin`), so a remote with many refs does not reach the limit of the command line.
 fn neue_commits(kopf: &str, ausser: &[String]) -> Option<(Vec<Value>, Vec<String>)> {
-    let mut log_args: Vec<OsString> = vec![kopf.into()];
-    log_args.extend(ausser.iter().map(|h| OsString::from(format!("^{h}"))));
-    let commits = log_lesen(&log_args)?;
-    let mut grenze_args: Vec<OsString> = vec!["rev-list".into(), "--boundary".into(), kopf.into()];
-    grenze_args.extend(ausser.iter().map(|h| OsString::from(format!("^{h}"))));
-    let refs: Vec<&OsStr> = grenze_args.iter().map(OsString::as_os_str).collect();
-    let grenze = String::from_utf8(git(None, &refs, false)?).ok()?;
+    let ohne: String = ausser
+        .iter()
+        .flat_map(|h| ["^", h.as_str(), "\n"])
+        .collect();
+    let commits = log_lesen(&[kopf.into(), "--stdin".into()], Some(ohne.clone()))?;
+    let args = [os("rev-list"), os("--boundary"), os(kopf), os("--stdin")];
+    let ort = Ort::Repo {
+        ordner: None,
+        ohne_repo_variablen: false,
+    };
+    let aus = ausfuehren(
+        git_befehl(ort, Ebenen::Fest, None, &args),
+        Some(ohne.into_bytes()),
+    )?;
+    let grenze = String::from_utf8(aus).ok()?;
     let grenze = grenze
         .lines()
         .filter_map(|z| z.strip_prefix('-'))
@@ -749,8 +825,8 @@ fn neue_commits(kopf: &str, ausser: &[String]) -> Option<(Vec<Value>, Vec<String
 }
 
 /// `git log` over `revisionen` from old to new, with the raw forms `%an`, `%ae`, `%cn`, `%ce` and `%B` (never `%aN` and the
-/// like, never a `.mailmap`).
-fn log_lesen(revisionen: &[OsString]) -> Option<Vec<Value>> {
+/// like, never a `.mailmap`); `eingabe` goes to stdin (with `--stdin` among `revisionen`).
+fn log_lesen(revisionen: &[OsString], eingabe: Option<String>) -> Option<Vec<Value>> {
     let mut args: Vec<OsString> = vec![
         "-c".into(),
         "log.showSignature=false".into(),
@@ -764,7 +840,14 @@ fn log_lesen(revisionen: &[OsString]) -> Option<Vec<Value>> {
     ];
     args.extend(revisionen.iter().cloned());
     let refs: Vec<&OsStr> = args.iter().map(OsString::as_os_str).collect();
-    commits_lesen(&git(None, &refs, false)?)
+    let ort = Ort::Repo {
+        ordner: None,
+        ohne_repo_variablen: false,
+    };
+    commits_lesen(&ausfuehren(
+        git_befehl(ort, Ebenen::Fest, None, &refs),
+        eingabe.map(String::into_bytes),
+    )?)
 }
 
 /// The output of `git log` with the format of [`log_lesen`]: records of six fields, each ended by NUL; git ends each
@@ -794,9 +877,9 @@ fn commits_lesen(aus: &[u8]) -> Option<Vec<Value>> {
 
 /// One changed path: what happened and the object of the content in the pushed tree (`None` for a deleted path).
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Aenderung {
-    art: &'static str,
-    objekt: Option<(String, bool)>,
+pub(crate) struct Aenderung {
+    pub(crate) art: &'static str,
+    pub(crate) objekt: Option<(String, bool)>,
 }
 
 /// The output of `git diff-tree -r -z --raw`: `:<mode> <mode> <hash> <hash> <status>` NUL `<pfad>` NUL, repeated. The first
@@ -808,8 +891,9 @@ fn diff_lesen(aus: &[u8], ziel: &mut BTreeMap<Vec<u8>, Aenderung>) -> Option<()>
     Some(())
 }
 
-/// Every entry of the output of `git diff-tree -r -z --raw`, in its order, a path as often as it comes.
-fn diff_eintraege(aus: &[u8]) -> Option<Vec<(Vec<u8>, Aenderung)>> {
+/// Every entry of the output of `git diff-tree -r -z --raw` (and of `git diff-index --raw -z`, which has the same form), in
+/// its order, a path as often as it comes.
+pub(crate) fn diff_eintraege(aus: &[u8]) -> Option<Vec<(Vec<u8>, Aenderung)>> {
     let mut eintraege = Vec::new();
     let mut teile = aus.split(|b| *b == 0);
     while let Some(kopf) = teile.next() {
@@ -953,15 +1037,20 @@ fn schichten(je_pfad: BTreeMap<Vec<u8>, Vec<Aenderung>>) -> Vec<Schicht> {
     aus
 }
 
-/// The changes as the input names them, with full content read from the repository.
-fn als_json(pfade: Vec<(Vec<u8>, Aenderung)>) -> Option<Vec<Value>> {
+/// The changes as the input names them, with full content read from the repository. The sizes of the blobs are read first
+/// (`git cat-file --batch-check`); when they add up to more than [`GRENZE`] bytes no content is read and the answer is
+/// `et.eingabe_gross` (contract 13.3, OPEN 17). A size that cannot be read is `et.eingabe` (fail closed).
+fn als_json(ordner: Option<&Path>, pfade: Vec<(Vec<u8>, Aenderung)>) -> Result<Vec<Value>, Code> {
     let blobs: Vec<&str> = pfade
         .iter()
         .filter_map(|(_, a)| a.objekt.as_ref())
         .filter(|(_, gitlink)| !gitlink)
         .map(|(h, _)| h.as_str())
         .collect();
-    let mut inhalte = inhalte_lesen(&blobs)?.into_iter();
+    groessen_pruefen(groessen_summe(ordner, &blobs).ok_or(Code::Eingabe)?, GRENZE)?;
+    let mut inhalte = inhalte_lesen(ordner, &blobs)
+        .ok_or(Code::Eingabe)?
+        .into_iter();
     pfade
         .into_iter()
         .map(|(pfad, a)| {
@@ -980,7 +1069,59 @@ fn als_json(pfade: Vec<(Vec<u8>, Aenderung)>) -> Option<Vec<Value>> {
             };
             Some(json!({"pfad": pfad, "art": a.art, "inhalt": inhalt}))
         })
-        .collect()
+        .collect::<Option<Vec<Value>>>()
+        .ok_or(Code::Eingabe)
+}
+
+/// `et.eingabe_gross` when the contents add up to more than `grenze` bytes. The input as JSON is never smaller than its contents,
+/// so nothing that the check of the finished input lets pass is refused here.
+pub(crate) fn groessen_pruefen(summe: usize, grenze: usize) -> Result<(), Code> {
+    if summe > grenze {
+        return Err(Code::EingabeGross);
+    }
+    Ok(())
+}
+
+/// The sum of the sizes of the blobs `hashes`, with `git cat-file --batch-check`; no content is read. `None` when git fails or
+/// names a blob in another form.
+pub(crate) fn groessen_summe(ordner: Option<&Path>, hashes: &[&str]) -> Option<usize> {
+    if hashes.is_empty() {
+        return Some(0);
+    }
+    let eingabe: Vec<u8> = hashes
+        .iter()
+        .flat_map(|h| format!("{h}\n").into_bytes())
+        .collect();
+    let ort = Ort::Repo {
+        ordner,
+        ohne_repo_variablen: false,
+    };
+    let befehl = git_befehl(
+        ort,
+        Ebenen::Fest,
+        None,
+        &[os("cat-file"), os("--batch-check")],
+    );
+    let aus = ausfuehren(befehl, Some(eingabe))?;
+    check_lesen(&aus, hashes)
+}
+
+/// The output of `git cat-file --batch-check` for `hashes`: per blob `<hash> blob <groesse>` LF and nothing after. The sum of the
+/// sizes; `None` for any other line, another hash, a missing line, a further line or a sum beyond `usize`.
+fn check_lesen(aus: &[u8], hashes: &[&str]) -> Option<usize> {
+    let text = std::str::from_utf8(aus).ok()?;
+    let mut zeilen = text.split('\n');
+    let mut summe: usize = 0;
+    for h in hashes {
+        let [hash, "blob", groesse] = zeilen.next()?.split(' ').collect::<Vec<_>>()[..] else {
+            return None;
+        };
+        if hash != *h {
+            return None;
+        }
+        summe = summe.checked_add(groesse.parse::<usize>().ok()?)?;
+    }
+    (zeilen.next() == Some("") && zeilen.next().is_none()).then_some(summe)
 }
 
 fn hex(b: &[u8]) -> String {
@@ -993,7 +1134,7 @@ fn hex(b: &[u8]) -> String {
 }
 
 /// The contents of the blobs, in their order, read with `git cat-file --batch` (no filter, no text conversion).
-fn inhalte_lesen(hashes: &[&str]) -> Option<Vec<Vec<u8>>> {
+pub(crate) fn inhalte_lesen(ordner: Option<&Path>, hashes: &[&str]) -> Option<Vec<Vec<u8>>> {
     if hashes.is_empty() {
         return Some(Vec::new());
     }
@@ -1002,7 +1143,7 @@ fn inhalte_lesen(hashes: &[&str]) -> Option<Vec<Vec<u8>>> {
         .flat_map(|h| format!("{h}\n").into_bytes())
         .collect();
     let ort = Ort::Repo {
-        ordner: None,
+        ordner,
         ohne_repo_variablen: false,
     };
     let befehl = git_befehl(ort, Ebenen::Fest, None, &[os("cat-file"), os("--batch")]);
@@ -1031,7 +1172,7 @@ fn batch_lesen(aus: &[u8], hashes: &[&str]) -> Option<Vec<Vec<u8>>> {
 }
 
 /// Whether the remote hash bounds the new commits: not the zero hash (a new ref) and a commit of this repository
-/// (`bekannt`). Otherwise the remote-tracking refs bound them.
+/// (`bekannt`). The refs the remote names bound them in any case (contract 13.3).
 fn remote_als_grenze(remote: &str, bekannt: bool) -> bool {
     !null_hash(remote) && bekannt
 }
@@ -1303,7 +1444,7 @@ fn entwurf_offen(pfad: &Path, konto: u32) -> bool {
 }
 
 /// The input of `pruefe` for one line of stdin (contract 13.3), as JSON.
-fn eingabe_fuer(z: &RefZeile, lage: &Lage<'_>) -> Result<Vec<Value>, Code> {
+fn eingabe_fuer(z: &RefZeile, lage: &Lage) -> Result<Vec<Value>, Code> {
     // A branch without `refs/heads/`; every other ref (a tag, `refs/for/main`) by its full name, which the core treats as a ref
     // without a branch (contract 9.1, Z1).
     let ast = z.remote_ref.strip_prefix("refs/heads/").map(str::to_owned);
@@ -1324,24 +1465,25 @@ fn eingabe_fuer(z: &RefZeile, lage: &Lage<'_>) -> Result<Vec<Value>, Code> {
         )
     } else {
         let kopf = commit_von(&z.lokal).ok_or(Code::Eingabe)?;
-        let ausser = if remote_als_grenze(&z.remote, ist_commit(&z.remote)) {
-            vec![z.remote.clone()]
-        } else {
-            tracking_refs(lage.remote).ok_or(Code::Eingabe)?
-        };
+        // Bounded by the refs of the remote as the remote names them, and by the old hash of the line, which git took from the
+        // remote as well; a local ref never bounds (contract 13.3, OPEN 21).
+        let mut ausser = lage.am_remote.clone();
+        if remote_als_grenze(&z.remote, ist_commit(&z.remote)) {
+            ausser.push(z.remote.clone());
+        }
         let (commits, grenze) = neue_commits(&kopf, &ausser).ok_or(Code::Eingabe)?;
         if commits.is_empty() {
             // No new commit (a branch made at a commit the remote has): the head itself stands for the push.
-            let kopf_commit = log_lesen(&["-1".into(), kopf.clone().into()])
+            let kopf_commit = log_lesen(&["-1".into(), kopf.clone().into()], None)
                 .and_then(genau_einer)
                 .ok_or(Code::Eingabe)?;
             (vec![kopf_commit], Vec::new())
         } else {
             let pfade = aenderungen(None, &kopf, &grenze).ok_or(Code::Eingabe)?;
             for s in fassungen(&commits, &pfade).ok_or(Code::Eingabe)? {
-                schichten_json.push(als_json(s).ok_or(Code::Eingabe)?);
+                schichten_json.push(als_json(None, s)?);
             }
-            let haupt = als_json(pfade.into_iter().collect()).ok_or(Code::Eingabe)?;
+            let haupt = als_json(None, pfade.into_iter().collect())?;
             (commits, haupt)
         }
     };
@@ -1382,7 +1524,7 @@ fn eingabe_fuer(z: &RefZeile, lage: &Lage<'_>) -> Result<Vec<Value>, Code> {
 /// The hook: the files of `hook.json`, then one decision per line of stdin. The first refusal or error answers; without one,
 /// the answer of the line that used an approval, else of the last line.
 fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Code> {
-    let (Some(remote), Some(url)) = (remote.to_str(), url.to_str()) else {
+    let (Some(_), Some(url)) = (remote.to_str(), url.to_str()) else {
         return Err(Code::Eingabe);
     };
     let baum = arbeitsbaum(Path::new("."), false).ok_or(Code::Intern)?;
@@ -1424,13 +1566,8 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
     if !freigabe.is_null() && verbraucht_roh.is_none() {
         return Err(Code::Eingabe);
     }
+    let (befehl, pruef_url) = ssh_und_ziel(url, datei.konto);
     // Project and customer: the session wins; without one the mapping of the remote (13.3), the customer then unknown.
-    let umgebung: Vec<(String, String)> = std::env::vars_os()
-        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
-        .collect();
-    let sshcommand = sshcommand(None, &umgebung);
-    let befehl = ssh_befehl(&umgebung, sshcommand.as_deref(), datei.konto);
-    let pruef_url = pruef_url(url, befehl.as_deref());
     let (projekt, kunde) = match wahlweise_lesen(datei.sitzung.as_ref())? {
         Some(b) => {
             let (p, k) = sitzung_lesen(&b).ok_or(Code::Eingabe)?;
@@ -1447,13 +1584,14 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
             None,
         ),
     };
+    let (hauptzweig, am_remote) = remote_befragen(url, &ordner, befehl.as_deref());
     let lage = Lage {
-        remote,
         pruef_url,
         projekt,
         kunde,
         freigabe,
-        hauptzweig: hauptzweig_lesen(url, &ordner, befehl.as_deref()),
+        hauptzweig,
+        am_remote,
     };
     let pflichten = datei.pflichten.clone();
     let eingaben = zeilen.iter().flat_map(|z| match eingabe_fuer(z, &lage) {
@@ -1489,6 +1627,18 @@ fn hook(remote: &OsStr, url: &OsStr, stdin: &mut dyn Read) -> Result<Ausgang, Co
         verbrauch_eintragen(pfad, kennung)?;
     }
     Ok(Ausgang::entschieden(&entscheid))
+}
+
+/// The ssh program git takes for the push (see [`ssh_befehl`], from the environment of the hook) and the URL the core checks
+/// (see [`pruef_url`]).
+fn ssh_und_ziel(url: &str, konto: u32) -> (Option<Vec<String>>, String) {
+    let umgebung: Vec<(String, String)> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)))
+        .collect();
+    let sshcommand = sshcommand(None, &umgebung);
+    let befehl = ssh_befehl(&umgebung, sshcommand.as_deref(), konto);
+    let pruef_url = pruef_url(url, befehl.as_deref());
+    (befehl, pruef_url)
 }
 
 /// At most `grenze` bytes from `ein`; `None` when it holds more or cannot be read.
@@ -2322,21 +2472,96 @@ mod tests {
     }
 
     #[test]
-    fn schlichte_namen() {
-        for n in ["origin", "up-stream", "a.b_c", "x1"] {
-            assert!(schlichter_name(n), "{n}");
-        }
-        for n in [
-            "",
-            ".x",
-            "-x",
-            "a/b",
-            "a b",
-            "https://h.example/x",
-            "\u{e4}",
+    fn antwort_von_ls_remote() {
+        let (a, b, c) = ("a".repeat(40), "b".repeat(40), "c".repeat(64));
+        let text = format!(
+            "ref: refs/heads/main\tHEAD\n{a}\tHEAD\n{a}\trefs/heads/main\n{b}\trefs/tags/v1\n{c}\trefs/tags/v1^{{}}\n"
+        );
+        assert_eq!(hauptzweig_aus(&text).as_deref(), Some("main"));
+        let hashes = remote_hashes(&text).expect("readable");
+        assert_eq!(
+            hashes.into_iter().collect::<Vec<_>>(),
+            [a.clone(), b.clone(), c.clone()]
+        );
+        // Only HEAD, refs/heads/ and refs/tags/ bound the new commits; other namespaces (pull requests of forks, changes,
+        // merge requests, notes) are ignored, not refused.
+        let pull = "d".repeat(40);
+        let neu = "e".repeat(40);
+        let mr = "f".repeat(40);
+        let notiz = "1".repeat(40);
+        let zweig = "2".repeat(40);
+        let fremd = format!(
+            "{a}\tHEAD\n{pull}\trefs/pull/1/head\n{neu}\trefs/changes/01/1/1\n{mr}\trefs/merge-requests/3/head\n{notiz}\trefs/notes/commits\n{zweig}\trefs/heads/x\n"
+        );
+        let mut erwartet = vec![a.clone(), zweig.clone()];
+        erwartet.sort();
+        assert_eq!(
+            remote_hashes(&fremd)
+                .expect("readable")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            erwartet
+        );
+        // A peeled tag counts, and a name of another namespace with the form of a prefix does not.
+        let getaggt = format!(
+            "{b}\trefs/tags/v1\n{c}\trefs/tags/v1^{{}}\n{pull}\trefs/heads\n{neu}\trefs/tagsx/y\n"
+        );
+        assert_eq!(
+            remote_hashes(&getaggt)
+                .expect("readable")
+                .into_iter()
+                .collect::<Vec<_>>(),
+            [b.clone(), c.clone()]
+        );
+        // An ignored line is still read: the form of its hash decides whether the answer is readable.
+        assert_eq!(
+            remote_hashes(&format!("{}\trefs/pull/1/head\n", "A".repeat(40))),
+            None
+        );
+        // An empty remote names nothing; no symbolic HEAD names no main branch.
+        assert_eq!(remote_hashes(""), Some(BTreeSet::new()));
+        assert_eq!(hauptzweig_aus(&format!("{a}\tHEAD\n")), None);
+        assert_eq!(hauptzweig_aus("ref: refs/tags/x\tHEAD\n"), None);
+        // Another form makes the whole answer unreadable (fail closed).
+        for falsch in [
+            format!("{a}\trefs/heads/main\nunsinn\n"),
+            format!("{a} refs/heads/main\n"),
+            format!("{}\trefs/heads/main\n", "A".repeat(40)),
+            format!("{}\trefs/heads/main\n", "a".repeat(39)),
+            format!("{a}\t\n"),
         ] {
-            assert!(!schlichter_name(n), "{n}");
+            assert_eq!(remote_hashes(&falsch), None, "{falsch}");
         }
+    }
+
+    #[test]
+    fn nur_lokale_commits_grenzen() {
+        let (a, b, c) = ("a".repeat(40), "b".repeat(40), "c".repeat(40));
+        let hashes: BTreeSet<String> = [a.clone(), b.clone(), c.clone()].into();
+        let text = format!("{a} commit\n{b} missing\n{c} tag\n");
+        assert_eq!(check_commits(&text, &hashes), Some(vec![a.clone()]));
+        assert_eq!(
+            check_commits(&format!("{a} commit\n{b} commit\n{c} commit\n"), &hashes),
+            Some(vec![a.clone(), b.clone(), c.clone()])
+        );
+        assert_eq!(
+            check_commits(&format!("{b} missing\n{c} blob\n{a} tree\n"), &hashes),
+            None
+        );
+        assert_eq!(
+            check_commits(&format!("{a} missing\n{b} missing\n{c} missing\n"), &hashes),
+            Some(vec![])
+        );
+        // One line too few or too many, a line without type, or another hash: no answer.
+        for falsch in [
+            format!("{a} commit\n{b} commit\n"),
+            format!("{a} commit\n{b} commit\n{c} commit\n{c} commit\n"),
+            format!("{a} commit\n{b}\n{c} commit\n"),
+            format!("{a} commit\n{a} commit\n{c} commit\n"),
+        ] {
+            assert_eq!(check_commits(&falsch, &hashes), None, "{falsch}");
+        }
+        assert_eq!(lokale_commits(&BTreeSet::new()), Some(Vec::new()));
     }
 
     #[test]
@@ -2366,6 +2591,118 @@ mod tests {
             );
         }
         assert_eq!(batch_lesen(b"", &[]), Some(Vec::new()));
+    }
+
+    #[test]
+    fn groessen_aus_batch_check() {
+        let a = "1".repeat(40);
+        let b = "2".repeat(40);
+        let gut = format!("{a} blob 3\n{b} blob 5\n");
+        assert_eq!(check_lesen(gut.as_bytes(), &[&a, &b]), Some(8));
+        assert_eq!(check_lesen(b"", &[]), Some(0));
+        assert_eq!(
+            check_lesen(format!("{a} blob 0\n").as_bytes(), &[&a]),
+            Some(0)
+        );
+        let max = usize::MAX;
+        assert_eq!(
+            check_lesen(format!("{a} blob {max}\n").as_bytes(), &[&a]),
+            Some(max)
+        );
+        for schlecht in [
+            format!("{a} blob 3\n"),
+            format!("{a} blob 3\n{b} blob 5\nmehr\n"),
+            format!("{a} blob 3\n{b} blob 5\n\n"),
+            format!("{a} blob 3\n{b} blob 5"),
+            format!("{a} blob 3\n{a} blob 5\n"),
+            format!("{a} blob 3\n{b} missing\n"),
+            format!("{a} blob 3\n{b} tree 5\n"),
+            format!("{a} blob 3\n{b} blob -5\n"),
+            format!("{a} blob 3\n{b} blob x\n"),
+            format!("{a} blob 3 \n{b} blob 5\n"),
+            format!("{a} blob {max}\n{b} blob 1\n"),
+            String::new(),
+        ] {
+            assert_eq!(
+                check_lesen(schlecht.as_bytes(), &[&a, &b]),
+                None,
+                "{schlecht:?}"
+            );
+        }
+        assert_eq!(check_lesen(b"\xff\n", &[&a]), None);
+    }
+
+    #[test]
+    fn die_grenze_der_summe() {
+        assert_eq!(groessen_pruefen(0, 0), Ok(()));
+        assert_eq!(groessen_pruefen(4, 4), Ok(()));
+        assert_eq!(groessen_pruefen(3, 4), Ok(()));
+        assert_eq!(groessen_pruefen(5, 4), Err(Code::EingabeGross));
+        assert_eq!(groessen_pruefen(1, 0), Err(Code::EingabeGross));
+        assert_eq!(
+            groessen_pruefen(usize::MAX, GRENZE),
+            Err(Code::EingabeGross)
+        );
+        assert_eq!(groessen_pruefen(GRENZE, GRENZE), Ok(()));
+        assert_eq!(
+            groessen_pruefen(GRENZE + 1, GRENZE),
+            Err(Code::EingabeGross)
+        );
+    }
+
+    #[test]
+    fn grosse_blobs_werden_vor_dem_lesen_abgelehnt() {
+        let (ordner, g) = testrepo("groesse");
+        let schreibe = |name: &str, n: usize| {
+            std::fs::write(ordner.join(name), vec![b'a'; n]).expect("file");
+            g(&["hash-object", "-w", name])
+        };
+        let klein = schreibe("klein", 2);
+        let halb_1 = schreibe("halb1", GRENZE / 2);
+        let halb_2 = schreibe("halb2", GRENZE / 2 + 1);
+        let gross = schreibe("gross", GRENZE + 1);
+        let eintrag = |pfad: &str, hash: &str, gitlink: bool| {
+            (
+                pfad.as_bytes().to_vec(),
+                Aenderung {
+                    art: "neu",
+                    objekt: Some((hash.to_owned(), gitlink)),
+                },
+            )
+        };
+        let aus = |l: Vec<(Vec<u8>, Aenderung)>| als_json(Some(&ordner), l);
+        // A small blob is read and named in the input.
+        let ok = aus(vec![eintrag("klein", &klein, false)]).expect("small");
+        assert_eq!(ok.len(), 1);
+        assert_eq!(ok[0]["inhalt"], json!({"text": "aa"}));
+        // One blob beyond the limit; two blobs that are small alone and beyond the limit together (the sum counts).
+        assert_eq!(
+            aus(vec![eintrag("gross", &gross, false)]),
+            Err(Code::EingabeGross)
+        );
+        assert_eq!(
+            aus(vec![
+                eintrag("halb1", &halb_1, false),
+                eintrag("halb2", &halb_2, false)
+            ]),
+            Err(Code::EingabeGross)
+        );
+        // A path that stands twice counts twice, like its content in the input.
+        assert_eq!(
+            aus(vec![
+                eintrag("a", &halb_2, false),
+                eintrag("b", &halb_2, false)
+            ]),
+            Err(Code::EingabeGross)
+        );
+        // A submodule has no blob; a blob that does not exist cannot be measured (fail closed).
+        let sub = aus(vec![eintrag("sub", &"3".repeat(40), true)]).expect("gitlink");
+        assert_eq!(sub[0]["inhalt"], json!({"text": "3".repeat(40)}));
+        assert_eq!(
+            aus(vec![eintrag("x", &"0".repeat(40), false)]),
+            Err(Code::Eingabe)
+        );
+        let _ = std::fs::remove_dir_all(&ordner);
     }
 
     struct Kaputt;

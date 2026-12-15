@@ -3603,7 +3603,7 @@ Kanal ist aus, bis er eingeschaltet wird. Der Abschnitt folgt dem Muster von Abs
    - `fassung` ist genau `1`. `aktionsname` ist `gate.vor`, `gate.start` oder `gate.nach`.
    - Bei `gate.vor`: `ergebnis` `erlaubt` mit `grund` `null`; `abgelehnt` mit einem Code der Art „Ablehnung“ (`gate.werkzeug_unbekannt`,
      `gate.argumente`, `gate.pfad_ausserhalb`, `gate.befehl_gesperrt`, `gate.push_git_config_env`, `gate.push_hookpfad`,
-     `gate.push_no_verify`, `gate.push_unklar`); `fehler` mit einem Code der Art „Fehler“ (`gate.frist`, `gate.eingabe`,
+     `gate.push_no_verify`, `gate.push_unklar`, `gate.commit_no_verify`); `fehler` mit einem Code der Art „Fehler“ (`gate.frist`, `gate.eingabe`,
      `gate.eingabe_gross`, `gate.regeln`, `gate.intern`). Die Listen sind die von Vertrag `gate`, Abschnitt 6.2.
    - Bei `gate.start` und `gate.nach`: `ergebnis` `gesehen`, und `grund`, `werkzeug` und `werkzeugklasse` sind `null`.
    - `harness` ist `copilot`, `pi` oder `opencode` und dann gleich dem `harness` der Sitzung aus der Start-Struktur (DI12 Punkt 5).
@@ -3640,16 +3640,16 @@ Kanal ist aus, bis er eingeschaltet wird. Der Abschnitt folgt dem Muster von Abs
     Die Anzeige in der Oberfläche ist offen (Punkt 14 (a)).
     - **Größe in `Zustand`** (Durchsicht des Eigentümers, 10.12.2026; neu). Fällt eine Sitzung aus der `Sitzungsliste` (DI12 Punkt 5,
       `BEENDET_MAX`), fallen ihre Zähler mit ihr. Die Obergrenze von `dienst.gate`, ausgerechnet für die kompakte Schreibung:
-      - Schlüssel nach Punkt 7 und 8 je Sitzung höchstens 48: `gate.vor erlaubt` mit 5 Klassen, `gate.vor abgelehnt` mit
-        `gate.werkzeug_unbekannt` und `-` (1) und den 7 anderen Codes der Ablehnung mit je 5 Klassen (35), `gate.vor fehler` mit 5 Codes,
+      - Schlüssel nach Punkt 7 und 8 je Sitzung höchstens 53: `gate.vor erlaubt` mit 5 Klassen, `gate.vor abgelehnt` mit
+        `gate.werkzeug_unbekannt` und `-` (1) und den 8 anderen Codes der Ablehnung mit je 5 Klassen (40), `gate.vor fehler` mit 5 Codes,
         `gate.start` und `gate.nach` (je 1). Der längste Schlüssel ist `gate.vor abgelehnt gate.push_git_config_env schreiben` mit
-        53 Byte.
-      - Eine Sitzung mit allen 48 Schlüsseln, jedem Zähler und `zuletzt` bei 2^64 − 1 (20 Ziffern) und der längsten Kennung `s-999999999`
-        (`KENNUNG_MAX`) belegt 3243 Byte samt Kennung.
+        53 Byte. alt: höchstens 48 mit 7 anderen Codes (35); `gate.commit_no_verify` kam am 14.12.2026 dazu.
+      - Eine Sitzung mit allen 53 Schlüsseln, jedem Zähler und `zuletzt` bei 2^64 − 1 (20 Ziffern) und der längsten Kennung `s-999999999`
+        (`KENNUNG_MAX`) belegt 3595 Byte samt Kennung (alt: 3243 Byte mit 48 Schlüsseln).
       - Sitzungen mit Zählern gibt es höchstens 519: höchstens `NUMMER_MAX` = 255 mit Rasternummer (laufende und abonnierte beendete)
         und höchstens `BEENDET_MAX` = 256 beendete in der Liste, dazu höchstens `SITZUNGEN_MAX` = 8 laufende (hergeleitet aus DI12
         Punkt 4 und 5; die Summe zählt Sitzungen doppelt und ist darum eine obere Grenze).
-      - Damit belegt `{"gate":{…}}` höchstens 1 683 646 Byte, gerechnet mit 519 vollen Sitzungen. Das ist rund ein Zehntel (10,0 %) von `RAHMEN_MAX` =
+      - Damit belegt `{"gate":{…}}` höchstens 1 866 334 Byte, gerechnet mit 519 vollen Sitzungen (alt: 1 683 646 Byte). Das ist rund ein Neuntel (11,1 %) von `RAHMEN_MAX` =
         16 777 216 Byte (Abschnitt 8 Punkt 20, `zustand_zu_gross`). Der Kanal allein bringt `Zustand` also nie an die Grenze. Den
         Rest des Rahmens tragen wie bisher vor allem `traeger_zeilen`.
       - Im Bau prüft ein Test die größte mögliche Ausgabe von `dienst.gate` gegen diese Zahl und gegen `RAHMEN_MAX` (Punkt 13).
@@ -3679,8 +3679,8 @@ Kanal ist aus, bis er eingeschaltet wird. Der Abschnitt folgt dem Muster von Abs
       `\n` im selben Schreibaufruf gültig, Ende ohne Byte ungültig; alt: „ein Byte nach dem `\n` ungültig“); Frist von 1000 ms über die Uhr des Prüfmodus; Flut (die 101. Verbindung im Fenster
       verworfen, im nächsten Fenster wieder gelesen); höchstens 8 offen; höchstens 16 je Runde; Sättigung bei 2^64 − 1; Schlüssel mit
       `-`; fremde uid über eine eingesetzte Messung (ein zweites Konto gibt es im Test nicht); die größte mögliche Ausgabe von
-      `dienst.gate` aus Punkt 10 (519 Sitzungen mit allen 48 Schlüsseln, alle Zahlen bei 2^64 − 1, Kennungen mit neun Ziffern) ist
-      höchstens 1 683 646 Byte und unter `RAHMEN_MAX`; die Zeile über Windows aus Punkt 12 kommt bei zwei Sitzungen genau einmal
+      `dienst.gate` aus Punkt 10 (519 Sitzungen mit allen 53 Schlüsseln, alle Zahlen bei 2^64 − 1, Kennungen mit neun Ziffern) ist
+      höchstens 1 866 334 Byte und unter `RAHMEN_MAX` (alt: 48 Schlüssel, 1 683 646 Byte); die Zeile über Windows aus Punkt 12 kommt bei zwei Sitzungen genau einmal
       (die Entscheidung plattformneutral, der Test auch im Bau für das Windows-Ziel).
     - `rust/crates/dienst/tests/gatekanal.rs` (Linux und macOS, das echte `wb-dienst`, ein Skript spielt `lauf` und schreibt an den Pfad
       aus `--gate-kanal`): mit `lauf.gate_kanal` `true` hat das Kind sechs Argumente (beim Worker sieben, Punkt 3) und `gate.sock` den

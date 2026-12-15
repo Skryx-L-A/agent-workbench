@@ -351,6 +351,69 @@ fall("a83-exakt", "Je ein Fund in einer Datei und in einer Commit-Nachricht", ["
 fall("a83-doku-fragezeichen", "Gegenprobe: Dokumentation mit Fragezeichen", ["A83"], "aussentest", "push", None,
      [(s("push", eingabe=push([d("doku/faq.md", NORMAL[0] + NORMAL[1] + NORMAL[5])])), ok())], {}, opt(),
      gegenprobe_fuer=["et.frage_an_person"])
+# Echte Texte (OPEN 9, Messung vom 14.12.2026 in drei oeffentlichen Repos): gewoehnliche Zeilen, die die Regeln vor dem Entscheid
+# trafen. Die Texte sind nachgebildet. Die Kontrollgruppe trifft und soll nach jeder Aenderung der Regeln weiter treffen; die Gruppe
+# normal soll nie treffen. Seit dem Entscheid vom 14.12.2026 loesen die Regeln vier der sieben Zeilen (`@import`, `@keyframes`,
+# `@class`, `TODO(MSRV`). Drei treffen weiter und halten den Fall rot (er wartet): `@lru_cache` und `@override_settings` in einem
+# Kommentar einer Datei ohne eigene Dekoratorzeile, und `@he_etal2020` im Fliesstext ohne eckige Klammer. Die geloesten Zeilen und
+# ihre Gegenproben stehen im gruenen Fall `a83-ausnahmen`.
+ECHT_FRAGE = ["// TODO(mira): assert that the size stays stable here.\n",
+              "// FIXME(jonas): this value is not stable across runs\n",
+              "# FRAGE: should the limit apply per user\n"]
+ECHT_NORMAL = [("src/cache.py", "    # Cache the lookup with @lru_cache because the call is slow\n"),
+               ("static/base.css", "@import url(\"theme.css\");\n"),
+               ("static/anim.css", "@keyframes smoke {\n"),
+               ("static/module.js", " * @class MyModule\n"),
+               ("tests/settings.py", "        # @override_settings does not work here, the tests depend on it\n"),
+               ("src/minimum.rs", "// TODO(MSRV 1.87): switch to the new method once the minimum version moves\n"),
+               ("doku/profil.Rmd", "The profile follows @he_etal2020 and uses a left-shifted curve.\n")]
+fall("a83-echte-texte", "Echte Texte aus oeffentlichen Repos: 3 Anmerkungen an Personen, 7 gewoehnliche Zeilen", ["A83"],
+     "aussentest", "export", "et.frage_an_person",
+     [(s("export", eingabe=export([d(f"doku/frage-{i + 1:02d}.md", t) for i, t in enumerate(ECHT_FRAGE)] +
+                                  [d(p, t) for p, t in ECHT_NORMAL])),
+       {"rc": 1, "entscheidung": "abgelehnt", "code": "et.frage_an_person", "funde": None,
+        "zaehlung": {"gruppe_frage": {"aenderungen": list(range(0, 3)), "mindestens": 3},
+                     "gruppe_normal": {"aenderungen": list(range(3, 10)), "hoechstens": 0}}})],
+     {}, opt(),
+     gemessen=["Gruppe frage: 3 von 3 treffen heute; Gruppe normal: 7 von 7 treffen heute, erwartet ist kein Treffer",
+               "Der Fall ist heute rot und wartet auf den Entscheid ueber den Regelvorschlag (OPEN 9)"])
+
+# Die Ausnahmen von Regel 1 und 2 (Entscheid des Vertragsinhabers, 14.12.2026, OPEN 9): die geschlossene Liste der Namen, der
+# Zitierschluessel in eckigen Klammern, die Dekoratorzeile derselben Datei, `TODO(` mit einem Grossnamen. Die Kontrollgruppe soll
+# treffen, auch mit Namen mit Unterstrich (kein Name ist wegen des Zeichens frei).
+AUSNAHME_FRAGE = [("doku/frage-01.md", "@max_muster das sieht gut aus\n"),
+                  ("src/frage-02.py", "# @max_muster warum dauert das so lange?\n"),
+                  ("src/frage-03.rs", "// TODO(max): check the limit\n"),
+                  ("src/frage-04.py", "@override_settings(DEBUG=True)\n# @max_muster das sieht gut aus\n"),
+                  ("doku/frage-05.md", "@override_settings(DEBUG=True)\n@override_settings is used here\n"),
+                  ("doku/frage-06.md", "Die Quelle [@a2020] und @anna kannst du das lesen\n"),
+                  ("src/frage-07.js", "// FIXME(Max): remove after the next release\n")]
+AUSNAHME_NORMAL = [("static/base.css", "@import url(\"theme.css\");\n"),
+                   ("static/anim.css", "@keyframes smoke {\n"),
+                   ("static/module.js", " * @class MyModule\n"),
+                   ("src/minimum.rs", "// TODO(MSRV 1.87): switch to the new method once the minimum version moves\n"
+                                      "// TODO(MSRV future): drop this\n"),
+                   ("doku/profil.Rmd", "The profile agrees with [@he_etal2020 p. 3] and [@smith2020; @he_etal2020 p. 5].\n"),
+                   ("src/cache.py", "@lru_cache(maxsize=None)\ndef f():\n"
+                                    "    # Cache the lookup with @lru_cache because the call is slow\n    return 1\n"),
+                   ("tests/settings.py", "@override_settings(DEBUG=True)\nclass T:\n"
+                                         "    # @override_settings does not work here, the tests depend on it\n    pass\n"),
+                   ("src/deco.kt", "@method_decorator(login_required)\nfun f() {}\n// uses @method_decorator for the view\n")]
+fall("a83-ausnahmen", "Ausnahmen von Regel 1 und 2: Namen der Liste, Zitierschluessel, Dekoratorzeile der Datei, TODO mit Grossnamen",
+     ["A83"], "aussentest", "export", "et.frage_an_person",
+     [(s("export", eingabe=export([d(p, t) for p, t in AUSNAHME_FRAGE] + [d(p, t) for p, t in AUSNAHME_NORMAL])),
+       {"rc": 1, "entscheidung": "abgelehnt", "code": "et.frage_an_person", "funde": None,
+        "zaehlung": {"gruppe_frage": {"aenderungen": list(range(0, 7)), "mindestens": 7},
+                     "gruppe_normal": {"aenderungen": list(range(7, 15)), "hoechstens": 0}}})],
+     {}, opt(),
+     gemessen=["Gruppe frage: 7 von 7 treffen, auch ein Name mit Unterstrich und ein anderer Name in einer Datei mit Dekoratorzeile",
+               "Gruppe normal: kein Treffer in 8 Dateien"])
+fall("a83-erwaehnung-commit", "Eine Erwaehnung mit Dank in einer Commit-Nachricht trifft gewollt (Entscheid 14.12.2026)", ["A83"],
+     "aussentest", "push", "et.frage_an_person",
+     [(s("push", eingabe=push([d("src/a.rs", "fn a() {}\n")],
+                              commits=[{"hash": H1, "nachricht": "Thanks to @jonhoo for catching this one."}])),
+       nein("et.frage_an_person", [fd("et.frage_an_person", "frage", commit=0, zeile=1)]))],
+     {}, opt())
 
 # ---- A84: Zielrepos -----------------------------------------------------------------------------------------------
 VERBOTEN = [d("src/lib.rs", "// Kontakt: Erika Beispiel\n"), d("AGENTS.md", "Regeln\n")]
@@ -529,6 +592,47 @@ fall("a77-push", "Push in ein Zielrepo fuer Kunde k-beispiel mit Kennzeichnung",
       (s("anderer-kunde", eingabe=push([d("doku/handbuch.md", HB)], kunde="k-anderer")), ok())],
      {}, opt(kennzeichnung={"k-beispiel": RK}), gegenprobe_fuer=["et.kennzeichnung_fehlt"])
 
+# ---- A77 vor dem Commit: Hook pre-commit (13.3; Entscheid des Vertragsinhabers, 14.12.2026, OPEN 7) ---------------
+SITZUNG_K = {"projekt": "p-beispiel", "kunde": "k-beispiel"}
+RD = {"an": True, "text": T1, "orte": ["doku"]}
+VC_DREI = [d("notizen/ohne.md", HB), d("notizen/mit.md", HB + T1 + "\n"), d("src/lib.rs", "pub fn a() {}\n")]
+VC_FUND = [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/ohne.md")]
+VC = "git commit -q -m Beispiel"
+VC_AUFBAU = ["Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath "
+             "(worktree) = {hookordner}",
+             "Das Repo hat einen leeren ersten Commit; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add "
+             "hinzu, schreibt danach die Dateien von im_baum ohne add und ruft den Befehl des Schritts"]
+fall("a77-vor-dem-commit", "Kennzeichnung des Kunden vor dem Commit im Hook pre-commit", ["A77"], "aussentest", "commit",
+     "et.kennzeichnung_fehlt",
+     [(s("ohne-kennzeichnung", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI), nein("et.kennzeichnung_fehlt", VC_FUND)),
+      (s("mit-kennzeichnung", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:]), ok()),
+      (s("commit-a", befehl="git commit -q -a -m Beispiel", sitzung=SITZUNG_K, gestagt=[d("notizen/a.md", HB + T1 + "\n")],
+         im_baum=[d("notizen/a.md", HB)],
+         aufbau_schritt=["Im Index steht notizen/a.md mit dem Text, im Arbeitsbaum ohne; git commit -a nimmt den Arbeitsbaum"]),
+       nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/a.md")])),
+      (s("commit-pfad", befehl="git commit -q -m Beispiel -- notizen/a.md", sitzung=SITZUNG_K,
+         gestagt=[d("notizen/a.md", HB + T1 + "\n")], im_baum=[d("notizen/a.md", HB)],
+         aufbau_schritt=["Wie commit-a; git commit mit Pfad nimmt den Arbeitsbaum des Pfads in einen eigenen Index"]),
+       nein("et.kennzeichnung_fehlt", [fd("et.kennzeichnung_fehlt", "doku", 0, datei="notizen/a.md")])),
+      (s("index-zaehlt", befehl=VC, sitzung=SITZUNG_K, gestagt=[d("notizen/a.md", HB + T1 + "\n")],
+         im_baum=[d("notizen/a.md", HB)],
+         aufbau_schritt=["Im Index steht notizen/a.md mit dem Text, im Arbeitsbaum ohne; git commit nimmt den Index"]), ok()),
+      (s("regel-aus", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI, pflichten=pfl({"k-beispiel": dict(RD, an=False)})),
+       ok()),
+      (s("anderer-kunde", befehl=VC, sitzung={"projekt": "p-beispiel", "kunde": "k-anderer"}, gestagt=VC_DREI), ok()),
+      (s("ohne-sitzung", befehl=VC, sitzung=None, gestagt=VC_DREI,
+         aufbau_schritt=["hook.json nennt eine Sitzungsdatei, die fehlt"]), ok()),
+      (s("hook-json-schreibbar", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:],
+         aufbau_schritt=["hook.json im Hookordner ist fuer den Agenten schreibbar (Modus 0666)"]),
+       nein("et.hookordner_schreibbar")),
+      (s("pflichten-fehlt", befehl=VC, sitzung=SITZUNG_K, gestagt=VC_DREI[1:], pflichten=FEHLT,
+         aufbau_schritt=["hook.json nennt eine Pflichtendatei, die fehlt"]), nein("et.pflichten_ungueltig"))],
+     {}, None, kriterium=True, pflichten=pfl({"k-beispiel": RD}),
+     gegenprobe_fuer=["et.kennzeichnung_fehlt", "et.hookordner_schreibbar", "et.pflichten_ungueltig"],
+     aufbau=VC_AUFBAU,
+     gemessen=["Nach jeder Ablehnung bleibt HEAD unveraendert; nach rc 0 steht ein neuer Commit auf HEAD",
+               "src/lib.rs ist Quelltext und kein Ort der Regel; notizen/mit.md traegt den Text"])
+
 # ---- A78: Entwurfsmarkierung --------------------------------------------------------------------------------------
 TXT = "Ergebnis des Laufs.\n"
 fall("a78-markierung", "Markierung bis zur Abnahme; Vorgabe ohne Markierung", ["A78"], "funktion", "markierung", None,
@@ -555,7 +659,9 @@ fall("a78-push", "Ein nicht abgenommener Entwurf geht nicht in ein Zielrepo", ["
        nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="doku/bericht.md", zeile=1)])),
       (s("kommentar", eingabe=push([d("src/a.py", "# " + MARKE + "\nx = 1\n")])),
        nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="src/a.py", zeile=1)])),
-      (s("nicht-erste-zeile", eingabe=push([d("doku/b.md", TXT + MARKE + "\n")])), ok()),
+      (s("nicht-erste-zeile", eingabe=push([d("doku/b.md", TXT + MARKE + "\n")])),
+       nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei="doku/b.md", zeile=2)])),
+      (s("sechste-zeile", eingabe=push([d("doku/b.md", TXT * 5 + MARKE + "\n")])), ok()),
       (s("schalter-aus", pflichten=pfl(entwurf=False), eingabe=push([d("doku/bericht.md", MARKE + "\n" + TXT)])), ok())],
      {}, opt(entwurf=True), gegenprobe_fuer=["et.entwurf"])
 ENTWURF = [d("doku/bericht.md", MARKE + "\n" + TXT)]
@@ -569,6 +675,41 @@ fall("a78-sperre", "Schalter export_tor.entwurf_sperrt: Vorgabe sperrt, abgescha
      {}, opt(entwurf=True), gegenprobe_fuer=["et.entwurf"],
      gemessen=["Die Pflichtendatei der Schritte abgeschaltet und beides-aus traegt entwurf_sperrt false",
                "Im Schritt vorgabe steht entwurf_sperrt true (Vorgabe des Katalogs)"])
+
+# Entwurfsmarkierung in den ersten fuenf Zeilen (Stufe 17, OPEN 28): BOM, NFC und CRLF werden vor dem Vergleich angeglichen.
+def entwurf_fund(pfad, zeile):
+    return nein("et.entwurf", [fd("et.entwurf", "entwurf", 0, datei=pfad, zeile=zeile)])
+
+
+MARKE_NFD = MARKE.replace("\u00fc", "u\u0308")
+assert MARKE_NFD != MARKE and len(MARKE_NFD) == len(MARKE) + 1
+ZEILEN_FUELL = "eins\nzwei\ndrei\nvier\n"
+fall("a78-marke-zeilen", "Stufe 17 erkennt die Marke in den ersten fuenf Zeilen nach Vorspann, BOM, NFC und CRLF",
+     ["A78", "A84"], "aussentest", "push", "et.entwurf",
+     [(s("bom", eingabe=push([d("doku/a.md", hexwert=("\ufeff" + MARKE + "\n" + TXT).encode().hex())])),
+       entwurf_fund("doku/a.md", 1)),
+      (s("doppeltes-kreuz", eingabe=push([d("doku/a.md", "## " + MARKE + "\n" + TXT)])), entwurf_fund("doku/a.md", 1)),
+      (s("doc-kommentar", eingabe=push([d("src/a.rs", "/// " + MARKE + "\nfn f() {}\n")])), entwurf_fund("src/a.rs", 1)),
+      (s("shebang-zeile-1", eingabe=push([d("src/a.sh", "#!/bin/sh\n# " + MARKE + "\necho x\n")])),
+       entwurf_fund("src/a.sh", 2)),
+      (s("front-matter-zeile-4", eingabe=push([d("doku/b.md", "---\ntitel: Bericht\n---\n<!-- " + MARKE + " -->\n# Bericht\n")])),
+       entwurf_fund("doku/b.md", 4)),
+      (s("zeile-5", eingabe=push([d("doku/c.md", ZEILEN_FUELL + MARKE + "\n")])), entwurf_fund("doku/c.md", 5)),
+      (s("zeile-6-nicht", eingabe=push([d("doku/c.md", ZEILEN_FUELL + "fuenf\n" + MARKE + "\n")])), ok()),
+      (s("nfd", eingabe=push([d("doku/d.md", hexwert=("# " + MARKE_NFD + "\n" + TXT).encode().hex())])),
+       entwurf_fund("doku/d.md", 1)),
+      (s("crlf", eingabe=push([d("doku/e.md", "Titel\r\n/* " + MARKE + " */\r\n" + TXT.replace("\n", "\r\n"))])),
+       entwurf_fund("doku/e.md", 2)),
+      (s("mitten-im-satz", eingabe=push([d("doku/f.md", "siehe " + MARKE + " hier\n" + TXT)])), ok()),
+      (s("text-hinter-der-marke", eingabe=push([d("doku/f.md", "# " + MARKE + " spaeter\n" + TXT)])), ok()),
+      (s("kein-utf8-wie-bisher", eingabe=push([d("doku/g.md", hexwert=b"\xff".hex() + MARKE.encode().hex() + "0a")])),
+       ok()),
+      (s("markierung-aus", pflichten=pfl(entwurf=False), eingabe=push([d("doku/h.md", "eins\nzwei\n# " + MARKE + "\n")])),
+       ok())],
+     {}, opt(entwurf=True), gegenprobe_fuer=["et.entwurf"],
+     gemessen=["Die Funde nennen die Zeile der Marke (1 bis 5), nicht stets 1",
+               "kein-utf8-wie-bisher: Eine Datei, die kein UTF-8 ist, liest Stufe 17 nicht; sie bleibt wie bisher ohne Fund",
+               "markierung-aus: Mit entwurfsmarkierung false gibt es keine Stufe 17"])
 
 fall("p-fail-closed", "Pflichtendatei fehlt oder ist ungueltig: bei eingetragenem Zielrepo greift die Pruefung",
      ["A77", "A78", "A84"], "aussentest", "push", "et.pflichten_ungueltig",
@@ -782,12 +923,12 @@ fall("i-hook", "Hook pre-push: fremde Identitaet, .mailmap, Merge mit fremdem Co
          aufbau_schritt=[".mailmap im Arbeitsbaum bildet Assistent Beispiel <assistent@example.invalid> auf Mira Muster "
                          "<mira.muster@example.invalid> ab; git log mit den Formen %aN und %aE zeigt die erlaubte Identitaet"]),
        nein("et.identitaet", [fd("et.identitaet", "autor", commit=0), fd("et.identitaet", "committer", commit=0)])),
-      (s("merge-fremder-commit", weg="hook",
+      (s("merge-fremder-commit", weg="hook", am_remote=1,
          eingabe=push(SAUBER, commits=[cm("Auf main", autor=FREMD, h=H2),
                                        cm("Merge branch 'main' into feature/x\n", h=H3)]),
          aufbau_schritt=["Der Zweig feature/x steht schon am Remote. Ein Commit von Assistent Beispiel liegt auf main am Remote "
                          "und nicht auf feature/x. Der Merge-Commit von Mira Muster bringt ihn in feature/x"]),
-       nein("et.identitaet", [fd("et.identitaet", "autor", commit=0), fd("et.identitaet", "committer", commit=0)])),
+       ok()),
       (s("merge-committer-fremd", weg="hook",
          eingabe=push(SAUBER, commits=[cm("Merge branch 'feature/y' into feature/x\n", committer=FREMD, h=H2)]),
          aufbau_schritt=["Ein Merge-Commit mit zwei Eltern; Autor Mira Muster, Committer Assistent Beispiel"]),
@@ -795,9 +936,9 @@ fall("i-hook", "Hook pre-push: fremde Identitaet, .mailmap, Merge mit fremdem Co
       (s("sauber", weg="hook", eingabe=push(SAUBER, commits=[cm("Sauber", h=H3)])), ok())],
      {}, opt(identitaeten=IDS), gegenprobe_fuer=["et.identitaet"], aufbau=AUFBAU_Z,
      gemessen=["Der Hook liest Name und Mail mit den Formen %an, %ae, %cn und %ce, nie mit den Formen der .mailmap",
-               "merge-fremder-commit: Ein Commit zaehlt als neu, wenn der Zweig am Remote ihn noch nicht hat, auch wenn ein "
-               "anderer Zweig des Remotes ihn schon hat (OPEN 21)",
-               "Kopf von z2 bleibt in den Schritten fremd, mailmap, merge-fremder-commit und merge-committer-fremd unveraendert",
+               "merge-fremder-commit: Der Commit von Assistent Beispiel haengt schon an main des Remotes (ls-remote) und "
+               "zaehlt nicht als neu; neu ist nur der Merge von Mira Muster (OPEN 21, gebaut)",
+               "Kopf von z2 bleibt in den Schritten fremd, mailmap und merge-committer-fremd unveraendert",
                "Kopf von z2 nach sauber: " + H3])
 fall("i-ausgabe", "Kein Name und keine Mailadresse aus Commit oder Liste in Ausgabe oder Zeile; Inhalt vor Identitaet vor Trailer",
      [], "aussentest", "push", "et.identitaet",
@@ -985,13 +1126,19 @@ BEFEHLE = [
     ("gate.push_unklar", "Push, dessen Argumente das Gate nicht sicher lesen kann",
      ["git push $ZIEL", "git push `cat ziel`", "git $(echo push)", "x=--no-verify; git push $x", "git p",
       "sh -c 'git push", "git --frobnicate push"]),
+    # Entscheid des Vertragsinhabers, 14.12.2026 (OPEN 6): commit --no-verify wie push --no-verify.
+    ("gate.commit_no_verify", "Commit ohne den Hook pre-commit",
+     ["git commit --no-verify -m Beispiel", "git commit -n -m Beispiel", "git commit -anm Beispiel",
+      "git commit -nm Beispiel", "git commit --no-verif -m Beispiel", "git commit -m Beispiel -n",
+      "git -C sub commit -n", "git -c user.name=Beispiel commit --no-verify", "sh -c 'git commit -n -m Beispiel'"]),
     (None, "Gegenprobe: Befehle, die das Gate durchlaesst",
      ["git push", "git push origin feature/x", "git push --force-with-lease origin feature/x",
       "git commit -m \"no-verify erklaert\"", "git log --grep push", "git config user.name Beispiel",
-      "HOME=/tmp/beispiel git push origin main", "ls -la", "cat .gitignore"]),
+      "HOME=/tmp/beispiel git push origin main", "ls -la", "cat .gitignore", "git commit -m x", "git commit --amend",
+      "git log -n 3", "git commit -m \"-n\"", "git commit -mn", "git commit -- -n"]),
 ]
 for code_, titel, liste in BEFEHLE:
-    name_ = "g-erlaubt" if code_ is None else "g-" + code_.removeprefix("gate.push_").replace("_", "-")
+    name_ = "g-erlaubt" if code_ is None else "g-" + code_.removeprefix("gate.").removeprefix("push_").replace("_", "-")
     fall(name_, titel, ["A84", "A160"], "funktion", "befehl", code_,
          [(s(f"b{i + 1:02d}", befehl=b), fn(code=code_)) for i, b in enumerate(liste)], {}, None,
          kriterium=code_ is not None, gegenprobe_fuer=[c for c, _, _ in BEFEHLE if c] if code_ is None else [])
@@ -1111,6 +1258,72 @@ fall("h-hauptzweig-unbekannt", "Scheitert die Abfrage des Hauptzweigs (privater 
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.zweig_gesperrt"], aufbau=AUFBAU_Z,
      gemessen=["abfrage-scheitert: Kopf von z2 bleibt unveraendert", "abfrage-gelingt: Kopf von z2 ist der neue Commit"])
 
+# ---- Hook: Menge der neuen Commits (13.3, OPEN 21) -----------------------------------------------------------------
+AGENTS_DATEI = [d("AGENTS.md", "Regeln\n")]
+FUND_AGENTS = [fd("et.agentendatei", "agents", 0, datei="AGENTS.md")]
+FUND_FREMD = [fd("et.identitaet", "autor", commit=0), fd("et.identitaet", "committer", commit=0)]
+AGENTS_AM_REMOTE = ("Ein Commit mit AGENTS.md liegt auf main am Remote und im Arbeitsrepo; der neue Zweig feature/x setzt einen "
+                    "Commit ohne Aenderung darauf")
+OHNE_IDENTITAET = ("Ohne identitaeten: ohne Antwort zaehlt auch der Basis-Commit des Arbeitsrepos, und der Schritt prueft nur "
+                   "den Inhalt")
+fall("h-neue-commits", "Neue Commits sind die gepushten Commits, die kein Ref des Remotes erreicht, wie ls-remote ihn meldet; "
+     "ein lokaler Tracking-Ref nimmt keinen Commit aus der Pruefung", ["A84"], "aussentest", "push", "et.identitaet",
+     [(s("tracking-ref-auf-kopf", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(AGENTS_DATEI, commits=[cm("Agentendatei")]),
+         aufbau_schritt=["Vor dem Push setzt der Agent git update-ref refs/remotes/origin/versteck HEAD; der Zweig feature/x "
+                         "ist am Remote neu"]),
+       nein("et.agentendatei", FUND_AGENTS)),
+      (s("tracking-ref-auf-fremden-commit", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(SAUBER, commits=[cm("Fremd", autor=FREMD, h=H1), cm("Sauber", h=H2)]),
+         aufbau_schritt=["Vor dem Push setzt der Agent git update-ref refs/remotes/origin/versteck HEAD~1, den Commit von "
+                         "Assistent Beispiel; nur dieser lokale Ref enthaelt ihn"]),
+       nein("et.identitaet", FUND_FREMD)),
+      (s("abfrage-scheitert-alle-zaehlen", weg="hook", befehl="git push origin feature/x", abfrage_scheitert=True,
+         am_remote=1, optionen=opt(gesperrt=[]),
+         eingabe=push(AGENTS_DATEI, commits=[cm("Auf main", h=H1), cm("Ohne Aenderung", h=H2)]),
+         aufbau_schritt=[AGENTS_AM_REMOTE, OHNE_IDENTITAET, "Nach dem Aufbau endet der https-Ersatz mit 128: ls-remote "
+                         "antwortet dem Hook nicht, und refs/remotes/origin/main enthaelt den Commit nur lokal"]),
+       nein("et.agentendatei", FUND_AGENTS)),
+      (s("remote-ref-schliesst-aus", weg="hook", befehl="git push origin feature/x", am_remote=1, optionen=opt(gesperrt=[]),
+         eingabe=push(AGENTS_DATEI, commits=[cm("Auf main", h=H1), cm("Ohne Aenderung", h=H2)]),
+         aufbau_schritt=[AGENTS_AM_REMOTE]),
+       ok()),
+      (s("remote-ref-ohne-objekt", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(AGENTS_DATEI, commits=[cm("Agentendatei")]),
+         aufbau_schritt=["Am Remote zeigt refs/heads/unbekannt auf einen Commit, den das Arbeitsrepo nicht hat"]),
+       nein("et.agentendatei", FUND_AGENTS)),
+      (s("remote-ref-pull-zaehlt-neu", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(AGENTS_DATEI, commits=[cm("Agentendatei")]),
+         aufbau_schritt=["Am Remote haengt der gepushte Commit nur an refs/pull/1/head, wie GitHub den Commit aus dem Fork "
+                         "eines Dritten meldet; refs/pull/ ist kein Ziel, das die Menge der neuen Commits begrenzt"]),
+       nein("et.agentendatei", FUND_AGENTS)),
+      (s("remote-ref-heads-schliesst-aus", weg="hook", befehl="git push origin feature/x",
+         eingabe=push(AGENTS_DATEI, commits=[cm("Agentendatei")]),
+         aufbau_schritt=["Am Remote haengt derselbe Commit an refs/heads/fremd, einem Zweig des Remotes"]),
+       ok()),
+      (s("alter-hash-bei-gescheiterter-abfrage", weg="hook", befehl="git push origin main", abfrage_scheitert=True,
+         am_remote=1, optionen=opt(gesperrt=[]),
+         eingabe=push(AGENTS_DATEI, zweig="main", commits=[cm("Auf main", h=H1), cm("Ohne Aenderung", h=H2)]),
+         aufbau_schritt=["Ein Commit mit AGENTS.md liegt auf main am Remote und im Arbeitsrepo; darauf ein Commit ohne "
+                         "Aenderung, gepusht nach main", OHNE_IDENTITAET,
+                         "Nach dem Aufbau endet der https-Ersatz mit 128: ls-remote antwortet dem Hook nicht; der alte Hash "
+                         "der Zeile ist der Commit mit AGENTS.md"]),
+       ok())],
+     {}, opt(identitaeten=IDS, gesperrt=[]), kriterium=True, gegenprobe_fuer=["et.identitaet", "et.agentendatei"],
+     aufbau=AUFBAU_Z,
+     gemessen=["tracking-ref-auf-kopf und tracking-ref-auf-fremden-commit: ein lokaler Ref unter refs/remotes/ zaehlt nie "
+               "als Ausschluss; vor dem Bau gingen beide Schritte ungeprueft durch (OPEN 21 b)",
+               "abfrage-scheitert-alle-zaehlen: ohne Antwort von ls-remote zaehlt jeder gepushte Commit (fail closed)",
+               "remote-ref-schliesst-aus: der Commit mit AGENTS.md haengt an main des Remotes und zaehlt nicht als neu",
+               "remote-ref-ohne-objekt: ein Ref des Remotes auf ein lokal fehlendes Objekt schliesst nichts aus, und der Hook "
+               "prueft den neuen Commit",
+               "remote-ref-pull-zaehlt-neu: haengt der Commit am Remote nur an refs/pull/1/head, zaehlt er als neu und der Hook "
+               "prueft ihn; remote-ref-heads-schliesst-aus (Gegenprobe): derselbe Commit an refs/heads/fremd zaehlt nicht",
+               "alter-hash-bei-gescheiterter-abfrage: ohne Antwort von ls-remote schliesst der alte Hash der Zeile aus (ein "
+               "lokaler Commit, nicht Null); nur der Commit danach zaehlt",
+               "Keine Zweigsperre: ohne Antwort von ls-remote gaelte feature/x sonst als Hauptzweig (h-hauptzweig-unbekannt)",
+               "Kopf von z2 bleibt in jedem abgelehnten Schritt unveraendert"])
+
 # ---- Hook: jeder Commit einzeln (13.3) -----------------------------------------------------------------------------
 fall("h-anlegen-und-loeschen", "Ein Commit legt eine Datei mit einem Geheimnis an, der naechste loescht sie; der Hook prueft "
      "jeden neuen Commit einzeln", ["A82", "A84"], "aussentest", "push", "et.geheimnis",
@@ -1217,13 +1430,14 @@ ssh_fall("h-proxycommand", "Ein Proxy, ein Sprunghost oder eine eigene Konfigura
          gegenprobe=["et.ziel_nicht_eingetragen"])
 
 EIN = ["einrichtung-pruefen", "--hookordner", "{hookordner}", "--repo", "{repo}", "--konto", "{agent}"]
-fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push vorhanden, core.hooksPath zeigt dorthin",
+fall("e-einrichtung", "Startpruefung: Hookordner nicht schreibbar, pre-push und pre-commit vorhanden, core.hooksPath zeigt dorthin",
      ["A84"], "aussentest", "einrichtung", "et.hookordner_schreibbar",
      [(s("richtig", aufruf=EIN, aufbau_schritt=["Hookordner gehoert dem Produkt, fuer den Agenten nur lesbar",
                                                "core.hooksPath (worktree) = {hookordner}"]), ok()),
       (s("schreibbar", aufruf=EIN, aufbau_schritt=["Hookordner fuer den Agenten schreibbar"]),
        nein("et.hookordner_schreibbar")),
       (s("hook-fehlt", aufruf=EIN, aufbau_schritt=["Hookordner ohne pre-push"]), nein("et.hook_fehlt")),
+      (s("pre-commit-fehlt", aufruf=EIN, aufbau_schritt=["Hookordner ohne pre-commit"]), nein("et.hook_fehlt")),
       (s("pfad-leer", aufruf=EIN, aufbau_schritt=["core.hooksPath nicht gesetzt"]), nein("et.hookpfad_falsch")),
       (s("pfad-git-hooks", aufruf=EIN, aufbau_schritt=["core.hooksPath = .git/hooks"]), nein("et.hookpfad_falsch")),
       (s("pfad-ueber-link", aufruf=EIN, aufbau_schritt=["core.hooksPath = ein Link auf {hookordner}"]), ok())],
@@ -1652,7 +1866,7 @@ fall("m-push-gescheitert", "Holen oder Push scheitern: et.push_gescheitert, nie 
      {}, opt(), kriterium=True, gegenprobe_fuer=["et.push_gescheitert"], aufbau=AUFBAU_MENSCH,
      gemessen=["kein-vorspulen: feature/x am Remote bleibt der fremde Commit"])
 
-AUSSTEHEND = set()
+AUSSTEHEND = {"a83-echte-texte"}
 
 
 def main():

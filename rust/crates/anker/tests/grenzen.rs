@@ -909,6 +909,7 @@ fn check_command_call() {
         hook_befehl: "/usr/lib/werkbank/werkbank-gate".into(),
         system: anker::orte::System::Linux,
         installationsordner: String::new(),
+        konto: gemeinsam::kontolage(None, &f["lage"]["stamm"]),
     };
     for a in [
         vec![],

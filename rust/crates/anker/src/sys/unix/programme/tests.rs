@@ -17,12 +17,13 @@ use std::time::{Duration, Instant};
 use serde_json::{Map, Value, json};
 
 use super::super::endpunkt::{self, Endpunkt, Gelesen, Leser};
-use super::super::tests::{Ordner, eigene_uid};
+use super::super::tests::{ModusBis, Ordner, eigene_uid};
 use super::super::{Orte, Unix, name_von_uid};
 use super::{
     AusrollerUnix, ClientUnix, Dienstlage, KettenOeffner, anker_unter, ausrollen_unter,
     ausroller_zustand_lesen, dienen, dienst_zustand_lesen, einrichtung_orte, freigabe_unter,
-    hook_befehl, kette, nach_dem_lauf, rueckmeldung_lesen, schluessel_laden, verbindung,
+    hook_befehl, kette, nach_dem_lauf, pruefen_ergebnis, rueckmeldung_lesen, schluessel_laden,
+    verbindung,
 };
 use crate::ausroller::{self, Aufruf, Plattform as _, Schritt};
 use crate::client::Plattform as _;
@@ -486,9 +487,9 @@ fn no_slip_no_state() {
     // a state that cannot be written: the answer is internal, no slip, the state in memory stays
     std::fs::create_dir(w.p(orte::ausrollen(s))).expect("folder");
     let zustand = w.p(orte::zustand(s));
-    std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(0o500)).expect("mode");
+    let gesperrt = ModusBis::setzen(&zustand, 0o500);
     let a = wert(&l.bearbeite(&peer(&ich()), &bestaetigen("kern-42.deb", 42, "kern 42")));
-    std::fs::set_permissions(&zustand, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    drop(gesperrt);
     assert_eq!(a["code"], "anker.intern");
     assert!(!w.p(orte::ausrollen(s)).join(orte::SCHEIN).exists());
     assert_eq!(*l.zustand.lock().expect("lock"), dienst_zustand());
@@ -988,14 +989,14 @@ fn a_report_that_cannot_be_written() {
     )
     .expect("report");
     let ordner = w.p(orte::zustand(s));
-    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o500)).expect("mode");
+    let sperre = ModusBis::setzen(&ordner, 0o500);
     let gesperrt = std::fs::write(ordner.join("probe"), b"").is_err();
     if gesperrt {
         let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
         assert_eq!(a["code"], "anker.intern", "{a}");
         assert_eq!(*l.zustand.lock().expect("lock"), dienst_zustand());
     }
-    std::fs::set_permissions(&ordner, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    drop(sperre);
     let a = wert(&l.bearbeite(&peer("jemand"), br#"{"op":"kern.stand"}"#));
     assert_eq!(a["kern_fassung"], 40, "{a}");
     assert_eq!(
@@ -1156,6 +1157,10 @@ fn the_check_command() {
     let s = w.s();
     assert_eq!(anker_unter(&w.orte, &args(&["pruefen", "x"])), 64);
     assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1);
+    assert_eq!(
+        hook_codes(&w),
+        [Code::HarnessUngebunden, Code::HookUngebunden]
+    );
     let orte4 = einrichtung_orte(s);
     let ordner = orte4[0].rsplit_once('/').expect("folder").0;
     for p in orte4 {
@@ -1169,18 +1174,22 @@ fn the_check_command() {
             .to_string()
     };
     std::fs::write(w.p(orte4[2]), eintrag(orte4[0])).expect("entry");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 0);
-    std::fs::write(w.p(orte4[2]), eintrag("werkbank-gate")).expect("entry");
+    assert_eq!(hook_codes(&w), []);
+    // hook and harness bound: the only finding is the account (section 9.4), here without a root file
+    let alle = pruefen_ergebnis(&w.orte, &args(&["pruefen"]));
+    assert_eq!((alle.exit, alle.codes), (1, vec![konto_ohne_stamm()]));
     assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1);
+    std::fs::write(w.p(orte4[2]), eintrag("werkbank-gate")).expect("entry");
+    assert_eq!(hook_codes(&w), [Code::HookUngebunden]);
     // the program is measured where the command points: a link, a dot or a missing file is unbound
     let gate = w.p(orte4[0]);
     let anderes = gate.with_file_name("anderes-gate");
     std::fs::write(&anderes, b"").expect("file");
     std::fs::set_permissions(&anderes, std::fs::Permissions::from_mode(0o757)).expect("mode");
     std::fs::write(w.p(orte4[2]), eintrag(&format!("{ordner}/anderes-gate"))).expect("entry");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1);
+    assert_eq!(hook_codes(&w), [Code::HookUngebunden]);
     std::fs::set_permissions(&anderes, std::fs::Permissions::from_mode(0o755)).expect("mode");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 0);
+    assert_eq!(hook_codes(&w), []);
     symlink(&gate, gate.with_file_name("verweis")).expect("link");
     for befehl in [
         format!("{ordner}/verweis"),
@@ -1192,18 +1201,86 @@ fn the_check_command() {
         format!("{} $HOME", orte4[0]),
     ] {
         std::fs::write(w.p(orte4[2]), eintrag(&befehl)).expect("entry");
-        assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1, "{befehl}");
+        assert_eq!(hook_codes(&w), [Code::HookUngebunden], "{befehl}");
     }
     // an argument is measured at the program before it
     std::fs::write(w.p(orte4[2]), eintrag(&format!("{} --x", orte4[0]))).expect("entry");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 0);
+    assert_eq!(hook_codes(&w), []);
     std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o757)).expect("mode");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1);
+    assert_eq!(hook_codes(&w), [Code::HookUngebunden]);
     std::fs::set_permissions(&gate, std::fs::Permissions::from_mode(0o755)).expect("mode");
     std::fs::write(w.p(orte4[2]), eintrag(orte4[0])).expect("entry");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 0);
+    assert_eq!(hook_codes(&w), []);
     std::fs::set_permissions(w.p(orte4[3]), std::fs::Permissions::from_mode(0o757)).expect("mode");
-    assert_eq!(anker_unter(&w.orte, &args(&["pruefen"])), 1);
+    assert_eq!(hook_codes(&w), [Code::HarnessUngebunden]);
+}
+
+/// The codes of the check command at the places of `w` about hook and harness; the account has tests of its own.
+fn hook_codes(w: &Welt) -> Vec<Code> {
+    pruefen_ergebnis(&w.orte, &args(&["pruefen"]))
+        .codes
+        .into_iter()
+        .filter(|c| matches!(c, Code::HookUngebunden | Code::HarnessUngebunden))
+        .collect()
+}
+
+/// The finding of the account without a root file: under Linux the code of the root file, under macOS "not built".
+fn konto_ohne_stamm() -> Code {
+    if cfg!(target_os = "linux") {
+        Code::StammRechte
+    } else {
+        Code::KontoNichtGebaut
+    }
+}
+
+/// The check command reads the account of the orchestrator from the root file (section 9.4): a free account of this
+/// machine whose home and run folder are missing below the folder of the test, so both count as open for every
+/// account; its groups decide `anker.konto_admin` as `id -Gn` shows them. A root file with an account that is not free
+/// is `anker.stamm_ungueltig`.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_check_command_reads_the_account() {
+    let w = Welt::neu("pruefen-konto");
+    let orchestrator = frei_ausser_nobody();
+    w.stamm_ablegen(&stamm_wert("nobody", &orchestrator));
+    let aus = std::process::Command::new("/usr/bin/id")
+        .arg("-Gn")
+        .arg(&orchestrator)
+        .env_clear()
+        .output()
+        .expect("id");
+    assert!(aus.status.success());
+    let admin = String::from_utf8(aus.stdout)
+        .expect("UTF-8")
+        .split_whitespace()
+        .any(|g| crate::pruefbefehl::ADMIN_GRUPPEN.contains(&g));
+    let mut erwartet = vec![Code::HarnessUngebunden, Code::HookUngebunden];
+    if admin {
+        erwartet.push(Code::KontoAdmin);
+    }
+    erwartet.extend([Code::KontoLesbar, Code::KontoSchreibbar]);
+    let r = pruefen_ergebnis(&w.orte, &args(&["pruefen"]));
+    assert_eq!((r.exit, r.codes), (1, erwartet), "{orchestrator}");
+    w.stamm_ablegen(&stamm_wert("nobody", "kein-konto-dieses-namens"));
+    let r = pruefen_ergebnis(&w.orte, &args(&["pruefen"]));
+    assert_eq!(
+        r.codes,
+        [
+            Code::HarnessUngebunden,
+            Code::HookUngebunden,
+            Code::StammUngueltig
+        ]
+    );
+}
+
+/// Under macOS the check of the account is not built: `anker.konto_nicht_gebaut`, never green.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn the_check_of_the_account_is_not_built_here() {
+    let w = Welt::neu("pruefen-konto");
+    w.stamm_ablegen(&stamm_wert("nobody", &frei_ausser_nobody()));
+    let r = pruefen_ergebnis(&w.orte, &args(&["pruefen"]));
+    assert!(r.codes.contains(&Code::KontoNichtGebaut), "{:?}", r.codes);
 }
 
 /// What cannot be measured is never "measured: nobody": no empty lists, `None` from the storage.

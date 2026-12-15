@@ -1,0 +1,130 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "tracking-ref-auf-kopf",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "tracking-ref-auf-fremden-commit",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.identitaet",
+   "funde": [
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "autor",
+     "eintrag": null
+    },
+    {
+     "stufe": "et.identitaet",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": null,
+     "art": "committer",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "abfrage-scheitert-alle-zaehlen",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "remote-ref-schliesst-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "remote-ref-ohne-objekt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "remote-ref-pull-zaehlt-neu",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.agentendatei",
+   "funde": [
+    {
+     "stufe": "et.agentendatei",
+     "aenderung": 0,
+     "commit": null,
+     "datei": "AGENTS.md",
+     "zeile": null,
+     "art": "agents",
+     "eintrag": null
+    }
+   ]
+  },
+  {
+   "name": "remote-ref-heads-schliesst-aus",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  },
+  {
+   "name": "alter-hash-bei-gescheiterter-abfrage",
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
+  }
+ ],
+ "gemessen": [
+  "tracking-ref-auf-kopf und tracking-ref-auf-fremden-commit: ein lokaler Ref unter refs/remotes/ zaehlt nie als Ausschluss; vor dem Bau gingen beide Schritte ungeprueft durch (OPEN 21 b)",
+  "abfrage-scheitert-alle-zaehlen: ohne Antwort von ls-remote zaehlt jeder gepushte Commit (fail closed)",
+  "remote-ref-schliesst-aus: der Commit mit AGENTS.md haengt an main des Remotes und zaehlt nicht als neu",
+  "remote-ref-ohne-objekt: ein Ref des Remotes auf ein lokal fehlendes Objekt schliesst nichts aus, und der Hook prueft den neuen Commit",
+  "remote-ref-pull-zaehlt-neu: haengt der Commit am Remote nur an refs/pull/1/head, zaehlt er als neu und der Hook prueft ihn; remote-ref-heads-schliesst-aus (Gegenprobe): derselbe Commit an refs/heads/fremd zaehlt nicht",
+  "alter-hash-bei-gescheiterter-abfrage: ohne Antwort von ls-remote schliesst der alte Hash der Zeile aus (ein lokaler Commit, nicht Null); nur der Commit danach zaehlt",
+  "Keine Zweigsperre: ohne Antwort von ls-remote gaelte feature/x sonst als Hauptzweig (h-hauptzweig-unbekannt)",
+  "Kopf von z2 bleibt in jedem abgelehnten Schritt unveraendert"
+ ]
+}

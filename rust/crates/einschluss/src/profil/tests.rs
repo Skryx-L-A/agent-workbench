@@ -51,6 +51,7 @@ fn muster() -> Beschreibung {
             "m".to_owned(),
         ],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(1000),
     }
 }

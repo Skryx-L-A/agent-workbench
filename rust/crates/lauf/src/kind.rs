@@ -306,6 +306,7 @@ pub fn trampolin(args: &[String]) -> i32 {
         Some(WACHE) => return wache(&args[1..]),
         Some(crate::anfordern::HALTEPROZESS) => return crate::anfordern::halteprozess(&args[1..]),
         Some(crate::anfordern::ANFORDERN) => return crate::anfordern::fragen(&args[1..]),
+        Some(crate::git_ordner::EINRICHTUNG) => return crate::git_ordner::einrichtung(&args[1..]),
         _ => {}
     }
     let (Some(ppid), Some(art), Some(programm)) = (

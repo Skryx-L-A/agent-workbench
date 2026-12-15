@@ -612,6 +612,17 @@ pub struct Cloud {
     pub verteilung: Verteilung,
 }
 
+/// The common git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees"). The working folder
+/// is the worktree; its file `.git` names `<ordner>/worktrees/<name>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitOrdner {
+    /// The common git folder `<git>` on the host, bound at the same path inside. It lies outside every writable place of
+    /// the enclosure, and no folder above it is writable inside.
+    pub ordner: PathBuf,
+    /// The name of the admin folder of the working folder below `<git>/worktrees`: one plain segment.
+    pub name: String,
+}
+
 /// One configuration file of the harness: a file of the own user, mode 0600, outside every writable mount, bound
 /// read-only at a fixed place of [`DATEI_ZIELE`] below the home.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -727,6 +738,10 @@ pub struct Beschreibung {
     /// pre-run of `pi` only; contract 1, addendum "Kanal der Marke"). The profile then sets [`crate::MARKE_VARIABLE`]
     /// and [`crate::VORLADER_VARIABLE`], and the starter checks that the descriptor is a pipe. `None` for every other run.
     pub marke_vorlader: Option<PathBuf>,
+    /// The common git folder when the working folder is a linked worktree whose hooks the enclosure must keep (contract
+    /// 1, "Git-Ordner eines verknüpften Worktrees"): the profile binds it after the working folder with its configuration
+    /// read-only. `None` for every run without it; the field is then missing in the text form.
+    pub git: Option<GitOrdner>,
     /// The host part of the system layout.
     pub system: System,
 }

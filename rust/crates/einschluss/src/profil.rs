@@ -22,6 +22,7 @@
 //! | `--ro-bind <package> <home>/.cache/copilot/pkg/<platform>/<version>` | only for the cloud harness with a package: the folder the CLI extracts itself into otherwise (see [`crate::paket`]); read-only, checked on the host before |
 //! | `--uid 0 --gid 0` | only and always in the profile of `copilot` ([`WURZEL_HARNESS`]): copilot loads its policy only from a file of uid 0. The process is uid 0 of its own user namespace only: `--cap-drop ALL` empties every capability set (without it `bwrap` keeps them for uid 0), `--disable-userns` stops a further namespace, and a file of the host root stays `65534` and read-only (decision of the orchestrator, 04.12.2026; the case `copilot_runs_as_uid_0_without_any_capability`) |
 //! | `--perms 0644 --ro-bind-data <fd> <place>` | only for a data file of [`DATEN_ZIELE`]: the starter reads the file of the installation and hands its content over on descriptor [`DATEN_FD`] and up ([`crate::daten`]); inside it belongs to the user of the enclosure and no one can write it |
+//! | `--ro-bind <working folder>/.git`, `--bind <git>`, `--ro-bind <git>/worktrees`, `--bind <git>/worktrees/<name>`, then `--ro-bind` for `config`, `hooks` and `config.worktree` of `<git>` and for `config.worktree`, `commondir` and `gitdir` of the admin folder | only with a git folder in the description, right after the working folder: the hook path of the session and the places git reads for the main worktree stay as the starter set them (contract 1, "Git-Ordner eines verknüpften Worktrees"; see the module `git`) |
 //! | `--remount-ro` for `/dev`, `/run` and `/`, after every other mount | the root, `/dev` and `/run` are read-only: the agent cannot put a file of its own into `/etc` (a second policy, a configuration of the system) or anywhere outside its folders. Writable stay the home, `/tmp`, the working folder and the state folder (decision of the orchestrator, 04.12.2026, for `/`; `/dev` and `/run` derived from the same condition) |
 //! | (`bwrap` itself) | `no_new_privs` and `nosuid` on every mount: a setgid program inside runs with the gid of the person, not with the group of its file, also below a read-only path like `/usr` (measured; the case `l1_no_setgid_acts_in_the_enclosure`, with the counter probe outside) |
 //! | `--die-with-parent` | when the starting process dies after the set-up of `bwrap`, the harness dies with it (measured; the case `elternbindung`, which kills the starter once the program inside runs). It works only after the set-up: `bwrap` 0.12.0 sets the death signal of its inner process late (`do_init`), and a starter killed during the set-up left the harness running (measured under load, 25.11.2026). The anchor closes that window (next row). The kernel ties the signal to the thread that forked `bwrap`, so every starter forks it from a thread that lives until the end of the session (see [`Profil::argumente`]) |
@@ -475,6 +476,9 @@ fn felder_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
     if b.programmordner.iter().any(|p| !normal(p)) {
         return Err(ungueltig("programmordner"));
     }
+    if let Some(g) = &b.git {
+        crate::git::felder_pruefen(g)?;
+    }
     if b.geschuetzt.iter().any(|p| !normal(p)) {
         return Err(ungueltig("geschuetzt"));
     }
@@ -585,6 +589,9 @@ fn verbote_pruefen(b: &Beschreibung) -> Result<(), Fehler> {
         paket_lage_pruefen(b, &p.quelle, ziel)?;
     }
     schreibbar_pruefen(b)?;
+    if let Some(g) = &b.git {
+        crate::git::lage_pruefen(b, g)?;
+    }
     Ok(())
 }
 
@@ -776,6 +783,9 @@ fn kopf_bauen(b: &Beschreibung) -> Vec<String> {
     }
     let arbeit = text(&b.arbeitsordner);
     zeichen(&mut k, &["--bind", &arbeit, &arbeit]);
+    // the common git folder of a linked worktree, right after the working folder (contract 1, "Git-Ordner eines
+    // verknüpften Worktrees")
+    crate::git::binden(&mut k, b);
     nur_lesend_binden(&mut k, b);
     nur_lesend_machen(&mut k);
     umgebung_setzen(&mut k, b);
@@ -1367,7 +1377,7 @@ const ORT_ZWEITES: [&str; 9] = [
 ];
 
 /// The place that the option at `i` mounts, makes or changes, when it is one of [`ORT_ERSTES`] or [`ORT_ZWEITES`].
-fn ort_von(kopf: &[String], i: usize) -> Option<&str> {
+pub(crate) fn ort_von(kopf: &[String], i: usize) -> Option<&str> {
     let option = kopf.get(i)?.as_str();
     let stelle = if ORT_ERSTES.contains(&option) {
         i + 1
@@ -1630,6 +1640,7 @@ impl Profil {
         wurzel_pruefen(&kopf, &beschreibung.harness)?;
         umgebung_pruefen(&kopf, &beschreibung.harness)?;
         copilot_pkg_pruefen(&kopf, &beschreibung.heim, &beschreibung.harness)?;
+        crate::git::text_pruefen(&kopf, beschreibung)?;
         Ok(Profil {
             bwrap: PathBuf::from(BWRAP_PFAD),
             kopf,

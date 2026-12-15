@@ -45,6 +45,40 @@ fn modus(p: &Path, m: u32) {
     std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).expect("mode");
 }
 
+/// Sets a mode on `pfad` that takes the rights of the own account away and puts the mode that was there back at the
+/// end, also when the test panics in between: a folder of mode 0500 or 0000 would stay under the temp folder, and
+/// [`Ordner`] could not remove it. A mode that cannot be put back is only reported, so a second panic cannot hide the
+/// first.
+pub(crate) struct ModusBis {
+    pfad: PathBuf,
+    alt: u32,
+}
+
+impl ModusBis {
+    pub(crate) fn setzen(pfad: &Path, neu: u32) -> Self {
+        let alt = std::fs::metadata(pfad).expect("mode").permissions().mode() & 0o7777;
+        modus(pfad, neu);
+        ModusBis {
+            pfad: pfad.to_owned(),
+            alt,
+        }
+    }
+}
+
+impl Drop for ModusBis {
+    #[allow(
+        clippy::print_stderr,
+        reason = "the report of a mode that cannot be put back, in a test"
+    )]
+    fn drop(&mut self) {
+        if let Err(f) =
+            std::fs::set_permissions(&self.pfad, std::fs::Permissions::from_mode(self.alt))
+        {
+            eprintln!("mode of {} not put back: {f}", self.pfad.display());
+        }
+    }
+}
+
 #[test]
 fn kinds_of_accounts() {
     assert_eq!(konto_art(Some(0), 0, false), KontoArt::Root);
@@ -382,16 +416,95 @@ fn modes_and_entries() {
         ])
     );
     // a folder below that cannot be read: not measurable
-    std::fs::set_permissions(d.join("c/e"), std::fs::Permissions::from_mode(0o000)).expect("mode");
+    let gesperrt = ModusBis::setzen(&d.join("c/e"), 0o000);
     let lesbar = std::fs::read_dir(d.join("c/e")).is_ok();
     if !lesbar {
         assert_eq!(eintraege_messen(&d), None);
     }
-    std::fs::set_permissions(d.join("c/e"), std::fs::Permissions::from_mode(0o700)).expect("mode");
+    drop(gesperrt);
     // not measurable: missing, a file, a link to a folder
     assert_eq!(modus_messen(&t.0.join("fehlt")), None);
     assert_eq!(eintraege_messen(&t.0.join("fehlt")), None);
     assert_eq!(eintraege_messen(&d.join("a")), None);
     symlink(&d, t.0.join("v")).expect("link");
     assert_eq!(eintraege_messen(&t.0.join("v")), None);
+}
+
+/// A panic between the setting and the end of the guard leaves the folder as it was, so that it can be removed; the
+/// mode that was there comes back, not a fixed one.
+#[test]
+fn the_mode_guard_puts_the_mode_back_after_a_panic() {
+    let t = Ordner::neu("modus-wache");
+    let d = t.0.join("d");
+    std::fs::create_dir(&d).expect("folder");
+    std::fs::write(d.join("f"), b"").expect("file");
+    modus(&d, 0o750);
+    let gemessen = |p: &Path| std::fs::metadata(p).expect("measure").permissions().mode() & 0o7777;
+    let ende = std::panic::catch_unwind(|| {
+        let _gesperrt = ModusBis::setzen(&d, 0o500);
+        assert_eq!(gemessen(&d), 0o500);
+        panic!("a failing check between the two modes");
+    });
+    assert!(ende.is_err());
+    assert_eq!(gemessen(&d), 0o750);
+    std::fs::remove_dir_all(&d).expect("the folder can be removed");
+}
+
+/// The guard puts the mode back at the end of the scope, and a mode that cannot be put back (the folder is gone) does
+/// not panic.
+#[test]
+fn the_mode_guard_only_reports_a_failed_restore() {
+    let t = Ordner::neu("modus-wache-weg");
+    let d = t.0.join("d");
+    std::fs::create_dir(&d).expect("folder");
+    modus(&d, 0o700);
+    drop(ModusBis::setzen(&d, 0o500));
+    assert_eq!(
+        std::fs::metadata(&d).expect("measure").permissions().mode() & 0o7777,
+        0o700
+    );
+    let gesperrt = ModusBis::setzen(&d, 0o500);
+    modus(&d, 0o700);
+    std::fs::remove_dir(&d).expect("folder");
+    drop(gesperrt);
+    assert!(!d.exists());
+}
+
+/// Section 9.4: a place from the user database ends neither in `/` nor in `/.` and has no empty part, `.` or `..`. The
+/// reason, measured on the system of the run: the kernel follows a link at the end of `…/` and `…/.` even with `lstat`.
+#[test]
+fn a_path_ending_in_a_slash_follows_a_link() {
+    let t = Ordner::neu("schlussstrich");
+    let ziel = t.0.join("ziel");
+    std::fs::create_dir(&ziel).expect("folder");
+    symlink(&ziel, t.0.join("heim")).expect("link");
+    let art = |p: &str| {
+        rustix::fs::FileType::from_raw_mode(super::lstat(&t.0.join(p)).expect("lstat").st_mode)
+    };
+    assert_eq!(art("heim"), rustix::fs::FileType::Symlink);
+    assert_eq!(art("heim/"), rustix::fs::FileType::Directory);
+    assert_eq!(art("heim/."), rustix::fs::FileType::Directory);
+    for gut in [
+        "/home/orch",
+        "/run/user/1000",
+        "/a",
+        "/home/orch.d",
+        "/home/..orch",
+    ] {
+        assert!(super::pfad_form_ok(gut), "{gut}");
+    }
+    for schlecht in [
+        "",
+        "/",
+        "home/orch",
+        "/home/orch/",
+        "/home/orch/.",
+        "/home/orch/..",
+        "/home//orch",
+        "//home",
+        "/home/./orch",
+        "/home/../orch",
+    ] {
+        assert!(!super::pfad_form_ok(schlecht), "{schlecht}");
+    }
 }

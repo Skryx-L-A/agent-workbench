@@ -781,6 +781,68 @@ def befehl_gebunden(plattform, installationsordner, befehl):
     return befehl_absolut(plattform, befehl)
 
 
+ADMIN_GRUPPEN = ("sudo", "wheel", "admin", "root", "adm")
+
+
+def konto_sauber(stamm):
+    """Das Konto, wenn ein Fall `einrichtung.konto` nicht nennt: sauber gemessen (README 11.1)."""
+    o, a = stamm["orchestrator_konto"], stamm["anker_konto"]
+    eigen = {"besitzer": o, "lesbar": [o], "schreibbar": [o], "verweis": False, "vorfahren": "ok"}
+    return {"gruppen": [o], "heim": dict(eigen), "laufordner": dict(eigen),
+            "eingang": {"besitzer": a, "lesbar": [a, o], "schreibbar": [a, o], "verweis": False, "vorfahren": "ok"}}
+
+
+def gruppen_admin(gruppen):
+    """README 9.4, Pflicht 1: eine Gruppe der geschlossenen Liste; nicht gemessen, leer oder ohne Namen zählt auch."""
+    if MUTANT == "M-A57":
+        return False
+    if not gruppen:
+        return MUTANT != "M-A58"
+    return any(g in ADMIN_GRUPPEN or (g.startswith("gid:") and MUTANT != "M-A58") for g in gruppen)
+
+
+def r_konto(r, konto):
+    """Regel R-KONTO (README 9.4): Besitzer das Konto, nur es liest und schreibt, kein Verweis, Vorfahren nach R-ROOT."""
+    return (r.get("besitzer") == konto and all(k == konto for k in r.get("lesbar", []))
+            and all(k == konto for k in r.get("schreibbar", [])) and not r.get("verweis", False)
+            and r.get("vorfahren", "ok") == "ok")
+
+
+def konto_befunde(stamm, k):
+    """README 9.4: Pflichten 1 bis 3 des Orchestrator-Kontos (6.1)."""
+    if k == "nicht_gebaut":
+        return set() if MUTANT == "M-A62" else {"anker.konto_nicht_gebaut"}
+    if "stamm" in k:
+        return {k["stamm"]}
+    o, a = stamm["orchestrator_konto"], stamm["anker_konto"]
+    codes = set()
+    if gruppen_admin(k["gruppen"]):
+        codes.add("anker.konto_admin")
+    if MUTANT != "M-A59" and not r_konto(k["heim"], o):
+        codes.add("anker.konto_lesbar")
+    lauf = k["laufordner"]
+    lauf_ok = (r_konto(dict(lauf, lesbar=[]), o) if MUTANT == "M-A60" else r_konto(lauf, o))
+    e = k["eingang"]
+    schreiber_ok = MUTANT == "M-A61" or all(w in (a, o) or w in ROOT_KONTEN for w in e.get("schreibbar", []))
+    eingang_ok = (e.get("besitzer") == a and schreiber_ok and not e.get("verweis", False)
+                  and e.get("vorfahren", "ok") == "ok")
+    if not lauf_ok or not eingang_ok:
+        codes.add("anker.konto_schreibbar")
+    if MUTANT == "M-A64" and k.get("prozesse") == "ungemessen":
+        codes.add("anker.konto_admin")
+    return codes
+
+
+VERMERK_PROZESSE = "vermerk.konto_prozesse_ungemessen"
+
+
+def konto_vermerke(k):
+    """README 9.4: Prozesse des Kontos nicht gemessen ist ein Vermerk, kein Befund."""
+    if not isinstance(k, dict) or "stamm" in k or k.get("prozesse") != "ungemessen" or MUTANT == "M-A63":
+        return []
+    return [VERMERK_PROZESSE]
+
+
 def pruefbefehl(lage, handlung):
     """README 9.4: `werkbank-anker pruefen`."""
     codes = set()
@@ -796,7 +858,13 @@ def pruefbefehl(lage, handlung):
         codes.add("anker.hook_ungebunden")
     if not rechte_root_eigen(e["harness_programm"]):
         codes.add("anker.harness_ungebunden")
-    return {"exit": 1 if codes else 0, "codes": sorted(codes)}
+    k = e.get("konto", konto_sauber(lage["stamm"]))
+    codes |= konto_befunde(lage["stamm"], k)
+    erg = {"exit": 1 if codes else 0, "codes": sorted(codes)}
+    vermerke = konto_vermerke(k)
+    if vermerke:
+        erg["vermerke"] = vermerke
+    return erg
 
 
 PROGRAMME = {"dienst": dienst, "start": start, "ausroller": ausroller, "client": client, "pruefbefehl": pruefbefehl}
@@ -835,5 +903,8 @@ def kurz(fall, erg):
                 "vorgaenger": z["vorgaenger"]["kern_fassung"] if z.get("vorgaenger") else None,
                 "hoechste_fassung": z["hoechste_fassung"]}
     if p == "pruefbefehl":
-        return {"exit": erg["exit"], "codes": erg["codes"]}
+        d = {"exit": erg["exit"], "codes": erg["codes"]}
+        if erg.get("vermerke"):
+            d["vermerke"] = erg["vermerke"]
+        return d
     return {"exit": erg["exit"], "code": erg["code"]}

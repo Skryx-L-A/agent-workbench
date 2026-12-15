@@ -3,7 +3,7 @@
 //! [`entscheid::entscheide`] is the core: one function over an input, the options, the duty file and the used approvals, without
 //! file, clock or environment, so the stages of contract section 8 give the same decision on every system. Around it,
 //! [`programm`] reads the call, the files and stdin and writes the answer of [`ausgabe`]; the hook `pre-push` and the start check
-//! go through the interface [`programm::Anschluss`], built in [`hook`]. [`kennzeichnung`] is the one function behind the marking of AI content
+//! go through the interface [`programm::Anschluss`], built in [`hook`]; the hook `pre-commit` checks A77 before a commit. [`kennzeichnung`] is the one function behind the marking of AI content
 //! (A77) and the draft marking (A78) that the gate uses before a commit as well.
 //! The crate has no `unsafe` and no network; a finding names a place and a rule, never a value.
 
@@ -28,4 +28,5 @@ pub mod programm;
 pub mod protokoll;
 mod sperrliste;
 mod text;
+mod vorcommit;
 pub mod zielrepo;

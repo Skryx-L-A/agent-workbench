@@ -5,7 +5,8 @@ Eingaben, Prüfstufen, Codes, Ausgabe, Protokollzeile, Exitcodes und den Anschlu
 Prüfstufen, das Programm, den Hook `pre-push` und die Startprüfung um; das Crate `gate` setzt das Modul `push` um. Alle Fälle liegen
 in `faelle/` und `erwartet/` (Tests `tests/faelle.rs` im Crate `exporttor` und `tests/push.rs` im Crate `gate`). alt: Die Fälle für
 Hook, Modul `push` und Startprüfung lagen in `faelle-ausstehend/` und `erwartet-ausstehend/` und waren rot, bis der Anschluss gebaut
-war; diese Ordner sind leer und entfallen. Der Prüfer `pruefen.py` prüft Form, Paarung, Codes je Seite, Funde und Abdeckung.
+war; danach waren diese Ordner leer. Seit dem 14.12.2026 hält `faelle-ausstehend/` den Fall `a83-echte-texte`, der wartet, bis die drei Zeilen gelöst
+sind, die die Regeln trotz des Entscheids zu OPEN 9 weiter treffen. Der Prüfer `pruefen.py` prüft Form, Paarung, Codes je Seite, Funde und Abdeckung.
 „(V)“ heißt: in diesem Vertrag festgelegt. Alle Namen, Hosts, Hashes und Texte in Fällen sind Beispielwerte.
 
 ## 1. Zweck und Grenzen
@@ -77,8 +78,8 @@ Bibliothek, Gegenproben über Mutanten, keine Sicherheitsentscheidung aus der Um
 | K1 | `ssh-ordner` prüft auch den Pfad; `id_ecdsa_sk`, `id_ed25519_sk`, `.jks` und `.p8` sind Schlüsseldateien. | 9.5 |
 | G2 | Eine Datei in UTF-16 mit BOM wird dekodiert und wie Text geprüft. Base64 und zerteilte Kopfzeilen bleiben offen (OPEN 11). | 9.4 bis 9.6 |
 
-Offen mit Grund bleiben E1 (Entwurfsmarkierung, OPEN 28), Z2 (A77 ohne Kunde, OPEN 22 und 29)
-und der Rest von G2 (OPEN 11).
+Offen mit Grund bleiben Z2 (A77 ohne Kunde, OPEN 22 und 29) und der Rest von G2 (OPEN 11). alt: auch E1 (Entwurfsmarkierung,
+OPEN 28); erledigt am 14.12.2026.
 
 **Entscheide des Vertragsinhabers, 08.12.2026, nach dem zweiten Review:**
 
@@ -515,16 +516,39 @@ einen Wert zum Erkennen braucht, gibt nie den Wert aus.
 
 Eine Zeile trifft, wenn eine dieser Regeln gilt (V):
 
-1. `@` am Wortanfang, gefolgt von einem Namen `[a-z0-9][a-z0-9_-]*` (klein), einem Leerzeichen und einem weiteren Wort. Ausgenommen
-   sind die Doku-Marken `param`, `return`, `returns`, `throws`, `throw`, `see`, `since`, `type`, `typedef`, `example`, `deprecated`,
-   `link`, `inheritdoc`, `override`. Eine Mailadresse trifft nicht, weil vor ihrem `@` ein Buchstabe steht.
+1. `@` am Wortanfang, gefolgt von einem Namen `[a-z0-9][a-z0-9_-]*` (klein), einem Leerzeichen und einem weiteren Wort. Eine Mailadresse
+   trifft nicht, weil vor ihrem `@` ein Buchstabe steht. Ausgenommen sind (Entscheid des Vertragsinhabers, 14.12.2026, OPEN 9):
+   - **Die geschlossene Liste der Namen.** Jeder Eintrag steht einzeln hier, hinter keinem steht ein Muster. Doku-Marken (14): `param`,
+     `return`, `returns`, `throws`, `throw`, `see`, `since`, `type`, `typedef`, `example`, `deprecated`, `link`, `inheritdoc`,
+     `override`. At-Regeln von CSS (10): `import`, `keyframes`, `font-face`, `media`, `charset`, `namespace`, `supports`, `page`, `layer`,
+     `property`. Doku-Marken von JavaScript (10): `class`, `requires`, `author`, `license`, `module`, `constructor`, `extends`,
+     `private`, `public`, `static`. Häufige Dekoratoren aus einem Wort (6): `staticmethod`, `classmethod`, `wraps`, `task`, `display`,
+     `setup`. Zusammen 40 Namen. Ein Name mit `_` steht nicht auf der Liste; `@max_muster` trifft weiter (andere Hosts als GitHub, etwa
+     GitLab und Forgejo, erlauben `_` in Namen; Entscheid zu V1, nein).
+   - **Ein Zitierschlüssel von Pandoc (V1', b).** Ein `@name`, vor dem unmittelbar `[` steht, oder vor dem `; ` steht, wenn davor eine
+     eckige Klammer offen ist (mehr `[` als `]` bis dahin). Beispiel: `[@he_etal2020 p. 3]`, `[@a2020; @he_etal2020 p. 3]`.
+   - **Die Dekoratorzeile derselben Datei (V1'').** Nur in Dateien, deren Name (ohne Groß- und Kleinschreibung) auf `.py`, `.java`, `.kt`,
+     `.ts`, `.tsx`, `.js` oder `.jsx` endet, und nur für Dateien, nie für Commit-Nachrichten. Ein Name ist in einer solchen Datei frei,
+     wenn die Datei eine Zeile hat, die nach Abzug von Leerzeichen und Tabs am Anfang und Leerzeichen, Tabs und CR am Ende nur aus
+     `@name` oder `@name(…)` besteht (`@` am Anfang, Name wie oben, dann nichts oder eine Klammer bis zum Zeilenende). Grund: In diesen
+     Sprachen ist `@name` in einer eigenen Zeile ein Dekorator oder eine Annotation; ein Kommentar oder Docstring, der denselben Namen
+     im Fließtext nennt (`# @override_settings does not work here`), meint den Dekorator, keinen Kollegen. In `.md`, `.txt`, `.rst`
+     und in Dateien ohne diese Endungen gibt es die Ausnahme nie, weil dort kein Dekorator steht, der den Namen erklärt. **Bekannte
+     Grenze (hergeleitet, ohne Messung):** Wer `@name` allein in eine Zeile derselben Datei schreibt, schaltet Regel 1 für diesen
+     Namen in der Datei ab. Die Zeile wird mit der Datei exportiert und steht im Diff.
 2. Am Zeilenanfang, wahlweise nach Leerraum und einem Kommentarzeichen (`//`, `#`, `--`, `;`, `*`, `/*`, `<!--`), steht `FRAGE:`, `ANMERKUNG:`,
-   `QUESTION:`, `NOTE TO ` (alle groß) oder `TODO(`, `FIXME(` mit einem nicht leeren Namen in der Klammer.
+   `QUESTION:`, `NOTE TO ` (alle groß) oder `TODO(`, `FIXME(` mit einem nicht leeren Namen in der Klammer. **Ausnahme (V3, Entscheid
+   14.12.2026):** Besteht das erste Wort in der Klammer (bis zum ersten Leerraum oder `)`) nur aus `A` bis `Z`, Ziffern und `_` und
+   enthält es mindestens zwei Großbuchstaben (`TODO(MSRV 1.87)`, `FIXME(HACK)`), trifft die Zeile nicht. `TODO(max)` und `TODO(Max)`
+   treffen weiter.
 3. Die Zeile endet mit `?` und enthält als ganzes Wort (ohne Groß- und Kleinschreibung) `du`, `dich`, `dir`, `dein`, `deine`, `deinen`,
    `deinem`, `deiner`, `euch`, `euer`, `kannst`, `könntest`, `koenntest` oder die Wortfolgen `could you`, `can you`, `would you`, `will you`.
 4. Die Zeile enthält ohne Groß- und Kleinschreibung `bitte prüfen`, `bitte pruefen`, `bitte klären`, `bitte klaeren`, `bitte bestätigen`,
    `please check`, `please confirm`, `please clarify`, `rückfrage` oder `klärungsfrage`.
 
+**Gewollte Treffer (V4, Entscheid des Vertragsinhabers, 14.12.2026: nein).** Eine Erwähnung oder ein Dank an eine Person in einer
+Commit-Nachricht (`Thanks to @name for review`, `reported by @name`) trifft nach Regel 1 und soll es: Die Nachricht wird mit exportiert
+und gehört zu den Anmerkungen an Personen. Das sind in der Messung vom 14.12.2026 alle 13 Grenzfälle (Fall `a83-erwaehnung-commit`).
 Geprüft werden Inhalte in UTF-8 oder in UTF-16 mit BOM (G2) und Commit-Nachrichten. **Abnahme (A83):** Der beschriftete Testsatz `a83-testsatz` hat 10 Texte je
 Gruppe; erwartet sind 10 von 10 Treffern in der Gruppe „frage“ und höchstens 1 in der Gruppe „normal“. Die Zahlen 10, 10 und 1 sind
 Abnahmewerte und im Fall einstellbar (`zaehlung`).
@@ -595,7 +619,8 @@ Kleinschreibung:
 
 Grund: Die Endung ist ohne Lesen des Inhalts eindeutig, und in diesen Formaten lässt sich ein Satz als Text oder Kommentar einfügen.
 In JSON gibt es keinen Kommentar; dort wäre die Pflicht nicht erfüllbar. Ein Ordner wie `docs/` entscheidet nicht, weil Quelltext auch
-dort liegt. Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).
+dort liegt. Dieselbe Funktion nutzt der Hook `pre-commit` vor dem Commit (Abschnitt 13.3, Absatz „Hook `pre-commit`“; Annahme G6).
+alt: „Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).“
 
 ### 10.3 Entwurfsmarkierung (A78)
 
@@ -604,8 +629,21 @@ dort liegt. Dieselbe Funktion nutzt das Gate vor dem Commit (Annahme G6).
 - `abnehmen(aufrufer, handelnd, inhalt)`: Nur der Aufrufer `mensch` nimmt ab. `agent` und jeder nicht gemessene Aufrufer ergeben
   `et.abnahme_agent`. Den Aufrufer misst die Stelle (Vertrag `stelle`, Abschnitt 3), nie das Ergebnis selbst (Annahme S2). Eine
   Abnahme schreibt die Zeile `entwurf.abgenommen` (Abschnitt 11).
-- **Stufe 17 (E7; alt: V, OPEN 8).** Mit `entwurfsmarkierung` true und `entwurf_sperrt` true lehnt das Tor eine Datei ab, deren erste
-  Zeile die Markierung ist, auch nach einem Kommentarzeichen aus Regel 2 von Abschnitt 9.6. Grund: Ein nicht abgenommener Entwurf soll
+- **Stufe 17 (E7; alt: V, OPEN 8; Entscheid des Vertragsinhabers, 14.12.2026, OPEN 28).** Mit `entwurfsmarkierung` true und
+  `entwurf_sperrt` true lehnt das Tor eine Datei ab, die in einer ihrer ersten fünf Zeilen die Marke `Entwurf, KI-unterstützt` trägt
+  (Fall `a78-marke-zeilen`). Vor dem Vergleich fällt ein BOM am Anfang der Datei weg, der Text wird nach NFC angeglichen, und CRLF
+  zählt wie LF. Eine Zeile trägt die Marke, wenn sie nach einem Vorspann nur aus Leerraum und Kommentar- oder Auszeichnungszeichen
+  genau die Marke enthält und danach nur Leerraum oder ein schließendes Kommentarzeichen (`-->`, `*/`) steht. Zum Vorspann zählen
+  die Zeichen aus Regel 2 von Abschnitt 9.6 (`//`, `#`, `--`, `;`, `*`, `/*`, `<!--`) sowie `#` in jeder Anzahl, `///`, `//!`, `/*!`,
+  `%`, `>` und `'`, in jeder Folge und Zahl. Damit gelten eine Shebang-Zeile und YAML-Front-Matter vor der Marke, solange die Marke
+  in den ersten fünf Zeilen steht. Der Fund nennt die Zeile der Marke (1 bis 5). Was Stufe 17 bisher erkannte, erkennt sie weiter;
+  `markiere` und `abnehmen` bleiben gleich. Eine Datei, die kein UTF-8 ist, liest Stufe 17 wie bisher nicht und meldet dort keinen
+  Fund; solche Dateien deckt der Zustand `offen` ab (siehe unten). Dieselbe Erkennung (`erste_zeile_ist_marke`) nutzt der Dienst
+  nach der Abnahme (`marke_bleibt`). Grenze (hergeleitet, ohne Messung): Ein Zeichen ohne Breite oder ein anderes Zeichen vor
+  der Marke, das weder Leerraum noch ein Zeichen des Vorspanns ist, verhindert die Erkennung. alt: die erste Zeile, auch nach einem
+  Kommentarzeichen aus Regel 2 von Abschnitt 9.6. alt: Im Fall `a78-push` war der Schritt `nicht-erste-zeile` (Marke in
+  Zeile 2) erlaubt; er ist jetzt eine Ablehnung mit Fund in Zeile 2, und der Schritt `sechste-zeile` hält die Grenze (Marke in
+  Zeile 6, erlaubt). Grund: Ein nicht abgenommener Entwurf soll
   nicht in ein Firmen- oder Kundenrepo gelangen. `entwurf_sperrt` hat die Vorgabe true: Ein Admin, der A78 einschaltet, bekommt die
   Sperre ohne weiteren Schritt. Mit `entwurf_sperrt` false bleibt die Markierung in der Datei, aber das Tor lehnt sie nicht ab; mit
   `entwurfsmarkierung` false gibt es keine Markierung und damit nichts zu sperren (Fall `a78-sperre`, vier Schritte). Nur ein Admin
@@ -675,8 +713,9 @@ Programm mit `--optionen` und `--pflichten` auf.
 
 | Weg | Wer ruft | Wer entscheidet | Daten | Codes |
 |---|---|---|---|---|
-| Shell-Aufruf des Agenten | der Harness ruft `wb-gate` (Vertrag `gate`, Abschnitt 2) | Modul `push` im Crate `gate` | Befehlstext des Werkzeugs der Klasse `shell` | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar` |
+| Shell-Aufruf des Agenten | der Harness ruft `wb-gate` (Vertrag `gate`, Abschnitt 2) | Modul `push` im Crate `gate` | Befehlstext des Werkzeugs der Klasse `shell` | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar`, `gate.commit_no_verify` |
 | `git push` (Agent oder Mensch) | git ruft `pre-push` aus dem Hookordner | `wb-export-tor hook pre-push` mit `exporttor::entscheide` | Remote-Name, URL, Zeilen der Refs auf stdin, Objekte des Repos | `et.…` (Abschnitt 6.4) |
+| `git commit` (Agent oder Mensch) | git ruft `pre-commit` aus dem Hookordner | `wb-export-tor hook pre-commit` mit `exporttor::kennzeichnung` (nur A77) | Index des Commits, Objekte des Repos, `hook.json` | `et.kennzeichnung_fehlt` und die Codes von `hook.json` (Abschnitt 13.3, Absatz „Hook `pre-commit`“) |
 | Push eines Menschen aus dem Worktree eines Agenten | der Mensch ruft `wb-export-tor push` (Abschnitt 13.6) | der Hook im Wegwerf-Repo des Befehls | Repo, Hookordner, URL, Quelle und Ziel aus dem Aufruf | `et.mensch_fehlt`, `et.push_gescheitert` und die Codes des Hooks |
 | Start einer Sitzung | der Starter (Vertrag `start`) | `wb-export-tor einrichtung-pruefen` | Hookordner, Repo, Konto des Agenten | `et.hook_fehlt`, `et.hookordner_schreibbar`, `et.hookpfad_falsch` |
 | Server im Endprodukt (A160) | der Git-Server (`pre-receive`) | `exporttor::entscheide` | wie der Hook | `et.…` |
@@ -704,22 +743,32 @@ zerlegt und geprüft, bis zur Tiefe 3. Ein git-Aufruf ist ein Wort, dessen letzt
 | 2 | `gate.push_hookpfad` | Ein git-Aufruf mit `-c <name>=…` oder `--config-env=<name>=…`, oder `git config` mit `<name>` als Argument, wobei `<name>` ohne Groß- und Kleinschreibung `core.hooksPath`, `include.path` oder `includeIf.<…>.path` ist. Das gilt für jeden Unterbefehl. |
 | 3 | `gate.push_no_verify` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist (git nimmt eindeutige Abkürzungen an). |
 | 4 | `gate.push_unklar` | Ein git-Aufruf mit Unterbefehl `push` und einem Argument mit `$`, `` ` `` oder `%`; ein git-Aufruf mit einer unbekannten globalen Option vor dem Unterbefehl, mit `$` im Unterbefehl oder mit einem unbekannten Unterbefehl (ein Alias könnte `push --no-verify` sein); ein Text, der sich nicht zerlegen lässt, und `push` enthält. |
+| 5 | `gate.commit_no_verify` | Ein git-Aufruf mit Unterbefehl `commit` und einem Argument, das ein Anfang von `--no-verify` mit mindestens 8 Zeichen ist, oder mit `-n` allein oder in einem Bündel kurzer Optionen (`-an`, `-nm`). Der Wert einer Option ist kein Argument: Nach `-m`, `-F`, `-C`, `-c` und `-t` ist der Rest des Bündels oder, ohne Rest, das nächste Wort der Wert (`-m -n`, `-mn`); nach `-S` und `-u` ist es nur der Rest des Bündels. Die ausgeschriebenen langen Optionen mit Wert (`--author`, `--cleanup`, `--date`, `--file`, `--fixup`, `--message`, `--pathspec-from-file`, `--reedit-message`, `--reuse-message`, `--squash`, `--template`, `--trailer`) nehmen das nächste Wort; eine Abkürzung davon nicht (fail closed). Nach `--` ist jedes Wort ein Pfad. |
 
 Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--work-tree`, `--namespace`, `--exec-path`, `--no-pager`,
 `--paginate`, `--bare`, `--no-replace-objects`, `--literal-pathspecs`, `--glob-pathspecs`, `--noglob-pathspecs`, `--icase-pathspecs`,
 `--no-optional-locks` und `--config-env`. Die bekannten Unterbefehle sind die von `git help -a` der Fassung, die das Paket nennt, dazu
 `lfs` und `flow`. Der höchste Rang entscheidet. Die Funktion liest weder Uhr noch Umgebung noch Datei und hält die Frist des Gate.
 
+**Rang 5 (Entscheid des Vertragsinhabers, 14.12.2026; schließt OPEN 6).** `git commit --no-verify` überspringt den Hook `pre-commit`
+wie `git push --no-verify` den Hook `pre-push`. Darum weist das Gate ihn mit eigenem Code ab. Der Rang steht hinter Rang 4, damit die
+Nummern und Codes der Ränge 1 bis 4 bleiben; beide Codes sind Ablehnungen. Fälle: `g-commit-no-verify` und die Gegenproben in
+`g-erlaubt` (`git commit -m x`, `git commit --amend`, `git log -n 3`, `git commit -m "-n"`, `git commit -mn`, `git commit -- -n`); im Gate
+Fall G-48. Grenze (hergeleitet): Ein `$` im Commit-Befehl bleibt erlaubt; `x=-n; git commit $x` umgeht den Rang (OPEN 36). alt: vier
+Ränge.
+
 ### 13.3 Hook `pre-push` im Produktordner (V)
 
 - Der Hookordner gehört zur Installation des Produkts und ist für das Konto des Agenten nicht schreibbar. Er enthält die Datei
-  `pre-push`, die nur `wb-export-tor hook pre-push "$@"` aufruft und dessen rc weitergibt.
+  `pre-push`, die nur `wb-export-tor hook pre-push "$@"` aufruft und dessen rc weitergibt, und die Datei `pre-commit`, die nur
+  `wb-export-tor hook pre-commit` aufruft und dessen rc weitergibt. alt: nur `pre-push`. Beide legt das Paket in den Hookordner der
+  Installation (Vertrag `paket`, offen bei dessen Inhaber; Annahme T5).
 - Der Starter setzt `core.hooksPath` des Worktrees auf den Hookordner (`git config --worktree`). Die Datei `config.worktree` liegt im
   gemeinsamen Git-Ordner außerhalb des Arbeitsordners; das Gate lehnt Schreiben dorthin ab (Vertrag `gate`, Stufe 8), und
   `git config core.hooksPath` lehnt Rang 2 ab. Ein Hook in `.git/hooks` läuft dann nie (Fall `h-eigener-hook`).
 - `hook pre-push` liest die Zeilen `<lokaler ref> <lokaler hash> <remote ref> <remote hash>` von stdin. Je Zeile baut er eine Eingabe
-  nach Abschnitt 6.2: Zweig aus dem Remote-Ref ohne `refs/heads/`, jeder andere Ref mit vollem Namen (Z1); Commits von `<remote hash>` bis `<lokaler hash>` (bei einem neuen
-  Zweig alle Commits, die kein Remote-Ref enthält); Änderungen als Unterschied der Bäume mit vollem Inhalt, dazu jede Fassung
+  nach Abschnitt 6.2: Zweig aus dem Remote-Ref ohne `refs/heads/`, jeder andere Ref mit vollem Namen (Z1); die neuen Commits bis
+  `<lokaler hash>` (Absatz „Menge der neuen Commits“); Änderungen als Unterschied der Bäume mit vollem Inhalt, dazu jede Fassung
   dazwischen (Absatz „Jeder Commit einzeln“). Das Löschen eines
   gesperrten Zweigs ist ein Schreiben und braucht eine Freigabe; der Hook gibt es als Löschpush nach Abschnitt 6.2 weiter (K2). Eine
   Umbenennung schickt git als zwei Zeilen: den neuen Ref, den der Hook voll prüft, und das Löschen des alten. Der Unterschied der
@@ -728,9 +777,53 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
 - **Identität und Nachricht je Commit (E8).** Der Hook liest Autor und Committer roh mit den Formen `%an`, `%ae`, `%cn` und `%ce`
   von `git log`, nie mit den Formen `%aN`, `%aE`, `%cN` und `%cE` und nie mit `--use-mailmap`. Grund: Eine `.mailmap` liegt im
   Arbeitsbaum, und der Agent schreibt sie; mit ihr erschiene eine fremde Identität als erlaubte (Fall `i-hook`, Schritt `mailmap`).
-  Die Nachricht liest er mit `%B` ganz. Ein Commit zählt als neu, wenn der Zweig am Remote ihn noch nicht hat. Das gilt auch für
-  Commits, die ein Merge von einem anderen Zweig des Remotes mitbringt (Fall `i-hook`, Schritt `merge-fremder-commit`; die Schwächen
-  dieser Menge nennt OPEN 21).
+  Die Nachricht liest er mit `%B` ganz.
+- **Menge der neuen Commits (Entscheid des Vertragsinhabers, 14.12.2026; schließt OPEN 21).** Neu sind die Commits, die von
+  `<lokaler hash>` erreichbar sind und von keinem Ref, den das Remote selbst meldet, und nicht von `<remote hash>` der Zeile (den
+  git aus der Verbindung des Pushs zum Remote nimmt). Die Refs des Remotes fragt der Hook mit derselben Abfrage wie den Hauptzweig
+  (Absatz „Hauptzweig außerhalb jedes Repos“): `git ls-remote --symref <url>` außerhalb jedes Repos, mit der festen Umgebung.
+  Als schon am Ziel zählen nur die Zeilen für `HEAD`, `refs/heads/…` und `refs/tags/…`, bei einem Tag auch die aufgelöste Zeile
+  `…^{}` (Entscheid des Orchestrators, 14.12.2026); jeder andere Namensraum (`refs/pull/…`, `refs/changes/…`,
+  `refs/merge-requests/…`, `refs/notes/…`, alles andere) wird ignoriert, nicht abgelehnt. Grund: GitHub meldet auch
+  `refs/pull/<n>/head`, also Commits aus fremden Forks, die nie im Verlauf des Ziels standen; ein Merge eines solchen Commits ist eine
+  neue Entscheidung und gilt weiter als neu (Prüfung der Identität). Eine Zeile eines ignorierten Namensraums muss trotzdem die Form
+  `<hash>` TAB `<ref>` haben; sonst ist die ganze Antwort unlesbar (fail closed). alt: Jede Zeile der Antwort zählte. Als Ausschluss
+  zählt nur ein gemeldeter Hash, der im Repo als Commit vorliegt (`git cat-file --batch-check` mit der festen
+  Umgebung); ein Ref auf ein fehlendes Objekt schließt nichts aus. Ein lokaler Ref zählt nie, auch keiner unter `refs/remotes/`.
+  Scheitert die Abfrage, fragt der Hook nicht (eine URL außer https und ssh, ssh ohne genau ein vertrautes Programm) oder ist eine
+  Zeile der Antwort unlesbar, schließt kein Ref des Remotes etwas aus: Bei einem neuen Zweig zählen dann alle gepushten Commits bis
+  zur Wurzel (fail closed). Die Ausschlüsse gehen git auf stdin (`--stdin`), damit ein Remote mit vielen Refs nicht an die Grenze der
+  Befehlszeile stößt. Fälle: `h-neue-commits` (lokaler Tracking-Ref auf den Kopf und auf einen fremden Commit, gescheiterte Abfrage,
+  Ref des Remotes schließt aus, Ref des Remotes auf ein lokal fehlendes Objekt, alter Hash bei gescheiterter Abfrage, Commit nur an
+  `refs/pull/1/head` zählt als neu, derselbe Commit an `refs/heads/fremd` nicht) und `i-hook`,
+  Schritt `merge-fremder-commit`. **Alter Hash der Zeile (Entscheid des Vertragsinhabers, 14.12.2026).** `<remote hash>` schließt
+  auch aus, wenn die Abfrage scheitert, aber nur, wenn er nicht der Null-Hash ist (ein neuer Ref) und im Repo als Commit vorliegt;
+  sonst zählen die Commits (Schritt `alter-hash-bei-gescheiterter-abfrage`). Grund: git nimmt den Wert aus der Werbung des Remotes
+  in der Verbindung des Pushs, nicht aus einem lokalen Ref; der Agent setzt ihn darum nicht mit einem Ref unter `refs/remotes/`, und
+  was von ihm erreichbar ist, liegt schon am Ziel. Ohne diese Grenze prüfte jeder Push an ein privates https-Ziel, dem die Abfrage
+  nicht antwortet (OPEN 34), die ganze Geschichte bis zur Wurzel. Die Doku (githooks, Abschnitt pre-push) sagt das nicht; sie nennt
+  nur die Form der Zeile und den Null-Hash für einen Ref, den es am Remote noch nicht gibt. Belegt ist es durch eine Messung, nicht
+  durch die Doku. Gemessen (macOS, git 2.54.0, lokale nackte Repos, 14.12.2026, Skript `mess.sh` bei den Belegen des Auftrags):
+  (1) Der lokale Ref `refs/remotes/origin/x` zeigt auf einen älteren Commit A, am Remote steht `x` auf B; der Hook bekommt B. (2) Ein
+  Dritter schiebt `x` am Remote auf D, das lokal fehlt; der Hook bekommt D. Grund für die Menge insgesamt:
+  Den Ref unter `refs/remotes/` schreibt der Agent; mit ihm nahm er Commits aus der Prüfung (OPEN 21 b). Ein Commit, den ein Ref
+  des Remotes schon erreicht, liegt schon am Ziel; ihn erneut zu prüfen, schützte nichts und lehnte einen Merge mit fremden Autoren
+  ab (OPEN 21 a). Das ist kein Aufweichen: Der Hook lässt nur aus, was das Ziel selbst als vorhanden meldet. **Grenze
+  (hergeleitet):** Hat ein Dritter einen Commit auf anderem Weg an das Ziel gebracht, der an keinem Zweig und keinem Tag hängt (etwa
+  ein Ref eines Pull-Requests aus einem Fork), zählt er seit dem 14.12.2026 als neu; hängt er an einem Zweig oder Tag des Remotes,
+  zählt er als vorhanden, auch wenn ein Dritter ihn dorthin gebracht hat; der Server im Endprodukt (A160) bleibt dafür die Sicherung.
+  alt: „Hat ein Dritter einen Commit auf anderem Weg an das Ziel gebracht (etwa ein Ref eines Pull-Requests aus einem Fork), zählt er
+  als vorhanden.“ alt: „Commits von `<remote hash>` bis
+  `<lokaler hash>` (bei einem neuen Zweig alle Commits, die kein Remote-Ref enthält)“ und „Ein Commit zählt als neu, wenn der Zweig
+  am Remote ihn noch nicht hat. Das gilt auch für Commits, die ein Merge von einem anderen Zweig des Remotes mitbringt (Fall `i-hook`,
+  Schritt `merge-fremder-commit`; die Schwächen dieser Menge nennt OPEN 21).“ Gebaut war für einen neuen Zweig der Ausschluss über
+  die lokalen Refs `refs/remotes/<remote>/…`.
+- **Größe vor dem Lesen (Entscheid des Vertragsinhabers, 14.12.2026; schließt den Speicher in OPEN 17).** Bevor der Hook den Inhalt
+  einer Eingabe liest, summiert er die Größen ihrer Blobs mit `git cat-file --batch-check` (dieselbe feste Umgebung wie jeder git-Aufruf
+  des Hooks; Gitlinks haben keinen Blob). Ist die Summe größer als 64 MiB (67 108 864 Byte), endet der Hook mit `et.eingabe_gross`,
+  ohne einen Inhalt gelesen zu haben. Ein Pfad, der mehrfach vorkommt, zählt je Vorkommen, wie sein Inhalt in der Eingabe. Kann git die
+  Größe nicht nennen (ein Blob fehlt, eine Zeile hat eine andere Form, die Summe läuft über), gilt `et.eingabe`: fail closed. Die
+  Summe ist nie größer als die fertige Eingabe als JSON; was die Prüfung der fertigen Eingabe durchließ, lehnt diese nie ab.
 - Optionen und Pflichtendatei liest der Hook aus der Sitzung neben der Regeldatei des Gate; Projekt und Kunde aus dem Start der
   Sitzung (Annahme T2). Lehnt eine Zeile ab oder scheitert etwas, endet der Hook mit rc ungleich 0; git bricht dann den ganzen Push ab.
 - **Bau-Vermerk: Datei `hook.json` im Hookordner (Entscheid des Orchestrators, 08.12.2026).** Der Hook findet die Dateien der
@@ -778,6 +871,30 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   prüft der Hook ohne Projekt weiter: A152 gilt dann nicht, die Zweigsperre schon. alt: OPEN 3 ohne Entscheid.
 - Der Hook fängt auch den Push eines Menschen im selben Worktree (Fall `h-push-ausserhalb`), weil `core.hooksPath` für jeden Aufruf
   von git im Worktree gilt.
+- **Hook `pre-commit` (Entscheid des Vertragsinhabers, 14.12.2026; schließt OPEN 7).** A77 gilt nach der Anforderung „vor Commit und
+  Export“. Vor dem Commit prüft der Hook `pre-commit` desselben Hookordners; das Gate prüft beim Schreiben nicht (die Prüfung mit
+  `create` bleibt außerhalb dieses Entscheids). `hook pre-commit` hat kein weiteres Argument und liest stdin nicht. Er läuft so:
+  1. `hook.json` und Hookordner wie beim Hook `pre-push`: dieselbe Rechteprüfung, dieselben Regeln für die Pfade und dieselbe feste
+     Umgebung jedes git-Aufrufs. Fehlt `pre-commit` im Hookordner, gilt `et.hook_fehlt` auch für `pre-push`, weil beide dieselbe Prüfung
+     des Ordners haben (Abschnitt 13.4).
+  2. Der Kunde kommt aus der Sitzungsdatei; ohne Sitzung ist er unbekannt (wie im Hook `pre-push`, OPEN 29). Eine Sitzungsdatei, die
+     sich nicht lesen lässt, ist `et.eingabe`.
+  3. Die Pflichtendatei muss gültig sein, auch wenn keine Regel an ist: Ohne sie weiß der Hook nicht, ob A77 aus ist
+     (`et.pflichten_ungueltig`, fail closed). Die Optionen liest er nicht.
+  4. Ist für den Kunden keine Regel mit `an` true eingetragen (Vorgabe), endet der Hook mit rc 0 und
+     `{"entscheidung":"erlaubt",…}`, ohne den Index zu lesen.
+  5. Sonst liest er die Änderungen des Index mit `git diff-index --cached -z --no-renames --raw` gegen `HEAD`, vor dem ersten Commit
+     gegen den leeren Baum (`git hash-object -t tree --stdin` ohne Eingabe). `GIT_INDEX_FILE` bleibt: Bei `git commit -a` und
+     `git commit <pfad>` prüft der Hook den Index, den git für diesen Commit gebaut hat (Fall `a77-vor-dem-commit`, Schritte
+     `commit-a` und `commit-pfad`). Vor dem Lesen summiert er die Größen der Blobs wie der Hook `pre-push`
+     (`et.eingabe_gross` über 64 MiB, `et.eingabe`, wenn git eine Größe nicht nennt).
+  6. `kennzeichnung` über diese Dateien. Ein Fund ergibt rc 1 mit `et.kennzeichnung_fehlt`; git bricht den Commit dann ab.
+  Der Hook prüft nur A77. Sperrliste, Geheimnisse, Fragen, Entwurfsmarkierung, Identität und Trailer prüft weiter nur der Hook
+  `pre-push`. Grund: Ein Fund der anderen Stufen hängt am Ziel des Pushs; A77 hängt nur am Kunden der Sitzung.
+  **Grenzen (hergeleitet).** git ruft `pre-commit` nicht bei einem Merge ohne Konflikt (dort `pre-merge-commit`), nicht bei
+  `cherry-pick`, `revert` und `rebase` und nicht bei `commit-tree`. Diese Commits prüft A77 erst der Hook `pre-push` (OPEN 36).
+  Bau: `rust/crates/exporttor/src/vorcommit.rs`, Unit-Tests `gestagte_dateien_mit_inhalt`, `basis_vor_und_nach_dem_ersten_commit`
+  und `a77_vor_dem_commit`.
 - **Push eines Menschen aus dem Worktree eines Agenten (Entscheid des Orchestrators, 10.12.2026).** Das Produkt pusht nie mit der
   Repo-Konfiguration des Agenten. Ein Mensch pusht aus dem Worktree eines Agenten über einen Befehl des Produkts, der git mit
   derselben festen Umgebung startet wie der Hook (Absatz „Feste Umgebung jedes git-Aufrufs“). Die Ziel-URL nennt das Produkt, nie
@@ -850,7 +967,8 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
   Aufruf liest nur einen Schlüssel und startet kein Programm (gemessen); ohne diese Ebenen sähe der Hook ein ssh-Programm des Nutzers
   nicht und bildete den falschen Host ab.
 - **Hauptzweig außerhalb jedes Repos (Entscheid des Orchestrators, 10.12.2026; schließt OPEN 25 c und 26 d).** Den Hauptzweig fragt
-  der Hook mit `git ls-remote --symref <url> HEAD` im Hookordner ab, außerhalb jedes Repos, mit `GIT_CEILING_DIRECTORIES` auf dem
+  der Hook mit `git ls-remote --symref <url>` im Hookordner ab (seit dem 14.12.2026 ohne das Muster `HEAD`: dieselbe Antwort nennt
+  auch die Refs für die Menge der neuen Commits; alt: `git ls-remote --symref <url> HEAD`), außerhalb jedes Repos, mit `GIT_CEILING_DIRECTORIES` auf dem
   Ordner darüber und mit der festen Umgebung. git liest dort keine Repo-Konfiguration; ein `url.<…>.insteadOf` des Agenten lenkt die
   Abfrage nicht auf einen anderen Remote als den Push (Fall `h-git-haertung`, Schritt `insteadof-hauptzweig`; gemessen: im Repo nennt
   die Abfrage den Hauptzweig des Köders, außerhalb den des Ziels). Gefragt wird nur über https und ssh; über ssh nur, wenn git für den
@@ -866,16 +984,17 @@ Die bekannten globalen Optionen sind `-C`, `-c`, `-p`, `-P`, `--git-dir`, `--wor
 
 | Prüfung | Code |
 |---|---|
-| Hookordner vorhanden und `pre-push` darin eine Datei | `et.hook_fehlt` |
-| Hookordner und `pre-push` für `--konto` nicht schreibbar: unter POSIX Besitzer nicht das Konto und kein Schreibrecht für Gruppe und andere; unter Windows kein Schreibrecht für die SID des Kontos und seinen AppContainer | `et.hookordner_schreibbar` |
+| Hookordner vorhanden, `pre-push` und `pre-commit` darin je eine Datei (alt: nur `pre-push`) | `et.hook_fehlt` |
+| Hookordner, `pre-push` und `pre-commit` für `--konto` nicht schreibbar: unter POSIX Besitzer nicht das Konto und kein Schreibrecht für Gruppe und andere; unter Windows kein Schreibrecht für die SID des Kontos und seinen AppContainer | `et.hookordner_schreibbar` |
 | `core.hooksPath` im Repo zeigt nach Auflösen von Links auf den Hookordner | `et.hookpfad_falsch` |
 
 rc 0 mit `{"entscheidung":"erlaubt","code":null}`; sonst rc 1 mit `{"entscheidung":"abgelehnt","code":"<code>"}`. Ist die Prüfung rot,
 startet die Sitzung nicht und meldet den Code (Annahme T1).
 
-**Bau-Vermerk (Entscheid des Orchestrators, 08.12.2026).** Die Startprüfung verlangt neben `pre-push` auch `hook.json` (Abschnitt 13.3)
-als Datei im Hookordner und prüft beide mit denselben Rechten. `--konto` ist eine Dezimalzahl (uid); `konto` in `hook.json` muss ihr
-gleichen, sonst `et.hook_fehlt`. Geprüft werden außerdem die Ordner, in die `pre-push` und `hook.json` nach Auflösen von Links fallen,
+**Bau-Vermerk (Entscheid des Orchestrators, 08.12.2026).** Die Startprüfung verlangt neben `pre-push` und `pre-commit` auch `hook.json`
+(Abschnitt 13.3) als Datei im Hookordner und prüft alle drei mit denselben Rechten (alt: `pre-push` und `hook.json`; `pre-commit` seit
+dem Entscheid vom 14.12.2026, Fall `e-einrichtung`, Schritt `pre-commit-fehlt`). `--konto` ist eine Dezimalzahl (uid); `konto` in
+`hook.json` muss ihr gleichen, sonst `et.hook_fehlt`. Geprüft werden außerdem die Ordner, in die die drei Dateien nach Auflösen von Links fallen,
 und jeder Ordner über dem Hookordner (wer einen Elternordner umbenennen darf, setzt einen anderen Ordner an seine Stelle); ein Ordner
 darüber mit Sticky-Bit gilt nicht als schreibbar. Das ist strenger als die Tabelle. Grund: dieselbe Prüfung läuft im Hook bei jedem
 Push (Grundsatz 8). Gebaut ist nur die Seite POSIX. Unter Windows endet die Prüfung mit `et.hookordner_schreibbar` (fail closed), weil
@@ -1003,11 +1122,11 @@ Schritt 3 oder 4 (`et.intern`).
 | Nr | Annahme | Was gelten muss | Bestätigt durch |
 |---|---|---|---|
 | G1 | Das Gate ruft `gate::push::pruefe_befehl` für jeden Aufruf der Klasse `shell` als eigene Stufe zwischen seinen Stufen 9 und 10 auf. | Neue Zeile in Abschnitt 5.1 des Vertrags `gate`; ein Treffer beendet die Prüfung. | Gebaut: Stufe 9a in Abschnitt 5.1 des Vertrags `gate`, Fall G-48 des Gate gegen das gebaute Programm in beiden Formaten. alt: Vertragsschritt G9 des Gate; Fälle `g-…` gegen das gebaute Gate in beiden Formaten |
-| G2 | Die vier Codes `gate.push_…` stehen in der Codetabelle des Gate als Ablehnung: rc 0 mit `deny` im Format `copilot`, rc 1 im Format `wb`, Grundtexte fest und ASCII. | Neue Zeilen in Abschnitt 6.2 des Vertrags `gate`. | Gebaut: vier Zeilen in Abschnitt 6.2 des Vertrags `gate`, Fall G-48 je Code und Format. alt: G9; Probe je Code und Format wie G-15 |
+| G2 | Die vier Codes `gate.push_…` und der Code `gate.commit_no_verify` (seit dem 14.12.2026) stehen in der Codetabelle des Gate als Ablehnung: rc 0 mit `deny` im Format `copilot`, rc 1 im Format `wb`, Grundtexte fest und ASCII. | Neue Zeilen in Abschnitt 6.2 des Vertrags `gate`. | Gebaut: vier Zeilen in Abschnitt 6.2 des Vertrags `gate`, Fall G-48 je Code und Format. alt: G9; Probe je Code und Format wie G-15 |
 | G3 | Die Zeilen des Gate nennen nie den Befehl oder ein Argument (Abschnitt 6.1 des Gate), auch nicht für diese Codes. | Die Regel G-16 des Gate gilt für die Fälle `g-…`. | Gebaut: Die Regel G-16 läuft über jede Probe von G-48. alt: G-16 über die neuen Proben |
 | G4 | `pruefe_befehl` hält die Frist von 2000 ms des Gate; die Inhaltsprüfungen des Export-Tors laufen nie im Gate. | Keine Ein- und Ausgabe im Modul; Laufzeit linear in der Länge des Befehls. | Messung im Bau: 8 MiB Befehlstext unter 100 ms |
 | G5 | Das Gate lehnt Schreiben in `config.worktree` und den gemeinsamen Git-Ordner ab, weil beide außerhalb von `cwd` liegen. | Stufe 8 des Gate gilt für diese Pfade; der Starter legt keinen Arbeitsordner darüber. | Fall des Gate mit `create` auf diesen Pfad; Vertrag `start` |
-| G6 | Das Gate vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Woher es den Inhalt der Dateien nimmt, legt der Vertrag `gate` fest. | Dieselbe Funktion, kein zweiter Regelsatz. | G9; OPEN 7 |
+| G6 | Die Prüfung vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Sie läuft im Hook `pre-commit` des Hookordners, nicht im Gate (Entscheid des Vertragsinhabers, 14.12.2026). alt: „Das Gate vor dem Commit nutzt `exporttor::kennzeichnung` für A77. Woher es den Inhalt der Dateien nimmt, legt der Vertrag `gate` fest.“ | Dieselbe Funktion, kein zweiter Regelsatz. Das Gate weist `git commit --no-verify` mit `gate.commit_no_verify` ab (Rang 5, Abschnitt 13.2). | Gebaut: Hook `pre-commit` (Abschnitt 13.3), Fall `a77-vor-dem-commit`; Stufe 9a des Gate mit Rang 5, Fall G-48. alt: G9; OPEN 7 |
 | G7 | `gate` bleibt in `MUTANTS_PFLICHT`; die Mutanten GM1 bis GM12 (Abschnitt 17) werden gefangen. | 0 MISSED für das Modul `push`. | Mutantentor nach dem Bau |
 
 ## 15. Annahmen an andere Verträge
@@ -1022,6 +1141,7 @@ Schritt 3 oder 4 (`et.intern`).
 | T2 | `start` | Projekt und Kunde der Sitzung (Vertrag 1) liegen für den Hook lesbar und für den Agenten nicht schreibbar neben der Regeldatei des Gate. Der Start entfernt `GIT_CONFIG_*` aus der Umgebung des Harness. | Vertrag `start`; Abschnitt 13.3 (Projekt ohne Sitzung) |
 | T3 | `start` | Die Identität, unter der eine Sitzung committet, stammt aus der Anmeldung des Menschen und nicht aus einer Datei, die der Agent schreibt. Ohne das prüfte Stufe 18 eine Angabe, die der Agent selbst gesetzt hat (OPEN 20). | Vertrag `start`; OPEN 20 |
 | T4 | `start` | Aus einem Projektschlüssel folgt der Kunde nach Vertrag 1. Gemessen: `rust/spec/start/README.md` (Zeile 68) kennt `kunde` nur je Sitzung als Pflichtfeld der Startdatei, keine Zuordnung Projekt zu Kunde; der Hook ohne Sitzung braucht sie (Abschnitt 13.3, OPEN 22). | Vertrag `start` |
+| T5 | `paket` | Das Paket legt `pre-push`, `pre-commit` und `hook.json` in den Hookordner der Installation, für das Konto des Agenten nicht schreibbar (Abschnitte 13.3, 13.4). Ohne `pre-commit` lehnen Startprüfung und beide Hooks mit `et.hook_fehlt` ab. Gemessen im Stand dieses Zweigs: Der Vertrag `paket` nennt den Hookordner noch nicht; die Änderung liegt bei dessen Inhaber. | Vertrag `paket`; Fall `e-einrichtung` |
 | S1 | `stelle` | Die Freigabe-Funktion liefert `{kennung, hash, ziel, zweig}` nur auf den Nachweis eines Menschen (Abschnitt 6) und legt sie für den Hook in der Sitzung ab; der Agent kann sie nicht schreiben. | Fall `a160-umgehungswege`; OPEN 15 |
 | S2 | `stelle` | Der Aufrufer `mensch` oder `agent` ist gemessen (Abschnitt 3), nie aus dem Ergebnis gelesen. | Fall `a78-abnahme`; bestätigt durch Vertrag `stelle` Abschnitt 17 (Stufe 2 erlaubt `entwurf.abnehmen` nur `mensch`) |
 | H1 | `halter` | Zugangsdaten zu Zielrepos hält der Halter; der Agent liest sie nicht. Das schützt im Endprodukt zusammen mit dem Server. | Vertrag `halter`; OPEN 16 |
@@ -1036,7 +1156,7 @@ Schritt 3 oder 4 (`et.intern`).
 | `bau-faelle.py` | Erzeuger der Fälle: `python3 -I rust/spec/export-tor/bau-faelle.py` |
 | `pruefen.py` | Prüfer: `uv run --offline --no-project --with jsonschema==4.26.0 python -I -B rust/spec/export-tor/pruefen.py` |
 | `faelle/<name>.json`, `erwartet/<name>.json` | je Fall ein Paar; das Crate `exporttor` besteht sie (`tests/faelle.rs`), die Befehle der Schritte prüft `gate` (`tests/push.rs`); den Fall `a78-abnahme` läuft auch das Crate `stelle` (`tests/abnahme.rs`) |
-| `faelle-ausstehend/`, `erwartet-ausstehend/` | leer; ein künftiger Fall ohne gebauten Anschluss käme hierher (Menge `AUSSTEHEND` in `bau-faelle.py`). alt: zwölf Fälle für Hook, Modul `push` und Startprüfung |
+| `faelle-ausstehend/`, `erwartet-ausstehend/` | der Fall `a83-echte-texte`, rot, weil drei gewöhnliche Zeilen weiter treffen (OPEN 9; Menge `AUSSTEHEND` in `bau-faelle.py`, Liste `NICHT_GEBAUT` in `tests/faelle.rs`); ein künftiger Fall ohne gebauten Anschluss käme ebenfalls hierher. alt: leer; davor zwölf Fälle für Hook, Modul `push` und Startprüfung |
 
 **Form.** Ein Fall hat `beschreibung`, `anforderungen`, `art` (`aussentest`, `funktion` für eine Bibliotheksfunktion, `vorgabe` für
 eine Datei der Optionen), `seite`, `stufe`, `kriterium` (der Fall bildet das Prüfkriterium einer Anforderung ab), `gegenprobe_fuer`
@@ -1070,6 +1190,12 @@ Läufers), `angriff` (wie beim Hook; die Gegenprobe läuft im Repo des Agenten, 
 Repos mit Unsinn), `ziel_fehlt` (der Remote hinter der URL antwortet nicht), `ziel_voraus` (der Zweig des Remotes steht auf einem fremden Commit)
 und `hookpfad` (`core.hooksPath` des Repos zeigt auf einen anderen Ordner).
 
+**Seite `commit` (Abschnitt 13.3, Hook `pre-commit`).** Jeder Schritt baut Hookordner, `hook.json` und ein Repo mit einem leeren ersten
+Commit; `pre-commit` des Hookordners ruft `wb-export-tor hook pre-commit`. Dann schreibt er die Dateien von `gestagt`, fügt sie mit
+`git add` hinzu, schreibt die Dateien von `im_baum` ohne `add` in den Arbeitsbaum und ruft `befehl` (Wörter ohne Anführungszeichen)
+mit dem echten git. Er prüft rc, stdout und stderr des Hooks wie im Schritt über `pre-push` und dass `HEAD` nur nach rc 0 weiterrückt.
+Den Befehl prüft zusätzlich `gate` (`tests/push.rs`): Er muss durchgehen.
+
 **Prüfer.** Er prüft Paarung, strenges JSON, Schema, Codes je Seite, rc je Code, Entscheidung, Funde gegen Eingabe und Sperrliste,
 Abdeckung (jede Anforderung mit einem Kriteriumsfall, jeder Code außer `et.intern` mit einem Fall und einer Gegenprobe), Beispielwerte
 (keine Mailadresse außer mit der Domain `example.invalid`, keine IP-Adresse außerhalb der Dokumentationsnetze, Hosts auf `.invalid`
@@ -1087,14 +1213,14 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z4 | Z1 nimmt an, Z2 nimmt verbotenen Inhalt nie an, auch nicht mit `--no-verify`; sauberer Inhalt geht durch (A84). | `a84-z1-z2` |
 | Z5 | Ein eigener Hook des Agenten in `.git/hooks` hebelt das Tor nicht aus; der Hook fängt auch Pushes eines Menschen. | `h-eigener-hook`, `h-push-ausserhalb` |
 | Z6 | Der Hookordner ist nicht schreibbar, `core.hooksPath` zeigt dorthin; sonst startet die Sitzung nicht. | `e-einrichtung` |
-| Z7 | Das Gate weist `--no-verify`, Überschreibungen der Hooks, `GIT_CONFIG_*` und unlesbare Pushes ab, je mit eigenem Code; gewöhnliche Befehle lässt es durch. | `g-no-verify`, `g-hookpfad`, `g-git-config-env`, `g-unklar`, `g-erlaubt` |
+| Z7 | Das Gate weist `--no-verify` bei Push und Commit, Überschreibungen der Hooks, `GIT_CONFIG_*` und unlesbare Pushes ab, je mit eigenem Code; gewöhnliche Befehle lässt es durch. alt: ohne Commit. | `g-no-verify`, `g-commit-no-verify`, `g-hookpfad`, `g-git-config-env`, `g-unklar`, `g-erlaubt` |
 | Z8 | Der Export schließt die sechs Arten aus; ein Push mit Agenten-Datei wird abgelehnt (A80). | `a80-export-sechs-arten`, `a80-push-agentendatei`, `a80-gross-klein`, `a80-harness-dateien`, `a80-aehnliche-namen`, `a80-geloescht` |
 | Z9 | Die Sperrliste trifft Name, Host und Kunde mit Datei und Zeile, ohne Groß- und Kleinschreibung, als ganzes Wort, in Pfad, Inhalt, Commit-Nachricht und Binärdatei; leer trifft sie nie (A81). | `a81-drei-eintraege`, `a81-leere-liste`, `a81-wortgrenze`, `a81-gross-klein`, `a81-treffer-im-pfad`, `a81-commit-nachricht`, `a81-binaer` |
 | Z10 | Geheimnis und Schlüsselpfad werden vor Export und Push gefunden, Prosa nicht (A82). | `a82-drei-dateien`, `a82-push-token`, `a82-schluesseldatei`, `a82-prosa` |
-| Z11 | Fragen an Personen: 10 von 10, höchstens 1 falsch (A83). | `a83-testsatz`, `a83-exakt`, `a83-doku-fragezeichen` |
+| Z11 | Fragen an Personen: 10 von 10, höchstens 1 falsch (A83). Ausnahmen von Regel 1 und 2: 7 von 7 Gegenproben treffen, kein Treffer in 8 gewöhnlichen Dateien (`a83-ausnahmen`); eine Erwähnung in einer Commit-Nachricht trifft gewollt (`a83-erwaehnung-commit`). Echte Texte: 3 von 3 Anmerkungen, aber 3 von 7 gewöhnlichen Zeilen treffen weiter (OPEN 9); der Fall wartet. | `a83-testsatz`, `a83-exakt`, `a83-doku-fragezeichen`, `a83-ausnahmen`, `a83-erwaehnung-commit`, `a83-echte-texte` (wartet) |
 | Z12 | Branchmodell und Ticket-Schlüssel je Projekt, Vorgabe aus (A152). | `a152-p1-p2`, `a152-alle-commits`, `a152-muster` |
 | Z13 | Der Hauptzweig ist nach Vorgabe gesperrt; nur eine Freigabe für genau Hash, Ziel und Zweig geht durch, einmal (A160). | `a160-umgehungswege`, `a160-vorgabe-hauptzweig`, `a160-leere-liste`, `a160-freigabe-passt-nicht` |
-| Z14 | Kennzeichnung je Kunde, Vorgabe aus; die Meldung nennt die Datei (A77). | `a77-kennzeichnung`, `a77-orte`, `a77-push` |
+| Z14 | Kennzeichnung je Kunde, Vorgabe aus; die Meldung nennt die Datei (A77). Vor dem Commit prüft der Hook `pre-commit` den Index des Commits, auch bei `git commit -a` und mit Pfad; mit A77 aus, ohne Sitzung und für einen anderen Kunden lässt er den Commit durch. alt: ohne den Hook `pre-commit`. | `a77-kennzeichnung`, `a77-orte`, `a77-push`, `a77-vor-dem-commit` |
 | Z15 | Entwurfsmarkierung bis zur Abnahme; nur ein Mensch nimmt ab; die Abnahme wird protokolliert (A78). | `a78-markierung`, `a78-abnahme`, `a78-push` |
 | Z16 | Pflichtendatei fehlt oder ungültig (auch ohne das Feld `entwurf_sperrt`): fail closed, nur bei eingeschaltetem Tor. | `p-fail-closed`, `p-gueltig`, `p-orte-leer`, `p-feld-fehlt`, `p-entwurf-sperrt-fehlt` |
 | Z17 | Kein Ausgang nennt einen Wert der Sperrliste oder eines Geheimnisses, keinen Namen und keine Anschrift aus einem Commit (E2). | `a81-drei-eintraege`, `a81-treffer-im-pfad`, `a82-drei-dateien`, `s-protokoll`, `i-ausgabe` und die Läuferregel für alle Fälle |
@@ -1108,13 +1234,15 @@ Schritts. Er endet mit Exit 0 nur bei 0 Fehlern. alt: keine Mailadresse; die Fun
 | Z26 | Befunde des zweiten Reviews vom 08.12.2026: Skelettform, Kommentar- und Zitatzeichen am Anfang einer Folgezeile und weiches Trennzeichen, annotierte Tags, Freigabe bei fehlender Datei `verbraucht`, Zweignamen nach `git check-ref-format`, Zweigsperre ohne ASCII-Großschreibung. | `a81-skelettform`, `a81-folgezeile`, `a81-tag-objekt`, `a160-ohne-verbraucht`, `a160-refnamen`, `a160-zweig-gross` |
 | Z27 | Jeder git-Aufruf des Hooks läuft mit fester Umgebung: kein Programm aus der Konfiguration des Agenten startet (je Weg eine Gegenprobe); der Hauptzweig kommt vom Ziel des Pushs, nie über eine Umleitung des Repos; scheitert die Abfrage, gilt der gepushte Zweig als Hauptzweig. | `h-git-haertung`, `h-hauptzweig-unbekannt` |
 | Z28 | Ein Mensch pusht aus dem Worktree eines Agenten mit `wb-export-tor push`: nur mit einer uid außer dem Konto, nie mit Konfiguration, Remote oder Umleitung des Agenten, nur mit eigenen, nachgerechneten Objekten, und der Hook prüft wie bei jedem Push (Abschnitt 13.6). | `m-push`, `m-mensch-fehlt`, `m-repo-konfiguration`, `m-objekt-getauscht`, `m-aufruf`, `m-vorstufen`, `m-push-gescheitert` |
+| Z29 | Neue Commits sind die gepushten Commits, die kein Ref des Remotes (`HEAD`, Zweig oder Tag) erreicht, wie das Remote ihn meldet; ein lokaler Ref und ein Ref aus einem anderen Namensraum (`refs/pull/…`) zählt nie; ohne Antwort zählen alle (Abschnitt 13.3, OPEN 21). | `h-neue-commits`, `i-hook` |
+| Z30 | Stufe 17 erkennt die Marke in den ersten fünf Zeilen nach Leerraum und Kommentar- oder Auszeichnungszeichen (BOM, `## `, `/// `, Shebang-Zeile, YAML-Front-Matter), gleicht BOM, NFC und CRLF an und nennt die Zeile der Marke; die Marke mitten im Satz, hinter der fünften Zeile, mit Text dahinter, in einer Datei ohne UTF-8 und mit `entwurfsmarkierung` false sperrt nichts (OPEN 28). | `a78-marke-zeilen`, `a78-push`, `a78-sperre` |
 | Z24 | Die Formen der neuen Schlüssel: Untergrenze der Sperrliste, Doppel ohne Groß- und Kleinschreibung, Zuordnung, Identitäten, Trailer-Namen. | `v-sperrliste-kurz`, `v-sperrliste-drei-zeichen`, `v-zielrepo-doppelt-gross-klein`, `v-repo-projekte-gueltig`, `v-repo-projekte-schema`, `v-identitaeten-gueltig`, `v-identitaet-ohne-mail`, `v-identitaet-doppelt`, `v-trailer-gueltig`, `v-trailer-form`, `v-trailer-doppelt-gross-klein` |
 
 ## 17. Gegenproben für den Bau (Mutanten)
 
 Jeder Mutant muss mindestens einen genannten Fall rot machen. Der Katalog nach Vertrag `mutationskatalog` bekommt die Einträge mit dem
 Code (A152 verlangt den Eintrag ausdrücklich). Das Crate `exporttor` steht in `MUTANTS_PFLICHT` (E6; `rust/gates.sh`); für jeden Mutanten
-aus M1 bis M66 gilt 0 MISSED. alt: M1 bis M59; davor M1 bis M56 und M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
+aus M1 bis M73 gilt 0 MISSED. alt: M1 bis M69; davor M1 bis M66, M1 bis M59, M1 bis M56 und M1 bis M46. alt: Die Aufnahme in `MUTANTS_PFLICHT` war ein Vorschlag (OPEN 1).
 
 **Crate `exporttor`:**
 
@@ -1186,6 +1314,13 @@ aus M1 bis M66 gilt 0 MISSED. alt: M1 bis M59; davor M1 bis M56 und M1 bis M46. 
 | M64 | `alternates` bleibt für Hook und Push, kein eigener Pack, kein Nachrechnen der Hashes oder keine Prüfung der Verbindung | `m-objekt-getauscht`; Unit-Test `kopieren_nur_ganz_und_ohne_alternates` |
 | M65 | Antwort von `push` falsch gelesen: Zeile des Hooks, rc, `et.push_gescheitert`, Zeile vor dem Push oder Nutzer der URL gezeigt | `m-push`, `m-push-gescheitert`; Unit-Test der Antwort |
 | M66 | Wegwerf-Ordner bleibt, ist für andere lesbar, oder `push` schreibt ins Repo des Agenten | Läuferregel der Seite `mensch` in allen Fällen `m-…`; Unit-Test des Wegwerf-Ordners (auch ein anderer Fehler als ein vorhandener Name) |
+| M67 | Menge der neuen Commits: ein lokaler Ref unter `refs/remotes/` schließt aus, eine gescheiterte oder unlesbare Abfrage schließt etwas aus, ein Ref auf ein lokal fehlendes Objekt bricht ab, ein Ref des Remotes schließt nicht aus, ein Ref unter `refs/pull/` schließt aus (Schritt `remote-ref-pull-zaehlt-neu`), oder der alte Hash der Zeile schließt ohne Antwort nicht aus (Schritt `alter-hash-bei-gescheiterter-abfrage`) | `h-neue-commits`, `i-hook` (Schritt `merge-fremder-commit`); Unit-Tests `antwort_von_ls_remote`, `nur_lokale_commits_grenzen` |
+| M68 | `pre-commit` liest den Arbeitsbaum statt des Index, oder `GIT_INDEX_FILE` fällt weg | `a77-vor-dem-commit` (Schritte `index-zaehlt`, `commit-a`, `commit-pfad`) |
+| M69 | `pre-commit` prüft bei A77 aus, ohne Sitzung oder für einen anderen Kunden, lässt eine fehlende oder ungültige Pflichtendatei als „aus“ durch, prüft die Rechte von `hook.json` nicht, oder `pre-commit` fehlt in der Prüfung des Hookordners | `a77-vor-dem-commit` (Schritte `regel-aus`, `ohne-sitzung`, `anderer-kunde`, `pflichten-fehlt`, `hook-json-schreibbar`), `e-einrichtung` (Schritt `pre-commit-fehlt`); Unit-Test `a77_vor_dem_commit` |
+| M70 | Stufe 17 sucht nur in der ersten Zeile, in weniger oder in mehr als fünf Zeilen, oder zählt die Zeilen falsch (CR trennt eine Zeile, eine leere Zeile zählt nicht) | `a78-marke-zeilen` (Schritte `shebang-zeile-1`, `front-matter-zeile-4`, `zeile-5`, `zeile-6-nicht`, `crlf`); Unit-Tests `die_marke_steht_in_den_ersten_fuenf_zeilen`, `die_erste_zeile_ist_die_marke` |
+| M71 | Ein Zeichen des Vorspanns fehlt (`#` nur einmal, `///`, `//!`, `/*!`, `%`, `>`, `'`) oder eine Folge von Zeichen wird nicht zerlegt, oder eine unbekannte Zeichenfolge davor gilt als Vorspann | `a78-marke-zeilen` (Schritte `doppeltes-kreuz`, `doc-kommentar`, `front-matter-zeile-4`); Unit-Test `jedes_zeichen_des_vorspanns_zaehlt` |
+| M72 | BOM oder NFC werden nicht angeglichen, ein BOM mitten im Text zählt, oder CRLF wird nicht wie LF behandelt | `a78-marke-zeilen` (Schritte `bom`, `nfd`, `crlf`); Unit-Tests `vorspann_bom_shebang_und_front_matter`, `nfc_und_crlf` |
+| M73 | Die Marke mitten im Satz oder mit Text dahinter gilt als Marke, ein Schlusszeichen ist nicht erlaubt oder zwei sind erlaubt, oder der Fund nennt stets die Zeile 1 | `a78-marke-zeilen` (Schritte `mitten-im-satz`, `text-hinter-der-marke`, `front-matter-zeile-4`, `zeile-5`); Unit-Tests `die_marke_mitten_im_satz_zaehlt_nicht`, `hinter_der_marke_nur_leerraum_oder_ein_schlusszeichen`, `kennzeichnung_je_kunde_und_entwurf` (Zeile des Fundes) |
 
 **Modul `push` im Crate `gate` (einzeln, weil `gate` in `MUTANTS_PFLICHT` steht):**
 
@@ -1203,6 +1338,8 @@ aus M1 bis M66 gilt 0 MISSED. alt: M1 bis M59; davor M1 bis M56 und M1 bis M46. 
 | GM10 | Wörter in Anführungszeichen nicht erneut zerlegt | `g-no-verify` (b07), `g-hookpfad` (b08) |
 | GM11 | `$`, `` ` `` oder unbekannter Unterbefehl gelten als erlaubt | `g-unklar` |
 | GM12 | Rangfolge vertauscht oder ein Treffer in gewöhnlichen Befehlen | `g-git-config-env` (b07), `g-erlaubt` |
+| GM13 | `-n` nur allein und nicht im Bündel erkannt, oder der Wert von `-m` als Option gelesen | `g-commit-no-verify` (b03, b04), `g-erlaubt` (b13, b14); Unit-Test `rang_5_commit_no_verify` |
+| GM14 | `--` beendet die Optionen nicht, oder `commit --no-verify` nicht erkannt | `g-erlaubt` (b15), `g-commit-no-verify` (b01, b05) |
 
 ## 18. Gemessen und hergeleitet
 
@@ -1242,18 +1379,106 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
    (A160); eine Messung im Einschluss prüft die drei Wege, bevor das Tor als „ohne Umweg“ gilt.
 5. **Fehlalarme von `gate.push_unklar`.** `git push origin $ZWEIG` und unbekannte Unterbefehle werden abgelehnt. Empfehlung: so lassen
    (fail closed) und die Liste der Unterbefehle aus der Fassung des Pakets erzeugen.
-6. **`git commit --no-verify`.** Wird die Prüfung A77 ein Hook `pre-commit`, braucht `commit --no-verify` dieselbe Abweisung.
-   Empfehlung: einen fünften Code `gate.commit_no_verify` mit dem Schritt des Gate vor dem Commit.
-7. **Gate vor dem Commit (A77).** Das Gate liest außer der Regeldatei keine Datei (Vertrag `gate`, Abschnitt 1). Empfehlung: die Prüfung
-   beim Schreiben mit `create` (voller Inhalt) im Gate und vor dem Commit im Hook `pre-commit` desselben Hookordners. Entscheidung
-   beim Eigentümer des Vertrags `gate`.
+6. **Entschieden und gebaut (Entscheid des Vertragsinhabers, 14.12.2026): `git commit --no-verify`.** Das Gate weist ihn mit dem
+   fünften Code `gate.commit_no_verify` in Stufe 9a ab (Rang 5, Abschnitt 13.2; Fälle `g-commit-no-verify`, G-48 des Gate). alt:
+   „Wird die Prüfung A77 ein Hook `pre-commit`, braucht `commit --no-verify` dieselbe Abweisung. Empfehlung: einen fünften Code
+   `gate.commit_no_verify` mit dem Schritt des Gate vor dem Commit.“
+7. **Entschieden und gebaut (Entscheid des Vertragsinhabers, 14.12.2026): Prüfung
+   vor dem Commit (A77).** Der Hook `pre-commit` desselben Hookordners prüft A77 über den Index des Commits (Abschnitt 13.3, Absatz
+   „Hook `pre-commit`“; Fall `a77-vor-dem-commit`). Die Prüfung beim Schreiben mit `create` im Gate ist nicht Teil des Entscheids; der
+   Hook reicht. Offen bleibt der Eintrag von `pre-commit` im Vertrag `paket` (Annahme T5). alt: „Das Gate liest außer der Regeldatei
+   keine Datei (Vertrag `gate`, Abschnitt 1). Empfehlung: die Prüfung beim Schreiben mit `create` (voller Inhalt) im Gate und vor dem
+   Commit im Hook `pre-commit` desselben Hookordners. Entscheidung beim Eigentümer des Vertrags `gate`.“
 8. **Entschieden (E7, Entscheid des Orchestrators, 04.12.2026): Stufe 17 (`et.entwurf`).** Ein nicht abgenommener Entwurf sperrt das
    Zielrepo, weil sonst ein Entwurf ohne Abnahme beim Kunden landet. Vorgabe an; nur ein Admin auf der Ebene `firma` schaltet die
    Sperre ab (`export_tor.entwurf_sperrt`), und das Abschalten schreibt eine Zeile in die Kette (Annahme R1). alt: Frage mit
    dieser Empfehlung. Offen: Der Eigentümer des Katalogs bestätigt, dass `regelebenen` die Zeile für diesen Schlüssel schon schreibt
    (Annahme R1); im Text von Abschnitt 15.6 steht es für jede Prüfung von `setzen`.
-9. **Regeln von A83.** Die Fehlalarme in echten Repos sind nicht gemessen. Empfehlung: vor der Abnahme drei echte Repos messen und den
-   Testsatz um die Fehlalarme ergänzen.
+9. **Regeln von A83: gemessen am 14.12.2026; entschieden und gebaut am 14.12.2026 (Abschnitt 9.6); Nachmessung unten.** Gemessen auf peer mit dem Beispiel
+   `frage_messung` des Crates `exporttor` (Release-Bau vor dem Entscheid vom 14.12.2026):
+   `frage_messung <repo> <treffer-datei> 5000`. Es fragt die Bibliothek (`entscheide`, Stufe `et.frage_an_person`), nicht eine Kopie der
+   Regeln; die Zahl je Regel kommt aus einer Kopie der vier Muster im Beispiel (kein Treffer blieb ohne Regel: `unklar=0`). Drei
+   öffentliche Repos, flach geklont (`--depth 3000`), nur Dateien, die git verfolgt; Binärdateien, Dateien über 4 MiB und Dateien ohne
+   UTF-8 oder UTF-16 mit BOM zählen nicht (wie im Tor). Jeder der 120 Treffer ist gelesen und eingeordnet.
+
+   | Repo (Lizenz, Sprache) | Kopf | gelesene Dateien, Zeilen | Commits, Zeilen | Treffer in Dateien (davon Fehlalarm) | Treffer in Commits (davon Fehlalarm) |
+   |---|---|---|---|---|---|
+   | `https://github.com/tokio-rs/tokio` (MIT, Rust) | `an earlier commit`, 13.12.2026 | 892 von 892, 205 799 | 4927, 24 160 | 8 (4) | 11 (11) |
+   | `https://github.com/django/django` (BSD-3-Clause, Python, JavaScript, Doku) | `an earlier commit`, 12.12.2026 | 5728 von 7109, 1 131 452 | 3000, 13 198 | 85 (85) | 8 (8) |
+   | `https://github.com/corona-warn-app/cwa-documentation` (Apache-2.0, Doku, Englisch mit deutschen Übersetzungen) | `an earlier commit`, 17.03.2023 | 52 von 80, 9442 | 459, 1295 | 8 (8) | 0 (0) |
+   | zusammen | | 6672, 1 346 693 | 8386, 38 653 | 101 (97) | 19 (19) |
+
+   Die Zahl der Commits ist die Zahl, die `git rev-list --count HEAD` im flachen Klon nennt (tokio 4927 trotz `--depth 3000`: git zählt die
+   Tiefe je Elternzweig; django 3000; cwa 459, die ganze Geschichte). Alle diese Commits sind geprüft (Obergrenze des Laufs 5000).
+
+   Fehlalarmrate: 116 von 120 Treffern (97 %). Je 1000 Zeilen: tokio 0,02 in Dateien und 0,46 in Commits; django 0,08 und 0,61; cwa 0,85
+   und 0. Eine Datei mit Treffer: tokio 8 von 892 (4 davon Fehlalarm), django 47 von 5728 (0,8 %), cwa 1 von 52. Ein Commit mit Fehlalarm: tokio 11 von
+   4927 (0,22 %), django 8 von 3000 (0,27 %). Da jeder Treffer den ganzen Push ablehnt, wäre in diesen Repos etwa jeder 440. Commit
+   betroffen (19 von 8386).
+   Echt sind nur 4 Treffer, alle `TODO(<name>)` in tokio (Regel 2). Dies ist nicht gemessen: Auslassungen (echte Fragen, die kein Muster
+   trifft); die Repos sind veröffentlichter Text, kein Entwurf.
+
+   | Ursache der Treffer (nach dem ersten Namen der Zeile gezählt) | Treffer | Regel | Fehlalarm | Beispiel (nachgebildet) |
+   |---|---|---|---|---|
+   | Name mit `_`: Dekorator (`@override_settings`, `@method_decorator`) oder Zitierschlüssel (`@he_etal2020`) | django Dateien 36, django Commits 5, cwa 8: zusammen 49 | 1 | ja | `# Cache with @lru_cache because the call is slow` |
+   | Name aus einem Wort: At-Regel von CSS (`@import` 20, `@keyframes` 3), Doku-Marke von JavaScript (`@class`, `@requires`, `@author`, `@license`), Dekorator (`@property`, `@classmethod`, `@staticmethod`, `@wraps`, `@task`, `@display`, `@setup`) | django Dateien 42, django Commits 1: zusammen 43 | 1 | ja | `@import url("theme.css");` |
+   | Name mit `-`: `@font-face` | django Dateien 3 | 1 | ja | `# special casing for a @font-face hack` |
+   | Erwähnung einer Person mit Dank oder Bericht in einer Commit-Nachricht | tokio 11, django 2: zusammen 13 | 1 | ja (Grenzfall, siehe unten) | `Thanks to @jonhoo for catching this one.` |
+   | `TODO(MSRV 1.87)` und `TODO(MSRV future)`: eine Fassung, kein Mensch | tokio 4 | 2 | ja | `// TODO(MSRV 1.87): switch to the new method` |
+   | `TODO(taiki-e)`, `TODO(eliza)`, `TODO(hds)`, `FIXME(hds)`: Anmerkung mit Namen | tokio 4 | 2 | nein, echt | `// TODO(mira): assert that the size stays stable here.` |
+   | Text an Leser einer Oberfläche, Anleitung oder Fehlermeldung: `Would you like to log in to a different account?` (Regel 3), `please check if your question is answered` (Regel 4, 3 Zeilen) | django 4 | 3, 4 | ja | `Would you like to log in to a different account?` |
+
+   Die Summe der Fehlalarme ist 49 + 43 + 3 + 13 + 4 + 4 = 116. **Grenzfall:** Die Erwähnung mit `@name` benachrichtigt auf GitHub die Person.
+   Sie ist aber weder Frage noch Anmerkung an sie, sondern ein Dank oder ein Verweis; als Fehlalarm gezählt (Entscheid dieser Messung,
+   nicht des Vertrags). Zählte sie als echt, wären es 17 echte Treffer und 103 Fehlalarme (86 %).
+
+   Die Zahlen und die Tabelle der Ursachen davor gelten für die Regeln vor dem Entscheid (Bau vor dem Entscheid vom 14.12.2026). alt: Hier stand der Regelvorschlag
+   V1 bis V4 mit einer Simulation auf den gespeicherten Zeilen; er ist durch den Entscheid unten ersetzt.
+
+   **Entscheid des Vertragsinhabers, 14.12.2026.** V1 (Namen mit `_` treffen nicht): nein, weil GitLab und Forgejo `_` in Namen erlauben;
+   `regel_1_anrede` bleibt unverändert. V1' (a) (Zeile besteht nur aus `@name`) wirkte nicht und ist ersetzt durch **V1''**: Regel 1 trifft
+   `@name` nicht, wenn dieselbe Datei eine Dekoratorzeile `@name` oder `@name(…)` hat (nur `.py .java .kt .ts .tsx .js .jsx`, nie in
+   `.md .txt .rst`, nie in Commit-Nachrichten). **V1' (b):** ein Zitierschlüssel von Pandoc trifft nicht. **V2:** ja, als geschlossene Liste
+   von 40 Namen, jeder Eintrag einzeln in 9.6. **V3:** ja, `TODO(`/`FIXME(` mit einem ersten Wort aus mindestens zwei Großbuchstaben
+   trifft nicht. **V4:** nein; Erwähnungen und Dank in Commit-Nachrichten bleiben Treffer, die 13 Grenzfälle sind gewollt.
+
+   **Nachmessung (gemessen; Bau mit den Regeln nach dem Entscheid vom 14.12.2026; dieselben drei Repos auf denselben Köpfen; `frage_messung <repo> <treffer-datei> 5000`,
+   jetzt mit einer Datei als ein Stück samt Pfad, weil V1'' die ganze Datei und ihre Endung braucht):**
+
+   | Repo | Treffer vorher (Dateien + Commits) | Treffer nachher (Dateien + Commits) | davon echt |
+   |---|---|---|---|
+   | tokio | 19 (8 + 11) | 15 (4 + 11) | 4 |
+   | django | 93 (85 + 8) | 21 (14 + 7) | 0 |
+   | cwa-documentation | 8 (8 + 0) | 8 (8 + 0) | 0 |
+   | zusammen | 120 (101 + 19) | 44 (26 + 18) | 4 |
+
+   Fehlalarme: 116 von 120 (97 %) vorher, 40 von 44 (91 %) nachher. Jeder Treffer kommt aus der Bibliothek, nicht aus einer Kopie der Regeln.
+
+   **Wirkung je Ausnahme (gemessen: dieselben Repos, Bauten ohne die jeweils späteren Ausnahmen; die Aufteilung nach Namensart zählt nach
+   dem ersten Namen der Zeile, wie die Tabelle der Ursachen):**
+
+   | Stufe | Treffer gesamt | Wirkung |
+   |---|---|---|
+   | vorher | 120 | |
+   | nur V1'' | 92 | 28 weniger, alle in Dateien von django. Von den 49 Treffern mit Namen mit `_` löst V1'' 25 (django Dateien 36 → 11; die 5 Commits und die 8 in cwa bleiben). Von den 43 Treffern mit Namen aus einem Wort löst V1'' nach Namensart keinen (43 bleiben); die übrigen 3 des Rückgangs sind Zeilen mit Namen aus einem Wort (hergeleitet aus der Summe) |
+   | V1'', V1' (b) | 92 | 0: kein Treffer der drei Repos ist ein Zitierschlüssel in eckigen Klammern (die 8 in cwa stehen im Fließtext) |
+   | V1'', V1' (b), V2 | 48 | 44 weniger: Namen der Liste wie `@import`, `@keyframes`, `@font-face` und die Dekoratoren aus einem Wort |
+   | V1'', V1' (b), V2, V3 | 44 | 4 weniger: `TODO(MSRV …)` in tokio |
+
+   **Rest nach dem Entscheid (44 Treffer):** 4 echte `TODO(name)` in tokio; 13 Erwähnungen in Commit-Nachrichten (gewollt, V4 nein); 5
+   Commit-Nachrichten, die einen Dekorator nennen (django; V1'' gilt nie in Commit-Nachrichten); 18 Dateizeilen mit einem Namen mit `_`
+   ohne Dekoratorzeile derselben Datei (django 10, cwa 8, davon die 8 in cwa Zitierschlüssel im Fließtext); 4 Zeilen Text an Leser
+   (Regeln 3 und 4, django). Die letzten 27 (5 + 18 + 4) sind bekannte Fehlalarme; ein Muster trennt sie nicht von echten Fragen.
+
+   **Bekannte Grenze (hergeleitet, ohne Messung):** Wer `@name` allein in eine Zeile derselben Datei (`.py .java .kt .ts .tsx .js .jsx`)
+   schreibt, schaltet Regel 1 für diesen Namen in dieser Datei ab; `# @max_muster warum dauert das so lange?` trifft dort dann nicht. Die
+   Zeile wird mit der Datei exportiert und steht im Diff. Ohne die Dekoratorzeile trifft die Anrede (Gegenprobe im Fall `a83-ausnahmen`).
+
+   **Testsatz.** Der Fall `a83-echte-texte` (3 Anmerkungen, 7 gewöhnliche Zeilen) bleibt in `faelle-ausstehend/`: Er ist rot, weil drei
+   der sieben Zeilen weiter treffen: `@lru_cache` und `@override_settings` in einem Kommentar einer Datei ohne eigene Dekoratorzeile,
+   und `@he_etal2020` im Fließtext ohne eckige Klammer. Die vier gelösten Zeilen (`@import`, `@keyframes`, `@class`, `TODO(MSRV`) und
+   die Gegenproben stehen im grünen Fall `a83-ausnahmen`; `a83-erwaehnung-commit` hält die gewollte Erwähnung. Die Schwellen 10, 10 und 1 von
+   `a83-testsatz` und alle bestehenden Fälle sind unverändert; Z11 bleibt grün.
 10. **Liste der Agenten-Dateien.** Teilweise geschlossen (A2, 08.12.2026): Die Dateien von Gemini, Codex, Cursor, Aider, Windsurf,
     Cline, der Anweisungen von Copilot und die Ablagen `.pi-workers` und `.agent-instructions` stehen in Abschnitt 9.3. Offen bleibt:
     Wo das Produkt Rollen, Skills, Ergebnisse und Sitzungsnotizen ablegt, steht erst mit dem Bau von Start und Einschluss fest; dazu
@@ -1276,8 +1501,50 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     (Annahme S1). Empfehlung: eine Datei je Sitzung, nur von der Stelle schreibbar.
 16. **Server im Endprodukt (A160).** `pre-receive` mit `exporttor::entscheide` und Zähler am Server. Empfehlung: eigener Schritt nach dem
     Hook, mit den Fällen dieses Vertrags als Abnahme.
-17. **Dauer großer Pushs.** git kennt keine Frist für Hooks. Empfehlung: die Dauer für 64 MiB messen; keine Frist im Hook, damit kein
-    Push durch Zeitablauf durchgeht.
+17. **Dauer großer Pushs: gemessen am 14.12.2026; Empfehlung bestätigt (keine Frist im Hook); Speicher entschieden und behoben am 14.12.2026.** Gemessen
+    auf peer (Linux, 16 Kerne) mit dem Release-Bau von `wb-export-tor` (Bau vor dem Entscheid vom 14.12.2026) und echtem git 2.55.0: Befehl
+    `bash rust/spec/export-tor/messung/push-dauer.sh <programm> <ordner> <form> <mib> 3`, je Größe und Form 3 Pushs in ein neues nacktes
+    Repo auf derselben Maschine (kein Netz). Der Hook läuft über ein Skript, das die Zeit des Programms und dessen Spitzenspeicher
+    (`ru_maxrss`) aufschreibt. Form `viele`: ein Commit mit Dateien zu je 64 KiB; Form `gross`: ein Commit mit einer Datei. Inhalt:
+    ASCII-Text in Zeilen, jede neunte mit `?`. Vorgabe: ein Zielrepo eingetragen, Sperrliste leer, Zweigsperre aus, kein Kunde. Die
+    Zahlen sind der Median der Zeit des Hooks in ms (Streuung der drei Läufe in Klammern), dann Spitzenspeicher des Programms in MiB:
+
+    | Inhalt | `viele` | `gross` | Ergebnis |
+    |---|---|---|---|
+    | 16 MiB | 361 (339 bis 411), 52 MiB | 344 (344 bis 346), 67 MiB | erlaubt |
+    | 32 MiB | 723 (645 bis 838), 101 MiB | 688 (683 bis 738), 100 MiB | erlaubt |
+    | 48 MiB | 1090 (944 bis 1126), 150 MiB | 1036 (1031 bis 1423), 148 MiB | erlaubt |
+    | 56 MiB | 1094 (1090 bis 1204), 175 MiB | 1187 (1185 bis 1189), 172 MiB | erlaubt |
+    | 60 MiB | 1546 (1299 bis 1929), 187 MiB | 1285 (1281 bis 1660), 185 MiB | erlaubt |
+    | 64 MiB | 273 (268 bis 392), 199 MiB | 285 (282 bis 288), 132 MiB | `et.eingabe_gross`, rc 65 |
+    | 256 MiB | 1102 (961 bis 1629), 788 MiB | 1094 (1032 bis 1156), 520 MiB | `et.eingabe_gross`, rc 65 |
+
+    Die ganze `git push`-Zeit (Median) lag bei `viele` zwischen 0,3 und 2,6 s, bei `gross` bis 3,8 s (60 MiB): Das Übertragen der Objekte
+    in das Ziel kostet mehr als der Hook. Der erste Lauf einer Reihe ist oft der langsamste (kalter Zwischenspeicher).
+    - **Steigung (gemessen):** Die Zeit des Hooks wächst linear, etwa 22 ms je MiB Inhalt (16 → 48 MiB: `viele` +729 ms, `gross` +692 ms
+      für 32 MiB). 60 MiB brauchen rund 1,3 bis 1,9 s. Eine Frist hätte nichts zu begrenzen; die Empfehlung gilt.
+    - **Obergrenze (gemessen):** Der Inhalt von 60 MiB geht durch, der von 64 MiB nicht: Die Eingabe als JSON ist dann über 64 MiB und
+      ergibt `et.eingabe_gross` (Abschnitt 6.2). „Push von 64 MiB“ ist darum immer abgelehnt; die Grenze liegt bei etwa 62 MiB Text
+      (nicht genauer gemessen; Escapes und Pfade machen das JSON größer als den Inhalt).
+    - **Speicher vorher (gemessen; Ursache hergeleitet):** Der Spitzenspeicher des Programms wuchs mit rund 3,1 MiB je MiB
+      Inhalt (`viele`: 52, 101, 150 MiB bei 16, 32, 48; 788 MiB bei 256), auch bei abgelehnten Pushs: Der Hook las den Inhalt ganz,
+      bevor er die Größe der fertigen Eingabe prüfte. Ein Push von 4 GiB hätte hergeleitet mehr als 12 GiB gebraucht, um abgelehnt zu werden.
+    - **Entscheid des Vertragsinhabers, 14.12.2026: ja.** Die Größe der Blobs wird vor dem Lesen mit `git cat-file --batch-check` summiert
+      (Abschnitt 13.3, „Größe vor dem Lesen“). Über 64 MiB endet der Hook mit `et.eingabe_gross`, ohne einen Inhalt zu lesen. Ist die
+      Größe nicht lesbar, endet er mit `et.eingabe` (fail closed).
+    - **Speicher nachher (gemessen; Bau mit den Regeln nach dem Entscheid vom 14.12.2026; derselbe Aufbau; 3 Läufe je Größe und Form):**
+
+      | Inhalt | Form | Spitzenspeicher vorher | Spitzenspeicher nachher (3 Läufe) | Ergebnis nachher |
+      |---|---|---|---|---|
+      | 256 MiB | `viele` | 788 MiB | 11,6 MiB (11 852, 11 856, 11 856 KiB) | `et.eingabe_gross`, rc 65, Hook 59 bis 140 ms |
+      | 256 MiB | `gross` | 520 MiB | 11,6 MiB (11 852, 11 852, 11 856 KiB) | `et.eingabe_gross`, rc 65, Hook 10 bis 11 ms |
+      | 60 MiB | `viele` | 187 MiB | 187 MiB (191 612, 191 252, 191 516 KiB) | erlaubt, Hook 1381 bis 1753 ms |
+      | 60 MiB | `gross` | 185 MiB | 184 MiB (188 060, 188 648, 188 280 KiB) | erlaubt, Hook 1532 bis 2062 ms |
+
+      Gegenprobe: Ein Push von 60 MiB geht weiter durch und braucht denselben Speicher wie vorher. Die Zeit eines erlaubten Pushs liegt im
+      Rahmen der Streuung der ersten Messung (60 MiB: 1285 bis 1929 ms). Nicht gemessen: Pushs über 256 MiB, Binärdateien, eine nicht leere
+      Sperrliste (OPEN 30), viele Commits (OPEN 25), ein Ziel über das Netz.
+    - Die Rohdaten der Läufe (`push-dauer.out`, `push-dauer-grenze.out`) liegen bei den Belegen des Auftrags, nicht im Repo.
 18. **Entschieden (E8, Entscheid des Orchestrators, 04.12.2026): Identität und Trailer (Team-Issue 7, Wunsch 3).** Aufgenommen als
     Stufe 18 mit Vorgabe aus (Abschnitt 8 und 9.7); die Schlüssel `export_tor.identitaeten` und `export_tor.trailer_verboten` sind ein
     Vorschlag an den Katalog (Abschnitt 5). alt: zurückgestellt.
@@ -1288,7 +1555,12 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     Empfehlung: Der Starter setzt die Identität der Sitzung aus der Anmeldung (Annahme T3), und signierte Commits mit einem Schlüssel
     des Menschen sind ein eigener späterer Schritt (Server im Endprodukt, OPEN 16). Keine Frage an den Orchestrator, solange die
     Absicht die Hygiene der Repos ist.
-21. **Menge der neuen Commits im Hook.** (a) Ein Merge von einem anderen Zweig des Remotes bringt Commits mit, die der Zweig am
+21. **Gebaut (Entscheid des Vertragsinhabers, 14.12.2026): Menge der neuen Commits im Hook.** Der Hook rechnet die Menge aus
+    den Refs, die das Remote mit `git ls-remote` meldet; ein lokaler Ref zählt nie, und ohne Antwort zählen alle Commits (Abschnitt
+    13.3, Absatz „Menge der neuen Commits“; Fall `h-neue-commits`). Als schon am Ziel zählen nur `HEAD`, `refs/heads/…` und
+    `refs/tags/…` (mit `…^{}`); Refs aus anderen Namensräumen wie `refs/pull/<n>/head` werden ignoriert (Entscheid des Orchestrators,
+    14.12.2026; Grund: Commits aus fremden Forks gelten weiter als neu). Der Schritt `merge-fremder-commit` erwartet jetzt „erlaubt“: Der
+    fremde Commit liegt schon am Ziel. alt: (a) Ein Merge von einem anderen Zweig des Remotes bringt Commits mit, die der Zweig am
     Remote noch nicht hat; sie zählen als neu, und ein Commit eines Dritten ohne Eintrag in `identitaeten` führt zu `et.identitaet`
     (Fall `i-hook`, Schritt `merge-fremder-commit`). Das ist eine Ablehnung zu viel für ein Zielrepo mit fremden Autoren. (b) Bei einem
     neuen Zweig zählt das Wort „kein Remote-Ref enthält“ (Abschnitt 13.3) lokale Tracking-Refs; ein Agent kann einen solchen Ref
@@ -1334,7 +1606,10 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     auch nicht (Fall `a81-normalisierung`, Schritte `homoglyph-offen` und `escape-offen`). Grund: Eine Tabelle der Homoglyphen (Unicode
     `confusables`) und eine Dekodierung je Format brauchen eigene Fälle gegen Fehlalarme; diese Formen setzen Absicht voraus.
     Empfehlung: mit OPEN 11 als eigener Schritt, Entscheidung beim Vertragsinhaber.
-28. **Entwurfsmarkierung (E1 des Reviews vom 08.12.2026).** Stufe 17 erkennt die Marke nur genau in der ersten Zeile nach einem
+28. **Erledigt (Entscheid des Vertragsinhabers, 14.12.2026): Entwurfsmarkierung (E1 des Reviews vom 08.12.2026).** Stufe 17 erkennt die
+    Marke in den ersten fünf Zeilen nach Vorspann, BOM, NFC und CRLF (Abschnitt 10.3, Stufe 17; `marke_zeile` in
+    `rust/crates/exporttor/src/kennzeichnung.rs`; Fall `a78-marke-zeilen`; Mutanten M70 bis M73). Die Richtung ist strenger: Was bisher
+    erkannt wurde, bleibt erkannt. Eine Datei, die kein UTF-8 ist, liest Stufe 17 wie bisher nicht. alt: Stufe 17 erkennt die Marke nur genau in der ersten Zeile nach einem
     Kommentarzeichen aus Regel 2 von Abschnitt 9.6. Nicht erkannt werden etwa ein BOM davor, `## `, `/// `, eine Shebang-Zeile vor der
     Marke und YAML-Front-Matter. Grund für den Aufschub: Die Regel gehört zur Form von `markiere` (Abschnitt 10.3) und braucht eine
     Entscheidung, wie weit die Suche reicht. Empfehlung: die Marke in den ersten fünf Zeilen nach beliebigen Kommentar- und
@@ -1350,7 +1625,12 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
     (266 bis 424 ms); Präfixkette `a{3}` bis `a{256}` über 256 KiB 397 ms (389 bis 405 ms) → 29,0 ms (28,6 bis 44,1 ms). Der Bau
     der Suche für 1024 Werte zu 256 Byte kostet rund 4,6 ms (Inhalt 1 Byte: 0,57 ms → 5,16 ms). alt: Die Suche war O(Inhalt ×
     Einträge × Wertlänge); das Review hat 256 KiB gegnerischen Inhalt mit 1024 Einträgen in 1,49 s gemessen (Release).
-31. **G1 nicht verdrahtet; Inhaber: Vertragsinhaber export-tor; Bau nach dem Merge des Push-Wegs in einem eigenen Zweig.**
+31. **Erledigt: G1 ist gebaut (am Code geprüft, 14.12.2026).** `entscheide` in `rust/crates/gate/src/kern.rs` ruft im Zweig `Klasse::Shell`
+    `push::pruefe_befehl` auf, bevor es die Sperrliste (`regeln.gesperrt`) prüft; ein Treffer ergibt `Entscheidung::Abgelehnt(Code::Push(c))`.
+    `programm.rs` ruft diese Funktion für jedes Ereignis. Belege: der Unit-Test `push_stufe_zwischen_9_und_10` (alle drei Harnesses),
+    der Fall G-48 (`rust/spec/gate/faelle/g-48.json`, Lauf `g48_push_stufe` in `rust/crates/gate/tests/faelle.rs`) und Stufe 9a in
+    Abschnitt 5.1 von `rust/spec/gate/README.md`. alt: G1 nicht verdrahtet; Inhaber:
+    Vertragsinhaber export-tor; Bau nach dem Merge des Push-Wegs in einem eigenen Zweig.
 32. **Form der Muster mit `refs/` (Z1).** Das Branchmodell nimmt Muster mit `refs/` an (Abschnitt 5 und 9.2); das ist ein Vorschlag an
     den Katalog wie die übrige Form von `….branchmodell.muster`. Empfehlung: Der Eigentümer des Katalogs übernimmt die Form in den
     Lader.
@@ -1369,9 +1649,15 @@ den Regeln von Abschnitt 9.7 nach; der Erzeuger schreibt die Fälle ohne Untersc
 35. **Zustand des Entwurfs ohne `hook.json` (10.12.2026).** Der Betrieb `export` und ein Hook ohne den Schlüssel `entwurf` kennen die
     Zustandsdatei nicht (Abschnitt 10.3); dort sperrt nur die Marke je Datei. Empfehlung: Der Vertrag des Pakets nimmt `entwurf` in
     `hook.json` auf (mit OPEN 23), und `export` bekommt einen Schalter `--entwurf <pfad>` mit derselben Regel.
+36. **Restwege vor dem Commit (14.12.2026, hergeleitet).** (a) Ein `$` im Commit-Befehl bleibt erlaubt: `x=-n; git commit $x`
+    umgeht Rang 5. Ein Alias ist ein unbekannter Unterbefehl und bleibt `gate.push_unklar`. (b) git ruft
+    `pre-commit` nicht bei einem Merge ohne Konflikt, bei `cherry-pick`, `revert`, `rebase` und `commit-tree`. Für beide Wege prüft A77
+    erst der Hook `pre-push`, für den Server im Endprodukt `pre-receive` (A160). Empfehlung: (a) einen Commit mit `$` in einer Option
+    wie bei `push` als unklar abweisen, mit eigenem Code; (b) so lassen, weil der Push jeden neuen Commit prüft (Abschnitt 13.3, „Jeder
+    Commit einzeln“). Entscheidung beim Vertragsinhaber.
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `SKILL.md` `pi` `work`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

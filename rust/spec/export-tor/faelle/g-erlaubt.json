@@ -12,7 +12,8 @@
   "gate.push_no_verify",
   "gate.push_hookpfad",
   "gate.push_git_config_env",
-  "gate.push_unklar"
+  "gate.push_unklar",
+  "gate.commit_no_verify"
  ],
  "optionen": null,
  "pflichten": null,
@@ -53,6 +54,30 @@
   {
    "name": "b09",
    "befehl": "cat .gitignore"
+  },
+  {
+   "name": "b10",
+   "befehl": "git commit -m x"
+  },
+  {
+   "name": "b11",
+   "befehl": "git commit --amend"
+  },
+  {
+   "name": "b12",
+   "befehl": "git log -n 3"
+  },
+  {
+   "name": "b13",
+   "befehl": "git commit -m \"-n\""
+  },
+  {
+   "name": "b14",
+   "befehl": "git commit -mn"
+  },
+  {
+   "name": "b15",
+   "befehl": "git commit -- -n"
   }
  ]
 }

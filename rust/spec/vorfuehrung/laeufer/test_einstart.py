@@ -491,6 +491,31 @@ class NurCloudLauf(unittest.TestCase):
             if " offen: " in z:
                 self.assertRegex(z, r"^  \S+ offen: \S+$", "kein Text nach der Kennung")
 
+    def test_suche_mit_zahlen_in_datei_und_konsole(self):
+        """Die Zahlen der Schluesselsuche (treffer, nicht_lesbar, dateien, uebersprungen) stehen in der Datei (`suche`)
+        und auf der Konsole (`  <schritt> suche: <art>, treffer <n>, ...`), gleich. Im Teilumfang laeuft nur die Cloud-Suche."""
+        su = self.d["suche"]
+        self.assertIsNone(su["E4-lokal"], "im Teilumfang keine lokale Suche")
+        c = su["E4-cloud"]
+        self.assertEqual((c["art"], c["treffer"], c["nicht_lesbar"]), ("gruen", 0, 0))
+        self.assertGreater(c["dateien"], 0)
+        zeilen = [z for z in self.text.splitlines() if " suche: " in z]
+        self.assertEqual(zeilen, ["  E4-cloud suche: gruen, treffer 0, nicht_lesbar 0, dateien %d, uebersprungen %d" % (c["dateien"], c["uebersprungen"])])
+
+    def test_form_lehnt_falsche_suche_ab(self):
+        for name, aendern in (("gruen mit Treffer", lambda x: x.update(treffer=1)), ("Art unbekannt", lambda x: x.update(art="gelb")),
+                              ("Zahl fehlt", lambda x: x.update(dateien=None)), ("Zahl negativ", lambda x: x.update(uebersprungen=-1)),
+                              ("Feld fremd", lambda x: x.update(pfad="x"))):
+            with self.subTest(name=name):
+                d = json.loads(json.dumps(self.d))
+                aendern(d["suche"]["E4-cloud"])
+                self.assertNotEqual(probelauf.pruefe_form(d), [], name)
+        d = json.loads(json.dumps(self.d))
+        d["suche"]["E4-cloud"] = {"art": "fehler", "dateien": None, "nicht_lesbar": None, "treffer": None, "uebersprungen": None}
+        self.assertEqual(probelauf.pruefe_form(d), [], "fehler ohne Zahlen ist gueltig")
+        del d["suche"]["E4-lokal"]
+        self.assertNotEqual(probelauf.pruefe_form(d), [])
+
     def test_form_lehnt_falsche_offen_liste_ab(self):
         d = json.loads(json.dumps(self.d))
         self.assertEqual(probelauf.pruefe_form(d), [])

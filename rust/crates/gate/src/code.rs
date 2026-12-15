@@ -11,7 +11,8 @@ pub enum Code {
     PfadAusserhalb,
     /// `gate.befehl_gesperrt`: a shell command starts with an entry of the deny list.
     BefehlGesperrt,
-    /// `gate.push_…`: the push stage between stages 9 and 10 found a way around the hooks of git (section 5.1, stage 9a).
+    /// `gate.push_…` and `gate.commit_no_verify`: the push stage between stages 9 and 10 found a way around the hooks of git
+    /// (section 5.1, stage 9a).
     Push(crate::push::Code),
     /// `gate.frist`: no decision within 2000 ms.
     Frist,
@@ -152,6 +153,13 @@ mod tests {
                 Code::Push(P::Unklar),
                 "gate.push_unklar",
                 "Push nicht sicher lesbar",
+                0,
+                1,
+            ),
+            (
+                Code::Push(P::CommitNoVerify),
+                "gate.commit_no_verify",
+                "Commit ohne Hooks",
                 0,
                 1,
             ),

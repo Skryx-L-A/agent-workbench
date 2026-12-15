@@ -8,6 +8,9 @@
 > endet fail closed. Die Vermerke stehen in Abschnitt 16. Alle Fälle tragen weiter `gebaut: false` (Zusatz zu W3).
 >
 > **Nachschnitt (Linux und macOS), 10.12.2026.** R1 (Abbruch), OPEN 12, 19, 25 und 26; die Vermerke stehen in Abschnitt 17.
+>
+> **Konto des Orchestrators (Linux), 14.12.2026.** Der Prüfbefehl prüft die Pflichten 1 bis 3 aus 6.1 (9.4, OPEN 11); die
+> Vermerke stehen in Abschnitt 18. Die Härtung nach dem Review des Baus (OPEN 29 bis 31) steht ebenfalls dort.
 
 ## Herkunft
 
@@ -388,13 +391,21 @@ ungültig (Fall `bestaetigen-feld-aufrufer`). Daraus folgt:
 - Eine andere Sitzung der Person ist A1 und gilt nicht als Orchestrator.
 - Ein Prozess des Orchestrator-Kontos im Einschluss gilt nicht (`anker.peer`).
 
-Pflichten für das Konto (Regel, vom Prüfbefehl nicht geprüft; OPEN 11):
-1. Nicht in `admin`, `sudo`, `wheel` oder Administratoren.
-2. Kein Schlüssel und kein Kennwort des Kontos liegt in einem Ordner, den die Person liest.
-3. Die Person hat kein Schreibrecht auf Sitzungen, Sockets, tmux-Server oder Eingaben des Kontos.
+Pflichten für das Konto (OPEN 11). Die Pflichten 1 bis 3 prüft der Prüfbefehl unter Linux (9.4, Entscheid des
+Vertragsinhabers vom 14.12.2026). Unter macOS und Windows meldet er für sie `anker.konto_nicht_gebaut`, nie Grün. Die Pflichten
+4 bis 6 bleiben Regel; kein Programm prüft sie.
+1. Nicht in `admin`, `sudo`, `wheel` oder Administratoren. Vom Prüfbefehl geprüft unter Linux (`anker.konto_admin`).
+2. Kein Schlüssel und kein Kennwort des Kontos liegt in einem Ordner, den die Person liest. Vom Prüfbefehl geprüft unter
+   Linux für das Heim des Kontos (`anker.konto_lesbar`).
+3. Die Person hat kein Schreibrecht auf Sitzungen, Sockets, tmux-Server oder Eingaben des Kontos. Vom Prüfbefehl geprüft
+   unter Linux für den Laufordner des Kontos und den Eingang (`anker.konto_schreibbar`); tmux nur, wenn sein Server im
+   Laufordner liegt (9.4).
 4. Der Orchestrator startet Worker nur über den Kern-Dienst, nie unter seinem eigenen Konto.
 5. Der Orchestrator führt kein Programm aus einem Worktree unter seinem Konto aus. Gesamtläufe laufen beim Bau-Dienst.
 6. Alle Sitzungen unter diesem Konto gelten gleich. Wer mehrere Orchestratoren betreibt, betreibt sie bewusst unter einem Konto.
+
+Vorher stand hier: „Pflichten für das Konto (Regel, vom Prüfbefehl nicht geprüft; OPEN 11):“, und die Pflichten 1 bis 3
+standen ohne Vermerk zum Prüfbefehl.
 
 ### 6.2 Berechtigung eines Vorgangs
 
@@ -754,8 +765,13 @@ Hook. Seine Gegenseite ist derselbe Dienst; er hat keinen eigenen Schlüssel.
 
 ### 9.4 Prüfbefehl `werkbank-anker pruefen`
 
-Prüft Programm des Hooks, Regeldatei und Eintrag nach R-ROOT und den Befehl im Eintrag, dazu das Programm des Harness.
-Ausgabe: je Befund ein Code, sortiert. Exit 0 ohne Befund, 1 mit Befund, 64 bei falschem Aufruf.
+Prüft Programm des Hooks, Regeldatei und Eintrag nach R-ROOT und den Befehl im Eintrag, dazu das Programm des Harness und
+unter Linux die Pflichten 1 bis 3 des Orchestrator-Kontos (unten, „Pflichten des Orchestrator-Kontos“).
+Ausgabe: je Befund ein Code, sortiert. Exit 0 ohne Befund, 1 mit Befund, 64 bei falschem Aufruf. Das gilt auch für einen Code
+des Ankerstamms: Der Prüfbefehl endet mit 1, nicht mit dem Exit 78 des Starts.
+
+Vorher stand hier: „Prüft Programm des Hooks, Regeldatei und Eintrag nach R-ROOT und den Befehl im Eintrag, dazu das Programm
+des Harness.“
 
 Der Befehl im Eintrag ist gebunden, wenn (Befunde M3 und NEU-2, je System; Leerzeichen trennen Programm und Argumente,
 doppelte oder schließende Leerzeichen sind ungültig):
@@ -786,6 +802,78 @@ Vorher stand hier: „den Pfad im Eintrag (absolut)“; als absolut galt `/…`,
 |---|---|
 | Programm, Regeldatei oder Eintrag des Hooks nicht root-eigen, oder Befehl nicht gebunden (ohne absoluten Pfad, außerhalb des Kernordners, über einen Starter) | `anker.hook_ungebunden` |
 | Programm des Harness nicht root-eigen | `anker.harness_ungebunden` |
+| Ankerstamm nicht nach R-ROOT oder ungültig; das Konto des Orchestrators ist dann unbekannt und wird nicht geprüft | `anker.stamm_rechte`, `anker.stamm_ungueltig` |
+| Pflicht 1: Orchestrator-Konto in einer Admin-Gruppe, oder seine Gruppen nicht gemessen | `anker.konto_admin` |
+| Pflicht 2: Heim des Orchestrator-Kontos nicht nach R-KONTO | `anker.konto_lesbar` |
+| Pflicht 3: Laufordner nicht nach R-KONTO, oder Eingang für ein anderes Konto schreibbar | `anker.konto_schreibbar` |
+| Pflichten 1 bis 3 auf diesem System nicht gebaut (macOS, Windows) | `anker.konto_nicht_gebaut` |
+
+**Pflichten des Orchestrator-Kontos (6.1; Entscheid des Vertragsinhabers vom 14.12.2026).** Der Prüfbefehl lädt den
+Ankerstamm wie der Start (Schritte 2 und 3 in 8.2) und nimmt daraus `orchestrator_konto` und `anker_konto`. Ein Konto, das
+schon nach der Art eines Kontos (Abschnitt 16) Admin ist, macht den Ankerstamm ungültig (3.1); der Prüfbefehl meldet dann
+`anker.stamm_ungueltig`. `anker.konto_admin` meldet zusätzlich jede Gruppe, die nur die volle Gruppenliste zeigt.
+
+*Wer „die Person“ ist.* Jedes Konto außer dem Konto des Orchestrators selbst und root; beim Eingang zusätzlich außer
+`anker_konto`. Der Ankerstamm nennt kein Konto der Person (ein Gerät trägt nur ein Pseudonym). Eine Option des Aufrufs mit dem
+Konto der Person verwirft der Vertrag: Ein Aufrufer könnte sie mit einem harmlosen Namen füllen, und der Befehl meldete Grün,
+obwohl die Person liest. Die strengere Wahl schließt jede Person ein, ohne sie zu kennen.
+
+| Pflicht | Ort (Linux) | Regel | Code |
+|---|---|---|---|
+| 1 | alle Gruppen des Kontos: `getgrouplist` mit der ersten Gruppe des Kontos aus der Kontendatenbank, dazu die Zeile `Groups:` aus `/proc/<pid>/status` jedes laufenden Prozesses mit der uid des Kontos; jede Gruppe als Name, eine gid einer Gruppe der Liste auch unter deren Namen | keine Gruppe aus der geschlossenen Liste `sudo`, `wheel`, `admin`, `root`, `adm` (dieselbe Liste wie für die Art eines Kontos, Abschnitt 16 und OPEN 13), weder nach Namen noch nach gid. Nicht gemessene Gruppen, eine leere Liste, eine Gruppe ohne Namen oder eine Gruppe der Liste, deren gid nicht lesbar ist, zählen wie eine Gruppe der Liste | `anker.konto_admin` |
+| 2 | das Heim des Kontos (`pw_dir` der Kontendatenbank): dort liegen Schlüssel und Anmeldung des Harness (E1, „zweite Anmeldung des Harness“) | R-KONTO | `anker.konto_lesbar` |
+| 3 | der Laufordner des Kontos `/run/user/<uid>` (OPEN 24) | R-KONTO | `anker.konto_schreibbar` |
+| 3 | der Eingang (3.3), die Eingabe des Kontos an den Anker | Besitzer `anker_konto`; schreiben dürfen nur `anker_konto`, `orchestrator_konto` und root; kein Verweis, jeder Vorfahr nach R-ROOT. Lesen ist keine Pflicht | `anker.konto_schreibbar` |
+
+Vorher stand in der Zeile der Pflicht 1: „alle Gruppen des Kontos: `getgrouplist` mit der ersten Gruppe des Kontos aus der
+Kontendatenbank, jede Gruppe als Name | keine Gruppe aus der geschlossenen Liste […]. Nicht gemessene Gruppen, eine leere Liste
+oder eine Gruppe ohne Namen zählen wie eine Gruppe der Liste“.
+
+*Gruppen nach gid und laufende Prozesse (OPEN 30 und 31).* Zwei Einträge der Gruppendatei mit derselben gid verbergen keine
+Admin-Gruppe: Der Prüfbefehl löst jeden Namen der Liste zu seiner gid auf und nennt eine gid des Kontos dann auch unter diesem
+Namen. Die Kontendatenbank zeigt nicht jede Gruppe, die ein Prozess des Kontos trägt: Eine Sitzung behält eine entzogene Gruppe
+bis zur nächsten Anmeldung, `pam_group` und `SupplementaryGroups=` stehen nicht in ihr, und fällt ein Dienst der Kontendatenbank
+aus (etwa `sssd`), liefert glibc still eine kürzere Liste. Darum zählen die Gruppen der laufenden Prozesse dazu. Verbirgt
+`/proc` die Prozesse anderer Konten (`hidepid`) und läuft der Prüfbefehl weder als root noch als das Konto, oder ist `/proc`
+nicht lesbar, nennt er den Vermerk `vermerk.konto_prozesse_ungemessen` auf stderr. Ein Vermerk ist kein Befund und ändert den
+Exit nicht (Entscheid des Vertragsinhabers vom 14.12.2026: Verfügbarkeit, weil `hidepid` üblich ist). Grenze: Eine still
+gekürzte Liste der Kontendatenbank erkennt der Prüfbefehl nicht; ein Prozess, der beim Lesen schon gesehen wird, zählt nur
+mit den Gruppen, die er dann trägt.
+
+*R-KONTO* ist R-DIENST (3.2) für `orchestrator_konto`: Besitzer ist das Konto, nur es liest und schreibt, kein Verweis, jeder
+Vorfahr bis zur Wurzel ist ein Ordner ohne Verweis, gehört root und ist für niemanden sonst schreibbar. Lesbar heißt jedes
+Recht für die Gruppe, für andere oder für einen Eintrag der ACL, auch nur das Durchgehen (`x`): Wer durch einen Ordner gehen
+darf, öffnet darin eine Datei mit bekanntem Namen. Für die Vorfahren gilt nur das Schreiben: `/` und `/home` liest jedes Konto,
+und ein Vorfahr, den die Person schreibt, ließe sie das Heim gegen einen eigenen Ordner tauschen.
+
+*Messung.* Jeder Ort wird ohne Folgen eines Verweises gemessen (`lstat`). Dazu liest der Prüfbefehl die POSIX-ACL des Orts,
+`system.posix_acl_access` und `system.posix_acl_default` (Fassung 2 des Formats; Einträge eigenes Konto, benanntes Konto,
+eigene Gruppe, benannte Gruppe, Maske, andere). Mit einer ACL gelten ihre Einträge statt der Bits der Gruppe: benannte Konten,
+benannte Gruppen und die eigene Gruppe mit der Maske, andere ohne Maske. Eine Vorgabe-ACL zählt wie eine ACL des Orts, weil
+sie für jede neue Datei darin gilt. Hat ein Ort keine ACL (`ENODATA`), zählen Besitzer und Modus. Antwortet das Dateisystem,
+es kenne keine POSIX-ACL (`EOPNOTSUPP`), zählen Besitzer und Modus nur auf ext2 bis ext4, xfs, btrfs und tmpfs (`f_type` von
+`statfs`); auf jedem anderen Dateisystem ist der Ort nicht messbar, weil NFSv4, CIFS oder FUSE eine ACL anderer Form halten
+oder den Zugriff in einem Programm entscheiden (OPEN 31). Ist ein Ort nicht da oder nicht messbar, gilt er als für alle lesbar
+und schreibbar (fail closed, wie N7): ein Konto ohne Eintrag, ein Heim nicht in UTF-8, ein Heim, das nicht genau ein
+absoluter Pfad ab `/` ohne leeren Teil, `.` oder `..` ist (also auch ein Heim mit `/` oder `/.` am Ende, OPEN 29), ein Fehler
+beim Lesen einer ACL, eine ACL über 64 KiB oder in unbekannter Form. Ein fehlender Laufordner zählt ebenso; der Prüfbefehl
+läuft, während das Konto angemeldet ist. Grenze: Ein FUSE-Dateisystem, dessen Programm `ENODATA` meldet, gilt wie ein Ort
+ohne ACL.
+
+Vorher stand hier: „Hat ein Ort keine ACL oder kann sein Dateisystem keine, zählen Besitzer und Modus. Ist ein Ort nicht da
+oder nicht messbar, gilt er als für alle lesbar und schreibbar (fail closed, wie N7): ein Konto ohne Eintrag, ein Heim ohne
+absoluten Pfad oder nicht in UTF-8, ein Fehler beim Lesen einer ACL, eine ACL über 64 KiB oder in unbekannter Form.“
+
+*Andere Systeme.* Unter macOS und Windows ist diese Prüfung nicht gebaut. Der Prüfbefehl meldet dort
+`anker.konto_nicht_gebaut` und endet mit 1, auch wenn er sonst nichts findet. Unter Windows endet das Programm heute als Ganzes
+mit `anker.intern` (Abschnitt 16); der Windows-Schnitt meldet `anker.konto_nicht_gebaut`, bis die Prüfung dort gebaut ist.
+
+*Nicht geprüft.* `sudoers`, polkit und `doas` (OPEN 23): Rechte außerhalb der Gruppen liest der Prüfbefehl nicht; ihre Prüfung
+bleibt Pflicht der Einrichtung. Den Ort des Servers von tmux und einen Socket des Kern-Dienstes nennt kein Vertrag; die
+Vorgabe von tmux ist ein Ordner unter `/tmp` oder `TMUX_TMPDIR` (OPEN 28). Liegt der Server im Laufordner, deckt ihn Pflicht 3.
+Der Endpunkt des Anker-Dienstes (0666) gehört dem Dienst, nicht dem Konto: Jedes Konto darf ihn erreichen, weil der Dienst
+das Konto am Endpunkt misst (8.1, 8.3). Den Hash eines Kennworts hält das System in `/etc/shadow`; das prüft der
+Prüfbefehl nicht.
 
 ## 10. Codes
 
@@ -843,6 +931,10 @@ Grund ist ein fester ASCII-Text. Ohne Zeile in der Tabelle: `anker.intern` (Exit
 | `anker.dienst_unecht` | Client | 69 | `Anker nicht echt` |
 | `anker.hook_ungebunden` | Prüfbefehl | 1 | `Hook nicht gebunden` |
 | `anker.harness_ungebunden` | Prüfbefehl | 1 | `Harness nicht gebunden` |
+| `anker.konto_admin` | Prüfbefehl | 1 | `Orchestrator-Konto in einer Admin-Gruppe` |
+| `anker.konto_lesbar` | Prüfbefehl | 1 | `Heim des Orchestrator-Kontos fuer andere offen` |
+| `anker.konto_schreibbar` | Prüfbefehl | 1 | `Eingabe des Orchestrator-Kontos fuer andere schreibbar` |
+| `anker.konto_nicht_gebaut` | Prüfbefehl | 1 | `Pruefung des Orchestrator-Kontos nicht gebaut` |
 
 ## 11. Fälle
 
@@ -855,14 +947,19 @@ Dienstes `schluessel`, `zustand` und `kette` dazu `modus` als Oktaltext und `dat
 optional `ordner`), Zustand des Dienstes und des Ausrollers, Pakete im Eingang, Schein, Heim und Umgebung der Person.
 `installer_rc`, `nachpruefung_rc` und `neuinstallation_rc` sind die Exits des Installers, der Nachprüfung und der
 Neuinstallation des laufenden Stands in A11. `einrichtung` beschreibt, was der Prüfbefehl misst (9.4), unter Windows mit
-`installationsordner`. Konten heißen im Modell `system`, `admin`,
+`installationsordner`. `einrichtung.konto` beschreibt das gemessene Konto des Orchestrators (9.4): `gruppen` (Liste der
+Namen oder `null` für nicht gemessen), `heim`, `laufordner` und `eingang` als Rechte, optional `"prozesse": "ungemessen"`
+für nicht gemessene Prozesse des Kontos; oder `"nicht_gebaut"`; oder `{"stamm":
+<code>}`, wenn der Ankerstamm nicht lesbar ist. Fehlt `einrichtung.konto`, ist das Konto sauber gemessen: Gruppen nur
+`orchestrator`, Heim und Laufordner nach R-KONTO, Eingang `anker` mit den Schreibern `anker` und `orchestrator`. Konten heißen im Modell `system`, `admin`,
 `anker`, `orchestrator` und `person`.
 
 `erwartet/<name>.json` je Programm: `dienst` `{"antwort", "zeilen"}` mit `zeilen` als Liste `aktionsname[:code]`, dazu
 `zustand` mit den Feldern des Dienstzustands nach dem Vorgang, die `handlung.beobachte` nennt (heute nur
 `bestaetigt_teile`);
 `ausroller` `{"exit", "code", "aufrufe", "umgebung_fest", "zeilen", "laufend", "vorgaenger", "hoechste_fassung"}`;
-`start` und `client` `{"exit", "code"}` (beim Start `exit` `null` für „bereit“); `pruefbefehl` `{"exit", "codes"}`;
+`start` und `client` `{"exit", "code"}` (beim Start `exit` `null` für „bereit“); `pruefbefehl` `{"exit", "codes"}`, mit
+`vermerke` nur dann, wenn es Vermerke gibt;
 `aussen` `{"erwartet", "messwerte"}`.
 
 ### 11.2 Symbolische Signaturen
@@ -955,6 +1052,14 @@ anderes Ergebnis bekommt. Mit dem Bau gilt derselbe Katalog für den Code (Vertr
 | M-A54 | Abbruch gibt die Teile frei, auch wenn ein späterer, noch gültiger Schein sie gesetzt hat | `abbrechen-frueher-schein` |
 | M-A55 | Abbruch eines Scheins, der nichts gesetzt hat, ändert die Teile | `abbrechen-ohne-teile` |
 | M-A56 | Abweichung von `bestaetigt_teile` meldet `anker.mensch_noetig` statt `anker.teile_ausstehend` | `bestaetigen-schein-abgelaufen-teile`, `bestaetigen-ankerteile-zurueckgesetzt`, `zurueck-bestaetigt-anders` |
+| M-A57 | Prüfbefehl prüft die Gruppen des Orchestrator-Kontos nicht (9.4, Pflicht 1) | `pruefbefehl-konto-admin` |
+| M-A58 | nicht gemessene, leere oder namenlose Gruppen gelten als frei | `pruefbefehl-konto-gruppen-ungemessen`, `pruefbefehl-konto-gruppen-leer`, `pruefbefehl-konto-gruppe-ohne-namen` |
+| M-A59 | Prüfbefehl prüft das Heim des Orchestrator-Kontos nicht (Pflicht 2) | `pruefbefehl-konto-heim-lesbar`, `pruefbefehl-konto-heim-acl-person`, `pruefbefehl-konto-heim-fehlt` |
+| M-A60 | Laufordner des Kontos nur auf Schreiben geprüft, nicht nach R-KONTO | `pruefbefehl-konto-laufordner-lesbar` |
+| M-A61 | Schreiber des Eingangs nicht geprüft (Pflicht 3) | `pruefbefehl-konto-eingang-person`, `pruefbefehl-konto-eingang-alle` |
+| M-A62 | nicht gebaute Prüfung der Pflichten gilt als grün | `pruefbefehl-konto-nicht-gebaut-macos`, `pruefbefehl-konto-nicht-gebaut-windows` |
+| M-A63 | Prüfbefehl verschweigt, dass die Prozesse des Kontos nicht gemessen sind | `pruefbefehl-konto-prozesse-ungemessen`, `pruefbefehl-konto-prozesse-ungemessen-admin` |
+| M-A64 | nicht gemessene Prozesse des Kontos gelten als Befund | `pruefbefehl-konto-prozesse-ungemessen` |
 
 ## 13. Zeilen der Kette (Vorschlag für Vertrag 5)
 
@@ -1084,6 +1189,25 @@ Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abs
   Dateien in `faelle/` bleiben Byte für Byte gleich. Der Läufer steht in `rust/crates/formate/tests/monate.rs`.
 - **Gemessen.** Siehe das Ergebnis des Nachschnitts. Was dort nicht steht, ist hergeleitet.
 
+## 18. Bau-Vermerke, Konto des Orchestrators (Linux)
+
+Stand 14.12.2026. Gebaut im Crate `anker`; Entscheid des Vertragsinhabers vom 14.12.2026 (9.4, OPEN 11).
+
+- **Kern.** `pruefbefehl::Kontolage` trägt die Messung oder `NichtGebaut` oder den Code des Ankerstamms;
+  `pruefbefehl::pruefen` wendet die Regeln von 9.4 an. `pruefbefehl::ADMIN_GRUPPEN` ist die eine Liste; die Art eines
+  Kontos unter Unix (Abschnitt 16) nimmt dieselbe.
+- **Plattform.** `sys::unix::konto` (nur Linux) misst Gruppen mit `getgrouplist`, Heim und Laufordner aus der
+  Kontendatenbank und den Eingang, jeweils mit `lstat` und der POSIX-ACL über `lgetxattr`. Unter macOS liefert die Plattform
+  `NichtGebaut`. In den Tests liegen alle Orte unter einem Wegwerfordner (`Orte::unter`), auch Heim und Laufordner.
+- **Gemessen.** Siehe das Ergebnis des Baus. Was dort nicht steht, ist hergeleitet.
+- **Härtung nach dem Review des Baus (14.12.2026, Entscheide des Vertragsinhabers).**
+  - OPEN 29: `sys::unix::pfad_form_ok` prüft die Form jedes Orts vor `Orte::pfad`; `konto::ort_messen` prüft sie am ganzen
+    Pfad noch einmal.
+  - OPEN 30: `konto::gruppen_namen` nennt eine gid einer Admin-Gruppe auch unter deren Namen; ist die gid einer Gruppe der
+    Liste nicht lesbar, sind die Gruppen nicht gemessen.
+  - OPEN 31: `konto::acl_aus` ordnet das Ergebnis des Lesens einer ACL zu; bei `EOPNOTSUPP` entscheidet `statfs`
+    (`OHNE_ACL`). `konto::prozess_gids` liest die Gruppen der Prozesse, `pruefbefehl::Ergebnis::vermerke` trägt den Vermerk.
+
 ## OPEN
 
 **Entscheidungen des Orchestrators:**
@@ -1133,7 +1257,13 @@ Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abs
    Abhilfe wäre eine Bindung der Freigabe an das Konto des Hooks.
 10. Phishing des Menschen: Das Gerät zeigt nur den Namen der Gegenstelle, nicht den Bezug. Die Brücke muss Paket, Fassung und
     Quelle zeigen; 5.6 verlangt mindestens 1 s Sichtbarkeit.
-11. Pflichten des Orchestrator-Kontos (6.1) prüft kein Programm. Ein Prüfbefehl könnte Gruppen, Schlüssel und Sockets prüfen.
+11. Pflichten des Orchestrator-Kontos (6.1): Unter Linux prüft der Prüfbefehl die Pflichten 1 bis 3 (9.4, Entscheid des
+    Vertragsinhabers vom 14.12.2026): Gruppen gegen die geschlossene Liste, das Heim und den Laufordner nach R-KONTO, die
+    Schreiber des Eingangs, jeweils mit POSIX-ACL und fail closed. Unter macOS und Windows meldet er
+    `anker.konto_nicht_gebaut`. Die Pflichten 4 bis 6 bleiben Regel. Offen bleiben die Prüfung unter macOS (ACL, OPEN 14)
+    und Windows, `sudoers`, polkit und `doas` (OPEN 23) und der Server von tmux außerhalb des Laufordners (OPEN 28).
+    Vorher stand hier: „Pflichten des Orchestrator-Kontos (6.1) prüft kein Programm. Ein Prüfbefehl könnte Gruppen, Schlüssel
+    und Sockets prüfen.“
 12. Schema des Ankerstamms als JSON Schema; kommt mit dem Bau. Geschlossen mit dem Nachschnitt (Abschnitt 17):
     `ankerstamm.schema.json` beschreibt die Form; die Regeln über die Form hinaus (3.1: Konten, ein Schlüssel an einer Stelle,
     `orchestrator_arten` in `freigabe_arten`) kann ein Schema nicht ausdrücken, sie stehen in seiner Beschreibung.
@@ -1141,6 +1271,8 @@ Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abs
     alles Unklare `andere`. Entscheidung des Orchestrators offen. Bau-Vermerk 10.12.2026 (Befund M1 des Plattform-Reviews,
     Entscheid des Vertragsinhabers): Die Gruppen `root` und `adm` zählen dazu, und für den Ankerstamm gilt ein unbekanntes
     Konto als nicht frei (3.1).
+    Vermerk 14.12.2026: Dieselbe Liste ist die geschlossene Liste der Pflicht 1 im Prüfbefehl (9.4). Die Entscheidung des
+    Orchestrators über die Liste bleibt offen; ändert sie die Liste, ändert sie beide Stellen.
 14. ACL unter macOS: Eine gesetzte ACL erkennt die Ablage heute nicht (hergeleitet); sie misst nur Besitzer und Modus. Schließen
     würde eine Messung auf macOS: eine ACL mit `chmod +a` auf Ankerstamm oder Ordner setzen und zeigen, dass der Start mit 78
     endet. Dafür braucht die Ablage ein Lesen der ACL.
@@ -1164,6 +1296,10 @@ Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abs
     `doas` für `anker_konto` und `orchestrator_konto` (3.1). Messvorschlag in der VM: ein Konto `orch` ohne Gruppe, mit
     `orch ALL=(ALL) NOPASSWD: ALL` unter `/etc/sudoers.d/`; die Einrichtung muss den Ankerstamm mit diesem Konto ablehnen.
     Ebenso die Person, wenn ihr Konto in keiner der Admin-Gruppen steht.
+    Vermerk 14.12.2026: Der Prüfbefehl prüft `sudoers`, polkit und `doas` nicht (9.4); er meldet nur Gruppen.
+    Vermerk 14.12.2026 (Review des Baus): Ebenso prüft kein Programm, ob ein zweites Konto dieselbe uid wie
+    `orchestrator_konto` oder `anker_konto` trägt (`useradd -o`). Die Art eines Kontos und Pflicht 1 fragen nach dem Namen;
+    ein zweiter Name derselben uid in einer Admin-Gruppe oder als die Person bliebe unsichtbar. Die Einrichtung prüft das.
 24. Einschluss und Socket (Befund M3 des Plattform-Reviews): geschlossen für Linux und macOS, gemessen am 10.12.2026. Kein
     Prozess im Einschluss erreicht den Ordner des Ankersockets, und jede Gegenprobe ohne die Grenze erreicht ihn.
     - Linux: Außentest `rust/crates/einschluss/tests/anker_socket.rs` (Feature `attrappe`) mit dem echten Profil
@@ -1195,6 +1331,29 @@ Stand 10.12.2026. Gebaut im Crate `anker`; Windows endet weiter fail closed (Abs
     `schein.json` auslösen […] oder die Rückmeldung in einen nicht beobachteten Ordner legen.“
 27. Prüfbefehl, Zeitfenster zwischen `canonicalize` und `lstat` (Kleinigkeit K3 des Plattform-Reviews): nur vermerkt
     (Abschnitt 16, Prüfbefehl).
+28. Orte des Kontos ohne Vertrag (9.4, 14.12.2026): der Server von tmux (Vorgabe ein Ordner unter `/tmp` oder
+    `TMUX_TMPDIR`), ein Socket des Kern-Dienstes und weitere Orte von Schlüsseln außerhalb des Heims. Der Prüfbefehl prüft sie
+    erst, wenn ein Vertrag sie nennt; bis dahin gilt Pflicht 3 dort nur als Regel.
+    Ebenso offen: Der Zweig für macOS (`konto_lage` liefert `NichtGebaut`) wird unter Linux weder gebaut noch getestet.
+    Tore und Mutanten liefen nur unter Linux; dass der Prüfbefehl unter macOS `anker.konto_nicht_gebaut` meldet, ist
+    hergeleitet, bis ein Lauf am Mac den Test dazu grün zeigt. Beide Fassungen in einer Funktion schließen diese Lücke
+    nicht; sie vermeiden nur einen Mutanten, den Linux nie fangen kann.
+29. Heim mit `/` oder `/.` am Ende (Befund K1 des Reviews des Baus, 14.12.2026). Fehlerszenario: `pw_dir` ist `/home/orch/`,
+    `/home/orch` ist ein Verweis auf `/srv/orch` (Modus 0700, Besitzer das Konto), und `/srv` ist für die Person schreibbar.
+    Der Kernel folgt einem Verweis am Ende eines solchen Pfads auch mit `lstat`. Der Prüfbefehl maß darum das Ziel und dessen
+    Rechte, prüfte als Vorfahren nur `/home` und `/` und meldete Pflicht 2 grün. Die Person konnte `/srv/orch` gegen einen
+    eigenen Ordner tauschen. **Erledigt durch die Härtung** (9.4, „Messung“; Abschnitt 18): Ein Ort, der nicht genau ein
+    absoluter Pfad ohne leeren Teil, `.` oder `..` ist, ist nicht messbar. Fälle: die Tests
+    `a_home_with_a_slash_at_the_end_is_still_a_link` (Linux) und `a_path_ending_in_a_slash_follows_a_link` (Linux und macOS).
+30. Zwei Namen derselben gid (Befund W1 des Reviews des Baus, 14.12.2026). Fehlerszenario: Die Gruppendatei nennt
+    `team:x:27:orch` vor `sudo:x:27:`. `getgrouplist` liefert 27, `getgrgid` den Namen `team`, und Pflicht 1 war grün,
+    obwohl `sudo` die Gruppe `%sudo` zur gid 27 auflöst. **Erledigt durch die Härtung** (9.4, Pflicht 1): Der Vergleich
+    geht zusätzlich über die gid. Offen bleibt eine zweite uid (OPEN 23).
+31. ACL anderer Form und Gruppen laufender Prozesse (Befunde W2 und W3 des Reviews des Baus, 14.12.2026). Fehlerszenario W2:
+    Das Heim liegt auf NFSv4; `system.posix_acl_access` gibt `EOPNOTSUPP`, und der Modus 0700 galt, obwohl eine ACE der
+    NFSv4-ACL der Person Lesen gab. Fehlerszenario W3: root nimmt das Konto aus `sudo`; seine laufende Sitzung behält die
+    gid, und Pflicht 1 war grün. **Erledigt durch die Härtung** (9.4, „Messung“ und Pflicht 1) bis auf die Grenzen dort:
+    FUSE mit `ENODATA`, eine still gekürzte Kontendatenbank und `hidepid` (nur Vermerk).
 
 **Offen aus dem Sicherheitsreview von Schnitt 1 (Entscheid des Vertragsinhabers, 08.12.2026):**
 

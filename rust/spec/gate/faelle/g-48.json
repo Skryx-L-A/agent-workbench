@@ -445,6 +445,206 @@
         "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.push_no_verify\",\"grund\":\"Push ohne Hooks\"}\n",
         "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.push_no_verify\",\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
       }
+    },
+    {
+      "name": "commit-no-verify-copilot",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git commit --no-verify -m Beispiel\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.commit_no_verify: Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "commit-no-verify-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -n -m Beispiel\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "commit-no-verify-wb-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -anm Beispiel\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "commit-no-verify-gebuendelt-copilot",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git -C sub commit -nm Beispiel\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"gate.commit_no_verify: Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "commit-no-verify-abgekuerzt-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git -c user.name=Beispiel commit --no-verif\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 1,
+        "stdout": "{\"entscheidung\":\"abgelehnt\",\"code\":\"gate.commit_no_verify\",\"grund\":\"Commit ohne Hooks\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"abgelehnt\",\"fassung\":1,\"grund\":\"gate.commit_no_verify\",\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-commit-no-verify-copilot",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git commit -m \\\"-n\\\"\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-commit-no-verify-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit -m \\\"-n\\\"\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-commit-amend-wb-opencode",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git commit --amend\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"opencode\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-log-n-wb-pi",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "wb",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"fassung\":1,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"eingabe\":{\"command\":\"git log -n 3\"},\"cwd\":\"/home/beispiel/projekt\"}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "{\"entscheidung\":\"erlaubt\"}\n",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"pi\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
+    },
+    {
+      "name": "gegen-commit-m-copilot",
+      "plattform": "beide",
+      "aufruf": [
+        "pruefe",
+        "--format",
+        "copilot",
+        "--ereignis",
+        "vor"
+      ],
+      "regeln": null,
+      "stdin": {
+        "text": "{\"sessionId\":\"s-1\",\"timestamp\":1795179600000,\"cwd\":\"/home/beispiel/projekt\",\"toolName\":\"bash\",\"toolArgs\":{\"command\":\"git commit -m x\"}}"
+      },
+      "erwartet": {
+        "rc": 0,
+        "stdout": "",
+        "stderr": "{\"aktionsname\":\"gate.vor\",\"ergebnis\":\"erlaubt\",\"fassung\":1,\"grund\":null,\"harness\":\"copilot\",\"werkzeug\":\"bash\",\"werkzeugklasse\":\"shell\"}\n"
+      }
     }
   ]
 }

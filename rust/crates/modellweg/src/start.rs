@@ -691,6 +691,21 @@ pub fn abschirmen(
     }
 }
 
+/// Duty 5 (section 3a) under Linux: the result of `kernsperre::kinder_sperren` as the behaviour of the start. From the lock on, a
+/// `clone` without `CLONE_THREAD`, `vfork`, `execve` and `execveat` fail with `EPERM` and `clone3` with `ENOSYS`; threads keep
+/// starting. A lock that cannot be installed ends the start fail closed with the line of [`Startfehler::Intern`] and exit 70,
+/// the code of duty 5 for a kernel that refuses (section 3a, table). The check of duty 5 (`ohne_kind`) stays.
+///
+/// # Errors
+/// The exit code 70.
+#[cfg(target_os = "linux")]
+pub fn kinder_sperren(
+    ergebnis: Result<(), kernsperre::KinderAbbruch>,
+    stderr: &mut dyn Write,
+) -> Result<(), u8> {
+    ergebnis.map_err(|_| fehler(stderr, Startfehler::Intern))
+}
+
 /// The program: remembers its parent, checks its environment (stage 0, before anything else and before any file),
 /// shields itself, binds itself to its parent, runs the steps and serves until SIGTERM or SIGINT. Returns the exit code
 /// of a failure before readiness; after readiness the process ends in [`Ende::beenden`].
@@ -722,6 +737,11 @@ pub fn haupt(args: &[OsString], stdout: &mut dyn Write, stderr: &mut dyn Write) 
                 return fehler(stderr, Startfehler::UmgebungRest);
             }
             Leeren::Rest => return fehler(stderr, Startfehler::UmgebungRest),
+        }
+        // duty 5: the lock "no children" right after the emptying of duty 3, whose `execve` was the last one this
+        // process makes (a setgid bit took effect there; `PR_SET_NO_NEW_PRIVS` of the lock comes after it)
+        if let Err(exit) = kinder_sperren(kernsperre::kinder_sperren(), stderr) {
+            return exit;
         }
         os::umask_sicher();
     }

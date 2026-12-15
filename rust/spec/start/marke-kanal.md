@@ -108,8 +108,9 @@ Soll:
    `std::process::Command` (`sys/windows.rs:508`) genügt dafür nicht, denn er kennt keine Liste der Griffe. Die Umgebung des
    Starters (gleich der des Agenten) trägt `WB_GATE_KANAL` mit dem Wert des Griffs; der Wert gilt im Kind unverändert.
 2. **Starter → Agent.** Trägt die Umgebung des Starters `WB_GATE_KANAL`, prüft der Starter vor dem Erzeugen des Agenten: eine
-   Dezimalzahl, ein gültiger Griff, `GetFileType` ist `FILE_TYPE_PIPE`. Sonst endet er mit 69 und
-   `lauf.einschluss_fehlt: Einschluss nicht verfuegbar`, und der Agent entsteht nie. Er erzeugt den Agenten dann mit
+   Dezimalzahl, keiner der Standardgriffe des Starters (stdin, stdout, stderr; Nachtrag Punkt 8), ein gültiger Griff,
+   `GetFileType` ist `FILE_TYPE_PIPE`. Sonst endet er mit 69 und
+   `lauf.einschluss_fehlt: Einschluss nicht verfuegbar (schritt=8a.kanal)`, und der Agent entsteht nie. Er erzeugt den Agenten dann mit
    `bInheritHandles` 1 und einer Attributliste mit zwei Einträgen: `SECURITY_CAPABILITIES` wie heute und
    `PROC_THREAD_ATTRIBUTE_HANDLE_LIST` mit genau diesem Griff. Nach `CreateProcessW` schließt er seine Kopie. Ohne
    `WB_GATE_KANAL` bleibt alles wie heute: kein Griff wird vererbt. Das gilt in beiden Formen des Starters, denn der Weg im

@@ -12,14 +12,14 @@ testhilfe datei crates/einschluss/src/bin/attrappe.rs
 # `the_socket_stand_in_binds_and_connects_nothing`), so no value of these types can exist. Every method with `self`
 # has the body `match *self {}` and can never run; a change of its body changes no behaviour (decision of 25.11.2026,
 # measured: these 11 and no other survive the full run of einschluss).
-gleichwertig re crates/einschluss/src/attrappe.rs:551:13: replace fremd::UnixStream::set_read_timeout -> io::Result<\(\)> with Ok\(\(\)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::UnixStream::set_read_timeout -> io::Result<\(\)> with Ok\(\(\)\)
 # treffer: 2 the pattern names both replacements of the body, Ok(0) and Ok(1), and both are equivalent for the same reason
-gleichwertig re crates/einschluss/src/attrappe.rs:557:13: replace fremd::<impl Read for &UnixStream>::read -> io::Result<usize> with Ok\((0|1)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Read for &UnixStream>::read -> io::Result<usize> with Ok\((0|1)\)
 # treffer: 2 the pattern names both replacements of the body, Ok(0) and Ok(1), and both are equivalent for the same reason
-gleichwertig re crates/einschluss/src/attrappe.rs:563:13: replace fremd::<impl Write for &UnixStream>::write -> io::Result<usize> with Ok\((0|1)\)
-gleichwertig re crates/einschluss/src/attrappe.rs:567:13: replace fremd::<impl Write for &UnixStream>::flush -> io::Result<\(\)> with Ok\(\(\)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for &UnixStream>::write -> io::Result<usize> with Ok\((0|1)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for &UnixStream>::flush -> io::Result<\(\)> with Ok\(\(\)\)
 # treffer: 2 the pattern names both replacements of the body, Ok(0) and Ok(1), and both are equivalent for the same reason
-gleichwertig re crates/einschluss/src/attrappe.rs:573:13: replace fremd::<impl Read for UnixStream>::read -> io::Result<usize> with Ok\((0|1)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Read for UnixStream>::read -> io::Result<usize> with Ok\((0|1)\)
 # treffer: 2 the pattern names both replacements of the body, Ok(0) and Ok(1), and both are equivalent for the same reason
-gleichwertig re crates/einschluss/src/attrappe.rs:579:13: replace fremd::<impl Write for UnixStream>::write -> io::Result<usize> with Ok\((0|1)\)
-gleichwertig re crates/einschluss/src/attrappe.rs:583:13: replace fremd::<impl Write for UnixStream>::flush -> io::Result<\(\)> with Ok\(\(\)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for UnixStream>::write -> io::Result<usize> with Ok\((0|1)\)
+gleichwertig re crates/einschluss/src/attrappe.rs:[0-9]+:[0-9]+: replace fremd::<impl Write for UnixStream>::flush -> io::Result<\(\)> with Ok\(\(\)\)

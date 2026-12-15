@@ -1,0 +1,23 @@
+{
+ "seite": "push",
+ "schritte": [
+  {
+   "name": "push",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.frage_an_person",
+   "funde": [
+    {
+     "stufe": "et.frage_an_person",
+     "aenderung": null,
+     "commit": 0,
+     "datei": null,
+     "zeile": 1,
+     "art": "frage",
+     "eintrag": null
+    }
+   ]
+  }
+ ],
+ "gemessen": []
+}

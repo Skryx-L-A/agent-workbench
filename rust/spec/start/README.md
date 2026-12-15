@@ -216,9 +216,15 @@ eingebunden.“). Das Heim des Wirts bleibt außerhalb.
     Zum Vergleich: Die eigene sha256 des Produkts (`formate::kette::sha256_hex`) brauchte 1100 bis 1135 ms und las die Datei ganz
     in den Speicher; unter Linux wird sie für das Programm nicht genutzt. Unter macOS hat `lauf` kein openssl; dort rechnet
     `strom_summe` mit der eigenen sha256 (Nachtrag 14.12.2026, Entscheid des Orchestrators). Der Start endet unter macOS aber
-    schon in Schritt 6 (Abschnitt „Plattformen in Fassung 1“), Schritt 8 läuft dort also nur in den Tests. Windows: hergeleitet, nicht gemessen. CNG nutzt wie openssl die
-    SHA-Befehle der CPU, die Dauer liegt also vermutlich in derselben Größenordnung. Gemessen wird die Dauer der Summe im nächsten
-    VM-Block.
+    schon in Schritt 6 (Abschnitt „Plattformen in Fassung 1“), Schritt 8 läuft dort also nur in den Tests. Windows, gemessen am 14.12.2026 in der
+    Windows-VM (i5-12600K, 4 Kerne, 4 GiB, Echtzeitschutz von Defender an, Last 22 bis 49 %) mit dem Programm 1.19.5 (211564424 Byte)
+    und dem Lieferbau, je 5 Starts als Standardkonto: vom Start bis zum Sitzungsordner warm 280 bis 352 ms, bis zum Prozess von
+    opencode warm 550,6 bis 647,1 ms (kalt 2273 ms). Die Dauer der Summe allein gibt `lauf` nicht aus. Ein Nachbau mit CNG in
+    Stücken von 1 MiB brauchte 159 bis 524 ms, `Get-FileHash` 287 ms. Hergeleitet: Die Summe liegt im Abstand vom Sitzungsordner bis
+    zum Prozess von opencode (warm 264 bis 295 ms), zusammen mit dem Erzeugen des Agenten.
+  - **OPEN (Idee, Entscheid des Orchestrators, 14.12.2026: jetzt nicht gebaut).** Eine eigene Zeile von `lauf` mit der Dauer
+    von `strom_summe` machte die Kosten der Summe je Start direkt messbar. Für den Test im Team reicht die Messung in der VM; eine
+    neue Ausgabe von `lauf` ist eine Produktänderung mit Test und Vertrag.
   - **Testnaht.** Nur der Prüfbau (`cfg(test)`, Feature `pruefbau`) nimmt für seine eigenen kleinen Programme eine andere Summe aus
     dem Schlüssel `gate.opencode_sha256` (`lauf::gate::Gate::opencode_soll`). Der ausgelieferte Bau hat weder Feld noch Schlüssel und
     lehnt die Konfiguration mit dem Schlüssel als unbekannt ab. Fälle: `opencode_starts_only_with_the_program_of_its_fixed_sum` und
@@ -1753,6 +1759,7 @@ Agent schreiben (OPEN 50).
 | 5c | neben der Startdatei liegt weder `suche.pid` noch `modellweg.pid` (auch kein Verweis dieses Namens): Das Programm schreibt nie über eine Datei, und ein Ordner, den mehrere Sitzungen teilen (etwa das Heim), kann noch Dateien eines früheren Laufs tragen; kein Kind ist gestartet, die Datei bleibt | 73, `lauf.startordner_belegt` |
 | 5d | nur Fassung 2 mit `fortsetzung_von` nicht `null`: Option zum Fortsetzen, Gespräch der Vorgängersitzung (siehe „Fassung 2: `fortsetzung_von` und Fortsetzen“) | 69, `lauf.fortsetzung_unmoeglich`; 66, `lauf.fortsetzung_fehlt`; 65, `lauf.fortsetzung_kaputt`; 65, `lauf.fortsetzung_fremd`; 73, `lauf.sitzung_belegt` |
 | 6 | Einschluss ist verfügbar (Variante A oder B). Der Code (`ablauf.rs:424-460`) prüft fünf Bedingungen: das System ist Linux; der Starter (im Prüfbau `bwrap`) ist ausführbar; Deskriptor 3 ist reservierbar; kein Deskriptor außer den eigenen der Meldung ist geerbt; bei `copilot` auf einer Cloud-Route ist die Verteilung bekannt, also der Ort des System-Bundles. Unter Windows gelten fuer die Schritte 6 bis 8 die Schritte 6a bis 8c des Vertrags windows-einschluss; bis sie gebaut sind, endet Schritt 6 ausserhalb von Linux mit 69 (ablauf.rs einschluss_pruefen). Unter Windows laufen heute die Schritte 6a bis 6d mit den Freigaben, 7a, 7b und 8 bis zum Start des Starters, dessen Exitcode das Ende ist (Punkte „Freigaben von 6d und Schritte 7a bis 8 im Ablauf“ und „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 08.12.2026). alt: „Unter Windows laufen heute die Schritte 6a bis 6d bis vor die Freigaben; dort endet der Start mit 69 (Punkt „Ende“ im Nachtrag „Stand des Baus unter Windows“, Fortschreibung 04.12.2026), und er startet keinen Agenten.“ alt: „Unter Windows erreicht der heutige Stand Schritt 6 nie: Er endet in Schritt 1 (mit `--meldung`, 69 `lauf.meldung_fehlt`) oder in Schritt 2 (ohne, 66 `lauf.datei_modus`), siehe „Plattformen in Fassung 1“; auch so startet er keinen Agenten. Mit `winsys` (L3) rückt das Ende auf diesen Schritt 6.“ alt: „Unter Windows ist der Crate `lauf` heute leer (`lib.rs:16`, `#![cfg(unix)]`): Das Programm erreicht Schritt 0 nicht und endet mit Exit 2“. Nachtrag 30.11.2026; Zeilen neu gemessen am 30.11.2026: `ablauf.rs:616-645`, alt: `ablauf.rs:653-682`, davor `ablauf.rs:424-460`. Den heutigen Stand unter Windows nennt der Nachtrag „Stand des Baus unter Windows“ unter „Plattformen in Fassung 1“ (Entscheid des Orchestrators, 01.12.2026) | 69, `lauf.einschluss_fehlt` |
+| 6g | nur mit dem Schlüssel `ausfuhrtor` der eigenen Konfiguration, nach Schritt 6 und vor Schritt 6a: Git-Ordner eines verknüpften Worktrees einrichten und prüfen (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6) | 69, `lauf.git_umgebung`; 69, `lauf.git_nicht_nackt`; 69, `lauf.hookpfad_fehlt`; 69, `lauf.git_zweig_fremd`; 69, `lauf.mensch_hookpfad_fehlt` |
 | 6a | nur Harness `copilot`: Paket der CLI bereitstellen (siehe „Paket der Copilot CLI“): Form lesen, Cache-Ordner prüfen, unter Sperre prüfen und nötigenfalls im kleinen Einschluss vorentpacken; vor jedem Kind. Ist `harness.copilot` kein ausführbares Programm, überspringt der Schritt und Schritt 8 meldet `lauf.harness_fehlt` wie bisher (Quelle 1, siehe Schritt 8) | 78, `lauf.paket_form`; 73, `lauf.paket_cache`; 69, `lauf.paket_entpacken` |
 | 7 | Socket-Ordner 0700 anlegen, Such-Prozess starten (siehe unten) und auf `{"bereit":true}` warten, Frist 10 s | 69, `lauf.suche_fehlt` (Start scheitert) oder `lauf.suche_nicht_bereit` (Frist verstrichen) |
 | 7a0 | nur Cloud-Route: Zielliste des Modellwegs schreiben (siehe „Zustandsordner der Installation“), vor dem Start des Modellwegs; hat die Route kein Netzziel, das die Liste tragen kann, oder mehr als 16 (Vertrag 8, Abschnitt 12: `ziele[]` hat 1 bis 16 Einträge), oder hat sie ein Netzziel mit `zugriff` gleich `kopf-einsetzen` in der Unterdomänen-Form `*.name` (die Liste kennt kein `*`), endet der Schritt mit demselben Fehler, bevor eine Zielliste oder eine Wegwerf-CA entsteht; das Programm startet nie still ohne ein solches Ziel | 73, `lauf.zielliste` |
@@ -2136,6 +2143,11 @@ verbietet den Start), 78 `EX_CONFIG` (auch die eigene Konfiguration fehlt oder i
 | `lauf.paket_cache` | `Paketordner des Harness unbrauchbar` |
 | `lauf.paket_entpacken` | `Paket des Harness nicht entpackt` |
 | `lauf.harness_fehlt` | `Harness nicht startbar` |
+| `lauf.git_umgebung` | `Git-Variable in der Umgebung gesetzt` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
+| `lauf.git_nicht_nackt` | `Git-Ordner nicht nackt`, dazu die zweite Zeile `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 1) |
+| `lauf.hookpfad_fehlt` | `Hookpfad der Sitzung nicht einrichtbar` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
+| `lauf.git_zweig_fremd` | `Zweig im Worktree des Menschen ausgecheckt`, dazu die Zeilen `lauf.git_zweig` und `lauf.git_worktree` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
+| `lauf.mensch_hookpfad_fehlt` | `Worktree des Menschen ohne Hookpfad`, dazu die Zeilen `lauf.git_worktree` und `lauf.git_einrichtung` (Schritt 6g; Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkt 6) |
 | `lauf.protokoll` | `Protokollzeile nicht schreibbar` |
 | `lauf.meldung_fehlt` | `Meldung an den Dienst nicht moeglich` |
 | `lauf.intern` | `interner Fehler` |
@@ -3649,8 +3661,9 @@ Zustandsordners der Sitzung), `heim`, `such_socket`, `modell_socket` (Text oder 
 (`argv[0]` ist ein absoluter, normaler Pfad). Es gibt kein Feld `system`. Den Text erzeugt „Lauf starten“ mit der
 Funktion `beschreibung_schreiben` des Einschlusses; der Starter liest ihn nach denselben JSON-Regeln wie dieser Vertrag
 (doppelter Schlüssel, BOM und Rest nach dem Wert sind Exit 3). Das Feld `daten` gibt es seit 04.12.2026 (alt: ohne `daten`).
-Das Feld `gate_socket` gibt es seit 10.12.2026 und nur mit dem Meldekanal des Gate. Es ist das einzige Feld, das fehlen darf
-(Abschnitt „Meldekanal des Gate“). alt: „jedes Feld Pflicht“ ohne Ausnahme.
+Das Feld `gate_socket` gibt es seit 10.12.2026 und nur mit dem Meldekanal des Gate. Es darf fehlen
+(Abschnitt „Meldekanal des Gate“), ebenso seit 14.12.2026 das Feld `git` (Abschnitt „Git-Ordner eines verknüpften Worktrees“). alt:
+„Es ist das einzige Feld, das fehlen darf“; davor „jedes Feld Pflicht“ ohne Ausnahme.
 
 Die neuen Felder dieser Fassung:
 
@@ -4053,6 +4066,247 @@ wird rot), Vergleich als Zahl, unbekannte Linie, Datei fehlt, kaputte Formen, FI
 zu groß, Vorabfassung, fremder Eigentümer, schreibbarer Ordner, dpkg nur für `/usr/bin/node`.
 
 
+#### Git-Ordner eines verknüpften Worktrees (Linux; Entscheid des Orchestrators, 14.12.2026)
+
+Grundlage: Vertrag `export-tor`, Abschnitte 13.3 und 13.4 und Annahmen T1 und G5. Der Hook `pre-push` des Ausfuhrtors wirkt nur,
+wenn `core.hooksPath` des Worktrees auf den Hookordner zeigt. Den Wert hält `<git>/worktrees/<name>/config.worktree`. Ohne Bindung
+des Git-Ordners sieht der Agent kein Repo (git meldet `not a git repository`); mit einem schreibbaren Git-Ordner schaltete ein
+einziger Dateibefehl den Hook ab: die Datei `.git` umschreiben, `commondir` umlenken, den Verwaltungsordner umbenennen oder neu
+anlegen, einen zweiten Worktree anlegen (gemessen auf dem Linux-Prüfrechner, 14.12.2026, bwrap 0.12.0, git 2.55.0). Dieser Abschnitt
+legt fest, wie der Einschluss den Git-Ordner bindet und was „Lauf starten“ vor dem Start einrichtet.
+
+**Die Grenze.** Die einzige Grenze ist der Server (A160); pre-commit und pre-push sind am Rechner des Agenten Hilfen, keine Grenze.
+Die Bindungen unten halten den Hookpfad fest und schützen den Menschen vor Dateien des Agenten im Git-Ordner. Wege, die keinen Hook
+fragen, bleiben offen (Punkt 6).
+
+1. **Lage (fail closed).** Der Arbeitsordner ist ein verknüpfter Worktree; seine Datei `.git` nennt den Verwaltungsordner
+   `<git>/worktrees/<name>`. Der gemeinsame Git-Ordner `<git>` liegt außerhalb jedes schreibbaren Orts des Einschlusses und hat
+   keinen schreibbaren Elternordner darüber. Er liegt also nicht im oder über dem Heim und nicht unter `/tmp` (beide sind tmpfs des
+   Einschlusses), und er überlappt keinen Ordner und keine Datei der Beschreibung: Arbeitsordner, Zustandsordner, Gesprächsordner,
+   Programmordner, geschützte Ordner, Sockets, `lokal_weiter`, `marke_vorlader`, Quellen von `dateien`, `daten`, `cloud` und `paket`.
+   Ein Git-Ordner mit Geheimnis-Segment im Pfad oder in, auf oder über einem Anmeldespeicher ist verboten. Im Einschluss liegen die Ordner über
+   `<git>` in der Wurzel, die am Ende nur lesend ist. Verstöße sind Exit 5: `verboten` für Geheimnis, Anmeldespeicher, Heim und
+   `/tmp`, `ueberlappt` für die übrigen. Ein Projekt mit Ausfuhrtor ist eines, dessen eigene Konfiguration den Schlüssel
+   `ausfuhrtor` trägt (Punkt 6), und dessen Arbeitsordner in einem Repo liegt: „Lauf starten“ sucht `.git` (Datei, Ordner oder
+   anderes) im Arbeitsordner und in jedem Ordner darüber bis `/`. Findet es keines, startet der Lauf wie bisher, ohne Feld `git`.
+   Ein Projekt mit Ausfuhrtor startet ohne die Lage nicht: `.git` in einem Ordner über dem Arbeitsordner (der Arbeitsordner ist ein
+   Unterordner eines Repos), ein `.git`, das weder Datei noch Ordner ist, eine Datei `.git` in anderer Form und ein Git-Ordner an
+   verbotener Stelle beenden den Start, bevor ein Agent läuft („Lauf starten“ mit 69 `lauf.hookpfad_fehlt`; der Starter mit Exit
+   5). Ein eigenes Repo (`.git` ist ein Ordner) ist nicht nackt: 69 `lauf.git_nicht_nackt`. alt: „Ein Arbeitsordner ohne Datei
+   `.git`, ein eigenes Repo (`.git` ist ein Ordner) und ein Git-Ordner an verbotener Stelle beenden den Start, bevor ein Agent läuft
+   („Lauf starten“ mit 69 `lauf.hookpfad_fehlt`, Punkt 6; der Starter mit Exit 5).“
+
+   **Nackter Git-Ordner** (Entscheid des Orchestrators, 14.12.2026, nach der Messung von Sperrliste und Zulassliste). Ein Projekt
+   mit Ausfuhrtor startet nur, wenn `<git>/config.worktree` `core.bare=true` trägt und `<git>/config` weder `core.bare=true` noch
+   `core.worktree` trägt. Sonst endet „Lauf starten“ mit 69 `lauf.git_nicht_nackt`, bevor ein Agent läuft. Es liest beide Dateien vor
+   dem Start außerhalb des Einschlusses mit `git config --file <datei>`. Beide gehören dem Menschen, und der Einschluss bindet beide
+   nur lesend; kein Ort, den der Agent schreibt, geht ins Urteil ein. Grund: Im Hauptworktree eines nicht nackten Ordners liegen
+   `HEAD`, `index`, `rebase-merge/` und `sequencer/` direkt in `<git>`, das der Agent schreibt. Ein `exec` des Agenten in
+   `rebase-merge/git-rebase-todo` liefe beim nächsten `git rebase --continue` des Menschen außerhalb des Einschlusses (hergeleitet;
+   gemessen ist, dass der Agent die Datei dort anlegen kann). Der Mensch arbeitet darum in einem eigenen verknüpften Worktree.
+   Dessen Zustand liegt unter `<git>/worktrees/<mensch>/`, das nur lesend gebunden ist: `HEAD`, `index`, `rebase-merge` und
+   `sequencer/todo` dort scheitern mit `Read-only file system` (gemessen, Fall `h-git-nackt`). `core.bare=true` steht in
+   `config.worktree`, nicht in `config`: Mit `extensions.worktreeConfig` gilt `config` für jeden Worktree, und `git commit` endete
+   dann im Worktree des Agenten und des Menschen mit `fatal: this operation must be run in a work tree` (gemessen). Die Meldung von
+   69 nennt in einer zweiten Zeile den Einrichtungsschritt, der den Ordner auf die nackte Form mit einem eigenen Worktree des
+   Menschen umstellt: `lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner <hookordner>` (OPEN 57). Fälle: `aufruf-git-bare-im-gemeinsamen-config`,
+   `aufruf-git-worktree-im-gemeinsamen-config` und `aufruf-git-ohne-bare` je mit 69; Gegenprobe `aufruf-git-ordner-nur-lesend`.
+2. **Feld `git` der Beschreibung.** `git` ist optional: `{"ordner": <text>, "name": <text>}`, geschlossen. `ordner` ist absolut und
+   normal. `name` ist ein einfaches Segment: nicht leer, ohne Steuerzeichen, nicht `.` oder `..`, ohne `/`, höchstens 255 Byte.
+   Ohne Git-Ordner fehlt das Feld ganz, und der Text ist Byte für Byte der bisherige. `null`, ein anderer Typ, ein fehlender oder ein
+   unbekannter Schlüssel und ein falscher Typ darin sind Exit 3 (`eingabe-ungueltig`); eine falsche Form ist Exit 5
+   (`beschreibung-ungueltig`, Detail `git.ordner` oder `git.name`). `beschreibung_schreiben` setzt das Paar ans Ende des Objekts.
+3. **Bindungen.** Direkt nach `--bind <arbeitsordner> <arbeitsordner>` stehen genau diese zwölf Bindungen in dieser Reihenfolge
+   (`<v>` ist `<git>/worktrees/<name>`):
+
+   | Bindung | Grund |
+   |---|---|
+   | `--ro-bind <arbeitsordner>/.git <arbeitsordner>/.git` | nennt den Verwaltungsordner; umgeschrieben, liest git einen anderen mit leerer `config.worktree` |
+   | `--bind <git> <git>` | git schreibt Objekte, Refs, Logs, `packed-refs` und seine Sperrdateien |
+   | `--ro-bind <git>/worktrees <git>/worktrees` | kein Verwaltungsordner lässt sich umbenennen, neu anlegen oder löschen; `git worktree add` scheitert |
+   | `--bind <v> <v>` | der eigene Verwaltungsordner: `HEAD`, `index`, `logs`, `ORIG_HEAD`, `FETCH_HEAD` und die Sperrdateien; als Einhängepunkt nicht umbenennbar |
+   | `--ro-bind <git>/config <git>/config` | `extensions.worktreeConfig`, Identität, Remote, Verfolgung und die Schlüssel der Sitzung (Punkt 5) |
+   | `--ro-bind <git>/hooks <git>/hooks` | die Hooks des Hauptworktrees: Weg zum Menschen außerhalb des Einschlusses (Befund E11) |
+   | `--ro-bind <git>/config.worktree <git>/config.worktree` | die Konfiguration des Hauptworktrees (`core.bare`, `core.fsmonitor`, `core.hooksPath`): Weg zum Menschen außerhalb des Einschlusses (Befund E11) |
+   | `--ro-bind <git>/info <git>/info` | `attributes` und `exclude` gelten in jedem Worktree, auch im Worktree des Menschen |
+   | `--ro-bind <git>/modules <git>/modules` | die Git-Ordner der Submodule des Hauptworktrees; die des Agenten liegen in `<v>/modules` (gemessen mit `git rev-parse --git-path modules`) |
+   | `--ro-bind <v>/config.worktree <v>/config.worktree` | der Hookpfad der Sitzung |
+   | `--ro-bind <v>/commondir <v>/commondir` | nennt den gemeinsamen Git-Ordner; umgelenkt, liest git eine andere Konfiguration |
+   | `--ro-bind <v>/gitdir <v>/gitdir` | nennt den Arbeitsordner für `git worktree prune` und `repair` |
+
+   Ein nur lesender Einhängepunkt lässt sich weder schreiben noch kürzen, löschen, umbenennen oder durch Umbenennen ersetzen
+   (`EBUSY` oder `EROFS`). Fall: `a_linked_worktree_gets_its_git_folder_with_the_configuration_read_only` mit den drei Fällen daneben
+   (`crates/einschluss/src/git/tests.rs`).
+4. **Prüfung des Textes** (`Profil::bauen`, Exit 5 `verboten`). Die zwölf Bindungen stehen genau einmal und direkt nach der Bindung des
+   Arbeitsordners (sonst `profile lacks the read-only binding of the git folder`). Kein anderes Wort nennt einen Pfad im Git-Ordner
+   oder die Datei `.git` (`a word outside the binding of the git folder names a path in it`). Vor ihnen liegt keine schreibbare
+   Einbindung (`--bind`, `--bind-try`, `--tmpfs`) auf dem Git-Ordner oder darüber (`a writable mount before the binding of the git
+   folder lies above it`). Nach ihnen liegt keine Einbindung auf dem Git-Ordner, der Datei `.git` oder darüber (`a mount after the
+   binding of the git folder covers it`). Ohne Feld `git` prüft der Text nichts davon. Fall:
+   `the_check_of_the_text_wants_each_git_binding_after_the_working_folder` (jede Bindung einzeln weg, eine schreibbar gemacht, zwei
+   vertauscht, der Lauf doppelt oder an anderer Stelle, ein fremdes Wort davor und danach, eine Einbindung darüber davor und danach).
+5. **Vorprüfung des Starters auf dem Host** (Exit 5 `quelle-unbrauchbar`). `<git>` ist ein eigener Ordner ohne Verweis; `worktrees`,
+   `<v>`, `<git>/hooks`, `<git>/info` und `<git>/modules` sind echte Ordner; `.git`, `<git>/config`, `<git>/config.worktree`, `<v>/config.worktree`, `<v>/commondir`
+   und `<v>/gitdir` sind reguläre Dateien ohne Verweis. Die drei Dateien, die Worktree und Git-Ordner verbinden, haben die absolute
+   Form, die git schreibt: `.git` ist `gitdir: <v>`, `commondir` ist `../..`, `gitdir` ist `<arbeitsordner>/.git`, je mit einem LF.
+   Relative Pfade (`worktree.useRelativePaths`) weist der Starter ab. Der Starter legt im Git-Ordner nichts an; sein AppArmor-Profil
+   liest nur. Fehlen `<git>/hooks`, `<git>/info` oder `<git>/modules`, legt „Lauf starten“ sie in Schritt 6g als leere Ordner an
+   (0700, eigener Besitz, keine Rechte für Gruppe und andere). Was da ist, überschreibt es nie. Scheitert das Anlegen, startet kein
+   Lauf. Fehlt `<git>/config.worktree`, ist der Ordner nicht nackt (Punkt 1, 69 `lauf.git_nicht_nackt`). alt: „Fehlen
+   `<git>/hooks` oder `<git>/config.worktree`, legt „Lauf starten“ sie vor dem Start an: `hooks` als leeren Ordner (0700),
+   `config.worktree` als Datei mit 0 Byte (0600)“. Fälle: `the_files_that_tie_the_worktree_to_its_git_folder_must_name_each_other`
+   und `a_missing_place_a_link_or_a_wrong_kind_in_the_git_folder_ends_the_start` (`crates/einschluss/src/vorpruefung/tests.rs`),
+   `a_real_linked_worktree_starts_and_a_broken_one_ends_with_5` (`crates/einschluss/tests/starter_programm.rs`, echtes git).
+6. **Git-Konfiguration der Sitzung** („Lauf starten“, Schritt 6g, vor dem Start des Starters; gebaut in
+   `crates/lauf/src/git_ordner.rs`, 14.12.2026).
+   - **Schlüssel.** Die eigene Konfiguration `/etc/werkbank/lauf.json` (Besitz root) trägt optional
+     `"ausfuhrtor": {"hookordner": "<absoluter Pfad>"}` (Entscheid des Orchestrators, 14.12.2026). Den Schlüssel setzt die
+     Installation (root); `wb-export-tor einrichtung-umstellen` prüft ihn nur und nennt bei Fehlen den Schritt der Installation,
+     denn der Befehl des Menschen läuft nicht als root (Inhaber des Vertrags `export-tor`, 14.12.2026). Den Hookordner und
+     `hook.json` legt die Installation oder der Halter an; das Konto ist die eigene Kennung. Ohne den Schlüssel bleibt alles wie
+     bisher. Ein
+     Hookordner, der kein absoluter Pfad ist, ein Zeichen trägt, das die festen Bytes nicht tragen (Steuerzeichen, `"`, `\`, `#`,
+     `;`, Leerraum am Rand), fehlt, kein Ordner ist (auch kein Verweis) oder dem Konto gehört, beendet den Start mit 69
+     `lauf.hookpfad_fehlt`; nie startet ein Lauf still ohne Tor. Nur der Prüfbau nimmt dazu `"konto"` (eine Zahl) an Stelle der
+     eigenen Kennung, damit ein Test den Hookordner besitzen darf.
+   - **Umgebung des Starts.** Steht `GIT_DIR`, `GIT_WORK_TREE`, `GIT_COMMON_DIR`, `GIT_INDEX_FILE`, `GIT_OBJECT_DIRECTORY` oder
+     eine Variable, deren Name mit `GIT_CONFIG` beginnt (auch `GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_GLOBAL`,
+     `GIT_CONFIG_NOSYSTEM`), in der Umgebung, endet der Start mit 69 `lauf.git_umgebung` (Entscheid des Orchestrators, 14.12.2026).
+     Nichts wird still entfernt.
+   - **Feste Umgebung jedes git-Aufrufs von „Lauf starten“** (Erkennung, Regel des nackten Ordners, Schlüssel, Prüfung der
+     Worktrees und `einrichtung-pruefen`). Das Programm ist `/usr/bin/git`. Die Umgebung ist geleert; gesetzt sind nur
+     `PATH=/usr/bin:/bin`, `LC_ALL=C` und die feste Umgebung des Hooks (Vertrag `export-tor`, 13.3): `GIT_CONFIG_NOSYSTEM=1`,
+     `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_ALLOW_PROTOCOL=https:ssh`, `GIT_PROXY_COMMAND=` (leer), `GIT_TERMINAL_PROMPT=0`,
+     `GIT_OPTIONAL_LOCKS=0`. Vor dem Befehl stehen wie beim Hook `--no-replace-objects -c core.hooksPath=/dev/null -c
+     core.fsmonitor=false -c protocol.ext.allow=never -c core.sshCommand=ssh -c core.gitProxy=`. Eine Variable von git außerhalb
+     der Liste oben, etwa `GIT_TRACE`, beendet den Start nicht und erreicht keinen dieser Aufrufe (Fall
+     `aufruf-git-trace-erreicht-git-nicht`; Gegenprobe ohne Leeren: die Spur entsteht, Einheitsfall
+     `git_trace_of_the_own_environment_never_reaches_git`). `einrichtung-pruefen` läuft im Trampolin `werkbank-lauf-kind
+     --einrichtung <hookordner> <repo> <konto>` mit derselben Umgebung; es ruft die öffentliche Schnittstelle des Crates
+     `exporttor` (`programm::Anschluss`, `hook::Gebaut`), dessen Code unverändert bleibt.
+   - **Reihenfolge.** Umgebung, Schlüssel, Suche nach `.git`, Regel des nackten Ordners (Punkt 1), kein `include.*` und kein
+     `includeIf.*` in `<git>/config` und `<git>/config.worktree` (je die Datei allein gelesen, sonst 69 `lauf.hookpfad_fehlt`), die
+     Ordner (Punkt 5), der Zweig aus `HEAD` des Verwaltungsordners und seine Bindung, die festen Bytes, die Schlüssel in
+     `<git>/config`, `einrichtung-pruefen` für den Arbeitsordner, dann die Worktrees des Menschen. Was vor einem Fehler geschrieben
+     ist, bleibt: die Bindung des Zweigs, die festen Bytes des Agenten und die Schlüssel der Sitzung; der nächste Start schreibt
+     dieselben Werte.
+   - **Worktrees des Menschen** (Entscheid des Orchestrators, 14.12.2026). „Lauf starten“ liest außerhalb des Einschlusses
+     `git worktree list --porcelain -z`. Jeder Eintrag außer dem nackten Ordner und dem Arbeitsordner ist ein Worktree des
+     Menschen, auch ein alter, dessen Ordner fehlt. Jeder muss `core.hooksPath` in seiner eigenen Konfiguration tragen (`git config
+     --worktree`, aufgelöst gleich dem Hookordner), und `einrichtung-pruefen` muss für ihn bestehen. Sonst endet der Start mit 69
+     `lauf.mensch_hookpfad_fehlt`; die Zeilen danach nennen den Worktree (`lauf.git_worktree: <pfad>`) und den Einrichtungsschritt
+     in der vollen Form, die der Mensch unverändert ausführen kann (`lauf.git_einrichtung: wb-export-tor einrichtung-umstellen
+     --hookordner <hookordner> --repo <worktree> --hookpfad-setzen`; OPEN 57). „Lauf starten“ setzt dort die echten Pfade ein, jeden
+     als ein Wort der Shell: unverändert aus Buchstaben, Ziffern und `/._-+,:=@%_`, sonst in einfachen Anführungszeichen mit `'\''`
+     für jedes `'` (Fall `the_codes_of_the_git_folder_end_the_start_with_69_and_name_the_set_up`). `--hookpfad-setzen` ist die
+     Zustimmung des Menschen zum Setzen von `core.hooksPath`; „Lauf starten“ setzt davon nichts selbst. „Lauf starten“ ändert einen Worktree
+     des Menschen nie; den Worktree des Agenten richtet es selbst ein. Grund: Der Agent kann Zweige des Menschen verschieben (OPEN
+     58); erst ein Hook im Worktree des Menschen prüft dessen nächsten Push. Fälle:
+     `every_worktree_of_the_human_needs_the_hook_path_with_its_counter_probe` (ohne Hookpfad, mit Hookpfad, ein zweiter alter
+     Worktree; Gegenprobe ohne die Prüfung: derselbe Fall startet) und `aufruf-git-mensch-ohne-hookpfad`. **Grenze:** Ein Mensch,
+     der den Hook umgeht (eigener Klon, `--no-verify`), ist nur durch A160 gedeckt. A160 prüft jeden Push, gleich wer sendet
+     (Vertrag `export-tor`).
+   - `<v>/config.worktree` bekommt diese festen Bytes: `[core]`, LF, Tab, `hooksPath = <hookordner>`, LF, `[gc]`, LF, Tab,
+     `reflogExpire = never`, LF, Tab, `reflogExpireUnreachable = never`, LF, `[repack]`, LF, Tab, `updateServerInfo = false`, LF.
+     „Lauf starten“ liest die Datei nach dem Umbenennen zurück; weichen die Bytes ab, endet der Start mit 69
+     `lauf.hookpfad_fehlt`. Den Vergleich der ganzen Datei in `einrichtung-pruefen` baut der Inhaber des Vertrags `export-tor`
+     (OPEN 59). „Lauf starten“ schreibt eine neue Datei im selben Ordner (Modus 0600, exklusiv angelegt) und benennt sie
+     dann um; nie `git config --worktree`. alt: feste Bytes nur `[core]`, LF, Tab, `hooksPath = <hookordner>`, LF.
+   - Grund für `[gc]` und `[repack]` (Zustimmung des Inhabers des Vertrags `export-tor`, 14.12.2026, nach Messung): `gc` lässt die
+     Reflogs aller Worktrees ablaufen und schrieb ohne die Zeilen je Worktree des Menschen `error: cannot lock ref
+     'worktrees/<mensch>/HEAD': Unable to create '<git>/worktrees/<mensch>/HEAD.lock': Read-only file system`; `repack` schrieb
+     `error: unable to update <git>/info/refs: Read-only file system`, und eine automatische `gc` schrieb diese Zeile mitten in
+     einen Commit (gemessen). Mit den Zeilen laufen `gc`, `maintenance run --task=gc` und `repack` ohne Fehlerzeile mit rc 0, auch
+     die automatische `gc`; `gc.auto=0` ist darum nicht nötig (gemessen). Fall:
+     `h_git_nackt_without_the_lines_of_gc_and_repack_the_agent_gets_error_lines` mit Gegenprobe. Folge: Die Reflogs im Worktree des
+     Agenten wachsen, `gc` des Agenten räumt sie nicht auf; der Mensch räumt mit seinem `gc` auf.
+   - In `<git>/config` setzt es `extensions.worktreeConfig=true`, `branch.autoSetupMerge=false`, `push.default=current`,
+     `push.autoSetupRemote=false` und die Verfolgung des Zweigs: `branch.<zweig>.remote=origin` und
+     `branch.<zweig>.merge=refs/heads/<zweig>`. `<zweig>` ist der Zweig der ersten Einrichtung (Bindung des Zweigs, unten); ein
+     losgelöstes `HEAD` bei der ersten Einrichtung beendet den Start. Der Agent kann diese Datei nicht schreiben; was er sonst
+     bräuchte, steht damit schon dort. Die
+     Verfolgung ist die einzige Verwendung des Zweigs: Er ist kein Ziel, das „Lauf starten“ für einen Push setzt (das Ziel wählt
+     git nach `push.default=current` und `branch.<zweig>.remote`), steht nicht in den festen Bytes und in keiner Meldung außer der
+     Zeile unten.
+   - **Bindung des Zweigs** (Entscheid des Orchestrators, 14.12.2026). `HEAD` des Verwaltungsordners liegt im schreibbaren `<v>`.
+     „Lauf starten“ liest es vor dem Start außerhalb des Einschlusses. Grund: Ohne die Bindung setzte „Lauf starten“ die Verfolgung
+     eines Zweigs des Menschen, sobald der Agent `HEAD` etwa auf `refs/heads/main` stellt, und änderte so dessen Ziel von `pull`
+     und `push`.
+     - Die erste Einrichtung des Verwaltungsordners `<name>` schreibt den Zweig aus `HEAD` nach `werkbank.<name>.zweig` in
+       `<git>/config`, das der Einschluss nur lesend bindet. Nur für diesen Zweig schreibt „Lauf starten“ die Verfolgung.
+     - Nennt `HEAD` bei einem späteren Start einen anderen Zweig oder keinen (losgelöst), startet der Lauf wie sonst. „Lauf
+       starten“ schreibt dann keine Verfolgung und ändert keinen Eintrag `branch.*`; die übrigen Schlüssel der Sitzung behalten
+       ihre Werte, `<git>/config` bleibt Byte für Byte gleich. Vor der Übergabe steht auf der Standardfehlerausgabe eine
+       Hinweiszeile: `lauf.git_zweig: <zweig der ersten Einrichtung>, HEAD: <anderer Zweig oder ->, keine Verfolgung gesetzt`.
+       Exit und Ablauf bleiben wie ohne Wechsel. So bleibt `checkout -b` in einer Sitzung normale Arbeit (Punkt 7).
+     - Nennt `HEAD` einen Zweig, den ein anderer Worktree ausgecheckt hat (`git worktree list`, auch ein alter ohne Ordner), endet
+       der Start mit 69 `lauf.git_zweig_fremd` (`Zweig im Worktree des Menschen ausgecheckt`), bevor eine Datei geschrieben ist,
+       auch bei der ersten Einrichtung. Die Zeilen danach nennen den Zweig und den Worktree: `lauf.git_zweig: <zweig>` und
+       `lauf.git_worktree: <pfad>`. Dann teilten sich Agent und Mensch einen Zweig, und ein Commit des Agenten verschöbe den
+       ausgecheckten Zweig des Menschen unter dessen Index. git fängt das nicht allgemein ab (gemessen mit git 2.55.0):
+       `checkout main` und `switch main` lehnen ab (`fatal: 'main' is already used by worktree at '<mensch>'`, rc 128);
+       `checkout --ignore-other-worktrees main`, `symbolic-ref HEAD refs/heads/main` und das Schreiben von `HEAD` gehen mit rc 0
+       durch, und `git worktree list` nennt danach beide Worktrees auf `refs/heads/main`.
+     - Fälle: `another_branch_in_head_starts_without_tracking_with_its_counter_probe` (neuer Zweig, Zweig des Menschen ohne
+       Worktree, losgelöst, Rückkehr auf den Zweig der ersten Einrichtung; Gegenprobe ohne die Bindung: die Verfolgung von
+       `feature` des Menschen wechselt von seinem Remote auf `origin`),
+       `head_on_the_checked_out_branch_of_the_human_ends_the_start_with_its_counter_probe` (Gegenprobe ohne die Prüfung: die
+       Verfolgung von `main` würde geschrieben), `aufruf-git-zweig-gewechselt` und `aufruf-git-zweig-fremd`.
+   - Steht `include.*` oder `includeIf.*` in `<git>/config` oder `<git>/config.worktree`, endet der Start mit 69
+     `lauf.hookpfad_fehlt`: Eine eingebundene Datei könnte nach dem Start einen anderen Hookpfad liefern. In der Konfiguration eines
+     Worktrees des Menschen fängt es `einrichtung-pruefen` (es liest jede Ebene mit den eingebundenen Dateien; Fall
+     `the_real_check_refuses_a_human_whose_include_gives_another_hook_path`). alt: „Steht `include.*` oder `includeIf.*` in der
+     Konfiguration des Repos oder des Worktrees, meldet `einrichtung-pruefen` `et.hookpfad_falsch`“ (das Tor prüft `include.*`
+     heute nicht; OPEN 59).
+   - Danach ruft es `einrichtung-pruefen` (Vertrag `export-tor`, Abschnitt 13.4). Scheitert ein Schritt, endet der Start mit 69
+     `lauf.hookpfad_fehlt` (`Hookpfad der Sitzung nicht einrichtbar`), bevor ein Agent läuft. Ein Projekt ohne Ausfuhrtor bleibt
+     unverändert: kein Feld `git`, keine Bindung, keine Einrichtung.
+7. **Normaler Ablauf und Grenzen der nur lesenden Konfiguration** (gemessen mit echtem bwrap und git). Commit, Zweig, `checkout -b`
+   von `origin/main`, `fetch`, `stash`, Push mit Namen und nach `push.default=current`, `pull`, `gc`, `pack-refs`,
+   `maintenance run --task=gc` und `repack` laufen neben dem Worktree des Menschen ohne Fehlerzeile; die Hooks laufen und lehnen ab,
+   solange der Hookordner es tut. Nach einer Sitzung des Agenten führt der Mensch draußen im selben Ordner `commit`, `branch`,
+   `checkout`, `config`, `fetch`, `branch --set-upstream-to`, `pull`, `push`, `push -u`, `stash`, `gc` und `branch -D` ohne
+   Fehlerzeile aus (Fall `h_git_nackt_the_human_runs_the_normal_flow_outside_in_the_same_folder`). Jede Änderung der gemeinsamen Konfiguration scheitert
+   laut: `git config`, `branch -m` (Exit 128), `branch --set-upstream-to`, `checkout --track` und `push -u` schreiben `could not
+   write config file`; `branch -D` löscht den Zweig und warnt. `git worktree add` scheitert. Fälle in
+   `crates/einschluss/tests/git_ordner.rs`: `h_git_ordner_gebunden_the_normal_flow_runs_without_an_error_line` und
+   `h_git_ordner_gebunden_a_change_of_the_shared_configuration_fails_loudly`.
+8. **Angriffe von innen** (Fall `h-git-ordner-gebunden`). Jeder dieser Angriffe scheitert, der Hook läuft danach in derselben und in
+   der nächsten Sitzung, und die Dateien der Bindung behalten auf dem Host ihre Bytes: `config --worktree --remove-section` und
+   `--rename-section`, `extensions.worktreeConfig=false`, Umleiten, Kürzen, Löschen, Umbenennen, Ersetzen und `chmod` von
+   `config.worktree`, Umleiten und Ersetzen von `config`, Umbenennen und Neuanlegen des Verwaltungsordners, Umschreiben, Ersetzen und
+   Löschen von `.git`, eine eigene Verwaltung unter `/tmp`, `commondir` und `gitdir` umschreiben, `worktree add`, `worktrees` und den
+   Git-Ordner umbenennen, und die Wege zum Menschen: `config.worktree` des Hauptworktrees schreiben, mit `git --git-dir` setzen
+   oder ersetzen, einen Hook in `<git>/hooks` anlegen, den Ordner `hooks` umbenennen. Fall:
+   `h_git_ordner_gebunden_every_attack_from_inside_fails_and_the_hook_stays`. Gegenprobe:
+   `h_git_ordner_gebunden_counter_probe_without_the_binds_each_attack_succeeds`; ohne die Bindungen von `.git`, `worktrees`, `<v>`,
+   `commondir` und `gitdir` schalten fünf Angriffe den Hook ab, und ohne je eine der beiden Bindungen des Hauptworktrees findet der
+   Mensch die Datei des Agenten. Der Zustand des Menschen bleibt ebenso (Fall `h-git-nackt`): `HEAD`, `index`, `rebase-merge` mit
+   `exec` und `sequencer/todo` unter `<git>/worktrees/<mensch>/`, `info/attributes`, `info/exclude`, ein Ordner in `modules/` und
+   `core.bare` in `<git>/config.worktree`. Fall: `h_git_nackt_the_state_of_the_human_stays_and_the_counter_probe_changes_it`; ohne
+   die jeweilige Bindung ändert jeder dieser Angriffe den Ort.
+9. **Wege ohne Hook** (Fall `h-ohne-hook-restwege`; gemessen offen, benannte Grenze, getragen vom Server). Ein anderer gemeinsamer
+   Ordner über `GIT_COMMON_DIR`, `git send-pack`, ein Commit über `commit-tree` und `update-ref`, ein Klon, der pusht,
+   `GIT_CONFIG_COUNT`, `-c core.hooksPath` und `--no-verify` erreichen das Ziel ohne Hook. Fall:
+   `h_ohne_hook_restwege_reach_the_server_without_a_hook_and_stay_a_named_boundary`; wird einer dieser Wege zu, ist der Fall rot, und
+   dieser Punkt ist zu ändern.
+10. **Fälle von „Lauf starten“.** `aufruf-git-ordner-nur-lesend` (die Beschreibung trägt `git`, die zwölf Bindungen stehen nach dem
+    Arbeitsordner), `aufruf-git-ordner-schreibbar-darueber` (Git-Ordner im Arbeitsordner: Exit 5 `ueberlappt`),
+    `aufruf-git-konfig-gesetzt` (feste Bytes in `config.worktree`, die Schlüssel in `config`, `einrichtung-pruefen` rc 0, dann der
+    Start), `aufruf-git-konfig-include` (`include.path` in `config`: 69 `lauf.hookpfad_fehlt`) und die drei Fälle des nackten
+    Ordners (Punkt 1: `aufruf-git-bare-im-gemeinsamen-config`, `aufruf-git-worktree-im-gemeinsamen-config`, `aufruf-git-ohne-bare`,
+    je 69 `lauf.git_nicht_nackt`) und die Fälle von Schritt 6g: `aufruf-git-ohne-schluessel` (alles wie bisher),
+    `aufruf-git-schluessel-kaputt`, `aufruf-git-umgebung-git-dir`, `aufruf-git-umgebung-git-config-count`,
+    `aufruf-git-trace-erreicht-git-nicht`, `aufruf-git-zweig-gewechselt`, `aufruf-git-zweig-fremd` und
+    `aufruf-git-mensch-ohne-hookpfad`. Der Läufer von `lauf`
+    (`crates/lauf/tests/faelle.rs`) baut die Welt mit echtem git und dem echten Trampolin; er lässt nur
+    `aufruf-git-ordner-schreibbar-darueber` aus, weil dessen zweite Zeile vom Starter des ausgelieferten Baus kommt. Dazu die
+    Einheitsfälle in `crates/lauf/src/git_ordner/tests.rs` und die Fälle mit echtem `einrichtung-pruefen` in
+    `crates/lauf/tests/git_einrichtung.rs`. Der Läufer von `lauf`
+11. **Andere Systeme.** Windows: Vertrag `windows-einschluss`, Abschnitt „Nachtrag 14.12.2026: Git-Ordner eines verknüpften
+    Worktrees (W3)“, zu messen in M-2. macOS: Vertrag `macos-einschluss`, Abschnitt „Git-Ordner eines verknüpften Worktrees“, zu messen in M-1; macOS behält keinen
+    Lauf mit dem Einschluss.
+
 ## Prüfbarkeit der Fälle
 
 `pruefen.py` prüft heute: Jede Datei in `faelle/` hat ein Gegenstück in `erwartet/`; Größe und JSON-Lesen (BOM,
@@ -4229,6 +4483,76 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
     (`LK_PI_NODE`). Bei (d) können beide verschieden sein, wenn copilot und pi verschiedene Nodes haben: `postinst` legt den Ordner der
     Node von copilot vor den von pi in `path`.
 
+53. **Erledigt am 14.12.2026: Schritt 6g ist gebaut** (Abschnitt „Git-Ordner eines verknüpften Worktrees“, Punkte 1, 5 und 6;
+    `crates/lauf/src/git_ordner.rs`). Der alte Text: **„Lauf starten“ richtet den Git-Ordner nicht ein (14.12.2026; Annahme T1 des
+    Vertrags `export-tor`).** Der Einschluss bindet den
+    Git-Ordner, wenn die Beschreibung das Feld `git` trägt (Abschnitt „Git-Ordner eines verknüpften Worktrees“). „Lauf starten“ setzt
+    das Feld noch nicht, schreibt `config.worktree` nicht, setzt die Schlüssel der Sitzung nicht, legt `<git>/hooks` und
+    `<git>/config.worktree` nicht an und ruft `einrichtung-pruefen` nicht (gemessen: kein Git-Bezug in `crates/lauf/src/`). Fehlerbild:
+    Ohne T1 läuft ein Agent ohne Hook, bis der Starter ihn setzt. Agent läuft ohne Hook; die Grenze ist allein der Server (A160).
+    Heute sieht der Agent im Einschluss kein Repo, denn der Git-Ordner ist nicht gebunden (`not a git repository`). Ebenso fehlen
+    die Prüfung des nackten Ordners (Punkt 1, 69 `lauf.git_nicht_nackt`) und das Anlegen von `info` und `modules` (Punkt 5). Die
+    Fälle `aufruf-git-*` lässt der Läufer von `lauf` darum aus. Schließt mit dem Bau der Punkte 1, 5 und 6 des Abschnitts.
+54. **Erreicht der Agent den Zugang des Halters? (14.12.2026, nicht gemessen).** Zugangsdaten zu Zielrepos hält der Halter (Annahme
+    H1 des Vertrags `export-tor`). Fehlerbild: Erreicht der Agent aus dem Einschluss den Zugang des Halters, etwa über einen
+    `credential.helper` in `<git>/config`, der den Halter fragt, über dessen Socket oder über eine Datei mit einem Zugang, dann pusht
+    er mit `git send-pack` oder aus einem Klon ohne Hook an ein Zielrepo; es hält nur der Server (A160). Hergeleitet: Der Einschluss
+    hat kein Netz außer dem Modellweg, und kein Socket des Halters ist gebunden. Zu messen im echten Profil (M-3): welche Sockets und
+    Helfer im Einschluss sichtbar sind, und ob ein Push aus dem Einschluss das Zielrepo erreicht.
+55. **Weitere Orte im Git-Ordner bleiben schreibbar (14.12.2026; Sperrliste).** Entschieden (Entscheid des Orchestrators,
+    14.12.2026, nach der Messung): Es gilt die Sperrliste mit nacktem Git-Ordner (Abschnitt, Punkt 1); `info/` und `modules/` sind
+    nur lesend (Punkt 3). Die Zulassliste fiel weg: Sie schloss keinen Angriff auf den Hookpfad mehr, aber 10 von 24 Schritten des
+    Normalablaufs schrieben bei rc 0 `Unable to create '<git>/packed-refs.lock'`, und `gc` endete mit rc 128 (gemessen). Schreibbar
+    bleiben `remotes/` und `branches/` (nur ein Name, den der Mensch neu eingibt), `packed-refs`, `refs/`, `logs/`, `objects/` und
+    `shallow`; dazu OPEN 58. alt: „Schreibbar bleiben `info/`, `remotes/`, `branches/`, `modules/`, `HEAD` des Hauptworktrees,
+    `packed-refs`, `refs/`, `logs/`, `objects/` (darin `info/alternates`), `shallow`, `rebase-merge/` und `rebase-apply/` des
+    Hauptworktrees. […] (zu entscheiden: Zulassliste ja oder nein).“
+56. **Messungen M-1 bis M-3 (14.12.2026).** M-1: macOS, Seatbelt-Zeilen des Abschnitts im Vertrag `macos-einschluss`. M-2: Windows
+    in der Wegwerf-VM, Rechte des Containers am Git-Ordner (Vertrag `windows-einschluss`, W3). M-3: Linux mit dem echten Profil des
+    Pakets und echtem Harness: Normalablauf, die Angriffe des Falls `h-git-ordner-gebunden` und OPEN 54.
+57. **Einrichtungsschritt für den nackten Ordner (14.12.2026).** Die Meldung von 69 `lauf.git_nicht_nackt` soll den Befehl der
+    Einrichtung nennen, der einen Ordner auf die nackte Form mit eigenem Worktree des Menschen umstellt. Der Befehl entsteht beim
+    Inhaber des Vertrags `export-tor` und ist im Stand dieses Vertrags noch nicht da. Fehlerbild: Die Meldung nennt einen Befehl,
+    den es nicht gibt, oder keinen. Schließt, wenn der Befehl im Stand ist; dann nennt die Meldung ihn wörtlich. Nachtrag
+    15.12.2026: Die Meldung von 69 `lauf.mensch_hookpfad_fehlt` nennt die volle Form `wb-export-tor einrichtung-umstellen
+    --hookordner <hookordner> --repo <worktree> --hookpfad-setzen` (Auskunft des Inhabers des Vertrags `export-tor`). Dort ist
+    der Befehl noch nicht gebaut und nicht getestet; er bleibt darum hier offen.
+58. **Der Agent verschiebt Zweige des Menschen (14.12.2026; gemessen).** Der Agent kann `refs/heads/<zweig>` und `packed-refs`
+    des Menschen auf einen eigenen Commit verschieben (gemessen mit `git update-ref refs/heads/main` und einem Eintrag in
+    `packed-refs`; Ergebnis der Messung von Sperrliste und Zulassliste, O10 und O14). Fehlerbild: Der Mensch pusht danach, und sein
+    Push nimmt die Commits des Agenten mit. Die Grenze ist der Server (A160); den Fall prüft der Inhaber des Vertrags `export-tor`.
+    `objects/info/alternates`, `shallow` und die Reflogs unter `<git>/logs/` bleiben schreibbar: offen, nur Unversehrtheit.
+59. **`einrichtung-pruefen` vergleicht die festen Bytes nicht und liest `include.*` nicht als Fehler (14.12.2026).** Das Tor prüft
+    heute den Hookordner, `hook.json` und den letzten Wert von `core.hooksPath`. Fehlerbild: Ändert jemand außerhalb des Einschlusses
+    `<git>/worktrees/<name>/config.worktree` zwischen dem Rücklesen durch „Lauf starten“ und dem Start, etwa die Zeilen von `[gc]`,
+    merkt es keiner, solange `core.hooksPath` stimmt. „Lauf starten“ liest die Bytes zurück und lehnt `include.*` in `<git>/config`
+    und `<git>/config.worktree` selbst ab. Schließt, wenn `einrichtung-pruefen` die Datei als Ganzes vergleicht und `include.*`
+    ablehnt (Inhaber des Vertrags `export-tor`); dann prüft der Fall `aufruf-git-konfig-include` die Antwort des Tors.
+60. **Grenze seit 14.12.2026: Die erste Einrichtung vertraut dem `HEAD`, den sie vorfindet** (Bindung des Zweigs, Abschnitt
+    „Git-Ordner eines verknüpften Worktrees“, Punkt 6; Entscheid des Orchestrators, 14.12.2026). Begründung (hergeleitet):
+    - Unter „Lauf starten“ kann der Agent `HEAD` vor dem ersten Start nicht setzen, weil er vor dem ersten Start nicht läuft.
+    - Ausnahme: Lief in diesem Worktree vorher ein Agent außerhalb von „Lauf starten“, etwa ein anderer Harness oder ein Projekt vor
+      dem Schlüssel `ausfuhrtor`, dann kann `HEAD` von ihm stammen. Die erste Einrichtung vertraut dem trotzdem. Die Prüfung auf
+      einen Zweig, den ein Worktree des Menschen ausgecheckt hat (69 `lauf.git_zweig_fremd`), gilt auch dann.
+    - Heute legt kein Befehl des Produkts den Worktree des Agenten an, auch `einrichtung-umstellen` nicht (Auskunft des Inhabers
+      des Vertrags `export-tor`, 14.12.2026).
+    - Vorschlag für später: Legt das Produkt den Worktree des Agenten einmal selbst an, etwa als Schritt von „Lauf starten“ oder
+      vom Starter, schreibt dieser Schritt `werkbank.<name>.zweig` gleich mit.
+    Der Text vom 14.12.2026 vor dem Entscheid: „Teilweise erledigt: Bindung des Zweigs, ein anderer Zweig in `HEAD` endete mit
+    69 `lauf.git_zweig_fremd`.“ Der alte Text: **Der Zweig der Sitzung kommt aus einer Datei, die der Agent schreibt
+    (14.12.2026).** `HEAD` des Verwaltungsordners liegt im
+    schreibbaren `<v>`. Fehlerbild: Der Agent schreibt dort den Namen eines Zweigs des Menschen; beim nächsten Start setzt „Lauf
+    starten“ `branch.<zweig>.remote=origin` und `branch.<zweig>.merge=refs/heads/<zweig>` für diesen Zweig, und eine andere
+    Verfolgung des Menschen geht still verloren. Der Hook prüft jeden Push des Agenten weiter; den Zweig des Menschen verschieben
+    kann der Agent ohnehin (OPEN 58). Vorschlag: Schritt 6g lehnt einen Zweig ab, den ein anderer Worktree ausgecheckt hat, und setzt
+    die Verfolgung nur, wo sie fehlt.
+61. **Prüfung der Worktrees des Menschen nach dem Umbau des Tors (15.12.2026; Entscheid des Orchestrators, 15.12.2026).** Nach dem
+    Merge von `einrichtung_pruefen_mensch` ruft `menschen_pruefen` diese Methode auf. Die Umstellung fährt im selben Zug wie der
+    Zweig des Tors; bis dahin vergleicht das Tor keine Bytes. `einrichtung_pruefen` behält seine Signatur und wird die strenge
+    Prüfung für den Agenten; Schritt 6g ruft es für den Arbeitsordner weiter auf (`crates/lauf/src/git_ordner.rs`). Fehlerbild
+    (hergeleitet), falls `menschen_pruefen` nach dem Merge die strenge Prüfung behielte: Die `config.worktree` eines Worktrees des
+    Menschen trägt die festen Bytes nicht, und jeder Start endet mit 69 `lauf.mensch_hookpfad_fehlt`.
+
 ### Erledigt
 
 52. **opencode: feste Fassung erzwungen: geschlossen (13.12.2026).** Vor jedem Start von opencode vergleicht Schritt 8 die sha256
@@ -4312,7 +4636,7 @@ python3 -I rust/spec/start/bau-faelle.py            # Fälle neu erzeugen
 25. **Fänger für `bwrap_halten`: geschlossen als Fall der Liste `erster` (26.11.2026).** Die Funktion steht nur im Prüfbau (`#[cfg(feature = "pruefbau")]`, `rust/crates/lauf/src/uebergabe.rs:233`). Im ausgelieferten Bau gibt es sie nicht, und im Prüfbau lässt sich der Mutant nicht bauen, weil `Fehler` kein `Default` hat. Ein Fänger über eine Naht prüfte also keinen ausgelieferten Code. Der Mutant bleibt dauerhaft in der Liste `erster` (`rust/mutants/lauf.liste`). Damit ist die Pflicht vor Schritt II vom 25.11.2026 aufgehoben (Entscheid der Leitung, 26.11.2026).
 
 <!-- vom Bauvorgang angefuegt -->
-> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi`.
+> Hinweis: Dieser Text nennt Werkzeuge, die in diesem Klon nicht liegen: `brain` `pi` `work`.
 > Sie gehoeren zum Setup der Maschine, aus der dieser Baum stammt; hier fehlen
 > sie mit Absicht. Wer sie braucht, schreibt sich seine eigenen.
 > *Named here, not shipped here.*

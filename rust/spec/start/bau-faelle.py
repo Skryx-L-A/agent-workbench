@@ -2276,6 +2276,130 @@ def stufe_16a():
     AUFRUFE[:] = aufrufe
 
 
+# Git-Ordner eines verknüpften Worktrees (Abschnitt „Git-Ordner eines verknüpften Worktrees“; Entscheid des Orchestrators,
+# 14.12.2026). Der Arbeitsordner ist der verknüpfte Worktree /srv/beispiel/projekt des nackten Git-Ordners /srv/beispiel/repo.git
+# (core.bare=true in dessen config.worktree); das Projekt verlangt das Ausfuhrtor (Schlüssel `ausfuhrtor` mit dem Hookordner GIT_HOOKORDNER); der Mensch arbeitet im Worktree
+# /srv/beispiel/mensch. Der Läufer von lauf baut diese Welt mit echtem git (Schritt 6g); die Bindungen im Einschluss prüfen
+# die Fälle in rust/crates/einschluss/tests/git_ordner.rs.
+GIT_ORDNER = "/srv/beispiel/repo.git"
+GIT_VERWALTUNG = GIT_ORDNER + "/worktrees/projekt"
+GIT_LAGE = {"art": "verknuepfter-worktree", "ordner": GIT_ORDNER, "name": "projekt", "zweig": "agent",
+            "remote": "origin", "ausfuhrtor": True, "bare": "config.worktree"}
+GIT_BINDUNGEN = [
+    ["--ro-bind", "/srv/beispiel/projekt/.git", "/srv/beispiel/projekt/.git"],
+    ["--bind", GIT_ORDNER, GIT_ORDNER],
+    ["--ro-bind", GIT_ORDNER + "/worktrees", GIT_ORDNER + "/worktrees"],
+    ["--bind", GIT_VERWALTUNG, GIT_VERWALTUNG],
+    ["--ro-bind", GIT_ORDNER + "/config", GIT_ORDNER + "/config"],
+    ["--ro-bind", GIT_ORDNER + "/hooks", GIT_ORDNER + "/hooks"],
+    ["--ro-bind", GIT_ORDNER + "/config.worktree", GIT_ORDNER + "/config.worktree"],
+    ["--ro-bind", GIT_ORDNER + "/info", GIT_ORDNER + "/info"],
+    ["--ro-bind", GIT_ORDNER + "/modules", GIT_ORDNER + "/modules"],
+    ["--ro-bind", GIT_VERWALTUNG + "/config.worktree", GIT_VERWALTUNG + "/config.worktree"],
+    ["--ro-bind", GIT_VERWALTUNG + "/commondir", GIT_VERWALTUNG + "/commondir"],
+    ["--ro-bind", GIT_VERWALTUNG + "/gitdir", GIT_VERWALTUNG + "/gitdir"],
+]
+GIT_KONFIG = {"extensions.worktreeConfig": "true", "branch.autoSetupMerge": "false", "push.default": "current",
+              "push.autoSetupRemote": "false", "branch.agent.remote": "origin", "branch.agent.merge": "refs/heads/agent",
+              "werkbank.projekt.zweig": "agent"}
+# Die festen Bytes von <v>/config.worktree: Hookpfad, gc ohne Ablauf der Reflogs, repack ohne update-server-info (Option A).
+GIT_CONFIG_WORKTREE = ("[core]\n\thooksPath = <hookordner>\n[gc]\n\treflogExpire = never\n\treflogExpireUnreachable = never\n"
+                       "[repack]\n\tupdateServerInfo = false\n")
+GIT_HOOKORDNER = "/srv/beispiel/ausfuhrtor/hooks"
+GIT_EINRICHTUNG = "lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner " + GIT_HOOKORDNER
+GIT_NICHT_NACKT = "lauf.git_nicht_nackt: Git-Ordner nicht nackt\n" + GIT_EINRICHTUNG
+GIT_HOOKPFAD = "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar"
+
+
+def git_lage(**aenderung):
+    return {"start": datei(mit(LOKAL, lambda o: o.update(arbeitsordner="/srv/beispiel/projekt")), "s-2"),
+            "einstellungen": EINSTELLUNGEN_2, "einschluss_variante": "a-starter", "git": dict(GIT_LAGE, **aenderung)}
+
+
+AUFRUFE += [
+    ("aufruf-git-ordner-nur-lesend",
+     "verknüpfter Worktree eines nackten Git-Ordners mit Ausfuhrtor: die Beschreibung trägt git, und direkt nach dem Arbeitsordner "
+     "stehen die zwölf Bindungen des Git-Ordners; .git, worktrees, config, hooks, config.worktree beider Worktrees, info, modules, "
+     "commondir und gitdir nur lesend",
+     git_lage(),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "",
+      "beschreibung": {"git": {"ordner": GIT_ORDNER, "name": "projekt"}},
+      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN}),
+    ("aufruf-git-ordner-schreibbar-darueber",
+     "der gemeinsame Git-Ordner liegt im Arbeitsordner, also unter einem schreibbaren Ort: der Starter weist ab, kein Agent startet",
+     git_lage(ordner="/srv/beispiel/projekt/basis/.git"),
+     {"exit": 5, "stderr": STARTER_ZEILE + "\nlauf.einschluss_teil: 5 ueberlappt", "suche_gestartet": True}),
+    ("aufruf-git-konfig-gesetzt",
+     "vor dem Start: config.worktree des Worktrees mit festen Bytes (neue Datei, dann Umbenennen), die Schlüssel der Sitzung in "
+     "config, einrichtung-pruefen mit rc 0; danach der Start",
+     git_lage(),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "",
+      "config_worktree": GIT_CONFIG_WORKTREE, "konfig": GIT_KONFIG, "einrichtung_pruefen": 0}),
+    ("aufruf-git-konfig-include",
+     "config des Repos trägt include.path: einrichtung-pruefen meldet et.hookpfad_falsch, kein Agent startet",
+     git_lage(konfig_dazu={"include.path": "/srv/beispiel/fremd.cfg"}),
+     {"exit": 69, "stderr": GIT_HOOKPFAD, "suche_gestartet": False}),
+    ("aufruf-git-bare-im-gemeinsamen-config",
+     "core.bare=true steht im gemeinsamen config statt in config.worktree: der Ordner gilt nicht als nackt, kein Agent startet",
+     git_lage(bare="config"),
+     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
+    ("aufruf-git-worktree-im-gemeinsamen-config",
+     "das gemeinsame config trägt core.worktree: es gibt einen Hauptworktree, kein Agent startet",
+     git_lage(konfig_dazu={"core.worktree": "/srv/beispiel/haupt"}),
+     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
+    ("aufruf-git-ohne-bare",
+     "config.worktree des Git-Ordners trägt kein core.bare: es gibt einen Hauptworktree, kein Agent startet",
+     git_lage(bare="fehlt"),
+     {"exit": 69, "stderr": GIT_NICHT_NACKT, "suche_gestartet": False}),
+    ("aufruf-git-ohne-schluessel",
+     "verknüpfter Worktree ohne den Schlüssel ausfuhrtor: alles wie bisher, kein Feld git, keine Bindung des Git-Ordners",
+     git_lage(ausfuhrtor=False),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "ohne_git_bindungen": True}),
+    ("aufruf-git-schluessel-kaputt",
+     "der Hookordner des Schlüssels ausfuhrtor ist kein absoluter Pfad: kein Agent startet, nie still ohne Tor",
+     git_lage(hookordner="ausfuhrtor/hooks"),
+     {"exit": 69, "stderr": GIT_HOOKPFAD, "suche_gestartet": False}),
+    ("aufruf-git-umgebung-git-dir",
+     "GIT_DIR in der Umgebung des Starts: kein Agent startet, nichts wird still entfernt",
+     dict(git_lage(), umgebung={"GIT_DIR": "/srv/beispiel/anderswo.git"}),
+     {"exit": 69, "stderr": "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt", "suche_gestartet": False}),
+    ("aufruf-git-umgebung-git-config-count",
+     "GIT_CONFIG_COUNT in der Umgebung des Starts (jede Variable, die mit GIT_CONFIG beginnt): kein Agent startet",
+     dict(git_lage(), umgebung={"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.hooksPath",
+                                "GIT_CONFIG_VALUE_0": "/dev/null"}),
+     {"exit": 69, "stderr": "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt", "suche_gestartet": False}),
+    ("aufruf-git-trace-erreicht-git-nicht",
+     "GIT_TRACE steht nicht in der Liste und beendet den Start nicht; die git-Aufrufe von Lauf starten laufen mit geleerter "
+     "Umgebung, also schreibt kein git die Spur",
+     dict(git_lage(), umgebung={"GIT_TRACE": "/srv/beispiel/git-spur"}),
+     {"exec": "pi", "eltern_ist_programm": True, "stderr": "", "datei_fehlt": "/srv/beispiel/git-spur",
+      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN}),
+    ("aufruf-git-zweig-gewechselt",
+     "die erste Einrichtung band den Worktree an einen anderen Zweig, als HEAD des Verwaltungsordners jetzt nennt: der Lauf "
+     "startet, eine Hinweiszeile nennt beide Zweige, keine Verfolgung wird gesetzt",
+     git_lage(konfig_dazu={"werkbank.projekt.zweig": "anders"}),
+     {"exec": "pi", "eltern_ist_programm": True,
+      "stderr": "lauf.git_zweig: anders, HEAD: agent, keine Verfolgung gesetzt",
+      "bindungen_nach_arbeitsordner": GIT_BINDUNGEN,
+      "konfig_fehlt": ["branch.agent.remote", "branch.agent.merge", "branch.anders.remote", "branch.anders.merge"]}),
+    ("aufruf-git-zweig-fremd",
+     "HEAD des Verwaltungsordners nennt main, den der Worktree des Menschen ausgecheckt hat: kein Agent startet, die Meldung "
+     "nennt den Zweig und den Worktree, keine Verfolgung wird gesetzt",
+     git_lage(kopf="main"),
+     {"exit": 69, "stderr": "lauf.git_zweig_fremd: Zweig im Worktree des Menschen ausgecheckt\nlauf.git_zweig: main\n"
+      "lauf.git_worktree: /srv/beispiel/mensch", "suche_gestartet": False,
+      "konfig_fehlt": ["branch.main.remote", "werkbank.projekt.zweig"]}),
+    ("aufruf-git-mensch-ohne-hookpfad",
+     "der Worktree des Menschen trägt kein core.hooksPath in seiner eigenen Konfiguration: kein Agent startet, die Meldung "
+     "nennt den Worktree und den Einrichtungsschritt in der vollen Form, die der Mensch unverändert ausführen kann; der "
+     "Worktree des Menschen bleibt unverändert",
+     git_lage(mensch_hookpfad=False),
+     {"exit": 69, "stderr": "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: "
+      "/srv/beispiel/mensch\n" + GIT_EINRICHTUNG + " --repo /srv/beispiel/mensch --hookpfad-setzen",
+      "suche_gestartet": False}),
+]
+
+
 def main():
     stufe_16a()
     for teil in ("faelle", "erwartet"):

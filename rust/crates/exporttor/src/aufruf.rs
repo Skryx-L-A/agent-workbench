@@ -31,6 +31,8 @@ pub enum Aufruf {
         /// The URL of the remote.
         url: OsString,
     },
+    /// `hook pre-commit`: the check of A77 before a commit (contract 13.3); git hands the hook no argument.
+    HookPreCommit,
     /// `push --hookordner <pfad> --repo <pfad> --url <url> --quelle <ref> --ziel <ref>` (contract 13.6).
     Push(PushAufruf),
     /// `einrichtung-pruefen --hookordner <pfad> --repo <pfad> --konto <kennung>`.
@@ -130,6 +132,7 @@ pub fn lesen(args: &[OsString]) -> Option<Aufruf> {
             })
         }
         "hook" => match rest {
+            [art] if art == "pre-commit" => Some(Aufruf::HookPreCommit),
             [art, remote, url] if art == "pre-push" => Some(Aufruf::HookPrePush {
                 remote: remote.clone(),
                 url: url.clone(),
@@ -343,6 +346,10 @@ mod tests {
                 url: OsString::from("https://git.example.invalid/team/produkt.git")
             })
         );
+        assert_eq!(
+            lesen(&a(&["hook", "pre-commit"])),
+            Some(Aufruf::HookPreCommit)
+        );
         for args in [
             vec!["hook"],
             vec!["hook", "pre-push"],
@@ -350,6 +357,10 @@ mod tests {
             vec!["hook", "pre-push", "origin", "u", "x"],
             vec!["hook", "post-push", "origin", "u"],
             vec!["hook", "Pre-Push", "origin", "u"],
+            vec!["hook", "pre-commit", "x"],
+            vec!["hook", "Pre-Commit"],
+            vec!["hook", "post-commit"],
+            vec!["hook", "pre-commit", "origin", "u"],
         ] {
             assert_eq!(lesen(&a(&args)), None, "{args:?}");
         }

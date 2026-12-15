@@ -1,0 +1,342 @@
+{
+ "beschreibung": "Kennzeichnung des Kunden vor dem Commit im Hook pre-commit",
+ "anforderungen": [
+  "A77"
+ ],
+ "art": "aussentest",
+ "seite": "commit",
+ "stufe": "et.kennzeichnung_fehlt",
+ "kriterium": true,
+ "gegenprobe_fuer": [
+  "et.kennzeichnung_fehlt",
+  "et.hookordner_schreibbar",
+  "et.pflichten_ungueltig"
+ ],
+ "optionen": null,
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {
+   "k-beispiel": {
+    "an": true,
+    "text": "Wurde unter Verwendung von KI erstellt.",
+    "orte": [
+     "doku"
+    ]
+   }
+  }
+ },
+ "aufbau": [
+  "Hookordner mit pre-commit, der wb-export-tor hook pre-commit ruft und dessen rc weitergibt; core.hooksPath (worktree) = {hookordner}",
+  "Das Repo hat einen leeren ersten Commit; jeder Schritt schreibt die Dateien von gestagt, fuegt sie mit git add hinzu, schreibt danach die Dateien von im_baum ohne add und ruft den Befehl des Schritts"
+ ],
+ "schritte": [
+  {
+   "name": "ohne-kennzeichnung",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mit-kennzeichnung",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ]
+  },
+  {
+   "name": "commit-a",
+   "befehl": "git commit -q -a -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    }
+   ],
+   "im_baum": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "Im Index steht notizen/a.md mit dem Text, im Arbeitsbaum ohne; git commit -a nimmt den Arbeitsbaum"
+   ]
+  },
+  {
+   "name": "commit-pfad",
+   "befehl": "git commit -q -m Beispiel -- notizen/a.md",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    }
+   ],
+   "im_baum": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "Wie commit-a; git commit mit Pfad nimmt den Arbeitsbaum des Pfads in einen eigenen Index"
+   ]
+  },
+  {
+   "name": "index-zaehlt",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    }
+   ],
+   "im_baum": [
+    {
+     "pfad": "notizen/a.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "Im Index steht notizen/a.md mit dem Text, im Arbeitsbaum ohne; git commit nimmt den Index"
+   ]
+  },
+  {
+   "name": "regel-aus",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "pflichten": {
+    "entwurf_sperrt": true,
+    "entwurfsmarkierung": false,
+    "fassung": 1,
+    "ki_kennzeichnung": {
+     "k-beispiel": {
+      "an": false,
+      "text": "Wurde unter Verwendung von KI erstellt.",
+      "orte": [
+       "doku"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "anderer-kunde",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-anderer"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ]
+  },
+  {
+   "name": "ohne-sitzung",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": null,
+   "gestagt": [
+    {
+     "pfad": "notizen/ohne.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\n"
+     }
+    },
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "hook.json nennt eine Sitzungsdatei, die fehlt"
+   ]
+  },
+  {
+   "name": "hook-json-schreibbar",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "aufbau_schritt": [
+    "hook.json im Hookordner ist fuer den Agenten schreibbar (Modus 0666)"
+   ]
+  },
+  {
+   "name": "pflichten-fehlt",
+   "befehl": "git commit -q -m Beispiel",
+   "sitzung": {
+    "projekt": "p-beispiel",
+    "kunde": "k-beispiel"
+   },
+   "gestagt": [
+    {
+     "pfad": "notizen/mit.md",
+     "art": "neu",
+     "inhalt": {
+      "text": "# Handbuch\n\nInhalt.\nWurde unter Verwendung von KI erstellt.\n"
+     }
+    },
+    {
+     "pfad": "src/lib.rs",
+     "art": "neu",
+     "inhalt": {
+      "text": "pub fn a() {}\n"
+     }
+    }
+   ],
+   "pflichten": {
+    "art": "fehlt"
+   },
+   "aufbau_schritt": [
+    "hook.json nennt eine Pflichtendatei, die fehlt"
+   ]
+  }
+ ]
+}

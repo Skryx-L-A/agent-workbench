@@ -156,6 +156,41 @@ pub struct Konfig {
     /// The files of the gate: the optional key `gate`, without it those of the installation
     /// ([`crate::gate::Gate::installation`]). Only the Linux order uses them.
     pub gate: crate::gate::Gate,
+    /// The optional key `ausfuhrtor` (contract 1, section "Git-Ordner eines verknüpften Worktrees"): with it a working folder
+    /// in a repository starts only as a linked worktree of a bare git folder with the hook of the export gate (step 6g).
+    pub ausfuhrtor: Option<Ausfuhrtor>,
+}
+
+/// The key `ausfuhrtor` of the own configuration: `{"hookordner": "<absoluter Pfad>"}`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ausfuhrtor {
+    /// The hook folder of the export gate as written. Step 6g checks it, not the reader: a value that is no absolute path, a
+    /// folder that is missing or one owned by the account ends the start with 69, never a start without the gate.
+    pub hookordner: String,
+    /// Test build only (`konto`, a whole number): the account of `einrichtung-pruefen` in place of the own user id, so that a
+    /// test can own the hook folder it makes. The delivered build refuses the key as unknown.
+    pub konto: Option<u32>,
+}
+
+/// The optional key `ausfuhrtor`: `Ok(None)` without it, `Err(())` for a refused form; `konto` only when `nehmen` (the test
+/// build).
+fn ausfuhrtor_lesen(
+    f: &mut Felder,
+    pfad_gut: fn(&str) -> bool,
+    nehmen: bool,
+) -> Result<Option<Ausfuhrtor>, ()> {
+    let Some(wert) = f.nehmen("ausfuhrtor") else {
+        return Ok(None);
+    };
+    let mut a = Felder::aus(wert, pfad_gut).ok_or(())?;
+    let hookordner = a.text("hookordner").ok_or(())?;
+    let konto = match (nehmen, a.nehmen("konto")) {
+        (_, None) => None,
+        (true, Some(Wert::Ganzzahl(t))) => Some(t.parse::<u32>().map_err(|_| ())?),
+        _ => return Err(()),
+    };
+    a.fertig().ok_or(())?;
+    Ok(Some(Ausfuhrtor { hookordner, konto }))
 }
 
 /// The values of `bereit_frist_ms` the test build takes, in milliseconds: never shorter than the fixed limit of the
@@ -347,6 +382,7 @@ fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> 
     } else {
         crate::gate::Gate::installation()
     };
+    let ausfuhrtor = ausfuhrtor_lesen(&mut f, pfad_gut, cfg!(feature = "pruefbau")).ok()?;
     let k = Konfig {
         einstellungen: f.pfad("einstellungen")?,
         vault: f.pfad("vault")?,
@@ -366,6 +402,7 @@ fn lesen_mit(bytes: &[u8], pfad_gut: fn(&str) -> bool, weiter_pflicht: bool) -> 
         ohne_fortsetzen,
         bereit_frist,
         gate,
+        ausfuhrtor,
     };
     f.fertig()?;
     Some(k)

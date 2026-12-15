@@ -405,6 +405,12 @@ fn starten(
         Ok(v) => v,
         Err(f) => return f,
     };
+    // step 6g, after step 6 (the enclosure is there) and before the first child: the git folder of a linked worktree, only
+    // with the key `ausfuhrtor`
+    let (git, git_hinweis) = match git_einrichten(lage, umgebung) {
+        Ok(v) => v,
+        Err(f) => return f,
+    };
     // step 6a, before the first child
     let paket = match paket_bereitstellen(lage, umgebung, platz) {
         Ok(p) => p,
@@ -454,6 +460,7 @@ fn starten(
         Ok(b) => b,
         Err(f) => return f,
     };
+    beschreibung.git = git;
     beschreibung.anfordern_socket = anfordern.as_ref().map(|(p, _)| p.clone());
     // the watcher starts last: it removes the session folder, which exists and is this run's only from here on
     match wache_starten(lage, &sockel, kinder) {
@@ -467,6 +474,11 @@ fn starten(
     // the last step before the hand-over: exactly one line with the excerpt of the argv, or no hand-over (fail closed)
     if let Err(f) = argv_protokollieren(lage, &beschreibung.argv, jetzt_ms()) {
         return f;
+    }
+    // the hint of step 6g (`HEAD` on another branch than the first set-up, no tracking set): one line on standard error, a
+    // hint and no gate like the ones below, so a failed write does not end the start
+    if let Some(z) = git_hinweis {
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), format!("{z}\n").as_bytes());
     }
     // the hint of the platform for the harness, one line on standard error (plattform::hinweis); a failed write does not
     // end the start, because the hint is no gate (fail open). This file is built for Unix only, so the system here is
@@ -647,6 +659,21 @@ fn einschluss_programm(k: &Konfig) -> PathBuf {
 fn ausfuehrbar(pfad: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(pfad).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
+
+/// Step 6g ([`crate::git_ordner::einrichten`]): the git folder for the description and the hint line of the step, both `None`
+/// without the key `ausfuhrtor`.
+fn git_einrichten(
+    lage: &Lage,
+    umgebung: &Umgebung,
+) -> Result<(Option<einschluss::GitOrdner>, Option<String>), Fehler> {
+    let e = crate::git_ordner::einrichten(
+        lage.konfig.ausfuhrtor.as_ref(),
+        &umgebung.namen,
+        &lage.ordner,
+        &lage.konfig.programme.kind,
+    )?;
+    Ok(e.map_or((None, None), |e| (Some(e.ordner), e.hinweis)))
 }
 
 /// Step 6a (only for the harness `copilot`): the complete package folder of the harness in the cache folder of the user,
@@ -1206,6 +1233,8 @@ fn beschreibung_bauen(
         geschuetzt,
         argv,
         marke_vorlader: None,
+        // step 6g sets it after this step
+        git: None,
         system,
     })
 }

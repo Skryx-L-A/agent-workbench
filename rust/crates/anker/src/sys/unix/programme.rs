@@ -31,7 +31,7 @@ use crate::dienst::{self, Eingang, Peer, Umgebung};
 use crate::json::{kanon, lies_streng};
 use crate::nachweis::WebAuthnEd25519;
 use crate::orte::{self, System};
-use crate::pruefbefehl::{self, Einrichtung};
+use crate::pruefbefehl::{self, Einrichtung, Kontolage};
 use crate::rechte::{Konten, KontoArt, Rechte};
 use crate::signatur::{Ed25519, Ed25519Signierer};
 use crate::stamm::{Ablage, Stamm};
@@ -635,7 +635,7 @@ pub fn hook_befehl(system: System, eintrag: &Value) -> String {
 
 /// What could not be measured: no owner, writable and readable for every account, a link, ancestors not in order. Never
 /// empty lists, which would mean "measured: nobody" (fail closed).
-fn fehlt() -> Rechte {
+pub(crate) fn fehlt() -> Rechte {
     Rechte {
         besitzer: String::new(),
         schreibbar: vec!["alle".to_owned()],
@@ -669,11 +669,49 @@ fn hook_programm(u: &Unix, befehl: &str) -> Rechte {
     messen(&u.orte, &pfad).unwrap_or_else(fehlt)
 }
 
+/// The own account of the orchestrator for the check command (section 9.4): measured under Linux after the root file,
+/// the code of the root file if it cannot be loaded. Under macOS the check is not built: never green. One function with
+/// both bodies, so that no mutant stands in a function the build of the other system does not compile.
+#[allow(
+    clippy::let_and_return,
+    reason = "each system binds its own body to the one name `lage`"
+)]
+fn konto_lage(u: &Unix) -> Kontolage {
+    #[cfg(target_os = "linux")]
+    let lage = match crate::stamm::laden(u) {
+        Ok(s) => Kontolage::Gemessen(Box::new(super::konto::messen(
+            &u.orte,
+            &s.orchestrator_konto,
+            &s.anker_konto,
+        ))),
+        Err(code) => Kontolage::Stamm(code),
+    };
+    #[cfg(not(target_os = "linux"))]
+    let lage = {
+        let _ = u;
+        Kontolage::NichtGebaut
+    };
+    lage
+}
+
 #[allow(
     clippy::print_stdout,
-    reason = "the codes of the check command are its output (section 9.4)"
+    clippy::print_stderr,
+    reason = "the codes of the check command are its output, its notes go to stderr (section 9.4)"
 )]
 fn pruefen(orte: &Orte, argumente: &[OsString]) -> u8 {
+    let r = pruefen_ergebnis(orte, argumente);
+    for c in &r.codes {
+        println!("{}", c.text());
+    }
+    for v in &r.vermerke {
+        eprintln!("{v}");
+    }
+    r.exit
+}
+
+/// The check command at the places `orte`: exit and codes ([`pruefbefehl::pruefen`]).
+fn pruefen_ergebnis(orte: &Orte, argumente: &[OsString]) -> pruefbefehl::Ergebnis {
     let u = Unix { orte: orte.clone() };
     let [_, regeln, eintrag, harness] =
         einrichtung_orte(orte.system()).map(|p| u.rechte(p).unwrap_or_else(fehlt));
@@ -690,12 +728,9 @@ fn pruefen(orte: &Orte, argumente: &[OsString]) -> u8 {
         system: orte.system(),
         // the folder of the MSI is Windows only; Linux and macOS have a fixed core folder
         installationsordner: String::new(),
+        konto: konto_lage(&u),
     };
-    let r = pruefbefehl::pruefen(argumente, &e, &u);
-    for c in &r.codes {
-        println!("{}", c.text());
-    }
-    r.exit
+    pruefbefehl::pruefen(argumente, &e, &u)
 }
 
 // ------------------------------------------------------------------ rollout

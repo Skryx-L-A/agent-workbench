@@ -114,6 +114,81 @@ fn eigener_ordner(pfad: &Path, uid: u32, was: &'static str) -> Result<(), Fehler
     }
 }
 
+/// At most this many bytes of a file that ties a worktree to its git folder are read; a longer file never equals what it
+/// must hold.
+#[cfg(unix)]
+const GIT_VERWEIS_MAX: u64 = 4096;
+
+/// The first [`GIT_VERWEIS_MAX`] bytes of a small file, or `None` when it cannot be read.
+#[cfg(unix)]
+fn verweis_lesen(pfad: &Path) -> Option<Vec<u8>> {
+    let mut inhalt = Vec::new();
+    fs::File::open(pfad)
+        .ok()?
+        .take(GIT_VERWEIS_MAX)
+        .read_to_end(&mut inhalt)
+        .ok()?;
+    Some(inhalt)
+}
+
+/// The host side of the git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees"): the git
+/// folder an own folder without links; `worktrees`, the admin folder, `hooks`, `info` and `modules` real folders; the file
+/// `.git` of the working folder, `config`, `config.worktree` of the main worktree and `config.worktree`, `commondir` and
+/// `gitdir` of the admin folder regular files without links; and the three files that tie them together in the form git
+/// writes them: `.git` is `gitdir: <admin folder>`, `commondir` is `../..`, `gitdir` is `<working folder>/.git`, each with
+/// one LF. A missing place ends the start: the starter makes nothing here (its `AppArmor` profile reads only); "Lauf
+/// starten" makes `hooks`, `info`, `modules` and the configuration of the main worktree before it, when they are missing.
+#[cfg(unix)]
+fn git_pruefen(
+    arbeitsordner: &Path,
+    g: &crate::beschreibung::GitOrdner,
+    uid: u32,
+) -> Result<(), Fehler> {
+    let fremd =
+        || Fehler::QuelleUnbrauchbar("the working folder is no linked worktree of the git folder");
+    eigener_ordner(&g.ordner, uid, "git folder is not an own folder")?;
+    let eigen = crate::git::verwaltung(g);
+    for ordner in [g.ordner.join(crate::git::VERWALTUNG), eigen.clone()] {
+        if !quelle_pruefen(&ordner)?.is_dir() {
+            return Err(fremd());
+        }
+    }
+    for name in crate::git::GEMEINSAME_ORDNER {
+        if !quelle_pruefen(&g.ordner.join(name))?.is_dir() {
+            return Err(Fehler::QuelleUnbrauchbar(
+                "a folder of the git folder bound read-only is no folder",
+            ));
+        }
+    }
+    let datei = arbeitsordner.join(crate::git::GIT_DATEI);
+    let gemeinsam = crate::git::GEMEINSAM_NUR_LESEND
+        .iter()
+        .filter(|n| !crate::git::GEMEINSAME_ORDNER.contains(n))
+        .map(|n| g.ordner.join(n));
+    let eigene = crate::git::EIGEN_NUR_LESEND.iter().map(|n| eigen.join(n));
+    for pfad in std::iter::once(datei.clone())
+        .chain(gemeinsam)
+        .chain(eigene)
+    {
+        if !quelle_pruefen(&pfad)?.is_file() {
+            return Err(Fehler::QuelleUnbrauchbar(
+                "a file of the git folder is no regular file",
+            ));
+        }
+    }
+    let soll = [
+        (datei.clone(), format!("gitdir: {}\n", eigen.display())),
+        (eigen.join("commondir"), "../..\n".to_owned()),
+        (eigen.join("gitdir"), format!("{}\n", datei.display())),
+    ];
+    for (pfad, inhalt) in &soll {
+        if verweis_lesen(pfad).as_deref() != Some(inhalt.as_bytes()) {
+            return Err(fremd());
+        }
+    }
+    Ok(())
+}
+
 /// The folder has no entry (an unreadable folder counts as not empty).
 #[cfg(unix)]
 fn ordner_leer(pfad: &Path) -> bool {
@@ -286,6 +361,9 @@ impl Profil {
             if !bundle.is_file() || bundle.permissions().mode() & 0o444 == 0 {
                 return Err(Fehler::QuelleUnbrauchbar("bundle is not a readable file"));
             }
+        }
+        if let Some(g) = &b.git {
+            git_pruefen(&b.arbeitsordner, g, uid)?;
         }
         Ok(())
     }

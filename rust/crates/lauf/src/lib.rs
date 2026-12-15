@@ -37,6 +37,8 @@ pub mod gateway;
 pub mod gespraech;
 pub mod gespraech_form;
 pub mod gespraech_win;
+#[cfg(unix)]
+pub mod git_ordner;
 pub mod harness;
 #[cfg(unix)]
 pub mod kind;

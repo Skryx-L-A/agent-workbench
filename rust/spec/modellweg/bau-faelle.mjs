@@ -6,7 +6,7 @@
 // Alle Schluessel hier sind erfundene Testwerte. Kein Fall spricht ein echtes Ziel an.
 
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { jcs } from '../../../spec/protokoll/jcs.mjs';
@@ -67,7 +67,7 @@ const ABLEHNUNG = {
 const GRUENDE = {
   weitergereicht: [null],
   abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.pfad_unbekannt', 'mw.methode_falsch', 'mw.chunked_nicht_unterstuetzt', 'mw.laenge_fehlt', 'mw.koerper_zu_gross', 'mw.json_ungueltig', 'mw.modell_nicht_erlaubt', 'mw.zaehlung_fehler',
-    'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler', 'mw.schein_falsch'],
+    'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler', 'mw.schein_falsch', 'mw.harness_abriss'],
   ziel_fehler: ['mw.ziel_nicht_erreichbar', 'mw.ziel_frist'],
   leck_gesperrt: ['mw.leck_gesperrt'],
 };
@@ -939,15 +939,76 @@ const ABLEHNUNG2 = {
   'mw.antwort_komprimiert': [502, 'Antwort komprimiert'],
   'mw.leck_gesperrt': [502, 'Antwort des Ziels gesperrt'],
   'mw.zaehlung_fehler': [503, 'Zaehlung nicht schreibbar'],
+  // die Ausgangsseite unter Windows (Abschnitte 17a.5 und 17a.10); stehen in kopf_einsetzen.rs (fn ablehnung), R2
+  'mw.schein_falsch': [403, 'Schein falsch'],
+  'mw.peer_fremde_sitzung': [403, 'Peer aus fremder Sitzung'],
+  'mw.peer_frist': [403, 'Plattformdienst antwortet nicht'],
+  'mw.peer_fehler': [403, 'Peer nicht pruefbar'],
+  'mw.dienstteil_fehler': [502, 'Dienstteil lehnte ab'],
+  'mw.teile_weichen_ab': [502, 'Teile weichen ab'],
+  'mw.protokoll_fremd': [503, 'Protokollordner fremd'],
 };
 const GRUENDE2 = {
   weitergereicht: [null],
   abgelehnt: ['mw.anfrage_unlesbar', 'mw.ausgelastet', 'mw.nur_connect', 'mw.ziel_nicht_erlaubt', 'mw.sni_falsch', 'mw.host_falsch', 'mw.pfad_nicht_erlaubt',
-    'mw.methode_falsch', 'mw.upgrade_abgelehnt', 'mw.anmeldung_an_ungebundenes_ziel', 'mw.koerper_zu_gross', 'mw.zaehlung_fehler'],
-  ziel_fehler: ['mw.halter_kein_schluessel', 'mw.halter_fehler', 'mw.halter_frist', 'mw.ziel_nicht_erreichbar', 'mw.ziel_frist', 'mw.antwort_komprimiert'],
+    'mw.methode_falsch', 'mw.upgrade_abgelehnt', 'mw.anmeldung_an_ungebundenes_ziel', 'mw.koerper_zu_gross', 'mw.zaehlung_fehler',
+    'mw.harness_abriss', 'mw.schein_falsch', 'mw.peer_fremde_sitzung', 'mw.peer_frist', 'mw.peer_fehler', 'mw.protokoll_fremd', 'mw.teile_weichen_ab'],
+  ziel_fehler: ['mw.halter_kein_schluessel', 'mw.halter_fehler', 'mw.halter_frist', 'mw.ziel_nicht_erreichbar', 'mw.ziel_frist', 'mw.antwort_komprimiert', 'mw.dienstteil_fehler'],
   leck_gesperrt: ['mw.leck_gesperrt'],
 };
 const fehlerKoerper2 = (code) => jcs({ error: { code, message: ABLEHNUNG2[code][1] } });
+
+// Gruende je Modus (Projektentscheid, 14.12.2026): GRUENDE muss als Menge gleich `gruende` in protokoll.rs sein,
+// GRUENDE2 gleich `gruende_kopf`. Die Rust-Listen werden hier gelesen, nicht abgeschrieben. Dazu steht jeder Code aus codes.rs
+// in einer Liste oder in AUSNAHME_CODES mit Grund. Eine Quelle, die fehlt, oder eine Liste mit weniger als 10 Eintraegen bricht ab.
+const AUSNAHME_CODES = {
+  'mw.protokoll_fehlt': 'schreibt keine Zeile: das Anhaengen scheitert vor der Zeile (Vertrag 8, Abschnitt 13.1; README: ausser mw.protokoll_fehlt)',
+};
+// Zeilenenden: CRLF wird zu LF, sonst findet das Blockende `\n}\n` nicht.
+const quellText = (pfad) => {
+  let text;
+  try { text = readFileSync(pfad, 'utf8'); } catch { return abbruch(`${pfad.split('/').pop()} nicht lesbar: fehlt in dieser Kopie (Eintrag in gates.sh, vt_ein)`); }
+  return text.replace(/\r\n/g, '\n');
+};
+const RUST_PROTOKOLL = quellText(join(HIER, '../../crates/modellweg/src/protokoll.rs'));
+const CODES_RS = quellText(join(HIER, '../../crates/modellweg/src/codes.rs'));
+// Eine Liste je Funktion: `Some("mw.…")` und `None` (als null) zwischen `fn name(` und dem Blockende. Kommentare fallen vorher weg.
+function rustListe(text, fn) {
+  const i = text.indexOf(`fn ${fn}(`);
+  if (i < 0) abbruch(`protokoll.rs: fn ${fn} nicht gefunden`);
+  const ende = text.indexOf('\n}\n', i);
+  if (ende < 0) abbruch(`protokoll.rs: fn ${fn} ohne Blockende \`\\n}\\n\`, Lesung abgebrochen`);
+  const block = text.slice(i, ende).replace(/\/\/[^\n]*/g, '');
+  const out = {};
+  for (const m of block.matchAll(/"(\w+)" => Some\(&\[([\s\S]*?)\]\)/g)) {
+    out[m[1]] = [...m[2].matchAll(/"(mw\.[a-z0-9_]+)"|\b(None)\b/g)].map((x) => (x[2] ? null : x[1]));
+  }
+  const anzahl = Object.values(out).flat().filter((c) => c !== null).length;
+  if (anzahl < 10) abbruch(`protokoll.rs: fn ${fn} liest nur ${anzahl} Codes, das Muster passt nicht`);
+  return out;
+}
+// Mengengleichheit in beide Richtungen, null (None) zaehlt mit.
+function gleicheMenge(name, lokal, rust) {
+  for (const k of new Set([...Object.keys(lokal), ...Object.keys(rust)])) {
+    const a = new Set(lokal[k] ?? []);
+    const b = new Set(rust[k] ?? []);
+    for (const c of a) if (!b.has(c)) abbruch(`${name}.${k}: ${c} steht in der Lesart des Fallbauers, nicht in protokoll.rs`);
+    for (const c of b) if (!a.has(c)) abbruch(`${name}.${k}: ${c} steht in protokoll.rs, fehlt im Fallbauer`);
+  }
+}
+gleicheMenge('GRUENDE', GRUENDE, rustListe(RUST_PROTOKOLL, 'gruende'));
+gleicheMenge('GRUENDE2', GRUENDE2, rustListe(RUST_PROTOKOLL, 'gruende_kopf'));
+const CODES_RS_LISTE = [...CODES_RS.matchAll(/=>\s*\{?\s*"(mw\.[a-z0-9_]+)"/g)].map((m) => m[1]);
+if (CODES_RS_LISTE.length < 10) abbruch(`codes.rs: nur ${CODES_RS_LISTE.length} Codes gelesen, das Muster passt nicht`);
+const GRUENDE_ALLE = new Set([GRUENDE, GRUENDE2].flatMap((g) => Object.values(g).flat()));
+for (const code of CODES_RS_LISTE) {
+  if (!GRUENDE_ALLE.has(code) && !(code in AUSNAHME_CODES)) abbruch(`codes.rs: ${code} steht weder in GRUENDE noch in GRUENDE2 noch in AUSNAHME_CODES`);
+}
+// Ein Ausnahme-Eintrag muss in codes.rs stehen und darf in keiner Liste stehen, sonst ist er veraltet.
+for (const code of Object.keys(AUSNAHME_CODES)) {
+  if (!CODES_RS_LISTE.includes(code)) abbruch(`AUSNAHME_CODES: ${code} steht nicht in codes.rs`);
+  if (GRUENDE_ALLE.has(code)) abbruch(`AUSNAHME_CODES: ${code} steht schon in GRUENDE oder GRUENDE2`);
+}
 
 // Tunnel: CONNECT pruefen (Abschnitt 12.1)
 function tunnelPruefen(lage, roh) {
@@ -2848,7 +2909,7 @@ function baueDienstteil() {
     ['abriss', 'Abriss der Pipe ohne Code, eine nicht lesbare Zeile oder ein Code ausserhalb dieser Liste', { exit: 78, code: 'mw.dienstteil_fehler' }, { status: 502, code: 'mw.dienstteil_fehler', zeile: 'ausgang' }],
   ];
   const STATUS = { 'mw.ausgelastet': 429, 'mw.dienstteil_fehler': 502, 'mw.teile_weichen_ab': 502, 'mw.protokoll_fremd': 503, 'mw.protokoll_fehlt': 503, 'mw.halter_fehler': 502, 'mw.halter_frist': 504 };
-  const EXIT = { 'mw.dienstteil_fehlt': 75, 'mw.dienstteil_unecht': 78, 'mw.dienstteil_fehler': 78, 'mw.protokoll_fremd': 78, 'mw.halter_fehlt': 75, 'mw.halter_unecht': 78, 'mw.halter_fehler': 78, 'mw.halter_frist': 75 };
+  const EXIT = DT_START_EXIT;
   for (const [name, , start, betrieb] of ABBILDUNG) {
     if (start && start.code.startsWith('mw.') && EXIT[start.code] !== start.exit) abbruch(`dienstteil abbildung ${name}: Exit ${start.exit} gegen ${EXIT[start.code]}`);
     if (betrieb && betrieb.code.startsWith('mw.') && STATUS[betrieb.code] !== betrieb.status) abbruch(`dienstteil abbildung ${name}: Status ${betrieb.status} gegen ${STATUS[betrieb.code]}`);
@@ -2857,6 +2918,186 @@ function baueDienstteil() {
   return { fassung: 1, gebaut: false,
     hinweis: 'Vertrag 8, Abschnitt 17a.10 (Nachtrag CA1): die Pipe \\\\.\\pipe\\wb-modellweg zwischen Ausgang und Dienstteil unter Windows. Nicht gebaut; jeder Fall ist rot bis zum Bau des Dienstteils. faelle: zeilen sind die Zeilen des Ausgangs auf einer Verbindung (erst dienstteil.sitzung, dann genau eine Anfrage, im Strom danach strom.teil und strom.ende); sid ist die SID, die die Pipe misst; besitzer_protokoll der Besitzer des Protokollordners; halter_json die Regeln (vorfuehrung: die gebundenen Ziele der Vorfuehr-Zielliste, enger: ohne POST /agents/sessions); halter die Zeilen des Halters oder nicht_erreichbar, unecht, frist. erwartet.an_halter sind die Zeilen an den Halter (RFC 8785), erwartet.an_ausgang alles, was der Dienstteil dem Ausgang sendet, erwartet.zeile_dienstteil die Felder der Zeile, die der Dienstteil schreibt (null: keine). grenze: Folgen von Verbindungen je SID. abbildung: was der Ausgang aus der Pipe macht, beim Start (Exit, Code) und im Betrieb (Status, Code, wer die Zeile schreibt); status 0 heisst: nach der genannten Abbildung. Alle SIDs und Pfade sind Beispielwerte.',
     codes: Object.fromEntries(Object.entries(DT_CODES).map(([k, [, g]]) => [k, g])), instanzen: DT_INSTANZEN, je_sid: DT_JE_SID, faelle, grenze, abbildung };
+}
+
+// --- Codequellen des Crates modellweg ---
+// Jede Quelle eines `mw.`-Codes in crates/modellweg/src gehoert zu einer Liste dieses Fallbauers, und jede Liste nennt nur Codes,
+// die eine Quelle liefert. Gelesen wird Produktionscode: Kommentare und `#[cfg(test)]`-Items fallen vorher weg, Strings bleiben.
+// Jede Tabelle wird voll verbraucht: steht im Rumpf ein `"mw.…"`, das das strenge Muster nicht trifft (Blockform, neue Form),
+// bricht der Lauf ab. Dazu R2 bis R8 unten (R1 ist die Gleichheit mit codes.rs und protokoll.rs); die Gegenproben stehen in the previous implementation.
+const MW_SRC = join(HIER, '../../crates/modellweg/src');
+// i steht auf dem oeffnenden ", Rueckgabe: Index hinter dem schliessenden "
+function stringEnde(t, i, datei) {
+  for (let j = i + 1; j < t.length; j++) { if (t[j] === '\\') j++; else if (t[j] === '"') return j + 1; }
+  return abbruch(`${datei}: String ohne Ende ab Index ${i}`);
+}
+// Zeilen und Laenge bleiben gleich, damit Meldungen Datei:Zeile nennen koennen.
+function rustRein(t, datei) {
+  const o = t.split('');
+  const leer = (a, b) => { for (let k = a; k < b; k++) if (o[k] !== '\n') o[k] = ' '; };
+  for (let i = 0; i < t.length;) {
+    const c = t[i], n = t[i + 1];
+    if (c === '/' && n === '/') { const j = t.indexOf('\n', i); const e = j < 0 ? t.length : j; leer(i, e); i = e; continue; }
+    if (c === '/' && n === '*') {
+      let tiefe = 0, j = i;
+      do {
+        if (t[j] === '/' && t[j + 1] === '*') { tiefe++; j += 2; } else if (t[j] === '*' && t[j + 1] === '/') { tiefe--; j += 2; } else j++;
+      } while (tiefe > 0 && j < t.length);
+      if (tiefe > 0) abbruch(`${datei}: Blockkommentar ohne Ende`);
+      leer(i, j); i = j; continue;
+    }
+    const roh = /^b?r(#*)"/.exec(t.slice(i, i + 40));
+    if (roh && !/\w/.test(t[i - 1] ?? '')) {
+      const j = t.indexOf('"' + roh[1], i + roh[0].length);
+      if (j < 0) abbruch(`${datei}: Raw-String ohne Ende`);
+      i = j + 1 + roh[1].length; continue;
+    }
+    if (c === '"') { i = stringEnde(t, i, datei); continue; }
+    if (c === "'") { const m = /^'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^\\'\n])'/.exec(t.slice(i, i + 12)); if (m) { i += m[0].length; continue; } }
+    i++;
+  }
+  let rein = o.join('');
+  // #[cfg(test)] (auch cfg(all(test, …))): das folgende Item bis zum passenden } oder zum ; auf Tiefe 0
+  for (const m of rein.matchAll(/#\[cfg\((?:test|all\(test\b[^\]]*\))\)\]/g)) {
+    let tiefe = 0, j = m.index + m[0].length;
+    for (; j < rein.length; j++) {
+      const z = rein[j];
+      if (z === '"') { j = stringEnde(t, j, datei) - 1; continue; }
+      if (z === '{') tiefe++;
+      else if (z === '}' && --tiefe === 0) break;
+      else if (z === ';' && tiefe === 0) break;
+    }
+    if (j >= rein.length) abbruch(`${datei}: #[cfg(test)] ohne Ende des Items`);
+    rein = rein.slice(0, m.index) + rein.slice(m.index, j + 1).replace(/[^\n]/g, ' ') + rein.slice(j + 1);
+  }
+  if (rein.length !== t.length) abbruch(`${datei}: Lesung veraendert die Laenge`);
+  return rein;
+}
+// Alle .rs unter src, ohne Ordner tests; mindestens 40 Dateien, sonst ist die Kopie unvollstaendig.
+function rustDateien(ordner, vor = '') {
+  let aus = [];
+  let namen;
+  try { namen = readdirSync(join(ordner, vor), { withFileTypes: true }); } catch { return abbruch(`crates/modellweg/src nicht lesbar: fehlt in dieser Kopie (Eintrag in gates.sh, vt_ein)`); }
+  for (const e of namen) {
+    const rel = vor ? `${vor}/${e.name}` : e.name;
+    if (e.isDirectory()) aus = aus.concat(rustDateien(ordner, rel));
+    else if (e.name.endsWith('.rs')) aus.push(rel);
+  }
+  return aus;
+}
+const MW_DATEIEN = Object.fromEntries(rustDateien(MW_SRC).sort().map((rel) => [rel, rustRein(quellText(join(MW_SRC, rel)), rel)]));
+if (Object.keys(MW_DATEIEN).length < 40) abbruch(`crates/modellweg/src: nur ${Object.keys(MW_DATEIEN).length} Dateien, die Kopie ist unvollstaendig`);
+const zeileVon = (text, index) => text.slice(0, index).split('\n').length;
+// Alle Literale, die mit "mw. beginnen: Code (nur [a-z0-9_]) oder Text mit Vorsatz (`mw.name: …`).
+const MW_LITERALE = Object.entries(MW_DATEIEN).flatMap(([d, t]) => [...t.matchAll(/"(mw\.[^"\\]*)/g)].map((m) => ({ datei: d, zeile: zeileVon(t, m.index), wert: m[1], index: m.index })));
+if (MW_LITERALE.length < 200) abbruch(`crates/modellweg/src: nur ${MW_LITERALE.length} mw.-Literale gelesen, die Lesung passt nicht`);
+// Rumpf des ersten `fn name(` nach `nach` (etwa `impl Startfehler`), Klammern ausserhalb von Strings gezaehlt.
+function rumpf(datei, fn, nach = '') {
+  const t = MW_DATEIEN[datei] ?? abbruch(`${datei} fehlt`);
+  const a = nach ? t.indexOf(nach) : 0;
+  if (a < 0) abbruch(`${datei}: ${nach} nicht gefunden`);
+  const i = t.indexOf(`fn ${fn}(`, a);
+  if (i < 0) abbruch(`${datei}: fn ${fn} nicht gefunden${nach ? ` nach ${nach}` : ''}`);
+  const s = t.indexOf('{', i);
+  let tiefe = 0;
+  for (let j = s; j < t.length; j++) {
+    if (t[j] === '"') { j = stringEnde(t, j, datei) - 1; continue; }
+    if (t[j] === '{') tiefe++;
+    else if (t[j] === '}' && --tiefe === 0) return { datei, fn, text: t.slice(s, j + 1), start: s };
+  }
+  return abbruch(`${datei}: fn ${fn} ohne Ende`);
+}
+// Strenges Muster je Tabelle; jeder "mw.…" im Rumpf muss getroffen sein, sonst Form unbekannt (Blockform, Alternativen, Ziffern …).
+function voll(r, muster, art) {
+  const alle = [...r.text.matchAll(/"mw\./g)].length;
+  const treffer = [...r.text.matchAll(muster)];
+  const getroffen = treffer.reduce((s, m) => s + [...m[0].matchAll(/"mw\./g)].length, 0);
+  if (getroffen !== alle) abbruch(`${r.datei}: fn ${r.fn}: ${alle - getroffen} von ${alle} mw.-Literalen nicht in der Form ${art}, Lesung abgebrochen`);
+  return treffer;
+}
+const CODE = 'mw\\.[a-z0-9_]+';
+const zuCode = (r) => voll(r, new RegExp(`=>\\s*\\{?\\s*"(${CODE})"\\s*,?\\s*\\}?`, 'g'), '`=> "mw.…"`').map((m) => m[1]);
+const ausMuster = (r) => voll(r, new RegExp(`"(${CODE})"(?=\\s*(?:=>|if\\b))`, 'g'), '`"mw.…" =>`').map((m) => m[1]);
+function mengen(name, a, b, wa, wb) {
+  const A = new Set(a), B = new Set(b);
+  for (const c of A) if (!B.has(c)) abbruch(`${name}: ${c} steht in ${wa}, fehlt in ${wb}`);
+  for (const c of B) if (!A.has(c)) abbruch(`${name}: ${c} steht in ${wb}, fehlt in ${wa}`);
+}
+// Startcodes ohne Fall dieses Fallbauers, je mit Grund (aus den Doku-Kommentaren in anlauf.rs und dienstteil/start.rs)
+const START_OHNE_FALL = {
+  'mw.kind_verboten': 'Abschnitt 3a, Pflicht 5: der Prozess hat ein Kind, Exit 70; die Pflicht wird im Programm vor jeder Verbindung gelesen und von aussen am Programm geprueft (anlauf.rs, start.rs)',
+  'mw.kernabbild': 'Schritt 1: die Abschirmung des Kernabbilds lehnt ab, Exit 5; kein Fall dieses Fallbauers, die Zeile kommt aus anlauf.rs und winsys (anlauf.rs)',
+  'mw.eltern_weg': 'Schritt 1: der Elternprozess endete vor dem Todessignal, Exit 69; der Wettlauf laesst sich von aussen nicht ausloesen, Test in start.rs mit Naht (anlauf.rs, start.rs)',
+  'mw.halter_konfig': 'Schritt 2 des Starts des Dienstteils: halter.json fehlt, ist nicht lesbar oder nicht in der Form, Exit 78; kein Fall in dienstteil.json (dienstteil/start.rs)',
+};
+// Text-Vorsaetze auf stderr: kein Code, sondern `mw.name: Text`. Jeder muss in einer Quelle stehen.
+const MW_VORSAETZE = ['mw.halter_grund', 'mw.kernabbild_grund', 'mw.kernabbild_hinweis', 'mw.probelauf', 'mw.unkonfiguriert', 'mw.panik'];
+const DT_START_EXIT = { 'mw.dienstteil_fehlt': 75, 'mw.dienstteil_unecht': 78, 'mw.dienstteil_fehler': 78, 'mw.protokoll_fremd': 78, 'mw.halter_fehlt': 75, 'mw.halter_unecht': 78, 'mw.halter_fehler': 78, 'mw.halter_frist': 75 };
+
+// R2: die Antworttabelle von Modus 2 (kopf_einsetzen.rs, fn ablehnung) gleich ABLEHNUNG2, mit Status und Text. Ein Eintrag mit
+// Status null (mw.sni_falsch: TLS-Abbruch, keine Antwort) steht in Rust nicht.
+{
+  const r = rumpf('betriebsart/kopf_einsetzen.rs', 'ablehnung');
+  const rust = Object.fromEntries(voll(r, new RegExp(`"(${CODE})"\\s*=>\\s*\\(\\s*(\\d{3})\\s*,\\s*"([^"\\\\]*)"\\s*\\)`, 'g'), '`"mw.…" => (NNN, "Text")`').map((m) => [m[1], [Number(m[2]), m[3]]]));
+  if (Object.keys(rust).length < 20) abbruch(`kopf_einsetzen.rs: fn ablehnung liest nur ${Object.keys(rust).length} Codes`);
+  const lokal = Object.fromEntries(Object.entries(ABLEHNUNG2).filter(([, [s]]) => s !== null));
+  mengen('ABLEHNUNG2', Object.keys(lokal), Object.keys(rust), 'ABLEHNUNG2', 'kopf_einsetzen.rs (fn ablehnung)');
+  for (const [c, w] of Object.entries(rust)) if (jcs(w) !== jcs(lokal[c] ?? null)) abbruch(`ABLEHNUNG2: ${c} ist ${jcs(lokal[c])}, in kopf_einsetzen.rs ${jcs(w)}`);
+  for (const [c, [s]] of Object.entries(ABLEHNUNG2)) if (s === null && !GRUENDE2.abgelehnt.includes(c)) abbruch(`ABLEHNUNG2: ${c} ohne Status steht nicht in GRUENDE2.abgelehnt`);
+}
+// R3: welche Codes tunnel.rs (fn ablehnung von Ende) als ziel_fehler und leck_gesperrt schreibt, gleich GRUENDE2; der Rest ist abgelehnt.
+{
+  const r = rumpf('tunnel.rs', 'ablehnung', 'impl Ende');
+  const arme = voll(r, new RegExp(`((?:"${CODE}"\\s*\\|?\\s*)+)=>\\s*"(\\w+)"`, 'g'), '`"mw.…" | … => "ergebnis"`');
+  const je = {};
+  for (const m of arme) (je[m[2]] ??= []).push(...[...m[1].matchAll(new RegExp(`"(${CODE})"`, 'g'))].map((x) => x[1]));
+  mengen('GRUENDE2 (Ergebnis)', Object.keys(je), ['ziel_fehler', 'leck_gesperrt'], 'tunnel.rs (fn ablehnung)', 'diesem Abgleich');
+  for (const k of Object.keys(je)) mengen(`GRUENDE2.${k}`, GRUENDE2[k], je[k], 'GRUENDE2', 'tunnel.rs (fn ablehnung)');
+}
+// R4: Startcodes. anlauf.rs (Startfehler::code), suche.rs (Suchfehler::code) und dienstteil/start.rs (Startfehler::code) gegen
+// START_CODES, UMG_CODE, SU_CODE, DT_START_EXIT und START_OHNE_FALL, beide Richtungen.
+{
+  const anlauf = zuCode(rumpf('anlauf.rs', 'code', 'impl Startfehler'));
+  const suche = zuCode(rumpf('suche.rs', 'code', 'impl Suchfehler'));
+  const dts = rumpf('dienstteil/start.rs', 'code', 'impl Startfehler');
+  if (!/Self::Allgemein\(f\) => f\.code\(\)/.test(dts.text)) abbruch('dienstteil/start.rs: Startfehler::code reicht Allgemein nicht mehr an anlauf.rs weiter');
+  const dienstteil = zuCode(dts);
+  if (anlauf.length < 25 || suche.length < 4 || dienstteil.length < 1) abbruch(`Startcodes: ${anlauf.length}/${suche.length}/${dienstteil.length} gelesen, das Muster passt nicht`);
+  mengen('Startcodes', [...anlauf, ...dienstteil], [...Object.keys(START_CODES), ...Object.keys(UMG_CODE), ...Object.keys(DT_START_EXIT), ...Object.keys(START_OHNE_FALL)],
+    'anlauf.rs/dienstteil/start.rs (fn code)', 'START_CODES, UMG_CODE, DT_START_EXIT oder START_OHNE_FALL');
+  const startAlle = new Set([...Object.keys(START_CODES), ...Object.keys(UMG_CODE)]);
+  for (const c of suche) if (!(c in SU_CODE) && !startAlle.has(c)) abbruch(`suche.rs: ${c} steht weder in SU_CODE noch in START_CODES`);
+  for (const c of Object.keys(SU_CODE)) if (!suche.includes(c) && !anlauf.includes(c)) abbruch(`SU_CODE: ${c} liefert weder suche.rs noch anlauf.rs`);
+  for (const [c, e] of Object.entries(DT_START_EXIT)) if (START_CODES[c] && START_CODES[c][0] !== e) abbruch(`DT_START_EXIT: ${c} Exit ${e}, START_CODES ${START_CODES[c][0]}`);
+}
+// R5/R6: die Codes des Dienstteils. zeilen.rs (Code::code) sendet, client.rs (lage_von_code) versteht; beide gleich DT_CODES.
+{
+  mengen('DT_CODES', Object.keys(DT_CODES), zuCode(rumpf('dienstteil/zeilen.rs', 'code', 'impl Code')), 'DT_CODES', 'dienstteil/zeilen.rs (Code::code)');
+  mengen('DT_CODES', Object.keys(DT_CODES), ausMuster(rumpf('dienstteil/client.rs', 'lage_von_code')), 'DT_CODES', 'dienstteil/client.rs (fn lage_von_code)');
+}
+// R7: Modus 2 schreibt in tunnel.rs, websocket.rs und kopf_einsetzen.rs nur Codes aus GRUENDE2 oder AUSNAHME_CODES (ohne Zeile).
+const MODUS2_DATEIEN = ['tunnel.rs', 'websocket.rs', 'betriebsart/kopf_einsetzen.rs'];
+for (const l of MW_LITERALE.filter((x) => MODUS2_DATEIEN.includes(x.datei))) {
+  if (!GRUENDE2.abgelehnt.concat(GRUENDE2.ziel_fehler, GRUENDE2.leck_gesperrt).includes(l.wert) && !(l.wert in AUSNAHME_CODES)) abbruch(`${l.datei}:${l.zeile}: ${l.wert} steht weder in GRUENDE2 noch in AUSNAHME_CODES (Modus 2)`);
+}
+// R8: Gesamtabgleich. Jedes Literal ist ein Code einer Liste oder ein Vorsatz aus MW_VORSAETZE; jeder Listencode und jeder Vorsatz
+// steht in einer liefernden Quelle. Nicht liefernd sind protokoll.rs (die Listen selbst und ihre Pruefung) und jedes Literal in
+// Musterstellung (`"mw.…" =>`, `"mw.…" |`, `"mw.…" if`, `Err("mw.…") =>`): dort wird ein Code gelesen, nicht erzeugt.
+{
+  const listen = { GRUENDE, GRUENDE2, ABLEHNUNG, ABLEHNUNG2, START_CODES, UMG_CODE, SU_CODE, DT_CODES, DT_START_EXIT, AUSNAHME_CODES, START_OHNE_FALL };
+  const bekannt = new Map();
+  for (const [n, l] of Object.entries(listen)) for (const c of (n.startsWith('GRUENDE') ? Object.values(l).flat() : Object.keys(l))) if (c !== null) bekannt.set(c, n);
+  const geliefert = new Set();
+  for (const l of MW_LITERALE) {
+    const code = new RegExp(`^${CODE}$`).test(l.wert) && MW_DATEIEN[l.datei][l.index + 1 + l.wert.length] === '"';
+    const vorsatz = /^(mw\.[a-z0-9_]+): /.exec(l.wert);
+    const leser = l.datei === 'protokoll.rs' || /^\s*(?:=>|\||if\b|\)\s*=>)/.test(MW_DATEIEN[l.datei].slice(l.index + 2 + l.wert.length, l.index + 60));
+    if (code) { if (!bekannt.has(l.wert)) abbruch(`${l.datei}:${l.zeile}: ${l.wert} steht in keiner Liste des Fallbauers`); if (!leser) geliefert.add(l.wert); }
+    else if (vorsatz && MW_VORSAETZE.includes(vorsatz[1])) geliefert.add(vorsatz[1]);
+    else abbruch(`${l.datei}:${l.zeile}: "${l.wert}… ist weder Code noch bekannter Vorsatz (MW_VORSAETZE)`);
+  }
+  for (const [c, n] of bekannt) if (!geliefert.has(c)) abbruch(`${n}: ${c} liefert keine Quelle in crates/modellweg/src (nur Lesestellen)`);
+  for (const v of MW_VORSAETZE) if (!geliefert.has(v)) abbruch(`MW_VORSAETZE: ${v} steht in keiner Quelle`);
 }
 
 const dateien = {

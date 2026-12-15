@@ -116,6 +116,33 @@ pub enum Fehler {
         /// `rc`, `kein-platz`, `starter`, `unvollstaendig`, `frist`, `start` or `sperre-frist`.
         wort: &'static str,
     },
+    /// Step 6g (only with the key `ausfuhrtor`): a variable of git that names another repository, work tree, index, object
+    /// folder or configuration is set in the environment of the start (contract 1, section "Git-Ordner eines verknüpften
+    /// Worktrees"). Nothing is removed silently.
+    GitUmgebung,
+    /// Step 6g: the common git folder is not bare: `<git>/config.worktree` lacks `core.bare=true`, `<git>/config` carries
+    /// `core.bare=true` or `core.worktree`, or `.git` of the working folder is a folder. It carries the hook folder for the
+    /// second line, which names the command of the set-up ([`Fehler::teil_zeile`]).
+    GitNichtNackt(std::path::PathBuf),
+    /// Step 6g: the hook folder of the key `ausfuhrtor` is unusable, the working folder is no linked worktree, or the git
+    /// configuration of the session cannot be set up or `einrichtung-pruefen` refuses it.
+    HookpfadFehlt,
+    /// Step 6g: `HEAD` of the admin folder names a branch that another worktree (one of the human) has checked out. It
+    /// carries the branch and the worktree for the lines after the first.
+    GitZweigFremd {
+        /// The branch in `HEAD`.
+        zweig: String,
+        /// The worktree that has it checked out, as `git worktree list` names it.
+        worktree: std::path::PathBuf,
+    },
+    /// Step 6g: a worktree of the human carries no `core.hooksPath` to the hook folder in its own configuration, or
+    /// `einrichtung-pruefen` refuses it. The human's worktree is never changed silently.
+    MenschHookpfadFehlt {
+        /// The worktree as `git worktree list` names it.
+        worktree: std::path::PathBuf,
+        /// The hook folder of the key `ausfuhrtor`.
+        hookordner: std::path::PathBuf,
+    },
     /// Step 8: the `exec` failed.
     HarnessFehlt,
     /// Step 8: the log line with the excerpt of the argv of the harness cannot be written (fail closed, like the line of
@@ -183,6 +210,11 @@ impl Fehler {
             Fehler::PaketForm => "lauf.paket_form",
             Fehler::PaketCache(_) => "lauf.paket_cache",
             Fehler::PaketEntpacken { .. } => "lauf.paket_entpacken",
+            Fehler::GitUmgebung => "lauf.git_umgebung",
+            Fehler::GitNichtNackt(_) => "lauf.git_nicht_nackt",
+            Fehler::HookpfadFehlt => "lauf.hookpfad_fehlt",
+            Fehler::GitZweigFremd { .. } => "lauf.git_zweig_fremd",
+            Fehler::MenschHookpfadFehlt { .. } => "lauf.mensch_hookpfad_fehlt",
             Fehler::HarnessFehlt => "lauf.harness_fehlt",
             Fehler::Protokoll => "lauf.protokoll",
             Fehler::MeldungFehlt => "lauf.meldung_fehlt",
@@ -251,6 +283,11 @@ impl Fehler {
             Fehler::PaketForm => "Paket des Harness unbekannt oder nicht lesbar",
             Fehler::PaketCache(_) => "Paketordner des Harness unbrauchbar",
             Fehler::PaketEntpacken { .. } => "Paket des Harness nicht entpackt",
+            Fehler::GitUmgebung => "Git-Variable in der Umgebung gesetzt",
+            Fehler::GitNichtNackt(_) => "Git-Ordner nicht nackt",
+            Fehler::HookpfadFehlt => "Hookpfad der Sitzung nicht einrichtbar",
+            Fehler::GitZweigFremd { .. } => "Zweig im Worktree des Menschen ausgecheckt",
+            Fehler::MenschHookpfadFehlt { .. } => "Worktree des Menschen ohne Hookpfad",
             Fehler::HarnessFehlt => "Harness nicht startbar",
             Fehler::Protokoll => "Protokollzeile nicht schreibbar",
             Fehler::MeldungFehlt => "Meldung an den Dienst nicht moeglich",
@@ -277,6 +314,11 @@ impl Fehler {
             | Fehler::ModellwegNichtBereit
             | Fehler::HalterFehlt
             | Fehler::PaketEntpacken { .. }
+            | Fehler::GitUmgebung
+            | Fehler::GitNichtNackt(_)
+            | Fehler::HookpfadFehlt
+            | Fehler::GitZweigFremd { .. }
+            | Fehler::MenschHookpfadFehlt { .. }
             | Fehler::HarnessFehlt
             | Fehler::MeldungFehlt
             | Fehler::FortsetzungUnmoeglich
@@ -315,14 +357,40 @@ impl Fehler {
     }
 
     /// The second line of step 6a, without the line end: `lauf.paket_teil: <exit code of the extraction or -> <word>`.
-    /// Fixed words only, never a path and never a byte of the output of the extraction.
+    /// Fixed words only, never a path and never a byte of the output of the extraction. Step 6g names the set-up instead
+    /// (contract 1, section "Git-Ordner eines verknüpften Worktrees"): `lauf.git_einrichtung: wb-export-tor
+    /// einrichtung-umstellen --hookordner <hookordner>`, for `lauf.mensch_hookpfad_fehlt` after the line `lauf.git_worktree:
+    /// <worktree>` and with `--repo <worktree> --hookpfad-setzen`, so that the human can run it as it stands. These paths come
+    /// from the own configuration and from git, outside the enclosure; a control character in them becomes `?`, and in the
+    /// command each is one word of the shell ([`shell_wort`]).
     #[must_use]
     pub fn teil_zeile(&self) -> Option<String> {
+        let einrichtung = |h: &std::path::Path| {
+            format!(
+                "lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner {}",
+                shell_wort(&pfad_zeile(h))
+            )
+        };
         match self {
             Fehler::PaketCache(wort) => Some(format!("lauf.paket_teil: - {wort}")),
             Fehler::PaketEntpacken { rc, wort } => Some(format!(
                 "lauf.paket_teil: {} {wort}",
                 rc.map_or_else(|| "-".to_owned(), |n| n.to_string())
+            )),
+            Fehler::GitNichtNackt(h) => Some(einrichtung(h)),
+            Fehler::GitZweigFremd { zweig, worktree } => Some(format!(
+                "lauf.git_zweig: {}\nlauf.git_worktree: {}",
+                text_zeile(zweig),
+                pfad_zeile(worktree)
+            )),
+            Fehler::MenschHookpfadFehlt {
+                worktree,
+                hookordner,
+            } => Some(format!(
+                "lauf.git_worktree: {}\n{} --repo {} --hookpfad-setzen",
+                pfad_zeile(worktree),
+                einrichtung(hookordner),
+                shell_wort(&pfad_zeile(worktree))
             )),
             Fehler::MitUrsache(v) => v.fehler.teil_zeile(),
             _ => None,
@@ -433,12 +501,65 @@ impl PartialEq for Fehler {
                 Fehler::PaketEntpacken { rc: a, wort: x },
                 Fehler::PaketEntpacken { rc: b, wort: y },
             ) => a == b && x == y,
+            (Fehler::GitNichtNackt(a), Fehler::GitNichtNackt(b)) => a == b,
+            (
+                Fehler::GitZweigFremd {
+                    zweig: a,
+                    worktree: x,
+                },
+                Fehler::GitZweigFremd {
+                    zweig: b,
+                    worktree: y,
+                },
+            ) => a == b && x == y,
+            (
+                Fehler::MenschHookpfadFehlt {
+                    worktree: a,
+                    hookordner: x,
+                },
+                Fehler::MenschHookpfadFehlt {
+                    worktree: b,
+                    hookordner: y,
+                },
+            ) => a == b && x == y,
             (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
         }
     }
 }
 
 impl Eq for Fehler {}
+
+/// A path for a line on standard error: its text, every control character (and every byte that is no UTF-8) as `?`, so that
+/// one path stays one line.
+fn pfad_zeile(p: &std::path::Path) -> String {
+    text_zeile(&p.to_string_lossy())
+}
+
+/// A text as one word of a POSIX shell: unchanged when it is not empty and has only ASCII letters, digits and `/._-+,:=@%_`,
+/// else in single quotes with every `'` as `'\''`.
+fn shell_wort(t: &str) -> String {
+    if !t.is_empty()
+        && t.chars()
+            .all(|c| c.is_ascii_alphanumeric() || "/._-+,:=@%_".contains(c))
+    {
+        t.to_owned()
+    } else {
+        format!("'{}'", t.replace('\'', r"'\''"))
+    }
+}
+
+/// A text for a line on standard error: every control character and U+FFFD as `?`.
+fn text_zeile(t: &str) -> String {
+    t.chars()
+        .map(|c| {
+            if c.is_control() || c == '\u{fffd}' {
+                '?'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
 
 /// The step of the start at which a fault of exit 69 arose (decision of the orchestrator, 11.12.2026): a fixed key from the
 /// code, never a path, a name, a key or the content of a file. The number before the dot is the step of contract 1 and of
@@ -713,6 +834,98 @@ mod tests {
             assert!(f.zeile().is_ascii() && f.zeile().len() <= 200);
             assert_eq!(f.teil_zeile(), None);
         }
+    }
+
+    #[test]
+    fn the_codes_of_the_git_folder_end_the_start_with_69_and_name_the_set_up() {
+        use std::path::PathBuf;
+        let h = PathBuf::from("/opt/werkbank/hooks");
+        assert_eq!(
+            (Fehler::GitUmgebung.exitcode(), Fehler::GitUmgebung.zeile()),
+            (
+                69,
+                "lauf.git_umgebung: Git-Variable in der Umgebung gesetzt\n".to_owned()
+            )
+        );
+        assert_eq!(
+            (
+                Fehler::HookpfadFehlt.exitcode(),
+                Fehler::HookpfadFehlt.zeile()
+            ),
+            (
+                69,
+                "lauf.hookpfad_fehlt: Hookpfad der Sitzung nicht einrichtbar\n".to_owned()
+            )
+        );
+        let nackt = Fehler::GitNichtNackt(h.clone());
+        assert_eq!(
+            (nackt.exitcode(), nackt.zeile()),
+            (
+                69,
+                "lauf.git_nicht_nackt: Git-Ordner nicht nackt\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen \
+                 --hookordner /opt/werkbank/hooks\n"
+                    .to_owned()
+            )
+        );
+        let mensch = Fehler::MenschHookpfadFehlt {
+            worktree: PathBuf::from("/srv/mensch\nzwei"),
+            hookordner: h.clone(),
+        };
+        assert_eq!(
+            (mensch.exitcode(), mensch.zeile()),
+            (
+                69,
+                "lauf.mensch_hookpfad_fehlt: Worktree des Menschen ohne Hookpfad\nlauf.git_worktree: /srv/mensch?zwei\n\
+                 lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /opt/werkbank/hooks --repo \
+                 '/srv/mensch?zwei' --hookpfad-setzen\n"
+                    .to_owned()
+            )
+        );
+        // a space and a quote in the paths: each path stays one word of the shell, the line runs as it stands
+        let leer = Fehler::MenschHookpfadFehlt {
+            worktree: PathBuf::from("/srv/Mein Repo/it's"),
+            hookordner: PathBuf::from("/opt/wb hooks"),
+        };
+        assert_eq!(
+            leer.teil_zeile(),
+            Some(
+                "lauf.git_worktree: /srv/Mein Repo/it's\nlauf.git_einrichtung: wb-export-tor einrichtung-umstellen \
+                 --hookordner '/opt/wb hooks' --repo '/srv/Mein Repo/it'\\''s' --hookpfad-setzen"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            Fehler::GitNichtNackt(PathBuf::from("/opt/wb hooks")).teil_zeile(),
+            Some("lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner '/opt/wb hooks'".to_owned())
+        );
+        // a plain path stays as it is, also with `_` (the temporary folders of macOS)
+        assert_eq!(
+            Fehler::GitNichtNackt(PathBuf::from("/var/folders/a_b/T/hooks-1")).teil_zeile(),
+            Some("lauf.git_einrichtung: wb-export-tor einrichtung-umstellen --hookordner /var/folders/a_b/T/hooks-1".to_owned())
+        );
+        let zweig = Fehler::GitZweigFremd {
+            zweig: "main".to_owned(),
+            worktree: PathBuf::from("/srv/mensch"),
+        };
+        assert_eq!(
+            (zweig.exitcode(), zweig.zeile()),
+            (
+                69,
+                "lauf.git_zweig_fremd: Zweig im Worktree des Menschen ausgecheckt\nlauf.git_zweig: main\n\
+                 lauf.git_worktree: /srv/mensch\n"
+                    .to_owned()
+            )
+        );
+        assert_ne!(
+            zweig,
+            Fehler::GitZweigFremd {
+                zweig: "agent".to_owned(),
+                worktree: PathBuf::from("/srv/mensch"),
+            }
+        );
+        // two faults of the same code with other paths are not equal
+        assert_ne!(nackt, Fehler::GitNichtNackt(PathBuf::from("/x")));
+        assert_eq!(nackt, Fehler::GitNichtNackt(h));
     }
 
     #[test]

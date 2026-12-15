@@ -49,6 +49,7 @@ mod kindprogramm;
 #[cfg_attr(windows, path = "loeschen_windows.rs")]
 mod loeschen;
 mod lokal;
+mod markenkanal;
 mod markerdatei;
 mod meldung;
 mod messung;

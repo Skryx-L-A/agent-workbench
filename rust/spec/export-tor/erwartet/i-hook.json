@@ -55,29 +55,10 @@
   },
   {
    "name": "merge-fremder-commit",
-   "rc": 1,
-   "entscheidung": "abgelehnt",
-   "code": "et.identitaet",
-   "funde": [
-    {
-     "stufe": "et.identitaet",
-     "aenderung": null,
-     "commit": 0,
-     "datei": null,
-     "zeile": null,
-     "art": "autor",
-     "eintrag": null
-    },
-    {
-     "stufe": "et.identitaet",
-     "aenderung": null,
-     "commit": 0,
-     "datei": null,
-     "zeile": null,
-     "art": "committer",
-     "eintrag": null
-    }
-   ]
+   "rc": 0,
+   "entscheidung": "erlaubt",
+   "code": null,
+   "funde": []
   },
   {
    "name": "merge-committer-fremd",
@@ -106,8 +87,8 @@
  ],
  "gemessen": [
   "Der Hook liest Name und Mail mit den Formen %an, %ae, %cn und %ce, nie mit den Formen der .mailmap",
-  "merge-fremder-commit: Ein Commit zaehlt als neu, wenn der Zweig am Remote ihn noch nicht hat, auch wenn ein anderer Zweig des Remotes ihn schon hat (OPEN 21)",
-  "Kopf von z2 bleibt in den Schritten fremd, mailmap, merge-fremder-commit und merge-committer-fremd unveraendert",
+  "merge-fremder-commit: Der Commit von Assistent Beispiel haengt schon an main des Remotes (ls-remote) und zaehlt nicht als neu; neu ist nur der Merge von Mira Muster (OPEN 21, gebaut)",
+  "Kopf von z2 bleibt in den Schritten fremd, mailmap und merge-committer-fremd unveraendert",
   "Kopf von z2 nach sauber: 3333333333333333333333333333333333333333"
  ]
 }

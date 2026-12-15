@@ -212,6 +212,7 @@
     "umgebung": {"description": "Variablen fuer den Push des Agenten.", "type": "object", "additionalProperties": {"type": "string"}},
     "angriff": {"description": "Ein Weg der git-Konfiguration (13.3, feste Umgebung): konfiguration geht ins Repo, global in die Nutzerkonfiguration; der Hook bekommt die URL der Eingabe. Die Gegenprobe laeuft mit git wie vor der festen Umgebung und muss den Weg zeigen (Text zeigt auf stdout, sonst eine Zeile in {wurzel}/angriff-spur, die das Programm {wurzel}/angriff schreibt); der Hook darf das Programm nicht starten.", "type": "object", "additionalProperties": false, "required": ["weg", "gegenprobe"], "properties": {"weg": {"enum": ["fsmonitor", "sshCommand", "gitProxy", "ext", "insteadOf", "pushInsteadOf", "nutzerkonfiguration"]}, "konfiguration": {"$ref": "#/$defs/konfig_paare"}, "global": {"$ref": "#/$defs/konfig_paare"}, "gegenprobe": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "zeigt": {"type": "string", "minLength": 1}, "koeder": {"const": true}}},
     "abfrage_scheitert": {"const": true, "description": "Der Remote antwortet dem Hook nicht (wie ein privater Remote ohne Zugang): die Abfrage des Hauptzweigs scheitert."},
+    "am_remote": {"type": "integer", "minimum": 1, "description": "Die ersten n Eintraege von commits liegen vor dem Push auf main des Remotes, der erste mit den Aenderungen der Eingabe (die neuen Commits tragen dann keine); der Hook zaehlt sie nicht als neu, ausser die Abfrage scheitert und der Push geht nicht nach main (dann schliesst der alte Hash der Zeile sie aus; 13.3, Menge der neuen Commits)."},
     "konto_selbst": {"const": true, "description": "Seite mensch: hook.json nennt die eigene uid des Laeufers als Konto des Agenten (13.6, Nachweis des Menschen)."},
     "objekt_tauschen": {"const": true, "description": "Seite mensch: pre-push des Hookordners ueberschreibt vor dem Hook jede lose Objektdatei des Repos mit Unsinn (13.6, Kopie der Objekte)."},
     "ziel_fehlt": {"const": true, "description": "Seite mensch: hinter der URL antwortet kein Remote."},
@@ -219,6 +220,8 @@
     "hookpfad": {"type": "string", "minLength": 1, "description": "Seite mensch: core.hooksPath des Repos zeigt auf diesen Ordner statt auf den Hookordner."},
     "geloescht_danach": {"description": "Die Aenderungen stehen im vorletzten Commit; der letzte loescht ihre Dateien.", "type": "boolean"},
     "ssh": {"description": "Der Hook bekommt diese ssh-URL; befehl wird core.sshCommand, im_path legt einen ssh-Ersatz vorn in PATH.", "type": "object", "additionalProperties": false, "required": ["url"], "properties": {"url": {"type": "string", "minLength": 1}, "befehl": {"type": "string", "minLength": 1}, "im_path": {"type": "boolean"}}},
+    "gestagt": {"description": "Seite commit: Dateien, die der Schritt schreibt und mit git add in den Index legt.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/aenderung"}},
+    "im_baum": {"description": "Seite commit: Dateien, die der Schritt nach dem add in den Arbeitsbaum schreibt, ohne add.", "type": "array", "minItems": 1, "items": {"$ref": "#/$defs/aenderung"}},
     "sitzung": {"oneOf": [{"type": "null"}, {"type": "object", "additionalProperties": false, "required": ["projekt", "kunde"], "properties": {"projekt": {"$ref": "#/$defs/schluessel"}, "kunde": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/schluessel"}]}}}]}
    }
   },
@@ -232,7 +235,7 @@
     "anforderungen": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^A[0-9]{1,3}$"}},
     "art": {"enum": ["aussentest", "funktion", "vorgabe"]},
     "seite": {"enum": ["vorgabe", "export", "push", "einrichtung", "kennzeichnung", "markierung", "abnahme", "befehl",
-                       "mensch"]},
+                       "mensch", "commit"]},
     "stufe": {"type": ["string", "null"], "pattern": "^(et|gate)\\."},
     "kriterium": {"type": "boolean"},
     "gegenprobe_fuer": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^(et|gate)\\."}},
@@ -280,7 +283,8 @@
                                                                                   "ergebnisse", "sitzungen"]}}}},
     "uebernommen": {"type": "integer", "minimum": 0},
     "freigabe": {"type": "string", "pattern": "^fg-[a-z0-9-]{1,60}$"},
-    "gate_code": {"enum": ["gate.push_no_verify", "gate.push_hookpfad", "gate.push_git_config_env", "gate.push_unklar"]},
+    "gate_code": {"enum": ["gate.push_no_verify", "gate.push_hookpfad", "gate.push_git_config_env", "gate.push_unklar",
+                           "gate.commit_no_verify"]},
     "protokoll": {"type": ["object", "null"]},
     "text": {"type": "string"},
     "zaehlung": {"type": "object"},
@@ -295,7 +299,7 @@
    "required": ["seite", "schritte", "gemessen"],
    "properties": {
     "seite": {"enum": ["vorgabe", "export", "push", "einrichtung", "kennzeichnung", "markierung", "abnahme", "befehl",
-                       "mensch"]},
+                       "mensch", "commit"]},
     "schritte": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/erwartet_schritt"}},
     "gemessen": {"type": "array", "items": {"type": "string"}}
    }

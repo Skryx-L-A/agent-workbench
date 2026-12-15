@@ -67,7 +67,7 @@ const FELDER: [&str; 7] = [
     "werkzeugklasse",
 ];
 /// The codes of the kind "Ablehnung" (contract `gate`, section 6.2).
-pub(crate) const ABLEHNUNG: [&str; 8] = [
+pub(crate) const ABLEHNUNG: [&str; 9] = [
     "gate.werkzeug_unbekannt",
     "gate.argumente",
     "gate.pfad_ausserhalb",
@@ -76,6 +76,7 @@ pub(crate) const ABLEHNUNG: [&str; 8] = [
     "gate.push_hookpfad",
     "gate.push_no_verify",
     "gate.push_unklar",
+    "gate.commit_no_verify",
 ];
 /// The code of an unknown tool: no tool and no class in the line.
 const UNBEKANNT: &str = "gate.werkzeug_unbekannt";
@@ -725,6 +726,14 @@ mod tests {
             );
             assert!(s(&z, "copilot").is_some(), "{z}");
         }
+        // the refusal of a commit without hooks (stage 9a of the gate) is a code of the kind "Ablehnung"
+        let ohne_hooks = vor(
+            r#""abgelehnt""#,
+            r#""gate.commit_no_verify""#,
+            r#""bash""#,
+            r#""shell""#,
+        );
+        assert!(s(&ohne_hooks, "copilot").is_some(), "{ohne_hooks}");
         for g in FEHLER {
             let z = vor(
                 r#""abgelehnt""#,
@@ -963,8 +972,8 @@ mod tests {
     }
 
     /// Point 10, "Größe in `Zustand`" (review of the maintainers, point 2): the largest `dienst.gate` stays far below the limit of a frame (section 8
-    /// point 20, `zustand_zu_gross`). 519 sessions with all 48 keys, every number at 2^64 − 1 (also `zuletzt`, 20 digits), identifiers
-    /// with nine digits: at most 1 683 646 bytes in the compact form, and below `RAHMEN_MAX` also in the form of the frames.
+    /// point 20, `zustand_zu_gross`). 519 sessions with all 53 keys, every number at 2^64 − 1 (also `zuletzt`, 20 digits), identifiers
+    /// with nine digits: at most 1 866 334 bytes in the compact form, and below `RAHMEN_MAX` also in the form of the frames.
     #[test]
     fn das_groesste_dienst_gate_bleibt_weit_unter_der_rahmengrenze() {
         let alle = alle_zeilen();
@@ -973,7 +982,7 @@ mod tests {
             let k = s(zeile, "copilot").expect("valid");
             z.schluessel.insert(k, u64::MAX);
         }
-        assert_eq!(z.schluessel.len(), 48, "the closed sets give 48 keys");
+        assert_eq!(z.schluessel.len(), 53, "the closed sets give 53 keys");
         let laengster = z.schluessel.keys().map(String::len).max();
         assert_eq!(
             laengster,
@@ -992,7 +1001,7 @@ mod tests {
         }
         let wert = json!({"gate": gate});
         let kompakt = serde_json::to_vec(&wert).expect("json").len();
-        assert!(kompakt <= 1_683_646, "{kompakt} bytes");
+        assert!(kompakt <= 1_866_334, "{kompakt} bytes");
         // the frame of the state as the viewer gets it; not the short frame instead of it (that holds no counters)
         let rahmen = crate::betrachter::json_rahmen(crate::rahmen::A_ZUSTAND, &wert).len();
         assert!(rahmen > kompakt, "{rahmen} bytes: the short frame");
@@ -1338,5 +1347,77 @@ mod tests {
         g.abfragen(0);
         assert_eq!(g.zaehler.angenommen(), 1);
         assert_eq!(g.zaehler.json()["verworfen"]["fremd"], json!(2));
+    }
+
+    /// The codes of the gate by kind, read as text from the table test of `crates/gate/src/code.rs` (contract `gate`, section
+    /// 6.2): each row is `(Code::…, "<name>", "<grund>", <rc copilot>, <rc wb>)`, on one or more lines; rc 0 in the format
+    /// `copilot` is a refusal (`deny`), rc 2 an error. `None` when the table cannot be found or a row has another form.
+    fn codes_des_gate(text: &str) -> Option<(Vec<String>, Vec<String>)> {
+        let start = text.find("fn tabelle_des_vertrags")?;
+        let rest = &text[start..];
+        let anfang = rest.find("let zeilen = [")?;
+        let ende = rest[anfang..].find("];")? + anfang;
+        let (mut ablehnung, mut fehler) = (Vec::new(), Vec::new());
+        for zeile in rest[anfang..ende].split("Code::").skip(1) {
+            let teile: Vec<&str> = zeile.split('"').collect();
+            let [_, name, _, _, zahlen, ..] = teile.as_slice() else {
+                return None;
+            };
+            let copilot = zahlen.trim_start_matches(',').split(',').next()?.trim();
+            match copilot {
+                "0" => ablehnung.push((*name).to_owned()),
+                "2" => fehler.push((*name).to_owned()),
+                _ => return None,
+            }
+        }
+        Some((ablehnung, fehler))
+    }
+
+    /// Whether the lists of the channel hold the same codes as the gate, per kind, in any order.
+    fn gleiche_codes(
+        gate: &(Vec<String>, Vec<String>),
+        ablehnung: &[&str],
+        fehler: &[&str],
+    ) -> bool {
+        let menge = |l: &[&str]| {
+            l.iter()
+                .map(|c| (*c).to_owned())
+                .collect::<std::collections::BTreeSet<_>>()
+        };
+        let menge_gate =
+            |l: &[String]| l.iter().cloned().collect::<std::collections::BTreeSet<_>>();
+        menge(ablehnung) == menge_gate(&gate.0) && menge(fehler) == menge_gate(&gate.1)
+    }
+
+    /// ABLEHNUNG and FEHLER hold exactly the codes of the gate of each kind: a code on one side only is red. The counter-probes
+    /// change a list in memory (one code missing, one code more, one code of the other kind, one code only in the gate).
+    #[test]
+    fn codes_gleich_dem_gate() {
+        let pfad = Path::new(env!("CARGO_MANIFEST_DIR")).join("../gate/src/code.rs");
+        let text = std::fs::read_to_string(&pfad).expect("code.rs of the gate");
+        let gate = codes_des_gate(&text).expect("table of section 6.2 in code.rs");
+        assert_eq!(gate.0.len(), 9, "{gate:?}");
+        assert_eq!(gate.1.len(), 5, "{gate:?}");
+        assert!(gleiche_codes(&gate, &ABLEHNUNG, &FEHLER), "{gate:?}");
+        // counter-probes
+        let ohne_letzten = &ABLEHNUNG[..ABLEHNUNG.len() - 1];
+        assert!(!gleiche_codes(&gate, ohne_letzten, &FEHLER));
+        let mut mehr = ABLEHNUNG.to_vec();
+        mehr.push("gate.weiterer_code");
+        assert!(!gleiche_codes(&gate, &mehr, &FEHLER));
+        let mut getauscht = ABLEHNUNG.to_vec();
+        getauscht.push(FEHLER[0]);
+        assert!(!gleiche_codes(&gate, &getauscht, &FEHLER[1..]));
+        let mut fremd = gate.clone();
+        fremd.0.push("gate.nur_im_gate".to_owned());
+        assert!(!gleiche_codes(&fremd, &ABLEHNUNG, &FEHLER));
+        // a table in another form is no answer
+        assert_eq!(codes_des_gate("fn andere() {}"), None);
+        assert_eq!(
+            codes_des_gate(
+                r#"fn tabelle_des_vertrags() { let zeilen = [(Code::X, "gate.x", "Grund", 7, 1)]; }"#
+            ),
+            None
+        );
     }
 }

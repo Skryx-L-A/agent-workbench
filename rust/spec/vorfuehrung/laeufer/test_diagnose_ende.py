@@ -107,14 +107,14 @@ class DiagnoseBeiSitzungsende(Werkstatt):
             self.assertIs(namen.get("Eingabefeld erscheint"), False)
             self.assertIsNone(s["messwerte"].get("rc_env"), "kein Befehl ging an die Sitzung")
 
-    def test_ergebnisdatei_bleibt_fassung_2(self):
+    def test_ergebnisdatei_bleibt_fassung_3(self):
         erg = os.path.join(self.ordner, "ergebnis.json")
         subprocess.run([sys.executable, "-I", "-B", os.path.join(HIER, "drehbuch.py"), "probelauf", "--nur-cloud", "--konfig",
                         self.konfig("probe", {"code": 1, "text": ENTPACKEN + "\n"}), "--ergebnis", erg], capture_output=True, timeout=300)
         with open(erg, encoding="utf-8") as f:
             d = json.load(f)
         self.assertEqual(probelauf.pruefe_form(d), [])
-        self.assertEqual(d["fassung"], 2)
+        self.assertEqual(d["fassung"], 3)
         s1 = {s["schritt"]: s for s in d["schritte"]}["S1"]
         self.assertEqual(s1["fehlercode"], "s1.harness_beendet")
         self.assertEqual(set(s1), {"schritt", "bestanden", "fehlercode", "dauer_ms", "offen"}, "keine neuen Felder in der Datei")

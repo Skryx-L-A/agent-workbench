@@ -1,6 +1,7 @@
 //! Questions and remarks to a person (A83, contract section 9.6), stage 15. A line hits when one of four rules holds. Only content
 //! that is UTF-8 and commit messages are checked. One finding per hit line.
 
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -16,8 +17,10 @@ static ANREDE: LazyLock<Regex> = LazyLock::new(|| {
         .expect("a fixed pattern compiles")
 });
 
-/// The documentation tags that are no address to a person.
-const DOKU_MARKEN: [&str; 14] = [
+/// The names after `@` that are no address to a person: the documentation tags of the contract, the at-rules of CSS, the
+/// documentation tags of JavaScript and the common decorators of one word (contract 9.6, rule 1). A closed list: every entry
+/// stands on its own in the contract, there is no pattern behind it.
+const DOKU_MARKEN: [&str; 40] = [
     "param",
     "return",
     "returns",
@@ -32,11 +35,40 @@ const DOKU_MARKEN: [&str; 14] = [
     "link",
     "inheritdoc",
     "override",
+    // The at-rules of CSS.
+    "import",
+    "keyframes",
+    "font-face",
+    "media",
+    "charset",
+    "namespace",
+    "supports",
+    "page",
+    "layer",
+    "property",
+    // The documentation tags of JavaScript.
+    "class",
+    "requires",
+    "author",
+    "license",
+    "module",
+    "constructor",
+    "extends",
+    "private",
+    "public",
+    "static",
+    // The common decorators of one word.
+    "staticmethod",
+    "classmethod",
+    "wraps",
+    "task",
+    "display",
+    "setup",
 ];
 
 /// Rule 2: a marker at the start of the line, after blanks and one comment sign.
 static MARKE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[ \t]*(?:(?:<!--|/\*+|//[/!]?|--|#+|;+|\*)[ \t]*)?(?:FRAGE:|ANMERKUNG:|QUESTION:|NOTE TO |(?:TODO|FIXME)\([^)\s])")
+    Regex::new(r"^[ \t]*(?:(?:<!--|/\*+|//[/!]?|--|#+|;+|\*)[ \t]*)?(?:FRAGE:|ANMERKUNG:|QUESTION:|NOTE TO |(?:TODO|FIXME)\(([^)\s][^)\s]*))")
         .expect("a fixed pattern compiles")
 });
 
@@ -56,16 +88,80 @@ static BITTE: LazyLock<Regex> = LazyLock::new(|| {
     .expect("a fixed pattern compiles")
 });
 
-/// True when the line is a question or a remark to a person.
-#[must_use]
-pub fn zeile_trifft(zeile: &str) -> bool {
-    let anrede = ANREDE
-        .captures_iter(zeile)
-        .any(|c| !DOKU_MARKEN.contains(&&c[1]));
-    anrede
-        || MARKE.is_match(zeile)
+/// A line that is only a decorator: after blanks `@name` or `@name(...)` and nothing else (contract 9.6, rule 1, the exception of the
+/// file).
+static DEKORATORZEILE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^@([a-z0-9][a-z0-9_-]*)(?:\(.*\))?$").expect("a fixed pattern compiles")
+});
+
+/// The files in which a decorator line switches rule 1 off for its name: the endings of the languages with decorators or
+/// annotations, in lower case. Never a text file and never a commit message.
+const DEKORATOR_ENDUNGEN: [&str; 7] = [".py", ".java", ".kt", ".ts", ".tsx", ".js", ".jsx"];
+
+/// The names that stand alone in a decorator line of `text`.
+fn dekoratoren(text: &str) -> BTreeSet<String> {
+    zeilen(text)
+        .filter_map(|(_, z)| {
+            let z = z
+                .trim_start_matches([' ', '\t'])
+                .trim_end_matches(['\r', ' ', '\t']);
+            DEKORATORZEILE.captures(z).map(|c| c[1].to_owned())
+        })
+        .collect()
+}
+
+/// True when the text before an `@` makes it a citation key of Pandoc: directly after `[`, or after `; ` inside square brackets
+/// (contract 9.6, rule 1).
+fn zitierschluessel(vorher: &str) -> bool {
+    vorher.ends_with('[') || (vorher.ends_with("; ") && vorher.rfind('[') > vorher.rfind(']'))
+}
+
+/// Rule 1: an address `@name word` that is no tag, no citation key and no decorator of the file (`dekoratoren`).
+fn anrede(zeile: &str, dekoratoren: &BTreeSet<String>) -> bool {
+    ANREDE.captures_iter(zeile).any(|c| {
+        let Some(name) = c.get(1) else {
+            return false;
+        };
+        let vorher = &zeile[..name.start().saturating_sub(1)];
+        !DOKU_MARKEN.contains(&name.as_str())
+            && !dekoratoren.contains(name.as_str())
+            && !zitierschluessel(vorher)
+    })
+}
+
+/// Rule 2: a marker at the start of the line. `TODO(` and `FIXME(` do not hit when the first word in the brackets is a name of
+/// capitals, digits and `_` with at least two capitals (a version or a tag such as `MSRV`, no person).
+fn marke(zeile: &str) -> bool {
+    let Some(c) = MARKE.captures(zeile) else {
+        return false;
+    };
+    c.get(1).is_none_or(|w| {
+        let w = w.as_str();
+        let grossname = w
+            .chars()
+            .all(|x| x.is_ascii_uppercase() || x.is_ascii_digit() || x == '_')
+            && w.chars().filter(char::is_ascii_uppercase).count() >= 2;
+        !grossname
+    })
+}
+
+fn trifft(zeile: &str, dekoratoren: &BTreeSet<String>) -> bool {
+    anrede(zeile, dekoratoren)
+        || marke(zeile)
         || (zeile.trim_end().ends_with('?') && DU.is_match(zeile))
         || BITTE.is_match(zeile)
+}
+
+/// True when the line is a question or a remark to a person; the exception of the file (decorator lines) is not applied.
+#[must_use]
+pub fn zeile_trifft(zeile: &str) -> bool {
+    trifft(zeile, &BTreeSet::new())
+}
+
+/// True when the path ends in one of [`DEKORATOR_ENDUNGEN`].
+fn dekorator_datei(pfad: &str) -> bool {
+    let klein = pfad.to_ascii_lowercase();
+    DEKORATOR_ENDUNGEN.iter().any(|e| klein.ends_with(e))
 }
 
 /// Stage 15 over the changes and the commit messages.
@@ -76,8 +172,13 @@ pub(crate) fn funde(dateien: &[(usize, &Datei)], commits: &[Commit]) -> Vec<Fund
         let Some(text) = d.inhalt.as_deref().and_then(als_text) else {
             continue;
         };
+        let deko = if dekorator_datei(&d.pfad) {
+            dekoratoren(&text)
+        } else {
+            BTreeSet::new()
+        };
         for (n, zeile) in zeilen(&text) {
-            if zeile_trifft(zeile) {
+            if trifft(zeile, &deko) {
                 aus.push(Fund::in_aenderung(
                     Code::FrageAnPerson,
                     *i,
@@ -402,5 +503,159 @@ mod tests {
                 && x.art == Art::Frage
                 && x.eintrag.is_none())
         );
+    }
+
+    #[test]
+    fn die_geschlossene_liste_der_namen() {
+        for name in DOKU_MARKEN {
+            let z = format!("@{name} etwas");
+            assert!(!zeile_trifft(&z), "{z}");
+        }
+        for z in [
+            "@import url(\"a.css\");",
+            "@keyframes smoke {",
+            " * @class MyModule",
+            "# @staticmethod before @classmethod",
+        ] {
+            assert!(!zeile_trifft(z), "{z}");
+        }
+        // Not on the list: a name with `_`, a name of two words, a name that only starts like an entry.
+        for z in [
+            "@max_muster bitte pruefen",
+            "@max_muster das sieht gut aus",
+            "# @max_muster warum dauert das so lange?",
+            "@login_required etwas",
+            "@override_settings etwas",
+            "@imports etwas",
+            "@class2 etwas",
+            "@font etwas",
+        ] {
+            assert!(zeile_trifft(z), "{z}");
+        }
+    }
+
+    #[test]
+    fn zitierschluessel_in_eckigen_klammern() {
+        for z in [
+            "Der Verlauf [@he_etal2020 p. 3] passt.",
+            "Der Verlauf [@a2020; @he_etal2020 p. 3] passt.",
+            "[@he_etal2020 und mehr",
+            "([@he_etal2020 p. 3])",
+            "[x; @he_etal2020 p. 3]",
+        ] {
+            assert!(!zeile_trifft(z), "{z}");
+        }
+        for z in [
+            "Der Verlauf @he_etal2020 zeigt das.",
+            "Der Verlauf [ @he_etal2020 p. 3] passt.",
+            "Der Verlauf x; @he_etal2020 p. 3 passt.",
+            "[a] ; @he_etal2020 p. 3",
+            "[a]; @he_etal2020 p. 3",
+            "[@a2020] und @anna bitte",
+            "[a;@anna bitte",
+            "[see @anna bitte",
+        ] {
+            assert!(zeile_trifft(z), "{z}");
+        }
+        // The known limit: after `; ` inside an open bracket every name counts as a key, an address included.
+        assert!(!zeile_trifft("[@a2020; @anna bitte"));
+    }
+
+    #[test]
+    fn marken_mit_grossnamen_in_der_klammer() {
+        for z in [
+            "// TODO(MSRV 1.87): switch to the new method",
+            "// TODO(MSRV future): drop this",
+            "TODO(MSRV)",
+            "TODO(HACK) x",
+            "FIXME(MS1) x",
+            "# TODO(MAX_2) x",
+            "TODO(MSRV",
+        ] {
+            assert!(!zeile_trifft(z), "{z}");
+        }
+        for z in [
+            "TODO(max) x",
+            "TODO(Max) x",
+            "TODO(A) x",
+            "TODO(1.87) x",
+            "TODO(MSRVx) x",
+            "TODO(mSRV) x",
+            "FIXME(max): x",
+            "// TODO(taiki-e): x",
+            "TODO(anna) x",
+            "TODO(a",
+        ] {
+            assert!(zeile_trifft(z), "{z}");
+        }
+    }
+
+    #[test]
+    fn die_dekoratorzeile_einer_datei() {
+        let text = "@override_settings(DEBUG=True)\n  @method_decorator\n\t@wrapped   \r\n@a b\n# @ignored\n";
+        let namen = dekoratoren(text);
+        let soll: BTreeSet<String> = ["override_settings", "method_decorator", "wrapped"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        assert_eq!(namen, soll);
+        assert!(dekoratoren("@Upper\n@x(a)b\n").is_empty());
+        for pfad in [
+            "a.py", "a.java", "a.kt", "a.ts", "a.tsx", "a.js", "a.jsx", "src/A.PY", "x/A.Java",
+        ] {
+            assert!(dekorator_datei(pfad), "{pfad}");
+        }
+        for pfad in [
+            "a.md", "a.txt", "a.rst", "a.pyc", "py", "a.json", "a.kts", "a.css",
+        ] {
+            assert!(!dekorator_datei(pfad), "{pfad}");
+        }
+    }
+
+    #[test]
+    fn die_ausnahme_der_datei_gilt_nur_im_selben_text() {
+        let mit = b"@override_settings(DEBUG=True)\ndef t():\n    # @override_settings does not work here\n    # @max_muster das sieht gut aus\n";
+        let ohne = b"def t():\n    # @override_settings does not work here\n    # @max_muster das sieht gut aus\n";
+        let treffer = |pfad: &str, inhalt: &[u8]| -> Vec<usize> {
+            let d = [datei(pfad, inhalt, DateiArt::Neu)];
+            let idx: Vec<(usize, &Datei)> = d.iter().enumerate().collect();
+            funde(&idx, &[]).iter().filter_map(|f| f.zeile).collect()
+        };
+        // The name of a decorator line is free in the file; another name is not.
+        assert_eq!(treffer("a.py", mit), [4]);
+        assert_eq!(treffer("a.PY", mit), [4]);
+        assert_eq!(treffer("a.tsx", mit), [4]);
+        // No decorator line in the file: both hit.
+        assert_eq!(treffer("a.py", ohne), [2, 3]);
+        // A text file never gets the exception, and neither does a commit message.
+        assert_eq!(treffer("a.md", mit), [3, 4]);
+        assert_eq!(treffer("a.txt", mit), [3, 4]);
+        let c = [commit(
+            "@override_settings(DEBUG=True)\n@override_settings is used\n",
+        )];
+        assert_eq!(funde(&[], &c).len(), 1);
+        // One more file does not borrow from another.
+        let d = [
+            datei("a.py", b"@wraps\n", DateiArt::Neu),
+            datei(
+                "b.py",
+                b"# @wraps_it etwas\n# @override_settings etwas\n",
+                DateiArt::Neu,
+            ),
+        ];
+        let idx: Vec<(usize, &Datei)> = d.iter().enumerate().collect();
+        assert_eq!(funde(&idx, &[]).len(), 2);
+    }
+
+    #[test]
+    fn die_erwaehnung_in_einer_commit_nachricht_trifft_gewollt() {
+        for m in [
+            "Thanks to @jonhoo for catching this one.",
+            "Fixed #1 -- Made @non_atomic_requests recognize async views.",
+            "As requested by @carllerche in the review",
+        ] {
+            assert!(zeile_trifft(m), "{m}");
+            assert_eq!(funde(&[], &[commit(m)]).len(), 1, "{m}");
+        }
     }
 }

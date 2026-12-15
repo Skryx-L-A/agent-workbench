@@ -161,6 +161,51 @@ fn the_sum_of_opencode_is_a_key_of_the_test_build_only() {
     }
 }
 
+/// The key `ausfuhrtor` (contract 1, section "Git-Ordner eines verknüpften Worktrees"): optional, with the text `hookordner` as
+/// written (step 6g checks it), `konto` only in the test build; every other key or form is refused.
+#[test]
+fn the_key_of_the_export_gate_is_optional_and_closed() {
+    let lesen = |a: &str| lesen_text_windows(text(None, None, Some(("ausfuhrtor", a))).as_bytes());
+    assert_eq!(
+        lesen_text_windows(gut().as_bytes())
+            .expect("valid")
+            .ausfuhrtor,
+        None
+    );
+    assert_eq!(
+        lesen(r#"{"hookordner":"C:\\G\\hooks"}"#)
+            .expect("valid")
+            .ausfuhrtor,
+        Some(Ausfuhrtor {
+            hookordner: r"C:\G\hooks".to_owned(),
+            konto: None
+        })
+    );
+    // the reader takes the text as written; step 6g refuses one that is no absolute path
+    assert_eq!(
+        lesen(r#"{"hookordner":"hooks"}"#)
+            .expect("valid")
+            .ausfuhrtor
+            .map(|a| a.hookordner),
+        Some("hooks".to_owned())
+    );
+    let mit_konto = lesen(r#"{"hookordner":"C:\\G\\hooks","konto":1001}"#);
+    assert_eq!(
+        mit_konto.and_then(|k| k.ausfuhrtor).and_then(|a| a.konto),
+        cfg!(feature = "pruefbau").then_some(1001)
+    );
+    for falsch in [
+        "{}",
+        r#"{"hookordner":1}"#,
+        r#"{"hookordner":"C:\\G\\hooks","weiter":"x"}"#,
+        r#"{"hookordner":"C:\\G\\hooks","konto":"1001"}"#,
+        r#"{"hookordner":"C:\\G\\hooks","konto":-1}"#,
+        r#""C:\\G\\hooks""#,
+    ] {
+        assert!(lesen(falsch).is_none(), "{falsch}");
+    }
+}
+
 #[test]
 fn every_missing_key_is_refused() {
     for (k, _) in FELDER {

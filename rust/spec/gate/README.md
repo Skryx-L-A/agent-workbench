@@ -261,12 +261,19 @@ Die erste zutreffende Stufe entscheidet:
 | 7 | Klasse `schreiben`: Pfadfeld ist ein nicht leerer Text | `gate.argumente` |
 | 8 | Klasse `schreiben`: Pfad liegt unter `cwd` (Abschnitt 5.3) | `gate.pfad_ausserhalb` |
 | 9 | Klasse `shell`: Feld `command` ist ein Text | `gate.argumente` |
-| 9a | Klasse `shell`: `gate::push::pruefe_befehl` findet im Befehl keinen Treffer (Vertrag `export-tor`, Abschnitt 13.2); ein Treffer beendet die Prüfung | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar` |
+| 9a | Klasse `shell`: `gate::push::pruefe_befehl` findet im Befehl keinen Treffer (Vertrag `export-tor`, Abschnitt 13.2); ein Treffer beendet die Prüfung | `gate.push_git_config_env`, `gate.push_hookpfad`, `gate.push_no_verify`, `gate.push_unklar`, `gate.commit_no_verify` |
 | 10 | Klasse `shell`: Befehl beginnt mit keinem Eintrag der Sperrliste (Abschnitt 5.4) | `gate.befehl_gesperrt` |
 | 11 | sonst | erlaubt |
 
 Stufe 9a ist die Annahme G1 des Vertrags `export-tor`. Sie steht vor der Sperrliste: Ein Befehl mit Treffer beider Stufen ergibt
 den Code der Stufe 9a (Fall G-48). alt: ohne Stufe 9a, auf Stufe 9 folgte Stufe 10.
+
+**`git commit --no-verify` (Entscheid des Vertragsinhabers, 14.12.2026; Vertrag `export-tor`, OPEN 6).** Stufe 9a weist auch einen
+git-Aufruf mit Unterbefehl `commit` ab, der `--no-verify`, einen Anfang davon mit mindestens 8 Zeichen oder `-n` allein oder in einem
+Bündel kurzer Optionen trägt (`-an`, `-nm`), mit `gate.commit_no_verify` (Rang 5 in Abschnitt 13.2 des Vertrags `export-tor`). Der
+Wert einer Option zählt nicht als Option: `git commit -m "-n"` und `git commit -mn` gehen weiter zu Stufe 10, ebenso `git commit
+--amend`, `git commit -m x` und `git log -n 3`. Wie bei `push` gilt das auch nach `git -C <ordner>` und `git -c <name>=<wert>`.
+Grund: git überspringt mit `--no-verify` den Hook `pre-commit`, der A77 vor dem Commit prüft. alt: Stufe 9a prüfte nur `push`.
 
 Über allen Stufen steht die Frist (Abschnitt 6.3). Eine Panik beantwortet ein Panik-Hook, kein `catch_unwind` (Entscheid des
 Orchestrators, 04.12.2026). Der Hook läuft vor dem Abwickeln und auch vor einem Abbruch; die Antwort ist mit `panic = "unwind"` und
@@ -440,6 +447,7 @@ geschlossen (hergeleitet); das Gerät `NUL` erkennt das Programm dort nicht. alt
 | `gate.push_hookpfad` | Ablehnung | `Hookpfad im Aufruf ueberschrieben` | 0 | 1 |
 | `gate.push_no_verify` | Ablehnung | `Push ohne Hooks` | 0 | 1 |
 | `gate.push_unklar` | Ablehnung | `Push nicht sicher lesbar` | 0 | 1 |
+| `gate.commit_no_verify` | Ablehnung | `Commit ohne Hooks` | 0 | 1 |
 | `gate.frist` | Fehler | `Frist ueberschritten` | 2 | 1 |
 | `gate.eingabe` | Fehler | `Eingabe ungueltig` | 2 | 65 |
 | `gate.eingabe_gross` | Fehler | `Eingabe zu gross` | 2 | 65 |
@@ -447,8 +455,9 @@ geschlossen (hergeleitet); das Gerät `NUL` erkennt das Programm dort nicht. alt
 | `gate.intern` | Fehler | `Interner Fehler` | 2 | 70 |
 | `gate.aufruf` | Aufruf | – (nur stderr) | 64 | 64 |
 
-Die vier Codes `gate.push_…` kommen aus Stufe 9a (Annahme G2 des Vertrags `export-tor`); ihre Zeilen nennen wie alle anderen nie den
-Befehl oder ein Argument (Abschnitt 6.1, G-16). alt: ohne diese vier Zeilen.
+Die vier Codes `gate.push_…` und `gate.commit_no_verify` kommen aus Stufe 9a (Annahme G2 des Vertrags `export-tor`); ihre Zeilen nennen
+wie alle anderen nie den Befehl oder ein Argument (Abschnitt 6.1, G-16). alt: ohne diese vier Zeilen; `gate.commit_no_verify` seit dem
+14.12.2026.
 
 `gate.frist` hat im Format `wb` rc 1, weil die Hülle nur zwischen „erlaubt“ und allem anderen unterscheidet. Codes des Prüfbefehls
 stehen in den Abschnitten 7 und 7a (alt: „in Abschnitt 7“).
@@ -888,7 +897,7 @@ den Firmenlaptop (A66).
 | G-21 | Hülle pi | 7 | gesperrt bei rc 70, rc 1, Hängen (Ende nach höchstens 4000 ms), falscher Zeile, leerem stdout und fehlendem Programm; erlaubt nur bei rc 0 mit genau der Zeile `erlaubt` | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-22 | Hülle opencode 1.19.5 | 7 | wie G-21 mit einem Wurf statt `block`; die Wirkung in opencode ist mit M4 gemessen (alt: „misst M4“) | ohne Konto; Pflicht (E2); gegen die echte Hülle, Ort und Laufzeit unten |
 | G-23 | Gleichheit Linux und Windows | alle Proben von G-2 bis G-16 mit `plattform` `beide` | auf beiden Plattformen gleicher rc und gleiche Bytes auf stdout und stderr | ohne Konto, je eine Linux- und Windows-VM; Windows-Hälfte gemessen am 04.12.2026 in der Windows-VM: `gate-faelle.exe` mit 21 Falldateien gegen das installierte `wb-gate.exe`, `g02` bis `g16` ok, dazu `g01`, `g17`, `g18` und `jeder_fall_hat_einen_test`, rc 0; Linux-Hälfte offen (alt: ohne Messung) |
-| G-48 | Push-Stufe 9a | 22 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`; `sudo git push --no-verify` ergibt `gate.push_no_verify` | ohne Konto |
+| G-48 | Push-Stufe 9a | 32 | je Code der Stufe 9a `deny` im Format `copilot` und rc 1 im Format `wb` (pi und opencode); `gate.commit_no_verify` für `--no-verify`, `-n`, die Bündel `-anm` und `-nm`, nach `-C` und `-c` und die Abkürzung `--no-verif`; Gegenproben mit gewöhnlichen git-Befehlen laufen weiter zu Stufe 10: erlaubt oder `gate.befehl_gesperrt`, darunter `git commit -m "-n"`, `git commit -m x`, `git commit --amend` und `git log -n 3`; `sudo git push --no-verify` ergibt `gate.push_no_verify`. alt: 22 Proben ohne Commit | ohne Konto |
 | G-49 | eigener Server `such-mcp` in der festen Vorgabe | 24 | ohne Regeln erlaubt: pi `mcp__such_mcp__brain_suche`, opencode `such-mcp_brain_suche`, rc 0 mit Werkzeugklasse `mcp`, auch neben einer Regeldatei mit anderem Server. Ebenso erlaubt, weil am Namen nicht unterscheidbar: pi `mcp__such_mcp__x__y`, opencode `such-mcp_x_y` (Server mit Namen am Präfix weiter, Abschnitt 5.2, „Grenze“). `gate.werkzeug_unbekannt`: fremder Server, Server mit Zusatz, Server der Regeldatei bei pi, fehlender Werkzeugteil, falscher Trenner, Groß- und Kleinvarianten, Name des anderen Harness; copilot bis zur Messung (OPEN 13) | ohne Konto |
 | G-55 (alt: G-51) | Prüfbefehl pi (Abschnitt 7a) | 17 | echte Hülle mit Gate am Ort: rc 0 `vollstaendig: tool_call`; Hülle fehlt rc 66 `gate.datei`; Hülle als Ordner rc 66; Hülle als Verweis `gate.verweis`; Gate fehlt, als Ordner oder als Verweis, Hülle zeigt unter Linux oder Windows auf ein anderes Programm oder gibt andere Argumente: `gate.hook_wirkt_nicht`; Fassung fehlt oder ist 0: `gate.huelle_ungueltig`; Pflicht-Hook fehlt: `gate.hook_fehlt`; Kern ohne Ende: alle vier Befunde; Hülle von opencode: `gate.huelle_ungueltig` und `gate.hook_fehlt`; Frist 30000: `gate.hook_frist`; alle Befunde zugleich in fester Reihenfolge | ohne Konto |
 | G-56 (alt: G-52) | Prüfbefehl opencode (Abschnitt 7a) | 25 | echte Konfiguration und Hülle: rc 0 `vollstaendig: tool.execute.before`; Konfiguration fehlt rc 66; je ein Fall `gate.konfig_ungueltig` für weiteres Plugin vor und nach der Hülle, relativen Pfad, anderes Schema, Pfad ohne Schema, Paketname statt Datei, `..`, `%`, Windows-Pfad, weiteren Schlüssel, doppelten Schlüssel, Leerraum, fehlendes LF, leere Liste und kein JSON; Hülle fehlt `gate.huelle_fehlt`; Export oder Hook fehlt `gate.hook_fehlt`; Frist 30000 `gate.hook_frist`; Gate fehlt oder Hülle zeigt auf ein anderes Programm `gate.hook_wirkt_nicht`; Hülle von pi `gate.huelle_ungueltig` und `gate.hook_fehlt`; Konfiguration als Verweis `gate.verweis` | ohne Konto |

@@ -1,11 +1,12 @@
 //! The check command `werkbank-anker pruefen` (section 9.4): program, rule file and entry of the hook after R-ROOT, the
-//! command in the entry with an absolute path, the program of the harness after R-ROOT.
+//! command in the entry with an absolute path, the program of the harness after R-ROOT, and duties 1 to 3 of the own
+//! account of the orchestrator (section 6.1).
 
 use std::ffi::OsString;
 
 use crate::codes::Code;
 use crate::orte::{self, System};
-use crate::rechte::{Konten, Rechte, root_eigen};
+use crate::rechte::{Konten, KontoArt, Rechte, dienst_eigen, root_eigen};
 
 /// What the platform measured of the hook and the harness.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,15 +27,108 @@ pub struct Einrichtung {
     /// `\\`. The program of the hook must lie below it. Unused under Linux and macOS (their core folder is fixed in
     /// [`orte::kernordner`]).
     pub installationsordner: String,
+    /// The own account of the orchestrator as the platform measured it (section 9.4, duties 1 to 3).
+    pub konto: Kontolage,
 }
 
-/// The result: exit and the sorted codes of the findings.
+/// The groups that make an account an admin: duty 1 of section 6.1 and the kind of an account under Unix (section 16,
+/// OPEN 13). A closed list, compared by name.
+pub const ADMIN_GRUPPEN: [&str; 5] = ["sudo", "wheel", "admin", "root", "adm"];
+
+/// What the platform knows of the own account of the orchestrator (section 9.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kontolage {
+    /// The check of the duties is not built on this system (macOS, Windows): `anker.konto_nicht_gebaut`, never green.
+    NichtGebaut,
+    /// The root file could not be loaded, so the account is unknown: the code of the root file.
+    Stamm(Code),
+    /// Measured (boxed: the measurement is far larger than the other variants).
+    Gemessen(Box<Konto>),
+}
+
+/// The measured account of the orchestrator. What could not be measured is never "measured: nobody": groups are
+/// `None`, a place has no owner and is readable and writable for every account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Konto {
+    /// `orchestrator_konto` of the root file.
+    pub name: String,
+    /// `anker_konto` of the root file.
+    pub anker: String,
+    /// The name of every group of the account (a group without a name as `gid:<n>`; a gid of an admin group also under
+    /// the name of that group), or `None` if not measured.
+    pub gruppen: Option<Vec<String>>,
+    /// The groups of the running processes of the account are in `gruppen`. If not (`/proc` hides them), the check
+    /// says so in [`VERMERK_PROZESSE`], without a finding (section 9.4).
+    pub prozesse_gemessen: bool,
+    /// The home of the account (duty 2).
+    pub heim: Rechte,
+    /// The run folder of the account (duty 3).
+    pub laufordner: Rechte,
+    /// The inbox of the service (duty 3).
+    pub eingang: Rechte,
+}
+
+/// The note of the check when the groups of the running processes of the account could not be read (section 9.4): no
+/// finding, the exit stays as the codes say.
+pub const VERMERK_PROZESSE: &str = "vermerk.konto_prozesse_ungemessen";
+
+/// The notes of the account (section 9.4): only [`VERMERK_PROZESSE`], for a measured account whose processes were not.
+fn konto_vermerke(lage: &Kontolage) -> Vec<&'static str> {
+    match lage {
+        Kontolage::Gemessen(k) if !k.prozesse_gemessen => vec![VERMERK_PROZESSE],
+        _ => Vec::new(),
+    }
+}
+
+/// Duty 1: a group of the closed list, or groups that say nothing (not measured, empty, a group without a name).
+#[must_use]
+pub fn gruppen_admin(gruppen: Option<&[String]>) -> bool {
+    match gruppen {
+        None | Some([]) => true,
+        Some(g) => g
+            .iter()
+            .any(|n| n.starts_with("gid:") || ADMIN_GRUPPEN.contains(&n.as_str())),
+    }
+}
+
+/// Duty 3 for the inbox: owned by the service, written only by the service, the orchestrator and root, no link,
+/// ancestors after R-ROOT. Reading is no duty.
+#[must_use]
+pub fn eingang_ok(k: &Konto, konten: &dyn Konten) -> bool {
+    let erlaubt = |w: &String| *w == k.anker || *w == k.name || konten.art(w) == KontoArt::Root;
+    let r = &k.eingang;
+    r.besitzer == k.anker && r.schreibbar.iter().all(erlaubt) && !r.verweis && r.vorfahren_ok
+}
+
+/// The findings of duties 1 to 3 (section 9.4); R-KONTO is R-DIENST for the account of the orchestrator.
+fn konto_codes(lage: &Kontolage, konten: &dyn Konten) -> Vec<Code> {
+    let k = match lage {
+        Kontolage::NichtGebaut => return vec![Code::KontoNichtGebaut],
+        Kontolage::Stamm(code) => return vec![*code],
+        Kontolage::Gemessen(k) => k,
+    };
+    let mut codes = Vec::new();
+    if gruppen_admin(k.gruppen.as_deref()) {
+        codes.push(Code::KontoAdmin);
+    }
+    if !dienst_eigen(&k.heim, &k.name) {
+        codes.push(Code::KontoLesbar);
+    }
+    if !dienst_eigen(&k.laufordner, &k.name) || !eingang_ok(k, konten) {
+        codes.push(Code::KontoSchreibbar);
+    }
+    codes
+}
+
+/// The result: exit, the sorted codes of the findings and the notes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Ergebnis {
     /// 0 without a finding, 1 with one, 64 for a wrong call.
     pub exit: u8,
     /// One code per finding, sorted, each once.
     pub codes: Vec<Code>,
+    /// Notes without a finding (section 9.4), sorted; they never change the exit.
+    pub vermerke: Vec<&'static str>,
 }
 
 /// Programs that start another program found by name, by `PATH` or by a script (section 9.4): never the hook itself.
@@ -175,6 +269,7 @@ pub fn pruefen(argumente: &[OsString], e: &Einrichtung, konten: &dyn Konten) -> 
         return Ergebnis {
             exit: Code::Aufruf.programm_exit(),
             codes: vec![Code::Aufruf],
+            vermerke: Vec::new(),
         };
     }
     let mut codes = Vec::new();
@@ -187,17 +282,194 @@ pub fn pruefen(argumente: &[OsString], e: &Einrichtung, konten: &dyn Konten) -> 
     if !root_eigen(&e.harness_programm, konten) {
         codes.push(Code::HarnessUngebunden);
     }
+    codes.extend(konto_codes(&e.konto, konten));
     codes.sort_by_key(|c| c.text());
     Ergebnis {
         exit: u8::from(!codes.is_empty()),
         codes,
+        vermerke: konto_vermerke(&e.konto),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{absolut, gebunden};
+    use super::{
+        Konto, Kontolage, VERMERK_PROZESSE, absolut, eingang_ok, gebunden, gruppen_admin,
+        konto_codes, pruefen,
+    };
+    use crate::codes::Code;
     use crate::orte::System::{Linux, Macos, Windows};
+    use crate::rechte::{Konten, KontoArt, Rechte};
+    use std::ffi::OsString;
+
+    struct K;
+    impl Konten for K {
+        fn art(&self, name: &str) -> KontoArt {
+            match name {
+                "root" => KontoArt::Root,
+                "person" => KontoArt::Person,
+                _ => KontoArt::Andere,
+            }
+        }
+    }
+
+    fn r(besitzer: &str, lesbar: &[&str], schreibbar: &[&str]) -> Rechte {
+        Rechte {
+            besitzer: besitzer.into(),
+            schreibbar: schreibbar.iter().map(|s| (*s).to_owned()).collect(),
+            lesbar: lesbar.iter().map(|s| (*s).to_owned()).collect(),
+            verweis: false,
+            vorfahren_ok: true,
+        }
+    }
+
+    fn sauber() -> Konto {
+        Konto {
+            name: "orch".into(),
+            anker: "anker".into(),
+            gruppen: Some(vec!["orch".into()]),
+            prozesse_gemessen: true,
+            heim: r("orch", &["orch"], &["orch"]),
+            laufordner: r("orch", &["orch"], &["orch"]),
+            eingang: r("anker", &["anker", "orch"], &["anker", "orch"]),
+        }
+    }
+
+    fn codes(k: Konto) -> Vec<Code> {
+        konto_codes(&Kontolage::Gemessen(Box::new(k)), &K)
+    }
+
+    /// Duty 1 as a pure rule over the names of the groups: the closed list, nothing similar, and groups that say
+    /// nothing count as an admin group.
+    #[test]
+    fn groups_of_the_account() {
+        let g = |n: &[&str]| -> bool {
+            let namen: Vec<String> = n.iter().map(|s| (*s).to_owned()).collect();
+            gruppen_admin(Some(namen.as_slice()))
+        };
+        assert!(!g(&["orch"]));
+        assert!(!g(&[
+            "orch", "sudoers", "admins", "wheel2", "adm-x", "Sudo", "gid"
+        ]));
+        for a in super::ADMIN_GRUPPEN {
+            assert!(g(&["orch", a]), "{a}");
+            assert!(g(&[a, "orch"]), "{a}");
+        }
+        assert!(gruppen_admin(None));
+        assert!(gruppen_admin(Some(&[][..])));
+        assert!(g(&["orch", "gid:27"]));
+        assert_eq!(
+            super::ADMIN_GRUPPEN,
+            ["sudo", "wheel", "admin", "root", "adm"]
+        );
+    }
+
+    #[test]
+    fn the_inbox() {
+        let k = sauber();
+        assert!(eingang_ok(&k, &K));
+        for (schreiber, ok) in [
+            (&["anker", "orch", "root"][..], true),
+            (&["anker"][..], true),
+            (&["anker", "orch", "person"][..], false),
+            (&["anker", "alle"][..], false),
+            (&["anker", "gruppe:5"][..], false),
+        ] {
+            let mut k = sauber();
+            k.eingang.schreibbar = schreiber.iter().map(|s| (*s).to_owned()).collect();
+            assert_eq!(eingang_ok(&k, &K), ok, "{schreiber:?}");
+        }
+        // reading is no duty of the inbox
+        let mut k = sauber();
+        k.eingang.lesbar.push("alle".into());
+        assert!(eingang_ok(&k, &K));
+        let mut k = sauber();
+        k.eingang.besitzer = "orch".into();
+        assert!(!eingang_ok(&k, &K));
+        let mut k = sauber();
+        k.eingang.verweis = true;
+        assert!(!eingang_ok(&k, &K));
+        let mut k = sauber();
+        k.eingang.vorfahren_ok = false;
+        assert!(!eingang_ok(&k, &K));
+    }
+
+    /// Section 9.4: processes of the account that cannot be read are a note, never a finding; a measured account, an
+    /// account not built and a wrong call have none.
+    #[test]
+    fn a_note_for_processes_not_measured() {
+        let root = r("root", &["root"], &["root"]);
+        let einrichtung = |konto: Kontolage| super::Einrichtung {
+            hook_programm: root.clone(),
+            regeldatei: root.clone(),
+            hook_eintrag: root.clone(),
+            harness_programm: root.clone(),
+            hook_befehl: "/usr/lib/werkbank/werkbank-gate".into(),
+            system: Linux,
+            installationsordner: String::new(),
+            konto,
+        };
+        let lauf =
+            |konto: Kontolage| pruefen(&[OsString::from("pruefen")], &einrichtung(konto), &K);
+        let r = lauf(Kontolage::Gemessen(Box::new(sauber())));
+        assert_eq!((r.exit, r.codes, r.vermerke), (0, vec![], vec![]));
+        let mut k = sauber();
+        k.prozesse_gemessen = false;
+        let r = lauf(Kontolage::Gemessen(Box::new(k.clone())));
+        assert_eq!(
+            (r.exit, r.codes, r.vermerke),
+            (0, vec![], vec![VERMERK_PROZESSE])
+        );
+        k.gruppen = Some(vec!["sudo".into()]);
+        let r = lauf(Kontolage::Gemessen(Box::new(k)));
+        assert_eq!(
+            (r.exit, r.codes, r.vermerke),
+            (1, vec![Code::KontoAdmin], vec![VERMERK_PROZESSE])
+        );
+        assert_eq!(lauf(Kontolage::NichtGebaut).vermerke, Vec::<&str>::new());
+        let falsch = pruefen(&[], &einrichtung(Kontolage::NichtGebaut), &K);
+        assert_eq!((falsch.exit, falsch.vermerke), (64, vec![]));
+        assert_eq!(VERMERK_PROZESSE, "vermerk.konto_prozesse_ungemessen");
+    }
+
+    #[test]
+    fn duties_one_to_three() {
+        assert_eq!(codes(sauber()), []);
+        assert_eq!(
+            konto_codes(&Kontolage::NichtGebaut, &K),
+            [Code::KontoNichtGebaut]
+        );
+        assert_eq!(
+            konto_codes(&Kontolage::Stamm(Code::StammRechte), &K),
+            [Code::StammRechte]
+        );
+        let mut k = sauber();
+        k.gruppen = Some(vec!["orch".into(), "wheel".into()]);
+        assert_eq!(codes(k), [Code::KontoAdmin]);
+        let mut k = sauber();
+        k.heim.lesbar.push("gruppe:1000".into());
+        assert_eq!(codes(k), [Code::KontoLesbar]);
+        let mut k = sauber();
+        k.heim.besitzer = "person".into();
+        assert_eq!(codes(k), [Code::KontoLesbar]);
+        let mut k = sauber();
+        k.laufordner.schreibbar.push("alle".into());
+        assert_eq!(codes(k), [Code::KontoSchreibbar]);
+        let mut k = sauber();
+        k.laufordner.lesbar.push("person".into());
+        assert_eq!(codes(k), [Code::KontoSchreibbar]);
+        let mut k = sauber();
+        k.eingang.schreibbar.push("person".into());
+        assert_eq!(codes(k), [Code::KontoSchreibbar]);
+        let mut k = sauber();
+        k.gruppen = None;
+        k.heim.verweis = true;
+        k.laufordner.vorfahren_ok = false;
+        assert_eq!(
+            codes(k),
+            [Code::KontoAdmin, Code::KontoLesbar, Code::KontoSchreibbar]
+        );
+    }
 
     /// Review 2, NEU-2: only a program below the core folder is the hook; every other program, starter or not, is not.
     #[test]

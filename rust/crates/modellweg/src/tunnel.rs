@@ -459,7 +459,7 @@ impl Tunnel {
         let umgestellt = kopf.status == 101 && umstellen && ziel.upgrade_durchreichen;
         let schluessel: Vec<&[u8]> = Vec::new();
         // W2: a negotiated extension would blind the lock; the 101 with one is replaced by 502. Only a bound target may
-        // hand an upgrade through (section 12, `zl.upgrade_wert`), so every switch here is one of a bound target.
+        // hand an upgrade through (section 12, `zl.upgrade_wert`).
         if umgestellt
             && kopf
                 .felder
@@ -482,6 +482,8 @@ impl Tunnel {
             antwortkopf.extend_from_slice(b"\r\n");
         }
         if umgestellt {
+            // Never reached in operation: `upgrade` `durchreichen` needs `halter_ziel` (`zl.upgrade_wert`); a bound
+            // target leaves over its holder (`bruecke_halter`), an unbound upgrade is refused (`mw.upgrade_abgelehnt`).
             antwortkopf.extend_from_slice(b"\r\n");
             if tls.write_all(&antwortkopf).is_err() {
                 return Ende::weiter(101, meldung, false);

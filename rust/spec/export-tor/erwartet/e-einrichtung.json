@@ -23,6 +23,13 @@
    "funde": []
   },
   {
+   "name": "pre-commit-fehlt",
+   "rc": 1,
+   "entscheidung": "abgelehnt",
+   "code": "et.hook_fehlt",
+   "funde": []
+  },
+  {
    "name": "pfad-leer",
    "rc": 1,
    "entscheidung": "abgelehnt",

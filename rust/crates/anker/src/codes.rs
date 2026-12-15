@@ -56,11 +56,15 @@ pub enum Code {
     DienstUnecht,
     HookUngebunden,
     HarnessUngebunden,
+    KontoAdmin,
+    KontoLesbar,
+    KontoSchreibbar,
+    KontoNichtGebaut,
     Intern,
 }
 
 /// Every code, in the order of the table of section 10, `Intern` last.
-pub const ALLE: [Code; 50] = [
+pub const ALLE: [Code; 54] = [
     Code::ZuGross,
     Code::NichtKanonisch,
     Code::OpUnbekannt,
@@ -110,6 +114,10 @@ pub const ALLE: [Code; 50] = [
     Code::DienstUnecht,
     Code::HookUngebunden,
     Code::HarnessUngebunden,
+    Code::KontoAdmin,
+    Code::KontoLesbar,
+    Code::KontoSchreibbar,
+    Code::KontoNichtGebaut,
     Code::Intern,
 ];
 
@@ -167,6 +175,10 @@ impl Code {
             Code::DienstUnecht => "anker.dienst_unecht",
             Code::HookUngebunden => "anker.hook_ungebunden",
             Code::HarnessUngebunden => "anker.harness_ungebunden",
+            Code::KontoAdmin => "anker.konto_admin",
+            Code::KontoLesbar => "anker.konto_lesbar",
+            Code::KontoSchreibbar => "anker.konto_schreibbar",
+            Code::KontoNichtGebaut => "anker.konto_nicht_gebaut",
             Code::Intern => "anker.intern",
         }
     }
@@ -232,6 +244,10 @@ impl Code {
             Code::DienstUnecht => "Anker nicht echt",
             Code::HookUngebunden => "Hook nicht gebunden",
             Code::HarnessUngebunden => "Harness nicht gebunden",
+            Code::KontoAdmin => "Orchestrator-Konto in einer Admin-Gruppe",
+            Code::KontoLesbar => "Heim des Orchestrator-Kontos fuer andere offen",
+            Code::KontoSchreibbar => "Eingabe des Orchestrator-Kontos fuer andere schreibbar",
+            Code::KontoNichtGebaut => "Pruefung des Orchestrator-Kontos nicht gebaut",
             Code::Intern => "interner Fehler",
         }
     }
@@ -254,7 +270,11 @@ impl Code {
             | Code::ScheinAbgelaufen
             | Code::Nachpruefung
             | Code::HookUngebunden
-            | Code::HarnessUngebunden => Some(1),
+            | Code::HarnessUngebunden
+            | Code::KontoAdmin
+            | Code::KontoLesbar
+            | Code::KontoSchreibbar
+            | Code::KontoNichtGebaut => Some(1),
             Code::Kernabbild => Some(5),
             Code::Aufruf => Some(64),
             Code::NichtErreichbar | Code::DienstUnecht => Some(69),

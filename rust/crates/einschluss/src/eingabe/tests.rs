@@ -41,6 +41,7 @@ fn muster(cloud: bool) -> Beschreibung {
         geschuetzt: vec![PathBuf::from("/srv/beispiel/vault")],
         argv: vec!["/srv/beispiel/bin/h".to_owned(), "--x \"y\"\n".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(1000),
     }
 }
@@ -498,4 +499,43 @@ fn the_socket_of_the_gate_is_missing_without_the_channel_and_a_path_with_it() {
         1,
     );
     assert_eq!(lesen_mit(&zweimal), None);
+}
+
+/// Contract 1, "Git-Ordner eines verknüpften Worktrees": `git` is optional. Without a git folder the field is missing and
+/// the text is the one without it; with it the closed object `{"ordner", "name"}` stands at the end and round trips;
+/// `null`, another type, a missing or an unknown key and a wrong type inside are refused.
+#[test]
+fn the_git_folder_is_missing_without_it_and_a_closed_object_with_it() {
+    let ohne = muster(false);
+    let basis = beschreibung_schreiben(&ohne);
+    assert!(!basis.contains("\"git\""), "{basis}");
+    assert_eq!(lesen_mit(&basis), Some(ohne.clone()));
+    let mut mit = ohne;
+    mit.git = Some(GitOrdner {
+        ordner: PathBuf::from("/srv/beispiel/repo/.git"),
+        name: "projekt".to_owned(),
+    });
+    let text = beschreibung_schreiben(&mit);
+    let teil = ",\"git\":{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\"}";
+    assert_eq!(
+        text,
+        format!("{}{teil}}}", basis.strip_suffix('}').expect("object"))
+    );
+    assert_eq!(lesen_mit(&text), Some(mit));
+    let objekt = "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\"}";
+    for falsch in [
+        "null",
+        "\"/srv/beispiel/repo/.git\"",
+        "[]",
+        "{}",
+        "{\"ordner\":\"/srv/beispiel/repo/.git\"}",
+        "{\"name\":\"projekt\"}",
+        "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":\"projekt\",\"x\":1}",
+        "{\"ordner\":1,\"name\":\"projekt\"}",
+        "{\"ordner\":\"/srv/beispiel/repo/.git\",\"name\":null}",
+    ] {
+        let schlecht = text.replacen(objekt, falsch, 1);
+        assert_ne!(schlecht, text);
+        assert_eq!(lesen_mit(&schlecht), None, "{falsch}");
+    }
 }

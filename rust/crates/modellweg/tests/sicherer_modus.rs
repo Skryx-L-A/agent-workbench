@@ -16,7 +16,7 @@ mod gemeinsam;
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -503,8 +503,9 @@ fn kinder_texte(pid: u32) -> Vec<String> {
     v
 }
 
-/// MW-L5 (duty 5): after readiness and after a request, no thread of the process has a child. The control: the same
-/// reading sees the child of a plain `sh` in the same kind of namespace.
+/// MW-L5 (duty 5): after readiness and after a request, no thread of the process has a child, and the process carries
+/// the lock "no children" (`gesperrt`). The control: the same reading sees the child of a plain `sh` in the same kind of
+/// namespace.
 #[test]
 fn mw_l5_no_child() {
     let kontrolle = Command::new("unshare")
@@ -527,11 +528,14 @@ fn mw_l5_no_child() {
         gesehen.iter().any(|t| !t.trim().is_empty()),
         "the control sees no child"
     );
+    // the filters the control has from its setup (the test process, a runner): the program has the same plus its own
+    let filter_kontrolle = filterzahl(kontrolle.0.id());
     drop(kontrolle);
 
     let w = Wegwerf::neu("l5eins");
     let l = starte(&argv_eins(&w), &[("PATH", "/usr/bin:/bin")], true, None);
     assert_eq!(l.erste_zeile(), "{\"bereit\":true}");
+    gesperrt(l.pid(), filter_kontrolle);
     let leer = |t: &Vec<String>| t.iter().all(|x| x.trim().is_empty());
     let t = kinder_texte(l.pid());
     assert!(!t.is_empty() && leer(&t), "{t:?}");
@@ -543,6 +547,53 @@ fn mw_l5_no_child() {
     let (run, _h) = run_mit_halter(&w);
     let l = starte(&argv_zwei(&w, HOST), &[], true, Some(&run));
     assert_eq!(l.erste_zeile(), "{\"bereit\":true}");
+    gesperrt(l.pid(), filter_kontrolle);
     let t = kinder_texte(l.pid());
     assert!(!t.is_empty() && leer(&t), "{t:?}");
+}
+
+/// A line of `/proc/<pid>/status` without its name, `None` when the kernel does not write it.
+fn status_feld(pid: u32, name: &str) -> Option<String> {
+    String::from_utf8_lossy(&proc_text(pid, "status"))
+        .lines()
+        .find_map(|z| z.strip_prefix(name))
+        .map(|w| w.trim().to_owned())
+}
+
+/// The number of seccomp filters of `pid` (`Seccomp_filters:`, Linux 5.10 and later), `None` on an older kernel.
+fn filterzahl(pid: u32) -> Option<usize> {
+    status_feld(pid, "Seccomp_filters:").map(|w| {
+        w.parse()
+            .unwrap_or_else(|f| panic!("Seccomp_filters {w}: {f}"))
+    })
+}
+
+/// The lock "no children" of duty 5 stands in the running program: a seccomp filter (`Seccomp: 2`) and
+/// `PR_SET_NO_NEW_PRIVS` (`NoNewPrivs: 1`) in `/proc/<pid>/status`, and exactly the filters of the lock more than the
+/// control in the same setup (`Seccomp_filters:`). `Seccomp: 2` alone would also stand for a filter the program got from
+/// a runner of the tests. On a kernel without `Seccomp_filters:` (before Linux 5.10) only the first two lines are
+/// compared, and the test says so. That the lock refuses a child is shown in `tests/kindersperre.rs` and in the tests of
+/// `kernsperre`.
+fn gesperrt(pid: u32, filter_kontrolle: Option<usize>) {
+    let feld = |name: &str| {
+        status_feld(pid, name).unwrap_or_else(|| panic!("{name} in the status of {pid}"))
+    };
+    assert_eq!(feld("Seccomp:"), "2", "the filter of duty 5");
+    assert_eq!(feld("NoNewPrivs:"), "1", "PR_SET_NO_NEW_PRIVS of the lock");
+    let eigene = kernsperre::kinder_programme()
+        .expect("the programs are built")
+        .len();
+    match (filter_kontrolle, filterzahl(pid)) {
+        (Some(kontrolle), Some(programm)) => {
+            assert_eq!(programm, kontrolle + eigene, "the filters of the lock");
+        }
+        (None, None) => {
+            // named on stderr, as the test says what it could not compare
+            let _ = writeln!(
+                std::io::stderr(),
+                "no line Seccomp_filters in /proc/<pid>/status (kernel before 5.10): only Seccomp and NoNewPrivs are compared"
+            );
+        }
+        (k, p) => panic!("Seccomp_filters in only one of control {k:?} and program {p:?}"),
+    }
 }

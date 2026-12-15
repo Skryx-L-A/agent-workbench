@@ -7,10 +7,11 @@
 //! address of a commit, no pattern of an identity and no forbidden trailer name. A line of fewer than three characters is not
 //! looked for (it would be found in any output by chance).
 //!
-//! The steps over the hook `pre-push` (field `weg`) and the start check (side `einrichtung`) run with a real git in a folder of
-//! their own below the temporary folder of the system, with remotes of their own (never in a repository of the workbench): the
-//! hook folder holds a `pre-push` that calls the built program and keeps its answer, and `hook.json` names the files of the
-//! step. The cases of the gate (side `befehl`) run in `rust/crates/gate/tests/push.rs`. A case whose connection is not built
+//! The steps over the hook `pre-push` (field `weg`), the hook `pre-commit` (side `commit`) and the start check (side
+//! `einrichtung`) run with a real git in a folder of their own below the temporary folder of the system, with remotes of their
+//! own (never in a repository of the workbench): the hook folder holds a `pre-push` that calls the built program and keeps its
+//! answer, a `pre-commit` (outside the side `commit` one that only ends with 0, so the runner can make its commits), and
+//! `hook.json` names the files of the step. The cases of the gate (side `befehl`) run in `rust/crates/gate/tests/push.rs`. A case whose connection is not built
 //! would stay in `faelle-ausstehend/`; the second test names them with the reason and fails when the list and the folder
 //! differ.
 //!
@@ -41,13 +42,18 @@ use serde_json::{Map, Value, json};
 /// The guard of a step: a program that does not end by then is killed and the step fails (no test hangs).
 const WACHE: Duration = Duration::from_secs(120);
 
-/// The cases that wait for a connection that is not built, with the reason. Hook, module `push` of `gate` and start check are
-/// built: none.
-const NICHT_GEBAUT: [(&str, &str); 0] = [];
+/// The cases that wait, with the reason. Hook, module `push` of `gate` and start check are built; what waits is a case of
+/// real texts that the rules of A83 hit today although they are ordinary lines, until the owner of the contract decides on the
+/// proposal in OPEN 9.
+const NICHT_GEBAUT: [(&str, &str); 1] = [(
+    "a83-echte-texte",
+    "red: three ordinary lines of real repositories still hit the rules of A83 (contract OPEN 9, known limit)",
+)];
 
 /// The cases of the push stage of the gate (side `befehl`): `rust/crates/gate/tests/push.rs` runs them against
-/// `gate::push::pruefe_befehl`; this file only checks that it is these five.
-const IM_GATE: [&str; 5] = [
+/// `gate::push::pruefe_befehl`; this file only checks that it is these six.
+const IM_GATE: [&str; 6] = [
+    "g-commit-no-verify",
     "g-erlaubt",
     "g-git-config-env",
     "g-hookpfad",
@@ -821,6 +827,8 @@ fn fall_pruefen(name: &str, f: &Value, e: &Value) -> Vec<String> {
         }
         if seite == "einrichtung" {
             aussen::schritt_einrichtung(&mut s, schritt, erw);
+        } else if seite == "commit" {
+            aussen::schritt_commit(&mut s, f, schritt, erw);
         } else if seite == "mensch" {
             aussen::schritt_mensch(&mut s, f, schritt, erw);
         } else if schritt.get("weg").is_some() {
@@ -901,7 +909,8 @@ fn ausstehende_faelle_sind_benannt() {
     assert!(soll.iter().all(|n| !gebaut.contains(*n)));
 }
 
-/// The steps over the hook `pre-push` and the start check, with a real git (contract sections 13.3 and 13.4).
+/// The steps over the hooks `pre-push` and `pre-commit` and the start check, with a real git (contract sections 13.3 and
+/// 13.4).
 #[cfg(unix)]
 mod aussen {
     use super::{
@@ -1123,6 +1132,10 @@ mod aussen {
             let pre = self.hookordner.join("pre-push");
             fs::write(&pre, skript).expect("pre-push");
             modus(&pre, 0o755);
+            // The start check and every hook need pre-commit; here it lets every commit of the runner pass.
+            let vor = self.hookordner.join("pre-commit");
+            fs::write(&vor, "#!/bin/sh\nexit 0\n").expect("pre-commit");
+            modus(&vor, 0o755);
             let d = |n: &str| self.daten.join(n).to_string_lossy().into_owned();
             let mut datei = json!({
                 "fassung": 1, "konto": self.konto.to_string(), "optionen": d("optionen.json"),
@@ -1138,6 +1151,18 @@ mod aussen {
             let hj = self.hookordner.join("hook.json");
             fs::write(&hj, kanon(&datei)).expect("hook.json");
             modus(&hj, 0o644);
+        }
+
+        /// The hook `pre-commit` of the side `commit`: calls the built program and keeps rc, stdout and stderr like `pre-push`.
+        fn vor_commit_hook(&self) {
+            let w = self.wurzel.display();
+            let skript = format!(
+                "#!/bin/sh\n\"{}\" hook pre-commit \"$@\" >\"{w}/hook-aus\" 2>\"{w}/hook-fehler\"\nrc=$?\necho \"$rc\" >\"{w}/hook-rc\"\nexit \"$rc\"\n",
+                programm().display()
+            );
+            let vor = self.hookordner.join("pre-commit");
+            fs::write(&vor, skript).expect("pre-commit");
+            modus(&vor, 0o755);
         }
 
         /// The hook folder for the command `push` (side `mensch`, contract 13.6): `pre-push` also writes the line of the hook to
@@ -1308,7 +1333,8 @@ mod aussen {
         }
 
         /// The history of the step: by default the commits of the case on the branch, the changes in the last one. With
-        /// `geloescht_danach` the changes are in the commit before the last one, and the last one deletes their files.
+        /// `geloescht_danach` of the step the changes are in the commit before the last one, and the last one deletes their
+        /// files; with `am_remote` the first commits are on main of the remote before the push.
         fn verlauf(
             &self,
             name: &str,
@@ -1316,8 +1342,12 @@ mod aussen {
             zweig: &str,
             commits: &[Value],
             dateien: &[Value],
-            geloescht_danach: bool,
+            schritt: &Value,
         ) {
+            let geloescht_danach = schritt["geloescht_danach"] == true;
+            let am_remote = schritt["am_remote"]
+                .as_u64()
+                .map_or(0, |n| usize::try_from(n).expect("count"));
             let basis = self.git(&["rev-parse", "HEAD"]);
             match name {
                 "merge-fremder-commit" => {
@@ -1343,6 +1373,19 @@ mod aussen {
                     self.git(&["checkout", "-q", "-B", zweig, &m]);
                 }
                 _ => {
+                    // With `am_remote` the first commits go onto main of the remote first, the first of them with the
+                    // changes; the new commits then carry none.
+                    for (i, c) in commits[..am_remote].iter().enumerate() {
+                        let teil = if i == 0 { dateien } else { &[] };
+                        self.commit(c, u32::try_from(i + 1).expect("count"), teil);
+                    }
+                    let dateien: &[Value] = if am_remote > 0 {
+                        self.holen_in_ziel(ziel, "main");
+                        self.git(&["fetch", "-q", "origin"]);
+                        &[]
+                    } else {
+                        dateien
+                    };
                     // A ref outside refs/heads/ (a tag) is made from a local branch of its own.
                     let lokal = if zweig.starts_with("refs/") {
                         "ref-quelle"
@@ -1356,7 +1399,7 @@ mod aussen {
                         .iter()
                         .map(|d| json!({"pfad": d["pfad"], "art": "geloescht", "inhalt": null}))
                         .collect();
-                    for (i, c) in commits.iter().enumerate() {
+                    for (i, c) in commits.iter().enumerate().skip(am_remote) {
                         let nr = u32::try_from(i + 1).expect("count");
                         let teil = match (commits.len() - i, geloescht_danach) {
                             (1, false) | (2, true) => dateien,
@@ -1612,6 +1655,46 @@ mod aussen {
             .expect("own hook");
             modus(&eigen, 0o755);
         }
+        // A local remote-tracking ref of the agent on a commit of the push: it must take no commit out of the check.
+        let tracking = match name {
+            "tracking-ref-auf-kopf" => Some("HEAD"),
+            "tracking-ref-auf-fremden-commit" => Some("HEAD~1"),
+            _ => None,
+        };
+        if let Some(r) = tracking {
+            ort.git(&["update-ref", "refs/remotes/origin/versteck", r]);
+        }
+        if name == "remote-ref-ohne-objekt" {
+            // A ref of the remote on a commit that the work repository does not have.
+            let ziel = ort.wurzel.join("ziel.git");
+            let baum = ort.git_in(&ziel, &["mktree"]);
+            let c = ort.git_mit(
+                &ziel,
+                &["commit-tree", &baum, "-m", "Nur am Remote"],
+                &identitaet(&eingabe["commits"][0], 9),
+            );
+            ort.git_in(&ziel, &["update-ref", "refs/heads/unbekannt", &c]);
+            let lokal = warte(
+                ort.git_befehl(&ort.repo, &["cat-file", "-e", &c])
+                    .spawn()
+                    .expect("git starts"),
+            );
+            assert!(
+                !lokal.status.success(),
+                "the work repository has the commit"
+            );
+        }
+        // The commit of the push hangs at the remote under one ref only: the namespace decides whether it counts as there.
+        let am_ref = match name {
+            "remote-ref-pull-zaehlt-neu" => Some("refs/pull/1/head"),
+            "remote-ref-heads-schliesst-aus" => Some("refs/heads/fremd"),
+            _ => None,
+        };
+        if let Some(r) = am_ref {
+            let quelle = ort.repo.to_string_lossy().into_owned();
+            let ziel = ort.wurzel.join("ziel.git");
+            ort.git_in(&ziel, &["fetch", "-q", &quelle, &format!("+HEAD:{r}")]);
+        }
         if name == "hook-json-schreibbar" {
             modus(&ort.hookordner.join("hook.json"), 0o666);
         }
@@ -1691,14 +1774,7 @@ mod aussen {
             },
             umleitung,
         );
-        ort.verlauf(
-            &name,
-            &ziel,
-            zweig,
-            commits,
-            dateien,
-            schritt["geloescht_danach"] == true,
-        );
+        ort.verlauf(&name, &ziel, zweig, commits, dateien, &schritt);
         let (kopf, marke) = eingriffe(&ort, &name, &f, &eingabe);
         let kopf = match tag {
             // The name in the head of the tag object: the string of `tag_objekt`, else `tag-quelle` (D3).
@@ -1898,6 +1974,9 @@ mod aussen {
         match name.as_str() {
             "schreibbar" => modus(&ort.hookordner, 0o777),
             "hook-fehlt" => fs::remove_file(ort.hookordner.join("pre-push")).expect("remove"),
+            "pre-commit-fehlt" => {
+                fs::remove_file(ort.hookordner.join("pre-commit")).expect("remove");
+            }
             _ => {}
         }
         let repo = ort.repo.to_string_lossy().into_owned();
@@ -1948,6 +2027,62 @@ mod aussen {
             &String::from_utf8_lossy(&aus.stderr).into_owned(),
             &stderr,
         );
+    }
+
+    /// One step of the side `commit` (hook `pre-commit`, A77 before the commit): the files of `gestagt` written and added, the
+    /// files of `im_baum` written after that without adding, then the command of the step (`git commit …`, words without quotes)
+    /// with the real git. The head moves only when the hook lets the commit pass.
+    pub(super) fn schritt_commit(s: &mut Sammler, f: &Value, schritt: &Value, erw: &Value) {
+        let name = schritt["name"].as_str().expect("name").to_owned();
+        let ort = Ort::neu(&name);
+        daten_schreiben(&ort, f, schritt);
+        ort.hookordner_fuellen(None, false);
+        ort.repo_anlegen(Some(&ort.hookordner.to_string_lossy()));
+        ort.vor_commit_hook();
+        let gestagt = schritt["gestagt"].as_array().expect("gestagt");
+        let schreiben = |liste: &[Value]| {
+            for d in liste {
+                let ziel = ort.repo.join(d["pfad"].as_str().expect("pfad"));
+                fs::create_dir_all(ziel.parent().expect("parent")).expect("folder");
+                fs::write(&ziel, inhalt_bytes(&d["inhalt"])).expect("file");
+            }
+        };
+        schreiben(gestagt);
+        let mut a = vec!["add", "--"];
+        a.extend(gestagt.iter().map(|d| d["pfad"].as_str().expect("pfad")));
+        ort.git(&a);
+        if let Some(l) = schritt.get("im_baum").and_then(Value::as_array) {
+            schreiben(l);
+        }
+        if name == "hook-json-schreibbar" {
+            modus(&ort.hookordner.join("hook.json"), 0o666);
+        }
+        let vorher = ort.git(&["rev-parse", "HEAD"]);
+        let befehl = schritt["befehl"].as_str().expect("befehl");
+        let woerter: Vec<&str> = befehl.split(' ').collect();
+        assert_eq!(woerter.first(), Some(&"git"), "{befehl}");
+        let aus = warte(
+            ort.git_befehl(&ort.repo, &woerter[1..])
+                .spawn()
+                .expect("git commit starts"),
+        );
+        let soll_rc = erw["rc"].as_i64().expect("rc");
+        if aus.status.success() != (soll_rc == 0) {
+            s.rot(
+                &name,
+                format!("git commit ended with {:?}", aus.status.code()),
+            );
+        }
+        let lesen = |n: &str| fs::read_to_string(ort.wurzel.join(n)).unwrap_or_default();
+        let Ok(rc) = lesen("hook-rc").trim().parse::<i32>() else {
+            s.rot(&name, "the hook pre-commit of the hook folder did not run");
+            return;
+        };
+        let antwort = (rc, lesen("hook-aus"), lesen("hook-fehler"));
+        let (erw_git, _) = in_git_ordnung(erw, &json!({"aenderungen": gestagt}));
+        pruefe_antwort(s, &name, &erw_git, &antwort);
+        let nachher = ort.git(&["rev-parse", "HEAD"]);
+        s.gleich(&name, "head moved", &(nachher != vorher), &(soll_rc == 0));
     }
 
     /// Every file below `ordner` with its content, sorted by path: the state of the repository of the agent.
@@ -2054,7 +2189,7 @@ mod aussen {
             zweig,
             eingabe["commits"].as_array().expect("commits"),
             eingabe["aenderungen"].as_array().expect("changes"),
-            false,
+            &json!({}),
         );
         let kopf = ort.git(&["rev-parse", "HEAD"]);
         let angriff = schritt.get("angriff").filter(|v| v.is_object());
@@ -2182,6 +2317,13 @@ mod aussen {
         s.rot(
             schritt["name"].as_str().unwrap_or("-"),
             "the start check runs only under POSIX here",
+        );
+    }
+
+    pub(super) fn schritt_commit(s: &mut Sammler, _f: &Value, schritt: &Value, _erw: &Value) {
+        s.rot(
+            schritt["name"].as_str().unwrap_or("-"),
+            "the hook pre-commit runs only under POSIX here",
         );
     }
 

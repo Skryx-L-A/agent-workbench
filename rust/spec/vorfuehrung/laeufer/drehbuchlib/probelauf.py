@@ -37,7 +37,9 @@ LAEUFER_VERSION = "1"
 KENNUNG = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 VERSION = re.compile(r"^[0-9A-Za-z.+~_-]{1,64}$")
 ZEIT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$")
-FASSUNG = 2  # 2 seit 21.11.: je Schritt `offen` (Liste fester Codes)
+FASSUNG = 3  # 2 seit 21.11.: je Schritt `offen` (Liste fester Codes); 3 seit 21.11. abends: `suche` (Zahlen der Schluesselsuche)
+SUCHE_ARTEN = ("gruen", "rot", "unlesbar", "fehler")
+SUCHE_SCHRITTE = ("E4-lokal", "E4-cloud")
 OFFEN_MAX = 40
 SCHRITTE = ["S1", "S2", "S3", "S4", "S5", "E1", "E2", "E3", "E4-lokal", "E4-cloud", "E5", "E6"]
 VORAUSSETZUNGEN = ["bruecke.dateien-fehlen", "bruecke.nicht-erreichbar", "copilot.nicht-angemeldet", "gateway.nicht-erreichbar",
@@ -60,7 +62,7 @@ FEHLERCODES = ({"%s.teil%d" % (s.lower(), n) for s in SCHRITTE for n in range(1,
 SYSTEM_BWRAP = ("ubuntu", "gesperrt", "unbekannt")  # Lage des System-bwrap (Nachtrag 20.11., 12): ein Hinweis, kein Fehler
 UBUNTU_PROFIL = ("geladen", "entladen", "unbekannt")  # Lage des Ubuntu-Profils bwrap-userns-restrict (Entscheidung vom 20.11.2026): ein Hinweis
 OHNE_INHALT_FELDER = ("fassung", "art", "beginn", "ende", "versionen", "copilot_starts", "cloud_eingaben", "umfang", "kennzeichnung", "s1_gegenprobe", "browser", "ca",
-                      "system_bwrap", "ubuntu_profil", "voraussetzung", "schritte", "bestanden")
+                      "system_bwrap", "ubuntu_profil", "voraussetzung", "schritte", "bestanden", "suche")
 UMFANG = ("voll", "nur_cloud", "pi")
 KENNZEICHNUNG = {"voll": None, "nur_cloud": "Teilumfang", "pi": "Pi-Betrieb"}  # Wert von `kennzeichnung` je `umfang`
 PI_SCHRITTE = ablauf.NUR_LOKAL  # Schritte, die im pi-Betrieb laufen; die anderen stehen mit `<schritt>.nur_pi` in der Datei
@@ -123,6 +125,22 @@ def pruefe_form(d):
         for n, untergrenze in (("neue_sitzungen", 0), ("neue_kinder", -100000)):
             if g[n] is not None and (not isinstance(g[n], int) or isinstance(g[n], bool) or not untergrenze <= g[n] <= 100000):
                 fehler.append("s1_gegenprobe." + n)
+    su = d["suche"]
+    if geschlossen(su, SUCHE_SCHRITTE, "suche"):
+        for s_, x in su.items():
+            if x is None:
+                continue
+            if not geschlossen(x, ("art", "dateien", "nicht_lesbar", "treffer", "uebersprungen"), "suche " + s_):
+                continue
+            zahlen = [x[n] for n in ("dateien", "nicht_lesbar", "treffer", "uebersprungen")]
+            if x["art"] not in SUCHE_ARTEN:
+                fehler.append("suche.%s.art" % s_)
+            elif any(z is not None and (not isinstance(z, int) or isinstance(z, bool) or not 0 <= z <= 10 ** 9) for z in zahlen):
+                fehler.append("suche.%s.zahlen" % s_)
+            elif x["art"] != "fehler" and any(z is None for z in zahlen):
+                fehler.append("suche.%s.zahlen" % s_)  # gruen, rot und unlesbar kommen nur mit allen vier Zahlen
+            elif x["art"] == "gruen" and (x["treffer"] != 0 or x["nicht_lesbar"] != 0):
+                fehler.append("suche.%s.gruen" % s_)
     if d["umfang"] not in UMFANG:
         fehler.append("umfang")
     elif d["kennzeichnung"] != KENNZEICHNUNG[d["umfang"]]:
@@ -531,6 +549,10 @@ def konsole_schritte(d, ergebnisse):
         for c in x.get("offen") or []:
             aus.append("  %s offen: %s" % (x["schritt"], c))
         teile = (nach.get(x["schritt"]) or {}).get("teile") or []
+        su = (d.get("suche") or {}).get(x["schritt"])
+        if su is not None:
+            aus.append("  %s suche: %s, treffer %s, nicht_lesbar %s, dateien %s, uebersprungen %s"
+                       % (x["schritt"], su["art"], *("-" if su[n] is None else su[n] for n in ("treffer", "nicht_lesbar", "dateien", "uebersprungen"))))
         if teile:
             n_ok = sum(1 for t_ in teile if t_["ok"])
             aus.append("  %s teile: %d gruen, %d rot" % (x["schritt"], n_ok, len(teile) - n_ok))
@@ -590,7 +612,8 @@ def baue_ergebnis(beginn, ende, vers, starts, browser, voraus, ergebnisse, ca=No
         else:
             schritte.append({"schritt": s, "bestanden": r["ergebnis"] == "gruen", "fehlercode": fehlercode(r), "dauer_ms": r["dauer_ms"],
                              "offen": offen_codes(r)})
-    return {"fassung": FASSUNG, "art": "probelauf-ergebnis", "beginn": _utc(beginn), "ende": _utc(ende), "versionen": vers,
+    suche = {s: (nach[s].get("suche") if s in nach else None) for s in SUCHE_SCHRITTE}
+    return {"fassung": FASSUNG, "suche": suche, "art": "probelauf-ergebnis", "beginn": _utc(beginn), "ende": _utc(ende), "versionen": vers,
             "copilot_starts": starts, "cloud_eingaben": eingaben, "umfang": umfang,
             "s1_gegenprobe": gegenprobe or {"weg": None, "neue_sitzungen": None, "neue_kinder": None},
             "kennzeichnung": KENNZEICHNUNG[umfang], "browser": browser, "ca": ca or {"cli_nimmt_an": None, "ausgang": None},

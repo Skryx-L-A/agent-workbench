@@ -95,6 +95,7 @@ fn profil_in(o: &Ordner) -> Profil {
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     Profil::bauen(&b).expect("profile builds")
@@ -360,6 +361,7 @@ fn cloud_profil(
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     (
@@ -454,6 +456,7 @@ fn lokal_profil(
         geschuetzt: Vec::new(),
         argv: vec!["/usr/bin/true".to_owned()],
         marke_vorlader: None,
+        git: None,
         system: System::usr_merge(uid_von(&o.0)),
     };
     (
@@ -579,4 +582,216 @@ fn a_state_folder_with_a_folder_of_versions_of_copilot_is_refused() {
     // an empty `pkg/` is an entry as well
     fs::remove_dir_all(o.0.join("zustand").join("pkg").join("linux-x64")).expect("remove");
     assert_eq!(profil.quellen_pruefen(), leer, "empty pkg");
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the common git folder of a linked worktree (contract 1, "Git-Ordner eines verknüpften Worktrees")
+
+use crate::beschreibung::GitOrdner;
+
+/// A linked worktree laid out by hand as git lays it out: `<o>/repo/.git` with `worktrees/p`, the working folder `<o>/arbeit`
+/// with its file `.git`, the folders `hooks`, `info` and `modules` and the configuration of the main worktree.
+fn git_welt(o: &Ordner) -> GitOrdner {
+    let git = o.0.join("repo").join(".git");
+    let eigen = git.join("worktrees").join("p");
+    let arbeit = o.0.join("arbeit");
+    for ordner in [
+        &eigen,
+        &git.join("hooks"),
+        &git.join("info"),
+        &git.join("modules"),
+        &arbeit,
+    ] {
+        fs::create_dir_all(ordner).expect("folder");
+    }
+    fs::write(git.join("config"), "[core]\n").expect("file");
+    fs::write(git.join("config.worktree"), "").expect("file");
+    fs::write(eigen.join("config.worktree"), "[core]\n\thooksPath = /h\n").expect("file");
+    fs::write(eigen.join("commondir"), "../..\n").expect("file");
+    fs::write(eigen.join("gitdir"), format!("{}/.git\n", arbeit.display())).expect("file");
+    fs::write(
+        arbeit.join(".git"),
+        format!("gitdir: {}\n", eigen.display()),
+    )
+    .expect("file");
+    GitOrdner {
+        ordner: git,
+        name: "p".to_owned(),
+    }
+}
+
+fn git_fremd() -> Result<(), Fehler> {
+    Err(Fehler::QuelleUnbrauchbar(
+        "the working folder is no linked worktree of the git folder",
+    ))
+}
+
+#[test]
+fn the_git_folder_of_a_linked_worktree_passes_the_check_of_the_sources() {
+    let o = Ordner::neu();
+    let (mut profil, _l) = lokal_profil(&o, 0o755, 0o600, false);
+    let g = git_welt(&o);
+    profil.beschreibung.git = Some(g.clone());
+    assert_eq!(profil.quellen_pruefen(), Ok(()));
+    // the check of the sources reaches the git folder: a wrong commondir ends it
+    fs::write(g.ordner.join("worktrees/p/commondir"), "/x\n").expect("file");
+    assert_eq!(profil.quellen_pruefen(), git_fremd());
+    // without a git folder in the description the folder is not looked at
+    profil.beschreibung.git = None;
+    assert_eq!(profil.quellen_pruefen(), Ok(()));
+}
+
+#[test]
+fn the_files_that_tie_the_worktree_to_its_git_folder_must_name_each_other() {
+    let o = Ordner::neu();
+    let g = git_welt(&o);
+    let arbeit = o.0.join("arbeit");
+    let uid = uid_von(&o.0);
+    assert_eq!(git_pruefen(&arbeit, &g, uid), Ok(()));
+    let eigen = g.ordner.join("worktrees").join("p");
+    let richtig = [
+        (
+            arbeit.join(".git"),
+            format!("gitdir: {}\n", eigen.display()),
+        ),
+        (eigen.join("commondir"), "../..\n".to_owned()),
+        (eigen.join("gitdir"), format!("{}/.git\n", arbeit.display())),
+    ];
+    let falsch = [
+        vec![
+            "gitdir: ../repo/.git/worktrees/p\n".to_owned(),
+            format!(
+                "gitdir: {}\n",
+                g.ordner.join("worktrees").join("q").display()
+            ),
+            format!("gitdir: {}", eigen.display()),
+            format!("gitdir: {}\n\n", eigen.display()),
+        ],
+        vec![
+            format!("{}\n", g.ordner.display()),
+            "../..".to_owned(),
+            "../../\n".to_owned(),
+        ],
+        vec![
+            format!("{}/.git", arbeit.display()),
+            "/srv/anders/.git\n".to_owned(),
+        ],
+    ];
+    for ((pfad, gut), schlechte) in richtig.iter().zip(falsch) {
+        for schlecht in schlechte {
+            fs::write(pfad, &schlecht).expect("file");
+            assert_eq!(git_pruefen(&arbeit, &g, uid), git_fremd(), "{schlecht:?}");
+        }
+        fs::write(pfad, gut).expect("file");
+        assert_eq!(git_pruefen(&arbeit, &g, uid), Ok(()));
+    }
+    // a file longer than the limit never equals what it must hold
+    fs::write(eigen.join("commondir"), "../..\n".repeat(1000)).expect("file");
+    assert_eq!(git_pruefen(&arbeit, &g, uid), git_fremd());
+}
+
+#[test]
+fn a_missing_place_a_link_or_a_wrong_kind_in_the_git_folder_ends_the_start() {
+    let fehlt = Err(Fehler::QuelleUnbrauchbar("mount source missing"));
+    let verweis = Err(Fehler::QuelleUnbrauchbar(
+        "mount source is not a real path (link)",
+    ));
+    let keine_datei = Err(Fehler::QuelleUnbrauchbar(
+        "a file of the git folder is no regular file",
+    ));
+    // each file missing, a link, a folder
+    for name in [
+        "arbeit/.git",
+        "repo/.git/config",
+        "repo/.git/config.worktree",
+        "repo/.git/worktrees/p/config.worktree",
+        "repo/.git/worktrees/p/commondir",
+        "repo/.git/worktrees/p/gitdir",
+    ] {
+        let o = Ordner::neu();
+        let g = git_welt(&o);
+        let arbeit = o.0.join("arbeit");
+        let uid = uid_von(&o.0);
+        let pfad = o.0.join(name);
+        let inhalt = fs::read(&pfad).expect("file");
+        fs::remove_file(&pfad).expect("remove");
+        assert_eq!(git_pruefen(&arbeit, &g, uid), fehlt, "{name} missing");
+        let echt = o.0.join("echt");
+        fs::write(&echt, &inhalt).expect("file");
+        std::os::unix::fs::symlink(&echt, &pfad).expect("link");
+        assert_eq!(git_pruefen(&arbeit, &g, uid), verweis, "{name} a link");
+        fs::remove_file(&pfad).expect("remove");
+        fs::create_dir(&pfad).expect("folder");
+        assert_eq!(
+            git_pruefen(&arbeit, &g, uid),
+            keine_datei,
+            "{name} a folder"
+        );
+    }
+    // hooks, info or modules missing or a file
+    for name in ["hooks", "info", "modules"] {
+        let o = Ordner::neu();
+        let g = git_welt(&o);
+        let arbeit = o.0.join("arbeit");
+        let uid = uid_von(&o.0);
+        fs::remove_dir(g.ordner.join(name)).expect("remove");
+        assert_eq!(git_pruefen(&arbeit, &g, uid), fehlt, "{name} missing");
+        fs::write(g.ordner.join(name), "").expect("file");
+        assert_eq!(
+            git_pruefen(&arbeit, &g, uid),
+            Err(Fehler::QuelleUnbrauchbar(
+                "a folder of the git folder bound read-only is no folder",
+            )),
+            "{name} a file"
+        );
+    }
+    // worktrees or the admin folder a file
+    let o = Ordner::neu();
+    let mut g = git_welt(&o);
+    let arbeit = o.0.join("arbeit");
+    let uid = uid_von(&o.0);
+    fs::write(g.ordner.join("worktrees").join("q"), "").expect("file");
+    "q".clone_into(&mut g.name);
+    assert_eq!(
+        git_pruefen(&arbeit, &g, uid),
+        git_fremd(),
+        "admin folder a file"
+    );
+    "r".clone_into(&mut g.name);
+    assert_eq!(git_pruefen(&arbeit, &g, uid), fehlt, "admin folder missing");
+    let o = Ordner::neu();
+    let g = git_welt(&o);
+    let arbeit = o.0.join("arbeit");
+    let uid = uid_von(&o.0);
+    fs::remove_dir_all(g.ordner.join("worktrees")).expect("remove");
+    fs::write(g.ordner.join("worktrees"), "").expect("file");
+    assert_eq!(
+        git_pruefen(&arbeit, &g, uid),
+        git_fremd(),
+        "worktrees a file"
+    );
+    // the git folder missing, a link, a file
+    let o = Ordner::neu();
+    let mut g = git_welt(&o);
+    let arbeit = o.0.join("arbeit");
+    let uid = uid_von(&o.0);
+    let echt = g.ordner.clone();
+    g.ordner = o.0.join("verweis.git");
+    assert_eq!(git_pruefen(&arbeit, &g, uid), fehlt, "git folder missing");
+    std::os::unix::fs::symlink(&echt, &g.ordner).expect("link");
+    assert_eq!(git_pruefen(&arbeit, &g, uid), verweis, "git folder a link");
+    fs::remove_file(&g.ordner).expect("remove");
+    fs::write(&g.ordner, "").expect("file");
+    assert_eq!(
+        git_pruefen(&arbeit, &g, uid),
+        Err(Fehler::QuelleUnbrauchbar("git folder is not an own folder"))
+    );
+    // a git folder of another user: the uid of the check is not the owner
+    let o = Ordner::neu();
+    let g = git_welt(&o);
+    assert_eq!(git_pruefen(&o.0.join("arbeit"), &g, uid), Ok(()));
+    assert_eq!(
+        git_pruefen(&o.0.join("arbeit"), &g, uid.wrapping_add(1)),
+        Err(Fehler::QuelleUnbrauchbar("git folder is not an own folder"))
+    );
 }

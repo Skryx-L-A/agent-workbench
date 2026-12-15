@@ -18,16 +18,18 @@
 //!   "dateien": [{"quelle": str, "ziel": str}],
 //!   "daten": [{"quelle": str, "ziel": str}],
 //!   "umgebung": {"home": str, "path": str, "term": str, "lang": str, "tmpdir": str},
-//!   "geschuetzt": [str], "argv": [str], "marke_vorlader": str }
+//!   "geschuetzt": [str], "argv": [str], "marke_vorlader": str, "git": {"ordner": str, "name": str} }
 //! ```
 //!
-//! `marke_vorlader` is the one optional key: only the pre-run of `pi` with the channel of the mark carries it.
+//! `marke_vorlader` is optional: only the pre-run of `pi` with the channel of the mark carries it. `git` is optional as
+//! well (contract 1, "Git-Ordner eines verknüpften Worktrees"): `{"ordner": str, "name": str}`, closed, missing without a
+//! git folder; `null` or another type is refused.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::beschreibung::{
-    Beschreibung, Cloud, Datei, Daten, Paket, System, Umgebung, Verteilung, Zustand,
+    Beschreibung, Cloud, Datei, Daten, GitOrdner, Paket, System, Umgebung, Verteilung, Zustand,
 };
 use crate::json::{Wert, lesen, text_schreiben};
 
@@ -131,6 +133,17 @@ fn paket_lesen(wert: Wert) -> Result<Option<Paket>, ()> {
     lesen(wert).map(Some).ok_or(())
 }
 
+/// The field `git`: a closed object of the two texts.
+fn git_lesen(wert: Wert) -> Option<GitOrdner> {
+    let mut f = Felder::aus(wert)?;
+    let g = GitOrdner {
+        ordner: f.pfad("ordner")?,
+        name: f.text("name")?,
+    };
+    f.fertig()?;
+    Some(g)
+}
+
 fn dateien_lesen(wert: Wert) -> Option<Vec<Datei>> {
     let Wert::Liste(liste) = wert else {
         return None;
@@ -213,6 +226,11 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         Some(Wert::Text(t)) => Some(PathBuf::from(t)),
         Some(_) => return None,
     };
+    // optional as well: absent for every run without a git folder; `null` is refused
+    let git = match f.nehmen("git") {
+        None => None,
+        Some(w) => Some(git_lesen(w)?),
+    };
     f.fertig()?;
     Some(Beschreibung {
         harness,
@@ -233,6 +251,7 @@ pub fn beschreibung_lesen(bytes: &[u8], system: System) -> Option<Beschreibung> 
         geschuetzt,
         argv,
         marke_vorlader,
+        git,
         system,
     })
 }
@@ -392,6 +411,15 @@ pub fn beschreibung_schreiben(b: &Beschreibung) -> String {
     if let Some(v) = &b.marke_vorlader {
         feld(&mut s, "marke_vorlader", false);
         pfad_text(&mut s, v);
+    }
+    if let Some(g) = &b.git {
+        feld(&mut s, "git", false);
+        s.push('{');
+        feld(&mut s, "ordner", true);
+        pfad_text(&mut s, &g.ordner);
+        feld(&mut s, "name", false);
+        text_schreiben(&mut s, &g.name);
+        s.push('}');
     }
     s.push('}');
     s

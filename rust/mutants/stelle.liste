@@ -11,4 +11,4 @@ gleichwertig re ^crates/stelle/src/bin/werkbank-stelle.rs:24:5: replace main -> 
 # belong to the overflow account, so no default below them passes, and the case of a read from `/` cannot run there; the
 # mutant "always `None`" would survive. The walk itself (`lesen_ab`) and the parts of the path (`teile`) stay in the run with
 # their cases below a folder of the own user; the other mutants of `lesen` stay too.
-gleichwertig re ^crates/stelle/src/huelle/vorgabe.rs:74:5: replace lesen -> Option<Vec<u8>> with None$
+gleichwertig re ^crates/stelle/src/huelle/vorgabe.rs:[0-9]+:[0-9]+: replace lesen -> Option<Vec<u8>> with None$

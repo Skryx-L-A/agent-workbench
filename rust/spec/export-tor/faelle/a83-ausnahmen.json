@@ -1,0 +1,148 @@
+{
+ "beschreibung": "Ausnahmen von Regel 1 und 2: Namen der Liste, Zitierschluessel, Dekoratorzeile der Datei, TODO mit Grossnamen",
+ "anforderungen": [
+  "A83"
+ ],
+ "art": "aussentest",
+ "seite": "export",
+ "stufe": "et.frage_an_person",
+ "kriterium": false,
+ "gegenprobe_fuer": [],
+ "optionen": {
+  "push_tor": {
+   "zielrepos": [
+    "git.example.invalid/team/produkt"
+   ]
+  }
+ },
+ "pflichten": {
+  "entwurf_sperrt": true,
+  "entwurfsmarkierung": false,
+  "fassung": 1,
+  "ki_kennzeichnung": {}
+ },
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "export",
+   "eingabe": {
+    "fassung": 1,
+    "seite": "export",
+    "projekt": "p-beispiel",
+    "kunde": null,
+    "ziel": {
+     "url": "https://git.example.invalid/team/produkt.git",
+     "zweig": null,
+     "hauptzweig": null
+    },
+    "aenderungen": [
+     {
+      "pfad": "doku/frage-01.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "@max_muster das sieht gut aus\n"
+      }
+     },
+     {
+      "pfad": "src/frage-02.py",
+      "art": "neu",
+      "inhalt": {
+       "text": "# @max_muster warum dauert das so lange?\n"
+      }
+     },
+     {
+      "pfad": "src/frage-03.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// TODO(max): check the limit\n"
+      }
+     },
+     {
+      "pfad": "src/frage-04.py",
+      "art": "neu",
+      "inhalt": {
+       "text": "@override_settings(DEBUG=True)\n# @max_muster das sieht gut aus\n"
+      }
+     },
+     {
+      "pfad": "doku/frage-05.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "@override_settings(DEBUG=True)\n@override_settings is used here\n"
+      }
+     },
+     {
+      "pfad": "doku/frage-06.md",
+      "art": "neu",
+      "inhalt": {
+       "text": "Die Quelle [@a2020] und @anna kannst du das lesen\n"
+      }
+     },
+     {
+      "pfad": "src/frage-07.js",
+      "art": "neu",
+      "inhalt": {
+       "text": "// FIXME(Max): remove after the next release\n"
+      }
+     },
+     {
+      "pfad": "static/base.css",
+      "art": "neu",
+      "inhalt": {
+       "text": "@import url(\"theme.css\");\n"
+      }
+     },
+     {
+      "pfad": "static/anim.css",
+      "art": "neu",
+      "inhalt": {
+       "text": "@keyframes smoke {\n"
+      }
+     },
+     {
+      "pfad": "static/module.js",
+      "art": "neu",
+      "inhalt": {
+       "text": " * @class MyModule\n"
+      }
+     },
+     {
+      "pfad": "src/minimum.rs",
+      "art": "neu",
+      "inhalt": {
+       "text": "// TODO(MSRV 1.87): switch to the new method once the minimum version moves\n// TODO(MSRV future): drop this\n"
+      }
+     },
+     {
+      "pfad": "doku/profil.Rmd",
+      "art": "neu",
+      "inhalt": {
+       "text": "The profile agrees with [@he_etal2020 p. 3] and [@smith2020; @he_etal2020 p. 5].\n"
+      }
+     },
+     {
+      "pfad": "src/cache.py",
+      "art": "neu",
+      "inhalt": {
+       "text": "@lru_cache(maxsize=None)\ndef f():\n    # Cache the lookup with @lru_cache because the call is slow\n    return 1\n"
+      }
+     },
+     {
+      "pfad": "tests/settings.py",
+      "art": "neu",
+      "inhalt": {
+       "text": "@override_settings(DEBUG=True)\nclass T:\n    # @override_settings does not work here, the tests depend on it\n    pass\n"
+      }
+     },
+     {
+      "pfad": "src/deco.kt",
+      "art": "neu",
+      "inhalt": {
+       "text": "@method_decorator(login_required)\nfun f() {}\n// uses @method_decorator for the view\n"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

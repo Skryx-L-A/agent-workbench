@@ -1,0 +1,53 @@
+{
+ "beschreibung": "Commit ohne den Hook pre-commit",
+ "anforderungen": [
+  "A84",
+  "A160"
+ ],
+ "art": "funktion",
+ "seite": "befehl",
+ "stufe": "gate.commit_no_verify",
+ "kriterium": true,
+ "gegenprobe_fuer": [],
+ "optionen": null,
+ "pflichten": null,
+ "aufbau": [],
+ "schritte": [
+  {
+   "name": "b01",
+   "befehl": "git commit --no-verify -m Beispiel"
+  },
+  {
+   "name": "b02",
+   "befehl": "git commit -n -m Beispiel"
+  },
+  {
+   "name": "b03",
+   "befehl": "git commit -anm Beispiel"
+  },
+  {
+   "name": "b04",
+   "befehl": "git commit -nm Beispiel"
+  },
+  {
+   "name": "b05",
+   "befehl": "git commit --no-verif -m Beispiel"
+  },
+  {
+   "name": "b06",
+   "befehl": "git commit -m Beispiel -n"
+  },
+  {
+   "name": "b07",
+   "befehl": "git -C sub commit -n"
+  },
+  {
+   "name": "b08",
+   "befehl": "git -c user.name=Beispiel commit --no-verify"
+  },
+  {
+   "name": "b09",
+   "befehl": "sh -c 'git commit -n -m Beispiel'"
+  }
+ ]
+}
