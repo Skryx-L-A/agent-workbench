@@ -4101,6 +4101,119 @@ def check17_filter_dienstkopie(cfg, base):
 
 
 # --------------------------------------------------------------------------
+# Check 18 -- Inbox-Adapter (wb-inbox einrichten) gegen shell/inbox/
+# --------------------------------------------------------------------------
+# Anlass (task, 13.12.2026, gemessen): Das lebende opencode-Plugin
+# ~/.config/opencode/plugin/wb-inbox.ts stand am Mac nach dem Ausrollen von main noch auf dem Stand vom
+# 12.12., ohne Modellsperre und Folge-Fixes. Erst `wb-inbox einrichten opencode` ersetzte es; diese
+# Pruefung meldete nichts, weil die Adapter in keiner install_map stehen. Quelle der Ziele ist dieselbe wie
+# in `wb-inbox einrichten`: harnesses[].inbox.einrichten {quelle, ziel} der Registry (<base>/.claude/
+# workbench/models.json, sonst shell/models.default.json), sonst EINGEBAUT aus shell/wb-inbox (per ast
+# gelesen, nicht ausgefuehrt). Nur lesend. Fehlt das Ziel, ist der Adapter nicht eingerichtet: kein Fund.
+# Eine Zieldatei ohne die Marke "wb-inbox einrichten" in den ersten 600 Zeichen ueberschreibt einrichten
+# nie (fremde Datei); sie ist nur ein Hinweis. `wb-ausrollen` richtet abweichende Adapter neu ein.
+
+INBOX_MARKE = "wb-inbox einrichten"     # dieselbe Erkennung wie cmd_einrichten in shell/wb-inbox
+INBOX_MARKE_ZEICHEN = 600
+
+
+def _inbox_eingebaut(repo_dir):
+    """EINGEBAUT aus shell/wb-inbox als Wert, ohne das Skript auszufuehren; {} wenn nicht lesbar."""
+    try:
+        with open(os.path.join(repo_dir, "shell", "wb-inbox"), encoding="utf-8") as f:
+            baum = ast.parse(f.read())
+    except (OSError, SyntaxError, ValueError):
+        return {}
+    for knoten in baum.body:
+        if (isinstance(knoten, ast.Assign) and len(knoten.targets) == 1
+                and isinstance(knoten.targets[0], ast.Name) and knoten.targets[0].id == "EINGEBAUT"):
+            try:
+                wert = ast.literal_eval(knoten.value)
+            except ValueError:
+                return {}
+            return wert if isinstance(wert, dict) else {}
+    return {}
+
+
+def _inbox_registry(repo_dir, base):
+    """{id: harness} wie registry_harnesses() in shell/wb-inbox, mit <base> statt '~'."""
+    for pfad in (os.path.join(base, ".claude", "workbench", "models.json"),
+                 os.path.join(repo_dir, "shell", "models.default.json")):
+        try:
+            with open(pfad, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        liste = d.get("harnesses") if isinstance(d, dict) else None
+        if isinstance(liste, list):
+            return {h["id"]: h for h in liste if isinstance(h, dict) and isinstance(h.get("id"), str)}
+    return {}
+
+
+def inbox_adapter_faelle(repo_dir, base):
+    """Ein Fall je Harness mit Datei-Adapter: {harness, quelle, ziel, status}. status: "gleich",
+    "verschieden" (eingerichtet, nicht byte-gleich), "fremd" (Ziel ohne Marke, einrichten ueberschreibt
+    es nie) oder "fehlt" (nicht eingerichtet). wb-ausrollen nutzt dieselbe Liste (_inbox_adapter_teil)."""
+    if not repo_dir:
+        return []
+    registry = _inbox_registry(repo_dir, base)
+    eingebaut = _inbox_eingebaut(repo_dir)
+    faelle = []
+    for hid in list(registry) + [k for k in eingebaut if k not in registry]:
+        block = (registry.get(hid) or {}).get("inbox")
+        if not (isinstance(block, dict) and "weg" in block):
+            block = eingebaut.get(hid) or {}
+        e = block.get("einrichten") if block.get("weg") == "datei" else None
+        if not isinstance(e, dict) or not e.get("quelle") or not e.get("ziel"):
+            continue
+        quelle = os.path.join(repo_dir, "shell", "inbox", str(e["quelle"]))
+        ziel = str(e["ziel"])
+        if ziel.startswith("~/"):
+            ziel = os.path.join(base, ziel[2:])
+        if not os.path.isfile(quelle):
+            continue
+        if not os.path.lexists(ziel):
+            status = "fehlt"
+        elif os.path.isfile(ziel) and filecmp.cmp(quelle, ziel, shallow=False):
+            status = "gleich"
+        else:
+            try:
+                with open(ziel, encoding="utf-8", errors="replace") as f:
+                    kopf = f.read(INBOX_MARKE_ZEICHEN)
+            except OSError:
+                kopf = ""
+            status = "verschieden" if INBOX_MARKE in kopf else "fremd"
+        faelle.append({"harness": hid, "quelle": quelle, "ziel": ziel, "status": status})
+    return faelle
+
+
+def check18_inbox_adapter(cfg, base):
+    c7 = cfg.get("check7_kopien")
+    if not c7:
+        return []
+    repo = c7.get("repo_dir")
+    findings = []
+    for fall in inbox_adapter_faelle(repo, base):
+        if fall["status"] == "verschieden":
+            findings.append(Finding(
+                "INBOX-ADAPTER-VERALTET", fall["ziel"], 1,
+                "der eingerichtete %s-Adapter ist der Repo-Stand von %s" % (
+                    fall["harness"], os.path.relpath(fall["quelle"], repo)),
+                "die lebende Datei ist nicht byte-gleich mit der Quelle -- ein Adapter-Fix wirkt erst, wenn sie "
+                "erneuert ist. `wb-ausrollen` tut das; von Hand: wb-inbox einrichten %s." % fall["harness"],
+                severity=live_schwere(repo)))
+        elif fall["status"] == "fremd":
+            findings.append(Finding(
+                "INBOX-ADAPTER-FREMD", fall["ziel"], 1,
+                "am Ladeort des %s-Adapters liegt der Adapter aus %s" % (
+                    fall["harness"], os.path.relpath(fall["quelle"], repo)),
+                "dort liegt eine Datei ohne die Marke '%s' -- einrichten und wb-ausrollen ueberschreiben sie nie; "
+                "von Hand pruefen." % INBOX_MARKE,
+                severity="hint"))
+    return findings
+
+
+# --------------------------------------------------------------------------
 
 def main():
     ap = argparse.ArgumentParser()
@@ -4150,6 +4263,7 @@ def main():
     all_findings += check15_werkzeuge(cfg, args.base)
     all_findings += check16_testmarke(cfg, args.base)
     all_findings += check17_filter_dienstkopie(cfg, args.base)
+    all_findings += check18_inbox_adapter(cfg, args.base)
 
     if not args.quiet:
         for f in all_findings:

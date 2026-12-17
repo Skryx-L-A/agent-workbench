@@ -13,6 +13,10 @@ niemand, das spart Token). Ergebnisdateien und Belege bleiben Pflicht.
 
 ## Arbeiten und delegieren
 
+- **Stopp (decision 2026-12-15).** Sagt der Nutzer „stopp“, hält sofort alles an, was mit dieser
+  Sitzung zu tun hat: eigene Prozesse, alle zugeordneten Spur- und Worker-Sitzungen und deren
+  Prozesse, auch Läufe auf anderen Maschinen. Nicht erst nachfragen; danach melden, was angehalten ist.
+  Weiter erst auf sein Wort. Grund: Am 15.12. kam eine Rückfrage statt des Anhaltens zu spät.
 - Auftrag klären, überprüfbares Fertig-Kriterium bestimmen, innerhalb der Befugnisse ausführen.
   Nicht an einer Ankündigung stehenbleiben. Bei echter fehlender Nutzerentscheidung die unabhängige
   Arbeit fortsetzen. Status kurz, Ergebnis mit Belegen und offenen Punkten.

@@ -450,6 +450,36 @@ def _claude_ordner(name):
 
 SESSIONS = _claude_ordner("sessions")
 
+# REGISTER MIT REST (14.12.2026, gemessen 20:36 bei voller Platte): Claude Code schrieb
+# sessions/<pid>.json kuerzer neu, ein altes "}" blieb hinter dem JSON stehen, json.load meldete
+# "Extra data" und die lebende Sitzung fehlte im Register (Absender wie Empfaenger). Alle Leser
+# unter SESSIONS (Registerdateien <pid>.json und Schluesseldateien <pid>.*.key) gehen deshalb ueber
+# register_lesen() und damit ueber shell/wb_register.py neben diesem Werkzeug (realpath): der erste
+# JSON-Wert gilt, ein Rest dahinter wird auf stderr gewarnt (Datei und Restbytes, nie Inhalte), kein
+# JSON am Anfang oder kein Objekt ist verworfen wie bisher. Die Pruefungen danach (pid, procStart,
+# Lebendigkeit, Pane-Adresse, Ahnenreihe, Socket) bleiben unveraendert und gelten dem ersten Wert.
+# Fehlt das Modul, endet wb-inbox beim ersten Registerzugriff mit Exit 1 und klarer Meldung; es gibt
+# keinen Rueckfall auf json.load.
+_REGISTER = []
+
+
+def register_lesen(pfad):
+    """Das erste JSON-Objekt der Datei pfad, oder None (unlesbar, kein JSON am Anfang, kein Objekt)."""
+    if not _REGISTER:
+        m = os.path.join(os.path.dirname(os.path.realpath(__file__)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen  # noqa: B018 -- fehlt die Funktion, ist das Modul unbrauchbar
+        except Exception as e:
+            sys.stderr.write("wb-inbox: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul "
+                             "liest wb-inbox das Sitzungsregister nicht; nichts gesendet.\n" % (m, type(e).__name__))
+            sys.exit(1)
+        _REGISTER.append(mod)
+    return _REGISTER[0].lesen(pfad, "wb-inbox")
+
 # Die gemeinsame Datei-Inbox (Abschnitt DATEI-INBOX im Kopf).
 INBOX_DIR = os.environ.get("WB_INBOX_DIR", "") or os.path.expanduser("~/.claude/workbench/inbox")
 
@@ -746,9 +776,8 @@ def lebt(pid):
 def peer_token(pid):
     treffer = glob.glob(os.path.join(SESSIONS, "%d.*.key" % pid))
     for k in treffer:
-        try:
-            d = json.load(open(k))
-        except Exception:
+        d = register_lesen(k)
+        if d is None:
             continue
         t = d.get("peerToken")
         if isinstance(t, str) and t:
@@ -795,10 +824,7 @@ def absender_sitzung(tiefe=40):
     for q, _befehl in aufrufer_ahnen()[:tiefe]:
         pfad = os.path.join(SESSIONS, "%d.json" % q)
         if os.path.isfile(pfad):
-            try:
-                d = json.load(open(pfad))
-            except Exception:
-                return None
+            d = register_lesen(pfad)
             if not isinstance(d, dict) or d.get("pid") != q:
                 return None
             start = d.get("procStart")
@@ -1324,9 +1350,8 @@ def sitzung_zu_pane(pane, bevorzugt_pid=None):
 
     kandidaten = []
     for f in glob.glob(os.path.join(SESSIONS, "*.json")):
-        try:
-            d = json.load(open(f))
-        except Exception:
+        d = register_lesen(f)
+        if d is None:
             continue
         pid = d.get("pid")
         if not isinstance(pid, int) or not lebt(pid):

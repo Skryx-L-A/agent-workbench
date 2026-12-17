@@ -102,6 +102,12 @@ der Kopie, aber vor dem belegten Neustart, liegt neben der Kopie die Marke `neus
 abweichende Kopie, bis der Dienstbefehl den Neustart belegt und die Marke loescht. Fehlt die Kopie, ist der Dienst auf
 dieser Maschine nicht eingerichtet: kein Einrichten ohne Auftrag, nur ein Hinweis. --dry-run nennt den Aufruf.
 Gleicher Code auf Mac und peer (jede Maschine rollt selbst aus; der Dienst waehlt launchd oder systemd).
+
+INBOX-ADAPTER (task, 13.12.2026): Die Adapter von `wb-inbox einrichten` (pi-Erweiterung,
+opencode-Plugin) stehen in keiner install_map; das lebende opencode-Plugin blieb so nach dem Ausrollen alt.
+_inbox_adapter_teil richtet jeden EINGERICHTETEN Adapter, dessen lebende Datei nicht byte-gleich mit shell/inbox/
+ist, mit `<Repo>/shell/wb-inbox einrichten <harness> --home <base>` neu ein, nach einem Schnappschuss der alten
+Datei. Ein nicht eingerichteter Harness bleibt unangetastet; eine fremde Datei am Ziel wird nur gemeldet.
 """
 import argparse
 import atomar_schreiben
@@ -644,6 +650,57 @@ def _filterdienst_teil(repo, base, trocken, ausgerollt):
     return 0
 
 
+INBOX_EINRICHTEN_FRIST = 30  # Sekunden fuer `wb-inbox einrichten` (schreibt eine Datei)
+
+
+def _inbox_adapter_teil(wc, repo, base, lauf_id, trocken, ausgerollt, uebersprungen):
+    """Eingerichtete Inbox-Adapter neu einrichten (task, 13.12.2026). Anlass: das
+    lebende opencode-Plugin ~/.config/opencode/plugin/wb-inbox.ts blieb nach dem Ausrollen von main auf
+    dem Stand vom 12.12.; die Adapter stehen in keiner install_map. Die Faelle kommen aus
+    wc.inbox_adapter_faelle (dieselbe Berechnung wie Check 18 in wb-consistency):
+      verschieden -> Schnappschuss der lebenden Datei, dann `<Repo>/shell/wb-inbox einrichten <harness>
+                     --home <base>` (HOME=<base>), derselbe Weg wie von Hand; danach byte-gleich geprueft.
+      fehlt       -> nicht eingerichtet: nichts einrichten (kein Einrichten ohne Auftrag).
+      fremd       -> Ziel ohne Marke, einrichten ueberschreibt es nie: uebersprungen, von Hand pruefen.
+    -> Zahl der gescheiterten Einrichtungen (faerbt den Exit)."""
+    werkzeug = os.path.join(repo, "shell", "wb-inbox")
+    faelle = [f for f in wc.inbox_adapter_faelle(repo, base) if f["status"] in ("verschieden", "fremd")]
+    if not faelle or not os.path.isfile(werkzeug):
+        return 0
+    print()
+    print("  -- Inbox-Adapter (wb-inbox einrichten) --")
+    fehler = 0
+    for fall in faelle:
+        hid, ziel = fall["harness"], fall["ziel"]
+        if fall["status"] == "fremd":
+            uebersprungen.append((ziel, "inbox-adapter-fremd",
+                                  "keine Marke 'wb-inbox einrichten' -- einrichten ueberschreibt sie nie"))
+            print("  %s UEBERSPRUNGEN (inbox-adapter-fremd: Datei ohne Marke 'wb-inbox einrichten') — "
+                  "von Hand pruefen." % ziel)
+            continue
+        schnappschuss = _schnappschuss(ziel, base, lauf_id, trocken)
+        argv = [werkzeug, "einrichten", hid, "--home", base]
+        ausgerollt.append((os.path.relpath(fall["quelle"], repo), "Inbox-Adapter %s" % ziel))
+        print("  %s-Adapter weicht vom Repo-Stand ab: %s — Schnappschuss: %s" % (hid, ziel, schnappschuss))
+        print("    %swb-inbox einrichten %s --home %s" % ("(trocken) " if trocken else "$ ", hid, base))
+        if trocken:
+            continue
+        try:
+            p = subprocess.run(argv, capture_output=True, text=True, timeout=INBOX_EINRICHTEN_FRIST,
+                               env=dict(os.environ, HOME=base))
+        except (OSError, subprocess.SubprocessError) as ex:
+            print("  Inbox-Adapter %s: Aufruf scheiterte: %s" % (hid, ex), file=sys.stderr)
+            fehler += 1
+            continue
+        for zeile in p.stdout.splitlines():
+            print("    %s" % zeile)
+        if p.returncode != 0 or not filecmp.cmp(fall["quelle"], ziel, shallow=False):
+            print("  Inbox-Adapter %s: einrichten Exit %d, Ziel %s danach nicht byte-gleich: %s"
+                  % (hid, p.returncode, ziel, p.stderr.strip()), file=sys.stderr)
+            fehler += 1
+    return fehler
+
+
 def _skills_teil(wc, c7, base, trocken, ausgerollt):
     """Werkbank-Skills der Quelle (skills.<name>.quelle, etwa kurz-und-knackig; Review task M1):
     <base>/.claude/skills/<name> wird ein Link auf den Skill-Ordner neben der INSTALLIERTEN
@@ -972,11 +1029,13 @@ def main():
             print(zeile)
             print("wb-ausrollen: WARNUNG --" + zeile[1:], file=sys.stderr)
 
-    hub_fehler = skill_fehler = filter_fehler = 0
+    hub_fehler = skill_fehler = filter_fehler = adapter_fehler = 0
     if c7:
         hub_fehler = _hub_teil(c7["repo_dir"], a.base, lauf_id, a.dry_run, a.hub_laden, ausgerollt)
         skill_fehler = _skills_teil(wc, c7, a.base, a.dry_run, ausgerollt)
         filter_fehler = _filterdienst_teil(c7["repo_dir"], a.base, a.dry_run, ausgerollt)
+        adapter_fehler = _inbox_adapter_teil(wc, c7["repo_dir"], a.base, lauf_id, a.dry_run,
+                                             ausgerollt, uebersprungen)
 
     # Konfigurations-Vorlagen fuer fremde Harnesses (crush/nanocoder/cline/
     # forge, siehe check9_harness_konfig in wb-consistency.config.json): dieselbe
@@ -1169,6 +1228,9 @@ def main():
     if filter_fehler:
         print("wb-ausrollen: Filterdienst nicht erneuert (siehe oben); von Hand: "
               "shell/wb-geheimnis-filter-dienst installieren.", file=sys.stderr)
+    if adapter_fehler:
+        print("wb-ausrollen: %d Inbox-Adapter nicht erneuert (siehe oben); von Hand: wb-inbox einrichten <harness>."
+              % adapter_fehler, file=sys.stderr)
     if skill_fehler:
         print("wb-ausrollen: Werkbank-Skills nicht vollstaendig angelegt (siehe FEHLER oben).", file=sys.stderr)
     if anweisungs_fehler:
@@ -1176,7 +1238,8 @@ def main():
               "fallen in pi-worker auf die Lesezeile zurueck.", file=sys.stderr)
     if spiegel is not None and spiegel[0] != 0:
         return SPIEGELPRUEFUNG_EXIT
-    return 1 if (uebersprungen or hub_fehler or skill_fehler or filter_fehler or anweisungs_fehler) else 0
+    return 1 if (uebersprungen or hub_fehler or skill_fehler or filter_fehler or adapter_fehler
+                 or anweisungs_fehler) else 0
 
 
 if __name__ == "__main__":

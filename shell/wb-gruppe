@@ -397,14 +397,33 @@ def panes():
     return ergebnis
 
 
+# REGISTER MIT REST (14.12.2026): Claude Code liess bei voller Platte ein "}" hinter dem JSON von
+# sessions/<pid>.json stehen. Gelesen wird darum ueber shell/wb_register.py neben diesem Werkzeug (realpath): der
+# erste JSON-Wert gilt, ein Rest wird auf stderr gewarnt (Datei, Restbytes, nie Inhalte). Fehlt das Modul, endet
+# wb-gruppe beim ersten Registerzugriff mit Exit 3 und klarer Meldung; kein Rueckfall auf json.load.
+_REGISTER = []
+
+
+def register_lesen(pfad):
+    if not _REGISTER:
+        m = os.path.join(HIER, "wb_register.py")
+        try:
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen  # noqa: B018 -- fehlt die Funktion, ist das Modul unbrauchbar
+        except Exception as e:
+            sys.stderr.write("wb-gruppe: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul liest "
+                             "wb-gruppe das Sitzungsregister nicht.\n" % (m, type(e).__name__))
+            sys.exit(3)
+        _REGISTER.append(mod)
+    return _REGISTER[0].lesen(pfad, "wb-gruppe")
+
+
 def claude_register():
     eintraege = []
     for f in glob.glob(os.path.join(heim(), ".claude", "sessions", "*.json")):
-        try:
-            with open(f, encoding="utf-8") as s:
-                d = json.load(s)
-        except (OSError, ValueError):
-            continue
+        d = register_lesen(f)
         if isinstance(d, dict) and isinstance(d.get("pid"), int) and lebt(d["pid"]):
             eintraege.append(d)
     return eintraege

@@ -402,8 +402,28 @@ pane_prozess_pid() {   # <pane>
   printf '%s' "$p"
 }
 fremde_sitzung() {  # <kennung> -> PID des fremden lebenden Besitzers auf stdout, sonst nichts
-  /usr/bin/python3 - "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions" "$1" "$2" <<'PYF'
+  /usr/bin/python3 - "${BASH_SOURCE[0]}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions" "$1" "$2" <<'PYF'
 import json, os, subprocess, sys
+werkzeug = sys.argv.pop(1)   # der eigene Pfad: wb_register.py liegt daneben (realpath)
+# REGISTER MIT REST (14.12.2026): gelesen wird ueber shell/wb_register.py neben wb-revive (erster JSON-Wert
+# gilt, ein Rest wird auf stderr gewarnt, nie Inhalte). Fehlt das Modul: die Ausgabe gilt als fremder Besitzer, nichts wird fortgesetzt; kein Rueckfall auf json.load.
+_register = []
+def register_lesen(pfad):
+    if not _register:
+        m = os.path.join(os.path.dirname(os.path.realpath(werkzeug)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen
+        except Exception as e:
+            sys.stderr.write("wb-revive: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul liest "
+                             "wb-revive das Sitzungsregister nicht.\n" % (m, type(e).__name__))
+            print("unbekannt (wb_register.py fehlt)")
+            sys.exit(0)
+        _register.append(mod)
+    return _register[0].lesen(pfad, "wb-revive")
 ordner, kennung, pane_pid = sys.argv[1], sys.argv[2], sys.argv[3]
 def ps(feld, pid):
     r = subprocess.run(["ps", "-o", feld + "=", "-p", str(pid)], capture_output=True, text=True)
@@ -431,8 +451,10 @@ except OSError:
 for n in namen:
     if not n.endswith(".json"):
         continue
+    d = register_lesen(os.path.join(ordner, n))
+    if d is None:
+        continue
     try:
-        d = json.load(open(os.path.join(ordner, n)))
         pid = int(d.get("pid"))
     except Exception:
         continue
@@ -523,10 +545,30 @@ if [[ -z "$resume_id" && "$hid" = claude ]]; then
   r_pid="$(pane_prozess_pid "$pane")"
   r_dead="$(tmux display -p -t "$pane" '#{pane_dead}' 2>/dev/null || true)"
   if [[ "$r_dead" = 1 && "$r_pid" =~ ^[0-9]+$ ]]; then
-    r_out="$(/usr/bin/python3 - "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions" "$r_pid" "$pane" "$cmd" \
+    r_out="$(/usr/bin/python3 - "${BASH_SOURCE[0]}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions" "$r_pid" "$pane" "$cmd" \
       "$(tmux display -p -t "$pane" '#{pane_start_path}' 2>/dev/null || true)" \
       "$(tmux display -p -t "$pane" '#{pane_current_path}' 2>/dev/null || true)" <<'PYR'
 import json, os, re, shlex, subprocess, sys
+werkzeug = sys.argv.pop(1)   # der eigene Pfad: wb_register.py liegt daneben (realpath)
+# REGISTER MIT REST (14.12.2026): gelesen wird ueber shell/wb_register.py neben wb-revive (erster JSON-Wert
+# gilt, ein Rest wird auf stderr gewarnt, nie Inhalte). Fehlt das Modul: ein Grund statt einer Kennung, nichts wird fortgesetzt; kein Rueckfall auf json.load.
+_register = []
+def register_lesen(pfad):
+    if not _register:
+        m = os.path.join(os.path.dirname(os.path.realpath(werkzeug)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen
+        except Exception as e:
+            sys.stderr.write("wb-revive: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul liest "
+                             "wb-revive das Sitzungsregister nicht.\n" % (m, type(e).__name__))
+            print("why\tStartfehler: %s fehlt neben wb-revive, Register nicht lesbar" % m)
+            sys.exit(0)
+        _register.append(mod)
+    return _register[0].lesen(pfad, "wb-revive")
 ordner, pid, pane, cmd = sys.argv[1:5]
 def lebt(pid, proc_start):
     # Lebt GENAU der Prozess, den die Registerdatei meint? Ein Zombie zaehlt als tot
@@ -570,9 +612,8 @@ if not os.path.isfile(datei):
 def grund(t):
     print("why\t" + t)
     sys.exit(0)
-try:
-    d = json.load(open(datei))
-except Exception:
+d = register_lesen(datei)
+if d is None:
     grund("Registerdatei der alten Pane-PID %s unlesbar" % pid)
 if str(d.get("pid")) != pid:
     grund("Registerdatei der alten Pane-PID %s nennt eine andere PID" % pid)
@@ -706,9 +747,29 @@ if [[ -z "$resume_id" && "$hid" = claude ]]; then
     t_worker="$(tmux show-options -pqv -t "$pane" @wb_worker 2>/dev/null || true)"
     t_buch=""
     [[ "$t_worker" =~ ^[A-Za-z0-9._-]{1,128}$ ]] && t_buch="$HOME/.pi-workers/results/$t_worker/auftraege.tsv"
-    t_out="$(/usr/bin/python3 - "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$t_path" "$cmd" "$t_started" "$t_dead" \
+    t_out="$(/usr/bin/python3 - "${BASH_SOURCE[0]}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects" "$t_path" "$cmd" "$t_started" "$t_dead" \
       "$pane" "$t_pid" "$t_buch" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/sessions" <<'PYT'
 import glob, json, os, re, shlex, sys
+werkzeug = sys.argv.pop(1)   # der eigene Pfad: wb_register.py liegt daneben (realpath)
+# REGISTER MIT REST (14.12.2026): gelesen wird ueber shell/wb_register.py neben wb-revive (erster JSON-Wert
+# gilt, ein Rest wird auf stderr gewarnt, nie Inhalte). Fehlt das Modul: ein Grund statt einer Kennung, nichts wird fortgesetzt; kein Rueckfall auf json.load.
+_register = []
+def register_lesen(pfad):
+    if not _register:
+        m = os.path.join(os.path.dirname(os.path.realpath(werkzeug)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen
+        except Exception as e:
+            sys.stderr.write("wb-revive: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul liest "
+                             "wb-revive das Sitzungsregister nicht.\n" % (m, type(e).__name__))
+            print("why\tStartfehler: %s fehlt neben wb-revive, Register nicht lesbar" % m)
+            sys.exit(0)
+        _register.append(mod)
+    return _register[0].lesen(pfad, "wb-revive")
 wurzel, pfad, cmd, start, tod = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
 pane, pane_pid, buch, sessdir = sys.argv[6], sys.argv[7], sys.argv[8], sys.argv[9]
 try:
@@ -733,12 +794,10 @@ except OSError:
 # Kennungen aus Registerdateien anderer PIDs (lebend oder tot) sind fremd.
 fremd = {}
 for f in glob.glob(os.path.join(sessdir, "*.json")):
-    try:
-        with open(f, encoding="utf-8") as h:
-            d = json.load(h)
-    except (OSError, ValueError):
+    d = register_lesen(f)
+    if d is None:
         continue
-    sid = d.get("sessionId") if isinstance(d, dict) else None
+    sid = d.get("sessionId")
     if isinstance(sid, str) and str(d.get("pid", "")) != pane_pid:
         fremd[sid] = str(d.get("pid", ""))
 ordner = os.path.join(wurzel, re.sub(r"[^A-Za-z0-9-]", "-", os.path.realpath(os.path.expanduser(pfad))))

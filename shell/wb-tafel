@@ -3166,6 +3166,20 @@ def prozesstabelle():
     return tab
 
 
+def reaper_pids(tab):
+    """PIDs, an die ein verwaister Prozess dieses Benutzers geht, ausser PID 1: unter Linux der Subreaper der
+    Benutzersitzung (`systemd --user`, Elternprozess 1, gleiche UID; auf peer PID 1100). Dort hat eine Waise nie
+    PPID 1, und ohne diese Menge hielte die Tafel `systemd --user` fuer die Wurzel jedes abgeloesten Laufs, hielte
+    ihn fuer einen Systemprozess und uebersaehe den ganzen Lauf (peer 14.12.2026: test-wb-tafel-zugehoerig unter einem
+    systemd-Dienst, Stoerung durch C/V nie gemeldet). Am Mac gibt es nur launchd (PID 1): leere Menge. `tab` ist
+    {pid: (ppid, uid, befehl)}."""
+    if sys.platform == "darwin":
+        return set()
+    uid = os.getuid()
+    return {q for q, (pp, u, b) in tab.items()
+            if pp == 1 and u == uid and os.path.basename((b or "").split(" ")[0]) == "systemd"}
+
+
 def ahnenkette(tab, pid):
     kette, q = [], tab.get(pid, (0, ""))[0]
     while q > 1 and len(kette) < 64 and q not in kette:
@@ -4891,23 +4905,90 @@ def arbeitsordner(pid):
 def _unit_aus_cgroup(text):
     """Die systemd-Unit eines Prozesses aus dem Inhalt von /proc/<pid>/cgroup, sonst ''. Die letzte
     Pfadstufe, die auf .service oder .scope endet; Anmeldesitzungen (session-N.scope), der
-    Benutzerdienst user@<uid>.service und init.scope sind keine Herkunft eines abgeloesten Laufs."""
+    Benutzerdienst user@<uid>.service und init.scope sind keine Herkunft eines abgeloesten Laufs.
+
+    tmux-spawn-<uuid>.scope ist auch keine: tmux legt unter Linux jeden Pane in einen eigenen Scope (gemessen auf peer,
+    14.12.2026), und ein mit setsid abgeloester Prozess bleibt darin. Als Unit genannt, hiess der Pane "Fremdlast des
+    Benutzers, kein Pane", und alle abgeloesten Laeufe eines Panes teilten einen Schluessel: gemeldet wurde nur der
+    erste (test-wb-tafel-deckung.sh D4). Ohne Unit gilt der Weg wie unter macOS, ein Schluessel je Lauf."""
     for zeile in text.splitlines():
         pfad = zeile.split(":", 2)[-1]
         for stufe in reversed([x for x in pfad.split("/") if x]):
             if not stufe.endswith((".service", ".scope")):
                 continue
-            if re.match(r"(session-[^/]*\.scope|user@\d+\.service|init\.scope)$", stufe):
+            if re.match(r"(session-[^/]*\.scope|user@\d+\.service|init\.scope|tmux-spawn-[0-9A-Fa-f-]+\.scope)$", stufe):
                 return ""
             return stufe
     return ""
 
 
+# Linux-Gegenstueck zu ".app/Contents/" am Mac (Befund P1, Entscheid des Orchestrators 14.12.2026, Weg b): Apps, die der
+# Desktop in ein eigenes Scope startet (app-<name>-<n>.scope), und Dienste des Benutzers. Die Agenten-App der Werkbank
+# legt ihre Prozesse in app-agent-workbench-<n>.scope; die gelten nie als App.
+APP_SCOPE_RE = re.compile(r"app-.+\.scope$")
+AGENT_SCOPE_RE = re.compile(r"app-agent-workbench-.*\.scope$")
+
+
+def _kein_dienst_naht():
+    """Testnaht WB_TAFEL_KEIN_DIENST (nur mit WB_TESTUMGEBUNG=1), siehe launchd_herkunft."""
+    return os.environ.get("WB_TESTUMGEBUNG") == "1" and os.environ.get("WB_TAFEL_KEIN_DIENST") == "1"
+
+
+def _cgroup_text(pid):
+    """Inhalt von /proc/<pid>/cgroup, sonst None (kein Linux, Prozess weg, nicht lesbar)."""
+    try:
+        with open("/proc/%d/cgroup" % int(pid), encoding="utf-8", errors="replace") as f:
+            return f.read()
+    except (OSError, ValueError):
+        return None
+
+
+def _unit_von(pid):
+    text = _cgroup_text(pid)
+    return _unit_aus_cgroup(text) if text else ""
+
+
+def linux_app_unit(wurzel, mitglieder, seit):
+    """Die Unit, die einen abgeloesten Lauf unter Linux als App oder Dienst des Benutzers ausweist, sonst ''.
+    Gegenstueck zu ".app/Contents/" in ist_systemprozess, das nur am Mac greift (Befund P1, 14.12.2026: seit reaper_pids
+    meldete die Tafel ollama.service, Sunshine, Hyprland und den a machine-bound project unter `systemd --user` als Fremdlast).
+
+    App: die Unit der Wurzel ist ein app-*.scope, das nicht die Werkbank angelegt hat. Dienst: die Unit ist eine
+    .service-Unit und die Wurzel startete vor <seit> (Beginn des Eintrags). Die Wurzel ist der Prozess des Dienstes; ein
+    Prozess, der erst nach dem Eintrag startet, bleibt Stoerung, auch in einem aelteren Dienst (die sichere Richtung).
+    Nie App: app-agent-workbench-*.scope, weder fuer die Wurzel noch fuer ein Mitglied des Laufs. Am Mac und mit der
+    Testnaht WB_TAFEL_KEIN_DIENST immer ''."""
+    if not sys.platform.startswith("linux") or _kein_dienst_naht():
+        return ""
+    unit = _unit_von(wurzel)
+    if not unit or AGENT_SCOPE_RE.match(unit):
+        return ""
+    if APP_SCOPE_RE.match(unit):
+        pass
+    elif unit.endswith(".service"):
+        start = _startzeit(wurzel)
+        if start is None or start >= seit:
+            return ""
+    else:
+        return ""
+    if any(AGENT_SCOPE_RE.match(_unit_von(q)) for q in list(mitglieder)[:64] if q != wurzel):
+        return ""
+    return unit
+
+
 def launchd_herkunft(pids):
     """(Text, Kennung) des Dienstes, dem einer dieser Prozesse gehoert, sonst ('', ''). macOS: der Job
     aus `launchctl list` des Benutzers, dessen PID passt (`procinfo` braucht root). Linux: die
-    systemd-Unit aus /proc/<pid>/cgroup. Nur lesen; ein Dienst des Benutzers bleibt eine Fremdlast."""
+    systemd-Unit aus /proc/<pid>/cgroup. Nur lesen; ein Dienst des Benutzers bleibt eine Fremdlast.
+    Im Scope der Agenten-App (app-agent-workbench-*) traegt die Kennung zusaetzlich die PID des ersten Prozesses: dort
+    laufen viele unabhaengige Prozesse, und je Kennung kommt nur eine Meldung an (Befund P1)."""
     pids = [int(x) for x in pids if int(x) > 1]
+    if _kein_dienst_naht():
+        # Testnaht (task, 14.12.2026): laeuft eine Tafel-Suite selbst unter einer systemd-Unit (Wochenlauf:
+        # wb-testsuite.service), tragen ALLE ihre Attrappen denselben Schluessel "systemd:<unit>", und die Tafel meldet
+        # je Verursacher nur einmal -- Stoerungen durch C, V und A2 kaemen nicht einzeln an. Mit der Naht gilt
+        # wie am Mac: kein Dienst, Schluessel ist die PID.
+        return "", ""
     if platform.system() == "Darwin":
         try:
             aus = subprocess.run(["launchctl", "list"], capture_output=True, text=True, timeout=5).stdout
@@ -4923,11 +5004,9 @@ def launchd_herkunft(pids):
                 return "launchd-Dienst %s" % jobs[q], "launchd:%s" % jobs[q]
         return "", ""
     for q in pids:
-        try:
-            with open("/proc/%d/cgroup" % q, encoding="utf-8", errors="replace") as f:
-                unit = _unit_aus_cgroup(f.read())
-        except OSError:
-            continue
+        unit = _unit_von(q)
+        if unit and AGENT_SCOPE_RE.match(unit):
+            return "systemd-Unit %s" % unit, "systemd:%s:%d" % (unit, pids[0])
         if unit:
             return "systemd-Unit %s" % unit, "systemd:%s" % unit
     return "", ""
@@ -4954,8 +5033,32 @@ def _linie(h):
     return linie
 
 
+def _startzeit_linux(pid):
+    """Linux: Startzeitpunkt (Epoche) aus /proc/<pid>/stat, auf etwa 10 ms genau, sonst None.
+
+    `ps -o lstart=` rechnet unter Linux mit btime aus /proc/stat (ganze Sekunden, beim Boot festgelegt) und schneidet
+    auf die Sekunde ab. Gemessen auf peer am 14.12.2026: Uhrzeit minus (btime + uptime) = 0,896 s. Ein Prozess erschien
+    dadurch bis fast 2 s frueher, als er startete. Die Pruefungen "startete nach Beginn des Eintrags" (Toleranz 1 s)
+    verwarfen so einen Prozess, der den Eintrag belegbar traegt (test-wb-tafel-deckung.sh D4, D7, D3). Hier zaehlt der
+    Abstand zum JETZT in derselben Uhr: Laufzeit seit dem Boot minus Startticks, abgezogen von der Uhrzeit."""
+    try:
+        with open("/proc/%d/stat" % int(pid), encoding="utf-8", errors="replace") as f:
+            stat = f.read()
+        with open("/proc/uptime", encoding="utf-8") as f:
+            seit_boot = float(f.read().split()[0])
+        ticks = int(stat.rsplit(")", 1)[1].split()[19])     # Feld 22 (starttime); nach ")" beginnt Feld 3
+        return time.time() - (seit_boot - ticks / os.sysconf("SC_CLK_TCK"))
+    except (OSError, ValueError, IndexError):
+        return None
+
+
 def _startzeit(pid):
-    """Startzeitpunkt (Epoche) aus `ps -o lstart=` unter LC_ALL=C, sonst None."""
+    """Startzeitpunkt (Epoche): unter Linux aus /proc (_startzeit_linux), sonst aus `ps -o lstart=` unter LC_ALL=C;
+    sonst None."""
+    if sys.platform.startswith("linux"):
+        genau = _startzeit_linux(pid)
+        if genau is not None:
+            return genau
     s = " ".join(bausteine().prozess_lstart(pid).split())
     try:
         return time.mktime(time.strptime(s, "%a %b %d %H:%M:%S %Y"))
@@ -5188,6 +5291,7 @@ class Abtaster:
         self.startzeiten = {}   # abgeloeste Wurzel -> Startzeit (Epoche), einmal gemessen
         self.kennung_ok = set()  # Wurzeln, die eine gueltige Kennung tragen (Umgebung aendert sich nicht)
         self.zug_start = {}     # Wurzel -> Startzeit (Epoche) fuer die zugehoerigen Muster, einmal gemessen
+        self.app_unit = {}      # abgeloeste Wurzel -> linux_app_unit (Unit und Startzeit aendern sich nicht)
 
     def abtasten(self, e, z, t, tab=None):
         p = self.p
@@ -5196,7 +5300,8 @@ class Abtaster:
         if not tab:
             return []
         uid = os.getuid()
-        halt = (pane_prozesse() | {0, 1})
+        reaper = reaper_pids(tab)
+        halt = (pane_prozesse() | {0, 1} | reaper)
         namen = harness_namen() | {"tmux"}
         for q, (_pp, _u, b) in tab.items():
             if any(os.path.basename(x) in namen for x in b.split()[:2]):
@@ -5236,7 +5341,7 @@ class Abtaster:
         funde = []
         for wurzel, mitglieder in laeufe.items():
             kette = ahnenkette(tab, wurzel)
-            abgeloest = tab.get(wurzel, (0,))[0] in (0, 1)
+            abgeloest = tab.get(wurzel, (0,))[0] in (0, 1) or tab.get(wurzel, (0,))[0] in reaper
             befehl = tab.get(wurzel, (0, 0, ""))[2]
             if abgeloest and ist_systemprozess(befehl):
                 continue
@@ -5270,6 +5375,12 @@ class Abtaster:
             while len(reihe) > 2 and reihe[1][0] <= t - dauer:
                 reihe.pop(0)
             urteil = self.urteil(wurzel, reihe, t, dauer)
+            # Erst fuer einen Lauf, der sonst gemeldet wuerde. Ein "nein" bleibt (Unit und Startzeit aendern sich nicht); ein
+            # "ja" wird neu geprueft, denn ein spaeteres Mitglied im Scope der Agenten-App hebt es auf.
+            if urteil and abgeloest and self.app_unit.get(wurzel, True):
+                self.app_unit[wurzel] = linux_app_unit(wurzel, mitglieder, float(e.get("seit") or t))
+                if self.app_unit[wurzel]:
+                    urteil = None   # App oder Dienst des Benutzers unter Linux, wie .app/Contents/ am Mac (Befund P1)
             # Erst fuer einen Lauf, der sonst gemeldet wuerde: die Umgebung zu lesen kostet je Mitglied ein ps.
             if urteil and (wurzel in self.kennung_ok or self.kennung_deckt(
                     list(dict.fromkeys([wurzel, mitglieder[groesster]] + mitglieder)), z, tab, kette)):
@@ -5285,6 +5396,8 @@ class Abtaster:
             self.startzeiten.pop(weg, None)
         for weg in set(self.zug_start) - set(laeufe):
             self.zug_start.pop(weg, None)
+        for weg in set(self.app_unit) - set(laeufe):
+            self.app_unit.pop(weg, None)
         self.kennung_ok &= set(laeufe)
         for weg in set(self.verlauf) - aktiv:
             self.verlauf.pop(weg, None)
@@ -5774,7 +5887,7 @@ class Wache:
     def _halt(self, tab, t):
         if t - self.halt[0] > 30 or not self.halt[1]:
             self.halt = (t, pane_prozesse() | {0, 1})
-        halt = set(self.halt[1])
+        halt = set(self.halt[1]) | reaper_pids(tab)
         for q, (_pp, _u, b) in tab.items():
             if any(os.path.basename(x) in self.harness for x in b.split()[:2]):
                 halt.add(q)
@@ -5879,6 +5992,7 @@ class Wache:
         h = e.get("halter") or {}
         seit = float(e.get("seit") or t) - 1
         halt = self._halt(tab, t)
+        reaper = reaper_pids(tab)
         if t - self.linie[0] > 60 or not self.linie[1]:
             self.linie = (t, _linie(h), _panes_von(h))
         if e.get("lauf"):
@@ -5912,7 +6026,7 @@ class Wache:
         eigene = {}
         for wurzel, mitglieder in gruppen.items():
             pp, _u, befehl = tab.get(wurzel, (0, 0, ""))
-            abgeloest = pp in (0, 1)
+            abgeloest = pp in (0, 1) or pp in reaper
             if abgeloest and ist_systemprozess(befehl):
                 continue
             programm = ausgefuehrtes_programm(befehl) or befehl

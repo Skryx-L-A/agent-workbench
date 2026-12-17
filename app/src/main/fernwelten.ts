@@ -55,6 +55,9 @@ export interface FernOptionen {
   steuerOrdner: string;
   /** Der Name dieser Maschine in `agents.maschinen` (wie wb-traeger: peer oder mac). */
   eigene: string;
+  /** Das Betriebssystem dieser Maschine wie `process.platform`. AWB_WELTEN_PLATTFORM stellt es nur fuer Tests nach (ein Linux-Rechner spielt den Mac)
+   *  und wirkt nur unter WB_TESTUMGEBUNG=1; im echten Betrieb gilt immer process.platform (Entscheid des Orchestrators, 14.12.2026). */
+  plattform: string;
 }
 
 export function fernOptionenAusUmgebung(env: NodeJS.ProcessEnv, zustandOrdner: string): FernOptionen {
@@ -71,6 +74,7 @@ export function fernOptionenAusUmgebung(env: NodeJS.ProcessEnv, zustandOrdner: s
     taktMs: Number(env.AWB_WELTEN_FERN_TAKT_MS ?? 5000),
     steuerOrdner: env.AWB_WELTEN_SSH_STEUERUNG ?? `/tmp/awb-ssh-${uid}`,
     eigene: env.AWB_WELTEN_MASCHINE ?? eigeneMaschine(),
+    plattform: (env.WB_TESTUMGEBUNG === '1' ? env.AWB_WELTEN_PLATTFORM : undefined) ?? process.platform,
   };
 }
 

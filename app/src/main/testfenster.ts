@@ -37,7 +37,7 @@
 // ohne Electron gegen Attrappen.
 import type { App, BrowserWindow } from 'electron';
 import { execFileSync } from 'node:child_process';
-import { closeSync, constants as fsKonstanten, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, constants as fsKonstanten, fstatSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { join } from 'node:path';
 
@@ -76,15 +76,193 @@ export function testmaschineMarkiert(heim: string = userInfo().homedir, eigentue
   }
 }
 
+/** Programmname wie `ps -o comm=` in mensch_prozess_name: ohne Pfad, bis zum ersten Leerzeichen. */
+function prozessName(pid: number): string {
+  const c = readFileSync(`/proc/${pid}/comm`, 'utf8').split('\n')[0];
+  return c.slice(c.lastIndexOf('/') + 1).split(' ')[0];
+}
+
+/** Ob an `pfad` nichts liegt, auch kein haengender Verweis. Nur "fehlt" (ENOENT) zaehlt; jeder andere Fehler wirft. */
+function nichtsDa(pfad: string): boolean {
+  try {
+    lstatSync(pfad);
+    return false;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return true;
+    throw e;
+  }
+}
+
+/** Ordner, kein Verweis, Besitzer ist der effektive Nutzer (`[ -d ] && [ ! -L ] && [ -O ]`). */
+function eigenerOrdner(pfad: string): boolean {
+  const s = lstatSync(pfad);
+  return s.isDirectory() && s.uid === process.geteuid?.();
+}
+
+/**
+ * Laufzeitordner (14.12.2026, Entscheid des Orchestrators, K1; wie die Shell): `<d>/laufzeit` ist ein eigener Ordner,
+ * kein Verweis. `lz` ist genau dieser Ordner oder ein eigener Unterordner genau eine Ebene darin (kein ".", kein "..",
+ * kein "/" im Namen): Ordner, kein Verweis, eigener Besitz, keine Rechte fuer Gruppe und Welt. Jeder Lesefehler wirft.
+ */
+function laufzeitGilt(lz: string | undefined, d: string): boolean {
+  const basis = `${d}/laufzeit`;
+  if (!eigenerOrdner(basis)) return false;
+  if (lz === basis) return true;
+  if (lz === undefined || !lz.startsWith(`${basis}/`)) return false;
+  const name = lz.slice(basis.length + 1);
+  if (name === '' || name === '.' || name === '..' || name.includes('/')) return false;
+  const s = lstatSync(lz);
+  return s.isDirectory() && s.uid === process.geteuid?.() && (s.mode & 0o077) === 0;
+}
+
+/** Leerraum am Rand wie in eigene_testanzeige_gilt: nur die ASCII-Zeichen von [:space:]. */
+const LEERRAUM_RAND = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
+
+/**
+ * Ob /tmp/.X<n>-lock die PID `wp` traegt (wie die Shell): regulaere Datei, kein Verweis (lstat, dann O_NOFOLLOW),
+ * eigener Besitz; kein NUL; ohne Leerraum am Rand nur Ziffern, hoechstens 10, dezimal gelesen (fuehrende Nullen
+ * erlaubt, nie oktal). Jeder Lesefehler wirft.
+ */
+function lockTraegt(n: string, wp: string): boolean {
+  const pfad = `/tmp/.X${n}-lock`;
+  if (!lstatSync(pfad).isFile()) return false;
+  const fd = openSync(pfad, fsKonstanten.O_RDONLY | fsKonstanten.O_NOFOLLOW | fsKonstanten.O_NONBLOCK);
+  try {
+    const s = fstatSync(fd);
+    if (!s.isFile() || s.uid !== process.geteuid?.()) return false;
+    const inhalt = readFileSync(fd, 'latin1');
+    if (inhalt.includes('\0')) return false;
+    const v = inhalt.replace(LEERRAUM_RAND, '');
+    return /^[0-9]{1,10}$/.test(v) && String(parseInt(v, 10)) === wp;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Jedes Xwayland-Kind von `wp` (PPID aus /proc/<pid>/stat, Name aus /proc/<pid>/comm) muss als argv[1] genau `x`
+ * tragen. Ein Prozess, der beim Durchsehen verschwindet, zaehlt nicht (wie pgrep -P und ps in der Shell). Die
+ * Kommandozeile eines Xwayland-Kinds muss lesbar sein; sonst wirft sie, und das Tor gilt.
+ */
+function xwaylandKinderPassen(wp: string, x: string): boolean {
+  for (const e of readdirSync('/proc')) {
+    if (!/^[0-9]+$/.test(e)) continue;
+    let name: string;
+    try {
+      const stat = readFileSync(`/proc/${e}/stat`, 'latin1');
+      if (stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1] !== wp) continue;
+      name = prozessName(Number(e));
+    } catch {
+      continue;
+    }
+    if (name !== 'Xwayland') continue;
+    // NUL-getrennt, jedes Argument mit NUL am Ende: argv[1] gibt es erst ab drei Teilen.
+    const argv = readFileSync(`/proc/${e}/cmdline`, 'latin1').split('\0');
+    if (argv.length < 3 || argv[1] !== x) return false;
+  }
+  return true;
+}
+
+/**
+ * DIE EIGENE TESTANZEIGE (14.12.2026, Entscheid des Orchestrators, Vorschlag A): die Zwillingsregel zu
+ * eigene_testanzeige_gilt in shell/tests/lib-mensch-leerlauf.sh. Unter Linux startet run-all.sh eine eigene headless
+ * Anzeige (weston mit Xwayland), einen eigenen Session-Bus und einen eigenen Laufzeitordner, ohne Ton, und gibt der
+ * Fenster-Suite die Marke WB_EIGENE_TESTANZEIGE ("<wayland>|<display>|<bus>|<weston-pid>|<bus-pid>"). Ein Fenster dort
+ * erscheint nie im Fokus des Menschen. Nur wenn alles passt, gilt das Tor nicht: genau 5 Felder; WAYLAND_DISPLAY,
+ * DISPLAY und DBUS_SESSION_BUS_ADDRESS gleich der Marke; Ordner genau /var/tmp/wb-testanzeige.XXXXXX (Ordner, kein
+ * Verweis, eigener Besitz); Bus unix:path=<ordner>/bus; DISPLAY :N, nicht :0; beide Sockets da; weston und dbus-daemon
+ * leben unter diesen PIDs; Ton (PULSE_SERVER, PIPEWIRE_REMOTE) und ydotool an leeren Orten im Ordner; keine
+ * Hyprland-Steuerung; XDG_RUNTIME_DIR = <ordner>/laufzeit oder ein eigener 0700-Unterordner genau eine Ebene darin
+ * (laufzeitGilt, K1 vom 14.12.2026). Seit dem zweiten Entscheid vom 14.12.2026 dazu: beide Sockets
+ * am Pfad selbst, kein Verweis; DISPLAY :N gehoert dieser weston (/tmp/.X<N>-lock ist eine eigene Datei, kein Verweis,
+ * und traegt dezimal ihre PID; /tmp/.X11-unix/X<N> ist ein Socket am Pfad selbst; ein Xwayland-Kind der weston traegt
+ * argv[1] = DISPLAY). Fail closed: jeder Lesefehler (/proc, stat, Socket) heisst
+ * "Tor gilt". Ein angehaengtes "|" oder eine zweite Zeile in der Marke und ein Verweis am Ton-Ort heissen "Tor gilt"
+ * (seit 197d9402a auch in der Shell).
+ * Die Faelle stehen EINMAL in shell/tests/daten/eigene-testanzeige-faelle.tsv; test-mensch-tor-eigene-anzeige.sh prueft
+ * mit ihnen die Shell, test-app-testfenster.sh diese Funktion. Ein neuer Fall kommt nur dort hinein.
+ */
+export function eigeneTestanzeigeGilt(env: NodeJS.ProcessEnv, plattform: string): boolean {
+  if (plattform !== 'linux') return false;
+  try {
+    const m = env.WB_EIGENE_TESTANZEIGE ?? '';
+    const felder = m.split('|');
+    if (!m || m.includes('\n') || felder.length !== 5) return false;
+    const [w, x, b, wp, bp] = felder;
+    if (w !== (env.WAYLAND_DISPLAY ?? '') || x !== (env.DISPLAY ?? '') || b !== (env.DBUS_SESSION_BUS_ADDRESS ?? '')) return false;
+    // Wie das Muster der Shell: /var/tmp/wb-testanzeige.*/wbtest-anzeige-* (ein * deckt auch "/"), dann keine tiefere Ebene.
+    if (!/^\/var\/tmp\/wb-testanzeige\..*\/wbtest-anzeige-/s.test(w)) return false;
+    const d = w.slice(0, w.lastIndexOf('/'));
+    if (d.split('/').length > 4) return false;
+    if (b !== `unix:path=${d}/bus`) return false;
+    if (x === ':0' || x.startsWith(':0.') || !/^:[0-9]/.test(x)) return false;
+    // PIDs ohne fuehrende Null wie die Shell (task T1, 14.12.2026): ps liest "0555545" oktal, Number() dezimal.
+    if (!/^[1-9][0-9]*$/.test(wp) || !/^[1-9][0-9]*$/.test(bp)) return false;
+    // Sockets am Pfad selbst, kein Verweis auf einen fremden (14.12.2026, Entscheid des Orchestrators; Shell -S und ! -L).
+    if (!eigenerOrdner(d) || !lstatSync(w).isSocket() || !lstatSync(`${d}/bus`).isSocket()) return false;
+    // DISPLAY gehoert der weston der Marke (14.12.2026, Entscheid des Hauptagenten, gemessen auf peer): weston schreibt
+    // seine PID in /tmp/.X<N>-lock und haelt /tmp/.X11-unix/X<N> selbst. N ist DISPLAY ohne ":" und ohne ".<screen>".
+    const n = x.slice(1).split('.')[0];
+    // N ohne fuehrende Null (task T3): Xlib liest ":0600" als Anzeige 600, die Regel pruefte /tmp/.X0600-lock.
+    if (!/^[1-9][0-9]*$/.test(n) || !lockTraegt(n, wp) || !lstatSync(`/tmp/.X11-unix/X${n}`).isSocket()) return false;
+    if (env.PULSE_SERVER !== `unix:${d}/kein-ton` || env.PIPEWIRE_REMOTE !== `${d}/kein-ton` || !nichtsDa(`${d}/kein-ton`)) return false;
+    if (env.HYPRLAND_INSTANCE_SIGNATURE !== undefined) return false;
+    // WAYLAND_SOCKET (task T5): libwayland nimmt einen geerbten Socket vor WAYLAND_DISPLAY; gesetzt, auch leer: Tor.
+    if (env.WAYLAND_SOCKET !== undefined) return false;
+    if (env.YDOTOOL_SOCKET !== `${d}/kein-ydotool` || !nichtsDa(`${d}/kein-ydotool`)) return false;
+    if (!laufzeitGilt(env.XDG_RUNTIME_DIR, d)) return false;
+    process.kill(Number(wp), 0);
+    process.kill(Number(bp), 0);
+    if (prozessName(Number(wp)) !== 'weston' || prozessName(Number(bp)) !== 'dbus-daemon') return false;
+    // Xwayland startet erst beim ersten X-Client. Laeuft schon ein Xwayland-Kind der weston, muss es genau diese
+    // Anzeige bedienen; fehlt es, hat das Lock entschieden.
+    return xwaylandKinderPassen(wp, x);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * DIE PLATTFORMREGEL (26.10.2026, Entscheidung Hauptagent), dieselbe wie mensch_tor_noetig in
  * shell/tests/lib-mensch-leerlauf.sh: auf einer Testmaschine (`testmaschine`, root-eigene Testmarke) nie,
  * dort sitzt niemand; sonst auf macOS immer, auf Linux nur mit grafischer Sitzung (DISPLAY oder
  * WAYLAND_DISPLAY). Ohne sie (ssh) hat niemand eine Sicht. Die Zaehmung der Fenster gilt unabhaengig davon.
+ *
+ * EIGENE TESTANZEIGE (14.12.2026, Entscheid des Orchestrators, Vorschlag A): unter Linux gilt das Tor auch dann
+ * nicht, wenn eigeneTestanzeigeGilt zutrifft -- die Zwillingsregel zu eigene_testanzeige_gilt in
+ * shell/tests/lib-mensch-leerlauf.sh, Faelle in shell/tests/daten/eigene-testanzeige-faelle.tsv. Die Wirkung bleibt
+ * auf Linux unter WB_TESTUMGEBUNG=1 beschraenkt: torNoetig fragt nur testfensterZaehmen, und nur in der Testumgebung.
+ * Eine feste Suitenliste, die unter Linux trotz passender Marke am Tor hielt, gibt es nicht mehr (Entscheid des
+ * Orchestrators, 14.12.2026); Shell und Kern urteilen allein nach der Marke.
  */
-export function torNoetig(env: NodeJS.ProcessEnv, plattform: string, testmaschine: boolean = testmaschineMarkiert()): boolean {
+export function torNoetig(
+  env: NodeJS.ProcessEnv, plattform: string, testmaschine: boolean = testmaschineMarkiert(), argv: string[] = process.argv,
+): boolean {
   if (testmaschine) return false;
-  return plattform === 'darwin' || !!env.DISPLAY || !!env.WAYLAND_DISPLAY;
+  if (plattform === 'darwin') return true;
+  // `--display=<x>` waehlt in Chromium die X-Anzeige vor $DISPLAY (task T4, 14.12.2026); die Regel prueft nur die
+  // Umgebung, also gilt mit diesem Schalter das Tor. Chromium nimmt unter POSIX "--" und "-" als Vorsatz.
+  if (argv.some((a) => /^--?display(=|$)/.test(a))) return true;
+  if (!anzeigeMoeglich(env)) return false;
+  return !eigeneTestanzeigeGilt(env, plattform);
+}
+
+/**
+ * Ob ein Programm hier eine Anzeige erreichen kann (Zwilling: mensch_anzeige_moeglich in shell/tests/lib-mensch-leerlauf.sh,
+ * task T8, 14.12.2026): DISPLAY oder WAYLAND_DISPLAY nicht leer, WAYLAND_SOCKET gesetzt, oder an
+ * $XDG_RUNTIME_DIR/wayland-0 liegt etwas (libwayland verbindet ohne WAYLAND_DISPLAY dorthin). Nur "fehlt" (ENOENT,
+ * ENOTDIR) heisst nichts; jeder andere Lesefehler (etwa ein nicht durchsuchbarer Ordner) zaehlt als da.
+ */
+function anzeigeMoeglich(env: NodeJS.ProcessEnv): boolean {
+  if (env.DISPLAY || env.WAYLAND_DISPLAY || env.WAYLAND_SOCKET !== undefined) return true;
+  if (!env.XDG_RUNTIME_DIR) return false;
+  try {
+    lstatSync(`${env.XDG_RUNTIME_DIR}/wayland-0`);
+    return true;
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    return code !== 'ENOENT' && code !== 'ENOTDIR';
+  }
 }
 
 /**
@@ -125,8 +303,13 @@ export type Leerlauf = () => number | null;
 export const TOR_MIN_S = 600;
 export const EINGABE_S = 3;
 
-/** Die Messung: Attrappe aus der Umgebung, sonst die echte (powerMonitor, von main.ts gereicht). */
-export function leerlaufMessung(env: NodeJS.ProcessEnv, echt: Leerlauf): Leerlauf {
+/**
+ * Die Messung: Attrappe aus der Umgebung, sonst die echte (powerMonitor, von main.ts gereicht). Unter Linux mit gesetztem
+ * WAYLAND_DISPLAY gibt es keine belegte Messung (task T2, Entscheid des Orchestrators 14.12.2026: fail closed):
+ * powerMonitor misst unter der X11-Plattform an Xwayland, das Eingaben an Wayland-Fenster nie sieht; dann null, wie
+ * hid_leerlauf_s in der Shell.
+ */
+export function leerlaufMessung(env: NodeJS.ProcessEnv, echt: Leerlauf, plattform: string = process.platform): Leerlauf {
   return () => {
     let roh: string | undefined;
     if (env.WB_HID_LEERLAUF_DATEI) {
@@ -134,6 +317,7 @@ export function leerlaufMessung(env: NodeJS.ProcessEnv, echt: Leerlauf): Leerlau
     } else if (env.WB_HID_LEERLAUF_S !== undefined) {
       roh = env.WB_HID_LEERLAUF_S;
     } else {
+      if (plattform === 'linux' && env.WAYLAND_DISPLAY) return null;
       try { return echt(); } catch { return null; }
     }
     return /^\d+$/.test(roh) ? Number(roh) : null;
@@ -222,7 +406,7 @@ export function testfensterZaehmen(
   }
   (app as unknown as Record<string, unknown>).focus = () => undefined;
   const tor = !torNoetig(env, plattform, testmaschine()) ? undefined : torBauen(
-    leerlaufMessung(env, echtLeerlauf),
+    leerlaufMessung(env, echtLeerlauf, plattform),
     (code) => { wartetAnSuite(env, process.ppid); app.exit(code); },
     (zeile) => { process.stderr.write(`${zeile}\n`); process.stdout.write(`${zeile}\n`); },
     (f) => { setInterval(f, 1000).unref?.(); },

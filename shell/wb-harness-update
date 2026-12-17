@@ -280,11 +280,29 @@ class VersionProbe:
     error: str | None = None
 
 
-def user_home() -> Path:
+def account_home() -> Path:
+    """Home directory from the user database, never from $HOME or a test seam."""
     try:
         return Path(pwd.getpwuid(os.getuid()).pw_dir)
     except (KeyError, OSError, AttributeError):
         return Path.home()
+
+
+# Test seam: only with WB_TESTUMGEBUNG=1 does WB_HARNESS_UPDATE_HEIM replace the account home for
+# program lookup, state and machine config.  Without it a suite would run the real programs from the
+# real home (mise shims on peer, befund S3 14.12.2026).  test_environment_reason() never uses it.
+def home_seam() -> str | None:
+    value = os.environ.get("WB_HARNESS_UPDATE_HEIM", "")
+    if os.environ.get("WB_TESTUMGEBUNG") == "1" and value:
+        return value
+    return None
+
+
+def user_home() -> Path:
+    seam = home_seam()
+    if seam is not None:
+        return Path(seam)
+    return account_home()
 
 
 def expand_user_path(value: str) -> Path:
@@ -677,7 +695,9 @@ def test_environment_reason() -> str | None:
     # from Kernstart.swift, not test markers.  AWB_MODELS_FILE is the isolated
     # registry override used by tests/dev runs; HOME and the explicit test
     # prefixes remain the fail-closed boundary for anwenden.
-    expected = str(user_home())
+    if home_seam() is not None:
+        return "Testnaht WB_HARNESS_UPDATE_HEIM gesetzt"
+    expected = str(account_home())
     actual = os.environ.get("HOME", "")
     if actual != expected:
         return f"HOME ist nicht das Benutzer-Home ({actual or 'nicht gesetzt'} statt {expected})"

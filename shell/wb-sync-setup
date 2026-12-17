@@ -138,6 +138,9 @@ FILES=(
   # Mac geprueft); ohne Listeneintrag driften sie beim naechsten Ausrollen auseinander.
   # Maschinen-unabhaengig (wb-inbox verzweigt selbst nach sys.platform).
   ".local/bin/wb-gruppe" ".local/bin/wb-inbox" ".local/bin/wb-mensch" ".local/bin/gpu-slot"
+  # 2026-12-14: Gemeinsamer Registerleser von wb-inbox, wb-gruppe, wb-konto, wb-schlaf, context-guard, wb-pane-write und
+  # wb-revive (~/.claude/sessions); ohne ihn enden sie beim ersten Registerzugriff.
+  ".local/bin/wb_register.py"
   # 2026-08-08: der Ausroller fuer Harness-Konfigurationsdateien und die beiden
   # Vorlagen, die er ausrollt. Die Vorlagen sind DATEN und trotzdem hier richtig —
   # sie liegen im Repo unter shell/ und gehoeren damit nach ~/.local/bin wie jede

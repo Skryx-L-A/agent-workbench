@@ -204,9 +204,12 @@ finally:
 PY
 }
 
+# pi-agent-kontext schreibt nur eine Sitzungs-models.json und braucht Splash nicht: es laeuft auf jeder Maschine, denn
+# pi-worker ruft es auch fuer Strom-Wege, bei denen der Server woanders steht (qwen4-peer am Mac, getestet unter Linux).
 case "$(uname -s)" in
   Darwin) ;;
-  *) err "wb-splash-server: Splash gibt es nur fuer Apple Silicon — auf dieser Maschine ($(uname -s)) laeuft der bisherige lokale Weg weiter."; exit 2 ;;
+  *) [ "${1:-}" = pi-agent-kontext ] && [ -z "${WB_SPLASH_NUR_LADEN:-}" ] && { shift; cmd_pi_agent_kontext "$@"; exit $?; }
+     err "wb-splash-server: Splash gibt es nur fuer Apple Silicon — auf dieser Maschine ($(uname -s)) laeuft der bisherige lokale Weg weiter."; exit 2 ;;
 esac
 
 # --- Registry-Aufloesung -----------------------------------------------------

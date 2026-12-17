@@ -1014,6 +1014,7 @@ FREI_FEHLT="Pane gibt es nicht"
 IFS= read -r -d '' FREI_PY <<'PYEOF' || true
 import glob, json, os, re, sys
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+werkzeug = sys.argv.pop(1)   # der eigene Pfad: wb_register.py liegt daneben (realpath)
 modus, sitzung, pane, home = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 roh = sys.stdin.buffer.read().decode("utf-8", "replace")
 ANSI = re.compile(r"\x1b\[[0-9;?:]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
@@ -1035,13 +1036,30 @@ def nein(grund):
 # 1. Sitzungsregister (nur tmux-Panes; Feld tmux = "<session>:@<fenster>.<pane>")
 # sitzung: alle Namen der Session-Gruppe des Panes, durch Leerzeichen getrennt -- das
 # Register nennt je nach Client die Basis oder ihre '-view'-Schwester (gesehen: wb-AI-view).
+# REGISTER MIT REST (14.12.2026): Claude Code liess bei voller Platte ein "}" hinter dem JSON stehen. Gelesen
+# wird ueber shell/wb_register.py neben wb-pane-write (realpath): der erste JSON-Wert gilt, ein Rest wird auf
+# stderr gewarnt (Datei, Restbytes, nie Inhalte). Fehlt das Modul, gilt der Pane als nicht frei, und der Grund
+# nennt das Modul (nichts wird getippt); kein Rueckfall auf json.load.
+_register = []
+def register_lesen(pfad):
+    if not _register:
+        m = os.path.join(os.path.dirname(os.path.realpath(werkzeug)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen
+        except Exception as e:
+            nein("Startfehler: %s fehlt oder ist unbrauchbar (%s); Sitzungsregister nicht lesbar" % (m, type(e).__name__))
+        _register.append(mod)
+    return _register[0].lesen(pfad, "wb-pane-write")
+
 sitzungen = set(sitzung.split())
 if sitzungen and pane.startswith("%"):
     for f in glob.glob(os.path.join(home, ".claude", "sessions", "*.json")):
-        try:
-            with open(f, encoding="utf-8") as h:
-                d = json.load(h)
-        except Exception:
+        d = register_lesen(f)
+        if d is None:
             continue
         t = str(d.get("tmux") or "")
         if not (t.endswith("." + pane) and t.split(":", 1)[0] in sitzungen):
@@ -1188,7 +1206,7 @@ pane_frei_grund() {
             done < <(tm -u list-sessions -F '#{session_name}	#{session_group}' 2>/dev/null)
         fi
     fi
-    grund=$(printf '%s' "$bild" | frei_python "$FREI_PY" "$modus" "$sitzung" "$PANE" "$HOME" 2>/dev/null) \
+    grund=$(printf '%s' "$bild" | frei_python "$FREI_PY" "${BASH_SOURCE[0]}" "$modus" "$sitzung" "$PANE" "$HOME" 2>/dev/null) \
         || grund="Pruefung fehlgeschlagen (python3)"
     # Frei ist nur die ausdrueckliche Meldung von FREI_PY; keine Ausgabe heisst: das Programm lief nicht zu Ende.
     case "$grund" in

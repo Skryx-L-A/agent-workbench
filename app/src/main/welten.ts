@@ -1417,7 +1417,7 @@ export class WeltenQuelle {
 
   /** Kann auf dieser Maschine ein Traeger laufen? Er braucht systemd: die eigene nur unter Linux, eine Fernmaschine ausser dem Mac. */
   private traegerMoeglich(name: string): boolean {
-    return name === this.eigene ? process.platform === 'linux' : name !== 'mac';
+    return name === this.eigene ? this.opt.fern.plattform === 'linux' : name !== 'mac';
   }
 
   /** Die Maschinen, auf denen eine Welt eingetragen ist: nur sie fragt der Takt ab. Andere erst auf ausdrueckliche Probe. */

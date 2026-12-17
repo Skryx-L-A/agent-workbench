@@ -2183,6 +2183,17 @@ def lies_pi():
            "Backends nicht mit, nur die Tokenzahlen.")
 
 
+def _wal_ohne_begleiter(pfad):
+    """True, wenn pfad im WAL-Modus steht (Kopfbytes 18 und 19 = 2) und weder -wal noch -shm daneben liegt."""
+    try:
+        with open(pfad, "rb") as f:
+            kopf = f.read(20)
+    except OSError:
+        return False
+    return (len(kopf) == 20 and kopf[18] == 2 and kopf[19] == 2
+            and not os.path.exists(pfad + "-wal") and not os.path.exists(pfad + "-shm"))
+
+
 def sqlite_ro(pfad):
     """Nur-lesend oeffnen -- die Datenbanken gehoeren laufenden Programmen, nicht diesem hier.
 
@@ -2191,6 +2202,10 @@ def sqlite_ro(pfad):
     open database file' (gemessen 28.11.2026 an ~/.copilot/session-store.db, Copilot-CLI seit
     27.11. beendet). Ohne -wal haelt kein Programm die Datei offen; dann liest
     immutable=1 sie ohne -shm und ohne Sperre, und die Datei bleibt unberuehrt."""
+    if _wal_ohne_begleiter(pfad):
+        # Ein neueres SQLite (Linux) oeffnet sie auch mit mode=ro, legt dabei aber -wal und -shm neben der fremden
+        # Datenbank an und laesst sie liegen; das SQLite von macOS scheitert stattdessen. Beide Wege enden hier.
+        return sqlite3.connect("file:%s?mode=ro&immutable=1" % pfad, uri=True, timeout=2.0)
     db = sqlite3.connect("file:%s?mode=ro" % pfad, uri=True, timeout=2.0)
     try:
         db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()
@@ -2202,6 +2217,27 @@ def sqlite_ro(pfad):
     return sqlite3.connect("file:%s?mode=ro&immutable=1" % pfad, uri=True, timeout=2.0)
 
 
+def sqlite_ro_lesen(pfad, sql, werte=()):
+    """Eine Abfrage ueber sqlite_ro, alle Zeilen. Ging sie ueber immutable=1 (kein -wal, kein -shm), wird danach erneut
+    geprueft: Startete das Programm der Datenbank zwischen Pruefung und Lesen und schrieb ins neue -wal, ignorierte
+    immutable diese Zeilen (Befund P3, 14.12.2026). Dann wird einmal mit mode=ro nachgelesen; scheitert das, geht der
+    Fehler an den Aufrufer ("unlesbar") statt eines stillen alten Stands. Restgrenze: startet und endet das Programm
+    vollstaendig zwischen den beiden Pruefungen, hat es seine Zeilen schon in die Datei zurueckgeschrieben."""
+    ohne_begleiter = _wal_ohne_begleiter(pfad)
+    db = sqlite_ro(pfad)
+    try:
+        zeilen = db.execute(sql, werte).fetchall()
+    finally:
+        db.close()
+    if ohne_begleiter and not _wal_ohne_begleiter(pfad):
+        db = sqlite3.connect("file:%s?mode=ro" % pfad, uri=True, timeout=2.0)
+        try:
+            zeilen = db.execute(sql, werte).fetchall()
+        finally:
+            db.close()
+    return zeilen
+
+
 # --- Quelle 4: opencode ----------------------------------------------------------------------
 def lies_opencode():
     pfad = os.path.join(HOME, ".local", "share", "opencode", "opencode.db")
@@ -2210,16 +2246,10 @@ def lies_opencode():
         return
     n = 0
     try:
-        db = sqlite_ro(pfad)
+        zeilen = sqlite_ro_lesen(pfad, "SELECT session_id, data FROM message WHERE time_created >= ? "
+                                 "AND time_created <= ?", (int(VON * 1000), int(BIS * 1000)))
     except Exception as e:
         quelle("opencode", pfad, "unlesbar", 0, str(e))
-        return
-    try:
-        zeilen = db.execute("SELECT session_id, data FROM message WHERE time_created >= ? "
-                            "AND time_created <= ?", (int(VON * 1000), int(BIS * 1000))).fetchall()
-    except Exception as e:
-        quelle("opencode", pfad, "unlesbar", 0, str(e))
-        db.close()
         return
     for sitzung, roh in zeilen:
         try:
@@ -2245,7 +2275,6 @@ def lies_opencode():
             fertig = zeit.get("completed")
             if fertig:
                 tempo_naeherung("opencode", modell, tok["output"], (fertig - (zeit.get("created") or 0)) / 1000.0)
-    db.close()
     quelle("opencode", pfad, "gelesen" if n else "leer", n,
            "Rate als Naeherung aus time.created/time.completed -- je Datensatz genau ein "
            "API-Aufruf, also ohne Werkzeugpausen, aber mit Netz- und Wartezeit.")
@@ -2265,11 +2294,11 @@ def lies_copilot():
     n = {"copilot": 0, "copilot-cloud": 0}
     geraten = set()
     try:
-        db = sqlite_ro(pfad)
-        zeilen = db.execute(
+        zeilen = sqlite_ro_lesen(
+            pfad,
             "SELECT session_id, model, input_tokens, output_tokens, cache_read_tokens, "
             "cache_write_tokens, reasoning_tokens, total_nano_aiu, inter_token_latency_ms, "
-            "created_at FROM assistant_usage_events").fetchall()
+            "created_at FROM assistant_usage_events")
     except Exception as e:
         quelle("copilot", pfad, "unlesbar", 0, str(e))
         quelle("copilot-cloud", pfad, "unlesbar", 0, str(e))
@@ -2292,7 +2321,6 @@ def lies_copilot():
             # gehoert nicht dazu -- sie ist Wartezeit, keine Generierung.
             if ilat and (aus or 0) > 1:
                 tempo_gemessen(harness, modell, aus, (aus - 1) * float(ilat) / 1000.0)
-    db.close()
     hinweis = ("inter_token_latency_ms ist eine echte Generierungsrate, keine Wanduhrzeit.")
     if geraten:
         hinweis += (" Zuordnung zu copilot/copilot-cloud fuer %s aus der Form des Modellnamens "

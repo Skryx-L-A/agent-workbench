@@ -2640,10 +2640,13 @@ record_worker_conversation() {
   log="$HOME/.local/state/wb-code.log"   # same log wb-code's own watcher writes to
   mkdir -p "$(dirname "$log")"
   nohup bash -c '
-    tdir="$1"; before="$2"; name="$3"; engine="$4"; model="$5"; dir="$6"; sess="$7"; marker="$8"
+    tdir="$1"; before="$2"; name="$3"; engine="$4"; model="$5"; dir="$6"; sess="$7"; marker="$8"; resdir="$9"
     stamp() { date "+%F %T"; }
     for i in $(seq 1 40); do
       sleep 1
+      # Verschwindet der Ergebnisordner (ein Testlauf raeumt sein Wegwerf-HOME ab), gibt es nichts mehr
+      # zuzuordnen; die Wache endet sofort statt bis zu 40 s als Waise weiterzulaufen (17.12.2026).
+      [ -d "$resdir" ] || break
       new="$(ls "$tdir" 2>/dev/null | grep "\.jsonl$" | sort | comm -13 "$before" -)"
       [ -z "$new" ] && continue
       found=""
@@ -2663,7 +2666,10 @@ EOFCANDIDATES
       break
     done
     rm -f "$before"
-  ' _ "$tdir" "$before" "$NAME" "$KIND" "$WBMODEL" "$WORKDIR" "$WBSESS" "$marker" >>"$log" 2>&1 &
+  ' _ "$tdir" "$before" "$NAME" "$KIND" "$WBMODEL" "$WORKDIR" "$WBSESS" "$marker" "$RESDIR" >>"$log" 2>&1 &
+  # Die PID steht im Ergebnisordner wie die des Platzhalter-Beobachters. Wer die Wache beenden will
+  # (Testsuite, Aufraeumen), beendet genau diese PID, nie per Muster (17.12.2026).
+  echo "$!" > "$RESDIR/.unterhaltung-wache.pid" 2>/dev/null || true
 }
 
 # Symlink-Falle (2026-08-16): latest.md zeigte bisher SOFORT auf $RES -- die

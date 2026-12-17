@@ -38,6 +38,7 @@ import { UiStore, sortSessions, sortProjekte, UiState } from './uistate';
 import { fensterzustandLesen, fensterzustandVerfolgen, gemerktesBoundsGueltig } from './fensterzustand';
 import { LebensSpur } from './lebensspur';
 import { ABSTURZ_FERN_LOG_NAME, ABSTURZ_HOOK, AbsturzSpur, FernAbsturzSpur, absturzHookBefehl, absturzText } from './absturz';
+import { ABGANG_LOG_NAME, Abgang, abgangAnmelden } from './abgang';
 import { readRequests, readGuardBlocks, decideRequest, RequestEntry, GuardBlockEntry } from './freigaben';
 import { mitteilungsText, pushText, type FreigabeKopf } from './freigabe-anzeige';
 import {
@@ -259,6 +260,17 @@ for (const werkzeug of ['tmux', 'wb-code']) {
 
 const started = Date.now();
 const config: Config = loadConfig(process.argv.slice(1), process.env, mantelZugang);
+// WIE DIESES PROGRAMM ENDET (14.12.2026): Start, geordnetes Ende, beobachtete Fehler, Hilfsprozesse und Exit-Code nach
+// `abgang.log`; ein Vorgaenger ohne eigenes Ende (SIGKILL, OOM, Absturz) erscheint beim naechsten Start. Gleich nach
+// dem Zustandsordner, damit auch ein Fehler im weiteren Start eine Zeile bekommt. Grund und Arten: abgang.ts.
+{
+  const vorgaenger = abgangAnmelden(
+    new Abgang(join(config.stateDir, ABGANG_LOG_NAME)),
+    app,
+    `ppid=${process.ppid} ${process.platform} electron=${process.versions.electron ?? '?'}`,
+  );
+  if (vorgaenger) process.stderr.write(`Abgang: ${vorgaenger}\n`);
+}
 // DER MENSCHEN-NACHWEIS WIRD NIE GEERBT (08.09.2026, gemessen). Ein Terminal,
 // das aus dieser Werkbank heraus entstanden ist, traegt WB_MENSCH_QUELLE und
 // WB_APP_PID der Werkbank, die es gestartet hat -- und ein Kern, der aus so

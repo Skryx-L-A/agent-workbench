@@ -1810,8 +1810,9 @@ transcript_load() {   # pane [name] -> "<percent> transcript" or nothing (CG_DIA
     # Gemessen: die Worker 'komm' und 'wache' galten deshalb als BLIND, obwohl die
     # Wache den Transkriptpfad in derselben Zeile schon nannte.
     [[ -n "$name" ]] && wbpath=$("$HOME/.local/bin/wb-state" worker-transcript "$name" 2>/dev/null)
-    CG_DIAG="${CG_DIAG:-0}" /usr/bin/python3 - "$pid" "$cwd" "$HOME/.claude/projects" "$wbpath" "$1" "$HOME/.claude/sessions" <<'PY'
+    CG_DIAG="${CG_DIAG:-0}" /usr/bin/python3 - "${BASH_SOURCE[0]}" "$pid" "$cwd" "$HOME/.claude/projects" "$wbpath" "$1" "$HOME/.claude/sessions" <<'PY'
 import json, os, glob, re, subprocess, sys
+werkzeug = sys.argv.pop(1)   # der eigene Pfad: wb_register.py liegt daneben (realpath)
 pane_pid, cwd, projects = sys.argv[1], sys.argv[2], sys.argv[3]
 explicit_path = sys.argv[4] if len(sys.argv) > 4 else ""
 pane_id = sys.argv[5] if len(sys.argv) > 5 else ""
@@ -1902,15 +1903,35 @@ def env_session_id(pid):
 # Zuerst die Datei zur PID des gefundenen Claude-Prozesses, sonst die Datei, deren
 # tmux-Feld auf diesen Pane endet (der Prozess kann ein Kind sein, dessen PID nicht
 # die der Datei ist). Die Umgebung bleibt als letzter, praktisch toter Rueckfall.
+# REGISTER MIT REST (14.12.2026): Claude Code liess bei voller Platte ein "}" hinter dem JSON stehen.
+# Gelesen wird ueber shell/wb_register.py neben context-guard (realpath): der erste JSON-Wert gilt, ein Rest
+# wird auf stderr gewarnt (Datei, Restbytes, nie Inhalte). Fehlt das Modul, endet dieser Leseweg mit Exit 3
+# und klarer Meldung auf stderr (der Pane bleibt dann ohne Transkriptwert, wie bei jeder unsicheren
+# Zuordnung); kein Rueckfall auf json.load.
+_register = []
+def register_lesen(pfad):
+    if not _register:
+        m = os.path.join(os.path.dirname(os.path.realpath(werkzeug)), "wb_register.py")
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("wb_register", m)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.lesen
+        except Exception as e:
+            sys.stderr.write("context-guard: Startfehler: %s fehlt oder ist unbrauchbar (%s). Ohne dieses Modul "
+                             "liest context-guard das Sitzungsregister nicht.\n" % (m, type(e).__name__))
+            sys.exit(3)
+        _register.append(mod)
+    return _register[0].lesen(pfad, "context-guard")
+
 def sessions_json_session_id(pid, pane):
     if not sessions_dir or not os.path.isdir(sessions_dir):
         return ""
     def lies(pfad):
-        try:
-            with open(pfad, "r", encoding="utf-8") as fh:
-                return json.load(fh)
-        except Exception:
+        if not os.path.isfile(pfad):
             return {}
+        return register_lesen(pfad) or {}
     d = lies(os.path.join(sessions_dir, "%s.json" % pid))
     if d.get("sessionId"):
         return d["sessionId"]
@@ -2462,7 +2483,7 @@ pane_geschlossen() {   # <pane> -> Exit 0 nur, wenn tmux antwortet und den Pane 
 }
 
 announce_blind() {   # say it ONCE per pane instead of silently never warning
-    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund schlaf
+    local pane="$1" label="$2" is_worker="${3:-0}" msg tpath groesse laeuft grund befund schlaf geweckt_jetzt=0
     # EIN SCHLAFENDER PANE IST NICHT BLIND (task, 02.12.2026). wb-schlaf setzt
     # @wb_schlaeft, BEVOR es den Harness per respawn-pane durch seinen Warter ersetzt. Bis heute
     # hielt die Wache diesen Warter fuer einen blinden Pane und stellte den Befund weckend zu;
@@ -2496,15 +2517,33 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
         fi
     else
         schlaf_haengt="$(liste_ohne "$schlaf_haengt" "$pane")"
+        # Die Marke fehlt wirklich (nicht bloss alt), und im letzten Poll schlief der Pane: siehe WACH GEWORDEN.
+        liste_hat "$schlaeft" "$pane" && geweckt_jetzt=1
     fi
     if [[ -n "$schlaf" ]]; then
         schlaf_haengt="$(liste_ohne "$schlaf_haengt" "$pane")"
+        wach_geworden="$(liste_ohne "$wach_geworden" "$pane")"
         if ! liste_hat "$schlaeft" "$pane"; then
             echo "$(date +%H:%M) $label ($pane): schlaeft (wb-schlaf, @wb_schlaeft seit $(date -r "${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || date -d "@${schlaf//[^0-9]/}" +%H:%M 2>/dev/null || echo '?')) — keine Kontextmessung, kein BLIND, nichts zugestellt, nicht geweckt."
             schlaeft="$(liste_mit "$schlaeft" "$pane")"
         fi
         return
     fi
+    # WACH GEWORDEN, LESUNG FOLGT (task, 13.12.2026, Entscheid des Hauptagenten 04:55). Die Lesung
+    # dieses Polls (read_load) faellt VOR dieser Markenabfrage. Weckt wb-schlaf den Pane dazwischen -- Pane lesbar,
+    # Marke weg --, war die Lesung "nichts lesbar" schon veraltet, und die Wache meldete einen eben geweckten,
+    # lesbaren Pane als BLIND und stellte den Befund zu (GL95-1, S2 in test-context-guard-schlaf.sh, unter Last mit
+    # Polls von 2 s; deterministisch nachgestellt in S7). Deshalb gilt fuer genau EINEN Poll: ein Pane, der im
+    # letzten Poll schlief und dessen Marke jetzt fehlt, bekommt eine feste Zeile und weder BLIND noch Befund. Im
+    # naechsten Poll liest die Wache neu; ist er dann weiter unlesbar, folgt BLIND mit Befund wie bei jedem Pane (S8).
+    # Eine haengende (alte) Marke zaehlt hier nicht: dort fehlt die Marke nicht, und es bleibt beim BLIND-Weg.
+    if (( geweckt_jetzt )); then
+        schlaeft="$(liste_ohne "$schlaeft" "$pane")"
+        wach_geworden="$(liste_mit "$wach_geworden" "$pane")"
+        echo "$(date +%H:%M) $label ($pane): wach geworden (Schlafmarke entfernt) — die Lesung dieses Polls stammt von vorher, kein BLIND in diesem Poll; der naechste Poll entscheidet."
+        return
+    fi
+    wach_geworden="$(liste_ohne "$wach_geworden" "$pane")"
     schlaeft="$(liste_ohne "$schlaeft" "$pane")"
     liste_hat "$blind" "$pane" && return
     liste_hat "$kein_agent" "$pane" && return
@@ -2514,6 +2553,7 @@ announce_blind() {   # say it ONCE per pane instead of silently never warning
         echo "$(date +%H:%M) $label ($pane): Pane geschlossen — tmux fuehrt ihn nicht mehr, aus der Ueberwachung genommen, kein BLIND."
         blind="$(liste_ohne "$blind" "$pane")"; blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
         schlaeft="$(liste_ohne "$schlaeft" "$pane")"; kein_agent="$(liste_ohne "$kein_agent" "$pane")"
+        wach_geworden="$(liste_ohne "$wach_geworden" "$pane")"
         return
     fi
     # KEIN AGENT, KEINE FRAGE (2026-08-26). Zwei Bedingungen zusammen, nicht eine:
@@ -2636,9 +2676,10 @@ wieder_lesbar() {   # <pane> <label> <pct> <src>
     local pane="$1" label="$2"
     if liste_hat "$blind_gemeldet" "$pane"; then
         echo "$(date +%H:%M) $label ($pane): wieder lesbar nach BLIND (${3:-?}% ${4:-})."
-    elif liste_hat "$schlaeft" "$pane"; then
+    elif liste_hat "$schlaeft" "$pane" || liste_hat "$wach_geworden" "$pane"; then
         echo "$(date +%H:%M) $label ($pane): wieder lesbar nach dem Schlaf (${3:-?}% ${4:-})."
     fi
+    wach_geworden="$(liste_ohne "$wach_geworden" "$pane")"
     blind="$(liste_ohne "$blind" "$pane")"
     blind_gemeldet="$(liste_ohne "$blind_gemeldet" "$pane")"
     schlaeft="$(liste_ohne "$schlaeft" "$pane")"
@@ -4305,6 +4346,7 @@ kompakt_nachher=-1
 blind=""     # panes we cannot read at all -- announced once, never silently ignored
 blind_gemeldet=""   # BLIND-Befund zugestellt (task); geleert erst, wenn der Pane wieder lesbar ist
 schlaeft=""         # Pane mit @wb_schlaeft, einmal je Schlafphase protokolliert (task)
+wach_geworden=""    # Pane, der im letzten Poll schlief und jetzt ohne Marke ist: ein Poll Schonfrist (WACH GEWORDEN)
 schlaf_haengt=""    # Pane mit alter @wb_schlaeft ohne Warter, einmal protokolliert (task)
 # Wie lange eine Schlafmarke ohne Warter noch als Schlaf gilt: das Weckfenster von wb-schlaf
 # (wecken() entfernt die Marke spaetestens nach 110 s). Entscheid des Orchestrators: 120 s.

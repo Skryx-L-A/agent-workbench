@@ -271,6 +271,14 @@ export PATH
 M2_KERN_ORDNER=('~/AI/claude-workbench/app')
 M2_APP_MAC=('/Applications/Werkbank.app/Contents/MacOS/Werkbank')
 M2_ELTERN_LINUX=('/usr/lib/systemd/systemd')
+# PID, deren Kind der Elternprozess P sein muss (init bzw. launchd). Nur die Testkopie schreibt
+# sie um: laeuft eine Suite unter einem Subreaper (systemd --user im peer-Wochenlauf,
+# wb-testsuite.service), haengt ihre abgeloeste Kette dort (gemessen 14.12.2026, ppid 1100).
+# Jeder weitere Eintrag hier im Produkt ist eine neue Lockerung und braucht einen eigenen Antrag
+# an den Orchestrator. Eine leere Liste ergibt nein (fail closed). Der Aufruf unten schreibt sie
+# ${M2_AHN[@]+"${M2_AHN[@]}"}: /bin/bash 3.2 unter macOS meldet unter set -u eine leere Liste sonst als
+# ungebunden, und die Pruefung endet ohne Grund (gemessen 17.12.2026 im Gesamtlauf am Mac).
+M2_AHN=('1')
 # Mac: Code-Anforderung an App und Kern-Electron, wenn deren Datei vom Benutzer
 # beschreibbar ist (gemessen 14.10.: /Applications/Werkbank.app gehoert <user>). Das
 # Blatt des Signierzertifikats (mac/bin/signieren; codesign meldet "Local Dev"),
@@ -1190,12 +1198,13 @@ elif sys.platform.startswith("linux"):
         nein("Elternprozess %d des Kerns ist %r, nicht systemd --user dieses Benutzers." % (p, p_bild))
 else:
     nein("Plattform ohne M2-Messung.")
-if pi[0] != 1:
-    nein("Elternprozess %d des Kerns ist kein Kind von PID 1 (ppid %d)." % (p, pi[0]))
+ahn = listen.get("ahn", [])
+if str(pi[0]) not in ahn:
+    nein("Elternprozess %d des Kerns ist kein Kind von PID %s (ppid %d)." % (p, "/".join(ahn) or "?", pi[0]))
 if pi[1] > xi[1]:
     nein("Elternprozess %d ist spaeter gestartet als der Kern %d." % (p, app))
 print("JA")
-' "$app" --kern "${M2_KERN_ORDNER[@]}" --app "${M2_APP_MAC[@]}" --eltern "${M2_ELTERN_LINUX[@]}" \
+' "$app" --kern "${M2_KERN_ORDNER[@]}" --app "${M2_APP_MAC[@]}" --eltern "${M2_ELTERN_LINUX[@]}" --ahn ${M2_AHN[@]+"${M2_AHN[@]}"} \
         --anforderung "${M2_ANFORDERUNG_MAC[@]}" --umgebung "${M2_UMGEBUNG_LINUX[@]}" 2>/dev/null)
     case "$befund" in
         JA) return 0 ;;

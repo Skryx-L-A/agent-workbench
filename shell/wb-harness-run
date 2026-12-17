@@ -208,7 +208,7 @@ wb_apikeyhelper_sweep() {
     # Sitzung in diesem Moment noch nicht meldet (Reihenfolge Start/erste
     # Sweep-Pruefung ist nicht garantiert). Zwei Minuten Schonfrist, unabhaengig von
     # der Pane-Lebendpruefung unten.
-    mtime="$(stat -f %m "$d" 2>/dev/null || stat -c %Y "$d" 2>/dev/null || echo 0)"
+    mtime="$(stat -c %Y "$d" 2>/dev/null || stat -f %m "$d" 2>/dev/null || echo 0)"
     alter=$((now - mtime))
     [ "$alter" -lt 120 ] && continue
     pane="$(cat "${d}pane_id" 2>/dev/null || true)"
